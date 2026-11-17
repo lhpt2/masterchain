@@ -51,7 +51,6 @@ enum RackPlacement: String, CaseIterable, Identifiable {
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
-    private var tintObserver: AnyCancellable?
 
     /// `pair == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
@@ -74,17 +73,14 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         // Remember size and position between launches, per rack.
         window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
 
-        // A rack of one chain is tinted in that pair's color, like the FX windows.
-        if let pair {
-            let tint = { [weak self, weak model] in
-                guard let self, let model else { return }
-                PairWindowTint.apply(model.pairColor(pair), to: self.window, style: .subtle)
-            }
-            tintObserver = model.objectWillChange.sink { _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
-            }
-            tint()
-        }
+        // Controls in the title bar, like the FX windows: all controls / compact, gain staging,
+        // effects window, placement.
+        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair).environmentObject(model))
+        bar.frame.size = bar.fittingSize
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = bar
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -110,6 +106,52 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// Rack window title bar: all controls / compact (dial, like the FX windows' gain staging
+/// button), gain staging, effects window, and placement.
+private struct RackTitleBarAccessory: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Toggle(isOn: Binding(get: { !model.rackCompact }, set: { model.rackCompact = !$0 })) {
+                Image(systemName: "dial.medium")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show all controls (off: compact – only the plugins' graphics and the EQ curves)")
+            Toggle(isOn: $model.showGainStaging) {
+                Image(systemName: "gauge.with.needle")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .disabled(model.rackCompact)
+            .help("Show input/output gain and level meters for each effect")
+            Button { model.showEffectsEditor(pair: pair) } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .buttonStyle(.borderless)
+            .help("Effects window")
+            Picker("Placement", selection: Binding(
+                get: { model.rackPlacement(pair: pair) },
+                set: { model.setRackPlacement($0, pair: pair) }
+            )) {
+                ForEach(RackPlacement.allCases) { placement in
+                    Image(systemName: placement.symbol)
+                        .help(Text(placement.label))
+                        .tag(placement)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+}
+
 struct RackView: View {
     @EnvironmentObject private var model: RouterModel
     /// `nil`: all pairs side by side.
@@ -120,33 +162,6 @@ struct RackView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Picker("Placement", selection: Binding(
-                    get: { model.rackPlacement(pair: pair) },
-                    set: { model.setRackPlacement($0, pair: pair) }
-                )) {
-                    ForEach(RackPlacement.allCases) { placement in
-                        Text(placement.label).tag(placement)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Spacer()
-                Toggle("Compact", isOn: $model.rackCompact)
-                    .toggleStyle(.checkbox)
-                    .help("Only the plugins' graphics and the EQ curves; turn off for all controls")
-                if !model.rackCompact {
-                    Toggle("Gain staging", isOn: $model.showGainStaging)
-                        .toggleStyle(.checkbox)
-                        .help("Show input/output gain and level meters for each effect")
-                }
-                Button("Edit…") { model.showEffectsEditor(pair: pair) }
-            }
-            .padding(10)
-
-            Divider()
-
             if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
                 Text("Select an output device first.")
                     .foregroundStyle(.secondary)

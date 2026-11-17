@@ -185,17 +185,18 @@ struct PluginPairBadge: View {
 enum PairWindowTint {
     /// How strongly a window shows its pair color.
     enum Style {
-        /// FX windows: tinted title bar, thin frame – to tell them apart at a glance.
+        /// Plugin windows: tinted title bar, thin frame – to tell them apart at a glance.
         case strong
-        /// Rack of one chain: a hint of color in the title bar, hairline frame.
+        /// EQ windows: a light tint in the title bar, hairline frame.
         case subtle
-        /// Effects window: a hint of color in the title bar only.
+        /// Effects window: the faintest tint in the title bar, no frame.
         case titleBarOnly
 
         var titleBarTint: CGFloat {
             switch self {
             case .strong: 0.15
-            case .subtle, .titleBarOnly: 0.08
+            case .subtle: 0.08
+            case .titleBarOnly: 0.05
             }
         }
 

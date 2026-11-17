@@ -69,3 +69,5 @@
 "Select an effect to edit it." = "Wähle einen Effekt aus, um ihn zu bearbeiten.";
 "Delete profile (also removes it from all chains)" = "Profil löschen (entfernt es auch aus allen Ketten)";
 "Not used by any output pair." = "Wird von keinem Ausgangspaar verwendet.";
+"Reset all Q values" = "Alle Q-Werte zurücksetzen";
+"Q (filter width): drag up for narrower, down for wider. Bandwidth %@ octaves. Double-click to reset." = "Q (Filtergüte): nach oben ziehen für schmaler, nach unten für breiter. Bandbreite %@ Oktaven. Doppelklick zum Zurücksetzen.";

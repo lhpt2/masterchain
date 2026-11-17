@@ -27,7 +27,7 @@ The app is available in English and German. It follows the system language.
   shows the level. Option+Shift gives fine steps, like in macOS
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
-- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, preamp) with named profiles that
+- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that
   can be shared between chains. The editor shows the frequency response and has curve presets.
   JSFX plugins as further chain effects are planned
 - Routing, volume and effect chains are saved **per audio interface**

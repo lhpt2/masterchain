@@ -233,6 +233,10 @@ struct EQProfileEditor: View {
                         model.updateEQProfile(profile.id) { $0.gains = curve.gains }
                     }
                 }
+                Divider()
+                Button("Reset all Q values") {
+                    model.updateEQProfile(profile.id) { $0.qs = GraphicEQ.defaultQs }
+                }
             }
             .fixedSize()
 
@@ -266,10 +270,21 @@ struct EQProfileEditor: View {
                             let snapped = abs(value) < 0.25 ? 0 : (value * 2).rounded() / 2
                             model.updateEQProfile(profile.id) { $0.gains[band] = snapped }
                         }
-                    ), range: GraphicEQ.gainRange)
-                    .frame(height: 160)
+                    ), range: GraphicEQ.gainRange, tickMarks: 9)
+                    .frame(width: 28, height: 160)
                     Text(frequencyText(GraphicEQ.frequencies[band]))
                         .font(.caption.monospacedDigit())
+                    Knob(value: Binding(
+                        get: { profile.qs[band] },
+                        set: { q in
+                            let rounded = (q * 100).rounded() / 100
+                            model.updateEQProfile(profile.id) { $0.qs[band] = GraphicEQ.clampQ(rounded) }
+                        }
+                    ), range: GraphicEQ.qRange, defaultValue: GraphicEQ.q, logarithmic: true)
+                    .help(qHelp(profile.qs[band]))
+                    Text(String(format: "Q %.2f", profile.qs[band]))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -290,6 +305,7 @@ struct EQProfileEditor: View {
             Button("Reset") {
                 model.updateEQProfile(profile.id) {
                     $0.gains = EQCurve.flat.gains
+                    $0.qs = GraphicEQ.defaultQs
                     $0.preamp = 0
                 }
             }
@@ -303,6 +319,11 @@ struct EQProfileEditor: View {
         return pairs.isEmpty
             ? String(localized: "Not used by any output pair.")
             : String(localized: "Used by: \(pairs)")
+    }
+
+    private func qHelp(_ q: Double) -> String {
+        let octaves = String(format: "%.2f", GraphicEQ.bandwidthInOctaves(q: q))
+        return String(localized: "Q (filter width): drag up for narrower, down for wider. Bandwidth \(octaves) octaves. Double-click to reset.")
     }
 
     private func dbText(_ db: Double) -> String {
@@ -325,19 +346,98 @@ struct EQProfileEditor: View {
     }
 }
 
-/// Vertical slider built from a rotated horizontal one.
-struct VerticalSlider: View {
+/// Native vertical slider (`NSSlider` with `isVertical`). SwiftUI's `Slider` can't be
+/// vertical, and a rotated one renders unreliably on macOS (e.g. without a knob).
+struct VerticalSlider: NSViewRepresentable {
     @Binding var value: Double
     let range: ClosedRange<Double>
+    /// Number of tick marks along the track (0 = none).
+    var tickMarks = 0
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSSlider {
+        let slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound,
+                              target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        slider.isVertical = true
+        slider.isContinuous = true
+        slider.numberOfTickMarks = tickMarks
+        slider.tickMarkPosition = .trailing
+        return slider
+    }
+
+    func updateNSView(_ slider: NSSlider, context: Context) {
+        context.coordinator.parent = self
+        slider.minValue = range.lowerBound
+        slider.maxValue = range.upperBound
+        if slider.doubleValue != value { slider.doubleValue = value }
+    }
+
+    final class Coordinator: NSObject {
+        var parent: VerticalSlider
+        init(_ parent: VerticalSlider) { self.parent = parent }
+
+        @objc func changed(_ sender: NSSlider) {
+            parent.value = sender.doubleValue
+        }
+    }
+}
+
+/// Small rotary knob: drag up/down to change the value, double-click to reset it.
+/// With `logarithmic`, equal drag distances change the value by equal ratios (good for Q).
+struct Knob: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let defaultValue: Double
+    var logarithmic = false
+
+    @State private var dragStart: Double?
 
     var body: some View {
-        GeometryReader { geo in
-            Slider(value: $value, in: range)
-                .frame(width: geo.size.height)
-                .rotationEffect(.degrees(-90))
-                .frame(width: geo.size.width, height: geo.size.height)
+        let t = normalized(value)
+        ZStack {
+            Circle().fill(Color.secondary.opacity(0.15))
+            Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1)
+            // Value arc over 270°, starting bottom left.
+            Circle()
+                .trim(from: 0, to: 0.75 * t)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(1.5)
+            Capsule()
+                .fill(Color.primary)
+                .frame(width: 2, height: 7)
+                .offset(y: -6)
+                .rotationEffect(.degrees(-135 + 270 * t))
         }
-        .frame(width: 28)
+        .frame(width: 26, height: 26)
+        .contentShape(Circle())
+        .onTapGesture(count: 2) { value = defaultValue }
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { drag in
+                    let start = dragStart ?? t
+                    dragStart = start
+                    // 150 points of vertical drag cover the whole range.
+                    value = denormalized(min(max(start - drag.translation.height / 150, 0), 1))
+                }
+                .onEnded { _ in dragStart = nil }
+        )
+    }
+
+    private func normalized(_ v: Double) -> Double {
+        let v = min(max(v, range.lowerBound), range.upperBound)
+        if logarithmic {
+            return log(v / range.lowerBound) / log(range.upperBound / range.lowerBound)
+        }
+        return (v - range.lowerBound) / (range.upperBound - range.lowerBound)
+    }
+
+    private func denormalized(_ t: Double) -> Double {
+        if logarithmic {
+            return range.lowerBound * pow(range.upperBound / range.lowerBound, t)
+        }
+        return range.lowerBound + t * (range.upperBound - range.lowerBound)
     }
 }
 
@@ -367,7 +467,7 @@ struct EQCurveView: View {
             }
 
             // Response curve (including preamp).
-            let sections = GraphicEQ.sections(gains: profile.gains, sampleRate: sampleRate)
+            let sections = GraphicEQ.sections(gains: profile.gains, qs: profile.qs, sampleRate: sampleRate)
             var curve = Path()
             let steps = 200
             for i in 0...steps {

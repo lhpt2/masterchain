@@ -84,6 +84,31 @@ final class GraphicEQTests: XCTestCase {
         XCTAssertEqual(filteredAmplitude(frequency: 1000, gains: gains, stride: 4), pow(10, -6.0 / 20), accuracy: 0.02)
     }
 
+    func testHigherQIsNarrower() {
+        // Half an octave above 1 kHz, a narrow filter has much less effect than a wide one.
+        let wide = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 0.5, sampleRate: sampleRate)
+        let narrow = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 6, sampleRate: sampleRate)
+        let f = 1000 * pow(2, 0.5)
+        XCTAssertGreaterThan(wide.magnitudeDB(at: f, sampleRate: sampleRate), 9)
+        XCTAssertLessThan(narrow.magnitudeDB(at: f, sampleRate: sampleRate), 3)
+        // Both still reach the full gain at the center.
+        XCTAssertEqual(narrow.magnitudeDB(at: 1000, sampleRate: sampleRate), 12, accuracy: 0.01)
+    }
+
+    func testSectionsUseQPerBandAndClampIt() {
+        var qs = GraphicEQ.defaultQs
+        qs[5] = 100 // clamped to 8
+        let gains = [0, 0, 0, 0, 0, 12, 0, 0, 0, 0.0]
+        let sections = GraphicEQ.sections(gains: gains, qs: qs, sampleRate: sampleRate)
+        let expected = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 8, sampleRate: sampleRate)
+        XCTAssertEqual(sections[5], expected)
+    }
+
+    func testBandwidthInOctaves() {
+        XCTAssertEqual(GraphicEQ.bandwidthInOctaves(q: 1.41), 1, accuracy: 0.01)
+        XCTAssertEqual(GraphicEQ.bandwidthInOctaves(q: 0.667), 2, accuracy: 0.02)
+    }
+
     func testDecibelsToGain() {
         XCTAssertEqual(GraphicEQ.decibelsToGain(0), 1)
         XCTAssertEqual(Double(GraphicEQ.decibelsToGain(-6)), 0.501, accuracy: 0.001)
@@ -107,6 +132,21 @@ final class EQStorageTests: XCTestCase {
         let broken = EQProfile(name: "Old", gains: [1, 2, 3])
         let decoded = EQStorage.decodeProfiles(EQStorage.encodeProfiles([broken]))
         XCTAssertEqual(decoded[0].gains, [1, 2, 3, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    func testProfilesSavedWithoutQGetDefaultQ() throws {
+        let json = #"[{"id":"\#(UUID().uuidString)","name":"Old","gains":[1,2,3,4,5,6,7,8,9,10],"preamp":-2}]"#
+        let decoded = EQStorage.decodeProfiles(Data(json.utf8))
+        XCTAssertEqual(decoded.first?.qs, GraphicEQ.defaultQs)
+        XCTAssertEqual(decoded.first?.preamp, -2)
+    }
+
+    func testInvalidQsAreRepaired() {
+        let profile = EQProfile(name: "x", qs: [0.01, 50])
+        let decoded = EQStorage.decodeProfiles(EQStorage.encodeProfiles([profile]))
+        XCTAssertEqual(decoded[0].qs.count, GraphicEQ.bandCount)
+        XCTAssertEqual(decoded[0].qs[0], GraphicEQ.qRange.lowerBound)
+        XCTAssertEqual(decoded[0].qs[1], GraphicEQ.qRange.upperBound)
     }
 
     func testGarbageGivesNoProfiles() {

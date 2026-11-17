@@ -60,7 +60,7 @@ final class EQNode: EffectNode {
 
     /// Main thread.
     func update(profile: EQProfile, sampleRate: Double) {
-        let sections = GraphicEQ.sections(gains: profile.gains, sampleRate: sampleRate)
+        let sections = GraphicEQ.sections(gains: profile.gains, qs: profile.qs, sampleRate: sampleRate)
         let preamp = GraphicEQ.decibelsToGain(profile.preamp)
         os_unfair_lock_lock(lock)
         for b in 0..<bands { pending[b] = b < sections.count ? sections[b] : .identity }

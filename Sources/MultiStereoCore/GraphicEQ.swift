@@ -37,8 +37,15 @@ public enum GraphicEQ {
     public static let frequencies: [Double] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     public static let bandCount = 10
     public static let gainRange: ClosedRange<Double> = -12...12
-    /// Q for a bandwidth of one octave.
+    /// Default Q: a bandwidth of one octave.
     public static let q = 1.41
+    /// Allowed Q values: very wide (about 4 octaves) to very narrow (about 1/6 octave).
+    public static let qRange: ClosedRange<Double> = 0.3...8
+    public static let defaultQs = Array(repeating: q, count: bandCount)
+
+    public static func clampQ(_ q: Double) -> Double {
+        q.isFinite ? min(max(q, qRange.lowerBound), qRange.upperBound) : Self.q
+    }
 
     /// Peaking filter from Robert Bristow-Johnson's "Audio EQ Cookbook".
     public static func peaking(frequency: Double, gainDB: Double, q: Double = q, sampleRate: Double) -> Biquad {
@@ -57,12 +64,20 @@ public enum GraphicEQ {
                       a2: (1 - alpha / a) / a0)
     }
 
-    /// One section per band. Missing gains count as 0 dB; gains are clamped to `gainRange`.
-    public static func sections(gains: [Double], sampleRate: Double) -> [Biquad] {
+    /// One section per band. Missing gains count as 0 dB, missing Qs as the default Q;
+    /// values are clamped to `gainRange` and `qRange`.
+    public static func sections(gains: [Double], qs: [Double] = defaultQs, sampleRate: Double) -> [Biquad] {
         (0..<bandCount).map { band in
             let gain = band < gains.count ? min(max(gains[band], gainRange.lowerBound), gainRange.upperBound) : 0
-            return peaking(frequency: frequencies[band], gainDB: gain, sampleRate: sampleRate)
+            let q = band < qs.count ? clampQ(qs[band]) : Self.q
+            return peaking(frequency: frequencies[band], gainDB: gain, q: q, sampleRate: sampleRate)
         }
+    }
+
+    /// Bandwidth in octaves for a peaking filter's Q (for display).
+    public static func bandwidthInOctaves(q: Double) -> Double {
+        // From Q = sqrt(2^N) / (2^N - 1), solved for N.
+        2 / log(2) * asinh(1 / (2 * clampQ(q)))
     }
 
     /// Overall magnitude response in dB (sum of all sections), e.g. to draw the curve.
@@ -110,17 +125,36 @@ public struct EQProfile: Codable, Identifiable, Equatable, Sendable {
     public var name: String
     /// Gain in dB per band (see `GraphicEQ.frequencies`).
     public var gains: [Double]
+    /// Q (filter width) per band; higher is narrower.
+    public var qs: [Double]
     /// Gain in dB applied before the EQ (e.g. to avoid clipping when boosting).
     public var preamp: Double
 
-    public init(id: UUID = UUID(), name: String, gains: [Double] = Array(repeating: 0, count: GraphicEQ.bandCount), preamp: Double = 0) {
+    public init(id: UUID = UUID(),
+                name: String,
+                gains: [Double] = Array(repeating: 0, count: GraphicEQ.bandCount),
+                qs: [Double] = GraphicEQ.defaultQs,
+                preamp: Double = 0) {
         self.id = id
         self.name = name
         self.gains = gains
+        self.qs = qs
         self.preamp = preamp
     }
 
     public var isFlat: Bool { preamp == 0 && gains.allSatisfy { $0 == 0 } }
+
+    private enum CodingKeys: String, CodingKey { case id, name, gains, qs, preamp }
+
+    /// Profiles saved before Q was adjustable have no `qs`; they get the default Q.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        gains = try c.decode([Double].self, forKey: .gains)
+        qs = try c.decodeIfPresent([Double].self, forKey: .qs) ?? GraphicEQ.defaultQs
+        preamp = try c.decodeIfPresent(Double.self, forKey: .preamp) ?? 0
+    }
 }
 
 /// Curve presets for the EQ editor (gains in dB per band).
@@ -146,10 +180,13 @@ public enum EQStorage {
 
     public static func decodeProfiles(_ data: Data?) -> [EQProfile] {
         guard let data, let profiles = try? JSONDecoder().decode([EQProfile].self, from: data) else { return [] }
-        // Repair entries with a wrong number of bands.
+        // Repair entries with a wrong number of bands or invalid Qs.
         return profiles.map { profile in
             var p = profile
             p.gains = (0..<GraphicEQ.bandCount).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
+            p.qs = (0..<GraphicEQ.bandCount).map {
+                $0 < profile.qs.count ? GraphicEQ.clampQ(profile.qs[$0]) : GraphicEQ.q
+            }
             return p
         }
     }

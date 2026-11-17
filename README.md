@@ -326,6 +326,10 @@ anywhere, but the effects that ship with REAPER are licensed for use with REAPER
 
 ## Known limitations
 
+- **Aggregate devices** (e.g. interface + BlackHole): choose one as MasterChain's output, but keep
+  the **system output** on the interface itself. With an aggregate device as system output,
+  MasterChain gets only silence (it then shows a hint).
+
 - If the interface also has inputs, the app assumes the last two input channels of the
   aggregate are the tap. This is how Core Audio orders them.
 - The app always captures the **whole** system mix. Routing individual apps separately is not

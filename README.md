@@ -173,7 +173,9 @@ reuses a profile with identical settings or adds a new one.
 
 In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too. Plugins with graphics
 also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack* or 50 to
-200 % of the plugin's own size, saved per effect. Graphics wider than the rack scroll sideways.
+200 % of the plugin's own size, saved per effect. You can also drag the handle at the bottom right of a plugin's graphics
+to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
+rack scroll sideways.
 
 For the built-in EQ, the **EQ profiles** are the presets: pick one per EQ slot, or save the
 current settings as a new profile.

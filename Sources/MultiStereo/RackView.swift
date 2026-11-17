@@ -159,6 +159,11 @@ private struct RackSlotView: View {
     let pair: Int
     let slot: EffectSlot
     @State private var showControls = false
+    /// Zoom while the resize handle is being dragged (saved when the drag ends).
+    @State private var dragZoom: Double?
+    @State private var dragStartWidth: CGFloat?
+    /// Width the plugin's graphics currently take in the rack.
+    @State private var panelWidth: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -201,6 +206,40 @@ private struct RackSlotView: View {
             }
         }
         .opacity(slot.bypassed ? 0.55 : 1)
+    }
+
+    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
+    private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Color.black.opacity(0.45)))
+            .padding(4)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                dragZoom = nil
+                model.setRackZoom(nil, for: slot.id)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let canvasWidth = max(renderer.size.width, 1)
+                        let start = dragStartWidth ?? panelWidth
+                        dragStartWidth = start
+                        let zoom = Double((start + drag.translation.width) / canvasWidth)
+                        dragZoom = min(max(zoom, 0.25), 3)
+                    }
+                    .onEnded { _ in
+                        if let dragZoom { model.setRackZoom((dragZoom * 100).rounded() / 100, for: slot.id) }
+                        dragZoom = nil
+                        dragStartWidth = nil
+                    }
+            )
+            .help(Text("Drag to resize, double-click to fit to the rack"))
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
     }
 
     /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
@@ -254,7 +293,13 @@ private struct RackSlotView: View {
             } else if let info = model.jsfxInfo(slot.id) {
                 let sliders = info.sliders.filter(\.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: model.rackZoom[slot.id])
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id])
+                        .background(GeometryReader { geo in
+                            Color.clear
+                                .onAppear { panelWidth = geo.size.width }
+                                .onChange(of: geo.size.width) { panelWidth = geo.size.width }
+                        })
+                        .overlay(alignment: .bottomTrailing) { resizeHandle(renderer) }
                     // Plugins with graphics: the generated controls on request.
                     if !sliders.isEmpty {
                         DisclosureGroup("Controls", isExpanded: $showControls) {

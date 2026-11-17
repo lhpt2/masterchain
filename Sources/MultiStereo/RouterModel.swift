@@ -53,6 +53,17 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Whole chain bypassed per output pair (the effects keep their own on/off state). Saved per device.
+    @Published var chainBypassed: [Bool] = [] {
+        didSet {
+            pushEffects()
+            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
+            var all = defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]] ?? [:]
+            all[selectedUID] = chainBypassed
+            defaults.set(all, forKey: Keys.chainBypass)
+        }
+    }
+
     /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
@@ -134,6 +145,7 @@ final class RouterModel: ObservableObject {
         /// Older setting (one EQ per pair), migrated into `effects`.
         static let eqAssignments = "eqAssignmentsByDevice"
         static let effects = "effectChainsByDevice"
+        static let chainBypass = "chainBypassByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
         static let showGainStaging = "showGainStaging"
@@ -560,7 +572,20 @@ final class RouterModel: ObservableObject {
             .map(pairLabel).joined(separator: ", ")
     }
 
+    func isChainBypassed(_ pair: Int) -> Bool {
+        pair < chainBypassed.count && chainBypassed[pair]
+    }
+
+    func setChainBypassed(_ bypassed: Bool, for pair: Int) {
+        var all = (0..<pairCount).map { isChainBypassed($0) }
+        guard pair < all.count else { return }
+        all[pair] = bypassed
+        chainBypassed = all
+    }
+
     private func loadEffects() {
+        let savedBypass = (defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]])?[selectedUID] ?? []
+        chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
         let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
         if let chains = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
@@ -594,7 +619,8 @@ final class RouterModel: ObservableObject {
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }
-            .filter { !$0.1 }
+            // A bypassed chain keeps its effects loaded but processes none of them.
+            .filter { !$0.1 && !isChainBypassed(pair) }
             .map { $0.0 }
         }
         effectNodes = nodes

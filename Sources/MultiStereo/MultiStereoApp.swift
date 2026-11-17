@@ -77,6 +77,27 @@ struct ContentView: View {
     }
 }
 
+/// Switches a pair's whole effect chain on or off (bypass), keeping each effect's own setting.
+struct ChainBypassToggle: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        let bypassed = model.isChainBypassed(pair)
+        Button {
+            model.setChainBypassed(!bypassed, for: pair)
+        } label: {
+            Image(systemName: "power")
+                .foregroundStyle(bypassed ? Color.secondary : Color.green)
+                .frame(width: 16)
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.chain(for: pair).isEmpty)
+        .help(bypassed ? Text("Effects of this pair are bypassed. Click to turn them on.")
+                       : Text("Click to bypass all effects of this pair."))
+    }
+}
+
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
     @EnvironmentObject private var model: RouterModel
@@ -90,23 +111,27 @@ struct EffectsSummaryView: View {
                     .controlSize(.small)
             }
             ForEach(0..<model.pairCount, id: \.self) { pair in
-                Button {
-                    model.showEffectsEditor(pair: pair)
-                } label: {
-                    HStack {
-                        Text(model.pairLabel(pair))
-                            .monospacedDigit()
-                            .frame(width: 40, alignment: .leading)
-                        Text(model.chainSummary(for: pair))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .foregroundStyle(model.chain(for: pair).isEmpty ? .secondary : .primary)
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                HStack(spacing: 6) {
+                    ChainBypassToggle(pair: pair)
+                    Button {
+                        model.showEffectsEditor(pair: pair)
+                    } label: {
+                        HStack {
+                            Text(model.pairLabel(pair))
+                                .monospacedDigit()
+                                .frame(width: 40, alignment: .leading)
+                            Text(model.chainSummary(for: pair))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .strikethrough(model.isChainBypassed(pair))
+                                .foregroundStyle(model.chain(for: pair).isEmpty || model.isChainBypassed(pair) ? .secondary : .primary)
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
     }

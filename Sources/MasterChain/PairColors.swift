@@ -67,32 +67,47 @@ struct PairColorDot: View {
     let pair: Int
 
     var body: some View {
-        if model.colorCodePairs {
-            Menu {
-                Button("Custom color…") { model.chooseCustomPairColor(for: pair) }
-                Divider()
-                ForEach(PairColor.allCases) { choice in
-                    Button {
-                        model.setPairColor(choice, for: pair)
-                    } label: {
-                        Label {
-                            Text(choice.label)
-                        } icon: {
-                            Image(systemName: model.pairColorChoice(pair) == choice ? "checkmark.circle.fill" : "circle.fill")
-                                .foregroundStyle(choice.color)
-                        }
+        Menu {
+            // Turning color coding on and off right here, so it's easy to find.
+            Toggle("Color by output pair", isOn: $model.colorCodePairs)
+            Divider()
+            Button("Custom color…") {
+                model.colorCodePairs = true
+                model.chooseCustomPairColor(for: pair)
+            }
+            ForEach(PairColor.allCases) { choice in
+                Button {
+                    model.setPairColor(choice, for: pair)
+                    model.colorCodePairs = true
+                } label: {
+                    Label {
+                        Text(choice.label)
+                    } icon: {
+                        Image(systemName: model.pairColorChoice(pair) == choice ? "checkmark.circle.fill" : "circle.fill")
+                            .foregroundStyle(choice.color)
                     }
                 }
-            } label: {
+            }
+            Divider()
+            Button("Reset colors") { model.resetPairColors() }
+        } label: {
+            // Filled in the pair's color when color coding is on; an empty ring otherwise.
+            if model.colorCodePairs {
                 Circle()
                     .fill(model.pairColorValue(pair))
                     .frame(width: 10, height: 10)
+            } else {
+                Circle()
+                    .strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.2)
+                    .frame(width: 10, height: 10)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(Text("Color of the outputs \(model.pairLabel(pair))"))
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(model.colorCodePairs
+              ? Text("Color of the outputs \(model.pairLabel(pair))")
+              : Text("Color coding by output pair (off) – click to choose a color"))
     }
 }
 

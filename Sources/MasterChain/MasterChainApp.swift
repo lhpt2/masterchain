@@ -335,6 +335,7 @@ struct VolumeView: View {
             ForEach(0..<model.pairCount, id: \.self) { pair in
                 let volume = model.volume(for: pair)
                 HStack(spacing: 8) {
+                    PairColorDot(pair: pair)
                     Text(model.pairLabel(pair))
                         .monospacedDigit()
                         .frame(width: 40, alignment: .leading)
@@ -429,6 +430,8 @@ struct RoutingView: View {
         VStack(spacing: 4) {
             ForEach(0..<channelCount, id: \.self) { channel in
                 HStack(spacing: 8) {
+                    // Channels of a pair share its color (when color coding is on).
+                    PairColorBar(pair: channel / 2)
                     Text(name(channel))
                         .lineLimit(1)
                         .truncationMode(.tail)

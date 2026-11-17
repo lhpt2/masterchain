@@ -242,6 +242,147 @@ final class RouterModel: ObservableObject {
         return (node.inputPeak, node.outputPeak)
     }
 
+    // MARK: Saved chains (like REAPER's FX chains)
+
+    /// ~/Library/Application Support/MultiStereo/FX Chains
+    var chainsFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MultiStereo/FX Chains", isDirectory: true)
+    }
+
+    /// Saved chains, alphabetically.
+    func savedChains() -> [(name: String, url: URL)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == ChainPreset.fileExtension }
+            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Asks for a name and saves the pair's chain as a file.
+    func saveChain(of pair: Int) {
+        guard !chain(for: pair).isEmpty else { return }
+        guard let name = Self.askForName(title: String(localized: "Save effect chain"),
+                                         message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
+                                         defaultName: chainSummary(for: pair)) else { return }
+        let url = chainsFolder.appendingPathComponent(ChainPreset.fileName(for: name))
+        if FileManager.default.fileExists(atPath: url.path),
+           !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
+        do {
+            try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
+            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles)
+            try preset.encoded().write(to: url, options: .atomic)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Loads a saved chain into a pair, replacing its chain or appending to it.
+    func loadChain(_ url: URL, into pair: Int, append: Bool) {
+        do {
+            let preset = try ChainPreset.decode(Data(contentsOf: url))
+            let result = preset.instantiate(existingProfiles: eqProfiles)
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            updateChain(for: pair) { chain in
+                chain = append ? chain + result.slots : result.slots
+            }
+        } catch {
+            errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
+        }
+    }
+
+    func deleteChain(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard Self.confirm(String(localized: "Delete the chain “\(name)”?")) else { return }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+
+    func revealChainsFolder() {
+        try? FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(chainsFolder)
+    }
+
+    // MARK: JSFX presets (RPL, like REAPER)
+
+    /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
+    func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        guard let node = effectNodes[slotID] as? JSFXNode else { return ([], []) }
+        return (JSFXPresets.load(bankPath: node.info.factoryBankPath),
+                JSFXPresets.load(bankPath: JSFXPresets.userBankPath(forPlugin: node.path)))
+    }
+
+    func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { slot in
+            guard case .jsfx(let path, _) = slot.kind else { return }
+            slot.kind = .jsfx(path: path, sliders: preset.sliders)
+        }
+    }
+
+    /// Asks for a name and saves the slot's current slider values as a user preset.
+    func saveJSFXPreset(slot slotID: UUID, in pair: Int) {
+        guard let node = effectNodes[slotID] as? JSFXNode,
+              let slot = chain(for: pair).first(where: { $0.id == slotID }),
+              case .jsfx(_, let values) = slot.kind else { return }
+        guard let name = Self.askForName(title: String(localized: "Save preset"),
+                                         message: String(localized: "Saves the current settings of “\(node.info.name)”."),
+                                         defaultName: "") else { return }
+        let bank = JSFXPresets.userBankPath(forPlugin: node.path)
+        if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
+           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+        // Store every slider, so the preset is complete even if defaults change.
+        var sliders: [Int: Double] = [:]
+        for slider in node.info.sliders { sliders[slider.index] = values[slider.index] ?? slider.defaultValue }
+        do {
+            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders), toBank: bank, bankName: node.info.name)
+            objectWillChange.send() // menus list the presets
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID) {
+        guard let node = effectNodes[slotID] as? JSFXNode,
+              Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
+        do {
+            try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.userBankPath(forPlugin: node.path))
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func revealJSFXPresetsFolder() {
+        try? FileManager.default.createDirectory(at: JSFXPresets.userFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(JSFXPresets.userFolder)
+    }
+
+    // MARK: Dialogs
+
+    /// Small dialog with a text field; `nil` if cancelled or empty.
+    private static func askForName(title: String, message: String, defaultName: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = defaultName
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    private static func confirm(_ question: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = question
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// Short description of a chain for the menu, e.g. "EQ: Sub → EQ: Loudness".
     func chainSummary(for pair: Int) -> String {
         let names = chain(for: pair).filter { !$0.bypassed }.map(slotName)

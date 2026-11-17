@@ -10,6 +10,8 @@ struct JSFXInfo: Equatable {
     var inputs: Int
     var outputs: Int
     var sliders: [JSFXSlider]
+    /// The plugin's own preset library (`.rpl` next to it), or "" if it has none.
+    var factoryBankPath: String
 }
 
 struct JSFXLoadError: LocalizedError {
@@ -88,7 +90,8 @@ final class JSFXNode: EffectNode {
                         author: Self.string(ysfx_get_author(fx)) ?? "",
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
-                        sliders: Self.readSliders(fx))
+                        sliders: Self.readSliders(fx),
+                        factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
 
         inputs = .allocate(capacity: 2)
         inputs.initialize(repeating: nil, count: 2)

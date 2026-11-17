@@ -126,3 +126,31 @@
 "Out" = "Out";
 "Level" = "Pegel";
 "Gain in dB. Drag up or down, double-click for 0 dB." = "Verstärkung in dB. Nach oben oder unten ziehen, Doppelklick für 0 dB.";
+
+/* Saved chains and presets */
+"Chains" = "Ketten";
+"Save chain…" = "Kette speichern …";
+"No saved chains" = "Keine gespeicherten Ketten";
+"Load (replaces the chain)" = "Laden (ersetzt die Kette)";
+"Append to the chain" = "An die Kette anhängen";
+"Delete" = "Löschen";
+"Show chains folder" = "Ketten-Ordner zeigen";
+"Save effect chain" = "Effektkette speichern";
+"Saves the chain of %@ so you can load it on any pair later." = "Speichert die Kette von %@, damit du sie später auf jedes Paar laden kannst.";
+"A chain named “%@” already exists. Replace it?" = "Es gibt schon eine Kette namens „%@“. Ersetzen?";
+"The chain could not be loaded: %@" = "Die Kette konnte nicht geladen werden: %@";
+"Delete the chain “%@”?" = "Die Kette „%@“ löschen?";
+"Plugin presets" = "Presets";
+"No presets yet" = "Noch keine Presets";
+"Your presets" = "Eigene Presets";
+"Factory presets" = "Werks-Presets";
+"Save preset…" = "Preset speichern …";
+"Delete preset" = "Preset löschen";
+"Show presets folder" = "Preset-Ordner zeigen";
+"Save preset" = "Preset speichern";
+"Saves the current settings of “%@”." = "Speichert die aktuellen Einstellungen von „%@“.";
+"A preset named “%@” already exists. Replace it?" = "Es gibt schon ein Preset namens „%@“. Ersetzen?";
+"Delete the preset “%@”?" = "Das Preset „%@“ löschen?";
+"The preset file could not be saved: %@" = "Die Preset-Datei konnte nicht gespeichert werden: %@";
+"Save" = "Speichern";
+"OK" = "OK";

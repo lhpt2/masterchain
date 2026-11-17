@@ -206,7 +206,7 @@ struct EffectsSummaryView: View {
 }
 
 /// Switches one effect on or off (bypass), styled like the chain's power button.
-private struct EffectPowerButton: View {
+struct EffectPowerButton: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int
     let slot: EffectSlot

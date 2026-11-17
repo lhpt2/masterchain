@@ -237,13 +237,7 @@ struct EffectsEditorView: View {
         let failed = model.jsfxErrors[slot.id] != nil
         return HStack(spacing: 6) {
             PairColorBar(pair: pair)
-            Toggle("", isOn: Binding(
-                get: { !slot.bypassed },
-                set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
-            ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .help("Bypass")
+            EffectPowerButton(pair: pair, slot: slot)
 
             Image(systemName: failed ? "exclamationmark.triangle.fill" : slot.eqProfileID != nil ? "slider.vertical.3" : "puzzlepiece.extension")
                 .foregroundStyle(failed ? Color.orange : Color.secondary)

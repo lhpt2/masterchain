@@ -240,7 +240,8 @@ private struct RackPairView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            ForEach(chain) { slot in
+            // The compact rack leaves bypassed effects out completely.
+            ForEach(chain.filter { !(model.rackCompact && $0.bypassed) }) { slot in
                 RackSlotView(pair: pair, slot: slot)
             }
         }
@@ -328,17 +329,11 @@ private struct RackSlotView: View {
     private var fullBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Toggle("", isOn: Binding(
-                    get: { !slot.bypassed },
-                    set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .help("Bypass")
+                EffectPowerButton(pair: pair, slot: slot)
                 Text(model.slotName(slot))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .foregroundStyle(slot.bypassed ? .secondary : .primary)
                 Spacer()
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
@@ -360,12 +355,14 @@ private struct RackSlotView: View {
                 .buttonStyle(.borderless)
                 .help("Edit")
             }
-            content
-            if model.showGainStaging {
-                GainStagingStrip(slot: slot, pair: pair, compact: true)
+            // A bypassed effect is just its line; graphics and controls come back when it's on.
+            if !slot.bypassed {
+                content
+                if model.showGainStaging {
+                    GainStagingStrip(slot: slot, pair: pair, compact: true)
+                }
             }
         }
-        .opacity(slot.bypassed ? 0.55 : 1)
     }
 
     /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.

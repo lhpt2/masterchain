@@ -255,14 +255,14 @@ like a column of the full rack; in the rack with all chains, each column has a t
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, each with a small name
-tag (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
+tag; bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
 staging, the effects window and the placement buttons.
 
 **Rack** in the menu opens a window with all chains side by side, one column per pair. The
 arrow next to it (or the button in a column's header) opens a single chain in a rack window
 of its own, so you can place each chain separately. Each rack window has its own placement, size
 and position. The rack shows each chain's volume, EQ curves and
-the plugins' graphics, each effect with a bypass switch. JSFX plugins without graphics show
+the plugins' graphics, each effect with a power button (a bypassed effect shrinks to its line). JSFX plugins without graphics show
 their controls (sliders and menus) right in the rack. For plugins with graphics and for the
 10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With
 *Gain staging* checked, each effect also shows its input/output gain knobs and meters. At the top you choose where the rack

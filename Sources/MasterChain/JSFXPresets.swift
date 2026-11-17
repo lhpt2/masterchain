@@ -27,6 +27,13 @@ enum JSFXPresets {
         return userFolder.appendingPathComponent(name + ".rpl").path
     }
 
+    /// The 10-band EQ's own presets: the same RPL format, its settings stored as sliders
+    /// (see `EQPresetSliders`).
+    static var eqBankPath: String {
+        userFolder.appendingPathComponent("10-band EQ.rpl").path
+    }
+    static let eqBankName = "MasterChain 10-band EQ"
+
     /// All presets in an RPL file (empty if it doesn't exist or can't be read).
     static func load(bankPath path: String) -> [JSFXPreset] {
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path),

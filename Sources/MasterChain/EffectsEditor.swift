@@ -99,11 +99,17 @@ struct EffectsEditorView: View {
                         .frame(width: 260)
                         .frame(maxHeight: .infinity, alignment: .top)
                     Divider()
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) { detail }
-                            .padding(.leading, 16)
-                            .padding(.trailing, 4)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // The detail's size goes to the plugin graphics, which scale with the window.
+                    // Its width leaves room for a scroll bar, so one appearing can't shrink the
+                    // graphics (and make itself disappear again, in a loop).
+                    GeometryReader { geo in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) { detail }
+                                .padding(.leading, 16)
+                                .padding(.trailing, 4)
+                                .frame(width: max(geo.size.width - RackView.scrollerReserve, 200), alignment: .topLeading)
+                        }
+                        .environment(\.effectsDetailHeight, geo.size.height)
                     }
                 }
             }
@@ -606,6 +612,63 @@ struct ChainsMenu: View {
 
 
 /// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
+/// Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): the built-in
+/// curves as factory presets, your own, save and delete.
+struct EQPresetsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let profileID: UUID
+    var compact = false
+
+    var body: some View {
+        let presets = model.eqPresets()
+        return Menu {
+            if !presets.user.isEmpty {
+                Section("Your presets") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.applyEQPreset(preset, to: profileID) }
+                    }
+                }
+            }
+            Section("Factory presets") {
+                ForEach(presets.factory) { preset in
+                    Button(preset.name) { model.applyEQPreset(preset, to: profileID) }
+                }
+            }
+            Divider()
+            Button("Save preset…") { model.saveEQPreset(from: profileID) }
+            if !presets.user.isEmpty {
+                Menu("Delete preset") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.deleteEQPreset(preset) }
+                    }
+                }
+            }
+            Button("Reset all Q values") {
+                model.updateEQProfile(profileID) { $0.qs = GraphicEQ.defaultQs }
+            }
+            Divider()
+            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+        } label: {
+            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }
+        }
+        .fixedSize()
+        .help("Presets")
+    }
+}
+
+extension EQCurve {
+    var localizedName: String {
+        switch self {
+        case .flat: String(localized: "Flat")
+        case .bassBoost: String(localized: "Bass boost")
+        case .trebleBoost: String(localized: "Treble boost")
+        case .loudness: String(localized: "Loudness")
+        case .vocal: String(localized: "Vocal")
+        case .bassCut: String(localized: "Bass cut")
+        }
+    }
+}
+
 struct JSFXPresetsMenu: View {
     @EnvironmentObject private var model: RouterModel
     let slotID: UUID
@@ -656,8 +719,9 @@ struct JSFXPresetsMenu: View {
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
     @EnvironmentObject private var model: RouterModel
-    /// Maximum height of plugin graphics in the effects window (they also fit its width).
-    @AppStorage("effectsWindowGraphicsHeight") private var graphicsHeight: Double = 320
+    /// Height of the effects window's detail area: the plugin graphics fill its width, up to
+    /// this height minus room for the header (and gain staging), so they scale with the window.
+    @Environment(\.effectsDetailHeight) private var detailHeight
     let slotID: UUID
     let pair: Int
     let path: String
@@ -682,10 +746,8 @@ struct JSFXEditor: View {
                 }
             } else if let info = model.jsfxInfo(slotID) {
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    VStack(spacing: 2) {
-                        JSFXGraphicsPanel(renderer: renderer, maxHeight: graphicsHeight)
-                        HeightResizeBar(height: $graphicsHeight, range: 120...1200, defaultHeight: 320)
-                    }
+                    JSFXGraphicsPanel(renderer: renderer,
+                                      maxHeight: max(160, detailHeight - (model.showGainStaging ? 190 : 70)))
                 }
                 sliders(info)
             }
@@ -944,18 +1006,7 @@ struct EQProfileEditor: View {
 
             Spacer()
 
-            Menu("Curves") {
-                ForEach(EQCurve.allCases, id: \.self) { curve in
-                    Button(curveName(curve)) {
-                        model.updateEQProfile(profile.id) { $0.gains = curve.gains }
-                    }
-                }
-                Divider()
-                Button("Reset all Q values") {
-                    model.updateEQProfile(profile.id) { $0.qs = GraphicEQ.defaultQs }
-                }
-            }
-            .fixedSize()
+            EQPresetsMenu(profileID: profile.id)
 
             Button(role: .destructive) {
                 model.deleteEQProfile(profile.id)
@@ -975,16 +1026,6 @@ struct EQProfileEditor: View {
             : String(localized: "Used by: \(pairs)")
     }
 
-    private func curveName(_ curve: EQCurve) -> LocalizedStringKey {
-        switch curve {
-        case .flat: "Flat"
-        case .bassBoost: "Bass boost"
-        case .trebleBoost: "Treble boost"
-        case .loudness: "Loudness"
-        case .vocal: "Vocal"
-        case .bassCut: "Bass cut"
-        }
-    }
 }
 
 /// Native vertical slider (`NSSlider` with `isVertical`). SwiftUI's `Slider` can't be
@@ -1152,5 +1193,17 @@ struct HeightResizeBar: View {
                 if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
             }
             .help(Text("Drag to change the height, double-click for the default height"))
+    }
+}
+
+private struct EffectsDetailHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 400
+}
+
+extension EnvironmentValues {
+    /// Height of the effects window's detail area (see `JSFXEditor`).
+    var effectsDetailHeight: CGFloat {
+        get { self[EffectsDetailHeightKey.self] }
+        set { self[EffectsDetailHeightKey.self] = newValue }
     }
 }

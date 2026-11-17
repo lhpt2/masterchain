@@ -205,3 +205,31 @@ public enum EQStorage {
         assignments.map { $0?.uuidString ?? "" }
     }
 }
+
+/// The 10-band EQ's settings as numbered "sliders", so its presets use the same format as the
+/// JSFX plugins' (REAPER's RPL): sliders 0–9 are the band gains (dB), 10–19 the Qs, 20 the
+/// preamp (dB).
+public enum EQPresetSliders {
+    public static let qOffset = GraphicEQ.bandCount
+    public static let preampIndex = 2 * GraphicEQ.bandCount
+
+    public static func sliders(of profile: EQProfile) -> [Int: Double] {
+        var sliders: [Int: Double] = [preampIndex: profile.preamp]
+        for band in 0..<GraphicEQ.bandCount {
+            sliders[band] = band < profile.gains.count ? profile.gains[band] : 0
+            sliders[qOffset + band] = band < profile.qs.count ? profile.qs[band] : GraphicEQ.q
+        }
+        return sliders
+    }
+
+    /// Applies preset sliders to a profile (name and ID stay). Missing values keep their default:
+    /// 0 dB, the standard Q, no preamp. Values are clamped to the EQ's ranges.
+    public static func apply(_ sliders: [Int: Double], to profile: inout EQProfile) {
+        func clampGain(_ value: Double) -> Double {
+            value.isFinite ? min(max(value, GraphicEQ.gainRange.lowerBound), GraphicEQ.gainRange.upperBound) : 0
+        }
+        profile.gains = (0..<GraphicEQ.bandCount).map { clampGain(sliders[$0] ?? 0) }
+        profile.qs = (0..<GraphicEQ.bandCount).map { GraphicEQ.clampQ(sliders[qOffset + $0] ?? GraphicEQ.q) }
+        profile.preamp = clampGain(sliders[preampIndex] ?? 0)
+    }
+}

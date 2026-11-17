@@ -166,4 +166,27 @@ final class EQStorageTests: XCTestCase {
         XCTAssertTrue(EQProfile(name: "x").isFlat)
         XCTAssertFalse(EQProfile(name: "x", preamp: -1).isFlat)
     }
+
+    func testPresetSlidersRoundTrip() {
+        var profile = EQProfile(name: "A", gains: [1, 2, 3, 4, 5, -1, -2, -3, -4, -5], preamp: -2.5)
+        profile.qs[3] = 4
+        let sliders = EQPresetSliders.sliders(of: profile)
+        XCTAssertEqual(sliders.count, 21)
+        var copy = EQProfile(name: "B")
+        EQPresetSliders.apply(sliders, to: &copy)
+        XCTAssertEqual(copy.gains, profile.gains)
+        XCTAssertEqual(copy.qs, profile.qs)
+        XCTAssertEqual(copy.preamp, -2.5)
+        XCTAssertEqual(copy.name, "B")
+    }
+
+    func testPresetSlidersClampAndDefaultMissingValues() {
+        var profile = EQProfile(name: "x", gains: Array(repeating: 6, count: GraphicEQ.bandCount), preamp: 3)
+        EQPresetSliders.apply([0: 40, 10: 100], to: &profile)
+        XCTAssertEqual(profile.gains[0], GraphicEQ.gainRange.upperBound)
+        XCTAssertEqual(profile.gains[1], 0)
+        XCTAssertEqual(profile.qs[0], GraphicEQ.qRange.upperBound)
+        XCTAssertEqual(profile.qs[1], GraphicEQ.q)
+        XCTAssertEqual(profile.preamp, 0)
+    }
 }

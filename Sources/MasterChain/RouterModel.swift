@@ -610,7 +610,7 @@ final class RouterModel: ObservableObject {
 
     /// Loads a saved chain into a pair, replacing its chain or appending to it.
     /// `restoreWindows` overrides the "restore FX window positions" option (e.g. at launch).
-    func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil) {
+    func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil, restoreRack: Bool = true) {
         do {
             let preset = try ChainPreset.decode(Data(contentsOf: url))
             let result = preset.instantiate(existingProfiles: eqProfiles)
@@ -631,7 +631,7 @@ final class RouterModel: ObservableObject {
                 for (saved, slot) in zip(preset.slots, result.slots) {
                     if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
                 }
-                if !append, let rack = preset.rack { restoreRack(pair: pair, rack) }
+                if !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
             }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
@@ -666,9 +666,30 @@ final class RouterModel: ObservableObject {
                 continue
             }
             // The replaced effects' windows don't reopen.
-            for slot in chain(for: pair) { forgetOpenWindow(slot.id) }
-            loadChain(url, into: pair, append: false, restoreWindows: true)
+            let previous = chain(for: pair)
+            for slot in previous { forgetOpenWindow(slot.id) }
+            // A rack that was open at quit reopens where it was, not where the file says.
+            let rackWasOpen = (defaults.stringArray(forKey: Keys.rackOpen) ?? []).contains(Self.rackKey(pair: pair))
+            loadChain(url, into: pair, append: false, restoreWindows: true, restoreRack: !rackWasOpen)
+            keepRackZoom(from: previous, to: chain(for: pair))
         }
+    }
+
+    /// Sizes in the rack survive relaunching with a launch chain: each new effect takes the size
+    /// the effect at the same place had in the last session (same plugin file, or both EQs).
+    /// The old slots' entries are dropped.
+    private func keepRackZoom(from old: [EffectSlot], to new: [EffectSlot]) {
+        for (before, after) in zip(old, new) {
+            let same: Bool
+            switch (before.kind, after.kind) {
+            case (.eq, .eq): same = true
+            case let (.jsfx(a, _), .jsfx(b, _)): same = a == b
+            default: same = false
+            }
+            if same, let zoom = rackZoom[before.id] { rackZoom[after.id] = zoom }
+        }
+        let kept = Set(new.map(\.id))
+        for slot in old where !kept.contains(slot.id) { rackZoom[slot.id] = nil }
     }
 
     // MARK: Open FX windows across launches
@@ -766,6 +787,51 @@ final class RouterModel: ObservableObject {
               Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
         do {
             try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.userBankPath(forPlugin: node.path))
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: EQ presets (same RPL format)
+
+    /// Factory presets (the built-in curves) and the user's own presets of the 10-band EQ.
+    func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        let factory = EQCurve.allCases.map { curve in
+            var profile = EQProfile(name: "")
+            profile.gains = curve.gains
+            return JSFXPreset(name: curve.localizedName, sliders: EQPresetSliders.sliders(of: profile))
+        }
+        return (factory, JSFXPresets.load(bankPath: JSFXPresets.eqBankPath))
+    }
+
+    /// Sets an EQ profile's bands, Qs and preamp from a preset (its name stays).
+    func applyEQPreset(_ preset: JSFXPreset, to profileID: UUID) {
+        updateEQProfile(profileID) { EQPresetSliders.apply(preset.sliders, to: &$0) }
+    }
+
+    /// Asks for a name and saves an EQ profile's settings as a user preset.
+    func saveEQPreset(from profileID: UUID) {
+        guard let profile = eqProfile(profileID) else { return }
+        guard let name = Self.askForName(title: String(localized: "Save preset"),
+                                         message: String(localized: "Saves the current settings of the 10-band EQ."),
+                                         defaultName: profile.name) else { return }
+        let bank = JSFXPresets.eqBankPath
+        if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
+           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+        do {
+            try JSFXPresets.save(JSFXPreset(name: name, sliders: EQPresetSliders.sliders(of: profile)),
+                                 toBank: bank, bankName: JSFXPresets.eqBankName)
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteEQPreset(_ preset: JSFXPreset) {
+        guard Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
+        do {
+            try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.eqBankPath)
             objectWillChange.send()
         } catch {
             errorMessage = error.localizedDescription

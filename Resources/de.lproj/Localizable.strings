@@ -257,3 +257,4 @@
 "Drag to change the height, double-click for the default height" = "Ziehen ändert die Höhe, Doppelklick stellt die Standardhöhe her";
 "Height of the EQ curve in the rack: %lld %%" = "Höhe der EQ-Kurve im Rack: %lld %%";
 "Save and restore the rack window and plugin sizes in the rack" = "Rackfenster und Plugin-Größen im Rack speichern und wiederherstellen";
+"Saves the current settings of the 10-band EQ." = "Speichert die aktuellen Einstellungen des 10-Band-EQ.";

@@ -195,6 +195,11 @@ reuses a profile with identical settings or adds a new one.
   preset library*), and libraries from REAPER can be copied there.
 - Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
 
+The **10-band EQ** has the same preset menu, in the same format: its factory presets are the
+built-in curves, and your presets go to `10-band EQ.rpl` in the same folder (sliders 1–10 are the
+band gains, 11–20 the Qs, 21 the preamp). A preset sets the profile's bands, Qs and preamp; the
+profile's name stays.
+
 In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too. Plugins with graphics
 also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack*, *Fill rack width*
 (scales with the window) or 50 to 200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
@@ -269,8 +274,9 @@ their controls (sliders and menus) right in the rack. For plugins with graphics 
 10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With
 *Gain staging* checked, each effect also shows its input/output gain knobs and meters.
 Plugin graphics are resized with the magnifier menu or the handle in their corner; an EQ curve's
-height the same way (its handle drags up and down). In the effects window, the grip below the EQ
-curve or the plugin graphics changes their height (double-click for the default). At the top you choose where the rack
+height the same way (its handle drags up and down). These sizes are kept between launches, also
+for pairs that start with a saved chain. In the effects window, plugin graphics scale with the
+window, and the grip below the EQ curve changes its height (double-click for the default). At the top you choose where the rack
 sits:
 - **Window:** a regular window.
 - **Always on top:** above all other windows, on all Spaces.

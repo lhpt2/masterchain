@@ -369,6 +369,9 @@ private struct RackSlotView: View {
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
                         .menuStyle(.borderlessButton)
+                } else if case .eq(let profileID) = slot.kind, model.eqProfile(profileID) != nil {
+                    EQPresetsMenu(profileID: profileID, compact: true)
+                        .menuStyle(.borderlessButton)
                 }
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu

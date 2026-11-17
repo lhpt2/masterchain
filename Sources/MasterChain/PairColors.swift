@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Colors to mark which output pair an effect belongs to.
@@ -104,6 +105,28 @@ struct PluginPairBadge: View {
             .padding(.horizontal, 8)
             .frame(height: 28)
             .help(Text("Outputs \(model.pairLabel(pair))"))
+        }
+    }
+}
+
+/// Tints a window in an output pair's color: title bar and a frame around the content.
+@MainActor
+enum PairWindowTint {
+    static func apply(_ color: Color?, to window: NSWindow) {
+        guard let contentView = window.contentView else { return }
+        contentView.wantsLayer = true
+        if let color {
+            let tint = NSColor(color)
+            // A transparent title bar shows the window's background color: a light tint of the pair color.
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor.windowBackgroundColor.blended(withFraction: 0.35, of: tint) ?? tint
+            // Drawn above the window's content (layer borders sit on top of sublayers).
+            contentView.layer?.borderWidth = 3
+            contentView.layer?.borderColor = tint.cgColor
+        } else {
+            window.titlebarAppearsTransparent = false
+            window.backgroundColor = .windowBackgroundColor
+            contentView.layer?.borderWidth = 0
         }
     }
 }

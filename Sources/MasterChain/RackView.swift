@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import MasterChainCore
 import SwiftUI
@@ -50,6 +51,7 @@ enum RackPlacement: String, CaseIterable, Identifiable {
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
+    private var tintObserver: AnyCancellable?
 
     /// `pair == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
@@ -71,6 +73,18 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         window.center()
         // Remember size and position between launches, per rack.
         window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
+
+        // A rack of one chain is tinted in that pair's color, like the FX windows.
+        if let pair {
+            let tint = { [weak self, weak model] in
+                guard let self, let model else { return }
+                PairWindowTint.apply(model.pairColor(pair), to: self.window)
+            }
+            tintObserver = model.objectWillChange.sink { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
+            }
+            tint()
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -210,9 +224,14 @@ private struct RackPairView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+        .background {
+            if let color = model.pairColor(pair) {
+                RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.10))
+            }
+        }
         .overlay {
             if let color = model.pairColor(pair) {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.7), lineWidth: 2)
+                RoundedRectangle(cornerRadius: 10).strokeBorder(color, lineWidth: 3)
             }
         }
         .opacity(model.isChainBypassed(pair) ? 0.6 : 1)

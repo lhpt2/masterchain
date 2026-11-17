@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import MasterChainCore
 import SwiftUI
@@ -8,6 +9,7 @@ final class EffectsWindowController {
     private unowned let model: RouterModel
     private var window: NSWindow?
     private let selection = EffectsSelection()
+    private var tintObservers: [AnyCancellable] = []
 
     init(model: RouterModel) {
         self.model = model
@@ -28,9 +30,21 @@ final class EffectsWindowController {
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
+            // Tinted in the color of the selected pair (when color coding is on).
+            for publisher in [model.objectWillChange.eraseToAnyPublisher(), selection.objectWillChange.eraseToAnyPublisher()] {
+                tintObservers.append(publisher.sink { [weak self] _ in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTint() } }
+                })
+            }
+            updateTint()
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func updateTint() {
+        guard let window else { return }
+        PairWindowTint.apply(model.pairColor(selection.pair), to: window)
     }
 }
 

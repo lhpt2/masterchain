@@ -241,7 +241,9 @@ effects window), and **One plugin** (one effect at a time with its graphics or E
 switch between the effects of the chain). The list is the default; the view you choose is remembered. The palette button next to the views turns on
 **color coding by output pair**: each pair gets a color (click its dot to change it), and its
 effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
-bar, next to the outputs they are on.
+bar, next to the outputs they are on. FX windows, the rack of a single chain and the effects window (for the
+selected pair) get a tinted title bar and a colored frame; in the rack with all chains, each
+column is framed and tinted.
 
 ### Rack
 

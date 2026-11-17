@@ -129,6 +129,8 @@ private struct RackPairView: View {
             HStack {
                 Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                 Spacer()
+                ChainsMenu(pair: pair, compact: true)
+                    .menuStyle(.borderlessButton)
                 Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(volume.muted ? Color.red : Color.secondary)
                 Text("\(Int((volume.level * 100).rounded()))%")
@@ -171,6 +173,10 @@ private struct RackSlotView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
+                if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
+                    JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
+                        .menuStyle(.borderlessButton)
+                }
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     Button { model.openJSFXGraphics(slot.id) } label: {
                         Image(systemName: "macwindow")

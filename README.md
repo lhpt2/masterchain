@@ -169,6 +169,8 @@ reuses a profile with identical settings or adds a new one.
   preset library*), and libraries from REAPER can be copied there.
 - Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
 
+In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too.
+
 For the built-in EQ, the **EQ profiles** are the presets: pick one per EQ slot, or save the
 current settings as a new profile.
 

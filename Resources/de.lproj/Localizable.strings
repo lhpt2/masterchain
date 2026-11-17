@@ -165,3 +165,4 @@
 "The preset file could not be saved: %@" = "Die Preset-Datei konnte nicht gespeichert werden: %@";
 "Save" = "Speichern";
 "OK" = "OK";
+"Save or load effect chains" = "Effektketten speichern oder laden";

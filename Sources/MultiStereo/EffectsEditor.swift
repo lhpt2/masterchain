@@ -134,7 +134,7 @@ struct EffectsEditorView: View {
                 Toggle("Gain staging", isOn: $model.showGainStaging)
                     .toggleStyle(.checkbox)
                     .help("Show input/output gain and level meters for each effect")
-                chainsMenu
+                ChainsMenu(pair: selection.pair)
                 Menu("Add effect") {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
@@ -155,39 +155,6 @@ struct EffectsEditorView: View {
                 slotRow(slot, index: index)
             }
         }
-    }
-
-    /// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
-    private var chainsMenu: some View {
-        let pair = selection.pair
-        let saved = model.savedChains()
-        return Menu("Chains") {
-            Button("Save chain…") { model.saveChain(of: pair) }
-                .disabled(chain.isEmpty)
-            Divider()
-            if saved.isEmpty {
-                Text("No saved chains")
-            } else {
-                Section("Load (replaces the chain)") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.loadChain(item.url, into: pair, append: false) }
-                    }
-                }
-                Menu("Append to the chain") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.loadChain(item.url, into: pair, append: true) }
-                    }
-                }
-                Menu("Delete") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.deleteChain(item.url) }
-                    }
-                }
-            }
-            Divider()
-            Button("Show chains folder") { model.revealChainsFolder() }
-        }
-        .fixedSize()
     }
 
     private func slotRow(_ slot: EffectSlot, index: Int) -> some View {
@@ -495,6 +462,96 @@ struct JSFXBrowser: View {
     }
 }
 
+/// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
+struct ChainsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    var compact = false
+
+    var body: some View {
+        let saved = model.savedChains()
+        return Menu {
+            Button("Save chain…") { model.saveChain(of: pair) }
+                .disabled(model.chain(for: pair).isEmpty)
+            Divider()
+            if saved.isEmpty {
+                Text("No saved chains")
+            } else {
+                Section("Load (replaces the chain)") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: false) }
+                    }
+                }
+                Menu("Append to the chain") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: true) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.deleteChain(item.url) }
+                    }
+                }
+            }
+            Divider()
+            Button("Show chains folder") { model.revealChainsFolder() }
+        } label: {
+            if compact { Image(systemName: "square.stack.3d.up") } else { Text("Chains") }
+        }
+        .fixedSize()
+        .help("Save or load effect chains")
+    }
+}
+
+
+/// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
+struct JSFXPresetsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let pair: Int
+    var compact = false
+
+    var body: some View {
+        let presets = model.jsfxPresets(slotID)
+        return Menu {
+            if presets.factory.isEmpty && presets.user.isEmpty {
+                Text("No presets yet")
+            }
+            if !presets.user.isEmpty {
+                Section("Your presets") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.applyJSFXPreset(preset, slot: slotID, in: pair) }
+                    }
+                }
+            }
+            if !presets.factory.isEmpty {
+                Section("Factory presets") {
+                    ForEach(presets.factory) { preset in
+                        Button(preset.name) { model.applyJSFXPreset(preset, slot: slotID, in: pair) }
+                    }
+                }
+            }
+            Divider()
+            Button("Save preset…") { model.saveJSFXPreset(slot: slotID, in: pair) }
+            if !presets.user.isEmpty {
+                Menu("Delete preset") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.deleteJSFXPreset(preset, slot: slotID) }
+                    }
+                }
+            }
+            Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
+            Divider()
+            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+        } label: {
+            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }
+        }
+        .fixedSize()
+        .help("Presets")
+    }
+}
+
+
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
     @EnvironmentObject private var model: RouterModel
@@ -529,43 +586,6 @@ struct JSFXEditor: View {
         }
     }
 
-    /// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
-    private var presetsMenu: some View {
-        let presets = model.jsfxPresets(slotID)
-        return Menu("Plugin presets") {
-            if presets.factory.isEmpty && presets.user.isEmpty {
-                Text("No presets yet")
-            }
-            if !presets.user.isEmpty {
-                Section("Your presets") {
-                    ForEach(presets.user) { preset in
-                        Button(preset.name) { model.applyJSFXPreset(preset, slot: slotID, in: pair) }
-                    }
-                }
-            }
-            if !presets.factory.isEmpty {
-                Section("Factory presets") {
-                    ForEach(presets.factory) { preset in
-                        Button(preset.name) { model.applyJSFXPreset(preset, slot: slotID, in: pair) }
-                    }
-                }
-            }
-            Divider()
-            Button("Save preset…") { model.saveJSFXPreset(slot: slotID, in: pair) }
-            if !presets.user.isEmpty {
-                Menu("Delete preset") {
-                    ForEach(presets.user) { preset in
-                        Button(preset.name) { model.deleteJSFXPreset(preset, slot: slotID) }
-                    }
-                }
-            }
-            Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
-            Divider()
-            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
-        }
-        .fixedSize()
-    }
-
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -579,7 +599,7 @@ struct JSFXEditor: View {
                 }
                 Spacer()
                 if model.jsfxInfo(slotID) != nil {
-                    presetsMenu
+                    JSFXPresetsMenu(slotID: slotID, pair: pair)
                 }
                 if model.jsfxInfo(slotID)?.hasGraphics == true {
                     Button("Open in window") { model.openJSFXGraphics(slotID) }

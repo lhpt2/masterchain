@@ -68,6 +68,60 @@ struct EffectMeters: View {
     }
 }
 
+/// "Out = In": sets an effect's output gain once so it is as loud as its input (unlike the
+/// chain's auto gain, which keeps correcting). Below it, what a click would change: the gain
+/// difference, or a check mark when the effect is already matched.
+struct LevelMatchButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    let pair: Int
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Button {
+                model.matchOutputLevel(slot: slot.id, in: pair)
+            } label: {
+                Text("Out = In")
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(slot.bypassed)
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                hint
+            }
+        }
+        .help("Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time.")
+    }
+
+    @ViewBuilder
+    private var hint: some View {
+        if slot.bypassed {
+            Text(" ").font(.caption2)
+        } else if let target = model.matchingOutputGain(slot.id) {
+            let change = target - slot.outputGain
+            if abs(change) < 0.3 {
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.green)
+            } else {
+                Text(String(format: "%+.1f dB", change))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Text("no signal")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
 /// Input and output gain knobs with meters for one effect slot.
 struct GainStagingStrip: View {
     @EnvironmentObject private var model: RouterModel
@@ -81,18 +135,7 @@ struct GainStagingStrip: View {
             EffectMeters(slotID: slot.id, compact: compact)
                 .frame(minWidth: 80)
             gainKnob("Out", value: slot.outputGain) { model.setGain(output: $0, slot: slot.id, in: pair) }
-            Button {
-                model.matchOutputLevel(slot: slot.id, in: pair)
-            } label: {
-                if compact {
-                    Image(systemName: "equal.circle")
-                } else {
-                    Label("Match", systemImage: "equal.circle")
-                }
-            }
-            .buttonStyle(.borderless)
-            .disabled(slot.bypassed)
-            .help("Sets Out so the effect is as loud as its input (measured over the last few seconds)")
+            LevelMatchButton(slot: slot, pair: pair)
         }
         .opacity(slot.bypassed ? 0.5 : 1)
     }
@@ -234,14 +277,7 @@ struct GainStagingSideStrip: View {
                 }
 
                 if side == .output {
-                    Button {
-                        model.matchOutputLevel(slot: slotID, in: pair)
-                    } label: {
-                        Image(systemName: "equal.circle")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(slot.bypassed)
-                    .help("Sets Out so the effect is as loud as its input (measured over the last few seconds)")
+                    LevelMatchButton(slot: slot, pair: pair)
                 }
             }
             .padding(.vertical, 10)

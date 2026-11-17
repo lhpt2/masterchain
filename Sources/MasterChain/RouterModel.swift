@@ -1226,6 +1226,11 @@ final class RouterModel: ObservableObject {
         router.effects.autoGainDB(pair: pair)
     }
 
+    /// The output gain (dB) that would make an effect as loud as its input, or `nil` without signal.
+    func matchingOutputGain(_ slotID: UUID) -> Double? {
+        effectNodes[slotID]?.matchingOutputGainDB.map { ($0 * 10).rounded() / 10 }
+    }
+
     /// Sets an effect's output gain so it is as loud as its input (measured over the last few
     /// seconds of audio). Returns `false` if there was no signal to measure.
     @discardableResult

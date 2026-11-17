@@ -198,7 +198,7 @@
 "Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";
 "Fill rack width" = "An Rack-Breite anpassen";
 "Size in the rack: full width" = "Größe im Rack: volle Breite";
-"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Ausgleichen, links und rechts vom Plugin";
+"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Pegelangleich (Out = In), links und rechts vom Plugin";
 
 /* Menu effects views */
 "Compact" = "Kompakt";
@@ -258,3 +258,6 @@
 "Height of the EQ curve in the rack: %lld %%" = "Höhe der EQ-Kurve im Rack: %lld %%";
 "Save and restore the rack window and plugin sizes in the rack" = "Rackfenster und Plugin-Größen im Rack speichern und wiederherstellen";
 "Saves the current settings of the 10-band EQ." = "Speichert die aktuellen Einstellungen des 10-Band-EQ.";
+"Out = In" = "Out = In";
+"no signal" = "kein Signal";
+"Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time." = "Pegelangleich: stellt Out einmalig so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden). Auto Gain korrigiert dagegen laufend die ganze Kette.";

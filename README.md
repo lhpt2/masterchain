@@ -39,8 +39,9 @@ The app is available in English and German. It follows the system language.
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
   to drive plugins at the level they expect and match the level afterwards
 - **Automatic gain compensation** per chain: the chain's output is kept as loud as its input
-  (RMS over a few seconds, slowly followed, ±24 dB, paused in silence). In gain staging, **Match**
-  sets an effect's output gain once so it is as loud as its input
+  (RMS over a few seconds, slowly followed, ±24 dB, paused in silence). In gain staging, **Out = In**
+  sets an effect's output gain once so it is as loud as its input; below the button you see
+  what a click would change (e.g. −3.2 dB) or a check mark when the effect is already matched
 - **Bypass a whole chain** per pair with one click, right in the menu (power button), without
   losing the effects' own on/off settings
 - **Saved effect chains** (like REAPER's FX chains) and **JSFX presets** in REAPER's RPL format,
@@ -246,7 +247,7 @@ A plugin window's title shows the plugin, the outputs it is on and its place in 
 (e.g. "Distressor — Outputs 3/4 · Plugin 2 of 3"). Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
 or on the desktop (saved per plugin). The dial button next to them shows gain staging
 strips left and right of the plugin: input gain and meter on the left, output gain, meter and
-*Match* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
+*Out = In* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
 size). The small × hides these buttons in all plugin windows;
 *Placement buttons in plugin windows* in the menu shows them again.
 

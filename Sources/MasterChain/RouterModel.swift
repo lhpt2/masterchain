@@ -1443,6 +1443,11 @@ final class RouterModel: ObservableObject {
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
+            // The system output being an aggregate device (e.g. interface + BlackHole) leaves the
+            // tap silent while the apps are muted. MasterChain's own output can be one, though.
+            if let systemOutput = CA.defaultOutputDeviceUID(), CA.aggregateSubDevices(ofUID: systemOutput) != nil {
+                errorMessage = String(localized: "The system output is an aggregate device, so MasterChain may only get silence. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.")
+            }
         } catch {
             isRunning = false
             errorMessage = error.localizedDescription

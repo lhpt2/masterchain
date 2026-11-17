@@ -235,7 +235,7 @@ size). The small × hides these buttons in all plugin windows;
 The menu's *Effects* section has three views: **Compact** (one line per pair), **List** (every
 effect of the chain with a bypass checkbox and buttons to open its own window or show it in the
 effects window), and **One plugin** (one effect at a time with its graphics or EQ curve; ‹ ›
-switch between the effects of the chain).
+switch between the effects of the chain). The list is the default; the view you choose is remembered.
 
 ### Rack
 

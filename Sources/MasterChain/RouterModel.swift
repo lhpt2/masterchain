@@ -262,8 +262,10 @@ final class RouterModel: ObservableObject {
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
+        // The last chosen view; the list by default (or "one plugin" if the older "Graphics"
+        // checkbox was on).
         menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "")
-            ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .compact)
+            ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .list)
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
         saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true

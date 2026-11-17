@@ -23,6 +23,13 @@ enum MenuEffectsMode: String, CaseIterable, Identifiable {
         case .single: "One plugin"
         }
     }
+    var symbol: String {
+        switch self {
+        case .compact: "text.justify.left"
+        case .list: "list.bullet"
+        case .single: "rectangle.on.rectangle"
+        }
+    }
 }
 
 @MainActor
@@ -208,18 +215,46 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
-    func pairColorChoice(_ pair: Int) -> PairColor {
-        pairColors[String(pair)].flatMap(PairColor.init(rawValue:)) ?? .standard(for: pair)
+    /// The preset color of a pair, or `nil` if it has a custom color.
+    func pairColorChoice(_ pair: Int) -> PairColor? {
+        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        return PairColor(rawValue: saved)
+    }
+
+    /// The pair's color (preset or custom), whether or not color coding is on.
+    func pairColorValue(_ pair: Int) -> Color {
+        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
+        return (pairColorChoice(pair) ?? .standard(for: pair)).color
     }
 
     /// The pair's color, or `nil` if color coding is off.
     func pairColor(_ pair: Int) -> Color? {
-        colorCodePairs ? pairColorChoice(pair).color : nil
+        colorCodePairs ? pairColorValue(pair) : nil
     }
 
     func setPairColor(_ color: PairColor, for pair: Int) {
         pairColors[String(pair)] = color.rawValue
     }
+
+    /// Any color, e.g. from the color panel (saved as "#RRGGBB").
+    func setCustomPairColor(_ color: NSColor, for pair: Int) {
+        pairColors[String(pair)] = PairColor.hex(color)
+    }
+
+    /// Opens the macOS color panel to pick any color for a pair; changes apply live.
+    func chooseCustomPairColor(for pair: Int) {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(pairColorValue(pair))
+        colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
+        panel.setTarget(colorPanelTarget)
+        panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
+        panel.title = String(localized: "Color of the outputs \(pairLabel(pair))")
+        NSApp.activate()
+        panel.orderFront(nil)
+    }
+    private let colorPanelTarget = ColorPanelTarget()
 
     func resetPairColors() {
         pairColors = [:]

@@ -107,47 +107,7 @@ struct EffectsSummaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Effects").font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Menu {
-                    Toggle("Color by output pair", isOn: $model.colorCodePairs)
-                    Button("Reset colors") { model.resetPairColors() }
-                        .disabled(!model.colorCodePairs)
-                } label: {
-                    Image(systemName: "paintpalette")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Mark effects with the color of their output pair (here, in the rack, the effects window and FX windows)")
-                Picker("View", selection: $model.menuEffectsMode) {
-                    ForEach(MenuEffectsMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .fixedSize()
-                .help("Compact summary, list of all effects, or one plugin at a time")
-                Menu {
-                    Button("All chains side by side") { model.showRack() }
-                    Divider()
-                    ForEach(0..<model.pairCount, id: \.self) { pair in
-                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
-                    }
-                } label: {
-                    Text("Rack")
-                } primaryAction: {
-                    model.showRack()
-                }
-                .menuStyle(.borderlessButton)
-                .controlSize(.small)
-                .fixedSize()
-                .help("Open the rack: all chains side by side, or one chain per window – also usable as a desktop widget")
-                Button("Edit…") { model.showEffectsEditor() }
-                    .controlSize(.small)
-            }
+            header
             ForEach(0..<model.pairCount, id: \.self) { pair in
                 pairHeader(pair)
                 if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
@@ -161,6 +121,60 @@ struct EffectsSummaryView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// "Effects", then icons: view (compact / list / one plugin), rack, effects window, more.
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Effects").font(.subheadline).foregroundStyle(.secondary)
+            Spacer()
+
+            Picker("View", selection: $model.menuEffectsMode) {
+                ForEach(MenuEffectsMode.allCases) { mode in
+                    Image(systemName: mode.symbol)
+                        .help(Text(mode.label))
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            .help("Compact summary, list of all effects, or one plugin at a time")
+
+            Menu {
+                Button("All chains side by side") { model.showRack() }
+                Divider()
+                ForEach(0..<model.pairCount, id: \.self) { pair in
+                    Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                }
+            } label: {
+                Image(systemName: "rectangle.split.3x1")
+            } primaryAction: {
+                model.showRack()
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget")
+
+            Button { model.showEffectsEditor() } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .buttonStyle(.borderless)
+            .help("Effects window")
+
+            Menu {
+                Toggle("Color by output pair", isOn: $model.colorCodePairs)
+                Button("Reset colors") { model.resetPairColors() }
+                    .disabled(!model.colorCodePairs)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More: color coding by output pair")
         }
     }
 

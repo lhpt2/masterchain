@@ -226,7 +226,6 @@
 /* Pair colors */
 "Color by output pair" = "Nach Ausgangspaar einfärben";
 "Reset colors" = "Farben zurücksetzen";
-"Mark effects with the color of their output pair (here, in the rack, the effects window and FX windows)" = "Effekte mit der Farbe ihres Ausgangspaares markieren (hier, im Rack, im Effekte-Fenster und in den FX-Fenstern)";
 "Color of the outputs %@" = "Farbe der Ausgänge %@";
 "Outputs %@" = "Ausgänge %@";
 "Blue" = "Blau";
@@ -237,3 +236,9 @@
 "Teal" = "Türkis";
 "Yellow" = "Gelb";
 "Red" = "Rot";
+
+/* Menu header */
+"Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget" = "Rack: Klick zeigt alle Ketten nebeneinander, der Pfeil öffnet eine einzelne Kette – auch als Schreibtisch-Widget nutzbar";
+"Effects window" = "Effekte-Fenster";
+"More: color coding by output pair" = "Mehr: Farbmarkierung nach Ausgangspaar";
+"Custom color…" = "Eigene Farbe …";

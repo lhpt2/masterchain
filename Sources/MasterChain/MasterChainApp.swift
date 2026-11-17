@@ -110,6 +110,16 @@ struct EffectsSummaryView: View {
             HStack {
                 Text("Effects").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
+                Menu {
+                    Toggle("Color by output pair", isOn: $model.colorCodePairs)
+                    Button("Reset colors") { model.resetPairColors() }
+                        .disabled(!model.colorCodePairs)
+                } label: {
+                    Image(systemName: "paintpalette")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Mark effects with the color of their output pair (here, in the rack, the effects window and FX windows)")
                 Picker("View", selection: $model.menuEffectsMode) {
                     ForEach(MenuEffectsMode.allCases) { mode in
                         Text(mode.label).tag(mode)
@@ -157,6 +167,7 @@ struct EffectsSummaryView: View {
     private func pairHeader(_ pair: Int) -> some View {
         HStack(spacing: 6) {
             ChainBypassToggle(pair: pair)
+            PairColorDot(pair: pair)
             Button {
                 model.showEffectsEditor(pair: pair)
             } label: {
@@ -227,6 +238,7 @@ private struct MenuEffectList: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(model.chain(for: pair).enumerated()), id: \.element.id) { index, slot in
                 HStack(spacing: 6) {
+                    PairColorBar(pair: pair)
                     EffectPowerButton(pair: pair, slot: slot)
                     Text("\(index + 1).")
                         .monospacedDigit()
@@ -290,7 +302,9 @@ private struct MenuSinglePlugin: View {
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)
             }
-            .padding(.leading, 28)
+            .padding(.leading, 8)
+            .overlay(alignment: .leading) { PairColorBar(pair: pair) }
+            .padding(.leading, 20)
         }
     }
 }

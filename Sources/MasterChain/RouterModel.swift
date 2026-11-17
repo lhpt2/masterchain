@@ -174,6 +174,32 @@ final class RouterModel: ObservableObject {
     @Published var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
+    /// Whether effects are marked with the color of their output pair.
+    @Published var colorCodePairs: Bool {
+        didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
+    }
+    /// Chosen color per pair (pair index → color); missing pairs use their standard color.
+    @Published private(set) var pairColors: [String: String] = [:] {
+        didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
+    }
+
+    func pairColorChoice(_ pair: Int) -> PairColor {
+        pairColors[String(pair)].flatMap(PairColor.init(rawValue:)) ?? .standard(for: pair)
+    }
+
+    /// The pair's color, or `nil` if color coding is off.
+    func pairColor(_ pair: Int) -> Color? {
+        colorCodePairs ? pairColorChoice(pair).color : nil
+    }
+
+    func setPairColor(_ color: PairColor, for pair: Int) {
+        pairColors[String(pair)] = color.rawValue
+    }
+
+    func resetPairColors() {
+        pairColors = [:]
+    }
+
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     @Published private(set) var startupChains: [String: [String: String]] = [:] {
         didSet { defaults.set(startupChains, forKey: Keys.startupChains) }
@@ -248,6 +274,8 @@ final class RouterModel: ObservableObject {
         static let saveWindowsWithChains = "saveWindowsWithChains"
         static let openPluginWindows = "openPluginWindows"
         static let startupChains = "startupChains"
+        static let colorCodePairs = "colorCodePairs"
+        static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
@@ -275,6 +303,8 @@ final class RouterModel: ObservableObject {
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
+        colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
+        pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
         menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {

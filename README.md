@@ -235,7 +235,10 @@ size). The small × hides these buttons in all plugin windows;
 The menu's *Effects* section has three views: **Compact** (one line per pair), **List** (every
 effect of the chain with a bypass checkbox and buttons to open its own window or show it in the
 effects window), and **One plugin** (one effect at a time with its graphics or EQ curve; ‹ ›
-switch between the effects of the chain). The list is the default; the view you choose is remembered.
+switch between the effects of the chain). The list is the default; the view you choose is remembered. The palette button next to the views turns on
+**color coding by output pair**: each pair gets a color (click its dot to change it), and its
+effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
+bar, next to the outputs they are on.
 
 ### Rack
 

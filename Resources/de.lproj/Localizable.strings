@@ -222,3 +222,18 @@
 "At launch: %@" = "Beim Start: %@";
 "At launch: last state" = "Beim Start: letzter Zustand";
 "The chain “%@” for %@ was not found; the last state was kept." = "Die Kette „%@“ für %@ wurde nicht gefunden; der letzte Zustand wurde beibehalten.";
+
+/* Pair colors */
+"Color by output pair" = "Nach Ausgangspaar einfärben";
+"Reset colors" = "Farben zurücksetzen";
+"Mark effects with the color of their output pair (here, in the rack, the effects window and FX windows)" = "Effekte mit der Farbe ihres Ausgangspaares markieren (hier, im Rack, im Effekte-Fenster und in den FX-Fenstern)";
+"Color of the outputs %@" = "Farbe der Ausgänge %@";
+"Outputs %@" = "Ausgänge %@";
+"Blue" = "Blau";
+"Orange" = "Orange";
+"Green" = "Grün";
+"Pink" = "Rosa";
+"Purple" = "Lila";
+"Teal" = "Türkis";
+"Yellow" = "Gelb";
+"Red" = "Rot";

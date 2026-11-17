@@ -134,6 +134,7 @@ struct EffectsEditorView: View {
                 }
             }
             .pickerStyle(.segmented)
+            PairColorDot(pair: selection.pair)
             Toggle("Bypass chain", isOn: Binding(
                 get: { model.isChainBypassed(selection.pair) },
                 set: { model.setChainBypassed($0, for: selection.pair) }
@@ -221,6 +222,7 @@ struct EffectsEditorView: View {
         let isSelected = slot.id == selection.slotID
         let failed = model.jsfxErrors[slot.id] != nil
         return HStack(spacing: 6) {
+            PairColorBar(pair: pair)
             Toggle("", isOn: Binding(
                 get: { !slot.bypassed },
                 set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }

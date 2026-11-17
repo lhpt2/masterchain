@@ -715,6 +715,14 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         accessory.layoutAttribute = .trailing
         accessory.isHidden = !showPlacementControls
         window.addTitlebarAccessoryViewController(accessory)
+
+        // Which outputs the plugin is on, in their color (follows moves between pairs).
+        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
+        badge.frame.size = NSSize(width: 70, height: 28)
+        let badgeAccessory = NSTitlebarAccessoryViewController()
+        badgeAccessory.view = badge
+        badgeAccessory.layoutAttribute = .leading
+        window.addTitlebarAccessoryViewController(badgeAccessory)
         placement.apply(to: window)
 
         stateObservers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in

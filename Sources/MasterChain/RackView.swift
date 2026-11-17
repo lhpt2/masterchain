@@ -176,6 +176,7 @@ private struct RackPairView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ChainBypassToggle(pair: pair)
+                PairColorDot(pair: pair)
                 Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                 Spacer()
                 ChainsMenu(pair: pair, compact: true)
@@ -209,6 +210,11 @@ private struct RackPairView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+        .overlay {
+            if let color = model.pairColor(pair) {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.7), lineWidth: 2)
+            }
+        }
         .opacity(model.isChainBypassed(pair) ? 0.6 : 1)
     }
 }

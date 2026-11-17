@@ -133,9 +133,14 @@ struct RackView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Toggle("Gain staging", isOn: $model.showGainStaging)
+                Toggle("Compact", isOn: $model.rackCompact)
                     .toggleStyle(.checkbox)
-                    .help("Show input/output gain and level meters for each effect")
+                    .help("Only the plugins' graphics and the EQ curves; turn off for all controls")
+                if !model.rackCompact {
+                    Toggle("Gain staging", isOn: $model.showGainStaging)
+                        .toggleStyle(.checkbox)
+                        .help("Show input/output gain and level meters for each effect")
+                }
                 Button("Edit…") { model.showEffectsEditor(pair: pair) }
             }
             .padding(10)
@@ -203,15 +208,17 @@ private struct RackPairView: View {
                     .help("Open this chain in a rack window of its own")
                 }
             }
-            HStack {
-                AutoGainToggle(pair: pair)
-                    .controlSize(.small)
-                Spacer()
-                Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(volume.muted ? Color.red : Color.secondary)
-                Text("\(Int((volume.level * 100).rounded()))%")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+            if !model.rackCompact {
+                HStack {
+                    AutoGainToggle(pair: pair)
+                        .controlSize(.small)
+                    Spacer()
+                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .foregroundStyle(volume.muted ? Color.red : Color.secondary)
+                    Text("\(Int((volume.level * 100).rounded()))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
             }
             if chain.isEmpty {
                 Text("No effects")
@@ -251,6 +258,59 @@ private struct RackSlotView: View {
     @State private var panelWidth: CGFloat = 0
 
     var body: some View {
+        if model.rackCompact {
+            compactBody
+        } else {
+            fullBody
+        }
+    }
+
+    /// Compact rack: only the graphics (plugin UI or EQ curve) with a small name tag;
+    /// effects without graphics as one line. Double-click opens the effect's own window.
+    @ViewBuilder
+    private var compactBody: some View {
+        let nameTag = Text(model.slotName(slot))
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(.regularMaterial))
+            .padding(4)
+        Group {
+            switch slot.kind {
+            case .eq(let profileID):
+                if let profile = model.eqProfile(profileID) {
+                    EQCurveView(profile: profile)
+                        .frame(height: 70)
+                        .overlay(alignment: .topLeading) { nameTag }
+                        .onTapGesture(count: 2) { model.openJSFXGraphics(slot.id) }
+                }
+            case .jsfx:
+                if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                                      onDisplayedWidth: { panelWidth = $0 }) {
+                        resizeHandle(renderer)
+                    }
+                    .overlay(alignment: .topLeading) { nameTag.allowsHitTesting(false) }
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.secondary : Color.orange)
+                        Text(model.slotName(slot))
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
+                }
+            }
+        }
+        .opacity(slot.bypassed ? 0.45 : 1)
+        .help(slot.bypassed ? Text("Bypassed") : Text(model.slotName(slot)))
+    }
+
+    private var fullBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Toggle("", isOn: Binding(
@@ -272,7 +332,7 @@ private struct RackSlotView: View {
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu
                 }
-                if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
+                if model.canOpenWindow(slot.id) {
                     Button { model.openJSFXGraphics(slot.id) } label: {
                         Image(systemName: "macwindow")
                     }

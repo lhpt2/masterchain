@@ -167,7 +167,8 @@ final class RouterModel: ObservableObject {
     private var scanGeneration = 0
 
     /// Open graphics windows of JSFX plugins, by slot ID.
-    private var jsfxGraphicsWindows: [UUID: JSFXGraphicsWindowController] = [:]
+    /// Effects' own windows (plugin graphics or EQ), by slot ID.
+    private var jsfxGraphicsWindows: [UUID: any EffectWindow] = [:]
     /// Whether the menu shows the plugins' graphics under each pair.
     /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
     @Published var menuEffectsMode: MenuEffectsMode {
@@ -260,6 +261,11 @@ final class RouterModel: ObservableObject {
         pairColors = [:]
     }
 
+    /// Racks show only the plugins' graphics and EQ curves (default), or all controls.
+    @Published var rackCompact: Bool {
+        didSet { defaults.set(rackCompact, forKey: Keys.rackCompact) }
+    }
+
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     @Published private(set) var startupChains: [String: [String: String]] = [:] {
         didSet { defaults.set(startupChains, forKey: Keys.startupChains) }
@@ -335,6 +341,7 @@ final class RouterModel: ObservableObject {
         static let openPluginWindows = "openPluginWindows"
         static let startupChains = "startupChains"
         static let colorCodePairs = "colorCodePairs"
+        static let rackCompact = "rackCompact"
         static let loadedChains = "loadedChains"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
@@ -365,6 +372,7 @@ final class RouterModel: ObservableObject {
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
+        rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
             loadedChains = saved
@@ -524,7 +532,7 @@ final class RouterModel: ObservableObject {
 
     /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.
     func pluginWindowTitle(_ slotID: UUID) -> String {
-        let name = jsfxInfo(slotID)?.name ?? "JSFX"
+        let name = jsfxInfo(slotID)?.name ?? locateSlot(slotID).map { slotName($0.slot) } ?? "JSFX"
         guard let found = locateSlot(slotID),
               let index = chain(for: found.pair).firstIndex(where: { $0.id == slotID }) else { return name }
         let count = chain(for: found.pair).count
@@ -666,7 +674,7 @@ final class RouterModel: ObservableObject {
 
     /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
     private func reopenPluginWindows() {
-        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && jsfxInfo(slotID)?.hasGraphics == true {
+        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && canOpenWindow(slotID) {
             restorePluginWindow(slotID, state)
         }
     }
@@ -876,33 +884,49 @@ final class RouterModel: ObservableObject {
         return renderer
     }
 
-    /// Opens (or brings to front) the window with the plugin's own graphics.
+    /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
+    func canOpenWindow(_ slotID: UUID) -> Bool {
+        if jsfxInfo(slotID)?.hasGraphics == true { return true }
+        return locateSlot(slotID)?.slot.eqProfileID != nil
+    }
+
+    /// Opens (or brings to front) an effect's own window: the plugin's graphics, or the EQ.
     func openJSFXGraphics(_ slotID: UUID) {
         if let existing = jsfxGraphicsWindows[slotID] {
             existing.show()
             return
         }
-        guard let renderer = graphicsRenderer(slotID) else { return }
-        let controller = JSFXGraphicsWindowController(
-            title: pluginWindowTitle(slotID),
-            renderer: renderer,
-            slotID: slotID,
-            model: self,
-            placement: pluginWindowPlacement(slotID),
-            showPlacementControls: showPlacementInPluginWindows,
-            showGainStaging: pluginWindowGainStaging.contains(slotID),
-            onPlacementChange: { [weak self] in self?.setPluginWindowPlacement($0, for: slotID) },
-            onGainStagingChange: { [weak self] on in
-                if on { self?.pluginWindowGainStaging.insert(slotID) } else { self?.pluginWindowGainStaging.remove(slotID) }
-            },
-            onHidePlacementControls: { [weak self] in self?.showPlacementInPluginWindows = false },
-            onClose: { [weak self] in
-                guard let self else { return }
-                self.jsfxGraphicsWindows[slotID] = nil
-                // Quitting the app doesn't count as closing: those windows reopen at the next launch.
-                if !self.isTerminating { self.forgetOpenWindow(slotID) }
-            }
-        )
+        let onPlacementChange: (RackPlacement) -> Void = { [weak self] in self?.setPluginWindowPlacement($0, for: slotID) }
+        let onGainStagingChange: (Bool) -> Void = { [weak self] on in
+            if on { self?.pluginWindowGainStaging.insert(slotID) } else { self?.pluginWindowGainStaging.remove(slotID) }
+        }
+        let onHide: () -> Void = { [weak self] in self?.showPlacementInPluginWindows = false }
+        let onClose: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.jsfxGraphicsWindows[slotID] = nil
+            // Quitting the app doesn't count as closing: those windows reopen at the next launch.
+            if !self.isTerminating { self.forgetOpenWindow(slotID) }
+        }
+        let controller: any EffectWindow
+        if let renderer = graphicsRenderer(slotID) {
+            controller = JSFXGraphicsWindowController(
+                title: pluginWindowTitle(slotID), renderer: renderer, slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onHidePlacementControls: onHide, onClose: onClose)
+        } else if locateSlot(slotID)?.slot.eqProfileID != nil {
+            controller = EQWindowController(
+                title: pluginWindowTitle(slotID), slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onHidePlacementControls: onHide, onClose: onClose)
+        } else {
+            return
+        }
         controller.onChange = { [weak self] in self?.rememberOpenWindow(slotID) }
         jsfxGraphicsWindows[slotID] = controller
         controller.show()

@@ -307,6 +307,8 @@ struct EffectsEditorView: View {
                 HStack {
                     Text("10-band EQ").font(.headline)
                     Spacer()
+                    Button("Open in window") { model.openJSFXGraphics(slot.id) }
+                        .help("Show the EQ curve in its own window, with gain staging and band controls on request")
                     Text("Uses profile")
                         .foregroundStyle(.secondary)
                     profileMenu(slot: slot, pair: selection.pair, current: profileID)

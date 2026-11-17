@@ -242,3 +242,10 @@
 "Effects window" = "Effekte-Fenster";
 "More: color coding by output pair" = "Mehr: Farbmarkierung nach Ausgangspaar";
 "Custom color…" = "Eigene Farbe …";
+
+/* Compact rack and EQ window */
+"Only the plugins' graphics and the EQ curves; turn off for all controls" = "Nur die Grafik der Plugins und die EQ-Kurven; ausschalten für alle Regler";
+"Bypassed" = "Überbrückt";
+"This effect is no longer in the chain." = "Dieser Effekt ist nicht mehr in der Kette.";
+"Show the EQ curve in its own window, with gain staging and band controls on request" = "Die EQ-Kurve in einem eigenen Fenster zeigen, auf Wunsch mit Gain-Staging und Bändern";
+"Open the effect's own window" = "Das eigene Fenster des Effekts öffnen";

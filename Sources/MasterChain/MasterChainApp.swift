@@ -235,8 +235,8 @@ private struct EffectOpenButtons: View {
         HStack(spacing: 6) {
             Button { model.openJSFXGraphics(slot.id) } label: { Image(systemName: "macwindow") }
                 .buttonStyle(.borderless)
-                .disabled(model.jsfxInfo(slot.id)?.hasGraphics != true)
-                .help("Open the plugin's own window")
+                .disabled(!model.canOpenWindow(slot.id))
+                .help("Open the effect's own window")
             Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(.borderless)
                 .help("Show this effect in the effects window")

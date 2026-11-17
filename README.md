@@ -216,6 +216,11 @@ a menu for choices. Right-click a control to reset it. *Reload* loads the file a
 edited it. If a plugin fails to compile, the error is shown and the audio passes through
 unchanged.
 
+The **10-band EQ** can open in its own window too (*Open in window* in the effects editor, or
+the window buttons in the menu and rack). It shows the EQ curve; the gain staging button in its
+title bar folds out the In/Out strips and the band controls. EQ windows have the same placement,
+color and title as plugin windows, reopen at launch and are saved with chains.
+
 Plugins with their own graphics (`@gfx`) show their user interface directly in the effects
 editor, above the generated slider controls. **Open in window** opens it in a separate window;
 resizing that window resizes the plugin's canvas. The graphics run at the frame rate the
@@ -246,6 +251,9 @@ single chain and the effects window (for the selected pair) get a hint of color 
 (the rack also a hairline frame); in the rack with all chains, each column has a thin colored frame.
 
 ### Rack
+
+The rack starts **compact**: only the plugins' graphics and the EQ curves, each with a small name
+tag (double-click an EQ curve to open it in its own window). Uncheck *Compact* for all controls.
 
 **Rack** in the menu opens a window with all chains side by side, one column per pair. The
 arrow next to it (or the button in a column's header) opens a single chain in a rack window

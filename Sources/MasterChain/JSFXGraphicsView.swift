@@ -567,7 +567,7 @@ final class PluginWindowState: ObservableObject {
 
 /// Buttons in a plugin window's title bar: gain staging strips, and the placement
 /// (window / always on top / on desktop).
-private struct PluginWindowAccessory: View {
+struct PluginWindowAccessory: View {
     @ObservedObject var state: PluginWindowState
     let onHide: () -> Void
 

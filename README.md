@@ -114,8 +114,11 @@ usual.
                          interface: out 1 = L, out 2 = R, out 3 = L, out 4 = R, …
 ```
 
-1. A **global stereo tap** (`CATapDescription`, macOS 14.2+) captures the audio of all apps.
-   MultiStereo itself is excluded.
+1. A **process tap** (`CATapDescription`, macOS 14.2+) captures what the apps play to the
+   system output device, taken directly from that device's output stream, without a stereo
+   mixdown. (A mixdown would average a multichannel device's channels and, on a 4-channel
+   interface, cost 6 dB.) MultiStereo itself is excluded. When you change the system output
+   device, MultiStereo follows it.
 2. While the tap runs, the **apps' original output is muted** (`mutedWhenTapped`). This way
    nothing plays twice or delayed on 1/2.
 3. A **private aggregate device** made of the interface and the tap provides the tap as an

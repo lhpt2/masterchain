@@ -2,7 +2,7 @@
 
 *Formerly MultiStereo.*
 
-[![CI](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml)
+[![CI](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml)
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
@@ -76,13 +76,13 @@ There is no prebuilt release yet. `install.sh` builds the app from source and in
 MasterChain, and starts the new one). Without a checkout, in Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
 ```
 
 For another version, add `--variant graphics` or `--variant minimal`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash -s -- --variant graphics
+curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- --variant graphics
 ```
 
 In a checkout, `./install.sh` installs the checked-out branch. `--user` installs to

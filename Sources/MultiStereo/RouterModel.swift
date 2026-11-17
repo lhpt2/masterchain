@@ -130,6 +130,10 @@ final class RouterModel: ObservableObject {
         }
     }
     private var rackWindow: RackWindowController?
+    /// Zoom of each plugin's graphics in the rack, by slot (missing = fit to the rack).
+    @Published private(set) var rackZoom: [UUID: Double] = [:] {
+        didSet { defaults.set(Dictionary(uniqueKeysWithValues: rackZoom.map { ($0.key.uuidString, $0.value) }), forKey: Keys.rackZoom) }
+    }
 
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
     private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
@@ -152,6 +156,7 @@ final class RouterModel: ObservableObject {
         static let showGraphicsInMenu = "showGraphicsInMenu"
         static let rackPlacement = "rackPlacement"
         static let rackOpen = "rackOpen"
+        static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
     }
@@ -164,6 +169,11 @@ final class RouterModel: ObservableObject {
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
         rackPlacement = RackPlacement(rawValue: defaults.string(forKey: Keys.rackPlacement) ?? "") ?? .normal
+        if let saved = defaults.dictionary(forKey: Keys.rackZoom) as? [String: Double] {
+            rackZoom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
+                UUID(uuidString: key).map { ($0, value) }
+            })
+        }
         showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
         hideNonAudioJSFX = defaults.object(forKey: Keys.hideNonAudioJSFX) as? Bool ?? true
 
@@ -532,6 +542,25 @@ final class RouterModel: ObservableObject {
         rackWindow = rack
         rack.show(placement: rackPlacement, activate: activate)
         defaults.set(true, forKey: Keys.rackOpen)
+    }
+
+    /// Zoom levels offered for plugin graphics in the rack.
+    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
+    func setRackZoom(_ zoom: Double?, for slotID: UUID) {
+        rackZoom[slotID] = zoom
+    }
+
+    /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
+    func stepRackZoom(_ slotID: UUID, by step: Int) {
+        let levels = Self.rackZoomLevels
+        guard let current = rackZoom[slotID] else {
+            rackZoom[slotID] = 1
+            return
+        }
+        let index = levels.firstIndex { $0 >= current - 0.001 } ?? levels.count - 1
+        rackZoom[slotID] = levels[min(max(index + step, 0), levels.count - 1)]
     }
 
     /// JSFX slots with graphics in a pair's chain (for the menu and the rack).

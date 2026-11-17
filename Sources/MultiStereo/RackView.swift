@@ -178,6 +178,9 @@ private struct RackSlotView: View {
                         .menuStyle(.borderlessButton)
                 }
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
+                    zoomMenu
+                }
+                if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     Button { model.openJSFXGraphics(slot.id) } label: {
                         Image(systemName: "macwindow")
                     }
@@ -196,6 +199,35 @@ private struct RackSlotView: View {
             }
         }
         .opacity(slot.bypassed ? 0.55 : 1)
+    }
+
+    /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
+    private var zoomMenu: some View {
+        let zoom = model.rackZoom[slot.id]
+        return Menu {
+            Button {
+                model.setRackZoom(nil, for: slot.id)
+            } label: {
+                if zoom == nil { Label("Fit to rack", systemImage: "checkmark") } else { Text("Fit to rack") }
+            }
+            Divider()
+            ForEach(RouterModel.rackZoomLevels, id: \.self) { level in
+                Button {
+                    model.setRackZoom(level, for: slot.id)
+                } label: {
+                    let title = "\(Int((level * 100).rounded())) %"
+                    if zoom == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+            Divider()
+            Button("Zoom in") { model.stepRackZoom(slot.id, by: 1) }
+            Button("Zoom out") { model.stepRackZoom(slot.id, by: -1) }
+        } label: {
+            Image(systemName: "plus.magnifyingglass")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(zoom.map { String(localized: "Size in the rack: \(Int(($0 * 100).rounded())) %") } ?? String(localized: "Size in the rack: fit"))
     }
 
     @ViewBuilder
@@ -220,7 +252,7 @@ private struct RackSlotView: View {
             } else if let info = model.jsfxInfo(slot.id) {
                 let sliders = info.sliders.filter(\.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280)
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: model.rackZoom[slot.id])
                     // Plugins with graphics: the generated controls on request.
                     if !sliders.isEmpty {
                         DisclosureGroup("Controls", isExpanded: $showControls) {

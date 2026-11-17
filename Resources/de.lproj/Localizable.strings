@@ -166,3 +166,8 @@
 "Save" = "Speichern";
 "OK" = "OK";
 "Save or load effect chains" = "Effektketten speichern oder laden";
+"Fit to rack" = "An Rack anpassen";
+"Zoom in" = "Vergrößern";
+"Zoom out" = "Verkleinern";
+"Size in the rack: %lld %%" = "Größe im Rack: %lld %%";
+"Size in the rack: fit" = "Größe im Rack: angepasst";

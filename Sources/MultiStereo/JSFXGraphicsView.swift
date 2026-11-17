@@ -484,13 +484,29 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
 struct JSFXGraphicsPanel: View {
     @ObservedObject var renderer: JSFXGraphicsRenderer
     var maxHeight: CGFloat
+    /// `nil`: fit into the available width (up to `maxHeight`). Otherwise a fixed zoom of the
+    /// plugin's canvas (1 = its own size); wider than the space available scrolls sideways.
+    var zoom: Double? = nil
 
     var body: some View {
+        if let zoom {
+            ScrollView(.horizontal) {
+                embed
+                    .frame(width: renderer.size.width * zoom, height: renderer.size.height * zoom)
+            }
+            .frame(height: renderer.size.height * zoom + 2)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        } else {
+            embed
+                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: maxHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private var embed: some View {
         JSFXGraphicsEmbed(renderer: renderer)
             .id(ObjectIdentifier(renderer)) // new renderer (e.g. after reload) → new view
-            .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: maxHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 

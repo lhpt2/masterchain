@@ -2,7 +2,7 @@
 # Builds and installs MasterChain.
 #
 # In a checkout:   ./install.sh            (installs the checked-out version)
-# Without one:     curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash
+# Without one:     curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
 #                  … | bash -s -- --variant graphics
 #
 # Options:
@@ -15,7 +15,7 @@
 #   -h, --help                        show this help
 set -euo pipefail
 
-REPO_URL="https://github.com/lhpt2/mac-multistereo.git"
+REPO_URL="https://github.com/lhpt2/masterchain.git"
 APP_NAME="MasterChain"
 BUNDLE_ID="de.masterchain.app"
 
@@ -28,7 +28,7 @@ usage() {
 Builds and installs MasterChain.
 
   ./install.sh [options]          in a checkout: installs the checked-out version
-  curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash -s -- [options]
+  curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- [options]
 
 Options:
   --variant full|graphics|minimal   version to download when not run in a checkout

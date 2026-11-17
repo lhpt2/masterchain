@@ -71,6 +71,13 @@ final class StereoRouter {
 
     func start(outputDeviceUID: String) throws {
         stop()
+        // Core Audio tears a destroyed aggregate device down in the background; one created
+        // right after it with the same sub-devices (e.g. interface + BlackHole) can stay
+        // silent. So after a recent stop, wait a moment (at most half a second).
+        if let lastStop {
+            let wait = 0.5 - Date().timeIntervalSince(lastStop)
+            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+        }
         do {
             try createTap()
             try createAggregate(outputDeviceUID: outputDeviceUID)
@@ -85,8 +92,12 @@ final class StereoRouter {
         }
     }
 
+    /// When an aggregate device was last destroyed (see `start`).
+    private var lastStop: Date?
+
     func stop() {
         if aggregateID != kAudioObjectUnknown {
+            lastStop = Date()
             if let ioProcID {
                 AudioDeviceStop(aggregateID, ioProcID)
                 AudioDeviceDestroyIOProcID(aggregateID, ioProcID)

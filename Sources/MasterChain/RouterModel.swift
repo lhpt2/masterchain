@@ -174,6 +174,31 @@ final class RouterModel: ObservableObject {
     @Published var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
+    /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
+    /// had then (to show "modified"). Per device UID and pair. Saved.
+    @Published private var loadedChains: [String: [String: LoadedChain]] = [:] {
+        didSet {
+            if let data = try? JSONEncoder().encode(loadedChains) { defaults.set(data, forKey: Keys.loadedChains) }
+        }
+    }
+
+    struct LoadedChain: Codable, Equatable {
+        var name: String
+        var slotIDs: [UUID]
+    }
+
+    private func rememberLoadedChain(_ name: String, for pair: Int) {
+        loadedChains[selectedUID, default: [:]][String(pair)] = LoadedChain(name: name, slotIDs: chain(for: pair).map(\.id))
+    }
+
+    /// What the menu shows for a pair: the name of its loaded chain (with ✱ once effects were
+    /// added, removed or reordered), or a summary of its effects.
+    func chainTitle(for pair: Int) -> String {
+        let current = chain(for: pair)
+        guard !current.isEmpty, let loaded = loadedChains[selectedUID]?[String(pair)] else { return chainSummary(for: pair) }
+        return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
+    }
+
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
@@ -275,6 +300,7 @@ final class RouterModel: ObservableObject {
         static let openPluginWindows = "openPluginWindows"
         static let startupChains = "startupChains"
         static let colorCodePairs = "colorCodePairs"
+        static let loadedChains = "loadedChains"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackPlacement = "rackPlacements"
@@ -304,6 +330,10 @@ final class RouterModel: ObservableObject {
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
+        if let data = defaults.data(forKey: Keys.loadedChains),
+           let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
+            loadedChains = saved
+        }
         pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
         menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
@@ -510,6 +540,7 @@ final class RouterModel: ObservableObject {
             let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
             let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles) { windows[$0]?.windowState }
             try preset.encoded().write(to: url, options: .atomic)
+            rememberLoadedChain(name, for: pair)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -525,6 +556,8 @@ final class RouterModel: ObservableObject {
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
             }
+            // Replacing names the pair's chain; appending leaves it (now shown as modified).
+            if !append { rememberLoadedChain(preset.name, for: pair) }
             if restoreWindows ?? restoreWindowsWithChains {
                 // Same order as in the file; slots that didn't fit into the chain are skipped.
                 for (saved, slot) in zip(preset.slots, result.slots) {

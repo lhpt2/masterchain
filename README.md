@@ -169,6 +169,9 @@ The effects editor is laid out like REAPER's FX window: the chain is listed on t
 bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click
 menu), and the selected effect's settings are on the right.
 
+Once a pair's chain was loaded from or saved as a named chain, the menu shows that name instead of
+the list of effects (with ✱ after effects were added, removed or reordered).
+
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
 chains into any pair: replacing its chain, or appended to it. Saved chains are files in
 `~/Library/Application Support/MasterChain/FX Chains`. They are self-contained: EQ settings are

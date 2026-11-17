@@ -12,6 +12,8 @@ struct JSFXInfo: Equatable {
     var sliders: [JSFXSlider]
     /// Has its own graphics (`@gfx`), shown in a separate window.
     var hasGraphics: Bool
+    /// The plugin's own preset library (`.rpl` next to it), or "" if it has none.
+    var factoryBankPath: String
 }
 
 struct JSFXLoadError: LocalizedError {
@@ -91,7 +93,8 @@ final class JSFXNode: EffectNode {
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
                         sliders: Self.readSliders(fx),
-                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue))
+                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue),
+                        factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
 
         inputs = .allocate(capacity: 2)
         inputs.initialize(repeating: nil, count: 2)

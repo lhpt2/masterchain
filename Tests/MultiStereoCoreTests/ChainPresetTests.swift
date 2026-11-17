@@ -1,0 +1,53 @@
+import XCTest
+@testable import MultiStereoCore
+
+final class ChainPresetTests: XCTestCase {
+    private let sub = EQProfile(name: "Sub", gains: EQCurve.bassBoost.gains, preamp: -3)
+
+    private var chain: [EffectSlot] {
+        [EffectSlot(kind: .eq(profileID: sub.id), inputGain: -2),
+         EffectSlot(kind: .jsfx(path: "/fx/comp", sliders: [0: -12, 2: 4]), bypassed: true, outputGain: 1.5)]
+    }
+
+    func testCaptureEmbedsProfilesAndDropsMissingOnes() {
+        let missing = EffectSlot(kind: .eq(profileID: UUID()))
+        let preset = ChainPreset(name: "Monitors", chain: chain + [missing], profiles: [sub])
+        XCTAssertEqual(preset.slots.count, 2)
+        XCTAssertEqual(preset.slots[0].effect, .eq(sub))
+        XCTAssertEqual(preset.slots[0].inputGain, -2)
+        XCTAssertEqual(preset.slots[1].effect, .jsfx(path: "/fx/comp", sliders: [0: -12, 2: 4]))
+        XCTAssertTrue(preset.slots[1].bypassed)
+        XCTAssertEqual(preset.slots[1].outputGain, 1.5)
+    }
+
+    func testFileRoundTrip() throws {
+        let preset = ChainPreset(name: "Monitors", chain: chain, profiles: [sub])
+        XCTAssertEqual(try ChainPreset.decode(preset.encoded()), preset)
+    }
+
+    func testInstantiateReusesIdenticalProfiles() {
+        let preset = ChainPreset(name: "x", chain: chain, profiles: [sub])
+        let result = preset.instantiate(existingProfiles: [sub])
+        XCTAssertTrue(result.newProfiles.isEmpty)
+        XCTAssertEqual(result.slots[0].eqProfileID, sub.id)
+        XCTAssertEqual(result.slots[1].jsfxPath, "/fx/comp")
+        // Fresh slot IDs, so the same chain can be loaded twice.
+        XCTAssertNotEqual(result.slots[0].id, chain[0].id)
+    }
+
+    func testInstantiateCreatesNewProfilesWithoutTouchingExistingOnes() {
+        let preset = ChainPreset(name: "x", chain: chain, profiles: [sub])
+        var changed = sub
+        changed.gains[0] = 0 // the user edited "Sub" since saving the chain
+        let result = preset.instantiate(existingProfiles: [changed])
+        XCTAssertEqual(result.newProfiles.count, 1)
+        XCTAssertNotEqual(result.newProfiles[0].id, sub.id)
+        XCTAssertTrue(result.newProfiles[0].hasSameSettings(as: sub))
+        XCTAssertEqual(result.slots[0].eqProfileID, result.newProfiles[0].id)
+    }
+
+    func testFileName() {
+        XCTAssertEqual(ChainPreset.fileName(for: "Bass / Sub: v2"), "Bass - Sub- v2.msfxchain")
+        XCTAssertEqual(ChainPreset.fileName(for: "  "), "Chain.msfxchain")
+    }
+}

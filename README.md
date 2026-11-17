@@ -36,6 +36,8 @@ The app is available in English and German. It follows the system language.
   [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
   to drive plugins at the level they expect and match the level afterwards
+- **Saved effect chains** (like REAPER's FX chains) and **JSFX presets** in REAPER's RPL format,
+  including the factory presets that come with many plugins
 - Routing, volume and effect chains are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
@@ -148,6 +150,27 @@ A virtual audio driver (like BlackHole) would not lower the latency. The app wou
 to read from the virtual device and write to the real interface. A driver also needs admin
 rights to install and a restart of the audio system, and signing and notarizing it is more
 work. The process tap needs none of that.
+
+### Saved chains and presets
+
+**Chains** in the effects editor saves the current pair's chain under a name, and loads saved
+chains into any pair: replacing its chain, or appended to it. Saved chains are files in
+`~/Library/Application Support/MultiStereo/FX Chains`. They are self-contained: EQ settings are
+stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
+and their slider values are stored). Loading a chain never changes your existing EQ profiles. It
+reuses a profile with identical settings or adds a new one.
+
+**Plugin presets** in the JSFX editor works like REAPER's preset menu:
+- **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
+  plugin), as in REAPER.
+- **Save preset…** stores the current slider values under a name. Your presets are saved per
+  plugin as `.rpl` files in `~/Library/Application Support/MultiStereo/JSFX Presets`. That's
+  REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
+  preset library*), and libraries from REAPER can be copied there.
+- Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
+
+For the built-in EQ, the **EQ profiles** are the presets: pick one per EQ slot, or save the
+current settings as a new profile.
 
 ### JSFX plugins
 

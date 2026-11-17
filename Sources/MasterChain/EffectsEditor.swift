@@ -29,6 +29,13 @@ final class EffectsWindowController {
             window.setFrameAutosaveName("MasterChainEffects")
             window.isReleasedWhenClosed = false
             window.center()
+            // Gain staging in the title bar, like the rack and plugin windows.
+            let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environmentObject(model))
+            bar.frame.size = bar.fittingSize
+            let accessory = NSTitlebarAccessoryViewController()
+            accessory.view = bar
+            accessory.layoutAttribute = .trailing
+            window.addTitlebarAccessoryViewController(accessory)
             self.window = window
             // Tinted in the color of the selected pair (when color coding is on).
             for publisher in [model.objectWillChange.eraseToAnyPublisher(), selection.objectWillChange.eraseToAnyPublisher()] {
@@ -45,6 +52,22 @@ final class EffectsWindowController {
     private func updateTint() {
         guard let window else { return }
         PairWindowTint.apply(model.pairColor(selection.pair), to: window, style: .titleBarOnly)
+    }
+}
+
+/// Effects window title bar: the gain staging toggle (same button as in the rack).
+private struct EffectsTitleBarAccessory: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Toggle(isOn: $model.showGainStaging) {
+            Image(systemName: "gauge.with.needle")
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help("Show input/output gain and level meters for each effect")
+        .padding(.horizontal, 8)
+        .frame(height: 28)
     }
 }
 
@@ -223,10 +246,6 @@ struct EffectsEditorView: View {
                 Spacer()
             }
             .controlSize(.small)
-
-            Toggle("Gain staging", isOn: $model.showGainStaging)
-                .toggleStyle(.checkbox)
-                .help("Show input/output gain and level meters for each effect")
         }
         .padding(.trailing, 12)
     }

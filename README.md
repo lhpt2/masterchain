@@ -273,7 +273,7 @@ and position. The rack shows each chain's volume, EQ curves and
 the plugins' graphics, each effect with a power button (a bypassed effect shrinks to its line). JSFX plugins without graphics show
 their controls (sliders and menus) right in the rack. For plugins with graphics and for the
 10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With
-*Gain staging* checked, each effect also shows its input/output gain knobs and meters.
+With gain staging on (the gauge button in the title bar of the rack and effects windows), each effect also shows its input/output gain knobs and meters.
 Plugin graphics are resized with the magnifier menu or the handle in their corner; an EQ curve's
 height the same way (its handle drags up and down). These sizes are kept between launches, also
 for pairs that start with a saved chain. In the effects window, plugin graphics scale with the

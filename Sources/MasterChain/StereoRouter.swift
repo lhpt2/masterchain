@@ -249,8 +249,7 @@ final class StereoRouter {
         return nil
     }
 
-    /// Mutable pointer + stride for an output channel, counted across all buffers.
-    @inline(__always)
+    /// Copies one channel's samples into another (aux outputs).
     @inline(__always)
     private static func copy(_ source: (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int),
                              to target: (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)) {
@@ -258,6 +257,8 @@ final class StereoRouter {
         for f in 0..<frames { target.data[f * target.stride] = source.data[f * source.stride] }
     }
 
+    /// Mutable pointer + stride for an output channel, counted across all buffers.
+    @inline(__always)
     private static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
         -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)? {
         var base = 0

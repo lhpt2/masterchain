@@ -1,6 +1,6 @@
 import CYSFX
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 
 /// A JSFX preset: a name and slider values.
 struct JSFXPreset: Identifiable, Hashable {
@@ -12,13 +12,13 @@ struct JSFXPreset: Identifiable, Hashable {
 /// JSFX presets in REAPER's RPL format (via ysfx).
 ///
 /// Factory presets come from the `.rpl` file next to the plugin, as in REAPER. Your own presets
-/// are saved as one `.rpl` file per plugin in MultiStereo's folder; REAPER can import them
+/// are saved as one `.rpl` file per plugin in MasterChain's folder; REAPER can import them
 /// (FX window → Presets → Import preset library).
 enum JSFXPresets {
-    /// ~/Library/Application Support/MultiStereo/JSFX Presets
+    /// ~/Library/Application Support/MasterChain/JSFX Presets
     static var userFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MultiStereo/JSFX Presets", isDirectory: true)
+            .appendingPathComponent("MasterChain/JSFX Presets", isDirectory: true)
     }
 
     /// The user preset bank of a plugin, named after its file (like REAPER's per-effect presets).

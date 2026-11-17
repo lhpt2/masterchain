@@ -23,7 +23,7 @@
 "%lld%%" = "%lld %%";
 "Control this pair with the volume keys" = "Dieses Paar mit den Lautstärketasten regeln";
 "Control with volume keys" = "Mit Lautstärketasten regeln";
-"MultiStereo needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MultiStereo die Berechtigung „Bedienungshilfen“.";
+"MasterChain needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MasterChain die Berechtigung „Bedienungshilfen“.";
 "Open Accessibility settings" = "Bedienungshilfen öffnen";
 
 /* Errors */
@@ -103,7 +103,7 @@
 "Add REAPER folder" = "REAPER-Ordner hinzufügen";
 "Add a JSFX folder" = "JSFX-Ordner hinzufügen";
 "Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
-"Plugins with their own graphics but no sliders can't be operated in MultiStereo yet." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in MultiStereo noch nicht bedienen.";
+"Plugins with their own graphics but no sliders can't be operated in MasterChain yet." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in MasterChain noch nicht bedienen.";
 "Graphics only" = "Nur Grafik";
 "Graphics not shown" = "Grafik nicht angezeigt";
 "MIDI only" = "Nur MIDI";

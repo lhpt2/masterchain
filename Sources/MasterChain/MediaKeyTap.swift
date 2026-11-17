@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import MultiStereoCore
+import MasterChainCore
 
 /// Intercepts the keyboard volume keys (F10–F12 / media keys) with a CGEvent tap.
 ///

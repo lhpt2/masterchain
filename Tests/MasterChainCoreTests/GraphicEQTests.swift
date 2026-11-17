@@ -1,5 +1,5 @@
 import XCTest
-@testable import MultiStereoCore
+@testable import MasterChainCore
 
 final class GraphicEQTests: XCTestCase {
     private let sampleRate = 48_000.0

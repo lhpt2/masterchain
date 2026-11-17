@@ -1,5 +1,5 @@
 import AppKit
-import MultiStereoCore
+import MasterChainCore
 import SwiftUI
 
 /// Opens the effects editor in a regular window (the menu bar popover is too small for it).
@@ -24,7 +24,7 @@ final class EffectsWindowController {
             window.title = String(localized: "Effects")
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 960, height: 680))
-            window.setFrameAutosaveName("MultiStereoEffects")
+            window.setFrameAutosaveName("MasterChainEffects")
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -393,7 +393,7 @@ struct JSFXBrowser: View {
 
             HStack(spacing: 16) {
                 Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
-                    .help("Plugins with their own graphics but no sliders can't be operated in MultiStereo yet.")
+                    .help("Plugins with their own graphics but no sliders can't be operated in MasterChain yet.")
                 Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
                     .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
             }

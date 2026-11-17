@@ -1,5 +1,5 @@
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 import os
 
 /// An effect in a pair's chain.

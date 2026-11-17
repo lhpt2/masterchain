@@ -106,6 +106,26 @@ enum CA {
         return name
     }
 
+    /// UID of the device macOS plays system audio to (System Settings → Sound → Output).
+    static func defaultOutputDeviceUID() -> String? {
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &device) == noErr,
+              device != kAudioObjectUnknown else { return nil }
+        return string(device, kAudioDevicePropertyDeviceUID)
+    }
+
+    /// Number of channels a process tap delivers.
+    static func tapChannelCount(_ tap: AudioObjectID) -> Int? {
+        var addr = address(kAudioTapPropertyFormat)
+        var format = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        guard AudioObjectGetPropertyData(tap, &addr, 0, nil, &size, &format) == noErr,
+              format.mChannelsPerFrame > 0 else { return nil }
+        return Int(format.mChannelsPerFrame)
+    }
+
     /// Core Audio process object of our own process (so we don't capture ourselves).
     static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslatePIDToProcessObject)

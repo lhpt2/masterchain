@@ -24,6 +24,8 @@ final class StereoRouter {
     private let gainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
     /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
+    /// Number of channels the tap delivers (L/R are its first two).
+    private let tapChannelsPtr = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     static let maxChannels = 128
 
     /// Effect chain per output pair (runs after routing, before volume).
@@ -41,6 +43,7 @@ final class StereoRouter {
     init() {
         gainsPtr.initialize(repeating: 1, count: Self.maxChannels)
         unityGains.initialize(repeating: 1, count: Self.maxChannels)
+        tapChannelsPtr.initialize(to: 2)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
     }
 
@@ -48,6 +51,7 @@ final class StereoRouter {
         stop()
         gainsPtr.deallocate()
         unityGains.deallocate()
+        tapChannelsPtr.deallocate()
         routesPtr.deallocate()
     }
 
@@ -104,7 +108,15 @@ final class StereoRouter {
 
     private func createTap() throws {
         let exclude = CA.processObject(for: getpid()).map { [$0] } ?? []
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: exclude)
+        let description: CATapDescription
+        if let outputUID = CA.defaultOutputDeviceUID() {
+            // Tap the system output device's first stream as it is. A stereo mixdown would
+            // average a multichannel device's channels – on a 4-channel interface (apps playing
+            // on 1/2, 3/4 empty) that halves the level (-6 dB).
+            description = CATapDescription(excludingProcesses: exclude, deviceUID: outputUID, stream: 0)
+        } else {
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: exclude)
+        }
         tapUUID = UUID()
         description.uuid = tapUUID
         description.name = "MultiStereo Tap"
@@ -116,6 +128,7 @@ final class StereoRouter {
         var id = AudioObjectID(kAudioObjectUnknown)
         try check(AudioHardwareCreateProcessTap(description, &id), String(localized: "Create process tap"))
         tapID = id
+        tapChannelsPtr.pointee = CA.tapChannelCount(id) ?? 2
     }
 
     private func createAggregate(outputDeviceUID: String) throws {
@@ -147,12 +160,13 @@ final class StereoRouter {
         let routesPtr = self.routesPtr
         let effects = self.effects
         let unityGains = self.unityGains
+        let tapChannelsPtr = self.tapChannelsPtr
 
         var procID: AudioDeviceIOProcID?
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            Self.render(input: input, output: output, routes: routesPtr,
+            Self.render(input: input, output: output, tapChannels: tapChannelsPtr.pointee, routes: routesPtr,
                         gains: gainsPtr, unityGains: unityGains, effects: effects)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
@@ -216,6 +230,7 @@ final class StereoRouter {
 
     private static func render(input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
+                               tapChannels: Int,
                                routes: UnsafeMutablePointer<UInt8>,
                                gains: UnsafeMutablePointer<Float>,
                                unityGains: UnsafeMutablePointer<Float>,
@@ -225,7 +240,7 @@ final class StereoRouter {
         var inputChannels = 0
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
-        let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels)
+        let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
         let left = indices.flatMap { channel(input, $0.left) }
         let right = indices.flatMap { channel(input, $0.right) }
 

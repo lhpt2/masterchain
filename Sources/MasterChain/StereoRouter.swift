@@ -133,16 +133,29 @@ final class StereoRouter {
     }
 
     private func createAggregate(outputDeviceUID: String) throws {
+        // An aggregate device can't contain another one: if the chosen device is an aggregate
+        // (e.g. interface + BlackHole), use its sub-devices directly, in the same order (so the
+        // channels stay the same), with its clock device as main and drift compensation for
+        // the others.
+        let subDevices: [[String: Any]]
+        let main: String
+        if let aggregate = CA.aggregateSubDevices(ofUID: outputDeviceUID) {
+            main = aggregate.main
+            subDevices = aggregate.uids.map { uid in
+                [kAudioSubDeviceUIDKey: uid, kAudioSubDeviceDriftCompensationKey: uid != aggregate.main]
+            }
+        } else {
+            main = outputDeviceUID
+            subDevices = [[kAudioSubDeviceUIDKey: outputDeviceUID]]
+        }
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "MasterChain",
             kAudioAggregateDeviceUIDKey: Self.aggregateUIDPrefix + UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputDeviceUID,
+            kAudioAggregateDeviceMainSubDeviceKey: main,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [
-                [kAudioSubDeviceUIDKey: outputDeviceUID]
-            ],
+            kAudioAggregateDeviceSubDeviceListKey: subDevices,
             kAudioAggregateDeviceTapListKey: [
                 [
                     kAudioSubTapDriftCompensationKey: true,

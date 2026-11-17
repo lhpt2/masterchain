@@ -53,6 +53,25 @@ enum CA {
         return value.takeRetainedValue() as String
     }
 
+    /// If the device with this UID is an aggregate device (e.g. an interface plus BlackHole,
+    /// made in Audio MIDI Setup): its sub-devices' UIDs in order, and its main (clock) device.
+    /// `nil` for ordinary devices. MasterChain builds its own aggregate from these, because an
+    /// aggregate device inside another one doesn't play.
+    static func aggregateSubDevices(ofUID uid: String) -> (uids: [String], main: String)? {
+        guard let device = allDeviceIDs().first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid }) else { return nil }
+        var addr = address(kAudioAggregateDevicePropertyFullSubDeviceList)
+        guard AudioObjectHasProperty(device, &addr) else { return nil }
+        var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
+        var value: Unmanaged<CFArray>?
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(device, &addr, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value,
+              let uids = value.takeRetainedValue() as? [String], !uids.isEmpty else { return nil }
+        let main = string(device, kAudioAggregateDevicePropertyMainSubDevice).flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
+        return (uids, main)
+    }
+
     static func double(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Double? {
         var addr = address(selector)
         var value: Float64 = 0

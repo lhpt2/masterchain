@@ -3,6 +3,34 @@ import CoreAudio
 import Foundation
 import MasterChainCore
 import ServiceManagement
+import SwiftUI
+
+/// How the menu shows each pair's effects.
+enum MenuEffectsMode: String, CaseIterable, Identifiable {
+    /// One line per pair with a summary of its chain.
+    case compact
+    /// Every effect of the chain, with bypass and buttons to open it.
+    case list
+    /// One effect at a time (with its graphics), switchable with ‹ ›.
+    case single
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .compact: "Compact"
+        case .list: "List"
+        case .single: "One plugin"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .compact: "text.justify.left"
+        case .list: "list.bullet"
+        case .single: "rectangle.on.rectangle"
+        }
+    }
+}
 
 @MainActor
 final class RouterModel: ObservableObject {
@@ -45,7 +73,8 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// All EQ profiles (shared by all devices).
+    /// The settings of every EQ in all chains (of all devices), each stored under its slot's ID.
+    /// (Called profiles for historical reasons: EQs used to share named profiles.)
     @Published var eqProfiles: [EQProfile] {
         didSet {
             if let data = EQStorage.encodeProfiles(eqProfiles) { defaults.set(data, forKey: Keys.eqProfiles) }
@@ -129,12 +158,11 @@ final class RouterModel: ObservableObject {
             rescanJSFX()
         }
     }
-    /// Browser filters: hide plugins that can only be used through their own graphics,
-    /// and plugins that don't process audio.
+    /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
+    /// Without graphics support: hide plugins that can only be operated through their graphics.
     @Published var hideGraphicsOnlyJSFX: Bool {
         didSet { defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
-    /// Hide plugins that don't process audio: MIDI tools, synths, generators.
     @Published var hideNonAudioJSFX: Bool {
         didSet { defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
@@ -142,6 +170,166 @@ final class RouterModel: ObservableObject {
     @Published private(set) var jsfxCatalog: [JSFXPluginEntry] = []
     @Published private(set) var isScanningJSFX = false
     private var scanGeneration = 0
+
+    /// Open graphics windows of JSFX plugins, by slot ID.
+    /// Effects' own windows (plugin graphics or EQ), by slot ID.
+    private var jsfxGraphicsWindows: [UUID: any EffectWindow] = [:]
+    /// Whether the menu shows the plugins' graphics under each pair.
+    /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
+    @Published var menuEffectsMode: MenuEffectsMode {
+        didSet { defaults.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
+    }
+    /// Whether saved chains include the open plugin windows (position, size, placement)…
+    @Published var saveWindowsWithChains: Bool {
+        didSet { defaults.set(saveWindowsWithChains, forKey: Keys.saveWindowsWithChains) }
+    }
+    /// … and whether loading a chain reopens them.
+    @Published var restoreWindowsWithChains: Bool {
+        didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
+    }
+    /// Whether saved chains include the chain's rack window (position, size, placement) and the
+    /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
+    /// FX window options.
+    @Published var rackWindowsWithChains: Bool {
+        didSet { defaults.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
+    }
+    /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
+    /// had then (to show "modified"). Per device UID and pair. Saved.
+    @Published private var loadedChains: [String: [String: LoadedChain]] = [:] {
+        didSet {
+            if let data = try? JSONEncoder().encode(loadedChains) { defaults.set(data, forKey: Keys.loadedChains) }
+        }
+    }
+
+    struct LoadedChain: Codable, Equatable {
+        var name: String
+        var slotIDs: [UUID]
+    }
+
+    private func rememberLoadedChain(_ name: String, for pair: Int) {
+        loadedChains[selectedUID, default: [:]][String(pair)] = LoadedChain(name: name, slotIDs: chain(for: pair).map(\.id))
+    }
+
+    /// What the menu shows for a pair: the name of its loaded chain (with ✱ once effects were
+    /// added, removed or reordered), or a summary of its effects.
+    func chainTitle(for pair: Int) -> String {
+        let current = chain(for: pair)
+        guard !current.isEmpty, let loaded = loadedChains[selectedUID]?[String(pair)] else { return chainSummary(for: pair) }
+        return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
+    }
+
+    /// Whether effects are marked with the color of their output pair.
+    @Published var colorCodePairs: Bool {
+        didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
+    }
+    /// Chosen color per pair (pair index → color); missing pairs use their standard color.
+    @Published private(set) var pairColors: [String: String] = [:] {
+        didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom color.
+    func pairColorChoice(_ pair: Int) -> PairColor? {
+        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        return PairColor(rawValue: saved)
+    }
+
+    /// The pair's color (preset or custom), whether or not color coding is on.
+    func pairColorValue(_ pair: Int) -> Color {
+        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
+        return (pairColorChoice(pair) ?? .standard(for: pair)).color
+    }
+
+    /// The pair's color, or `nil` if color coding is off.
+    func pairColor(_ pair: Int) -> Color? {
+        colorCodePairs ? pairColorValue(pair) : nil
+    }
+
+    func setPairColor(_ color: PairColor, for pair: Int) {
+        pairColors[String(pair)] = color.rawValue
+    }
+
+    /// Any color, e.g. from the color panel (saved as "#RRGGBB").
+    func setCustomPairColor(_ color: NSColor, for pair: Int) {
+        pairColors[String(pair)] = PairColor.hex(color)
+    }
+
+    /// Opens the macOS color panel to pick any color for a pair; changes apply live.
+    func chooseCustomPairColor(for pair: Int) {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(pairColorValue(pair))
+        colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
+        panel.setTarget(colorPanelTarget)
+        panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
+        panel.title = String(localized: "Color of the outputs \(pairLabel(pair))")
+        NSApp.activate()
+        panel.orderFront(nil)
+    }
+    private let colorPanelTarget = ColorPanelTarget()
+
+    func resetPairColors() {
+        pairColors = [:]
+    }
+
+    /// Racks show only the plugins' graphics and EQ curves (default), or all controls.
+    @Published var rackCompact: Bool {
+        didSet { defaults.set(rackCompact, forKey: Keys.rackCompact) }
+    }
+
+    /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
+    @Published private(set) var startupChains: [String: [String: String]] = [:] {
+        didSet { defaults.set(startupChains, forKey: Keys.startupChains) }
+    }
+
+    /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
+    private var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
+    /// Set while the app quits, so closing windows then isn't remembered as "closed".
+    private var isTerminating = false
+    private var terminationObserver: NSObjectProtocol?
+
+    /// The effect shown per pair in the menu's "one plugin" view.
+    /// Saved per audio interface and pair, so it is still there after a restart.
+    @Published private var menuSelectedSlots: [String: [String: String]] = [:] {
+        didSet { defaults.set(menuSelectedSlots, forKey: Keys.menuSelectedSlots) }
+    }
+    /// Where the rack window sits (normal, always on top, on the desktop).
+    /// Placement per rack window ("all" or "pair-N"), saved.
+    @Published private(set) var rackPlacements: [String: RackPlacement] = [:] {
+        didSet { defaults.set(rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement) }
+    }
+    /// Open rack windows by key.
+    private var rackWindows: [String: RackWindowController] = [:]
+
+    /// Placement per JSFX plugin window (by slot), saved.
+    @Published private(set) var pluginWindowPlacements: [UUID: RackPlacement] = [:] {
+        didSet {
+            let raw = Dictionary(uniqueKeysWithValues: pluginWindowPlacements.map { ($0.key.uuidString, $0.value.rawValue) })
+            defaults.set(raw, forKey: Keys.pluginWindowPlacement)
+        }
+    }
+    /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
+    @Published private(set) var pluginWindowReflow: Set<UUID> = [] {
+        didSet { defaults.set(pluginWindowReflow.map(\.uuidString), forKey: Keys.pluginWindowReflow) }
+    }
+    /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
+    @Published private(set) var pluginWindowGainStaging: Set<UUID> = [] {
+        didSet { defaults.set(pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging) }
+    }
+    /// Whether plugin windows show the placement buttons in their title bar.
+    @Published var showPlacementInPluginWindows: Bool {
+        didSet {
+            defaults.set(showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
+            for window in jsfxGraphicsWindows.values { window.setPlacementControlsVisible(showPlacementInPluginWindows) }
+        }
+    }
+    /// Zoom of each plugin's graphics in the rack, by slot (missing = fit to the rack).
+    @Published private(set) var rackZoom: [UUID: Double] = [:] {
+        didSet { defaults.set(Dictionary(uniqueKeysWithValues: rackZoom.map { ($0.key.uuidString, $0.value) }), forKey: Keys.rackZoom) }
+    }
+
+    /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
+    private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
@@ -160,9 +348,29 @@ final class RouterModel: ObservableObject {
         static let chainAutoGain = "chainAutoGainByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
+        /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
+        static let showGraphicsInMenu = "showGraphicsInMenu"
+        static let menuEffectsMode = "menuEffectsMode"
+        static let menuSelectedSlots = "menuSelectedSlots"
+        static let saveWindowsWithChains = "saveWindowsWithChains"
+        static let openPluginWindows = "openPluginWindows"
+        static let startupChains = "startupChains"
+        static let colorCodePairs = "colorCodePairs"
+        static let rackCompact = "rackCompact"
+        static let loadedChains = "loadedChains"
+        static let pairColors = "pairColors"
+        static let restoreWindowsWithChains = "restoreWindowsWithChains"
+        static let rackWindowsWithChains = "rackWindowsWithChains"
+        static let rackPlacement = "rackPlacements"
+        static let rackOpen = "openRacks"
+        static let pluginWindowPlacement = "pluginWindowPlacements"
+        static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
+        static let pluginWindowGainStaging = "pluginWindowGainStaging"
+        static let pluginWindowReflow = "pluginWindowReflow"
+        static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
-        static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
+        static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
     }
 
     init() {
@@ -172,9 +380,43 @@ final class RouterModel: ObservableObject {
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
+        // The last chosen view; the list by default (or "one plugin" if the older "Graphics"
+        // checkbox was on).
+        menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "")
+            ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .list)
+        showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
+        saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
+        restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
+        rackWindowsWithChains = defaults.object(forKey: Keys.rackWindowsWithChains) as? Bool ?? true
+        openWindowStates = Self.loadOpenWindowStates(defaults)
+        startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
+        colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
+        rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
+        if let data = defaults.data(forKey: Keys.loadedChains),
+           let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
+            loadedChains = saved
+        }
+        pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
+        menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
+        pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
+        pluginWindowReflow = Set((defaults.stringArray(forKey: Keys.pluginWindowReflow) ?? []).compactMap(UUID.init(uuidString:)))
+        if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
+            rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
+        }
+        if let saved = defaults.dictionary(forKey: Keys.pluginWindowPlacement) as? [String: String] {
+            pluginWindowPlacements = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
+                guard let id = UUID(uuidString: key), let placement = RackPlacement(rawValue: value) else { return nil }
+                return (id, placement)
+            })
+        }
+        if let saved = defaults.dictionary(forKey: Keys.rackZoom) as? [String: Double] {
+            rackZoom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
+                UUID(uuidString: key).map { ($0, value) }
+            })
+        }
         showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
-        hideGraphicsOnlyJSFX = defaults.object(forKey: Keys.hideGraphicsOnlyJSFX) as? Bool ?? true
         hideNonAudioJSFX = defaults.object(forKey: Keys.hideNonAudioJSFX) as? Bool ?? true
+        hideGraphicsOnlyJSFX = defaults.object(forKey: Keys.hideGraphicsOnlyJSFX) as? Bool ?? true
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -191,6 +433,29 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isTerminating = true }
+        }
+        // FX windows that were open when the app quit, at their places – after the chains are
+        // loaded and audio has started (plugins are then running at the device's sample rate).
+        // Pairs set to start with a saved chain get it now (with its FX windows); the others
+        // keep their last state and reopen their FX windows.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.applyStartupChains()
+                self?.reopenPluginWindows()
+            }
+        }
+        let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
+        if !openRacks.isEmpty {
+            // After the device and chains are set up, so the racks show the plugins' graphics.
+            // Without taking focus from the app you're using.
+            DispatchQueue.main.async { [weak self] in
+                for key in openRacks { self?.showRack(pair: Self.rackPair(key: key), activate: false) }
+            }
+        }
     }
 
     var selectedDevice: OutputDevice? { devices.first { $0.uid == selectedUID } }
@@ -222,17 +487,23 @@ final class RouterModel: ObservableObject {
         ensureRoutes()
         guard pair < pairEffects.count else { return }
         var chain = pairEffects[pair]
+        let before = pairEffects[pair]
         change(&chain)
         pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+        // A removed EQ takes its settings with it.
+        let kept = Set(pairEffects[pair].map(\.id))
+        let removed = Set(before.filter { !kept.contains($0.id) && $0.eqProfileID == $0.id }.map(\.id))
+        if !removed.isEmpty { eqProfiles.removeAll { removed.contains($0.id) } }
     }
 
-    /// Appends a built-in EQ with a new flat profile to the pair's chain and returns the slot ID.
+    /// Appends a flat built-in EQ to the pair's chain and returns the slot ID.
     @discardableResult
     func addEQ(to pair: Int) -> UUID? {
         guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
-        let slot = EffectSlot(kind: .eq(profileID: addEQProfile()))
-        updateChain(for: pair) { $0.append(slot) }
-        return slot.id
+        let id = UUID()
+        eqProfiles.append(EQProfile(id: id, name: String(localized: "10-band EQ")))
+        updateChain(for: pair) { $0.append(EffectSlot(id: id, kind: .eq(profileID: id))) }
+        return id
     }
 
     func removeSlot(_ id: UUID, from pair: Int) {
@@ -259,6 +530,48 @@ final class RouterModel: ObservableObject {
             if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
             if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
         }
+    }
+
+    /// Opens an effect: plugins with graphics in their own window, everything else in the
+    /// effects editor with the effect selected.
+    func openEffect(_ slotID: UUID, in pair: Int) {
+        if jsfxInfo(slotID)?.hasGraphics == true {
+            openJSFXGraphics(slotID)
+        } else {
+            showEffectsEditor(pair: pair, slot: slotID)
+        }
+    }
+
+    /// The effect the menu's "one plugin" view shows for a pair (the first, if none was chosen).
+    func menuSlot(for pair: Int) -> EffectSlot? {
+        let chain = chain(for: pair)
+        let selected = menuSelectedSlots[selectedUID]?[String(pair)].flatMap(UUID.init(uuidString:))
+        return chain.first { $0.id == selected } ?? chain.first
+    }
+
+    /// Shows the previous (`-1`) or next (`+1`) effect of the pair in the menu, wrapping around.
+    func stepMenuSlot(for pair: Int, by step: Int) {
+        let chain = chain(for: pair)
+        guard !chain.isEmpty else { return }
+        let index = chain.firstIndex { $0.id == menuSlot(for: pair)?.id } ?? 0
+        menuSelectedSlots[selectedUID, default: [:]][String(pair)] = chain[(index + step + chain.count) % chain.count].id.uuidString
+    }
+
+    /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.
+    func pluginWindowTitle(_ slotID: UUID) -> String {
+        let name = jsfxInfo(slotID)?.name ?? locateSlot(slotID).map { slotName($0.slot) } ?? "JSFX"
+        guard let found = locateSlot(slotID),
+              let index = chain(for: found.pair).firstIndex(where: { $0.id == slotID }) else { return name }
+        let count = chain(for: found.pair).count
+        return String(localized: "\(name) — Outputs \(pairLabel(found.pair)) · Plugin \(index + 1) of \(count)")
+    }
+
+    /// The pair and the slot with this ID on the selected device.
+    func locateSlot(_ slotID: UUID) -> (pair: Int, slot: EffectSlot)? {
+        for pair in pairEffects.indices {
+            if let slot = pairEffects[pair].first(where: { $0.id == slotID }) { return (pair, slot) }
+        }
+        return nil
     }
 
     /// Current input and output peak levels (linear) of a running effect.
@@ -294,25 +607,143 @@ final class RouterModel: ObservableObject {
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
         do {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
-            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles)
+            let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
+            let withRack = rackWindowsWithChains
+            let zoom = rackZoom
+            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
+                                     window: { windows[$0]?.windowState },
+                                     rackZoom: { withRack ? zoom[$0] : nil },
+                                     rack: withRack ? rackWindows[Self.rackKey(pair: pair)]?.rackState : nil)
             try preset.encoded().write(to: url, options: .atomic)
+            rememberLoadedChain(name, for: pair)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     /// Loads a saved chain into a pair, replacing its chain or appending to it.
-    func loadChain(_ url: URL, into pair: Int, append: Bool) {
+    /// `restoreWindows` overrides the "restore FX window positions" option (e.g. at launch).
+    func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil, restoreRack: Bool = true) {
         do {
             let preset = try ChainPreset.decode(Data(contentsOf: url))
-            let result = preset.instantiate(existingProfiles: eqProfiles)
+            let result = preset.instantiate()
             if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
             }
+            // Replacing names the pair's chain; appending leaves it (now shown as modified).
+            if !append { rememberLoadedChain(preset.name, for: pair) }
+            if restoreWindows ?? restoreWindowsWithChains {
+                // Same order as in the file; slots that didn't fit into the chain are skipped.
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
+                    restorePluginWindow(slot.id, window)
+                }
+            }
+            if rackWindowsWithChains {
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
+                }
+                if !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
+            }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: Chain at launch
+
+    /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
+    /// to restore the last state.
+    func startupChain(for pair: Int) -> String? {
+        startupChains[selectedUID]?[String(pair)]
+    }
+
+    func setStartupChain(_ fileName: String?, for pair: Int) {
+        var forDevice = startupChains[selectedUID] ?? [:]
+        forDevice[String(pair)] = fileName
+        startupChains[selectedUID] = forDevice
+    }
+
+    /// Display name of a pair's launch setting, for menus.
+    func startupChainName(for pair: Int) -> String? {
+        startupChain(for: pair).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
+    private func applyStartupChains() {
+        for pair in 0..<pairCount {
+            guard let fileName = startupChain(for: pair) else { continue }
+            let url = chainsFolder.appendingPathComponent(fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
+                continue
+            }
+            // The replaced effects' windows don't reopen.
+            let previous = chain(for: pair)
+            for slot in previous { forgetOpenWindow(slot.id) }
+            // A rack that was open at quit reopens where it was, not where the file says.
+            let rackWasOpen = (defaults.stringArray(forKey: Keys.rackOpen) ?? []).contains(Self.rackKey(pair: pair))
+            loadChain(url, into: pair, append: false, restoreWindows: true, restoreRack: !rackWasOpen)
+            keepRackZoom(from: previous, to: chain(for: pair))
+        }
+    }
+
+    /// Sizes in the rack survive relaunching with a launch chain: each new effect takes the size
+    /// the effect at the same place had in the last session (same plugin file, or both EQs).
+    /// The old slots' entries are dropped.
+    private func keepRackZoom(from old: [EffectSlot], to new: [EffectSlot]) {
+        for (before, after) in zip(old, new) {
+            let same: Bool
+            switch (before.kind, after.kind) {
+            case (.eq, .eq): same = true
+            case let (.jsfx(a, _), .jsfx(b, _)): same = a == b
+            default: same = false
+            }
+            if same, let zoom = rackZoom[before.id] { rackZoom[after.id] = zoom }
+        }
+        let kept = Set(new.map(\.id))
+        for slot in old where !kept.contains(slot.id) { rackZoom[slot.id] = nil }
+    }
+
+    // MARK: Open FX windows across launches
+
+    /// Remembers an open plugin window (position, size, placement, gain staging), so it reopens
+    /// at the next launch.
+    private func rememberOpenWindow(_ slotID: UUID) {
+        guard let state = jsfxGraphicsWindows[slotID]?.windowState else { return }
+        openWindowStates[slotID] = state
+        saveOpenWindowStates()
+    }
+
+    private func forgetOpenWindow(_ slotID: UUID) {
+        guard openWindowStates.removeValue(forKey: slotID) != nil else { return }
+        saveOpenWindowStates()
+    }
+
+    private func saveOpenWindowStates() {
+        let raw = Dictionary(uniqueKeysWithValues: openWindowStates.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(raw) { defaults.set(data, forKey: Keys.openPluginWindows) }
+    }
+
+    private static func loadOpenWindowStates(_ defaults: UserDefaults) -> [UUID: ChainPreset.WindowState] {
+        guard let data = defaults.data(forKey: Keys.openPluginWindows),
+              let raw = try? JSONDecoder().decode([String: ChainPreset.WindowState].self, from: data) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
+    private func reopenPluginWindows() {
+        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && canOpenWindow(slotID) {
+            restorePluginWindow(slotID, state)
+        }
+    }
+
+    /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
+    private func restorePluginWindow(_ slotID: UUID, _ state: ChainPreset.WindowState) {
+        if let placement = RackPlacement(rawValue: state.placement) { pluginWindowPlacements[slotID] = placement }
+        if state.showsGainStaging { pluginWindowGainStaging.insert(slotID) } else { pluginWindowGainStaging.remove(slotID) }
+        openJSFXGraphics(slotID)
+        jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
     }
 
     func deleteChain(_ url: URL) {
@@ -375,6 +806,54 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    // MARK: EQ presets (same RPL format)
+
+    /// Factory presets (the built-in curves) and the user's own presets of the 10-band EQ.
+    func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        let factory = EQCurve.allCases.map { curve in
+            var profile = EQProfile(name: "")
+            profile.gains = curve.gains
+            return JSFXPreset(name: curve.localizedName, sliders: EQPresetSliders.sliders(of: profile))
+        }
+        let user = RPL.load(JSFXPresets.eqBankURL)?.presets.map { JSFXPreset(name: $0.name, sliders: $0.sliders) } ?? []
+        return (factory, user)
+    }
+
+    /// Sets an EQ profile's bands, Qs and preamp from a preset (its name stays).
+    func applyEQPreset(_ preset: JSFXPreset, to profileID: UUID) {
+        updateEQProfile(profileID) { EQPresetSliders.apply(preset.sliders, to: &$0) }
+    }
+
+    /// Asks for a name and saves an EQ profile's settings as a user preset.
+    func saveEQPreset(from profileID: UUID) {
+        guard let profile = eqProfile(profileID) else { return }
+        guard let name = Self.askForName(title: String(localized: "Save preset"),
+                                         message: String(localized: "Saves the current settings of the 10-band EQ."),
+                                         defaultName: "") else { return }
+        var bank = RPL.load(JSFXPresets.eqBankURL) ?? RPL.Bank(name: JSFXPresets.eqBankName)
+        if bank.presets.contains(where: { $0.name == name }),
+           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+        bank.set(RPL.Preset(name: name, sliders: EQPresetSliders.sliders(of: profile)))
+        do {
+            try RPL.save(bank, to: JSFXPresets.eqBankURL)
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteEQPreset(_ preset: JSFXPreset) {
+        guard Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
+        guard var bank = RPL.load(JSFXPresets.eqBankURL) else { return }
+        bank.remove(named: preset.name)
+        do {
+            try RPL.save(bank, to: JSFXPresets.eqBankURL)
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func revealJSFXPresetsFolder() {
         try? FileManager.default.createDirectory(at: JSFXPresets.userFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(JSFXPresets.userFolder)
@@ -416,7 +895,7 @@ final class RouterModel: ObservableObject {
 
     func slotName(_ slot: EffectSlot) -> String {
         switch slot.kind {
-        case .eq(let id): return String(localized: "EQ: \(eqProfile(id)?.name ?? "?")")
+        case .eq: return String(localized: "10-band EQ")
         case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
         }
     }
@@ -444,6 +923,7 @@ final class RouterModel: ObservableObject {
 
     /// Searches `jsfxFolders` in the background and updates `jsfxCatalog`.
     func rescanJSFX() {
+        guard Features.jsfx else { return }
         scanGeneration += 1
         let generation = scanGeneration
         let folders = jsfxFolders
@@ -501,6 +981,157 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
+    /// or `nil` if the slot has no loaded plugin with graphics.
+    func graphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
+        if let renderer = jsfxRenderers[slotID] { return renderer }
+        guard let node = effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
+        // The node changes on reload or sample rate changes; the renderer follows it.
+        let renderer = JSFXGraphicsRenderer(nodeProvider: { [weak self] in self?.effectNodes[slotID] as? JSFXNode })
+        jsfxRenderers[slotID] = renderer
+        return renderer
+    }
+
+    /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
+    func canOpenWindow(_ slotID: UUID) -> Bool {
+        if jsfxInfo(slotID)?.hasGraphics == true { return true }
+        return locateSlot(slotID)?.slot.eqProfileID != nil
+    }
+
+    /// Opens (or brings to front) an effect's own window: the plugin's graphics, or the EQ.
+    func openJSFXGraphics(_ slotID: UUID) {
+        if let existing = jsfxGraphicsWindows[slotID] {
+            existing.show()
+            return
+        }
+        let onPlacementChange: (RackPlacement) -> Void = { [weak self] in self?.setPluginWindowPlacement($0, for: slotID) }
+        let onGainStagingChange: (Bool) -> Void = { [weak self] on in
+            if on { self?.pluginWindowGainStaging.insert(slotID) } else { self?.pluginWindowGainStaging.remove(slotID) }
+        }
+        let onHide: () -> Void = { [weak self] in self?.showPlacementInPluginWindows = false }
+        let onClose: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.jsfxGraphicsWindows[slotID] = nil
+            // Quitting the app doesn't count as closing: those windows reopen at the next launch.
+            if !self.isTerminating { self.forgetOpenWindow(slotID) }
+        }
+        let controller: any EffectWindow
+        if let renderer = graphicsRenderer(slotID) {
+            controller = JSFXGraphicsWindowController(
+                title: pluginWindowTitle(slotID), renderer: renderer, slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                reflow: pluginWindowReflow.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onReflowChange: { [weak self] on in
+                    if on { self?.pluginWindowReflow.insert(slotID) } else { self?.pluginWindowReflow.remove(slotID) }
+                },
+                onHidePlacementControls: onHide, onClose: onClose)
+        } else if locateSlot(slotID)?.slot.eqProfileID != nil {
+            controller = EQWindowController(
+                title: pluginWindowTitle(slotID), slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onHidePlacementControls: onHide, onClose: onClose)
+        } else {
+            return
+        }
+        controller.onChange = { [weak self] in self?.rememberOpenWindow(slotID) }
+        jsfxGraphicsWindows[slotID] = controller
+        controller.show()
+        rememberOpenWindow(slotID)
+    }
+
+    // MARK: Racks
+
+    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair.
+    static func rackKey(pair: Int?) -> String {
+        pair.map { "pair-\($0)" } ?? "all"
+    }
+
+    static func rackPair(key: String) -> Int? {
+        key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
+    }
+
+    func rackPlacement(pair: Int?) -> RackPlacement {
+        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
+        let key = Self.rackKey(pair: pair)
+        rackPlacements[key] = placement
+        rackWindows[key]?.apply(placement)
+    }
+
+    /// Opens a rack window: all chains side by side (`pair == nil`) or one pair's chain.
+    /// Open racks reopen at launch (e.g. as desktop widgets).
+    func showRack(pair: Int? = nil, activate: Bool = true) {
+        if let pair, pair >= pairCount { return }
+        let key = Self.rackKey(pair: pair)
+        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair) { [weak self] in
+            guard let self else { return }
+            self.rackWindows[key] = nil
+            self.saveOpenRacks()
+        }
+        rackWindows[key] = rack
+        rack.show(placement: rackPlacement(pair: pair), activate: activate)
+        saveOpenRacks()
+    }
+
+    /// Opens a pair's rack window at a saved position, size and placement.
+    private func restoreRack(pair: Int, _ state: ChainPreset.RackWindowState) {
+        guard pair < pairCount else { return }
+        if let placement = RackPlacement(rawValue: state.placement) {
+            rackPlacements[Self.rackKey(pair: pair)] = placement
+        }
+        showRack(pair: pair, activate: false)
+        rackWindows[Self.rackKey(pair: pair)]?.restoreFrame(
+            NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+    }
+
+    private func saveOpenRacks() {
+        defaults.set(rackWindows.keys.sorted(), forKey: Keys.rackOpen)
+    }
+
+    // MARK: Plugin window placement
+
+    func pluginWindowPlacement(_ slotID: UUID) -> RackPlacement {
+        pluginWindowPlacements[slotID] ?? .normal
+    }
+
+    func setPluginWindowPlacement(_ placement: RackPlacement, for slotID: UUID) {
+        pluginWindowPlacements[slotID] = placement
+    }
+
+    /// Zoom levels offered for plugin graphics in the rack.
+    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+    /// Rack zoom value meaning "fill the rack's width".
+    static let fillRackWidth = 0.0
+
+    /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
+    func setRackZoom(_ zoom: Double?, for slotID: UUID) {
+        rackZoom[slotID] = zoom
+    }
+
+    /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
+    func stepRackZoom(_ slotID: UUID, by step: Int) {
+        let levels = Self.rackZoomLevels
+        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+            rackZoom[slotID] = 1
+            return
+        }
+        let index = levels.firstIndex { $0 >= current - 0.001 } ?? levels.count - 1
+        rackZoom[slotID] = levels[min(max(index + step, 0), levels.count - 1)]
+    }
+
+    /// JSFX slots with graphics in a pair's chain (for the menu and the rack).
+    func graphicsSlots(for pair: Int) -> [EffectSlot] {
+        chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
+    }
+
     /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
     func reloadJSFX(_ slotID: UUID) {
         effectNodes[slotID] = nil
@@ -550,7 +1181,7 @@ final class RouterModel: ObservableObject {
         effectsWindow.show(pair: pair, slot: slot)
     }
 
-    // MARK: EQ profiles
+    // MARK: EQ settings
 
     func eqProfile(_ id: UUID?) -> EQProfile? {
         eqProfiles.first { $0.id == id }
@@ -561,28 +1192,16 @@ final class RouterModel: ObservableObject {
         change(&eqProfiles[index])
     }
 
-    /// Creates a new flat profile and returns its ID.
-    @discardableResult
-    func addEQProfile() -> UUID {
-        let names = Set(eqProfiles.map(\.name))
-        var n = eqProfiles.count + 1
-        while names.contains(String(localized: "EQ \(n)")) { n += 1 }
-        let profile = EQProfile(name: String(localized: "EQ \(n)"))
-        eqProfiles.append(profile)
-        return profile.id
-    }
-
-    /// Deletes a profile and removes the EQ slots that use it (on the selected device;
-    /// other devices drop them when their chains are loaded).
-    func deleteEQProfile(_ id: UUID) {
-        eqProfiles.removeAll { $0.id == id }
-        pairEffects = pairEffects.map { $0.filter { $0.eqProfileID != id } }
-    }
-
-    /// Pairs of the selected device whose chain uses a profile, e.g. "1/2, 3/4".
-    func pairsUsing(_ id: UUID) -> String {
-        pairEffects.indices.filter { pairEffects[$0].contains { $0.eqProfileID == id } }
-            .map(pairLabel).joined(separator: ", ")
+    /// Drops EQ settings no chain of any device refers to (e.g. old shared profiles after
+    /// every EQ got its own copy).
+    private func pruneUnusedEQSettings() {
+        let all = Set(eqProfiles.map(\.id))
+        var used = Set(pairEffects.flatMap { $0.compactMap(\.eqProfileID) })
+        for data in (defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]).values {
+            let chains = EffectStorage.decode(data, pairCount: 64, validProfileIDs: all) ?? []
+            used.formUnion(chains.flatMap { $0.compactMap(\.eqProfileID) })
+        }
+        if used != all { eqProfiles.removeAll { !used.contains($0.id) } }
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
@@ -612,6 +1231,11 @@ final class RouterModel: ObservableObject {
         router.effects.autoGainDB(pair: pair)
     }
 
+    /// The output gain (dB) that would make an effect as loud as its input, or `nil` without signal.
+    func matchingOutputGain(_ slotID: UUID) -> Double? {
+        effectNodes[slotID]?.matchingOutputGainDB.map { ($0 * 10).rounded() / 10 }
+    }
+
     /// Sets an effect's output gain so it is as loud as its input (measured over the last few
     /// seconds of audio). Returns `false` if there was no signal to measure.
     @discardableResult
@@ -631,12 +1255,18 @@ final class RouterModel: ObservableObject {
         chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
         let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
-        if let chains = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
-            pairEffects = chains
+        let chains: [[EffectSlot]]
+        if let saved = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
+            chains = saved
         } else {
             let old = (defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]])?[selectedUID]
-            pairEffects = EffectStorage.migrate(eqAssignments: old, pairCount: pairCount, validProfileIDs: valid)
+            chains = EffectStorage.migrate(eqAssignments: old, pairCount: pairCount, validProfileIDs: valid)
         }
+        // Each EQ gets its own settings (older versions shared named profiles).
+        let owned = EffectChain.ownEQSettings(chains, profiles: eqProfiles)
+        if !owned.added.isEmpty { eqProfiles += owned.added }
+        pairEffects = owned.chains
+        pruneUnusedEQSettings()
     }
 
     /// Builds the live effect nodes for every pair and hands them to the audio thread.
@@ -671,6 +1301,16 @@ final class RouterModel: ObservableObject {
         let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
+        // Plugin window titles show the outputs and the place in the chain, which may have changed.
+        for (id, window) in jsfxGraphicsWindows where slotIDs.contains(id) { window.setTitle(pluginWindowTitle(id)) }
+        // Close graphics windows and stop renderers of removed slots (or slots whose plugin
+        // no longer has graphics, e.g. after choosing another file).
+        for (id, window) in jsfxGraphicsWindows where !slotIDs.contains(id) { window.close() }
+        for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+            if let window = jsfxGraphicsWindows[id] { window.close() }
+            renderer.stop()
+            jsfxRenderers[id] = nil
+        }
         router.effects.setChains(chains)
     }
 

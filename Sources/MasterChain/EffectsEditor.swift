@@ -1,3 +1,4 @@
+import Combine
 import AppKit
 import MasterChainCore
 import SwiftUI
@@ -8,6 +9,7 @@ final class EffectsWindowController {
     private unowned let model: RouterModel
     private var window: NSWindow?
     private let selection = EffectsSelection()
+    private var tintObservers: [AnyCancellable] = []
 
     init(model: RouterModel) {
         self.model = model
@@ -27,10 +29,45 @@ final class EffectsWindowController {
             window.setFrameAutosaveName("MasterChainEffects")
             window.isReleasedWhenClosed = false
             window.center()
+            // Gain staging in the title bar, like the rack and plugin windows.
+            let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environmentObject(model))
+            bar.frame.size = bar.fittingSize
+            let accessory = NSTitlebarAccessoryViewController()
+            accessory.view = bar
+            accessory.layoutAttribute = .trailing
+            window.addTitlebarAccessoryViewController(accessory)
             self.window = window
+            // Tinted in the color of the selected pair (when color coding is on).
+            for publisher in [model.objectWillChange.eraseToAnyPublisher(), selection.objectWillChange.eraseToAnyPublisher()] {
+                tintObservers.append(publisher.sink { [weak self] _ in
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTint() } }
+                })
+            }
+            updateTint()
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func updateTint() {
+        guard let window else { return }
+        PairWindowTint.apply(model.pairColor(selection.pair), to: window, style: .titleBarOnly)
+    }
+}
+
+/// Effects window title bar: the gain staging toggle (same button as in the rack).
+private struct EffectsTitleBarAccessory: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Toggle(isOn: $model.showGainStaging) {
+            Image(systemName: "gauge.with.needle")
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help("Show input/output gain and level meters for each effect")
+        .padding(.horizontal, 8)
+        .frame(height: 28)
     }
 }
 
@@ -85,11 +122,17 @@ struct EffectsEditorView: View {
                         .frame(width: 260)
                         .frame(maxHeight: .infinity, alignment: .top)
                     Divider()
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) { detail }
-                            .padding(.leading, 16)
-                            .padding(.trailing, 4)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    // The detail's size goes to the plugin graphics, which scale with the window.
+                    // Its width leaves room for a scroll bar, so one appearing can't shrink the
+                    // graphics (and make itself disappear again, in a loop).
+                    GeometryReader { geo in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) { detail }
+                                .padding(.leading, 16)
+                                .padding(.trailing, 4)
+                                .frame(width: max(geo.size.width - RackView.scrollerReserve, 200), alignment: .topLeading)
+                        }
+                        .environment(\.effectsDetailHeight, geo.size.height)
                     }
                 }
             }
@@ -134,6 +177,7 @@ struct EffectsEditorView: View {
                 }
             }
             .pickerStyle(.segmented)
+            PairColorDot(pair: selection.pair)
             Toggle("Bypass chain", isOn: Binding(
                 get: { model.isChainBypassed(selection.pair) },
                 set: { model.setChainBypassed($0, for: selection.pair) }
@@ -150,7 +194,7 @@ struct EffectsEditorView: View {
             HStack {
                 Text("Chain").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                chainsMenu
+                ChainsMenu(pair: selection.pair)
             }
 
             ScrollView {
@@ -179,7 +223,9 @@ struct EffectsEditorView: View {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
-                    Button("JSFX plugin…") { selection.jsfxBrowser = .add }
+                    if Features.jsfx {
+                        Button("JSFX plugin…") { selection.jsfxBrowser = .add }
+                    }
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
@@ -202,10 +248,6 @@ struct EffectsEditorView: View {
                 Spacer()
             }
             .controlSize(.small)
-
-            Toggle("Gain staging", isOn: $model.showGainStaging)
-                .toggleStyle(.checkbox)
-                .help("Show input/output gain and level meters for each effect")
         }
         .padding(.trailing, 12)
     }
@@ -216,51 +258,13 @@ struct EffectsEditorView: View {
         if let id = selection.slotID { model.moveSlot(id, in: selection.pair, by: offset) }
     }
 
-    /// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
-    private var chainsMenu: some View {
-        let pair = selection.pair
-        let saved = model.savedChains()
-        return Menu("Chains") {
-            Button("Save chain…") { model.saveChain(of: pair) }
-                .disabled(chain.isEmpty)
-            Divider()
-            if saved.isEmpty {
-                Text("No saved chains")
-            } else {
-                Section("Load (replaces the chain)") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.loadChain(item.url, into: pair, append: false) }
-                    }
-                }
-                Menu("Append to the chain") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.loadChain(item.url, into: pair, append: true) }
-                    }
-                }
-                Menu("Delete") {
-                    ForEach(saved, id: \.url) { item in
-                        Button(item.name) { model.deleteChain(item.url) }
-                    }
-                }
-            }
-            Divider()
-            Button("Show chains folder") { model.revealChainsFolder() }
-        }
-        .fixedSize()
-    }
-
     private func slotRow(_ slot: EffectSlot, index: Int) -> some View {
         let pair = selection.pair
         let isSelected = slot.id == selection.slotID
         let failed = model.jsfxErrors[slot.id] != nil
         return HStack(spacing: 6) {
-            Toggle("", isOn: Binding(
-                get: { !slot.bypassed },
-                set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
-            ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .help("Bypass")
+            PairColorBar(pair: pair)
+            EffectPowerButton(pair: pair, slot: slot)
 
             Image(systemName: failed ? "exclamationmark.triangle.fill" : slot.eqProfileID != nil ? "slider.vertical.3" : "puzzlepiece.extension")
                 .foregroundStyle(failed ? Color.orange : Color.secondary)
@@ -293,23 +297,6 @@ struct EffectsEditorView: View {
         }
     }
 
-    /// Chooses which EQ profile the slot uses (profiles can be shared between slots and pairs).
-    private func profileMenu(slot: EffectSlot, pair: Int, current: UUID) -> some View {
-        Menu(model.eqProfile(current)?.name ?? "?") {
-            ForEach(model.eqProfiles) { profile in
-                Button(profile.name) {
-                    model.updateSlot(slot.id, in: pair) { $0.kind = .eq(profileID: profile.id) }
-                }
-            }
-            Divider()
-            Button("New profile") {
-                let id = model.addEQProfile()
-                model.updateSlot(slot.id, in: pair) { $0.kind = .eq(profileID: id) }
-            }
-        }
-        .fixedSize()
-    }
-
     // MARK: Detail
 
     @ViewBuilder
@@ -324,9 +311,11 @@ struct EffectsEditorView: View {
                 HStack {
                     Text("10-band EQ").font(.headline)
                     Spacer()
-                    Text("Uses profile")
-                        .foregroundStyle(.secondary)
-                    profileMenu(slot: slot, pair: selection.pair, current: profileID)
+                    if model.eqProfile(profileID) != nil {
+                        EQPresetsMenu(profileID: profileID)
+                    }
+                    Button("Open in window") { model.openJSFXGraphics(slot.id) }
+                        .help("Show the EQ curve in its own window, with gain staging and band controls on request")
                 }
                 if model.eqProfile(profileID) != nil {
                     EQProfileEditor(profileID: profileID)
@@ -358,8 +347,11 @@ struct JSFXBrowser: View {
 
     /// Catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
+        // With graphics support, plugins with graphics are usable (their UI opens in a window);
+        // without it, plugins that only have graphics (no sliders) can be hidden.
         model.jsfxCatalog.filter { entry in
-            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideNonAudioJSFX && !entry.isAudioEffect)
+            !(model.hideNonAudioJSFX && !entry.isAudioEffect)
+                && !(!Features.jsfxGraphics && model.hideGraphicsOnlyJSFX && entry.needsGraphics)
         }
     }
     /// Usable plugins in the chosen category.
@@ -392,8 +384,10 @@ struct JSFXBrowser: View {
             }
 
             HStack(spacing: 16) {
-                Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
-                    .help("Plugins with their own graphics but no sliders can't be operated in MasterChain yet.")
+                if !Features.jsfxGraphics {
+                    Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
+                        .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
+                }
                 Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
                     .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
             }
@@ -413,7 +407,9 @@ struct JSFXBrowser: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(entry.name)
-                                if entry.needsGraphics {
+                                if Features.jsfxGraphics {
+                                    if entry.hasGraphics { badge("Graphics") }
+                                } else if entry.needsGraphics {
                                     badge("Graphics only")
                                 } else if entry.hasGraphics {
                                     badge("Graphics not shown")
@@ -552,41 +548,153 @@ struct JSFXBrowser: View {
     }
 }
 
-/// Settings of a JSFX plugin: file, status and one control per slider.
-struct JSFXEditor: View {
+/// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
+struct ChainsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    var compact = false
+
+    var body: some View {
+        let saved = model.savedChains()
+        return Menu {
+            Button("Save chain…") { model.saveChain(of: pair) }
+                .disabled(model.chain(for: pair).isEmpty)
+            Divider()
+            if saved.isEmpty {
+                Text("No saved chains")
+            } else {
+                Section("Load (replaces the chain)") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: false) }
+                    }
+                }
+                Menu("Append to the chain") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: true) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.deleteChain(item.url) }
+                    }
+                }
+            }
+            Divider()
+            // What this pair starts with when the app launches.
+            Menu {
+                Button {
+                    model.setStartupChain(nil, for: pair)
+                } label: {
+                    if model.startupChain(for: pair) == nil {
+                        Label("Restore last state", systemImage: "checkmark")
+                    } else {
+                        Text("Restore last state")
+                    }
+                }
+                if !saved.isEmpty {
+                    Section("Load a saved chain with all its settings") {
+                        ForEach(saved, id: \.url) { item in
+                            Button {
+                                model.setStartupChain(item.url.lastPathComponent, for: pair)
+                            } label: {
+                                if model.startupChain(for: pair) == item.url.lastPathComponent {
+                                    Label(item.name, systemImage: "checkmark")
+                                } else {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if let name = model.startupChainName(for: pair) {
+                    Text("At launch: \(name)")
+                } else {
+                    Text("At launch: last state")
+                }
+            }
+            Divider()
+            Toggle("Save FX window positions with the chain", isOn: $model.saveWindowsWithChains)
+            Toggle("Restore FX window positions when loading", isOn: $model.restoreWindowsWithChains)
+            Toggle("Save and restore the rack window and plugin sizes in the rack", isOn: $model.rackWindowsWithChains)
+            Divider()
+            Button("Show chains folder") { model.revealChainsFolder() }
+        } label: {
+            if compact { Image(systemName: "square.stack.3d.up") } else { Text("Chains") }
+        }
+        .fixedSize()
+        .help("Save or load effect chains")
+    }
+}
+
+
+/// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
+/// Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): the built-in
+/// curves as factory presets, your own, save and delete.
+struct EQPresetsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let profileID: UUID
+    var compact = false
+
+    var body: some View {
+        let presets = model.eqPresets()
+        return Menu {
+            if !presets.user.isEmpty {
+                Section("Your presets") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.applyEQPreset(preset, to: profileID) }
+                    }
+                }
+            }
+            Section("Factory presets") {
+                ForEach(presets.factory) { preset in
+                    Button(preset.name) { model.applyEQPreset(preset, to: profileID) }
+                }
+            }
+            Divider()
+            Button("Save preset…") { model.saveEQPreset(from: profileID) }
+            if !presets.user.isEmpty {
+                Menu("Delete preset") {
+                    ForEach(presets.user) { preset in
+                        Button(preset.name) { model.deleteEQPreset(preset) }
+                    }
+                }
+            }
+            Button("Reset all Q values") {
+                model.updateEQProfile(profileID) { $0.qs = GraphicEQ.defaultQs }
+            }
+            Divider()
+            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+        } label: {
+            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }
+        }
+        .fixedSize()
+        .help("Presets")
+    }
+}
+
+extension EQCurve {
+    var localizedName: String {
+        switch self {
+        case .flat: String(localized: "Flat")
+        case .bassBoost: String(localized: "Bass boost")
+        case .trebleBoost: String(localized: "Treble boost")
+        case .loudness: String(localized: "Loudness")
+        case .vocal: String(localized: "Vocal")
+        case .bassCut: String(localized: "Bass cut")
+        }
+    }
+}
+
+struct JSFXPresetsMenu: View {
     @EnvironmentObject private var model: RouterModel
     let slotID: UUID
     let pair: Int
-    let path: String
-    let values: [Int: Double]
-    /// Opens the plugin browser to pick a different file.
-    let onChooseFile: () -> Void
+    var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let error = model.jsfxErrors[slotID] {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    ScrollView {
-                        Text(error)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 120)
-                }
-            } else if let info = model.jsfxInfo(slotID) {
-                sliders(info)
-            }
-        }
-    }
-
-    /// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
-    private var presetsMenu: some View {
         let presets = model.jsfxPresets(slotID)
-        return Menu("Plugin presets") {
+        return Menu {
             if presets.factory.isEmpty && presets.user.isEmpty {
                 Text("No presets yet")
             }
@@ -616,8 +724,51 @@ struct JSFXEditor: View {
             Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
             Divider()
             Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+        } label: {
+            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }
         }
         .fixedSize()
+        .help("Presets")
+    }
+}
+
+
+/// Settings of a JSFX plugin: file, status and one control per slider.
+struct JSFXEditor: View {
+    @EnvironmentObject private var model: RouterModel
+    /// Height of the effects window's detail area: the plugin graphics fill its width, up to
+    /// this height minus room for the header (and gain staging), so they scale with the window.
+    @Environment(\.effectsDetailHeight) private var detailHeight
+    let slotID: UUID
+    let pair: Int
+    let path: String
+    let values: [Int: Double]
+    /// Opens the plugin browser to pick a different file.
+    let onChooseFile: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let error = model.jsfxErrors[slotID] {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    ScrollView {
+                        Text(error)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 120)
+                }
+            } else if let info = model.jsfxInfo(slotID) {
+                if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
+                    JSFXGraphicsPanel(renderer: renderer,
+                                      maxHeight: max(160, detailHeight - (model.showGainStaging ? 190 : 70)))
+                }
+                sliders(info)
+            }
+        }
     }
 
     private var header: some View {
@@ -633,7 +784,11 @@ struct JSFXEditor: View {
                 }
                 Spacer()
                 if model.jsfxInfo(slotID) != nil {
-                    presetsMenu
+                    JSFXPresetsMenu(slotID: slotID, pair: pair)
+                }
+                if model.jsfxInfo(slotID)?.hasGraphics == true {
+                    Button("Open in window") { model.openJSFXGraphics(slotID) }
+                        .help("Show the plugin's own user interface in a separate, resizable window")
                 }
                 Button("Reload") { model.reloadJSFX(slotID) }
                     .help("Load the file again, e.g. after editing it")
@@ -662,12 +817,8 @@ struct JSFXEditor: View {
                 .foregroundStyle(.secondary)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(visible) { slider in
-                        row(slider)
-                    }
-                }
-                .padding(.trailing, 8)
+                JSFXSliderControls(slotID: slotID, pair: pair, sliders: visible, values: values, compact: false)
+                    .padding(.trailing, 8)
             }
             .frame(maxHeight: 360)
             .fixedSize(horizontal: false, vertical: visible.count <= 10)
@@ -678,15 +829,34 @@ struct JSFXEditor: View {
             }
         }
     }
+}
+
+/// One control per JSFX slider: a slider for numbers, a menu for choices.
+/// Used in the effects editor and, `compact`, in the rack.
+struct JSFXSliderControls: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let pair: Int
+    let sliders: [JSFXSlider]
+    let values: [Int: Double]
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+            ForEach(sliders) { slider in
+                row(slider)
+            }
+        }
+    }
 
     private func row(_ slider: JSFXSlider) -> some View {
         let value = values[slider.index] ?? slider.defaultValue
         let set: (Double) -> Void = { model.setJSFXSlider(slider.index, to: slider.constrain($0), slot: slotID, in: pair) }
-        return HStack(spacing: 10) {
+        return HStack(spacing: compact ? 6 : 10) {
             Text(slider.name)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 170, alignment: .leading)
+                .frame(width: compact ? 110 : 170, alignment: .leading)
                 .help(slider.name)
 
             if !slider.choices.isEmpty {
@@ -705,11 +875,13 @@ struct JSFXEditor: View {
                 Text(format(value, step: slider.step))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(width: 70, alignment: .trailing)
+                    .frame(width: compact ? 56 : 70, alignment: .trailing)
             } else {
                 Text(format(value, step: slider.step)).foregroundStyle(.secondary)
             }
         }
+        .font(compact ? .callout : .body)
+        .controlSize(compact ? .small : .regular)
         .contextMenu {
             Button("Reset to default") { set(slider.defaultValue) }
         }
@@ -722,68 +894,29 @@ struct JSFXEditor: View {
     }
 }
 
-/// Editor for one EQ profile: name, curve, band sliders, preamp.
-struct EQProfileEditor: View {
+/// The bands of an EQ profile (gain fader and Q knob each) and the preamp.
+/// Used in the effects editor and, `compact`, in the rack.
+struct EQBandControls: View {
     @EnvironmentObject private var model: RouterModel
     let profileID: UUID
+    var compact = false
 
     var body: some View {
         if let profile = model.eqProfile(profileID) {
-            VStack(alignment: .leading, spacing: 14) {
-                header(profile)
-                EQCurveView(profile: profile)
-                    .frame(height: 110)
+            VStack(alignment: .leading, spacing: compact ? 8 : 14) {
                 bandSliders(profile)
                 preamp(profile)
-                Text(usage(profile))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .controlSize(compact ? .small : .regular)
             }
         }
     }
-
-    private func header(_ profile: EQProfile) -> some View {
-        HStack(spacing: 8) {
-            Text("Profile")
-            TextField("Name", text: Binding(
-                get: { profile.name },
-                set: { name in model.updateEQProfile(profile.id) { $0.name = name } }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 160)
-
-            Spacer()
-
-            Menu("Curves") {
-                ForEach(EQCurve.allCases, id: \.self) { curve in
-                    Button(curveName(curve)) {
-                        model.updateEQProfile(profile.id) { $0.gains = curve.gains }
-                    }
-                }
-                Divider()
-                Button("Reset all Q values") {
-                    model.updateEQProfile(profile.id) { $0.qs = GraphicEQ.defaultQs }
-                }
-            }
-            .fixedSize()
-
-            Button(role: .destructive) {
-                model.deleteEQProfile(profile.id)
-            } label: {
-                Image(systemName: "trash")
-            }
-            .help("Delete profile (also removes it from all chains)")
-        }
-    }
-
-    // MARK: Bands
 
     private func bandSliders(_ profile: EQProfile) -> some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(0..<GraphicEQ.bandCount, id: \.self) { band in
-                VStack(spacing: 6) {
+                VStack(spacing: compact ? 3 : 6) {
                     Text(dbText(profile.gains[band]))
-                        .font(.caption.monospacedDigit())
+                        .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
                         .foregroundStyle(.secondary)
                         // Double-click the value to reset the band.
                         .onTapGesture(count: 2) {
@@ -798,9 +931,9 @@ struct EQProfileEditor: View {
                             model.updateEQProfile(profile.id) { $0.gains[band] = snapped }
                         }
                     ), range: GraphicEQ.gainRange, tickMarks: 9)
-                    .frame(width: 28, height: 160)
+                    .frame(width: compact ? 22 : 28, height: compact ? 90 : 160)
                     Text(frequencyText(GraphicEQ.frequencies[band]))
-                        .font(.caption.monospacedDigit())
+                        .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
                     Knob(value: Binding(
                         get: { profile.qs[band] },
                         set: { q in
@@ -820,7 +953,7 @@ struct EQProfileEditor: View {
 
     private func preamp(_ profile: EQProfile) -> some View {
         HStack {
-            Text("Preamp")
+            Text("Preamp").font(compact ? .caption : .body)
             Slider(value: Binding(
                 get: { profile.preamp },
                 set: { value in model.updateEQProfile(profile.id) { $0.preamp = (value * 2).rounded() / 2 } }
@@ -828,7 +961,8 @@ struct EQProfileEditor: View {
             Text(dbText(profile.preamp))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .trailing)
+                .frame(width: compact ? 52 : 60, alignment: .trailing)
+                .font(compact ? .caption : .body)
             Button("Reset") {
                 model.updateEQProfile(profile.id) {
                     $0.gains = EQCurve.flat.gains
@@ -837,15 +971,6 @@ struct EQProfileEditor: View {
                 }
             }
         }
-    }
-
-    // MARK: Text
-
-    private func usage(_ profile: EQProfile) -> String {
-        let pairs = model.pairsUsing(profile.id)
-        return pairs.isEmpty
-            ? String(localized: "Not used by any output pair.")
-            : String(localized: "Used by: \(pairs)")
     }
 
     private func qHelp(_ q: Double) -> String {
@@ -860,17 +985,28 @@ struct EQProfileEditor: View {
     private func frequencyText(_ f: Double) -> String {
         f >= 1000 ? "\(Int(f / 1000))k" : "\(Int(f))"
     }
+}
 
-    private func curveName(_ curve: EQCurve) -> LocalizedStringKey {
-        switch curve {
-        case .flat: "Flat"
-        case .bassBoost: "Bass boost"
-        case .trebleBoost: "Treble boost"
-        case .loudness: "Loudness"
-        case .vocal: "Vocal"
-        case .bassCut: "Bass cut"
+/// Editor for one EQ's settings: curve, band sliders, preamp.
+struct EQProfileEditor: View {
+    @EnvironmentObject private var model: RouterModel
+    let profileID: UUID
+    /// Height of the EQ curve in the effects window.
+    @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
+
+    var body: some View {
+        if let profile = model.eqProfile(profileID) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 2) {
+                    EQCurveView(profile: profile)
+                        .frame(height: curveHeight)
+                    HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
+                }
+                EQBandControls(profileID: profile.id)
+            }
         }
     }
+
 }
 
 /// Native vertical slider (`NSSlider` with `isVertical`). SwiftUI's `Slider` can't be
@@ -1007,5 +1143,48 @@ struct EQCurveView: View {
         }
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// A thin grip below a view: drag up or down to change the view's height, double-click to
+/// reset it.
+struct HeightResizeBar: View {
+    @Binding var height: Double
+    let range: ClosedRange<Double>
+    let defaultHeight: Double
+    @State private var startHeight: Double?
+
+    var body: some View {
+        Capsule()
+            .fill(Color.secondary.opacity(0.35))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity, minHeight: 10)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { height = defaultHeight }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = startHeight ?? height
+                        startHeight = start
+                        height = min(max(start + drag.translation.height, range.lowerBound), range.upperBound).rounded()
+                    }
+                    .onEnded { _ in startHeight = nil }
+            )
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+            .help(Text("Drag to change the height, double-click for the default height"))
+    }
+}
+
+private struct EffectsDetailHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 400
+}
+
+extension EnvironmentValues {
+    /// Height of the effects window's detail area (see `JSFXEditor`).
+    var effectsDetailHeight: CGFloat {
+        get { self[EffectsDetailHeightKey.self] }
+        set { self[EffectsDetailHeightKey.self] = newValue }
     }
 }

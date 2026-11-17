@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, minimal, jsfx-graphics]
   pull_request:
 
 jobs:
@@ -10,10 +10,12 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch submodules (ysfx and its dr_libs)
+      - name: Fetch submodules (ysfx and its dr_libs; not in the minimal version)
         run: |
-          git submodule update --init ThirdParty/ysfx
-          git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
+          if [ -f .gitmodules ]; then
+            git submodule update --init ThirdParty/ysfx
+            git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
+          fi
       - name: Swift version
         run: swift --version
       - name: Lint Info.plist and localizations

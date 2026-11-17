@@ -9,18 +9,67 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     public var version: Int
     public var name: String
     public var slots: [Slot]
+    /// The chain's own rack window, if it was open and rack windows were saved with the chain.
+    public var rack: RackWindowState?
 
     public struct Slot: Codable, Equatable, Sendable {
         public var effect: Effect
         public var bypassed: Bool
         public var inputGain: Double
         public var outputGain: Double
+        /// The effect's own window, if it was open and windows were saved with the chain.
+        /// (Files without it – older ones, or saved without windows – load fine.)
+        public var window: WindowState?
+        /// The effect's size in the rack (plugin zoom or EQ curve height; missing = default),
+        /// if rack windows were saved with the chain.
+        public var rackZoom: Double?
 
-        public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0) {
+        public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
+                    window: WindowState? = nil, rackZoom: Double? = nil) {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
             self.outputGain = outputGain
+            self.window = window
+            self.rackZoom = rackZoom
+        }
+    }
+
+    /// Position, size and placement of a chain's rack window (screen coordinates, points).
+    public struct RackWindowState: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        /// Raw value of the window placement (window / always on top / on desktop).
+        public var placement: String
+
+        public init(x: Double, y: Double, width: Double, height: Double, placement: String) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.placement = placement
+        }
+    }
+
+    /// Position, size and options of an effect's own window (screen coordinates, points).
+    public struct WindowState: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        /// Raw value of the window placement (window / always on top / on desktop).
+        public var placement: String
+        public var showsGainStaging: Bool
+
+        public init(x: Double, y: Double, width: Double, height: Double, placement: String, showsGainStaging: Bool) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.placement = placement
+            self.showsGainStaging = showsGainStaging
         }
     }
 
@@ -29,14 +78,20 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         case jsfx(path: String, sliders: [Int: Double])
     }
 
-    public init(name: String, slots: [Slot]) {
+    public init(name: String, slots: [Slot], rack: RackWindowState? = nil) {
         version = Self.currentVersion
         self.name = name
         self.slots = slots
+        self.rack = rack
     }
 
     /// Captures a chain; EQ slots take a copy of their profile. Slots with missing profiles are left out.
-    public init(name: String, chain: [EffectSlot], profiles: [EQProfile]) {
+    /// `window` returns the state of an effect's open window (by slot ID) to store with it.
+    /// `rackZoom` returns an effect's size in the rack (by slot ID) to store with it.
+    public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
+                window: (UUID) -> WindowState? = { _ in nil },
+                rackZoom: (UUID) -> Double? = { _ in nil },
+                rack: RackWindowState? = nil) {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
             let effect: Effect
@@ -47,31 +102,29 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             case .jsfx(let path, let sliders):
                 effect = .jsfx(path: path, sliders: sliders)
             }
-            return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain)
-        })
+            return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
+                        window: window(slot.id), rackZoom: rackZoom(slot.id))
+        }, rack: rack)
     }
 
-    /// Turns the saved chain into slots for a pair. EQ settings become profiles: an existing
-    /// profile with identical settings and name is reused, otherwise a new one is returned in
-    /// `newProfiles` (with a fresh ID, so loading never changes existing profiles).
-    public func instantiate(existingProfiles: [EQProfile]) -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
+    /// Turns the saved chain into slots for a pair, with fresh slot IDs (so a chain can be
+    /// loaded twice). Each EQ gets its own copy of the saved settings in `newProfiles`, under
+    /// its slot's ID (see `EffectChain.ownEQSettings`).
+    public func instantiate() -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
         var newProfiles: [EQProfile] = []
         let slots = self.slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
+            let id = UUID()
             let kind: EffectKind
             switch saved.effect {
             case .eq(let profile):
-                if let same = (existingProfiles + newProfiles).first(where: { $0.hasSameSettings(as: profile) }) {
-                    kind = .eq(profileID: same.id)
-                } else {
-                    var copy = profile
-                    copy.id = UUID()
-                    newProfiles.append(copy)
-                    kind = .eq(profileID: copy.id)
-                }
+                var copy = profile
+                copy.id = id
+                newProfiles.append(copy)
+                kind = .eq(profileID: id)
             case .jsfx(let path, let sliders):
                 kind = .jsfx(path: path, sliders: sliders)
             }
-            return EffectSlot(kind: kind, bypassed: saved.bypassed,
+            return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain)
         }
         return (slots, newProfiles)

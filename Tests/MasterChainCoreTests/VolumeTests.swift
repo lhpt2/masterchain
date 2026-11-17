@@ -47,9 +47,9 @@ final class VolumeTests: XCTestCase {
     }
 
     func testStepsSnapToGrid() {
-        // 0.52 is between two steps; one step up lands on the grid (10/16), not at 0.52 + 1/16.
+        // 0.52 is between two steps; one step up lands on the next grid point (9/16), not at 0.52 + 1/16.
         let result = Volume.apply(.up, to: [PairVolume(level: 0.52)])
-        XCTAssertEqual(result[0].level, 10.0 / 16, accuracy: 1e-9)
+        XCTAssertEqual(result[0].level, 9.0 / 16, accuracy: 1e-9)
     }
 
     func testUpUnmutes() {

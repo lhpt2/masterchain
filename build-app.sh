@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The JSFX host (ysfx) is a git submodule; fetch it (and its dr_libs submodule) if missing.
-# Only the parts needed for building are fetched, not ysfx's plugin dependencies.
-if [ ! -f ThirdParty/ysfx/include/ysfx.h ] || [ ! -f ThirdParty/ysfx/thirdparty/dr_libs/dr_wav.h ]; then
+# The JSFX host (ysfx) is a git submodule (not in the minimal version); fetch it (and its
+# dr_libs submodule) if missing. Only the parts needed for building are fetched.
+if [ -f .gitmodules ] && { [ ! -f ThirdParty/ysfx/include/ysfx.h ] || [ ! -f ThirdParty/ysfx/thirdparty/dr_libs/dr_wav.h ]; }; then
     echo "Fetching submodules…"
     git submodule update --init ThirdParty/ysfx
     git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
@@ -22,15 +22,18 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 
-# Licenses of bundled third-party code.
-LICENSES="$APP/Contents/Resources/ThirdPartyLicenses"
-mkdir -p "$LICENSES"
-cp ThirdParty/ysfx/LICENSE "$LICENSES/ysfx-LICENSE.txt"
-cp ThirdParty/ysfx/thirdparty/WDL/LICENSE.txt "$LICENSES/WDL-EEL2-LICENSE.txt"
-cp ThirdParty/ysfx/thirdparty/dr_libs/LICENSE "$LICENSES/dr_libs-LICENSE.txt"
+# Licenses of bundled third-party code (versions with JSFX).
+if [ -d ThirdParty/ysfx ]; then
+    LICENSES="$APP/Contents/Resources/ThirdPartyLicenses"
+    mkdir -p "$LICENSES"
+    cp ThirdParty/ysfx/LICENSE "$LICENSES/ysfx-LICENSE.txt"
+    cp ThirdParty/ysfx/thirdparty/WDL/LICENSE.txt "$LICENSES/WDL-EEL2-LICENSE.txt"
+    cp ThirdParty/ysfx/thirdparty/dr_libs/LICENSE "$LICENSES/dr_libs-LICENSE.txt"
+    cp ThirdParty/ysfx/thirdparty/stb/LICENSE "$LICENSES/stb-LICENSE.txt"
+fi
 
 # Ad-hoc signature so macOS can attach the "System Audio Recording" permission to the app.
 codesign --force --sign - "$APP"
 
 echo "Done: $APP"
-echo "Optionally install with:  cp -R \"$APP\" /Applications/"
+echo "Install with ./install.sh (or copy it to /Applications yourself)."

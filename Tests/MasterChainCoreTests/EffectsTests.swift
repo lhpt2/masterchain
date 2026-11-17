@@ -88,4 +88,22 @@ final class EffectsTests: XCTestCase {
         XCTAssertEqual(LevelMeter.decayed(previous: 0.1, newPeak: 0.5, seconds: 0.01), 0.5)
         XCTAssertEqual(Double(LevelMeter.decayed(previous: 1, newPeak: 0, seconds: 1)), 0.1, accuracy: 1e-6)
     }
+
+    func testSharedEQProfilesBecomeOwnSettings() {
+        let shared = EQProfile(name: "Shared", gains: EQCurve.loudness.gains)
+        let a = EffectSlot(kind: .eq(profileID: shared.id))
+        let b = EffectSlot(kind: .eq(profileID: shared.id))
+        let comp = EffectSlot(kind: .jsfx(path: "/fx/comp", sliders: [:]))
+        let result = EffectChain.ownEQSettings([[a, comp], [b]], profiles: [shared])
+        XCTAssertEqual(result.chains[0][0].eqProfileID, a.id)
+        XCTAssertEqual(result.chains[1][0].eqProfileID, b.id)
+        XCTAssertEqual(result.chains[0][1], comp)
+        XCTAssertEqual(Set(result.added.map(\.id)), [a.id, b.id])
+        XCTAssertTrue(result.added.allSatisfy { $0.gains == shared.gains })
+
+        // Already own settings: nothing to do.
+        let again = EffectChain.ownEQSettings(result.chains, profiles: [shared] + result.added)
+        XCTAssertEqual(again.chains, result.chains)
+        XCTAssertTrue(again.added.isEmpty)
+    }
 }

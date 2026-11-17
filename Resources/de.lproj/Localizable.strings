@@ -102,12 +102,21 @@
 "Add folder…" = "Ordner hinzufügen …";
 "Add REAPER folder" = "REAPER-Ordner hinzufügen";
 "Add a JSFX folder" = "JSFX-Ordner hinzufügen";
-"Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
-"Plugins with their own graphics but no sliders can't be operated in MasterChain yet." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in MasterChain noch nicht bedienen.";
-"Graphics only" = "Nur Grafik";
-"Graphics not shown" = "Grafik nicht angezeigt";
 "MIDI only" = "Nur MIDI";
 "%lld of %lld plugins, %lld hidden by filters" = "%lld von %lld Plugins, %lld durch Filter ausgeblendet";
+"Graphics" = "Grafik";
+
+/* Embedded graphics and rack */
+"Open in window" = "Im Fenster öffnen";
+"Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
+"Rack" = "Rack";
+"MasterChain Rack" = "MasterChain-Rack";
+"Window" = "Fenster";
+"Always on top" = "Immer im Vordergrund";
+"On desktop" = "Auf dem Schreibtisch";
+"Placement" = "Platzierung";
+"Edit" = "Bearbeiten";
+"Controls" = "Regler";
 "Only audio effects" = "Nur Audio-Effekte";
 "Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators." = "Blendet Plugins aus, die den eingehenden Ton nicht bearbeiten: MIDI-Werkzeuge, Synths, Sampler und Generatoren.";
 "Instrument" = "Instrument";
@@ -154,11 +163,18 @@
 "The preset file could not be saved: %@" = "Die Preset-Datei konnte nicht gespeichert werden: %@";
 "Save" = "Speichern";
 "OK" = "OK";
+"Save or load effect chains" = "Effektketten speichern oder laden";
+"Fit to rack" = "An Rack anpassen";
+"Zoom in" = "Vergrößern";
+"Zoom out" = "Verkleinern";
+"Size in the rack: %lld %%" = "Größe im Rack: %lld %%";
+"Size in the rack: fit" = "Größe im Rack: angepasst";
 
 /* Chain bypass */
 "Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
 "Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
 "Bypass chain" = "Kette überbrücken";
+"Drag to resize, double-click to fit to the rack" = "Ziehen zum Skalieren, Doppelklick zum Anpassen an das Rack";
 
 /* Gain compensation */
 "Match" = "Ausgleichen";
@@ -170,3 +186,82 @@
 /* Effects window layout */
 "Chain" = "Kette";
 "Uses profile" = "Verwendet Profil";
+
+/* Racks and plugin window placement */
+"All chains side by side" = "Alle Ketten nebeneinander";
+"Chain %@" = "Kette %@";
+"Open the rack: all chains side by side, or one chain per window – also usable as a desktop widget" = "Rack öffnen: alle Ketten nebeneinander oder eine Kette pro Fenster – auch als Schreibtisch-Widget nutzbar";
+"Rack – %@" = "Rack – %@";
+"Open this chain in a rack window of its own" = "Diese Kette in einem eigenen Rack-Fenster öffnen";
+"Placement buttons in plugin windows" = "Platzierungsknöpfe in Plugin-Fenstern";
+"Window, always on top or on desktop – in the title bar of each plugin window" = "Fenster, immer im Vordergrund oder auf dem Schreibtisch – in der Titelleiste jedes Plugin-Fensters";
+"Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";
+"Fill rack width" = "An Rack-Breite anpassen";
+"Size in the rack: full width" = "Größe im Rack: volle Breite";
+"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Pegelangleich (Out = In), links und rechts vom Plugin";
+
+/* Menu effects views */
+"Compact" = "Kompakt";
+"List" = "Liste";
+"One plugin" = "Ein Plugin";
+"View" = "Ansicht";
+"Compact summary, list of all effects, or one plugin at a time" = "Kurzfassung, Liste aller Effekte oder ein Plugin nach dem anderen";
+"Open the plugin's own window" = "Das eigene Fenster des Plugins öffnen";
+"Show this effect in the effects window" = "Diesen Effekt im Effekte-Fenster zeigen";
+"Previous effect" = "Vorheriger Effekt";
+"Next effect" = "Nächster Effekt";
+"%@ — Outputs %@ · Plugin %lld of %lld" = "%@ — Ausgänge %@ · Plugin %lld von %lld";
+"Save FX window positions with the chain" = "FX-Fensterpositionen mit der Kette speichern";
+"Restore FX window positions when loading" = "FX-Fensterpositionen beim Laden wiederherstellen";
+"This effect is bypassed. Click to turn it on." = "Dieser Effekt ist überbrückt. Klicken zum Einschalten.";
+"Click to bypass this effect." = "Klicken, um diesen Effekt zu überbrücken.";
+
+/* Chain at launch */
+"Restore last state" = "Letzten Zustand wiederherstellen";
+"Load a saved chain with all its settings" = "Gespeicherte Kette mit allen Einstellungen laden";
+"At launch: %@" = "Beim Start: %@";
+"At launch: last state" = "Beim Start: letzter Zustand";
+"The chain “%@” for %@ was not found; the last state was kept." = "Die Kette „%@“ für %@ wurde nicht gefunden; der letzte Zustand wurde beibehalten.";
+
+/* Pair colors */
+"Color by output pair" = "Nach Ausgangspaar einfärben";
+"Reset colors" = "Farben zurücksetzen";
+"Color of the outputs %@" = "Farbe der Ausgänge %@";
+"Outputs %@" = "Ausgänge %@";
+"Blue" = "Blau";
+"Orange" = "Orange";
+"Green" = "Grün";
+"Pink" = "Rosa";
+"Purple" = "Lila";
+"Teal" = "Türkis";
+"Yellow" = "Gelb";
+"Red" = "Rot";
+
+/* Menu header */
+"Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget" = "Rack: Klick zeigt alle Ketten nebeneinander, der Pfeil öffnet eine einzelne Kette – auch als Schreibtisch-Widget nutzbar";
+"Effects window" = "Effekte-Fenster";
+"More: color coding by output pair" = "Mehr: Farbmarkierung nach Ausgangspaar";
+"Custom color…" = "Eigene Farbe …";
+
+/* Compact rack and EQ window */
+"Only the plugins' graphics and the EQ curves; turn off for all controls" = "Nur die Grafik der Plugins und die EQ-Kurven; ausschalten für alle Regler";
+"Bypassed" = "Überbrückt";
+"This effect is no longer in the chain." = "Dieser Effekt ist nicht mehr in der Kette.";
+"Show the EQ curve in its own window, with gain staging and band controls on request" = "Die EQ-Kurve in einem eigenen Fenster zeigen, auf Wunsch mit Gain-Staging und Bändern";
+"Open the effect's own window" = "Das eigene Fenster des Effekts öffnen";
+"Color coding by output pair (off) – click to choose a color" = "Farbmarkierung nach Ausgangspaar (aus) – klicken, um eine Farbe zu wählen";
+"Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size." = "Plugin passt sich der Fenstergröße an (für Plugins mit skalierbarer Oberfläche). Aus: Vergrößern des Fensters zoomt das Plugin, und die anderen Ansichten behalten seine eigene Größe.";
+"Show all controls (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Regler zeigen (aus: kompakt – nur die Grafik der Plugins und die EQ-Kurven)";
+"Default height" = "Standardhöhe";
+"All effects bypassed" = "Alle Effekte überbrückt";
+"Drag to change the height, double-click for the default height" = "Ziehen ändert die Höhe, Doppelklick stellt die Standardhöhe her";
+"Height of the EQ curve in the rack: %lld %%" = "Höhe der EQ-Kurve im Rack: %lld %%";
+"Save and restore the rack window and plugin sizes in the rack" = "Rackfenster und Plugin-Größen im Rack speichern und wiederherstellen";
+"Saves the current settings of the 10-band EQ." = "Speichert die aktuellen Einstellungen des 10-Band-EQ.";
+"Out = In" = "Out = In";
+"no signal" = "kein Signal";
+"Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time." = "Pegelangleich: stellt Out einmalig so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden). Auto Gain korrigiert dagegen laufend die ganze Kette.";
+"Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
+"Plugins with their own graphics but no sliders can't be operated in this version of MasterChain." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in dieser Version von MasterChain nicht bedienen.";
+"Graphics only" = "Nur Grafik";
+"Graphics not shown" = "Grafik nicht angezeigt";

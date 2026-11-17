@@ -38,6 +38,21 @@ final class EffectsWindowController {
 final class EffectsSelection: ObservableObject {
     @Published var pair = 0
     @Published var slotID: UUID?
+    /// Open plugin browser, if any.
+    @Published var jsfxBrowser: JSFXBrowserMode?
+}
+
+/// What the plugin browser is used for.
+enum JSFXBrowserMode: Identifiable, Equatable {
+    case add
+    case replace(slotID: UUID)
+
+    var id: String {
+        switch self {
+        case .add: return "add"
+        case .replace(let slotID): return slotID.uuidString
+        }
+    }
 }
 
 /// Chain editor for one output pair, plus the settings of the selected effect.
@@ -65,6 +80,24 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
+        .sheet(item: $selection.jsfxBrowser) { mode in
+            JSFXBrowser(mode: mode) { path in
+                pick(path, mode: mode)
+            } onCancel: {
+                selection.jsfxBrowser = nil
+            }
+            .environmentObject(model)
+        }
+    }
+
+    private func pick(_ path: String, mode: JSFXBrowserMode) {
+        selection.jsfxBrowser = nil
+        switch mode {
+        case .add:
+            if let id = model.addJSFX(path: path, to: selection.pair) { selection.slotID = id }
+        case .replace(let slotID):
+            model.replaceJSFX(slotID, in: selection.pair, path: path)
+        }
     }
 
     private func fixSelection() {
@@ -94,9 +127,7 @@ struct EffectsEditorView: View {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
-                    Button("JSFX plugin…") {
-                        if let id = model.addJSFX(to: selection.pair) { selection.slotID = id }
-                    }
+                    Button("JSFX plugin…") { selection.jsfxBrowser = .add }
                 }
                 .fixedSize()
                 .disabled(chain.count >= EffectChain.maxSlotsPerPair)
@@ -196,13 +227,135 @@ struct EffectsEditorView: View {
                     EQProfileEditor(profileID: profileID)
                 }
             case .jsfx(let path, let sliders):
-                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders)
+                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
+                    selection.jsfxBrowser = .replace(slotID: slot.id)
+                }
             }
         } else {
             Text("Select an effect to edit it.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)
         }
+    }
+}
+
+/// Lists the JSFX plugins found in the search folders, with search and folder settings.
+struct JSFXBrowser: View {
+    @EnvironmentObject private var model: RouterModel
+    let mode: JSFXBrowserMode
+    let onPick: (String) -> Void
+    let onCancel: () -> Void
+
+    @State private var query = ""
+    @State private var selected: String?
+    @State private var showFolders = false
+
+    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(model.jsfxCatalog, query: query) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(mode == .add ? LocalizedStringKey("Add JSFX plugin") : LocalizedStringKey("Choose JSFX plugin")).font(.headline)
+                Spacer()
+                if model.isScanningJSFX { ProgressView().controlSize(.small) }
+                Button { model.rescanJSFX() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Search the folders again")
+            }
+
+            TextField("Search by name, folder or tag", text: $query)
+                .textFieldStyle(.roundedBorder)
+
+            if model.jsfxCatalog.isEmpty, !model.isScanningJSFX {
+                VStack(spacing: 6) {
+                    Text("No JSFX plugins found in the search folders.")
+                    Text("Add a folder below, or choose a file directly.")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $selected) {
+                    ForEach(entries) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.name)
+                            Text(location(entry))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .tag(entry.path)
+                        .help(entry.path)
+                    }
+                }
+                // Double-click (or Return) picks the plugin.
+                .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { paths in
+                    if let path = paths.first { onPick(path) }
+                })
+                Text("\(entries.count) of \(model.jsfxCatalog.count) plugins")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            DisclosureGroup("Search folders", isExpanded: $showFolders) {
+                folderList
+            }
+
+            HStack {
+                Button("Other file…") {
+                    if let path = model.chooseJSFXFileManually() { onPick(path) }
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { onCancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button(mode == .add ? LocalizedStringKey("Add") : LocalizedStringKey("Choose")) {
+                    if let selected { onPick(selected) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(selected == nil)
+            }
+        }
+        .padding(16)
+        .frame(width: 540, height: 560)
+        .onAppear {
+            // Show the folder settings right away if nothing was found.
+            if model.jsfxCatalog.isEmpty { showFolders = true }
+        }
+    }
+
+    private var folderList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(model.jsfxFolders, id: \.self) { folder in
+                let exists = FileManager.default.fileExists(atPath: folder)
+                HStack {
+                    Image(systemName: exists ? "folder" : "questionmark.folder")
+                        .foregroundStyle(exists ? Color.primary : Color.orange)
+                    Text(folder)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(folder)
+                    if !exists {
+                        Text("not found").font(.caption).foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button { model.removeJSFXFolder(folder) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove from search folders")
+                }
+            }
+            HStack {
+                Button("Add folder…") { model.addJSFXFolder() }
+                if !model.jsfxFolders.contains(JSFXScanner.reaperEffectsFolder()) {
+                    Button("Add REAPER folder") { model.addReaperJSFXFolder() }
+                }
+            }
+            .controlSize(.small)
+        }
+        .padding(.top, 4)
+    }
+
+    private func location(_ entry: JSFXPluginEntry) -> String {
+        let file = (entry.path as NSString).lastPathComponent
+        return entry.folder.isEmpty ? file : "\(entry.folder) · \(file)"
     }
 }
 
@@ -213,6 +366,8 @@ struct JSFXEditor: View {
     let pair: Int
     let path: String
     let values: [Int: Double]
+    /// Opens the plugin browser to pick a different file.
+    let onChooseFile: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -249,7 +404,7 @@ struct JSFXEditor: View {
                 Spacer()
                 Button("Reload") { model.reloadJSFX(slotID) }
                     .help("Load the file again, e.g. after editing it")
-                Button("Choose file…") { model.replaceJSFX(slotID, in: pair) }
+                Button("Choose file…") { onChooseFile() }
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 } label: {

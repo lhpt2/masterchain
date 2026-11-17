@@ -95,6 +95,18 @@ final class RouterModel: ObservableObject {
     private var effectNodes: [UUID: EffectNode] = [:]
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
     @Published private(set) var jsfxErrors: [UUID: String] = [:]
+    /// Folders searched for JSFX plugins (default: REAPER's Effects folder).
+    @Published var jsfxFolders: [String] {
+        didSet {
+            defaults.set(jsfxFolders, forKey: Keys.jsfxFolders)
+            rescanJSFX()
+        }
+    }
+    /// Plugins found in `jsfxFolders`.
+    @Published private(set) var jsfxCatalog: [JSFXPluginEntry] = []
+    @Published private(set) var isScanningJSFX = false
+    private var scanGeneration = 0
+
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
     private let defaults = UserDefaults.standard
@@ -109,6 +121,7 @@ final class RouterModel: ObservableObject {
         static let eqAssignments = "eqAssignmentsByDevice"
         static let effects = "effectChainsByDevice"
         static let running = "wasRunning"
+        static let jsfxFolders = "jsfxFolders"
     }
 
     init() {
@@ -116,6 +129,7 @@ final class RouterModel: ObservableObject {
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
+        jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -129,6 +143,7 @@ final class RouterModel: ObservableObject {
         }
         observeDeviceList()
         updateMediaKeyTap(prompt: false)
+        rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
     }
@@ -213,19 +228,62 @@ final class RouterModel: ObservableObject {
         (effectNodes[slotID] as? JSFXNode)?.info
     }
 
-    /// Lets the user pick a JSFX file and appends it to the pair's chain. Returns the slot ID.
+    /// Appends a JSFX plugin to the pair's chain. Returns the slot ID.
     @discardableResult
-    func addJSFX(to pair: Int) -> UUID? {
-        guard chain(for: pair).count < EffectChain.maxSlotsPerPair, let url = chooseJSFXFile() else { return nil }
-        let slot = EffectSlot(kind: .jsfx(path: url.path, sliders: [:]))
+    func addJSFX(path: String, to pair: Int) -> UUID? {
+        guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
+        let slot = EffectSlot(kind: .jsfx(path: path, sliders: [:]))
         updateChain(for: pair) { $0.append(slot) }
         return slot.id
     }
 
     /// Replaces the file of a JSFX slot (slider values are reset).
-    func replaceJSFX(_ slotID: UUID, in pair: Int) {
-        guard let url = chooseJSFXFile() else { return }
-        updateSlot(slotID, in: pair) { $0.kind = .jsfx(path: url.path, sliders: [:]) }
+    func replaceJSFX(_ slotID: UUID, in pair: Int, path: String) {
+        updateSlot(slotID, in: pair) { $0.kind = .jsfx(path: path, sliders: [:]) }
+    }
+
+    /// Searches `jsfxFolders` in the background and updates `jsfxCatalog`.
+    func rescanJSFX() {
+        scanGeneration += 1
+        let generation = scanGeneration
+        let folders = jsfxFolders
+        isScanningJSFX = true
+        Task.detached(priority: .utility) {
+            let entries = JSFXScanner.scan(folders: folders)
+            await MainActor.run { [weak self] in
+                guard let self, generation == self.scanGeneration else { return }
+                self.jsfxCatalog = entries
+                self.isScanningJSFX = false
+            }
+        }
+    }
+
+    /// Lets the user add a folder to `jsfxFolders`.
+    func addJSFXFolder() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Add a JSFX folder")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        let new = panel.urls.map(\.path).filter { !jsfxFolders.contains($0) }
+        if !new.isEmpty { jsfxFolders += new }
+    }
+
+    func removeJSFXFolder(_ folder: String) {
+        jsfxFolders.removeAll { $0 == folder }
+    }
+
+    /// Adds REAPER's Effects folder back if it was removed.
+    func addReaperJSFXFolder() {
+        let reaper = JSFXScanner.reaperEffectsFolder()
+        if !jsfxFolders.contains(reaper) { jsfxFolders.insert(reaper, at: 0) }
+    }
+
+    /// File dialog for a JSFX file outside the search folders.
+    func chooseJSFXFileManually() -> String? {
+        chooseJSFXFile()?.path
     }
 
     func setJSFXSlider(_ index: Int, to value: Double, slot slotID: UUID, in pair: Int) {
@@ -257,10 +315,10 @@ final class RouterModel: ObservableObject {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        // REAPER's effects folder, if it exists.
-        let reaperEffects = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/REAPER/Effects")
-        if FileManager.default.fileExists(atPath: reaperEffects.path) { panel.directoryURL = reaperEffects }
+        // Start in the first search folder that exists (REAPER's Effects folder by default).
+        if let folder = jsfxFolders.first(where: { FileManager.default.fileExists(atPath: $0) }) {
+            panel.directoryURL = URL(fileURLWithPath: folder)
+        }
         NSApp.activate()
         return panel.runModal() == .OK ? panel.url : nil
     }

@@ -143,9 +143,13 @@ work. The process tap needs none of that.
 
 ### JSFX plugins
 
-In the effects editor, choose **Add effect → JSFX plugin…** and pick a JSFX file. If REAPER is
-installed, the dialog opens in REAPER's *Effects* folder. Files the plugin imports (e.g.
-`*.jsfx-inc`) are found in the plugin's folder tree, like in REAPER.
+In the effects editor, choose **Add effect → JSFX plugin…**. A browser lists all plugins found
+in the **search folders**, with their names from the plugins' `desc:` lines. Type to filter by
+name, folder or tag, and double-click a plugin to add it. By default, the search folder is
+REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`). Under *Search folders*
+you can add your own folders or remove them. *Other file…* picks a plugin anywhere else.
+Files the plugin imports (e.g. `*.jsfx-inc`) are found in the plugin's folder tree, like in
+REAPER.
 
 MultiStereo builds a control for every slider the plugin declares: a slider for numeric values,
 a menu for choices. Right-click a control to reset it. *Reload* loads the file again after you
@@ -208,8 +212,8 @@ The tests cover the real-time mixer: duplicating to several pairs, mono sum, per
 silent channels, multiple output buffers and short input. They also cover the tap channel
 mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
 mute, which pairs follow the keys), the EQ (filter response at and away from the band
-center, processing of real signals, stability near Nyquist, profile storage), and the effect
-chains (reordering, storage, migration). The Core Audio part (tap, aggregate device) has
+center, processing of real signals, stability near Nyquist, profile storage), the effect
+chains (reordering, storage, migration), and finding JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 

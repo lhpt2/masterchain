@@ -56,6 +56,10 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
+                if let suggestion = model.suggestedSystemOutput {
+                    Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
+                        .controlSize(.small)
+                }
             }
 
             if let error = model.errorMessage {

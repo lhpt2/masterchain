@@ -53,6 +53,22 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Whole chain bypassed per output pair (the effects keep their own on/off state). Saved per device.
+    @Published var chainBypassed: [Bool] = [] {
+        didSet {
+            pushEffects()
+            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
+            var all = defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]] ?? [:]
+            all[selectedUID] = chainBypassed
+            defaults.set(all, forKey: Keys.chainBypass)
+        }
+    }
+
+    /// Whether input/output gain knobs and meters are shown for each effect.
+    @Published var showGainStaging: Bool {
+        didSet { defaults.set(showGainStaging, forKey: Keys.showGainStaging) }
+    }
+
     /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
@@ -104,6 +120,8 @@ final class RouterModel: ObservableObject {
         /// Older setting (one EQ per pair), migrated into `effects`.
         static let eqAssignments = "eqAssignmentsByDevice"
         static let effects = "effectChainsByDevice"
+        static let chainBypass = "chainBypassByDevice"
+        static let showGainStaging = "showGainStaging"
         static let running = "wasRunning"
     }
 
@@ -112,6 +130,7 @@ final class RouterModel: ObservableObject {
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
+        showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -240,7 +259,34 @@ final class RouterModel: ObservableObject {
             .map(pairLabel).joined(separator: ", ")
     }
 
+    func isChainBypassed(_ pair: Int) -> Bool {
+        pair < chainBypassed.count && chainBypassed[pair]
+    }
+
+    func setChainBypassed(_ bypassed: Bool, for pair: Int) {
+        var all = (0..<pairCount).map { isChainBypassed($0) }
+        guard pair < all.count else { return }
+        all[pair] = bypassed
+        chainBypassed = all
+    }
+
+    /// Gain staging of a slot, in dB.
+    func setGain(input: Double? = nil, output: Double? = nil, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { slot in
+            if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
+            if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
+        }
+    }
+
+    /// Current input and output peak levels (linear) of a running effect.
+    func meterLevels(_ slotID: UUID) -> (input: Float, output: Float)? {
+        guard let node = effectNodes[slotID] else { return nil }
+        return (node.inputPeak, node.outputPeak)
+    }
+
     private func loadEffects() {
+        let savedBypass = (defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]])?[selectedUID] ?? []
+        chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
         let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
         if let chains = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
@@ -256,16 +302,20 @@ final class RouterModel: ObservableObject {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
         let chains: [[EffectNode]] = (0..<pairCount).map { pair in
-            chain(for: pair).filter { !$0.bypassed }.compactMap { slot -> EffectNode? in
+            // A bypassed chain keeps its effects (and their state), but processes none of them.
+            chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
                 switch slot.kind {
                 case .eq(let id):
                     guard let profile = eqProfile(id) else { return nil }
                     let node = effectNodes[slot.id] as? EQNode ?? EQNode()
                     node.update(profile: profile, sampleRate: sampleRate)
+                    node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
                     nodes[slot.id] = node
-                    return node
+                    return (node, slot.bypassed)
                 }
             }
+            .filter { !$0.1 && !isChainBypassed(pair) }
+            .map { $0.0 }
         }
         effectNodes = nodes
         router.effects.setChains(chains)

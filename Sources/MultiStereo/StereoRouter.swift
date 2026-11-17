@@ -75,6 +75,7 @@ final class StereoRouter {
             try createTap()
             try createAggregate(outputDeviceUID: outputDeviceUID)
             readSampleRate()
+            effects.setSampleRate(sampleRate)
             observeSampleRate()
             try startIO()
             isRunning = true
@@ -188,6 +189,7 @@ final class StereoRouter {
         AudioObjectAddPropertyListenerBlock(device, &addr, .main) { [weak self] _, _ in
             guard let self, self.aggregateID == device else { return }
             self.readSampleRate()
+            self.effects.setSampleRate(self.sampleRate)
             self.onSampleRateChange?(self.sampleRate)
         }
     }

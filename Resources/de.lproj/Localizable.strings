@@ -71,3 +71,16 @@
 "Not used by any output pair." = "Wird von keinem Ausgangspaar verwendet.";
 "Reset all Q values" = "Alle Q-Werte zurücksetzen";
 "Q (filter width): drag up for narrower, down for wider. Bandwidth %@ octaves. Double-click to reset." = "Q (Filtergüte): nach oben ziehen für schmaler, nach unten für breiter. Bandbreite %@ Oktaven. Doppelklick zum Zurücksetzen.";
+
+/* Gain staging */
+"Gain staging" = "Gain-Staging";
+"Show input/output gain and level meters for each effect" = "Ein-/Ausgangsverstärkung und Pegelmeter für jeden Effekt zeigen";
+"In" = "In";
+"Out" = "Out";
+"Level" = "Pegel";
+"Gain in dB. Drag up or down, double-click for 0 dB." = "Verstärkung in dB. Nach oben oder unten ziehen, Doppelklick für 0 dB.";
+
+/* Chain bypass */
+"Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
+"Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
+"Bypass chain" = "Kette überbrücken";

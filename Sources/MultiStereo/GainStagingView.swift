@@ -1,0 +1,100 @@
+import MultiStereoCore
+import SwiftUI
+
+/// Horizontal peak meter from -60 to +6 dBFS; red from 0 dB (clipping).
+struct LevelMeterBar: View {
+    let level: Float
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geo in
+            let position = LevelMeter.meterPosition(level)
+            let zero = LevelMeter.meterPosition(1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.2))
+                Capsule()
+                    .fill(LinearGradient(stops: [
+                        .init(color: .green, location: 0),
+                        .init(color: .green, location: 0.7),
+                        .init(color: .yellow, location: zero - 0.03),
+                        .init(color: .red, location: zero),
+                    ], startPoint: .leading, endPoint: .trailing))
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: geo.size.width * position)
+                    }
+                // 0 dB mark.
+                Rectangle()
+                    .fill(Color.primary.opacity(0.5))
+                    .frame(width: 1)
+                    .offset(x: geo.size.width * zero)
+            }
+        }
+        .frame(height: height)
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
+    }
+}
+
+/// Input and output meters of an effect, updated 30 times a second.
+struct EffectMeters: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    var compact = false
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+            let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
+            VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+                meter("In", levels.input)
+                meter("Out", levels.output)
+            }
+        }
+    }
+
+    private func meter(_ label: LocalizedStringKey, _ level: Float) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 24, alignment: .leading)
+            LevelMeterBar(level: level, height: compact ? 4 : 6)
+            if !compact {
+                Text(level > 0 ? String(format: "%.1f", LevelMeter.decibels(level)) : "–∞")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+                    .frame(width: 34, alignment: .trailing)
+            }
+        }
+    }
+}
+
+/// Input and output gain knobs with meters for one effect slot.
+struct GainStagingStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    let pair: Int
+    var compact = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: compact ? 8 : 12) {
+            gainKnob("In", value: slot.inputGain) { model.setGain(input: $0, slot: slot.id, in: pair) }
+            EffectMeters(slotID: slot.id, compact: compact)
+                .frame(minWidth: 80)
+            gainKnob("Out", value: slot.outputGain) { model.setGain(output: $0, slot: slot.id, in: pair) }
+        }
+        .opacity(slot.bypassed ? 0.5 : 1)
+    }
+
+    private func gainKnob(_ label: LocalizedStringKey, value: Double, set: @escaping (Double) -> Void) -> some View {
+        VStack(spacing: 2) {
+            Knob(value: Binding(get: { value }, set: { set(($0 * 2).rounded() / 2) }),
+                 range: EffectSlot.gainRange, defaultValue: 0)
+                .help(Text("Gain in dB. Drag up or down, double-click for 0 dB."))
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(value == 0 ? "0 dB" : String(format: "%+.1f dB", value))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+        }
+        .frame(width: 52)
+    }
+}

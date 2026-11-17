@@ -75,12 +75,20 @@ struct EffectsEditorView: View {
     // MARK: Pair and chain
 
     private var pairPicker: some View {
-        Picker("Output pair", selection: $selection.pair) {
-            ForEach(0..<model.pairCount, id: \.self) { pair in
-                Text(model.pairLabel(pair)).tag(pair)
+        HStack {
+            Picker("Output pair", selection: $selection.pair) {
+                ForEach(0..<model.pairCount, id: \.self) { pair in
+                    Text(model.pairLabel(pair)).tag(pair)
+                }
             }
+            .pickerStyle(.segmented)
+            Toggle("Bypass chain", isOn: Binding(
+                get: { model.isChainBypassed(selection.pair) },
+                set: { model.setChainBypassed($0, for: selection.pair) }
+            ))
+            .toggleStyle(.checkbox)
+            .fixedSize()
         }
-        .pickerStyle(.segmented)
     }
 
     private var chainList: some View {
@@ -90,6 +98,9 @@ struct EffectsEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Toggle("Gain staging", isOn: $model.showGainStaging)
+                    .toggleStyle(.checkbox)
+                    .help("Show input/output gain and level meters for each effect")
                 Menu("Add effect") {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
@@ -138,6 +149,11 @@ struct EffectsEditorView: View {
 
             Spacer()
 
+            if model.showGainStaging, !slot.bypassed {
+                EffectMeters(slotID: slot.id, compact: true)
+                    .frame(width: 90)
+            }
+
             Button { model.moveSlot(slot.id, in: pair, by: -1) } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
@@ -180,6 +196,10 @@ struct EffectsEditorView: View {
 
     @ViewBuilder
     private var detail: some View {
+        if let slot = selectedSlot, model.showGainStaging {
+            GainStagingStrip(slot: slot, pair: selection.pair)
+            Divider()
+        }
         if let slot = selectedSlot {
             switch slot.kind {
             case .eq(let profileID):

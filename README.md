@@ -32,6 +32,10 @@ The app is available in English and German. It follows the system language.
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
 - **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that
   can be shared between chains. The editor shows the frequency response and has curve presets
+- **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
+  to drive an effect at the level it expects and match the level afterwards
+- **Bypass a whole chain** per pair with one click, right in the menu (power button), without
+  losing the effects' own on/off settings
 - Routing, volume and effect chains are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login

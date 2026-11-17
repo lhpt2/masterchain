@@ -130,6 +130,8 @@ private struct RackPairView: View {
                 ChainBypassToggle(pair: pair)
                 Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                 Spacer()
+                AutoGainToggle(pair: pair)
+                    .controlSize(.small)
                 ChainsMenu(pair: pair, compact: true)
                     .menuStyle(.borderlessButton)
                 Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -225,8 +227,7 @@ private struct RackSlotView: View {
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
                         let canvasWidth = max(renderer.size.width, 1)
-                        // Fixed zoom: the real width (the panel may be scrolled); fit: the measured width.
-                        let current = model.rackZoom[slot.id].map { CGFloat($0) * canvasWidth } ?? panelWidth
+                        let current = panelWidth > 0 ? panelWidth : canvasWidth
                         let start = dragStartWidth ?? current
                         dragStartWidth = start
                         let zoom = Double((start + drag.translation.width) / canvasWidth)
@@ -295,13 +296,10 @@ private struct RackSlotView: View {
             } else if let info = model.jsfxInfo(slot.id) {
                 let sliders = info.sliders.filter(\.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id])
-                        .background(GeometryReader { geo in
-                            Color.clear
-                                .onAppear { panelWidth = geo.size.width }
-                                .onChange(of: geo.size.width) { panelWidth = geo.size.width }
-                        })
-                        .overlay(alignment: .bottomTrailing) { resizeHandle(renderer) }
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                                      onDisplayedWidth: { panelWidth = $0 }) {
+                        resizeHandle(renderer)
+                    }
                     // Plugins with graphics: the generated controls on request.
                     if !sliders.isEmpty {
                         DisclosureGroup("Controls", isExpanded: $showControls) {

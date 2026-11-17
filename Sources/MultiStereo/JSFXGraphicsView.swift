@@ -480,33 +480,63 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
     func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
 }
 
-/// Embedded graphics with the canvas's aspect ratio, limited to `maxHeight`.
-struct JSFXGraphicsPanel: View {
+/// Embedded graphics with the canvas's aspect ratio, horizontally centered.
+struct JSFXGraphicsPanel<Corner: View>: View {
     @ObservedObject var renderer: JSFXGraphicsRenderer
     var maxHeight: CGFloat
     /// `nil`: fit into the available width (up to `maxHeight`). Otherwise a fixed zoom of the
     /// plugin's canvas (1 = its own size); wider than the space available scrolls sideways.
-    var zoom: Double? = nil
+    var zoom: Double?
+    /// Reports the width the graphics are shown at.
+    var onDisplayedWidth: ((CGFloat) -> Void)?
+    /// Shown at the bottom-right corner of the graphics (e.g. a resize handle).
+    let corner: () -> Corner
+
+    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat, zoom: Double? = nil,
+         onDisplayedWidth: ((CGFloat) -> Void)? = nil, @ViewBuilder corner: @escaping () -> Corner) {
+        self.renderer = renderer
+        self.maxHeight = maxHeight
+        self.zoom = zoom
+        self.onDisplayedWidth = onDisplayedWidth
+        self.corner = corner
+    }
 
     var body: some View {
         if let zoom {
-            ScrollView(.horizontal) {
-                embed
-                    .frame(width: renderer.size.width * zoom, height: renderer.size.height * zoom)
+            let width = renderer.size.width * zoom
+            let height = renderer.size.height * zoom
+            GeometryReader { geo in
+                ScrollView(.horizontal) {
+                    graphics
+                        .frame(width: width, height: height)
+                        // At least as wide as the space available, so narrower graphics are centered.
+                        .frame(width: max(width, geo.size.width), height: height)
+                }
             }
-            .frame(height: renderer.size.height * zoom + 2)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(height: height + 2)
         } else {
-            embed
+            graphics
                 .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: maxHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
 
-    private var embed: some View {
+    private var graphics: some View {
         JSFXGraphicsEmbed(renderer: renderer)
             .id(ObjectIdentifier(renderer)) // new renderer (e.g. after reload) → new view
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .bottomTrailing) { corner() }
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { onDisplayedWidth?(geo.size.width) }
+                    .onChange(of: geo.size.width) { onDisplayedWidth?(geo.size.width) }
+            })
+    }
+}
+
+extension JSFXGraphicsPanel where Corner == EmptyView {
+    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat, zoom: Double? = nil) {
+        self.init(renderer: renderer, maxHeight: maxHeight, zoom: zoom, onDisplayedWidth: nil) { EmptyView() }
     }
 }
 

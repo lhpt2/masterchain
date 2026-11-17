@@ -306,7 +306,7 @@ private struct RackSlotView: View {
     private func zoomDescription(_ zoom: Double?) -> String {
         switch zoom {
         case nil: return String(localized: "Size in the rack: fit")
-        case RouterModel.fillRackWidth?: return String(localized: "Size in the rack: full width")
+        case .some(RouterModel.fillRackWidth): return String(localized: "Size in the rack: full width")
         case let zoom?: return String(localized: "Size in the rack: \(Int((zoom * 100).rounded())) %")
         }
     }

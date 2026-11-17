@@ -655,6 +655,8 @@ struct JSFXPresetsMenu: View {
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
     @EnvironmentObject private var model: RouterModel
+    /// Maximum height of plugin graphics in the effects window (they also fit its width).
+    @AppStorage("effectsWindowGraphicsHeight") private var graphicsHeight: Double = 320
     let slotID: UUID
     let pair: Int
     let path: String
@@ -679,7 +681,10 @@ struct JSFXEditor: View {
                 }
             } else if let info = model.jsfxInfo(slotID) {
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 320)
+                    VStack(spacing: 2) {
+                        JSFXGraphicsPanel(renderer: renderer, maxHeight: graphicsHeight)
+                        HeightResizeBar(height: $graphicsHeight, range: 120...1200, defaultHeight: 320)
+                    }
                 }
                 sliders(info)
             }
@@ -906,13 +911,18 @@ struct EQBandControls: View {
 struct EQProfileEditor: View {
     @EnvironmentObject private var model: RouterModel
     let profileID: UUID
+    /// Height of the EQ curve in the effects window.
+    @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
 
     var body: some View {
         if let profile = model.eqProfile(profileID) {
             VStack(alignment: .leading, spacing: 14) {
                 header(profile)
-                EQCurveView(profile: profile)
-                    .frame(height: 110)
+                VStack(spacing: 2) {
+                    EQCurveView(profile: profile)
+                        .frame(height: curveHeight)
+                    HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
+                }
                 EQBandControls(profileID: profile.id)
                 Text(usage(profile))
                     .font(.caption)
@@ -1110,5 +1120,36 @@ struct EQCurveView: View {
         }
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// A thin grip below a view: drag up or down to change the view's height, double-click to
+/// reset it.
+struct HeightResizeBar: View {
+    @Binding var height: Double
+    let range: ClosedRange<Double>
+    let defaultHeight: Double
+    @State private var startHeight: Double?
+
+    var body: some View {
+        Capsule()
+            .fill(Color.secondary.opacity(0.35))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity, minHeight: 10)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { height = defaultHeight }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = startHeight ?? height
+                        startHeight = start
+                        height = min(max(start + drag.translation.height, range.lowerBound), range.upperBound).rounded()
+                    }
+                    .onEnded { _ in startHeight = nil }
+            )
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+            .help(Text("Drag to change the height, double-click for the default height"))
     }
 }

@@ -994,7 +994,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Zoom levels offered for plugin graphics in the rack.
-    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
 

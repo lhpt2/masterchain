@@ -160,6 +160,15 @@ struct RackView: View {
     /// Width of one chain column.
     static let columnWidth: CGFloat = 360
 
+    /// Room kept free for a scroll bar (none with overlay scroll bars). The rack's content
+    /// always leaves it, so a scroll bar appearing doesn't narrow the content: otherwise the
+    /// width-fitted graphics would shrink, the scroll bar vanish, the graphics grow again, …
+    /// – a layout loop that made the rack lag.
+    static var scrollerReserve: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
@@ -167,9 +176,12 @@ struct RackView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let pair {
-                ScrollView {
-                    RackPairView(pair: pair, inAllChainsRack: false)
-                        .padding(12)
+                GeometryReader { geo in
+                    ScrollView {
+                        RackPairView(pair: pair, inAllChainsRack: false)
+                            .padding(12)
+                            .frame(width: max(geo.size.width - Self.scrollerReserve, 100))
+                    }
                 }
             } else {
                 // All chains side by side, each column scrolling on its own. Columns share the
@@ -183,12 +195,13 @@ struct RackView: View {
                             ForEach(0..<model.pairCount, id: \.self) { pair in
                                 ScrollView {
                                     RackPairView(pair: pair, inAllChainsRack: true)
+                                        .frame(width: width - Self.scrollerReserve)
                                 }
                                 .frame(width: width)
                             }
                         }
                         .padding(12)
-                        .frame(height: geo.size.height, alignment: .top)
+                        .frame(height: max(geo.size.height - Self.scrollerReserve, 100), alignment: .top)
                     }
                 }
             }
@@ -208,22 +221,23 @@ private struct RackPairView: View {
         let chain = model.chain(for: pair)
         let volume = model.volume(for: pair)
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                ChainBypassToggle(pair: pair)
-                PairColorDot(pair: pair)
-                Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
-                Spacer()
-                ChainsMenu(pair: pair, compact: true)
-                    .menuStyle(.borderlessButton)
-                if inAllChainsRack {
-                    Button { model.showRack(pair: pair) } label: {
-                        Image(systemName: "rectangle.portrait.on.rectangle.portrait")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open this chain in a rack window of its own")
-                }
-            }
+            // The compact rack shows only the effects; the chain's color frame marks the pair.
             if !model.rackCompact {
+                HStack {
+                    ChainBypassToggle(pair: pair)
+                    PairColorDot(pair: pair)
+                    Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
+                    Spacer()
+                    ChainsMenu(pair: pair, compact: true)
+                        .menuStyle(.borderlessButton)
+                    if inAllChainsRack {
+                        Button { model.showRack(pair: pair) } label: {
+                            Image(systemName: "rectangle.portrait.on.rectangle.portrait")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Open this chain in a rack window of its own")
+                    }
+                }
                 HStack {
                     AutoGainToggle(pair: pair)
                         .controlSize(.small)
@@ -237,6 +251,10 @@ private struct RackPairView: View {
             }
             if chain.isEmpty {
                 Text("No effects")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if model.rackCompact && chain.allSatisfy(\.bypassed) {
+                Text("All effects bypassed")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -270,8 +288,10 @@ private struct RackSlotView: View {
     /// Zoom while the resize handle is being dragged (saved when the drag ends).
     @State private var dragZoom: Double?
     @State private var dragStartWidth: CGFloat?
-    /// Width the plugin's graphics currently take in the rack.
-    @State private var panelWidth: CGFloat = 0
+    /// Width the plugin's graphics currently take in the rack. A plain reference (not
+    /// published), so measuring it doesn't re-render the slot.
+    @State private var panelWidth = MeasuredSize()
+    @State private var dragStartHeight: CGFloat?
 
     var body: some View {
         if model.rackCompact {
@@ -296,15 +316,14 @@ private struct RackSlotView: View {
             switch slot.kind {
             case .eq(let profileID):
                 if let profile = model.eqProfile(profileID) {
-                    EQCurveView(profile: profile)
-                        .frame(height: 70)
-                        .overlay(alignment: .topLeading) { nameTag }
+                    eqCurve(profile)
+                        .overlay(alignment: .topLeading) { nameTag.allowsHitTesting(false) }
                         .onTapGesture(count: 2) { model.openJSFXGraphics(slot.id) }
                 }
             case .jsfx:
                 if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
                     JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
-                                      onDisplayedWidth: { panelWidth = $0 }) {
+                                      onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
                     .overlay(alignment: .topLeading) { nameTag.allowsHitTesting(false) }
@@ -341,6 +360,8 @@ private struct RackSlotView: View {
                 }
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu
+                } else if case .eq = slot.kind {
+                    eqZoomMenu
                 }
                 if model.canOpenWindow(slot.id) {
                     Button { model.openJSFXGraphics(slot.id) } label: {
@@ -382,7 +403,7 @@ private struct RackSlotView: View {
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
                         let canvasWidth = max(renderer.size.width, 1)
-                        let current = panelWidth > 0 ? panelWidth : canvasWidth
+                        let current = panelWidth.value > 0 ? panelWidth.value : canvasWidth
                         let start = dragStartWidth ?? current
                         dragStartWidth = start
                         let zoom = Double((start + drag.translation.width) / canvasWidth)
@@ -398,6 +419,79 @@ private struct RackSlotView: View {
             .onHover { inside in
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
+    }
+
+    /// Default height of the EQ curve in the rack (zoom 1).
+    private static let eqCurveHeight: CGFloat = 70
+
+    /// The EQ curve, always as wide as the rack; its height follows the slot's rack zoom.
+    private func eqCurve(_ profile: EQProfile) -> some View {
+        let zoom = dragZoom ?? model.rackZoom[slot.id] ?? 1
+        return EQCurveView(profile: profile)
+            .frame(height: Self.eqCurveHeight * zoom)
+            .overlay(alignment: .bottomTrailing) { eqResizeHandle }
+    }
+
+    /// Drag up or down to change the EQ curve's height (50–400 %); double-click for the default.
+    private var eqResizeHandle: some View {
+        Image(systemName: "arrow.up.and.down")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Color.black.opacity(0.45)))
+            .padding(4)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                dragZoom = nil
+                model.setRackZoom(nil, for: slot.id)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStartHeight ?? Self.eqCurveHeight * (model.rackZoom[slot.id] ?? 1)
+                        dragStartHeight = start
+                        let zoom = Double((start + drag.translation.height) / Self.eqCurveHeight)
+                        dragZoom = min(max(zoom, 0.5), 4)
+                    }
+                    .onEnded { _ in
+                        if let dragZoom { model.setRackZoom((dragZoom * 100).rounded() / 100, for: slot.id) }
+                        dragZoom = nil
+                        dragStartHeight = nil
+                    }
+            )
+            .help(Text("Drag to change the height, double-click for the default height"))
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+    }
+
+    /// Height of the EQ curve in the rack.
+    private var eqZoomMenu: some View {
+        let zoom = model.rackZoom[slot.id]
+        return Menu {
+            Button {
+                model.setRackZoom(nil, for: slot.id)
+            } label: {
+                if zoom == nil { Label("Default height", systemImage: "checkmark") } else { Text("Default height") }
+            }
+            Divider()
+            ForEach(RouterModel.rackZoomLevels, id: \.self) { level in
+                Button {
+                    model.setRackZoom(level, for: slot.id)
+                } label: {
+                    let title = "\(Int((level * 100).rounded())) %"
+                    if zoom == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+            Divider()
+            Button("Zoom in") { model.stepRackZoom(slot.id, by: 1) }
+            Button("Zoom out") { model.stepRackZoom(slot.id, by: -1) }
+        } label: {
+            Image(systemName: "plus.magnifyingglass")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(Text("Height of the EQ curve in the rack: \(Int(((zoom ?? 1) * 100).rounded())) %"))
     }
 
     private func zoomDescription(_ zoom: Double?) -> String {
@@ -448,8 +542,7 @@ private struct RackSlotView: View {
         switch slot.kind {
         case .eq(let profileID):
             if let profile = model.eqProfile(profileID) {
-                EQCurveView(profile: profile)
-                    .frame(height: 70)
+                eqCurve(profile)
                 DisclosureGroup("Controls", isExpanded: $showControls) {
                     EQBandControls(profileID: profileID, compact: true)
                         .padding(.top, 4)
@@ -466,7 +559,7 @@ private struct RackSlotView: View {
                 let sliders = info.sliders.filter(\.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
                     JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
-                                      onDisplayedWidth: { panelWidth = $0 }) {
+                                      onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
                     // Plugins with graphics: the generated controls on request.
@@ -488,4 +581,9 @@ private struct RackSlotView: View {
             }
         }
     }
+}
+
+/// A size measured during layout, kept outside SwiftUI's state so updating it re-renders nothing.
+final class MeasuredSize {
+    var value: CGFloat = 0
 }

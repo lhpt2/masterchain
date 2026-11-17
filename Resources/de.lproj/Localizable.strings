@@ -252,3 +252,7 @@
 "Color coding by output pair (off) – click to choose a color" = "Farbmarkierung nach Ausgangspaar (aus) – klicken, um eine Farbe zu wählen";
 "Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size." = "Plugin passt sich der Fenstergröße an (für Plugins mit skalierbarer Oberfläche). Aus: Vergrößern des Fensters zoomt das Plugin, und die anderen Ansichten behalten seine eigene Größe.";
 "Show all controls (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Regler zeigen (aus: kompakt – nur die Grafik der Plugins und die EQ-Kurven)";
+"Default height" = "Standardhöhe";
+"All effects bypassed" = "Alle Effekte überbrückt";
+"Drag to change the height, double-click for the default height" = "Ziehen ändert die Höhe, Doppelklick stellt die Standardhöhe her";
+"Height of the EQ curve in the rack: %lld %%" = "Höhe der EQ-Kurve im Rack: %lld %%";

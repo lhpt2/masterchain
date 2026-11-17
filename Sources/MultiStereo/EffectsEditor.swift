@@ -25,7 +25,7 @@ final class EffectsWindowController {
             window.center()
             self.window = window
         }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
 }
@@ -60,8 +60,8 @@ struct EffectsEditorView: View {
         .padding(18)
         .frame(width: 580)
         .onAppear(perform: fixSelection)
-        .onChange(of: selection.pair) { _ in fixSelection() }
-        .onChange(of: model.pairEffects) { _ in fixSelection() }
+        .onChange(of: selection.pair) { fixSelection() }
+        .onChange(of: model.pairEffects) { fixSelection() }
     }
 
     private func fixSelection() {

@@ -102,3 +102,11 @@
 "Add folder…" = "Ordner hinzufügen …";
 "Add REAPER folder" = "REAPER-Ordner hinzufügen";
 "Add a JSFX folder" = "JSFX-Ordner hinzufügen";
+"Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
+"Plugins with their own graphics but no sliders can't be operated in MultiStereo yet." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in MultiStereo noch nicht bedienen.";
+"Hide MIDI-only plugins" = "Reine MIDI-Plugins ausblenden";
+"Plugins that only process MIDI have no effect on audio." = "Plugins, die nur MIDI verarbeiten, wirken nicht auf den Ton.";
+"Graphics only" = "Nur Grafik";
+"Graphics not shown" = "Grafik nicht angezeigt";
+"MIDI only" = "Nur MIDI";
+"%lld of %lld plugins, %lld hidden by filters" = "%lld von %lld Plugins, %lld durch Filter ausgeblendet";

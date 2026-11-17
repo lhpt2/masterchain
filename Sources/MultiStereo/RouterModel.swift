@@ -102,6 +102,14 @@ final class RouterModel: ObservableObject {
             rescanJSFX()
         }
     }
+    /// Browser filters: hide plugins that can only be used through their own graphics,
+    /// and plugins that only process MIDI.
+    @Published var hideGraphicsOnlyJSFX: Bool {
+        didSet { defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
+    }
+    @Published var hideMIDIOnlyJSFX: Bool {
+        didSet { defaults.set(hideMIDIOnlyJSFX, forKey: Keys.hideMIDIOnlyJSFX) }
+    }
     /// Plugins found in `jsfxFolders`.
     @Published private(set) var jsfxCatalog: [JSFXPluginEntry] = []
     @Published private(set) var isScanningJSFX = false
@@ -122,6 +130,8 @@ final class RouterModel: ObservableObject {
         static let effects = "effectChainsByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
+        static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
+        static let hideMIDIOnlyJSFX = "hideMIDIOnlyJSFX"
     }
 
     init() {
@@ -130,6 +140,8 @@ final class RouterModel: ObservableObject {
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
+        hideGraphicsOnlyJSFX = defaults.object(forKey: Keys.hideGraphicsOnlyJSFX) as? Bool ?? true
+        hideMIDIOnlyJSFX = defaults.object(forKey: Keys.hideMIDIOnlyJSFX) as? Bool ?? true
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {

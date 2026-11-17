@@ -250,7 +250,13 @@ struct JSFXBrowser: View {
     @State private var selected: String?
     @State private var showFolders = false
 
-    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(model.jsfxCatalog, query: query) }
+    /// Catalog without the plugin types the user chose to hide.
+    private var usable: [JSFXPluginEntry] {
+        model.jsfxCatalog.filter { entry in
+            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideMIDIOnlyJSFX && entry.isMIDIOnly)
+        }
+    }
+    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(usable, query: query) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -265,6 +271,15 @@ struct JSFXBrowser: View {
             TextField("Search by name, folder or tag", text: $query)
                 .textFieldStyle(.roundedBorder)
 
+            HStack(spacing: 16) {
+                Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
+                    .help("Plugins with their own graphics but no sliders can't be operated in MultiStereo yet.")
+                Toggle("Hide MIDI-only plugins", isOn: $model.hideMIDIOnlyJSFX)
+                    .help("Plugins that only process MIDI have no effect on audio.")
+            }
+            .toggleStyle(.checkbox)
+            .font(.callout)
+
             if model.jsfxCatalog.isEmpty, !model.isScanningJSFX {
                 VStack(spacing: 6) {
                     Text("No JSFX plugins found in the search folders.")
@@ -276,7 +291,15 @@ struct JSFXBrowser: View {
                 List(selection: $selected) {
                     ForEach(entries) { entry in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.name)
+                            HStack(spacing: 6) {
+                                Text(entry.name)
+                                if entry.needsGraphics {
+                                    badge("Graphics only")
+                                } else if entry.hasGraphics {
+                                    badge("Graphics not shown")
+                                }
+                                if entry.isMIDIOnly { badge("MIDI only") }
+                            }
                             Text(location(entry))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -291,9 +314,16 @@ struct JSFXBrowser: View {
                 .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { paths in
                     if let path = paths.first { onPick(path) }
                 })
-                Text("\(entries.count) of \(model.jsfxCatalog.count) plugins")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                let hidden = model.jsfxCatalog.count - usable.count
+                Group {
+                    if hidden > 0 {
+                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins, \(hidden) hidden by filters")
+                    } else {
+                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             DisclosureGroup("Search folders", isExpanded: $showFolders) {
@@ -351,6 +381,15 @@ struct JSFXBrowser: View {
             .controlSize(.small)
         }
         .padding(.top, 4)
+    }
+
+    private func badge(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption2)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color.secondary.opacity(0.18)))
+            .foregroundStyle(.secondary)
     }
 
     private func location(_ entry: JSFXPluginEntry) -> String {

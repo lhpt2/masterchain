@@ -64,4 +64,50 @@ final class JSFXScannerTests: XCTestCase {
         XCTAssertEqual(JSFXScanner.filter(entries, query: "gain").map(\.name), ["Gain"])
         XCTAssertEqual(JSFXScanner.filter(entries, query: "nothing").count, 0)
     }
+
+    func testAnalyzeAudioPluginWithSliders() {
+        let info = JSFXScanner.analyze("""
+        desc:Gain
+        slider1:0<-24,24,0.1>Gain (dB)
+        slider2:0<0,1,1>-Hidden
+        slider3:/presets:none:File
+        slider4:mode=0<0,2,1{A,B,C}>Mode
+        @sample
+        x = a/b; spl0 *= x; // spl comment
+        """)
+        XCTAssertEqual(info?.visibleSliderCount, 2)
+        XCTAssertEqual(info?.hasGraphics, false)
+        XCTAssertEqual(info?.isMIDIOnly, false)
+    }
+
+    func testAnalyzeGraphicsOnlyPlugin() throws {
+        let info = try XCTUnwrap(JSFXScanner.analyze("desc:Scope\n@gfx 400 300\ngfx_line(0,0,1,1);\n@sample\nspl0;"))
+        XCTAssertTrue(info.hasGraphics)
+        XCTAssertEqual(info.visibleSliderCount, 0)
+        let entry = JSFXPluginEntry(path: "/x", name: info.name, folder: "", visibleSliderCount: info.visibleSliderCount,
+                                    hasGraphics: info.hasGraphics)
+        XCTAssertTrue(entry.needsGraphics)
+    }
+
+    func testAnalyzeMIDIOnlyPlugin() {
+        let midi = JSFXScanner.analyze("""
+        desc:MIDI Transpose
+        slider1:0<-12,12,1>Semitones
+        @block
+        while (midirecv(offs, m1, m2, m3)) ( midisend(offs, m1, m2 + slider1, m3); );
+        """)
+        XCTAssertEqual(midi?.isMIDIOnly, true)
+
+        let synth = JSFXScanner.analyze("desc:Synth\n@block\nmidirecv(a,b,c,d);\n@sample\nspl0 = osc;")
+        XCTAssertEqual(synth?.isMIDIOnly, false)
+    }
+
+    func testAudioAccessDetection() {
+        XCTAssertTrue(JSFXScanner.containsAudioAccess("spl0 = 1"))
+        XCTAssertTrue(JSFXScanner.containsAudioAccess("x = spl(ch)"))
+        XCTAssertTrue(JSFXScanner.containsAudioAccess("a+spl12"))
+        XCTAssertFalse(JSFXScanner.containsAudioAccess("splitter = 1"))
+        XCTAssertFalse(JSFXScanner.containsAudioAccess("myspl0 = 1"))
+        XCTAssertFalse(JSFXScanner.containsAudioAccess("obj.spl0 = 1"))
+    }
 }

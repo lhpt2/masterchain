@@ -9,15 +9,37 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     public var folder: String
     /// From the plugin's `tags:` line.
     public var tags: [String]
+    /// Sliders MultiStereo can show (not hidden with "-", not file sliders).
+    public var visibleSliderCount: Int
+    /// Has its own graphics (`@gfx`), which MultiStereo doesn't show.
+    public var hasGraphics: Bool
+    /// Processes MIDI only and never touches audio.
+    public var isMIDIOnly: Bool
 
     public var id: String { path }
 
-    public init(path: String, name: String, folder: String, tags: [String] = []) {
+    /// Can only be operated through its own graphics.
+    public var needsGraphics: Bool { hasGraphics && visibleSliderCount == 0 }
+
+    public init(path: String, name: String, folder: String, tags: [String] = [],
+                visibleSliderCount: Int = 1, hasGraphics: Bool = false, isMIDIOnly: Bool = false) {
         self.path = path
         self.name = name
         self.folder = folder
         self.tags = tags
+        self.visibleSliderCount = visibleSliderCount
+        self.hasGraphics = hasGraphics
+        self.isMIDIOnly = isMIDIOnly
     }
+}
+
+/// What MultiStereo can tell about a JSFX file without compiling it.
+public struct JSFXFileInfo: Equatable, Sendable {
+    public var name: String
+    public var tags: [String]
+    public var visibleSliderCount: Int
+    public var hasGraphics: Bool
+    public var isMIDIOnly: Bool
 }
 
 /// Finds JSFX plugins in folders, the way REAPER lists its Effects folder.
@@ -34,7 +56,7 @@ public enum JSFXScanner {
         "json", "xml", "lua", "py", "eel", "c", "h", "cpp", "license", "ds_store",
     ]
 
-    /// Only the start of a file is read to find the header.
+    /// Only the start of a file is checked for binary content.
     static let headerBytes = 8192
     /// Files larger than this are not JSFX source files.
     static let maxFileSize = 2_000_000
@@ -55,6 +77,66 @@ public enum JSFXScanner {
             }
         }
         return name.map { ($0, tags) }
+    }
+
+    /// Header information plus a quick look at the code: graphics, sliders, MIDI.
+    /// `nil` if the text is no JSFX plugin.
+    public static func analyze(_ text: String) -> JSFXFileInfo? {
+        guard let header = parseHeader(text) else { return nil }
+        var visibleSliders = 0
+        var hasGraphics = false
+        var inHeader = true
+        var touchesAudio = false
+        var usesMIDI = false
+
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("@") {
+                inHeader = false
+                if line.lowercased().hasPrefix("@gfx") { hasGraphics = true }
+                continue
+            }
+            if inHeader {
+                if isVisibleSliderDeclaration(line) { visibleSliders += 1 }
+                continue
+            }
+            // Ignore line comments ("//"); a single "/" is division.
+            let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+            let lower = code.lowercased()
+            if !touchesAudio, containsAudioAccess(lower) { touchesAudio = true }
+            if !usesMIDI, lower.contains("midirecv") || lower.contains("midisend") || lower.contains("midisyx") { usesMIDI = true }
+        }
+        return JSFXFileInfo(name: header.name, tags: header.tags, visibleSliderCount: visibleSliders,
+                            hasGraphics: hasGraphics, isMIDIOnly: usesMIDI && !touchesAudio)
+    }
+
+    /// `sliderN:…` with a name not starting with "-" and not a file slider (`sliderN:/path:…`).
+    static func isVisibleSliderDeclaration(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        guard lower.hasPrefix("slider"), let colon = line.firstIndex(of: ":") else { return false }
+        let number = line[line.index(line.startIndex, offsetBy: 6)..<colon]
+        guard !number.isEmpty, number.allSatisfy(\.isNumber) else { return false }
+        let rest = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        // Range syntax: "default<min,max,step>Name" (optionally "var=default<…>Name").
+        if let close = rest.lastIndex(of: ">"), rest.contains("<") {
+            let name = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
+            return !name.hasPrefix("-")
+        }
+        // Without a range it is a file slider ("/path:default:Name").
+        return false
+    }
+
+    /// Whether code reads or writes audio samples (`spl0`, `spl12`, `spl(i)`).
+    static func containsAudioAccess(_ code: String) -> Bool {
+        var search = code[...]
+        while let range = search.range(of: "spl") {
+            let before = range.lowerBound == code.startIndex ? nil : code[code.index(before: range.lowerBound)]
+            let after = range.upperBound < code.endIndex ? code[range.upperBound] : nil
+            let startsWord = before.map { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") } ?? true
+            if startsWord, let after, after.isNumber || after == "(" { return true }
+            search = code[range.upperBound...]
+        }
+        return false
     }
 
     /// Scans the folders recursively. Missing folders are skipped; each file is listed once.
@@ -79,13 +161,15 @@ public enum JSFXScanner {
                       (values.fileSize ?? 0) <= maxFileSize else { continue }
                 let resolved = url.resolvingSymlinksInPath()
                 let path = resolved.path
-                guard !seen.contains(path), let header = readHeader(resolved), let parsed = parseHeader(header) else { continue }
+                guard !seen.contains(path), let text = readText(resolved), let parsed = analyze(text) else { continue }
                 seen.insert(path)
                 let parent = resolved.deletingLastPathComponent().path
                 let relative = parent.hasPrefix(root.path)
                     ? parent.dropFirst(root.path.count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                     : ""
-                result.append(JSFXPluginEntry(path: path, name: parsed.name, folder: relative, tags: parsed.tags))
+                result.append(JSFXPluginEntry(path: path, name: parsed.name, folder: relative, tags: parsed.tags,
+                                              visibleSliderCount: parsed.visibleSliderCount,
+                                              hasGraphics: parsed.hasGraphics, isMIDIOnly: parsed.isMIDIOnly))
             }
         }
         return result.sorted {
@@ -104,12 +188,10 @@ public enum JSFXScanner {
         }
     }
 
-    private static func readHeader(_ url: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: headerBytes), !data.isEmpty else { return nil }
+    private static func readText(_ url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
         // Binary files contain NUL bytes; JSFX sources don't.
-        guard !data.contains(0) else { return nil }
+        guard !data.prefix(headerBytes).contains(0) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 }

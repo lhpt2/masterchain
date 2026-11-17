@@ -156,6 +156,11 @@ a menu for choices. Right-click a control to reset it. *Reload* loads the file a
 edited it. If a plugin fails to compile, the error is shown and the audio passes through
 unchanged.
 
+The browser hides plugins MultiStereo can't use yet. That covers plugins that can only be
+operated through their own graphics (an `@gfx` section and no sliders), and plugins that only
+process MIDI. Two checkboxes turn these filters off. Badges mark plugins whose graphics aren't
+shown.
+
 Not supported (yet): the plugin's own graphics (`@gfx`), MIDI, file sliders, and saving the
 plugin's internal state (`@serialize`). Only the slider values are saved. Plugins that need more
 than two inputs (e.g. sidechain) get silence on the extra inputs.
@@ -213,7 +218,7 @@ silent channels, multiple output buffers and short input. They also cover the ta
 mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
 mute, which pairs follow the keys), the EQ (filter response at and away from the band
 center, processing of real signals, stability near Nyquist, profile storage), the effect
-chains (reordering, storage, migration), and finding JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
+chains (reordering, storage, migration), and finding and classifying JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 

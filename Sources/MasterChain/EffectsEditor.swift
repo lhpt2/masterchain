@@ -164,7 +164,7 @@ struct EffectsEditorView: View {
     }
 
     private func fixSelection() {
-        let active = model.activePairs
+        let active = model.chainPairs
         if !active.contains(selection.pair), let first = active.first { selection.pair = first }
         if selectedSlot == nil { selection.slotID = chain.first?.id }
     }
@@ -174,7 +174,7 @@ struct EffectsEditorView: View {
     private var pairPicker: some View {
         HStack {
             Picker("Output pair", selection: $selection.pair) {
-                ForEach(model.activePairs, id: \.self) { pair in
+                ForEach(model.chainPairs, id: \.self) { pair in
                     Text(model.pairLabel(pair)).tag(pair)
                 }
             }

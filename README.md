@@ -35,6 +35,10 @@ The app is available in English and German. It follows the system language.
   **L+R** (mono sum)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
+- **Aux outputs**: the link button next to a pair lets it **follow** another pair. It then gets
+  that pair's signal after its effect chain (L and R), with its own volume and mute, and has no
+  routing or effect chain of its own (shown nowhere; an earlier chain is kept for when it stands
+  on its own again). A pair that others follow can't follow another pair itself.
 - Output pairs that are completely **Off** are hidden in the menu (volume and effects), the
   effects window and the rack; their settings are kept
 - **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without

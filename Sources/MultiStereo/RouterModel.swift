@@ -641,6 +641,14 @@ final class RouterModel: ObservableObject {
         AudioObjectAddPropertyListenerBlock(CA.system, &addr, .main) { [weak self] _, _ in
             Task { @MainActor in self?.deviceListChanged() }
         }
+        // The tap listens to the system output device; follow it when it changes.
+        var output = CA.address(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectAddPropertyListenerBlock(CA.system, &output, .main) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, self.isRunning else { return }
+                self.start()
+            }
+        }
     }
 
     private func deviceListChanged() {

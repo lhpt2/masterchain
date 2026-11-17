@@ -17,14 +17,13 @@ public enum Mixer {
     /// Which input channels (0-based, counted across all buffers) are L and R.
     ///
     /// In the aggregate device the audio interface's own inputs (if any) come first,
-    /// followed by the stereo tap. So the last two input channels are L and R. With only
-    /// one channel, it is used for both sides.
-    public static func tapChannelIndices(totalInputChannels n: Int) -> (left: Int, right: Int)? {
-        switch n {
-        case ..<1: return nil
-        case 1: return (0, 0)
-        default: return (n - 2, n - 1)
-        }
+    /// followed by the tap's `tapChannels` channels; L and R are the tap's first two.
+    /// A mono tap (or a single channel) is used for both sides.
+    public static func tapChannelIndices(totalInputChannels n: Int, tapChannels: Int = 2) -> (left: Int, right: Int)? {
+        guard n >= 1 else { return nil }
+        let count = min(max(tapChannels, 1), n)
+        let first = n - count
+        return (first, count >= 2 ? first + 1 : first)
     }
 
     /// Renders one output buffer.

@@ -224,6 +224,10 @@ enum PairWindowTint {
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal
             window.standardWindowButton(.zoomButton)?.isHidden = minimal
             if minimal { window.titlebarAppearsTransparent = true }
+            // The content reaches under the title bar (the plugin's top edge sits behind the buttons).
+            if minimal != window.styleMask.contains(.fullSizeContentView) {
+                if minimal { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+            }
         }
         if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
             // Translucent background; the pair color tints the glass.

@@ -65,49 +65,81 @@ final class ColorPanelTarget: NSObject {
 struct PairColorDot: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int
+    @State private var showsPicker = false
 
     var body: some View {
-        Menu {
-            // Turning color coding on and off right here, so it's easy to find.
-            Toggle("Color by output pair", isOn: $model.colorCodePairs)
-            Divider()
-            Button("Custom color…") {
-                model.colorCodePairs = true
-                model.chooseCustomPairColor(for: pair)
-            }
-            ForEach(PairColor.allCases) { choice in
-                Button {
-                    model.setPairColor(choice, for: pair)
-                    model.colorCodePairs = true
-                } label: {
-                    Label {
-                        Text(choice.label)
-                    } icon: {
-                        Image(systemName: model.pairColorChoice(pair) == choice ? "checkmark.circle.fill" : "circle.fill")
-                            .foregroundStyle(choice.color)
-                    }
+        // A plain button (not a Menu): macOS menus don't draw shapes in their labels, so a
+        // colored circle there would be invisible.
+        Button {
+            showsPicker.toggle()
+        } label: {
+            ZStack {
+                if model.colorCodePairs {
+                    Circle().fill(model.pairColorValue(pair))
+                    Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.5)
+                } else {
+                    Circle().strokeBorder(Color.secondary, lineWidth: 1.2)
                 }
             }
-            Divider()
-            Button("Reset colors") { model.resetPairColors() }
-        } label: {
-            // Filled in the pair's color when color coding is on; an empty ring otherwise.
-            if model.colorCodePairs {
-                Circle()
-                    .fill(model.pairColorValue(pair))
-                    .frame(width: 10, height: 10)
-            } else {
-                Circle()
-                    .strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1.2)
-                    .frame(width: 10, height: 10)
-            }
+            .frame(width: 12, height: 12)
+            .padding(3)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .buttonStyle(.plain)
         .help(model.colorCodePairs
               ? Text("Color of the outputs \(model.pairLabel(pair))")
               : Text("Color coding by output pair (off) – click to choose a color"))
+        .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
+            PairColorPicker(pair: pair) { showsPicker = false }
+                .environmentObject(model)
+        }
+    }
+}
+
+/// The pair color choices: on/off, eight colors, a custom color, reset.
+private struct PairColorPicker: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Color of the outputs \(model.pairLabel(pair))").font(.headline)
+            Toggle("Color by output pair", isOn: $model.colorCodePairs)
+                .toggleStyle(.checkbox)
+            HStack(spacing: 8) {
+                ForEach(PairColor.allCases) { choice in
+                    Button {
+                        model.setPairColor(choice, for: pair)
+                        model.colorCodePairs = true
+                    } label: {
+                        ZStack {
+                            Circle().fill(choice.color)
+                            if model.pairColorChoice(pair) == choice {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Text(choice.label))
+                }
+            }
+            HStack {
+                Button("Custom color…") {
+                    model.colorCodePairs = true
+                    model.chooseCustomPairColor(for: pair)
+                    onDone()
+                }
+                Spacer()
+                Button("Reset colors") { model.resetPairColors() }
+            }
+            .controlSize(.small)
+        }
+        .padding(12)
+        .frame(width: 260)
     }
 }
 

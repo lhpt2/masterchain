@@ -110,12 +110,16 @@ struct EffectsSummaryView: View {
             HStack {
                 Text("Effects").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                if hasAnyGraphics {
-                    Toggle("Graphics", isOn: $model.showGraphicsInMenu)
-                        .toggleStyle(.checkbox)
-                        .controlSize(.small)
-                        .help("Show the plugins' own graphics here")
+                Picker("View", selection: $model.menuEffectsMode) {
+                    ForEach(MenuEffectsMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Compact summary, list of all effects, or one plugin at a time")
                 Menu {
                     Button("All chains side by side") { model.showRack() }
                     Divider()
@@ -135,42 +139,151 @@ struct EffectsSummaryView: View {
                     .controlSize(.small)
             }
             ForEach(0..<model.pairCount, id: \.self) { pair in
-                HStack(spacing: 6) {
-                    ChainBypassToggle(pair: pair)
-                    Button {
-                        model.showEffectsEditor(pair: pair)
-                    } label: {
-                        HStack {
-                            Text(model.pairLabel(pair))
-                                .monospacedDigit()
-                                .frame(width: 40, alignment: .leading)
-                            Text(model.chainSummary(for: pair))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .strikethrough(model.isChainBypassed(pair))
-                                .foregroundStyle(model.chain(for: pair).isEmpty || model.isChainBypassed(pair) ? .secondary : .primary)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if model.showGraphicsInMenu, !model.isChainBypassed(pair) {
-                    ForEach(model.graphicsSlots(for: pair)) { slot in
-                        if let renderer = model.graphicsRenderer(slot.id) {
-                            JSFXGraphicsPanel(renderer: renderer, maxHeight: 150)
-                                .opacity(slot.bypassed ? 0.5 : 1)
-                        }
+                pairHeader(pair)
+                if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
+                    switch model.menuEffectsMode {
+                    case .compact:
+                        EmptyView()
+                    case .list:
+                        MenuEffectList(pair: pair)
+                    case .single:
+                        MenuSinglePlugin(pair: pair)
                     }
                 }
             }
         }
     }
 
-    private var hasAnyGraphics: Bool {
-        (0..<model.pairCount).contains { !model.graphicsSlots(for: $0).isEmpty }
+    private func pairHeader(_ pair: Int) -> some View {
+        HStack(spacing: 6) {
+            ChainBypassToggle(pair: pair)
+            Button {
+                model.showEffectsEditor(pair: pair)
+            } label: {
+                HStack {
+                    Text(model.pairLabel(pair))
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .leading)
+                    Text(model.chainSummary(for: pair))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .strikethrough(model.isChainBypassed(pair))
+                        .foregroundStyle(model.chain(for: pair).isEmpty || model.isChainBypassed(pair) ? .secondary : .primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// Buttons to open an effect: its own window (plugins with graphics) and the effects editor.
+private struct EffectOpenButtons: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    let slot: EffectSlot
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { model.openJSFXGraphics(slot.id) } label: { Image(systemName: "macwindow") }
+                .buttonStyle(.borderless)
+                .disabled(model.jsfxInfo(slot.id)?.hasGraphics != true)
+                .help("Open the plugin's own window")
+            Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
+                .buttonStyle(.borderless)
+                .help("Show this effect in the effects window")
+        }
+    }
+}
+
+/// All effects of a pair's chain: bypass each one, open its window or show it in the editor.
+private struct MenuEffectList: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(model.chain(for: pair).enumerated()), id: \.element.id) { index, slot in
+                HStack(spacing: 6) {
+                    Toggle("", isOn: Binding(
+                        get: { !slot.bypassed },
+                        set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help("Bypass")
+                    Text("\(index + 1).")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Text(model.slotName(slot))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(slot.bypassed ? .secondary : .primary)
+                    Spacer(minLength: 4)
+                    EffectOpenButtons(pair: pair, slot: slot)
+                }
+                .font(.callout)
+            }
+        }
+        .padding(.leading, 28)
+    }
+}
+
+/// One effect of a pair's chain at a time – with its graphics or EQ curve – switchable with ‹ ›.
+private struct MenuSinglePlugin: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        let chain = model.chain(for: pair)
+        if let slot = model.menuSlot(for: pair) {
+            let index = chain.firstIndex { $0.id == slot.id } ?? 0
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Button { model.stepMenuSlot(for: pair, by: -1) } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(.borderless)
+                        .disabled(chain.count < 2)
+                        .help("Previous effect")
+                    Text("\(index + 1)/\(chain.count)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Button { model.stepMenuSlot(for: pair, by: 1) } label: { Image(systemName: "chevron.right") }
+                        .buttonStyle(.borderless)
+                        .disabled(chain.count < 2)
+                        .help("Next effect")
+                    Toggle("", isOn: Binding(
+                        get: { !slot.bypassed },
+                        set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help("Bypass")
+                    Text(model.slotName(slot))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    EffectOpenButtons(pair: pair, slot: slot)
+                }
+                .font(.callout)
+
+                Group {
+                    switch slot.kind {
+                    case .eq(let profileID):
+                        if let profile = model.eqProfile(profileID) {
+                            EQCurveView(profile: profile).frame(height: 60)
+                        }
+                    case .jsfx:
+                        if let renderer = model.graphicsRenderer(slot.id) {
+                            JSFXGraphicsPanel(renderer: renderer, maxHeight: 180)
+                        }
+                    }
+                }
+                .opacity(slot.bypassed ? 0.5 : 1)
+            }
+            .padding(.leading, 28)
+        }
     }
 }
 

@@ -751,6 +751,10 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             }
     }
 
+    func setTitle(_ title: String) {
+        if window.title != title { window.title = title }
+    }
+
     func setPlacementControlsVisible(_ visible: Bool) {
         accessory.isHidden = !visible
     }

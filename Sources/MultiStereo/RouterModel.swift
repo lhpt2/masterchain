@@ -3,6 +3,27 @@ import CoreAudio
 import Foundation
 import MultiStereoCore
 import ServiceManagement
+import SwiftUI
+
+/// How the menu shows each pair's effects.
+enum MenuEffectsMode: String, CaseIterable, Identifiable {
+    /// One line per pair with a summary of its chain.
+    case compact
+    /// Every effect of the chain, with bypass and buttons to open it.
+    case list
+    /// One effect at a time (with its graphics), switchable with ‹ ›.
+    case single
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .compact: "Compact"
+        case .list: "List"
+        case .single: "One plugin"
+        }
+    }
+}
 
 @MainActor
 final class RouterModel: ObservableObject {
@@ -141,9 +162,12 @@ final class RouterModel: ObservableObject {
     /// Open graphics windows of JSFX plugins, by slot ID.
     private var jsfxGraphicsWindows: [UUID: JSFXGraphicsWindowController] = [:]
     /// Whether the menu shows the plugins' graphics under each pair.
-    @Published var showGraphicsInMenu: Bool {
-        didSet { defaults.set(showGraphicsInMenu, forKey: Keys.showGraphicsInMenu) }
+    /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
+    @Published var menuEffectsMode: MenuEffectsMode {
+        didSet { defaults.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
+    /// The effect shown per pair in the menu's "one plugin" view.
+    @Published var menuSelectedSlot: [Int: UUID] = [:]
     /// Where the rack window sits (normal, always on top, on the desktop).
     /// Placement per rack window ("all" or "pair-N"), saved.
     @Published private(set) var rackPlacements: [String: RackPlacement] = [:] {
@@ -195,7 +219,9 @@ final class RouterModel: ObservableObject {
         static let chainAutoGain = "chainAutoGainByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
+        /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
         static let showGraphicsInMenu = "showGraphicsInMenu"
+        static let menuEffectsMode = "menuEffectsMode"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
         static let pluginWindowPlacement = "pluginWindowPlacements"
@@ -212,7 +238,8 @@ final class RouterModel: ObservableObject {
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
-        showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
+        menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "")
+            ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .compact)
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
@@ -323,6 +350,39 @@ final class RouterModel: ObservableObject {
             if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
             if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
         }
+    }
+
+    /// Opens an effect: plugins with graphics in their own window, everything else in the
+    /// effects editor with the effect selected.
+    func openEffect(_ slotID: UUID, in pair: Int) {
+        if jsfxInfo(slotID)?.hasGraphics == true {
+            openJSFXGraphics(slotID)
+        } else {
+            showEffectsEditor(pair: pair, slot: slotID)
+        }
+    }
+
+    /// The effect the menu's "one plugin" view shows for a pair (the first, if none was chosen).
+    func menuSlot(for pair: Int) -> EffectSlot? {
+        let chain = chain(for: pair)
+        return chain.first { $0.id == menuSelectedSlot[pair] } ?? chain.first
+    }
+
+    /// Shows the previous (`-1`) or next (`+1`) effect of the pair in the menu, wrapping around.
+    func stepMenuSlot(for pair: Int, by step: Int) {
+        let chain = chain(for: pair)
+        guard !chain.isEmpty else { return }
+        let index = chain.firstIndex { $0.id == menuSlot(for: pair)?.id } ?? 0
+        menuSelectedSlot[pair] = chain[(index + step + chain.count) % chain.count].id
+    }
+
+    /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.
+    func pluginWindowTitle(_ slotID: UUID) -> String {
+        let name = jsfxInfo(slotID)?.name ?? "JSFX"
+        guard let found = locateSlot(slotID),
+              let index = chain(for: found.pair).firstIndex(where: { $0.id == slotID }) else { return name }
+        let count = chain(for: found.pair).count
+        return String(localized: "\(name) — Outputs \(pairLabel(found.pair)) · Plugin \(index + 1) of \(count)")
     }
 
     /// The pair and the slot with this ID on the selected device.
@@ -592,7 +652,7 @@ final class RouterModel: ObservableObject {
         }
         guard let renderer = graphicsRenderer(slotID) else { return }
         let controller = JSFXGraphicsWindowController(
-            title: jsfxInfo(slotID)?.name ?? "JSFX",
+            title: pluginWindowTitle(slotID),
             renderer: renderer,
             slotID: slotID,
             model: self,
@@ -856,6 +916,8 @@ final class RouterModel: ObservableObject {
         let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
+        // Plugin window titles show the outputs and the place in the chain, which may have changed.
+        for (id, window) in jsfxGraphicsWindows where slotIDs.contains(id) { window.setTitle(pluginWindowTitle(id)) }
         // Close graphics windows and stop renderers of removed slots (or slots whose plugin
         // no longer has graphics, e.g. after choosing another file).
         for (id, window) in jsfxGraphicsWindows where !slotIDs.contains(id) { window.close() }

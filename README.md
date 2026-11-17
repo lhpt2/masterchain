@@ -213,15 +213,18 @@ The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.
 incoming audio: MIDI tools, synths, samplers and generators. MultiStereo recognizes them by their
 tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
 
-Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
+A plugin window's title shows the plugin, the outputs it is on and its place in the chain
+(e.g. "Distressor — Outputs 3/4 · Plugin 2 of 3"). Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
 or on the desktop (saved per plugin). The dial button next to them shows gain staging
 strips left and right of the plugin: input gain and meter on the left, output gain, meter and
 *Match* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
 size). The small × hides these buttons in all plugin windows;
 *Placement buttons in plugin windows* in the menu shows them again.
 
-With **Graphics** checked in the menu's *Effects* section, the plugins' graphics appear right in
-the menu, under their pair.
+The menu's *Effects* section has three views: **Compact** (one line per pair), **List** (every
+effect of the chain with a bypass checkbox and buttons to open its own window or show it in the
+effects window), and **One plugin** (one effect at a time with its graphics or EQ curve; ‹ ›
+switch between the effects of the chain).
 
 ### Rack
 

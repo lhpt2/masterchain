@@ -109,7 +109,6 @@
 /* Embedded graphics and rack */
 "Open in window" = "Im Fenster öffnen";
 "Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
-"Show the plugins' own graphics here" = "Die Grafik der Plugins hier anzeigen";
 "Rack" = "Rack";
 "MultiStereo Rack" = "MultiStereo-Rack";
 "Window" = "Fenster";
@@ -200,3 +199,15 @@
 "Fill rack width" = "An Rack-Breite anpassen";
 "Size in the rack: full width" = "Größe im Rack: volle Breite";
 "Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Ausgleichen, links und rechts vom Plugin";
+
+/* Menu effects views */
+"Compact" = "Kompakt";
+"List" = "Liste";
+"One plugin" = "Ein Plugin";
+"View" = "Ansicht";
+"Compact summary, list of all effects, or one plugin at a time" = "Kurzfassung, Liste aller Effekte oder ein Plugin nach dem anderen";
+"Open the plugin's own window" = "Das eigene Fenster des Plugins öffnen";
+"Show this effect in the effects window" = "Diesen Effekt im Effekte-Fenster zeigen";
+"Previous effect" = "Vorheriger Effekt";
+"Next effect" = "Nächster Effekt";
+"%@ — Outputs %@ · Plugin %lld of %lld" = "%@ — Ausgänge %@ · Plugin %lld von %lld";

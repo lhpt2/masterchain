@@ -355,6 +355,7 @@ Resources/
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MasterChain.app
 install.sh           builds and installs it (also without a checkout)
+Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by build-app.sh
 ```
 
 The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`

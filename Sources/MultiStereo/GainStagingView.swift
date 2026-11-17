@@ -81,6 +81,18 @@ struct GainStagingStrip: View {
             EffectMeters(slotID: slot.id, compact: compact)
                 .frame(minWidth: 80)
             gainKnob("Out", value: slot.outputGain) { model.setGain(output: $0, slot: slot.id, in: pair) }
+            Button {
+                model.matchOutputLevel(slot: slot.id, in: pair)
+            } label: {
+                if compact {
+                    Image(systemName: "equal.circle")
+                } else {
+                    Label("Match", systemImage: "equal.circle")
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(slot.bypassed)
+            .help("Sets Out so the effect is as loud as its input (measured over the last few seconds)")
         }
         .opacity(slot.bypassed ? 0.5 : 1)
     }
@@ -96,5 +108,33 @@ struct GainStagingStrip: View {
                 .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
         }
         .frame(width: 52)
+    }
+}
+
+/// Automatic gain compensation for a pair's whole chain, with the current correction.
+struct AutoGainToggle: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Toggle("Auto gain", isOn: Binding(
+                get: { model.isAutoGainOn(pair) },
+                set: { model.setAutoGain($0, for: pair) }
+            ))
+            .toggleStyle(.checkbox)
+            .help("Keeps the chain's output as loud as its input, so effects don't change the overall level")
+            if model.isAutoGainOn(pair) {
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let db = model.autoGainDB(pair)
+                    Text(abs(db) < 0.05 ? "±0.0 dB" : String(format: "%+.1f dB", db))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 58, alignment: .leading)
+                }
+            }
+        }
+        .fixedSize()
+        .disabled(model.chain(for: pair).isEmpty || model.isChainBypassed(pair))
     }
 }

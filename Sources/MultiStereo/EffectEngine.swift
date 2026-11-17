@@ -12,16 +12,28 @@ class EffectNode {
     /// Gain staging and meters, shared with the audio thread without locks (single float
     /// reads/writes): [input gain, output gain, input peak, output peak], gains linear.
     private let stage: UnsafeMutablePointer<Float>
+    /// Loudness (average power over a few seconds) right before and right after the effect
+    /// itself – after the input gain, before the output gain. Used to match the output level.
+    private let loudness: UnsafeMutablePointer<Double>
 
     init() {
         stage = .allocate(capacity: 4)
         stage.initialize(repeating: 0, count: 4)
         stage[0] = 1
         stage[1] = 1
+        loudness = .allocate(capacity: 2)
+        loudness.initialize(repeating: 0, count: 2)
     }
 
     deinit {
         stage.deallocate()
+        loudness.deallocate()
+    }
+
+    /// Main thread: output gain in dB that makes the effect as loud as its input (based on the
+    /// last few seconds of audio), or `nil` if it got no signal.
+    var matchingOutputGainDB: Double? {
+        GainCompensation.correctionDB(inputPower: loudness[0], outputPower: loudness[1])
     }
 
     /// Main thread: gains in dB before and after the effect.
@@ -42,8 +54,14 @@ class EffectNode {
         }
         let inPeak = max(LevelMeter.peak(left, count: frames), LevelMeter.peak(right, count: frames))
         stage[2] = LevelMeter.decayed(previous: stage[2], newPeak: inPeak, seconds: seconds)
+        let smoothing = GainCompensation.smoothing(blockSeconds: seconds)
+        loudness[0] = GainCompensation.average(loudness[0], with: GainCompensation.meanSquare(left, right, count: frames),
+                                               smoothing: smoothing)
 
         process(left: left, right: right, frames: frames)
+
+        loudness[1] = GainCompensation.average(loudness[1], with: GainCompensation.meanSquare(left, right, count: frames),
+                                               smoothing: smoothing)
 
         let outGain = stage[1]
         if outGain != 1 {
@@ -151,6 +169,13 @@ final class EffectEngine {
     /// Device sample rate, for the meters' fall time.
     private let sampleRate: UnsafeMutablePointer<Double>
 
+    // Automatic gain compensation per pair, for the whole chain. `autoGain` is written by the
+    // main thread; the rest belongs to the audio thread (`autoGainCurrent` is read for display).
+    private let autoGain: UnsafeMutablePointer<Bool>
+    private let chainInPower: UnsafeMutablePointer<Double>
+    private let chainOutPower: UnsafeMutablePointer<Double>
+    private let autoGainCurrent: UnsafeMutablePointer<Float>
+
     // Shared, protected by `lock`.
     private let pendingNodes: UnsafeMutablePointer<Unmanaged<EffectNode>?>
     private let pendingCounts: UnsafeMutablePointer<Int>
@@ -179,6 +204,14 @@ final class EffectEngine {
         scratchR.initialize(repeating: 0, count: Self.maxFrames)
         sampleRate = .allocate(capacity: 1)
         sampleRate.initialize(to: 48_000)
+        autoGain = .allocate(capacity: Self.maxPairs)
+        autoGain.initialize(repeating: false, count: Self.maxPairs)
+        chainInPower = .allocate(capacity: Self.maxPairs)
+        chainInPower.initialize(repeating: 0, count: Self.maxPairs)
+        chainOutPower = .allocate(capacity: Self.maxPairs)
+        chainOutPower.initialize(repeating: 0, count: Self.maxPairs)
+        autoGainCurrent = .allocate(capacity: Self.maxPairs)
+        autoGainCurrent.initialize(repeating: 1, count: Self.maxPairs)
         dirty = .allocate(capacity: 1)
         dirty.initialize(to: false)
         pendingGeneration = .allocate(capacity: 1)
@@ -194,6 +227,9 @@ final class EffectEngine {
         [activeCounts, pendingCounts].forEach { $0.deallocate() }
         [scratchL, scratchR].forEach { $0.deallocate() }
         sampleRate.deallocate()
+        autoGain.deallocate()
+        [chainInPower, chainOutPower].forEach { $0.deallocate() }
+        autoGainCurrent.deallocate()
         dirty.deallocate()
         [pendingGeneration, appliedGeneration].forEach { $0.deallocate() }
         lock.deallocate()
@@ -202,6 +238,19 @@ final class EffectEngine {
     /// Main thread: the device's sample rate (set when audio starts).
     func setSampleRate(_ rate: Double) {
         if rate > 0 { sampleRate.pointee = rate }
+    }
+
+    /// Main thread: automatic gain compensation for the whole chain of each pair.
+    func setAutoGain(_ enabled: [Bool]) {
+        for pair in 0..<Self.maxPairs {
+            autoGain[pair] = pair < enabled.count && enabled[pair]
+        }
+    }
+
+    /// Main thread: the correction the automatic gain compensation applies right now, in dB.
+    func autoGainDB(pair: Int) -> Double {
+        guard pair < Self.maxPairs else { return 0 }
+        return 20 * log10(Double(max(autoGainCurrent[pair], 1e-6)))
     }
 
     /// Main thread: publishes the (non-bypassed) effects per pair, in processing order.
@@ -251,10 +300,42 @@ final class EffectEngine {
         guard pair < Self.maxPairs else { return }
         let base = pair * Self.maxSlots
         let seconds = Double(frames) / sampleRate.pointee
+        let compensate = autoGain[pair]
+        let smoothing = GainCompensation.smoothing(blockSeconds: seconds)
+        if compensate {
+            chainInPower[pair] = GainCompensation.average(
+                chainInPower[pair], with: GainCompensation.meanSquare(scratchL, scratchR, count: frames), smoothing: smoothing)
+        }
+
         for slot in 0..<activeCounts[pair] {
             activeNodes[base + slot]?._withUnsafeGuaranteedRef {
                 $0.run(left: scratchL, right: scratchR, frames: frames, seconds: seconds)
             }
         }
+
+        guard compensate else {
+            // Off: start from scratch the next time it is switched on.
+            autoGainCurrent[pair] = 1
+            chainInPower[pair] = 0
+            chainOutPower[pair] = 0
+            return
+        }
+        chainOutPower[pair] = GainCompensation.average(
+            chainOutPower[pair], with: GainCompensation.meanSquare(scratchL, scratchR, count: frames), smoothing: smoothing)
+
+        // Follow the target slowly (≈ 1 s) and ramp within the block, so the gain never jumps.
+        let start = autoGainCurrent[pair]
+        var target = start
+        if let correction = GainCompensation.correction(inputPower: chainInPower[pair], outputPower: chainOutPower[pair]) {
+            let follow = Float(1 - exp(-seconds / 1.0))
+            target = start + (Float(correction) - start) * follow
+        }
+        let step = (target - start) / Float(max(frames, 1))
+        for f in 0..<frames {
+            let g = start + step * Float(f + 1)
+            scratchL[f] *= g
+            scratchR[f] *= g
+        }
+        autoGainCurrent[pair] = target
     }
 }

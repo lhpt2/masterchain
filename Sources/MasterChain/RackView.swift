@@ -52,6 +52,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
     private var placement: RackPlacement = .normal
+    private var glassObserver: AnyCancellable?
 
     /// `pair == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
@@ -82,6 +83,17 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         accessory.view = bar
         accessory.layoutAttribute = .trailing
         window.addTitlebarAccessoryViewController(accessory)
+
+        // Glass background on request (racks have no pair tint of their own; their columns do).
+        // Applied after the setting is stored, hence async.
+        glassObserver = model.$glassWindows.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
+                }
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

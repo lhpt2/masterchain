@@ -212,6 +212,18 @@ enum PairWindowTint {
     static func apply(_ color: Color?, to window: NSWindow, style: Style) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
+        if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
+            // Translucent background; the pair color tints the glass.
+            WindowGlass.install(in: window, tint: color.map { NSColor($0).withAlphaComponent(style.titleBarTint * 1.5) })
+            if let color {
+                contentView.layer?.borderWidth = style.frameWidth
+                contentView.layer?.borderColor = NSColor(color).withAlphaComponent(0.8).cgColor
+            } else {
+                contentView.layer?.borderWidth = 0
+            }
+            return
+        }
+        WindowGlass.remove(from: window)
         if let color {
             let tint = NSColor(color)
             // A transparent title bar shows the window's background color: a tint of the pair color.

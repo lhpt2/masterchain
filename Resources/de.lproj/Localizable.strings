@@ -199,3 +199,4 @@
 "Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";
 "Fill rack width" = "An Rack-Breite anpassen";
 "Size in the rack: full width" = "Größe im Rack: volle Breite";
+"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Ausgleichen, links und rechts vom Plugin";

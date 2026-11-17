@@ -159,6 +159,10 @@ final class RouterModel: ObservableObject {
             defaults.set(raw, forKey: Keys.pluginWindowPlacement)
         }
     }
+    /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
+    @Published private(set) var pluginWindowGainStaging: Set<UUID> = [] {
+        didSet { defaults.set(pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging) }
+    }
     /// Whether plugin windows show the placement buttons in their title bar.
     @Published var showPlacementInPluginWindows: Bool {
         didSet {
@@ -196,6 +200,7 @@ final class RouterModel: ObservableObject {
         static let rackOpen = "openRacks"
         static let pluginWindowPlacement = "pluginWindowPlacements"
         static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
+        static let pluginWindowGainStaging = "pluginWindowGainStaging"
         static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
@@ -209,6 +214,7 @@ final class RouterModel: ObservableObject {
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
+        pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
         }
@@ -317,6 +323,14 @@ final class RouterModel: ObservableObject {
             if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
             if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
         }
+    }
+
+    /// The pair and the slot with this ID on the selected device.
+    func locateSlot(_ slotID: UUID) -> (pair: Int, slot: EffectSlot)? {
+        for pair in pairEffects.indices {
+            if let slot = pairEffects[pair].first(where: { $0.id == slotID }) { return (pair, slot) }
+        }
+        return nil
     }
 
     /// Current input and output peak levels (linear) of a running effect.
@@ -580,9 +594,15 @@ final class RouterModel: ObservableObject {
         let controller = JSFXGraphicsWindowController(
             title: jsfxInfo(slotID)?.name ?? "JSFX",
             renderer: renderer,
+            slotID: slotID,
+            model: self,
             placement: pluginWindowPlacement(slotID),
             showPlacementControls: showPlacementInPluginWindows,
+            showGainStaging: pluginWindowGainStaging.contains(slotID),
             onPlacementChange: { [weak self] in self?.setPluginWindowPlacement($0, for: slotID) },
+            onGainStagingChange: { [weak self] on in
+                if on { self?.pluginWindowGainStaging.insert(slotID) } else { self?.pluginWindowGainStaging.remove(slotID) }
+            },
             onHidePlacementControls: { [weak self] in self?.showPlacementInPluginWindows = false },
             onClose: { [weak self] in self?.jsfxGraphicsWindows[slotID] = nil }
         )

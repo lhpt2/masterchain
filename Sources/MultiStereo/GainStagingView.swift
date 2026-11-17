@@ -138,3 +138,105 @@ struct AutoGainToggle: View {
         .disabled(model.chain(for: pair).isEmpty || model.isChainBypassed(pair))
     }
 }
+
+/// Vertical peak meter from -60 to +6 dBFS (bottom to top); red from 0 dB.
+struct VerticalLevelMeter: View {
+    let level: Float
+    var width: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { geo in
+            let position = LevelMeter.meterPosition(level)
+            let zero = LevelMeter.meterPosition(1)
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.secondary.opacity(0.2))
+                Capsule()
+                    .fill(LinearGradient(stops: [
+                        .init(color: .green, location: 0),
+                        .init(color: .green, location: 0.7),
+                        .init(color: .yellow, location: zero - 0.03),
+                        .init(color: .red, location: zero),
+                    ], startPoint: .bottom, endPoint: .top))
+                    .mask(alignment: .bottom) {
+                        Rectangle().frame(height: geo.size.height * position)
+                    }
+                // 0 dB mark.
+                Rectangle()
+                    .fill(Color.primary.opacity(0.5))
+                    .frame(height: 1)
+                    .offset(y: -geo.size.height * zero)
+            }
+        }
+        .frame(width: width)
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
+    }
+}
+
+/// One side of a plugin window's gain staging: input (left) or output (right).
+/// Gain knob, value, a vertical meter, and on the output side the "Match" button.
+struct GainStagingSideStrip: View {
+    enum Side { case input, output }
+
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let side: Side
+
+    static let width: CGFloat = 64
+
+    var body: some View {
+        if let found = model.locateSlot(slotID) {
+            let pair = found.pair
+            let slot = found.slot
+            let value = side == .input ? slot.inputGain : slot.outputGain
+            VStack(spacing: 6) {
+                Text(side == .input ? "In" : "Out")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Knob(value: Binding(
+                    get: { value },
+                    set: { db in
+                        let rounded = (db * 2).rounded() / 2
+                        if side == .input {
+                            model.setGain(input: rounded, slot: slotID, in: pair)
+                        } else {
+                            model.setGain(output: rounded, slot: slotID, in: pair)
+                        }
+                    }
+                ), range: EffectSlot.gainRange, defaultValue: 0)
+                .help(Text("Gain in dB. Drag up or down, double-click for 0 dB."))
+                Text(value == 0 ? "0 dB" : String(format: "%+.1f", value))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+                    let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
+                    let level = side == .input ? levels.input : levels.output
+                    VStack(spacing: 4) {
+                        VerticalLevelMeter(level: level)
+                            .frame(maxHeight: .infinity)
+                        Text(level > 0 ? String(format: "%.1f", LevelMeter.decibels(level)) : "–∞")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+                    }
+                }
+
+                if side == .output {
+                    Button {
+                        model.matchOutputLevel(slot: slotID, in: pair)
+                    } label: {
+                        Image(systemName: "equal.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(slot.bypassed)
+                    .help("Sets Out so the effect is as loud as its input (measured over the last few seconds)")
+                }
+            }
+            .padding(.vertical, 10)
+            .frame(width: Self.width)
+            .frame(maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .opacity(slot.bypassed ? 0.5 : 1)
+        }
+    }
+}

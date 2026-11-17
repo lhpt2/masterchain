@@ -214,7 +214,10 @@ incoming audio: MIDI tools, synths, samplers and generators. MultiStereo recogni
 tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
 
 Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
-or on the desktop (saved per plugin). The small × hides these buttons in all plugin windows;
+or on the desktop (saved per plugin). The dial button next to them shows gain staging
+strips left and right of the plugin: input gain and meter on the left, output gain, meter and
+*Match* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
+size). The small × hides these buttons in all plugin windows;
 *Placement buttons in plugin windows* in the menu shows them again.
 
 With **Graphics** checked in the menu's *Effects* section, the plugins' graphics appear right in

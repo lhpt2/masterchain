@@ -545,20 +545,31 @@ extension JSFXGraphicsPanel where Corner == EmptyView {
     }
 }
 
-/// The placement choice shown in a plugin window's title bar.
+/// What a plugin window shows: its placement and whether the gain staging strips are visible.
 @MainActor
-final class PlacementState: ObservableObject {
+final class PluginWindowState: ObservableObject {
     @Published var placement: RackPlacement
-    init(_ placement: RackPlacement) { self.placement = placement }
+    @Published var showGainStaging: Bool
+    init(placement: RackPlacement, showGainStaging: Bool) {
+        self.placement = placement
+        self.showGainStaging = showGainStaging
+    }
 }
 
-/// Placement buttons for a plugin window's title bar (window / always on top / on desktop).
-private struct PlacementAccessory: View {
-    @ObservedObject var state: PlacementState
+/// Buttons in a plugin window's title bar: gain staging strips, and the placement
+/// (window / always on top / on desktop).
+private struct PluginWindowAccessory: View {
+    @ObservedObject var state: PluginWindowState
     let onHide: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
+            Toggle(isOn: $state.showGainStaging) {
+                Image(systemName: "dial.medium")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show gain staging: input/output gain, meters and Match, left and right of the plugin")
             Picker("Placement", selection: $state.placement) {
                 ForEach(RackPlacement.allCases) { placement in
                     Image(systemName: placement.symbol)
@@ -582,54 +593,101 @@ private struct PlacementAccessory: View {
     }
 }
 
+/// Plugin window content: the plugin's graphics, with gain staging strips on request.
+private struct PluginWindowContent: View {
+    @ObservedObject var state: PluginWindowState
+    let renderer: JSFXGraphicsRenderer
+    let slotID: UUID
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if state.showGainStaging {
+                GainStagingSideStrip(slotID: slotID, side: .input)
+                Divider()
+            }
+            // This view's size is the plugin's canvas size.
+            JSFXGraphicsCanvasHost(renderer: renderer)
+            if state.showGainStaging {
+                Divider()
+                GainStagingSideStrip(slotID: slotID, side: .output)
+            }
+        }
+    }
+}
+
+/// The plugin graphics view that drives the canvas size (used in the plugin's own window).
+private struct JSFXGraphicsCanvasHost: NSViewRepresentable {
+    let renderer: JSFXGraphicsRenderer
+    func makeNSView(context: Context) -> JSFXGraphicsView {
+        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
+    }
+    func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
+}
+
 /// Window showing a JSFX plugin's graphics; resizing it resizes the plugin's canvas.
 @MainActor
 final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
     private var sizeObserver: AnyCancellable?
-    private var placementObserver: AnyCancellable?
-    private let placementState: PlacementState
+    private var stateObservers: [AnyCancellable] = []
+    private let state: PluginWindowState
     private let accessory: NSTitlebarAccessoryViewController
+    /// Width the gain staging strips add to the window (both sides, with dividers).
+    private static let stripsWidth = 2 * (GainStagingSideStrip.width + 1)
 
-    init(title: String, renderer: JSFXGraphicsRenderer,
-         placement: RackPlacement, showPlacementControls: Bool,
+    init(title: String, renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel,
+         placement: RackPlacement, showPlacementControls: Bool, showGainStaging: Bool,
          onPlacementChange: @escaping (RackPlacement) -> Void,
+         onGainStagingChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
          onClose: @escaping () -> Void) {
-        let view = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: renderer.size),
+        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
+        let extra = showGainStaging ? Self.stripsWidth : 0
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: renderer.size.width + extra, height: renderer.size.height),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         self.onClose = onClose
-        placementState = PlacementState(placement)
         accessory = NSTitlebarAccessoryViewController()
         super.init()
         window.title = title
-        window.contentView = view
+        let content = NSHostingView(rootView: PluginWindowContent(state: state, renderer: renderer, slotID: slotID)
+            .environmentObject(model))
+        // The window decides the size; the plugin's canvas follows it.
+        content.sizingOptions = []
+        window.contentView = content
         window.contentMinSize = NSSize(width: 100, height: 60)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
 
-        // Window / always on top / on desktop, like the rack. Hideable.
-        let hosting = NSHostingView(rootView: PlacementAccessory(state: placementState, onHide: onHidePlacementControls))
-        hosting.frame.size = hosting.fittingSize
-        accessory.view = hosting
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, onHide: onHidePlacementControls))
+        bar.frame.size = bar.fittingSize
+        accessory.view = bar
         accessory.layoutAttribute = .trailing
         accessory.isHidden = !showPlacementControls
         window.addTitlebarAccessoryViewController(accessory)
         placement.apply(to: window)
-        placementObserver = placementState.$placement
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] placement in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    placement.apply(to: self.window)
-                    onPlacementChange(placement)
-                }
+
+        stateObservers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                placement.apply(to: self.window)
+                onPlacementChange(placement)
             }
+        })
+        stateObservers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Widen or narrow the window by the strips, so the plugin keeps its size.
+                var frame = self.window.frame
+                let delta = show ? Self.stripsWidth : -Self.stripsWidth
+                frame.origin.x -= delta / 2
+                frame.size.width += delta
+                self.window.setFrame(frame, display: true, animate: false)
+                onGainStagingChange(show)
+            }
+        })
 
         // Follow canvas size changes that don't come from this window (e.g. another plugin
         // loaded into the slot). Resizes by the user land here too, but then nothing changes.
@@ -644,7 +702,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         accessory.isHidden = !visible
     }
 
-    private func fit(to size: CGSize) {
+    private func fit(to canvas: CGSize) {
+        let size = CGSize(width: canvas.width + (state.showGainStaging ? Self.stripsWidth : 0), height: canvas.height)
         let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }
         // Keep the top-left corner in place.

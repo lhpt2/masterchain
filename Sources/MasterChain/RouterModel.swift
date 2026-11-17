@@ -182,6 +182,12 @@ final class RouterModel: ObservableObject {
     @Published var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
+    /// Whether saved chains include the chain's rack window (position, size, placement) and the
+    /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
+    /// FX window options.
+    @Published var rackWindowsWithChains: Bool {
+        didSet { defaults.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
+    }
     /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
     /// had then (to show "modified"). Per device UID and pair. Saved.
     @Published private var loadedChains: [String: [String: LoadedChain]] = [:] {
@@ -349,6 +355,7 @@ final class RouterModel: ObservableObject {
         static let loadedChains = "loadedChains"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
+        static let rackWindowsWithChains = "rackWindowsWithChains"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
         static let pluginWindowPlacement = "pluginWindowPlacements"
@@ -374,6 +381,7 @@ final class RouterModel: ObservableObject {
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
         saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
+        rackWindowsWithChains = defaults.object(forKey: Keys.rackWindowsWithChains) as? Bool ?? true
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
@@ -587,7 +595,12 @@ final class RouterModel: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
             let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
-            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles) { windows[$0]?.windowState }
+            let withRack = rackWindowsWithChains
+            let zoom = rackZoom
+            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
+                                     window: { windows[$0]?.windowState },
+                                     rackZoom: { withRack ? zoom[$0] : nil },
+                                     rack: withRack ? rackWindows[Self.rackKey(pair: pair)]?.rackState : nil)
             try preset.encoded().write(to: url, options: .atomic)
             rememberLoadedChain(name, for: pair)
         } catch {
@@ -613,6 +626,12 @@ final class RouterModel: ObservableObject {
                     guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
                     restorePluginWindow(slot.id, window)
                 }
+            }
+            if rackWindowsWithChains {
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
+                }
+                if !append, let rack = preset.rack { restoreRack(pair: pair, rack) }
             }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
@@ -977,6 +996,17 @@ final class RouterModel: ObservableObject {
         rackWindows[key] = rack
         rack.show(placement: rackPlacement(pair: pair), activate: activate)
         saveOpenRacks()
+    }
+
+    /// Opens a pair's rack window at a saved position, size and placement.
+    private func restoreRack(pair: Int, _ state: ChainPreset.RackWindowState) {
+        guard pair < pairCount else { return }
+        if let placement = RackPlacement(rawValue: state.placement) {
+            rackPlacements[Self.rackKey(pair: pair)] = placement
+        }
+        showRack(pair: pair, activate: false)
+        rackWindows[Self.rackKey(pair: pair)]?.restoreFrame(
+            NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
     }
 
     private func saveOpenRacks() {

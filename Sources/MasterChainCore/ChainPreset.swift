@@ -9,6 +9,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     public var version: Int
     public var name: String
     public var slots: [Slot]
+    /// The chain's own rack window, if it was open and rack windows were saved with the chain.
+    public var rack: RackWindowState?
 
     public struct Slot: Codable, Equatable, Sendable {
         public var effect: Effect
@@ -18,14 +20,36 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         /// The effect's own window, if it was open and windows were saved with the chain.
         /// (Files without it – older ones, or saved without windows – load fine.)
         public var window: WindowState?
+        /// The effect's size in the rack (plugin zoom or EQ curve height; missing = default),
+        /// if rack windows were saved with the chain.
+        public var rackZoom: Double?
 
         public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
-                    window: WindowState? = nil) {
+                    window: WindowState? = nil, rackZoom: Double? = nil) {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
             self.outputGain = outputGain
             self.window = window
+            self.rackZoom = rackZoom
+        }
+    }
+
+    /// Position, size and placement of a chain's rack window (screen coordinates, points).
+    public struct RackWindowState: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        /// Raw value of the window placement (window / always on top / on desktop).
+        public var placement: String
+
+        public init(x: Double, y: Double, width: Double, height: Double, placement: String) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.placement = placement
         }
     }
 
@@ -54,16 +78,20 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         case jsfx(path: String, sliders: [Int: Double])
     }
 
-    public init(name: String, slots: [Slot]) {
+    public init(name: String, slots: [Slot], rack: RackWindowState? = nil) {
         version = Self.currentVersion
         self.name = name
         self.slots = slots
+        self.rack = rack
     }
 
     /// Captures a chain; EQ slots take a copy of their profile. Slots with missing profiles are left out.
     /// `window` returns the state of an effect's open window (by slot ID) to store with it.
+    /// `rackZoom` returns an effect's size in the rack (by slot ID) to store with it.
     public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
-                window: (UUID) -> WindowState? = { _ in nil }) {
+                window: (UUID) -> WindowState? = { _ in nil },
+                rackZoom: (UUID) -> Double? = { _ in nil },
+                rack: RackWindowState? = nil) {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
             let effect: Effect
@@ -75,8 +103,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 effect = .jsfx(path: path, sliders: sliders)
             }
             return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
-                        window: window(slot.id))
-        })
+                        window: window(slot.id), rackZoom: rackZoom(slot.id))
+        }, rack: rack)
     }
 
     /// Turns the saved chain into slots for a pair. EQ settings become profiles: an existing

@@ -178,7 +178,10 @@ chains into any pair: replacing its chain, or appended to it. Saved chains are f
 stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
 and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
-screen). Both options are on by default. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
+screen). Both options are on by default. A separate option, *Save and restore the rack window and
+plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
+placement) and each effect's size in the rack; loading the chain opens that rack window at the same
+place. (The rack with all chains side by side belongs to no single chain and isn't saved.) FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
 launches: its last state (the default), or a saved chain with all its settings, including its FX
 window positions. The setting is per pair and audio interface. Loading a chain never changes your existing EQ profiles. It
 reuses a profile with identical settings or adds a new one.
@@ -254,8 +257,7 @@ like a column of the full rack; in the rack with all chains, each column has a t
 
 ### Rack
 
-The rack starts **compact**: only the plugins' graphics and the EQ curves, each with a small name
-tag, without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
+The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
 staging, the effects window and the placement buttons.
 
 **Rack** in the menu opens a window with all chains side by side, one column per pair. The

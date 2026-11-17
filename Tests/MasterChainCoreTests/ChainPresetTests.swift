@@ -65,4 +65,21 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertFalse(json.contains("window"))
         XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).slots[1].window)
     }
+
+    func testRackWindowAndRackZoomAreSavedAndOptional() throws {
+        let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
+        let eqID = chain[0].id
+        let preset = ChainPreset(name: "r", chain: chain, profiles: [sub],
+                                 rackZoom: { $0 == eqID ? 2.5 : nil }, rack: rack)
+        let decoded = try ChainPreset.decode(preset.encoded())
+        XCTAssertEqual(decoded.rack, rack)
+        XCTAssertEqual(decoded.slots[0].rackZoom, 2.5)
+        XCTAssertNil(decoded.slots[1].rackZoom)
+
+        // Saved without rack windows: no rack keys, loads fine.
+        let plain = ChainPreset(name: "p", chain: chain, profiles: [sub])
+        let json = String(decoding: try plain.encoded(), as: UTF8.self)
+        XCTAssertFalse(json.contains("rack"))
+        XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).rack)
+    }
 }

@@ -51,6 +51,7 @@ enum RackPlacement: String, CaseIterable, Identifiable {
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
+    private var placement: RackPlacement = .normal
 
     /// `pair == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
@@ -98,7 +99,27 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     }
 
     func apply(_ placement: RackPlacement) {
+        self.placement = placement
         placement.apply(to: window)
+    }
+
+    /// Position, size and placement, to save with a chain.
+    var rackState: ChainPreset.RackWindowState {
+        let frame = window.frame
+        return ChainPreset.RackWindowState(x: frame.origin.x, y: frame.origin.y,
+                                           width: frame.width, height: frame.height,
+                                           placement: placement.rawValue)
+    }
+
+    /// Moves the window to a saved frame; centered at the saved size if that is off all screens.
+    func restoreFrame(_ frame: NSRect) {
+        let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
+        if visible {
+            window.setFrame(frame, display: true)
+        } else {
+            window.setContentSize(window.contentRect(forFrameRect: frame).size)
+            window.center()
+        }
     }
 
     func close() {
@@ -301,23 +322,15 @@ private struct RackSlotView: View {
         }
     }
 
-    /// Compact rack: only the graphics (plugin UI or EQ curve) with a small name tag;
+    /// Compact rack: only the graphics (plugin UI or EQ curve), the name as a tooltip;
     /// effects without graphics as one line. Double-click opens the effect's own window.
     @ViewBuilder
     private var compactBody: some View {
-        let nameTag = Text(model.slotName(slot))
-            .font(.caption2.weight(.medium))
-            .lineLimit(1)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(.regularMaterial))
-            .padding(4)
         Group {
             switch slot.kind {
             case .eq(let profileID):
                 if let profile = model.eqProfile(profileID) {
                     eqCurve(profile)
-                        .overlay(alignment: .topLeading) { nameTag.allowsHitTesting(false) }
                         .onTapGesture(count: 2) { model.openJSFXGraphics(slot.id) }
                 }
             case .jsfx:
@@ -326,7 +339,6 @@ private struct RackSlotView: View {
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
-                    .overlay(alignment: .topLeading) { nameTag.allowsHitTesting(false) }
                 } else {
                     HStack(spacing: 6) {
                         Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")

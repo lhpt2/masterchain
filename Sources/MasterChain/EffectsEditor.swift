@@ -593,6 +593,7 @@ struct ChainsMenu: View {
             Divider()
             Toggle("Save FX window positions with the chain", isOn: $model.saveWindowsWithChains)
             Toggle("Restore FX window positions when loading", isOn: $model.restoreWindowsWithChains)
+            Toggle("Save and restore the rack window and plugin sizes in the rack", isOn: $model.rackWindowsWithChains)
             Divider()
             Button("Show chains folder") { model.revealChainsFolder() }
         } label: {

@@ -58,7 +58,9 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
         self.onClose = onClose
         var fit: ((CGFloat) -> Void)?
-        let hosting = NSHostingController(rootView: RackView(pair: pair, onContentHeight: { fit?($0) }).environmentObject(model))
+        var fitWidth: ((CGFloat) -> Void)?
+        let hosting = NSHostingController(rootView: RackView(pair: pair, onContentHeight: { fit?($0) },
+                                                             onNeededWidth: { fitWidth?($0) }).environmentObject(model))
         hosting.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: hosting)
         super.init()
@@ -98,6 +100,24 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         }
         PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
         fit = { [weak self] height in self?.fitHeight(to: height) }
+        fitWidth = { [weak self] width in self?.fitWidth(to: width) }
+    }
+
+    /// When the width the widest plugins need changes, the window takes that width (at least
+    /// its minimum, at most the screen); otherwise the width is yours. Keeps the left edge.
+    private func fitWidth(to contentWidth: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, contentWidth > 0 else { return }
+                var frame = self.window.frame
+                let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: max(contentWidth, 300),
+                                                                          height: frame.height)).width
+                let width = min(wanted, self.window.screen?.visibleFrame.width ?? wanted)
+                guard abs(width - frame.width) >= 1 else { return }
+                frame.size.width = width
+                self.window.setFrame(frame, display: true)
+            }
+        }
     }
 
     /// The window's height follows its content (e.g. when a plugin's size in the rack changes),
@@ -214,6 +234,19 @@ struct RackView: View {
     let pair: Int?
     /// Height the content needs (so the window can follow it).
     var onContentHeight: ((CGFloat) -> Void)?
+    /// Width the widest plugins need, when it changes (so the window can follow it).
+    var onNeededWidth: ((CGFloat) -> Void)?
+
+    /// Window content width the plugins at a fixed zoom need (0: any width).
+    private var neededWidth: CGFloat {
+        if let pair {
+            let column = model.rackNeededWidth(pair: pair)
+            return column > 0 ? column + 24 + Self.scrollerReserve : 0
+        }
+        let columns = (0..<model.pairCount).map { max(Self.columnWidth, model.rackNeededWidth(pair: $0) + Self.scrollerReserve) }
+        guard (0..<model.pairCount).contains(where: { model.rackNeededWidth(pair: $0) > 0 }) else { return 0 }
+        return columns.reduce(0, +) + 12 * CGFloat(max(columns.count - 1, 0)) + 24
+    }
 
     /// Width of one chain column.
     static let columnWidth: CGFloat = 360
@@ -238,7 +271,7 @@ struct RackView: View {
                     ScrollView {
                         RackPairView(pair: pair, inAllChainsRack: false)
                             .padding(12)
-                            .frame(width: max(geo.size.width - Self.scrollerReserve, 100))
+                            .frame(width: max(geo.size.width - Self.scrollerReserve, model.rackNeededWidth(pair: pair) + 24, 100))
                             .background(GeometryReader { g in
                                 Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
                             })
@@ -257,12 +290,12 @@ struct RackView: View {
                             ForEach(0..<model.pairCount, id: \.self) { pair in
                                 ScrollView {
                                     RackPairView(pair: pair, inAllChainsRack: true)
-                                        .frame(width: width - Self.scrollerReserve)
+                                        .frame(width: max(width - Self.scrollerReserve, model.rackNeededWidth(pair: pair)))
                                         .background(GeometryReader { g in
                                             Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
                                         })
                                 }
-                                .frame(width: width)
+                                .frame(width: max(width, model.rackNeededWidth(pair: pair) + Self.scrollerReserve))
                             }
                         }
                         .padding(12)
@@ -273,6 +306,7 @@ struct RackView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 200)
+        .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
     }

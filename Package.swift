@@ -5,7 +5,7 @@ let package = Package(
     name: "MultiStereo",
     platforms: [
         // Core Audio Process Taps (CATapDescription) gibt es ab macOS 14.2.
-        .macOS(.v14)
+        .macOS("14.2")
     ],
     targets: [
         .executableTarget(

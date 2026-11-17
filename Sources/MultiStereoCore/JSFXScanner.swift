@@ -15,14 +15,23 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     public var hasGraphics: Bool
     /// Processes MIDI only and never touches audio.
     public var isMIDIOnly: Bool
+    /// Makes sound without processing incoming audio (synth, sampler, generator).
+    public var isInstrument: Bool
 
     public var id: String { path }
 
     /// Can only be operated through its own graphics.
     public var needsGraphics: Bool { hasGraphics && visibleSliderCount == 0 }
 
+    /// Processes the incoming audio – the kind of plugin that makes sense in MultiStereo.
+    public var isAudioEffect: Bool { !isMIDIOnly && !isInstrument }
+
+    /// Tags in lowercase, for grouping (e.g. "Dynamics" and "dynamics" are one category).
+    public var categories: [String] { tags.map { $0.lowercased() } }
+
     public init(path: String, name: String, folder: String, tags: [String] = [],
-                visibleSliderCount: Int = 1, hasGraphics: Bool = false, isMIDIOnly: Bool = false) {
+                visibleSliderCount: Int = 1, hasGraphics: Bool = false, isMIDIOnly: Bool = false,
+                isInstrument: Bool = false) {
         self.path = path
         self.name = name
         self.folder = folder
@@ -30,6 +39,7 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
         self.visibleSliderCount = visibleSliderCount
         self.hasGraphics = hasGraphics
         self.isMIDIOnly = isMIDIOnly
+        self.isInstrument = isInstrument
     }
 }
 
@@ -40,6 +50,7 @@ public struct JSFXFileInfo: Equatable, Sendable {
     public var visibleSliderCount: Int
     public var hasGraphics: Bool
     public var isMIDIOnly: Bool
+    public var isInstrument: Bool
 }
 
 /// Finds JSFX plugins in folders, the way REAPER lists its Effects folder.
@@ -87,7 +98,9 @@ public enum JSFXScanner {
         var hasGraphics = false
         var inHeader = true
         var touchesAudio = false
+        var readsAudio = false
         var usesMIDI = false
+        var noAudioInputs = false
 
         for rawLine in text.split(whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -98,16 +111,58 @@ public enum JSFXScanner {
             }
             if inHeader {
                 if isVisibleSliderDeclaration(line) { visibleSliders += 1 }
+                // "in_pin:none" declares that the plugin has no audio inputs.
+                if line.lowercased().replacingOccurrences(of: " ", with: "") == "in_pin:none" { noAudioInputs = true }
                 continue
             }
             // Ignore line comments ("//"); a single "/" is division.
             let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
             let lower = code.lowercased()
             if !touchesAudio, containsAudioAccess(lower) { touchesAudio = true }
+            if !readsAudio, containsAudioRead(lower) { readsAudio = true }
             if !usesMIDI, lower.contains("midirecv") || lower.contains("midisend") || lower.contains("midisyx") { usesMIDI = true }
         }
+        let isMIDIOnly = usesMIDI && !touchesAudio
+        let instrumentTags: Set<String> = ["synth", "synthesis", "synthesizer", "instrument", "generator", "sampler"]
+        let taggedInstrument = header.tags.contains { instrumentTags.contains($0.lowercased()) }
+        // Writes audio but never reads the input (e.g. "spl0 = osc"), or has no inputs at all.
+        let isInstrument = !isMIDIOnly && (taggedInstrument || noAudioInputs || (touchesAudio && !readsAudio))
         return JSFXFileInfo(name: header.name, tags: header.tags, visibleSliderCount: visibleSliders,
-                            hasGraphics: hasGraphics, isMIDIOnly: usesMIDI && !touchesAudio)
+                            hasGraphics: hasGraphics, isMIDIOnly: isMIDIOnly, isInstrument: isInstrument)
+    }
+
+    /// Whether code *reads* an audio sample: `spl0` used in an expression or with a compound
+    /// assignment (`spl0 *= g`), not just assigned (`spl0 = osc`).
+    static func containsAudioRead(_ code: String) -> Bool {
+        let chars = Array(code)
+        var i = 0
+        while i + 3 <= chars.count {
+            defer { i += 1 }
+            guard chars[i] == "s", chars[i + 1] == "p", chars[i + 2] == "l" else { continue }
+            if i > 0 {
+                let b = chars[i - 1]
+                if b.isLetter || b.isNumber || b == "_" || b == "." { continue }
+            }
+            var end = i + 3
+            if end < chars.count, chars[end].isNumber {
+                while end < chars.count, chars[end].isNumber { end += 1 }
+            } else if end < chars.count, chars[end] == "(" {
+                var depth = 0
+                while end < chars.count {
+                    if chars[end] == "(" { depth += 1 }
+                    if chars[end] == ")" { depth -= 1; if depth == 0 { end += 1; break } }
+                    end += 1
+                }
+            } else {
+                continue // e.g. "splitter"
+            }
+            var j = end
+            while j < chars.count, chars[j] == " " || chars[j] == "\t" { j += 1 }
+            // Plain assignment ("=" but not "==") only writes; anything else reads.
+            let isPlainAssignment = j < chars.count && chars[j] == "=" && !(j + 1 < chars.count && chars[j + 1] == "=")
+            if !isPlainAssignment { return true }
+        }
+        return false
     }
 
     /// `sliderN:…` with a name not starting with "-" and not a file slider (`sliderN:/path:…`).
@@ -169,7 +224,8 @@ public enum JSFXScanner {
                     : ""
                 result.append(JSFXPluginEntry(path: path, name: parsed.name, folder: relative, tags: parsed.tags,
                                               visibleSliderCount: parsed.visibleSliderCount,
-                                              hasGraphics: parsed.hasGraphics, isMIDIOnly: parsed.isMIDIOnly))
+                                              hasGraphics: parsed.hasGraphics, isMIDIOnly: parsed.isMIDIOnly,
+                                              isInstrument: parsed.isInstrument))
             }
         }
         return result.sorted {
@@ -193,5 +249,22 @@ public enum JSFXScanner {
         // Binary files contain NUL bytes; JSFX sources don't.
         guard !data.prefix(headerBytes).contains(0) else { return nil }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// All categories (lowercase tags) with the number of plugins in each, most common first.
+    public static func categories(of entries: [JSFXPluginEntry]) -> [(name: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for entry in entries {
+            for category in Set(entry.categories) { counts[category, default: 0] += 1 }
+        }
+        return counts.map { (name: $0.key, count: $0.value) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
+    }
+
+    /// All folders with the number of plugins in each, alphabetically ("" = top level).
+    public static func folders(of entries: [JSFXPluginEntry]) -> [(name: String, count: Int)] {
+        Dictionary(grouping: entries, by: \.folder)
+            .map { (name: $0.key, count: $0.value.count) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }

@@ -34,6 +34,8 @@ The app is available in English and German. It follows the system language.
   can be shared between chains. The editor shows the frequency response and has curve presets
 - **JSFX plugins** (REAPER's script effects) in the chain, hosted with
   [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
+- **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
+  to drive plugins at the level they expect and match the level afterwards
 - Routing, volume and effect chains are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
@@ -168,6 +170,11 @@ resizing that window resizes the plugin's canvas. The graphics run at the frame 
 plugin asks for. Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work.
 Dropping files and docking (`gfx_dock`) don't.
 
+The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,
+*eq*, *delay*) or by folder. **Only audio effects** hides plugins that don't process the
+incoming audio: MIDI tools, synths, samplers and generators. MultiStereo recognizes them by their
+tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
+
 With **Graphics** checked in the menu's *Effects* section, the plugins' graphics appear right in
 the menu, under their pair.
 
@@ -189,8 +196,7 @@ mouse input.)
 All views of a plugin share one renderer, so `@gfx` runs once per plugin, however many places
 show it.
 
-The browser marks plugins with graphics with a badge and hides plugins that only process MIDI.
-A checkbox turns that filter off.
+The browser marks plugins with graphics with a badge.
 
 Not supported (yet): MIDI, file sliders, and saving the
 plugin's internal state (`@serialize`). Only the slider values are saved. Plugins that need more

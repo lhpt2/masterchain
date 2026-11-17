@@ -9,6 +9,50 @@ import os
 /// Parameter changes from the main thread must be handed over without blocking
 /// (see `EQNode` for the pattern).
 class EffectNode {
+    /// Gain staging and meters, shared with the audio thread without locks (single float
+    /// reads/writes): [input gain, output gain, input peak, output peak], gains linear.
+    private let stage: UnsafeMutablePointer<Float>
+
+    init() {
+        stage = .allocate(capacity: 4)
+        stage.initialize(repeating: 0, count: 4)
+        stage[0] = 1
+        stage[1] = 1
+    }
+
+    deinit {
+        stage.deallocate()
+    }
+
+    /// Main thread: gains in dB before and after the effect.
+    func setGainStaging(inputDB: Double, outputDB: Double) {
+        stage[0] = GraphicEQ.decibelsToGain(inputDB)
+        stage[1] = GraphicEQ.decibelsToGain(outputDB)
+    }
+
+    /// Peak levels (linear) after the input gain and after the output gain, falling smoothly.
+    var inputPeak: Float { stage[2] }
+    var outputPeak: Float { stage[3] }
+
+    /// Audio thread: input gain → meter → effect → output gain → meter.
+    final func run(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int, seconds: Double) {
+        let inGain = stage[0]
+        if inGain != 1 {
+            for f in 0..<frames { left[f] *= inGain; right[f] *= inGain }
+        }
+        let inPeak = max(LevelMeter.peak(left, count: frames), LevelMeter.peak(right, count: frames))
+        stage[2] = LevelMeter.decayed(previous: stage[2], newPeak: inPeak, seconds: seconds)
+
+        process(left: left, right: right, frames: frames)
+
+        let outGain = stage[1]
+        if outGain != 1 {
+            for f in 0..<frames { left[f] *= outGain; right[f] *= outGain }
+        }
+        let outPeak = max(LevelMeter.peak(left, count: frames), LevelMeter.peak(right, count: frames))
+        stage[3] = LevelMeter.decayed(previous: stage[3], newPeak: outPeak, seconds: seconds)
+    }
+
     /// Processes one stereo block in place. For a mono "pair" (odd last channel),
     /// `right` is a scratch buffer whose result is discarded.
     func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {}
@@ -104,6 +148,8 @@ final class EffectEngine {
     /// Deinterleaved scratch buffers for one pair.
     let scratchL: UnsafeMutablePointer<Float>
     let scratchR: UnsafeMutablePointer<Float>
+    /// Device sample rate, for the meters' fall time.
+    private let sampleRate: UnsafeMutablePointer<Double>
 
     // Shared, protected by `lock`.
     private let pendingNodes: UnsafeMutablePointer<Unmanaged<EffectNode>?>
@@ -131,6 +177,8 @@ final class EffectEngine {
         scratchL.initialize(repeating: 0, count: Self.maxFrames)
         scratchR = .allocate(capacity: Self.maxFrames)
         scratchR.initialize(repeating: 0, count: Self.maxFrames)
+        sampleRate = .allocate(capacity: 1)
+        sampleRate.initialize(to: 48_000)
         dirty = .allocate(capacity: 1)
         dirty.initialize(to: false)
         pendingGeneration = .allocate(capacity: 1)
@@ -145,9 +193,15 @@ final class EffectEngine {
         [activeNodes, pendingNodes].forEach { $0.deallocate() }
         [activeCounts, pendingCounts].forEach { $0.deallocate() }
         [scratchL, scratchR].forEach { $0.deallocate() }
+        sampleRate.deallocate()
         dirty.deallocate()
         [pendingGeneration, appliedGeneration].forEach { $0.deallocate() }
         lock.deallocate()
+    }
+
+    /// Main thread: the device's sample rate (set when audio starts).
+    func setSampleRate(_ rate: Double) {
+        if rate > 0 { sampleRate.pointee = rate }
     }
 
     /// Main thread: publishes the (non-bypassed) effects per pair, in processing order.
@@ -196,9 +250,10 @@ final class EffectEngine {
     func processScratch(pair: Int, frames: Int) {
         guard pair < Self.maxPairs else { return }
         let base = pair * Self.maxSlots
+        let seconds = Double(frames) / sampleRate.pointee
         for slot in 0..<activeCounts[pair] {
             activeNodes[base + slot]?._withUnsafeGuaranteedRef {
-                $0.process(left: scratchL, right: scratchR, frames: frames)
+                $0.run(left: scratchL, right: scratchR, frames: frames, seconds: seconds)
             }
         }
     }

@@ -95,6 +95,11 @@ final class RouterModel: ObservableObject {
     private var effectNodes: [UUID: EffectNode] = [:]
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
     @Published private(set) var jsfxErrors: [UUID: String] = [:]
+    /// Whether input/output gain knobs and meters are shown for each effect.
+    @Published var showGainStaging: Bool {
+        didSet { defaults.set(showGainStaging, forKey: Keys.showGainStaging) }
+    }
+
     /// Folders searched for JSFX plugins (default: REAPER's Effects folder).
     @Published var jsfxFolders: [String] {
         didSet {
@@ -102,9 +107,9 @@ final class RouterModel: ObservableObject {
             rescanJSFX()
         }
     }
-    /// Browser filter: hide plugins that only process MIDI.
-    @Published var hideMIDIOnlyJSFX: Bool {
-        didSet { defaults.set(hideMIDIOnlyJSFX, forKey: Keys.hideMIDIOnlyJSFX) }
+    /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
+    @Published var hideNonAudioJSFX: Bool {
+        didSet { defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
     /// Plugins found in `jsfxFolders`.
     @Published private(set) var jsfxCatalog: [JSFXPluginEntry] = []
@@ -147,7 +152,8 @@ final class RouterModel: ObservableObject {
         static let showGraphicsInMenu = "showGraphicsInMenu"
         static let rackPlacement = "rackPlacement"
         static let rackOpen = "rackOpen"
-        static let hideMIDIOnlyJSFX = "hideMIDIOnlyJSFX"
+        static let showGainStaging = "showGainStaging"
+        static let hideNonAudioJSFX = "hideNonAudioJSFX"
     }
 
     init() {
@@ -158,7 +164,8 @@ final class RouterModel: ObservableObject {
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
         rackPlacement = RackPlacement(rawValue: defaults.string(forKey: Keys.rackPlacement) ?? "") ?? .normal
-        hideMIDIOnlyJSFX = defaults.object(forKey: Keys.hideMIDIOnlyJSFX) as? Bool ?? true
+        showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
+        hideNonAudioJSFX = defaults.object(forKey: Keys.hideNonAudioJSFX) as? Bool ?? true
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -240,6 +247,20 @@ final class RouterModel: ObservableObject {
             guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
             change(&chain[index])
         }
+    }
+
+    /// Gain staging of a slot, in dB.
+    func setGain(input: Double? = nil, output: Double? = nil, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { slot in
+            if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
+            if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
+        }
+    }
+
+    /// Current input and output peak levels (linear) of a running effect.
+    func meterLevels(_ slotID: UUID) -> (input: Float, output: Float)? {
+        guard let node = effectNodes[slotID] else { return nil }
+        return (node.inputPeak, node.outputPeak)
     }
 
     /// Short description of a chain for the menu, e.g. "EQ: Sub → EQ: Loudness".
@@ -491,6 +512,7 @@ final class RouterModel: ObservableObject {
                     }
                 }()
                 guard let node else { return nil }
+                node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }

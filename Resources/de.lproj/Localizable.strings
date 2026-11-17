@@ -213,3 +213,5 @@
 "%@ — Outputs %@ · Plugin %lld of %lld" = "%@ — Ausgänge %@ · Plugin %lld von %lld";
 "Save plugin windows with the chain" = "Plugin-Fenster mit der Kette speichern";
 "Restore plugin windows when loading" = "Plugin-Fenster beim Laden wiederherstellen";
+"This effect is bypassed. Click to turn it on." = "Dieser Effekt ist überbrückt. Klicken zum Einschalten.";
+"Click to bypass this effect." = "Klicken, um diesen Effekt zu überbrücken.";

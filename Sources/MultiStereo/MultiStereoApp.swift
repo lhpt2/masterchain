@@ -179,6 +179,26 @@ struct EffectsSummaryView: View {
     }
 }
 
+/// Switches one effect on or off (bypass), styled like the chain's power button.
+private struct EffectPowerButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    let slot: EffectSlot
+
+    var body: some View {
+        Button {
+            model.updateSlot(slot.id, in: pair) { $0.bypassed.toggle() }
+        } label: {
+            Image(systemName: "power")
+                .foregroundStyle(slot.bypassed ? Color.secondary : Color.green)
+                .frame(width: 16)
+        }
+        .buttonStyle(.borderless)
+        .help(slot.bypassed ? Text("This effect is bypassed. Click to turn it on.")
+                            : Text("Click to bypass this effect."))
+    }
+}
+
 /// Buttons to open an effect: its own window (plugins with graphics) and the effects editor.
 private struct EffectOpenButtons: View {
     @EnvironmentObject private var model: RouterModel
@@ -207,13 +227,7 @@ private struct MenuEffectList: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(model.chain(for: pair).enumerated()), id: \.element.id) { index, slot in
                 HStack(spacing: 6) {
-                    Toggle("", isOn: Binding(
-                        get: { !slot.bypassed },
-                        set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
-                    ))
-                    .toggleStyle(.checkbox)
-                    .labelsHidden()
-                    .help("Bypass")
+                    EffectPowerButton(pair: pair, slot: slot)
                     Text("\(index + 1).")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -253,13 +267,7 @@ private struct MenuSinglePlugin: View {
                         .buttonStyle(.borderless)
                         .disabled(chain.count < 2)
                         .help("Next effect")
-                    Toggle("", isOn: Binding(
-                        get: { !slot.bypassed },
-                        set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
-                    ))
-                    .toggleStyle(.checkbox)
-                    .labelsHidden()
-                    .help("Bypass")
+                    EffectPowerButton(pair: pair, slot: slot)
                     Text(model.slotName(slot))
                         .lineLimit(1)
                         .truncationMode(.middle)

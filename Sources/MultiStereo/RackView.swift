@@ -225,7 +225,9 @@ private struct RackSlotView: View {
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
                         let canvasWidth = max(renderer.size.width, 1)
-                        let start = dragStartWidth ?? panelWidth
+                        // Fixed zoom: the real width (the panel may be scrolled); fit: the measured width.
+                        let current = model.rackZoom[slot.id].map { CGFloat($0) * canvasWidth } ?? panelWidth
+                        let start = dragStartWidth ?? current
                         dragStartWidth = start
                         let zoom = Double((start + drag.translation.width) / canvasWidth)
                         dragZoom = min(max(zoom, 0.25), 3)

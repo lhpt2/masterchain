@@ -34,6 +34,9 @@ The app is available in English and German. It follows the system language.
   can be shared between chains. The editor shows the frequency response and has curve presets
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
   to drive an effect at the level it expects and match the level afterwards
+- **Automatic gain compensation** per chain: the chain's output is kept as loud as its input
+  (RMS over a few seconds, slowly followed, ±24 dB, paused in silence). In gain staging, **Match**
+  sets an effect's output gain once so it is as loud as its input
 - **Bypass a whole chain** per pair with one click, right in the menu (power button), without
   losing the effects' own on/off settings
 - Routing, volume and effect chains are saved **per audio interface**

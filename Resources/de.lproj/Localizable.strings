@@ -84,3 +84,10 @@
 "Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
 "Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
 "Bypass chain" = "Kette überbrücken";
+
+/* Gain compensation */
+"Match" = "Ausgleichen";
+"Sets Out so the effect is as loud as its input (measured over the last few seconds)" = "Stellt Out so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden)";
+"Play some audio through the effect first, then match its level." = "Spiele zuerst etwas Audio durch den Effekt und gleiche dann den Pegel an.";
+"Auto gain" = "Auto-Gain";
+"Keeps the chain's output as loud as its input, so effects don't change the overall level" = "Hält den Ausgang der Kette so laut wie ihren Eingang, damit Effekte die Gesamtlautstärke nicht verändern";

@@ -88,6 +88,7 @@ struct EffectsEditorView: View {
             ))
             .toggleStyle(.checkbox)
             .fixedSize()
+            AutoGainToggle(pair: selection.pair)
         }
     }
 

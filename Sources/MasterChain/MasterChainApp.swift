@@ -105,7 +105,7 @@ struct EffectsSummaryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ForEach(0..<model.pairCount, id: \.self) { pair in
+            ForEach(model.activePairs, id: \.self) { pair in
                 pairHeader(pair)
                 if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
                     switch model.menuEffectsMode {
@@ -143,7 +143,7 @@ struct EffectsSummaryView: View {
             Menu {
                 Button("All chains side by side") { model.showRack() }
                 Divider()
-                ForEach(0..<model.pairCount, id: \.self) { pair in
+                ForEach(model.activePairs, id: \.self) { pair in
                     Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
                 }
             } label: {
@@ -334,7 +334,7 @@ struct VolumeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Volume").font(.subheadline).foregroundStyle(.secondary)
 
-            ForEach(0..<model.pairCount, id: \.self) { pair in
+            ForEach(model.activePairs, id: \.self) { pair in
                 let volume = model.volume(for: pair)
                 HStack(spacing: 8) {
                     PairColorDot(pair: pair)

@@ -142,6 +142,7 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
+        .onChange(of: model.routes) { fixSelection() }
         .sheet(item: $selection.jsfxBrowser) { mode in
             JSFXBrowser(mode: mode) { path in
                 pick(path, mode: mode)
@@ -163,7 +164,8 @@ struct EffectsEditorView: View {
     }
 
     private func fixSelection() {
-        if selection.pair >= model.pairCount { selection.pair = 0 }
+        let active = model.activePairs
+        if !active.contains(selection.pair), let first = active.first { selection.pair = first }
         if selectedSlot == nil { selection.slotID = chain.first?.id }
     }
 
@@ -172,7 +174,7 @@ struct EffectsEditorView: View {
     private var pairPicker: some View {
         HStack {
             Picker("Output pair", selection: $selection.pair) {
-                ForEach(0..<model.pairCount, id: \.self) { pair in
+                ForEach(model.activePairs, id: \.self) { pair in
                     Text(model.pairLabel(pair)).tag(pair)
                 }
             }

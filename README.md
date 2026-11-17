@@ -35,6 +35,8 @@ The app is available in English and German. It follows the system language.
   **L+R** (mono sum)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
+- Output pairs that are completely **Off** are hidden in the menu (volume and effects), the
+  effects window and the rack; their settings are kept
 - **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without
   dropouts
 - **Volume keys**: optionally, the keyboard volume keys control MasterChain instead of the

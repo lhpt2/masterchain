@@ -1340,6 +1340,12 @@ final class RouterModel: ObservableObject {
 
     var pairCount: Int { Volume.pairCount(channelCount: channelCount) }
 
+    /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
+    /// in the menu, the effects window and the rack (their settings are kept).
+    var activePairs: [Int] {
+        (0..<pairCount).filter { source(for: 2 * $0) != .off || source(for: 2 * $0 + 1) != .off }
+    }
+
     func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
 
     func volume(for pair: Int) -> PairVolume {

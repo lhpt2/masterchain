@@ -243,8 +243,8 @@ struct RackView: View {
             let column = model.rackNeededWidth(pair: pair)
             return column > 0 ? column + 24 + Self.scrollerReserve : 0
         }
-        let columns = (0..<model.pairCount).map { max(Self.columnWidth, model.rackNeededWidth(pair: $0) + Self.scrollerReserve) }
-        guard (0..<model.pairCount).contains(where: { model.rackNeededWidth(pair: $0) > 0 }) else { return 0 }
+        let columns = model.activePairs.map { max(Self.columnWidth, model.rackNeededWidth(pair: $0) + Self.scrollerReserve) }
+        guard model.activePairs.contains(where: { model.rackNeededWidth(pair: $0) > 0 }) else { return 0 }
         return columns.reduce(0, +) + 12 * CGFloat(max(columns.count - 1, 0)) + 24
     }
 
@@ -282,12 +282,12 @@ struct RackView: View {
                 // All chains side by side, each column scrolling on its own. Columns share the
                 // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
                 GeometryReader { geo in
-                    let count = CGFloat(max(model.pairCount, 1))
+                    let count = CGFloat(max(model.activePairs.count, 1))
                     let available = geo.size.width - 24 - 12 * (count - 1)
                     let width = max(Self.columnWidth, available / count)
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
-                            ForEach(0..<model.pairCount, id: \.self) { pair in
+                            ForEach(model.activePairs, id: \.self) { pair in
                                 ScrollView {
                                     RackPairView(pair: pair, inAllChainsRack: true)
                                         .frame(width: max(width - Self.scrollerReserve, model.rackNeededWidth(pair: pair)))

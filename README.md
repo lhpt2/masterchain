@@ -28,6 +28,7 @@ The app is available in English and German. It follows the system language.
 - **Volume keys**: optionally, the keyboard volume keys control MultiStereo instead of the
   system volume. You choose which pairs follow the keys (e.g. only 3/4). An on-screen display
   shows the level. Option+Shift gives fine steps, like in macOS
+- **Effects window in REAPER style**: the chain on the left, the selected effect on the right
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
 - **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that

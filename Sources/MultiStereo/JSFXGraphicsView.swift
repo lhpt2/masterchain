@@ -45,7 +45,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     init(nodeProvider: @escaping () -> JSFXNode?) {
         self.nodeProvider = nodeProvider
-        let preferred = nodeProvider()?.preferredGraphicsSize ?? (0, 0)
+        let preferred: (width: Int, height: Int) = nodeProvider()?.preferredGraphicsSize ?? (0, 0)
         size = CGSize(width: preferred.width > 0 ? preferred.width : 640,
                       height: preferred.height > 0 ? preferred.height : 400)
     }

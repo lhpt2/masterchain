@@ -84,9 +84,10 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         accessory.layoutAttribute = .trailing
         window.addTitlebarAccessoryViewController(accessory)
 
-        // Glass background on request (racks have no pair tint of their own; their columns do).
+        // Glass background and minimal title bar on request (racks have no pair tint of their
+        // own; their columns do).
         // Applied after the setting is stored, hence async.
-        glassObserver = model.$glassWindows.sink { [weak self] _ in
+        glassObserver = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }

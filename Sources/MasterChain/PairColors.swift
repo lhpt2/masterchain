@@ -209,9 +209,19 @@ enum PairWindowTint {
         }
     }
 
-    static func apply(_ color: Color?, to window: NSWindow, style: Style) {
+    /// UserDefaults key of "Minimal title bars": FX, EQ and rack windows hide their title and
+    /// show a see-through title bar (controls and dragging stay), to look more like widgets.
+    static let minimalTitleBarsKey = "minimalTitleBars"
+
+    /// `widget`: a window that follows "Minimal title bars" (not the effects window).
+    static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
+        defer {
+            let minimal = widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey)
+            window.titleVisibility = minimal ? .hidden : .visible
+            if minimal { window.titlebarAppearsTransparent = true }
+        }
         if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
             // Translucent background; the pair color tints the glass.
             WindowGlass.install(in: window, tint: color.map { NSColor($0).withAlphaComponent(style.titleBarTint * 1.5) })

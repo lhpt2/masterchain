@@ -171,6 +171,8 @@ struct EffectsSummaryView: View {
                 Divider()
                 Toggle("Glass windows", isOn: $model.glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
+                Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
+                    .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
             } label: {
                 Image(systemName: "ellipsis.circle")
             }

@@ -601,35 +601,73 @@ private struct PluginWindowAccessory: View {
     }
 }
 
-/// Plugin window content: the plugin's graphics, with gain staging strips on request.
-private struct PluginWindowContent: View {
-    @ObservedObject var state: PluginWindowState
-    let renderer: JSFXGraphicsRenderer
-    let slotID: UUID
+/// Plugin window content: the plugin's graphics, with gain staging strips left and right on
+/// request. Laid out by hand (not by SwiftUI), so the strips always have their fixed width and
+/// the plugin gets exactly the rest – the plugin's view size is its canvas size.
+final class PluginWindowContentView: NSView {
+    let graphics: JSFXGraphicsView
+    private let left: NSView
+    private let right: NSView
 
-    var body: some View {
-        HStack(spacing: 0) {
-            if state.showGainStaging {
-                GainStagingSideStrip(slotID: slotID, side: .input)
-                Divider()
-            }
-            // This view's size is the plugin's canvas size.
-            JSFXGraphicsCanvasHost(renderer: renderer)
-            if state.showGainStaging {
-                Divider()
-                GainStagingSideStrip(slotID: slotID, side: .output)
-            }
+    static let stripWidth = GainStagingSideStrip.width
+
+    var showStrips: Bool {
+        didSet {
+            guard showStrips != oldValue else { return }
+            left.isHidden = !showStrips
+            right.isHidden = !showStrips
+            layoutParts()
         }
     }
-}
 
-/// The plugin graphics view that drives the canvas size (used in the plugin's own window).
-private struct JSFXGraphicsCanvasHost: NSViewRepresentable {
-    let renderer: JSFXGraphicsRenderer
-    func makeNSView(context: Context) -> JSFXGraphicsView {
-        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
+    init(renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel, showStrips: Bool) {
+        graphics = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
+        // These views get their frame from us; they must not try to size the window.
+        leftHost.sizingOptions = []
+        rightHost.sizingOptions = []
+        left = leftHost
+        right = rightHost
+        self.showStrips = showStrips
+        super.init(frame: .zero)
+        autoresizesSubviews = false
+        addSubview(left)
+        addSubview(graphics)
+        addSubview(right)
+        left.isHidden = !showStrips
+        right.isHidden = !showStrips
     }
-    func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        layoutParts()
+    }
+
+    override func layout() {
+        super.layout()
+        layoutParts()
+    }
+
+    private func layoutParts() {
+        let strip = showStrips ? Self.stripWidth : 0
+        let height = bounds.height
+        left.frame = NSRect(x: 0, y: 0, width: strip, height: height)
+        right.frame = NSRect(x: max(bounds.width - strip, strip), y: 0, width: strip, height: height)
+        let graphicsFrame = NSRect(x: strip, y: 0, width: max(bounds.width - 2 * strip, 1), height: height)
+        if graphics.frame != graphicsFrame { graphics.frame = graphicsFrame }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Thin separators between the strips and the plugin.
+        guard showStrips else { return }
+        NSColor.separatorColor.setFill()
+        NSRect(x: Self.stripWidth - 1, y: 0, width: 1, height: bounds.height).fill()
+        NSRect(x: bounds.width - Self.stripWidth, y: 0, width: 1, height: bounds.height).fill()
+    }
 }
 
 /// Window showing a JSFX plugin's graphics; resizing it resizes the plugin's canvas.
@@ -641,8 +679,9 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private var stateObservers: [AnyCancellable] = []
     private let state: PluginWindowState
     private let accessory: NSTitlebarAccessoryViewController
-    /// Width the gain staging strips add to the window (both sides, with dividers).
-    private static let stripsWidth = 2 * (GainStagingSideStrip.width + 1)
+    /// Width the gain staging strips add to the window (both sides).
+    private static let stripsWidth = 2 * PluginWindowContentView.stripWidth
+    private let content: PluginWindowContentView
 
     init(title: String, renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel,
          placement: RackPlacement, showPlacementControls: Bool, showGainStaging: Bool,
@@ -657,12 +696,10 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                           backing: .buffered, defer: false)
         self.onClose = onClose
         accessory = NSTitlebarAccessoryViewController()
+        content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging)
         super.init()
         window.title = title
-        let content = NSHostingView(rootView: PluginWindowContent(state: state, renderer: renderer, slotID: slotID)
-            .environmentObject(model))
         // The window decides the size; the plugin's canvas follows it.
-        content.sizingOptions = []
         window.contentView = content
         window.contentMinSize = NSSize(width: 100, height: 60)
         window.isReleasedWhenClosed = false
@@ -690,12 +727,15 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             // window's frame from inside a SwiftUI update or layout pass crashes AppKit.
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self else { return }
+                    guard let self, self.content.showStrips != show else { return }
                     // Widen or narrow the window by the strips, so the plugin keeps its size.
+                    let canvasWidth = self.content.graphics.frame.width
+                    self.content.showStrips = show
                     var frame = self.window.frame
-                    let delta = show ? Self.stripsWidth : -Self.stripsWidth
+                    let contentWidth = canvasWidth + (show ? Self.stripsWidth : 0)
+                    let delta = contentWidth - self.window.contentRect(forFrameRect: frame).width
                     frame.origin.x -= delta / 2
-                    frame.size.width = max(frame.size.width + delta, self.window.minSize.width)
+                    frame.size.width += delta
                     self.window.setFrame(frame, display: true, animate: false)
                 }
             }
@@ -718,7 +758,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private func fit(to canvas: CGSize) {
         // While the user drags the window edge, the window leads and the canvas follows.
         guard !window.inLiveResize else { return }
-        let size = CGSize(width: canvas.width + (state.showGainStaging ? Self.stripsWidth : 0), height: canvas.height)
+        let size = CGSize(width: canvas.width + (content.showStrips ? Self.stripsWidth : 0), height: canvas.height)
         let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }
         // Keep the top-left corner in place.

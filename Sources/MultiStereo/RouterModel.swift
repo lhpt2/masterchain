@@ -640,6 +640,27 @@ final class RouterModel: ObservableObject {
         pluginWindowPlacements[slotID] = placement
     }
 
+    /// Zoom levels offered for plugin graphics in the rack.
+    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    /// Rack zoom value meaning "fill the rack's width".
+    static let fillRackWidth = 0.0
+
+    /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
+    func setRackZoom(_ zoom: Double?, for slotID: UUID) {
+        rackZoom[slotID] = zoom
+    }
+
+    /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
+    func stepRackZoom(_ slotID: UUID, by step: Int) {
+        let levels = Self.rackZoomLevels
+        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+            rackZoom[slotID] = 1
+            return
+        }
+        let index = levels.firstIndex { $0 >= current - 0.001 } ?? levels.count - 1
+        rackZoom[slotID] = levels[min(max(index + step, 0), levels.count - 1)]
+    }
+
     /// JSFX slots with graphics in a pair's chain (for the menu and the rack).
     func graphicsSlots(for pair: Int) -> [EffectSlot] {
         chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }

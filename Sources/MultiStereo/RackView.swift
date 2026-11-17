@@ -138,18 +138,24 @@ struct RackView: View {
                         .padding(12)
                 }
             } else {
-                // All chains side by side, each column scrolling on its own.
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(0..<model.pairCount, id: \.self) { pair in
-                            ScrollView {
-                                RackPairView(pair: pair, inAllChainsRack: true)
+                // All chains side by side, each column scrolling on its own. Columns share the
+                // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
+                GeometryReader { geo in
+                    let count = CGFloat(max(model.pairCount, 1))
+                    let available = geo.size.width - 24 - 12 * (count - 1)
+                    let width = max(Self.columnWidth, available / count)
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(0..<model.pairCount, id: \.self) { pair in
+                                ScrollView {
+                                    RackPairView(pair: pair, inAllChainsRack: true)
+                                }
+                                .frame(width: width)
                             }
-                            .frame(width: Self.columnWidth)
                         }
+                        .padding(12)
+                        .frame(height: geo.size.height, alignment: .top)
                     }
-                    .padding(12)
-                    .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
         }
@@ -297,6 +303,14 @@ private struct RackSlotView: View {
             }
     }
 
+    private func zoomDescription(_ zoom: Double?) -> String {
+        switch zoom {
+        case nil: return String(localized: "Size in the rack: fit")
+        case RouterModel.fillRackWidth?: return String(localized: "Size in the rack: full width")
+        case let zoom?: return String(localized: "Size in the rack: \(Int((zoom * 100).rounded())) %")
+        }
+    }
+
     /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
     private var zoomMenu: some View {
         let zoom = model.rackZoom[slot.id]
@@ -305,6 +319,12 @@ private struct RackSlotView: View {
                 model.setRackZoom(nil, for: slot.id)
             } label: {
                 if zoom == nil { Label("Fit to rack", systemImage: "checkmark") } else { Text("Fit to rack") }
+            }
+            Button {
+                model.setRackZoom(RouterModel.fillRackWidth, for: slot.id)
+            } label: {
+                let title = String(localized: "Fill rack width")
+                if zoom == RouterModel.fillRackWidth { Label(title, systemImage: "checkmark") } else { Text(title) }
             }
             Divider()
             ForEach(RouterModel.rackZoomLevels, id: \.self) { level in
@@ -323,7 +343,7 @@ private struct RackSlotView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help(zoom.map { String(localized: "Size in the rack: \(Int(($0 * 100).rounded())) %") } ?? String(localized: "Size in the rack: fit"))
+        .help(zoomDescription(zoom))
     }
 
     @ViewBuilder

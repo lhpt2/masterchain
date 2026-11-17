@@ -197,3 +197,5 @@
 "Placement buttons in plugin windows" = "Platzierungsknöpfe in Plugin-Fenstern";
 "Window, always on top or on desktop – in the title bar of each plugin window" = "Fenster, immer im Vordergrund oder auf dem Schreibtisch – in der Titelleiste jedes Plugin-Fensters";
 "Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";
+"Fill rack width" = "An Rack-Breite anpassen";
+"Size in the rack: full width" = "Größe im Rack: volle Breite";

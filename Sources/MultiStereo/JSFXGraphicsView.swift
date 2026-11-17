@@ -484,8 +484,9 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
 struct JSFXGraphicsPanel<Corner: View>: View {
     @ObservedObject var renderer: JSFXGraphicsRenderer
     var maxHeight: CGFloat
-    /// `nil`: fit into the available width (up to `maxHeight`). Otherwise a fixed zoom of the
-    /// plugin's canvas (1 = its own size); wider than the space available scrolls sideways.
+    /// `nil`: fit into the available width (up to `maxHeight`). `0`: fill the available width
+    /// (any height). Otherwise a fixed zoom of the plugin's canvas (1 = its own size); wider
+    /// than the space available scrolls sideways.
     var zoom: Double?
     /// Reports the width the graphics are shown at.
     var onDisplayedWidth: ((CGFloat) -> Void)?
@@ -502,7 +503,11 @@ struct JSFXGraphicsPanel<Corner: View>: View {
     }
 
     var body: some View {
-        if let zoom {
+        if zoom == 0 {
+            graphics
+                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+                .frame(maxWidth: .infinity)
+        } else if let zoom {
             let width = renderer.size.width * zoom
             let height = renderer.size.height * zoom
             GeometryReader { geo in

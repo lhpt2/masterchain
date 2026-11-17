@@ -179,8 +179,8 @@ reuses a profile with identical settings or adds a new one.
 - Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
 
 In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too. Plugins with graphics
-also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack* or 50 to
-200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
+also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack*, *Fill rack width*
+(scales with the window) or 50 to 200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
 to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
 rack scroll sideways.
 

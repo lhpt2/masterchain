@@ -268,3 +268,5 @@
 "Glass windows" = "Glasfenster";
 "Translucent backgrounds for the rack, effects and plugin windows" = "Durchscheinende Hintergründe für Rack-, Effekt- und Plugin-Fenster";
 "More: color coding by output pair, glass windows" = "Mehr: Farbmarkierung nach Ausgangspaar, Glasfenster";
+"Minimal title bars" = "Minimale Titelleisten";
+"Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets" = "Plugin-, EQ- und Rackfenster ohne Titel, mit durchsichtiger Titelleiste – eher wie Widgets";

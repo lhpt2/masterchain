@@ -272,6 +272,10 @@ translucent background: Liquid Glass on macOS 26 (when built with Xcode 26), the
 earlier macOS versions otherwise. The pair colors tint the glass. EQ curves keep a solid backing
 so they stay readable on any background.
 
+**Minimal title bars** (same menu) hides the title of FX, EQ and rack windows and makes their
+title bar see-through, so they look more like widgets. The window buttons and the controls on the
+right stay, and you still drag the window by its title bar.
+
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain

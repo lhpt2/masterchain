@@ -1496,10 +1496,10 @@ final class RouterModel: ObservableObject {
     /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
     /// in the menu, the effects window and the rack (their settings are kept).
     var activePairs: [Int] {
-        (0..<pairCount).filter { pair in
-            func routed(_ p: Int) -> Bool { source(for: 2 * p) != .off || source(for: 2 * p + 1) != .off }
-            if let leader = leader(of: pair) { return routed(leader) }
-            return routed(pair)
+        let routed = (0..<pairCount).map { source(for: 2 * $0) != .off || source(for: 2 * $0 + 1) != .off }
+        return (0..<pairCount).filter { pair in
+            let decisive = leader(of: pair) ?? pair
+            return decisive < routed.count && routed[decisive]
         }
     }
 

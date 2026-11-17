@@ -64,6 +64,17 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Automatic gain compensation for the whole chain, per output pair. Saved per device.
+    @Published var chainAutoGain: [Bool] = [] {
+        didSet {
+            router.effects.setAutoGain(chainAutoGain)
+            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
+            var all = defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]] ?? [:]
+            all[selectedUID] = chainAutoGain
+            defaults.set(all, forKey: Keys.chainAutoGain)
+        }
+    }
+
     /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
@@ -163,6 +174,7 @@ final class RouterModel: ObservableObject {
         static let eqAssignments = "eqAssignmentsByDevice"
         static let effects = "effectChainsByDevice"
         static let chainBypass = "chainBypassByDevice"
+        static let chainAutoGain = "chainAutoGainByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
         static let showGraphicsInMenu = "showGraphicsInMenu"
@@ -675,7 +687,37 @@ final class RouterModel: ObservableObject {
         chainBypassed = all
     }
 
+    func isAutoGainOn(_ pair: Int) -> Bool {
+        pair < chainAutoGain.count && chainAutoGain[pair]
+    }
+
+    func setAutoGain(_ on: Bool, for pair: Int) {
+        var all = (0..<pairCount).map { isAutoGainOn($0) }
+        guard pair < all.count else { return }
+        all[pair] = on
+        chainAutoGain = all
+    }
+
+    /// The correction the chain's automatic gain compensation applies right now, in dB.
+    func autoGainDB(_ pair: Int) -> Double {
+        router.effects.autoGainDB(pair: pair)
+    }
+
+    /// Sets an effect's output gain so it is as loud as its input (measured over the last few
+    /// seconds of audio). Returns `false` if there was no signal to measure.
+    @discardableResult
+    func matchOutputLevel(slot slotID: UUID, in pair: Int) -> Bool {
+        guard let gain = effectNodes[slotID]?.matchingOutputGainDB else {
+            errorMessage = String(localized: "Play some audio through the effect first, then match its level.")
+            return false
+        }
+        setGain(output: (gain * 10).rounded() / 10, slot: slotID, in: pair)
+        return true
+    }
+
     private func loadEffects() {
+        let savedAutoGain = (defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]])?[selectedUID] ?? []
+        chainAutoGain = (0..<pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
         let savedBypass = (defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]])?[selectedUID] ?? []
         chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))

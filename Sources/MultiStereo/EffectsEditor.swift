@@ -116,12 +116,20 @@ struct EffectsEditorView: View {
     // MARK: Pair and chain
 
     private var pairPicker: some View {
-        Picker("Output pair", selection: $selection.pair) {
-            ForEach(0..<model.pairCount, id: \.self) { pair in
-                Text(model.pairLabel(pair)).tag(pair)
+        HStack {
+            Picker("Output pair", selection: $selection.pair) {
+                ForEach(0..<model.pairCount, id: \.self) { pair in
+                    Text(model.pairLabel(pair)).tag(pair)
+                }
             }
+            .pickerStyle(.segmented)
+            Toggle("Bypass chain", isOn: Binding(
+                get: { model.isChainBypassed(selection.pair) },
+                set: { model.setChainBypassed($0, for: selection.pair) }
+            ))
+            .toggleStyle(.checkbox)
+            .fixedSize()
         }
-        .pickerStyle(.segmented)
     }
 
     private var chainList: some View {

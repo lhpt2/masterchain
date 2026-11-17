@@ -171,3 +171,8 @@
 "Zoom out" = "Verkleinern";
 "Size in the rack: %lld %%" = "Größe im Rack: %lld %%";
 "Size in the rack: fit" = "Größe im Rack: angepasst";
+
+/* Chain bypass */
+"Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
+"Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
+"Bypass chain" = "Kette überbrücken";

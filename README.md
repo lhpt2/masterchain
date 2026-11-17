@@ -36,6 +36,8 @@ The app is available in English and German. It follows the system language.
   [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
   to drive plugins at the level they expect and match the level afterwards
+- **Bypass a whole chain** per pair with one click, right in the menu (power button), without
+  losing the effects' own on/off settings
 - **Saved effect chains** (like REAPER's FX chains) and **JSFX presets** in REAPER's RPL format,
   including the factory presets that come with many plugins
 - Routing, volume and effect chains are saved **per audio interface**

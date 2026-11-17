@@ -127,6 +127,7 @@ private struct RackPairView: View {
         let volume = model.volume(for: pair)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                ChainBypassToggle(pair: pair)
                 Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                 Spacer()
                 ChainsMenu(pair: pair, compact: true)
@@ -148,6 +149,7 @@ private struct RackPairView: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+        .opacity(model.isChainBypassed(pair) ? 0.6 : 1)
     }
 }
 

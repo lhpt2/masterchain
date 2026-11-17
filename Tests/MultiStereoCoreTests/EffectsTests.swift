@@ -38,25 +38,13 @@ final class EffectsTests: XCTestCase {
         XCTAssertEqual(chains.map { $0.map(\.eqProfileID) }, [[a], []])
     }
 
-    func testJSFXSlotsSurviveStorageAndSanitizing() {
-        let jsfx = EffectSlot(kind: .jsfx(path: "/tmp/missing.jsfx", sliders: [0: -6, 3: 1]))
-        let chains = [[EffectSlot(kind: .eq(profileID: a)), jsfx]]
-        let decoded = EffectStorage.decode(EffectStorage.encode(chains), pairCount: 1, validProfileIDs: [a])
-        XCTAssertEqual(decoded, chains)
-        XCTAssertEqual(decoded?[0][1].jsfxPath, "/tmp/missing.jsfx")
-        XCTAssertNil(decoded?[0][1].eqProfileID)
-    }
-
-    func testSliderConstrain() {
-        let s = JSFXSlider(index: 0, name: "Gain", defaultValue: 0, min: -24, max: 24, step: 0.5)
-        XCTAssertEqual(s.constrain(100), 24)
-        XCTAssertEqual(s.constrain(-100), -24)
-        XCTAssertEqual(s.constrain(1.3), 1.5)
-        XCTAssertEqual(s.constrain(.nan), 0)
-        let continuous = JSFXSlider(index: 1, name: "x", defaultValue: 0, min: 0, max: 1, step: 0)
-        XCTAssertEqual(continuous.constrain(0.1234), 0.1234)
-        // Ranges declared backwards still work.
-        let reversed = JSFXSlider(index: 2, name: "y", defaultValue: 0, min: 10, max: 0, step: 1)
-        XCTAssertEqual(reversed.constrain(20), 10)
+    func testUnknownEffectTypesAreSkipped() throws {
+        // A chain saved by a build with JSFX support: the JSFX slot is dropped, the EQ kept.
+        let json = """
+        [[{"id":"\(UUID().uuidString)","bypassed":false,"kind":{"jsfx":{"path":"/x","sliders":[]}}},
+          {"id":"\(UUID().uuidString)","bypassed":false,"kind":{"eq":{"profileID":"\(a.uuidString)"}}}]]
+        """
+        let chains = try XCTUnwrap(EffectStorage.decode(Data(json.utf8), pairCount: 1, validProfileIDs: [a]))
+        XCTAssertEqual(chains[0].map(\.eqProfileID), [a])
     }
 }

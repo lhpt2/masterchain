@@ -38,21 +38,6 @@ final class EffectsWindowController {
 final class EffectsSelection: ObservableObject {
     @Published var pair = 0
     @Published var slotID: UUID?
-    /// Open plugin browser, if any.
-    @Published var jsfxBrowser: JSFXBrowserMode?
-}
-
-/// What the plugin browser is used for.
-enum JSFXBrowserMode: Identifiable, Equatable {
-    case add
-    case replace(slotID: UUID)
-
-    var id: String {
-        switch self {
-        case .add: return "add"
-        case .replace(let slotID): return slotID.uuidString
-        }
-    }
 }
 
 /// Chain editor for one output pair, plus the settings of the selected effect.
@@ -80,24 +65,6 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
-        .sheet(item: $selection.jsfxBrowser) { mode in
-            JSFXBrowser(mode: mode) { path in
-                pick(path, mode: mode)
-            } onCancel: {
-                selection.jsfxBrowser = nil
-            }
-            .environmentObject(model)
-        }
-    }
-
-    private func pick(_ path: String, mode: JSFXBrowserMode) {
-        selection.jsfxBrowser = nil
-        switch mode {
-        case .add:
-            if let id = model.addJSFX(path: path, to: selection.pair) { selection.slotID = id }
-        case .replace(let slotID):
-            model.replaceJSFX(slotID, in: selection.pair, path: path)
-        }
     }
 
     private func fixSelection() {
@@ -127,7 +94,6 @@ struct EffectsEditorView: View {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
-                    Button("JSFX plugin…") { selection.jsfxBrowser = .add }
                 }
                 .fixedSize()
                 .disabled(chain.count >= EffectChain.maxSlotsPerPair)
@@ -168,12 +134,6 @@ struct EffectsEditorView: View {
                 Image(systemName: "slider.vertical.3")
                 Text("10-band EQ")
                 profileMenu(slot: slot, pair: pair, current: profileID)
-            case .jsfx:
-                Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.primary : Color.orange)
-                Text(model.slotName(slot))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
 
             Spacer()
@@ -226,305 +186,12 @@ struct EffectsEditorView: View {
                 if model.eqProfile(profileID) != nil {
                     EQProfileEditor(profileID: profileID)
                 }
-            case .jsfx(let path, let sliders):
-                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
-                    selection.jsfxBrowser = .replace(slotID: slot.id)
-                }
             }
         } else {
             Text("Select an effect to edit it.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)
         }
-    }
-}
-
-/// Lists the JSFX plugins found in the search folders, with search and folder settings.
-struct JSFXBrowser: View {
-    @EnvironmentObject private var model: RouterModel
-    let mode: JSFXBrowserMode
-    let onPick: (String) -> Void
-    let onCancel: () -> Void
-
-    @State private var query = ""
-    @State private var selected: String?
-    @State private var showFolders = false
-
-    /// Catalog without the plugin types the user chose to hide.
-    private var usable: [JSFXPluginEntry] {
-        model.jsfxCatalog.filter { entry in
-            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideMIDIOnlyJSFX && entry.isMIDIOnly)
-        }
-    }
-    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(usable, query: query) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(mode == .add ? LocalizedStringKey("Add JSFX plugin") : LocalizedStringKey("Choose JSFX plugin")).font(.headline)
-                Spacer()
-                if model.isScanningJSFX { ProgressView().controlSize(.small) }
-                Button { model.rescanJSFX() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Search the folders again")
-            }
-
-            TextField("Search by name, folder or tag", text: $query)
-                .textFieldStyle(.roundedBorder)
-
-            HStack(spacing: 16) {
-                Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
-                    .help("Plugins with their own graphics but no sliders can't be operated in MultiStereo yet.")
-                Toggle("Hide MIDI-only plugins", isOn: $model.hideMIDIOnlyJSFX)
-                    .help("Plugins that only process MIDI have no effect on audio.")
-            }
-            .toggleStyle(.checkbox)
-            .font(.callout)
-
-            if model.jsfxCatalog.isEmpty, !model.isScanningJSFX {
-                VStack(spacing: 6) {
-                    Text("No JSFX plugins found in the search folders.")
-                    Text("Add a folder below, or choose a file directly.")
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(selection: $selected) {
-                    ForEach(entries) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(entry.name)
-                                if entry.needsGraphics {
-                                    badge("Graphics only")
-                                } else if entry.hasGraphics {
-                                    badge("Graphics not shown")
-                                }
-                                if entry.isMIDIOnly { badge("MIDI only") }
-                            }
-                            Text(location(entry))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .tag(entry.path)
-                        .help(entry.path)
-                    }
-                }
-                // Double-click (or Return) picks the plugin.
-                .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { paths in
-                    if let path = paths.first { onPick(path) }
-                })
-                let hidden = model.jsfxCatalog.count - usable.count
-                Group {
-                    if hidden > 0 {
-                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins, \(hidden) hidden by filters")
-                    } else {
-                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            DisclosureGroup("Search folders", isExpanded: $showFolders) {
-                folderList
-            }
-
-            HStack {
-                Button("Other file…") {
-                    if let path = model.chooseJSFXFileManually() { onPick(path) }
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) { onCancel() }
-                    .keyboardShortcut(.cancelAction)
-                Button(mode == .add ? LocalizedStringKey("Add") : LocalizedStringKey("Choose")) {
-                    if let selected { onPick(selected) }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(selected == nil)
-            }
-        }
-        .padding(16)
-        .frame(width: 540, height: 560)
-        .onAppear {
-            // Show the folder settings right away if nothing was found.
-            if model.jsfxCatalog.isEmpty { showFolders = true }
-        }
-    }
-
-    private var folderList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(model.jsfxFolders, id: \.self) { folder in
-                let exists = FileManager.default.fileExists(atPath: folder)
-                HStack {
-                    Image(systemName: exists ? "folder" : "questionmark.folder")
-                        .foregroundStyle(exists ? Color.primary : Color.orange)
-                    Text(folder)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(folder)
-                    if !exists {
-                        Text("not found").font(.caption).foregroundStyle(.orange)
-                    }
-                    Spacer()
-                    Button { model.removeJSFXFolder(folder) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .help("Remove from search folders")
-                }
-            }
-            HStack {
-                Button("Add folder…") { model.addJSFXFolder() }
-                if !model.jsfxFolders.contains(JSFXScanner.reaperEffectsFolder()) {
-                    Button("Add REAPER folder") { model.addReaperJSFXFolder() }
-                }
-            }
-            .controlSize(.small)
-        }
-        .padding(.top, 4)
-    }
-
-    private func badge(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.caption2)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(Color.secondary.opacity(0.18)))
-            .foregroundStyle(.secondary)
-    }
-
-    private func location(_ entry: JSFXPluginEntry) -> String {
-        let file = (entry.path as NSString).lastPathComponent
-        return entry.folder.isEmpty ? file : "\(entry.folder) · \(file)"
-    }
-}
-
-/// Settings of a JSFX plugin: file, status and one control per slider.
-struct JSFXEditor: View {
-    @EnvironmentObject private var model: RouterModel
-    let slotID: UUID
-    let pair: Int
-    let path: String
-    let values: [Int: Double]
-    /// Opens the plugin browser to pick a different file.
-    let onChooseFile: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if let error = model.jsfxErrors[slotID] {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    ScrollView {
-                        Text(error)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 120)
-                }
-            } else if let info = model.jsfxInfo(slotID) {
-                sliders(info)
-            }
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if let info = model.jsfxInfo(slotID) {
-                    Text(info.name).font(.headline)
-                    if !info.author.isEmpty {
-                        Text(info.author).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text(URL(fileURLWithPath: path).lastPathComponent).font(.headline)
-                }
-                Spacer()
-                Button("Reload") { model.reloadJSFX(slotID) }
-                    .help("Load the file again, e.g. after editing it")
-                Button("Choose file…") { onChooseFile() }
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                } label: {
-                    Image(systemName: "folder")
-                }
-                .help("Show in Finder")
-            }
-            Text(path)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-        }
-    }
-
-    @ViewBuilder
-    private func sliders(_ info: JSFXInfo) -> some View {
-        let visible = info.sliders.filter(\.isVisible)
-        if visible.isEmpty {
-            Text("This plugin has no adjustable sliders.")
-                .foregroundStyle(.secondary)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(visible) { slider in
-                        row(slider)
-                    }
-                }
-                .padding(.trailing, 8)
-            }
-            .frame(maxHeight: 360)
-            .fixedSize(horizontal: false, vertical: visible.count <= 10)
-
-            HStack {
-                Spacer()
-                Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
-            }
-        }
-    }
-
-    private func row(_ slider: JSFXSlider) -> some View {
-        let value = values[slider.index] ?? slider.defaultValue
-        let set: (Double) -> Void = { model.setJSFXSlider(slider.index, to: slider.constrain($0), slot: slotID, in: pair) }
-        return HStack(spacing: 10) {
-            Text(slider.name)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(width: 170, alignment: .leading)
-                .help(slider.name)
-
-            if !slider.choices.isEmpty {
-                Picker("", selection: Binding(
-                    get: { Int(value.rounded()) },
-                    set: { set(Double($0)) }
-                )) {
-                    ForEach(Array(slider.choices.enumerated()), id: \.offset) { i, name in
-                        Text(name).tag(Int(slider.min) + i)
-                    }
-                }
-                .labelsHidden()
-            } else if slider.min != slider.max {
-                Slider(value: Binding(get: { value }, set: set),
-                       in: Swift.min(slider.min, slider.max)...Swift.max(slider.min, slider.max))
-                Text(format(value, step: slider.step))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 70, alignment: .trailing)
-            } else {
-                Text(format(value, step: slider.step)).foregroundStyle(.secondary)
-            }
-        }
-        .contextMenu {
-            Button("Reset to default") { set(slider.defaultValue) }
-        }
-    }
-
-    private func format(_ value: Double, step: Double) -> String {
-        // Show as many decimals as the step size needs (e.g. step 0.01 → 2 decimals).
-        let decimals = step > 0 ? max(0, min(4, Int((-log10(step)).rounded(.up)))) : 2
-        return String(format: "%.\(decimals)f", value)
     }
 }
 

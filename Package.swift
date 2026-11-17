@@ -1,33 +1,6 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-/// Settings for building ysfx (JSFX host, https://github.com/JoepVanlier/ysfx) without its
-/// graphics and plugin parts. Mirrors the library targets in its CMake files.
-let ysfxHeaderPaths = [
-    "include",
-    "sources",
-    "thirdparty/WDL/source",
-    "thirdparty/dr_libs",
-    "thirdparty/json",
-    "thirdparty/stb",
-]
-let ysfxDefines: [(String, String?)] = [
-    ("WDL_FFT_REALSIZE", "8"),
-    ("WDL_LINEPARSE_ATOF", "ysfx_wdl_atof"),
-    ("NSEEL_ATOF", "ysfx_wdl_atof"),
-    ("YSFX_NO_GFX", nil),
-    ("_FILE_OFFSET_BITS", "64"),
-]
-// WDL expects a signed char (unsigned by default on ARM); -w silences warnings in third-party code.
-let ysfxFlags = ["-fsigned-char", "-w"]
-
-let ysfxCSettings: [CSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) }
-    + ysfxDefines.map { .define($0.0, to: $0.1) }
-    + [.unsafeFlags(ysfxFlags)]
-let ysfxCXXSettings: [CXXSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) }
-    + ysfxDefines.map { .define($0.0, to: $0.1) }
-    + [.unsafeFlags(ysfxFlags)]
-
 let package = Package(
     name: "MultiStereo",
     platforms: [
@@ -40,46 +13,9 @@ let package = Package(
             name: "MultiStereoCore",
             path: "Sources/MultiStereoCore"
         ),
-        // JSFX host library (git submodule, see README).
-        .target(
-            name: "CYSFX",
-            path: "ThirdParty/ysfx",
-            sources: [
-                "sources/ysfx.cpp",
-                "sources/ysfx_config.cpp",
-                "sources/ysfx_midi.cpp",
-                "sources/ysfx_reader.cpp",
-                "sources/ysfx_parse.cpp",
-                "sources/ysfx_parse_menu.cpp",
-                "sources/ysfx_preset.cpp",
-                "sources/ysfx_audio_wav.cpp",
-                "sources/ysfx_audio_flac.cpp",
-                "sources/ysfx_utils.cpp",
-                "sources/ysfx_utils_fts.cpp",
-                "sources/ysfx_api_eel.cpp",
-                "sources/ysfx_gmem.cpp",
-                "sources/ysfx_api_reaper.cpp",
-                "sources/ysfx_api_file.cpp",
-                "sources/ysfx_api_gfx.cpp",
-                "sources/ysfx_eel_utils.cpp",
-                "sources/ysfx_preprocess.cpp",
-                "sources/eel2-gas/sources/asm-nseel-x64-sse.S",
-                "thirdparty/WDL/source/WDL/fft.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-caltab.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-cfunc.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-compiler.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-eval.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-lextab.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-ram.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-yylex.c",
-            ],
-            publicHeadersPath: "include",
-            cSettings: ysfxCSettings,
-            cxxSettings: ysfxCXXSettings
-        ),
         .executableTarget(
             name: "MultiStereo",
-            dependencies: ["MultiStereoCore", "CYSFX"],
+            dependencies: ["MultiStereoCore"],
             path: "Sources/MultiStereo",
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
@@ -92,6 +28,5 @@ let package = Package(
             dependencies: ["MultiStereoCore"],
             path: "Tests/MultiStereoCoreTests"
         ),
-    ],
-    cxxLanguageStandard: .cxx17
+    ]
 )

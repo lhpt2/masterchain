@@ -6,9 +6,6 @@ import Foundation
 public enum EffectKind: Codable, Equatable, Sendable {
     /// The built-in 10-band graphic EQ with the settings of an `EQProfile`.
     case eq(profileID: UUID)
-    /// A JSFX plugin file. `sliders` holds the values the user changed (slider index → value);
-    /// sliders without an entry keep the plugin's default.
-    case jsfx(path: String, sliders: [Int: Double])
 }
 
 /// One effect in a pair's chain. Effects run in chain order, after routing.
@@ -27,52 +24,6 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     public var eqProfileID: UUID? {
         if case .eq(let id) = kind { return id }
         return nil
-    }
-
-    public var jsfxPath: String? {
-        if case .jsfx(let path, _) = kind { return path }
-        return nil
-    }
-}
-
-/// A slider of a JSFX plugin, as declared in its source (`sliderN:default<min,max,step>Name`).
-public struct JSFXSlider: Equatable, Sendable, Identifiable {
-    public var index: Int
-    public var name: String
-    public var defaultValue: Double
-    public var min: Double
-    public var max: Double
-    /// Step size; 0 = continuous.
-    public var step: Double
-    /// Names of the choices for enum sliders (`{A,B,C}`), otherwise empty.
-    public var choices: [String]
-    /// Sliders whose name starts with "-" are hidden in REAPER's UI.
-    public var isVisible: Bool
-
-    public var id: Int { index }
-
-    public init(index: Int, name: String, defaultValue: Double, min: Double, max: Double,
-                step: Double, choices: [String] = [], isVisible: Bool = true) {
-        self.index = index
-        self.name = name
-        self.defaultValue = defaultValue
-        self.min = min
-        self.max = max
-        self.step = step
-        self.choices = choices
-        self.isVisible = isVisible
-    }
-
-    /// Clamps to the slider range and snaps to its step (relative to `min`).
-    public func constrain(_ value: Double) -> Double {
-        guard value.isFinite else { return defaultValue }
-        let lo = Swift.min(min, max), hi = Swift.max(min, max)
-        var v = Swift.min(Swift.max(value, lo), hi)
-        if step > 0 {
-            v = lo + ((v - lo) / step).rounded() * step
-            v = Swift.min(v, hi)
-        }
-        return v
     }
 }
 
@@ -93,9 +44,6 @@ public enum EffectChain {
         Array(chain.filter { slot in
             switch slot.kind {
             case .eq(let id): return validProfileIDs.contains(id)
-            // Kept even if the file is missing right now (e.g. external drive not mounted);
-            // the app shows an error and passes the audio through.
-            case .jsfx: return true
             }
         }.prefix(maxSlotsPerPair))
     }
@@ -108,7 +56,8 @@ public enum EffectStorage {
 
     /// Chains per output pair, resized to `pairCount` and sanitized.
     public static func decode(_ data: Data?, pairCount: Int, validProfileIDs: Set<UUID>) -> [[EffectSlot]]? {
-        guard let data, let saved = try? JSONDecoder().decode([[EffectSlot]].self, from: data) else { return nil }
+        guard let data, let lossy = try? JSONDecoder().decode([[LossySlot]].self, from: data) else { return nil }
+        let saved = lossy.map { $0.compactMap(\.slot) }
         return (0..<max(0, pairCount)).map { pair in
             pair < saved.count ? EffectChain.sanitize(saved[pair], validProfileIDs: validProfileIDs) : []
         }
@@ -118,5 +67,15 @@ public enum EffectStorage {
     public static func migrate(eqAssignments: [String]?, pairCount: Int, validProfileIDs: Set<UUID>) -> [[EffectSlot]] {
         EQStorage.decodeAssignments(eqAssignments, pairCount: pairCount, validIDs: validProfileIDs)
             .map { id in id.map { [EffectSlot(kind: .eq(profileID: $0))] } ?? [] }
+    }
+}
+
+/// Decodes a slot, or `nil` for effect types this version doesn't know (e.g. chains saved
+/// by a build with JSFX support), so one unknown slot doesn't discard the whole chain.
+private struct LossySlot: Decodable {
+    let slot: EffectSlot?
+
+    init(from decoder: Decoder) throws {
+        slot = try? EffectSlot(from: decoder)
     }
 }

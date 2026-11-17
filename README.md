@@ -4,6 +4,9 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
+> This is the **`minimal`** branch: routing, volume and the built-in 10-band EQ, without JSFX
+> plugin support and without third-party code. The full version is on `main`.
+
 MultiStereo is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
 typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and
@@ -28,9 +31,8 @@ The app is available in English and German. It follows the system language.
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
 - **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that
-  can be shared between chains. The editor shows the frequency response and has curve presets
-- **JSFX plugins** (REAPER's script effects) in the chain, hosted with
-  [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
+  can be shared between chains. The editor shows the frequency response and has curve presets.
+  JSFX plugins as further chain effects are planned
 - Routing, volume and effect chains are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
@@ -141,33 +143,6 @@ to read from the virtual device and write to the real interface. A driver also n
 rights to install and a restart of the audio system, and signing and notarizing it is more
 work. The process tap needs none of that.
 
-### JSFX plugins
-
-In the effects editor, choose **Add effect → JSFX plugin…**. A browser lists all plugins found
-in the **search folders**, with their names from the plugins' `desc:` lines. Type to filter by
-name, folder or tag, and double-click a plugin to add it. By default, the search folder is
-REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`). Under *Search folders*
-you can add your own folders or remove them. *Other file…* picks a plugin anywhere else.
-Files the plugin imports (e.g. `*.jsfx-inc`) are found in the plugin's folder tree, like in
-REAPER.
-
-MultiStereo builds a control for every slider the plugin declares: a slider for numeric values,
-a menu for choices. Right-click a control to reset it. *Reload* loads the file again after you
-edited it. If a plugin fails to compile, the error is shown and the audio passes through
-unchanged.
-
-The browser hides plugins MultiStereo can't use yet. That covers plugins that can only be
-operated through their own graphics (an `@gfx` section and no sliders), and plugins that only
-process MIDI. Two checkboxes turn these filters off. Badges mark plugins whose graphics aren't
-shown.
-
-Not supported (yet): the plugin's own graphics (`@gfx`), MIDI, file sliders, and saving the
-plugin's internal state (`@serialize`). Only the slider values are saved. Plugins that need more
-than two inputs (e.g. sidechain) get silence on the extra inputs.
-
-Check the license of a JSFX before you use it outside REAPER. Many free JSFX can be used
-anywhere, but the effects that ship with REAPER are licensed for use with REAPER.
-
 ## Known limitations
 
 - If the interface also has inputs, the app assumes the last two input channels of the
@@ -185,27 +160,11 @@ Sources/
   MultiStereo/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MultiStereoCoreTests/
-ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MultiStereo.app
 ```
-
-The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx`. `build-app.sh` fetches it automatically. Before running `swift build` or
-`swift test` yourself, fetch it once:
-
-```bash
-git submodule update --init ThirdParty/ysfx
-```
-```bash
-git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
-```
-
-EEL2 compiles JSFX code to machine code at runtime (JIT). The ad-hoc signed build needs no
-extra setup. If you sign the app with the hardened runtime, add the
-`com.apple.security.cs.allow-jit` entitlement.
 
 Run the tests:
 
@@ -217,8 +176,8 @@ The tests cover the real-time mixer: duplicating to several pairs, mono sum, per
 silent channels, multiple output buffers and short input. They also cover the tap channel
 mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
 mute, which pairs follow the keys), the EQ (filter response at and away from the band
-center, processing of real signals, stability near Nyquist, profile storage), the effect
-chains (reordering, storage, migration), and finding and classifying JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
+center, processing of real signals, stability near Nyquist, profile storage), and the effect
+chains (reordering, storage, migration). The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 
@@ -234,10 +193,3 @@ Contributions, bug reports and ideas are welcome, as issues or pull requests.
 ## License
 
 [GPL-3.0](LICENSE)
-
-Bundled third-party code (licenses are copied into the app under
-`Contents/Resources/ThirdPartyLicenses`):
-
-- [ysfx](https://github.com/JoepVanlier/ysfx): Apache-2.0
-- [WDL / EEL2](https://www.cockos.com/wdl/) (part of ysfx): zlib license
-- [dr_libs](https://github.com/mackron/dr_libs) (part of ysfx): public domain or MIT-0

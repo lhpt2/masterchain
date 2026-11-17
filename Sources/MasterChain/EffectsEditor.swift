@@ -78,6 +78,8 @@ final class EffectsSelection: ObservableObject {
     @Published var slotID: UUID?
     /// Open plugin browser, if any.
     @Published var jsfxBrowser: JSFXBrowserMode?
+    /// Audio Unit browser open.
+    @Published var auBrowser = false
 }
 
 /// Category filter of the plugin browser.
@@ -143,6 +145,15 @@ struct EffectsEditorView: View {
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
+        .sheet(isPresented: $selection.auBrowser) {
+            AUBrowser { component in
+                selection.auBrowser = false
+                if let id = model.addAudioUnit(component, to: selection.pair) { selection.slotID = id }
+            } onCancel: {
+                selection.auBrowser = false
+            }
+            .environmentObject(model)
+        }
         .sheet(item: $selection.jsfxBrowser) { mode in
             JSFXBrowser(mode: mode) { path in
                 pick(path, mode: mode)
@@ -228,6 +239,7 @@ struct EffectsEditorView: View {
                     if Features.jsfx {
                         Button("JSFX plugin…") { selection.jsfxBrowser = .add }
                     }
+                    Button("Audio Unit…") { selection.auBrowser = true }
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
@@ -326,6 +338,8 @@ struct EffectsEditorView: View {
                 JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
                     selection.jsfxBrowser = .replace(slotID: slot.id)
                 }
+            case .audioUnit(let component, _):
+                AUEditor(slotID: slot.id, component: component)
             }
         } else {
             Text("Select an effect to edit it.")

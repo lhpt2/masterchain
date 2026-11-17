@@ -9,6 +9,31 @@ public enum EffectKind: Codable, Equatable, Sendable {
     /// A JSFX plugin file. `sliders` holds the values the user changed (slider index → value);
     /// sliders without an entry keep the plugin's default.
     case jsfx(path: String, sliders: [Int: Double])
+    /// An Audio Unit effect (AUv2 or AUv3). `state` is its full state (a property list), as
+    /// last saved; `nil` for the plugin's defaults.
+    case audioUnit(AUComponent, state: Data?)
+}
+
+/// Identifies an Audio Unit: its component description and, for display, its names.
+public struct AUComponent: Codable, Equatable, Hashable, Sendable {
+    public var type: UInt32
+    public var subtype: UInt32
+    public var manufacturer: UInt32
+    public var name: String
+    public var manufacturerName: String
+
+    public init(type: UInt32, subtype: UInt32, manufacturer: UInt32, name: String, manufacturerName: String) {
+        self.type = type
+        self.subtype = subtype
+        self.manufacturer = manufacturer
+        self.name = name
+        self.manufacturerName = manufacturerName
+    }
+
+    /// Same plugin, whatever the names say.
+    public func isSamePlugin(as other: AUComponent) -> Bool {
+        type == other.type && subtype == other.subtype && manufacturer == other.manufacturer
+    }
 }
 
 /// One effect in a pair's chain. Effects run in chain order, after routing.
@@ -47,6 +72,11 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
 
     public var eqProfileID: UUID? {
         if case .eq(let id) = kind { return id }
+        return nil
+    }
+
+    public var audioUnit: AUComponent? {
+        if case .audioUnit(let component, _) = kind { return component }
         return nil
     }
 
@@ -138,7 +168,7 @@ public enum EffectChain {
             case .eq(let id): return validProfileIDs.contains(id)
             // Kept even if the file is missing right now (e.g. external drive not mounted);
             // the app shows an error and passes the audio through.
-            case .jsfx: return true
+            case .jsfx, .audioUnit: return true
             }
         }.prefix(maxSlotsPerPair))
     }

@@ -277,6 +277,15 @@ so they stay readable on any background.
 title bar see-through, so they look more like widgets. The window buttons and the controls on the
 right stay (of the window buttons only close), and you still drag the window by its title bar.
 
+### Audio Units (branch `au_support`, work in progress)
+
+**Add → Audio Unit…** in the effects window lists the Audio Unit effects installed on this Mac
+(AUv2 and AUv3). An Audio Unit runs in the chain like any other effect: bypass, gain staging, Out = In,
+saved chains. *Open in window* shows its own interface (or the generic one macOS provides); the
+effects window and the rack (*Controls*) also list its parameters. Its settings are saved with the
+slot (every 30 seconds, when its window closes, when a chain is saved and when MasterChain quits).
+Not yet: Audio Units in the rack's graphics, their presets, and reopening their windows at launch.
+
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain

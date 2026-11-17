@@ -315,6 +315,8 @@ private struct MenuSinglePlugin: View {
                         if let renderer = model.graphicsRenderer(slot.id) {
                             JSFXGraphicsPanel(renderer: renderer, maxHeight: 180)
                         }
+                    case .audioUnit:
+                        EmptyView() // its interface opens in a window (button above)
                     }
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)

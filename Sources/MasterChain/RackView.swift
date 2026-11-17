@@ -432,6 +432,18 @@ private struct RackSlotView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
                 }
+            case .audioUnit:
+                // One line; double-click opens the Audio Unit's window.
+                HStack(spacing: 6) {
+                    Image(systemName: model.auErrors[slot.id] == nil ? "waveform" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.auErrors[slot.id] == nil ? Color.secondary : Color.orange)
+                    Text(model.slotName(slot))
+                        .font(.caption)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { model.openEffect(slot.id, in: pair) }
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -644,6 +656,23 @@ private struct RackSlotView: View {
                         .padding(.top, 4)
                 }
                 .font(.caption)
+            }
+        case .audioUnit:
+            if let error = model.auErrors[slot.id] {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else if let unit = model.audioUnit(slot.id) {
+                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    AUParameterList(unit: unit)
+                        .padding(.top, 4)
+                }
+                .font(.caption)
+            } else {
+                Text("Loading…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         case .jsfx(_, let values):
             if let error = model.jsfxErrors[slot.id] {

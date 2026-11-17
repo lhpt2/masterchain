@@ -76,6 +76,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     public enum Effect: Codable, Equatable, Sendable {
         case eq(EQProfile)
         case jsfx(path: String, sliders: [Int: Double])
+        case audioUnit(AUComponent, state: Data?)
     }
 
     public init(name: String, slots: [Slot], rack: RackWindowState? = nil) {
@@ -101,6 +102,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 effect = .eq(profile)
             case .jsfx(let path, let sliders):
                 effect = .jsfx(path: path, sliders: sliders)
+            case .audioUnit(let component, let state):
+                effect = .audioUnit(component, state: state)
             }
             return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
                         window: window(slot.id), rackZoom: rackZoom(slot.id))
@@ -123,6 +126,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 kind = .eq(profileID: id)
             case .jsfx(let path, let sliders):
                 kind = .jsfx(path: path, sliders: sliders)
+            case .audioUnit(let component, let state):
+                kind = .audioUnit(component, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain)

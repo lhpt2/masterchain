@@ -1,4 +1,6 @@
 import AppKit
+import AudioToolbox
+import AVFoundation
 import CoreAudio
 import Foundation
 import MasterChainCore
@@ -342,6 +344,15 @@ final class RouterModel: ObservableObject {
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
+
+    /// Audio Units: units instantiated (asynchronously) and waiting for their node, loads in
+    /// progress (slot → sample rate), and failed loads (not retried on every change).
+    private var loadedAUs: [UUID: (unit: AUAudioUnit, component: AUComponent, sampleRate: Double)] = [:]
+    private var loadingAUs: [UUID: Double] = [:]
+    private var failedAUs: [UUID: (component: AUComponent, sampleRate: Double)] = [:]
+    /// Why an Audio Unit slot isn't running, by slot.
+    @Published private(set) var auErrors: [UUID: String] = [:]
+    private var auStateTimer: Timer?
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -444,10 +455,17 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        // Audio Units keep their settings themselves; copy them into the slots now and then.
+        auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.captureAudioUnitStates() }
+        }
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.isTerminating = true }
+            MainActor.assumeIsolated {
+                self?.isTerminating = true
+                self?.captureAudioUnitStates()
+            }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
         // loaded and audio has started (plugins are then running at the device's sample rate).
@@ -546,7 +564,7 @@ final class RouterModel: ObservableObject {
     /// Opens an effect: plugins with graphics in their own window, everything else in the
     /// effects editor with the effect selected.
     func openEffect(_ slotID: UUID, in pair: Int) {
-        if jsfxInfo(slotID)?.hasGraphics == true {
+        if jsfxInfo(slotID)?.hasGraphics == true || effectNodes[slotID] is AUNode {
             openJSFXGraphics(slotID)
         } else {
             showEffectsEditor(pair: pair, slot: slotID)
@@ -610,6 +628,7 @@ final class RouterModel: ObservableObject {
     /// Asks for a name and saves the pair's chain as a file.
     func saveChain(of pair: Int) {
         guard !chain(for: pair).isEmpty else { return }
+        captureAudioUnitStates()
         guard let name = Self.askForName(title: String(localized: "Save effect chain"),
                                          message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
                                          defaultName: chainSummary(for: pair)) else { return }
@@ -908,6 +927,7 @@ final class RouterModel: ObservableObject {
         switch slot.kind {
         case .eq: return String(localized: "10-band EQ")
         case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
+        case .audioUnit(let component, _): return component.name
         }
     }
 
@@ -1005,7 +1025,7 @@ final class RouterModel: ObservableObject {
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
-        if jsfxInfo(slotID)?.hasGraphics == true { return true }
+        if jsfxInfo(slotID)?.hasGraphics == true || effectNodes[slotID] is AUNode { return true }
         return locateSlot(slotID)?.slot.eqProfileID != nil
     }
 
@@ -1047,6 +1067,16 @@ final class RouterModel: ObservableObject {
                 showGainStaging: pluginWindowGainStaging.contains(slotID),
                 onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
                 onHidePlacementControls: onHide, onClose: onClose)
+        } else if let unit = (effectNodes[slotID] as? AUNode)?.unit {
+            controller = AUWindowController(
+                title: pluginWindowTitle(slotID), unit: unit, slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onClose: { [weak self] in
+                    onClose()
+                    self?.captureAudioUnitStates()
+                })
         } else {
             return
         }
@@ -1199,6 +1229,103 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    // MARK: Audio Units
+
+    /// Audio Unit effects installed on this Mac, by manufacturer and name.
+    func availableAudioUnits() -> [AUComponent] {
+        let manager = AVAudioUnitComponentManager.shared()
+        let found = [kAudioUnitType_Effect, kAudioUnitType_MusicEffect].flatMap { type in
+            manager.components(matching: AudioComponentDescription(componentType: type, componentSubType: 0,
+                                                                   componentManufacturer: 0, componentFlags: 0,
+                                                                   componentFlagsMask: 0))
+        }
+        return found.map { c in
+            let d = c.audioComponentDescription
+            return AUComponent(type: d.componentType, subtype: d.componentSubType, manufacturer: d.componentManufacturer,
+                               name: c.name, manufacturerName: c.manufacturerName)
+        }
+        .sorted { ($0.manufacturerName.lowercased(), $0.name.lowercased()) < ($1.manufacturerName.lowercased(), $1.name.lowercased()) }
+    }
+
+    @discardableResult
+    func addAudioUnit(_ component: AUComponent, to pair: Int) -> UUID? {
+        guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
+        let slot = EffectSlot(kind: .audioUnit(component, state: nil))
+        updateChain(for: pair) { $0.append(slot) }
+        return slot.id
+    }
+
+    /// The running Audio Unit of a slot (`nil` while loading or if it failed).
+    func audioUnit(_ slotID: UUID) -> AUAudioUnit? {
+        (effectNodes[slotID] as? AUNode)?.unit
+    }
+
+    func isLoadingAudioUnit(_ slotID: UUID) -> Bool {
+        loadingAUs[slotID] != nil
+    }
+
+    /// Copies the Audio Units' current settings into their slots, so they are saved (with the
+    /// chains and between launches).
+    func captureAudioUnitStates() {
+        for (id, node) in effectNodes {
+            guard let au = node as? AUNode, let data = au.stateData, let found = locateSlot(id),
+                  case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
+            updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
+        }
+    }
+
+    private func auNode(for slot: EffectSlot, component: AUComponent, state: Data?, sampleRate: Double) -> AUNode? {
+        if let node = effectNodes[slot.id] as? AUNode, node.component.isSamePlugin(as: component), node.sampleRate == sampleRate {
+            return node
+        }
+        if let loaded = loadedAUs[slot.id], loaded.component.isSamePlugin(as: component), loaded.sampleRate == sampleRate {
+            loadedAUs[slot.id] = nil
+            do {
+                let node = try AUNode(unit: loaded.unit, component: component, sampleRate: sampleRate, maxFrames: EffectEngine.maxFrames)
+                auErrors[slot.id] = nil
+                return node
+            } catch {
+                auErrors[slot.id] = error.localizedDescription
+                failedAUs[slot.id] = (component, sampleRate)
+                return nil
+            }
+        }
+        if let failed = failedAUs[slot.id], failed.component.isSamePlugin(as: component), failed.sampleRate == sampleRate {
+            return nil
+        }
+        // A new sample rate needs a new instance; it takes over the current settings.
+        let current = (effectNodes[slot.id] as? AUNode)?.stateData ?? state
+        loadAudioUnit(slot.id, component: component, state: current, sampleRate: sampleRate)
+        return nil
+    }
+
+    /// Instantiates an Audio Unit in the background (AUv3 out of process, AUv2 in process);
+    /// when it's ready, the chain is rebuilt with it.
+    private func loadAudioUnit(_ slotID: UUID, component: AUComponent, state: Data?, sampleRate: Double) {
+        guard loadingAUs[slotID] != sampleRate else { return }
+        loadingAUs[slotID] = sampleRate
+        let description = AudioComponentDescription(componentType: component.type, componentSubType: component.subtype,
+                                                    componentManufacturer: component.manufacturer,
+                                                    componentFlags: 0, componentFlagsMask: 0)
+        AUAudioUnit.instantiate(with: description, options: []) { [weak self] unit, error in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.loadingAUs[slotID] == sampleRate else { return }
+                    self.loadingAUs[slotID] = nil
+                    guard let unit else {
+                        self.auErrors[slotID] = error?.localizedDescription
+                            ?? String(localized: "The Audio Unit could not be loaded. Is it still installed?")
+                        self.failedAUs[slotID] = (component, sampleRate)
+                        return
+                    }
+                    AUNode.applyState(state, to: unit)
+                    self.loadedAUs[slotID] = (unit, component, sampleRate)
+                    self.pushEffects()
+                }
+            }
+        }
+    }
+
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {
         effectsWindow.show(pair: pair, slot: slot)
     }
@@ -1307,6 +1434,8 @@ final class RouterModel: ObservableObject {
                         return node
                     case .jsfx(let path, let sliders):
                         return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
+                    case .audioUnit(let component, let state):
+                        return auNode(for: slot, component: component, state: state, sampleRate: sampleRate)
                     }
                 }()
                 guard let node else { return nil }
@@ -1323,6 +1452,14 @@ final class RouterModel: ObservableObject {
         let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
+        loadedAUs = loadedAUs.filter { slotIDs.contains($0.key) }
+        failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
+        if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
+        // An Audio Unit window shows one unit; when the slot got another one (other plugin,
+        // sample rate change), it closes.
+        for (id, window) in jsfxGraphicsWindows {
+            if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit { auWindow.close() }
+        }
         // Plugin window titles show the outputs and the place in the chain, which may have changed.
         for (id, window) in jsfxGraphicsWindows where slotIDs.contains(id) { window.setTitle(pluginWindowTitle(id)) }
         // Close graphics windows and stop renderers of removed slots (or slots whose plugin

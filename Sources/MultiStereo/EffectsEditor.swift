@@ -19,11 +19,12 @@ final class EffectsWindowController {
         if window == nil {
             let view = EffectsEditorView(selection: selection).environmentObject(model)
             let hosting = NSHostingController(rootView: view)
-            // Let the window follow the content size (e.g. when switching to a longer chain).
-            hosting.sizingOptions = [.preferredContentSize]
+            hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Effects")
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 960, height: 680))
+            window.setFrameAutosaveName("MultiStereoEffects")
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -78,13 +79,23 @@ struct EffectsEditorView: View {
                     .frame(maxWidth: .infinity, minHeight: 120)
             } else {
                 pairPicker
-                chainList
-                Divider()
-                detail
+                // Like REAPER's FX window: the chain on the left, the selected effect on the right.
+                HStack(alignment: .top, spacing: 0) {
+                    sidebar
+                        .frame(width: 260)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    Divider()
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) { detail }
+                            .padding(.leading, 16)
+                            .padding(.trailing, 4)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                }
             }
         }
-        .padding(18)
-        .frame(width: 580)
+        .padding(16)
+        .frame(minWidth: 860, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
@@ -133,37 +144,76 @@ struct EffectsEditorView: View {
         }
     }
 
-    private var chainList: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    /// The chain, top to bottom, with buttons to add, remove and reorder effects.
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Signal flow: routing → effects (top to bottom) → volume")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Chain").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Toggle("Gain staging", isOn: $model.showGainStaging)
-                    .toggleStyle(.checkbox)
-                    .help("Show input/output gain and level meters for each effect")
                 chainsMenu
-                Menu("Add effect") {
+            }
+
+            ScrollView {
+                VStack(spacing: 3) {
+                    if chain.isEmpty {
+                        Text("No effects on this pair.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                    }
+                    ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
+                        slotRow(slot, index: index)
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+
+            Text("Signal flow: routing → effects (top to bottom) → volume")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+
+            HStack(spacing: 8) {
+                Menu {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
                     Button("JSFX plugin…") { selection.jsfxBrowser = .add }
+                } label: {
+                    Label("Add", systemImage: "plus")
                 }
                 .fixedSize()
                 .disabled(chain.count >= EffectChain.maxSlotsPerPair)
-            }
+                .help("Add effect")
 
-            if chain.isEmpty {
-                Text("No effects on this pair.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-            }
+                Button { if let id = selection.slotID { model.removeSlot(id, from: selection.pair) } } label: {
+                    Image(systemName: "minus")
+                }
+                .disabled(selectedSlot == nil)
+                .help("Remove from chain")
 
-            ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
-                slotRow(slot, index: index)
+                Button { move(by: -1) } label: { Image(systemName: "chevron.up") }
+                    .disabled(selectedIndex.map { $0 == 0 } ?? true)
+                    .help("Move up")
+                Button { move(by: 1) } label: { Image(systemName: "chevron.down") }
+                    .disabled(selectedIndex.map { $0 >= chain.count - 1 } ?? true)
+                    .help("Move down")
+                Spacer()
             }
+            .controlSize(.small)
+
+            Toggle("Gain staging", isOn: $model.showGainStaging)
+                .toggleStyle(.checkbox)
+                .help("Show input/output gain and level meters for each effect")
         }
+        .padding(.trailing, 12)
+    }
+
+    private var selectedIndex: Int? { chain.firstIndex { $0.id == selection.slotID } }
+
+    private func move(by offset: Int) {
+        if let id = selection.slotID { model.moveSlot(id, in: selection.pair, by: offset) }
     }
 
     /// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
@@ -202,60 +252,45 @@ struct EffectsEditorView: View {
     private func slotRow(_ slot: EffectSlot, index: Int) -> some View {
         let pair = selection.pair
         let isSelected = slot.id == selection.slotID
-        return HStack(spacing: 8) {
-            Text("\(index + 1).")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 22, alignment: .trailing)
-
+        let failed = model.jsfxErrors[slot.id] != nil
+        return HStack(spacing: 6) {
             Toggle("", isOn: Binding(
                 get: { !slot.bypassed },
                 set: { on in model.updateSlot(slot.id, in: pair) { $0.bypassed = !on } }
             ))
-            .toggleStyle(.switch)
-            .controlSize(.mini)
+            .toggleStyle(.checkbox)
             .labelsHidden()
             .help("Bypass")
 
-            switch slot.kind {
-            case .eq(let profileID):
-                Image(systemName: "slider.vertical.3")
-                Text("10-band EQ")
-                profileMenu(slot: slot, pair: pair, current: profileID)
-            case .jsfx:
-                Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.primary : Color.orange)
+            Image(systemName: failed ? "exclamationmark.triangle.fill" : slot.eqProfileID != nil ? "slider.vertical.3" : "puzzlepiece.extension")
+                .foregroundStyle(failed ? Color.orange : Color.secondary)
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(model.slotName(slot))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if model.showGainStaging, !slot.bypassed {
+                    EffectMeters(slotID: slot.id, compact: true)
+                }
             }
-
-            Spacer()
-
-            if model.showGainStaging, !slot.bypassed {
-                EffectMeters(slotID: slot.id, compact: true)
-                    .frame(width: 90)
-            }
-
-            Button { model.moveSlot(slot.id, in: pair, by: -1) } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless)
-                .disabled(index == 0)
-                .help("Move up")
-            Button { model.moveSlot(slot.id, in: pair, by: 1) } label: { Image(systemName: "chevron.down") }
-                .buttonStyle(.borderless)
-                .disabled(index == chain.count - 1)
-                .help("Move down")
-            Button { model.removeSlot(slot.id, from: pair) } label: { Image(systemName: "xmark.circle") }
-                .buttonStyle(.borderless)
-                .help("Remove from chain")
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6)
-            .fill(isSelected ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 5)
+            .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.clear))
         .opacity(slot.bypassed ? 0.55 : 1)
         .contentShape(Rectangle())
         .onTapGesture { selection.slotID = slot.id }
+        .contextMenu {
+            Button("Move up") { model.moveSlot(slot.id, in: pair, by: -1) }
+                .disabled(index == 0)
+            Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
+                .disabled(index == chain.count - 1)
+            Divider()
+            Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
+        }
     }
 
     /// Chooses which EQ profile the slot uses (profiles can be shared between slots and pairs).
@@ -286,6 +321,13 @@ struct EffectsEditorView: View {
         if let slot = selectedSlot {
             switch slot.kind {
             case .eq(let profileID):
+                HStack {
+                    Text("10-band EQ").font(.headline)
+                    Spacer()
+                    Text("Uses profile")
+                        .foregroundStyle(.secondary)
+                    profileMenu(slot: slot, pair: selection.pair, current: profileID)
+                }
                 if model.eqProfile(profileID) != nil {
                     EQProfileEditor(profileID: profileID)
                 }

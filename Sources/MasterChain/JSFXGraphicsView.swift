@@ -388,7 +388,6 @@ final class JSFXGraphicsView: NSView {
         self.drivesCanvasSize = drivesCanvasSize
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
         layer?.contentsGravity = .resizeAspect
         show(renderer.image)
     }
@@ -421,6 +420,10 @@ final class JSFXGraphicsView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.contents = image
+        // Letterboxing around the plugin (when its aspect ratio doesn't match): black, or
+        // see-through on glass windows.
+        layer?.backgroundColor = UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey)
+            ? NSColor.clear.cgColor : NSColor.black.cgColor
         CATransaction.commit()
     }
 

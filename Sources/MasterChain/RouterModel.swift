@@ -1580,11 +1580,7 @@ final class RouterModel: ObservableObject {
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
-            // The system output being an aggregate device (e.g. interface + BlackHole) leaves the
-            // tap silent while the apps are muted. MasterChain's own output can be one, though.
-            if let systemOutput = CA.defaultOutputDeviceUID(), CA.aggregateSubDevices(ofUID: systemOutput) != nil {
-                errorMessage = String(localized: "The system output is an aggregate device, so MasterChain may only get silence. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.")
-            }
+            checkSystemOutput()
         } catch {
             isRunning = false
             errorMessage = error.localizedDescription
@@ -1616,10 +1612,22 @@ final class RouterModel: ObservableObject {
         var output = CA.address(kAudioHardwarePropertyDefaultOutputDevice)
         AudioObjectAddPropertyListenerBlock(CA.system, &output, .main) { [weak self] _, _ in
             Task { @MainActor in
-                guard let self, self.isRunning else { return }
-                self.start()
+                guard let self else { return }
+                self.checkSystemOutput()
+                if self.isRunning { self.start() }
             }
         }
+        checkSystemOutput()
+    }
+
+    /// The system output is an aggregate device (e.g. interface + BlackHole): the tap then
+    /// gets only silence while the apps are muted, so the menu shows a warning.
+    /// (MasterChain's own output may be an aggregate device.)
+    @Published private(set) var systemOutputIsAggregate = false
+
+    private func checkSystemOutput() {
+        let aggregate = CA.defaultOutputDeviceUID().map { CA.aggregateSubDevices(ofUID: $0) != nil } ?? false
+        if systemOutputIsAggregate != aggregate { systemOutputIsAggregate = aggregate }
     }
 
     private func deviceListChanged() {

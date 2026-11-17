@@ -98,7 +98,7 @@ final class StereoRouter {
         description.muteBehavior = .mutedWhenTapped
 
         var id = AudioObjectID(kAudioObjectUnknown)
-        try check(AudioHardwareCreateProcessTap(description, &id), "Process Tap erstellen")
+        try check(AudioHardwareCreateProcessTap(description, &id), String(localized: "Create process tap"))
         tapID = id
     }
 
@@ -122,7 +122,7 @@ final class StereoRouter {
         ]
 
         var id = AudioObjectID(kAudioObjectUnknown)
-        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &id), "Aggregate-Device erstellen")
+        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &id), String(localized: "Create aggregate device"))
         aggregateID = id
     }
 
@@ -135,9 +135,9 @@ final class StereoRouter {
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
             Self.render(input: input, output: output, gain: gainPtr.pointee, routes: routesPtr)
-        }, "IOProc erstellen")
+        }, String(localized: "Create IOProc"))
         ioProcID = procID
-        try check(AudioDeviceStart(aggregateID, procID), "Audio starten")
+        try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
     }
 
     // MARK: - Real-time rendering

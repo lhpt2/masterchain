@@ -44,7 +44,7 @@ final class RouterModel: ObservableObject {
             do {
                 if launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
-                errorMessage = "Autostart: \(error.localizedDescription)"
+                errorMessage = String(localized: "Launch at login: \(error.localizedDescription)")
             }
         }
     }
@@ -111,7 +111,7 @@ final class RouterModel: ObservableObject {
     func start() {
         errorMessage = nil
         guard let device = selectedDevice else {
-            errorMessage = "Bitte ein Ausgabegerät wählen."
+            errorMessage = String(localized: "Please select an output device.")
             return
         }
         do {
@@ -151,7 +151,7 @@ final class RouterModel: ObservableObject {
         if isRunning, selectedDevice == nil {
             router.stop()
             isRunning = false
-            errorMessage = "Ausgabegerät wurde getrennt."
+            errorMessage = String(localized: "Output device was disconnected.")
         } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
             start()
         }

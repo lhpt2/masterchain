@@ -10,9 +10,11 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Swift-Version
+      - name: Swift version
         run: swift --version
+      - name: Lint Info.plist and localizations
+        run: plutil -lint Resources/Info.plist Resources/*.lproj/*.strings
       - name: Tests
         run: swift test
-      - name: App bauen
+      - name: Build app
         run: ./build-app.sh

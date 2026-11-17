@@ -33,12 +33,12 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
-            Picker("Ausgabe", selection: $model.selectedUID) {
+            Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
-                    Text("– kein Gerät –").tag(model.selectedUID)
+                    Text("– no device –").tag(model.selectedUID)
                 }
                 ForEach(model.devices) { device in
-                    Text("\(device.name) (\(device.outputChannels) Kanäle)").tag(device.uid)
+                    Text("\(device.name) (\(device.outputChannels) channels)").tag(device.uid)
                 }
             }
 
@@ -61,13 +61,13 @@ struct ContentView: View {
 
             Divider()
 
-            Toggle("Bei Anmeldung starten", isOn: $model.launchAtLogin)
+            Toggle("Launch at login", isOn: $model.launchAtLogin)
                 .toggleStyle(.checkbox)
 
             HStack {
-                Button("Geräte aktualisieren") { model.refreshDevices() }
+                Button("Refresh devices") { model.refreshDevices() }
                 Spacer()
-                Button("Beenden") {
+                Button("Quit") {
                     model.stop()
                     NSApplication.shared.terminate(nil)
                 }
@@ -86,14 +86,14 @@ struct RoutingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Ausgänge").font(.subheadline).foregroundStyle(.secondary)
+                Text("Outputs").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Menu("Vorlagen") {
-                    Button("Stereo auf alle Paare (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
-                    Button("Nur 1/2") { model.apply(.firstPairOnly) }
-                    Button("Mono (L+R) auf alle") { model.apply(.monoAll) }
+                Menu("Presets") {
+                    Button("Stereo on all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
+                    Button("Only 1/2") { model.apply(.firstPairOnly) }
+                    Button("Mono (L+R) on all") { model.apply(.monoAll) }
                     Divider()
-                    Button("Alle aus") { model.apply(.allOff) }
+                    Button("All off") { model.apply(.allOff) }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -127,7 +127,7 @@ struct RoutingView: View {
                         set: { model.setSource($0, for: channel) }
                     )) {
                         ForEach(ChannelSource.allCases) { source in
-                            Text(source.label).tag(source)
+                            Text(LocalizedStringKey(source.label)).tag(source)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -145,6 +145,6 @@ struct RoutingView: View {
     }
 
     private func name(_ channel: Int) -> String {
-        channel < device.channelNames.count ? device.channelNames[channel] : "Ausgang \(channel + 1)"
+        channel < device.channelNames.count ? device.channelNames[channel] : String(localized: "Output \(channel + 1)")
     }
 }

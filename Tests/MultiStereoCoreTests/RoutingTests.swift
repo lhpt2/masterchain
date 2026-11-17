@@ -52,13 +52,14 @@ final class RoutingStorageTests: XCTestCase {
 
 final class LabelTests: XCTestCase {
     func testChannelSourceLabels() {
-        XCTAssertEqual(ChannelSource.allCases.map(\.label), ["Aus", "L", "R", "L+R"])
+        XCTAssertEqual(ChannelSource.allCases.map(\.label), ["Off", "L", "R", "L+R"])
     }
 
     func testChannelDisplayName() {
         XCTAssertEqual(channelDisplayName(channel: 3, driverName: "Line Out 3"), "3: Line Out 3")
-        XCTAssertEqual(channelDisplayName(channel: 2, driverName: nil), "Ausgang 2")
-        XCTAssertEqual(channelDisplayName(channel: 1, driverName: "   "), "Ausgang 1")
+        XCTAssertEqual(channelDisplayName(channel: 2, driverName: nil), "Output 2")
+        XCTAssertEqual(channelDisplayName(channel: 1, driverName: "   "), "Output 1")
+        XCTAssertEqual(channelDisplayName(channel: 4, driverName: nil, fallback: { "Ausgang \($0)" }), "Ausgang 4")
     }
 
     func testDescribeOSStatus() {

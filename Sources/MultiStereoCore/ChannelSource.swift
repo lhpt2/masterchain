@@ -8,7 +8,7 @@ public enum ChannelSource: UInt8, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .off: "Aus"
+        case .off: "Off"
         case .left: "L"
         case .right: "R"
         case .mono: "L+R"
@@ -55,7 +55,10 @@ public enum RoutingStorage {
 }
 
 /// Display name of an output channel (1-based).
-public func channelDisplayName(channel: Int, driverName: String?) -> String {
+/// `fallback` produces the name when the driver reports none (the app passes a localized one).
+public func channelDisplayName(channel: Int,
+                               driverName: String?,
+                               fallback: (Int) -> String = { "Output \($0)" }) -> String {
     let trimmed = driverName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return trimmed.isEmpty ? "Ausgang \(channel)" : "\(channel): \(trimmed)"
+    return trimmed.isEmpty ? fallback(channel) : "\(channel): \(trimmed)"
 }

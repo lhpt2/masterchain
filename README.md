@@ -2,42 +2,39 @@
 
 [![CI](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml)
 
-**Die Stereosumme des Macs gleichzeitig auf mehreren Ausgängen einer Soundkarte ausgeben.**
+**Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
-MultiStereo ist eine kleine Menüleisten-App für macOS. Sie nimmt alles, was der Mac abspielt
-(Musik, Browser, Videos, Systemklänge), und verteilt es frei auf die Ausgänge eines
-Audio-Interfaces. Ein typischer Fall: Ein Interface mit 4 Ausgängen soll auf **1/2 und 3/4
-dasselbe Stereosignal** ausgeben, z. B. für Abhöre und Kopfhörerverstärker oder für zwei
-Lautsprecherpaare.
+MultiStereo is a small macOS menu bar app. It takes everything your Mac plays (music,
+browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
+typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and
+3/4**, e.g. for studio monitors and a headphone amp, or for two pairs of speakers.
 
-macOS selbst kann das nicht. Die *Multi-Output-Geräte* in der Audio-MIDI-Konfiguration
-verteilen nur auf *verschiedene* Geräte, nicht auf mehrere Kanalpaare *desselben* Geräts.
+macOS can't do this on its own. The *Multi-Output Devices* in Audio MIDI Setup only combine
+*different* devices, not several channel pairs of the *same* device.
 
-> 🇬🇧 *A tiny macOS menu bar app that mirrors the system stereo mix onto any combination of
-> output channels of an audio interface (e.g. outputs 1/2 and 3/4 at the same time). No virtual
-> audio driver needed. It uses Core Audio process taps (macOS 14.2+).*
+The app is available in English and German. It follows the system language.
 
-## Funktionen
+## Features
 
-- Für **jeden Ausgang** der Soundkarte legst du fest, was dort ankommt: **Aus**, **L**, **R** oder
-  **L+R** (Mono-Summe)
-- **Vorlagen**: Stereo auf alle Paare (1=L, 2=R, 3=L, 4=R …), nur 1/2, Mono auf alle, alle aus
-- Kanalnamen kommen vom Treiber, wenn er welche liefert (z. B. „3: Line Out 3“)
-- Gemeinsamer Lautstärkeregler, Änderungen wirken sofort ohne Aussetzer
-- Das Routing wird **pro Soundkarte** gespeichert
-- Ziehst du die Soundkarte ab, stoppt die App. Steckst du sie wieder an, läuft sie weiter
-- Autostart bei der Anmeldung (optional)
-- **Kein Treiber, keine Kernel-Extension, kein Neustart**. Die App ist eine normale App, die
-  du wieder löschst wie jede andere
+- For **every output** of the interface, you choose what plays there: **Off**, **L**, **R** or
+  **L+R** (mono sum)
+- **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
+- Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
+- One shared volume slider. Changes take effect immediately, without dropouts
+- Routing is saved **per audio interface**
+- If you unplug the interface, the app stops. Plug it back in and it resumes
+- Optional launch at login
+- **No driver, no kernel extension, no reboot**. It is a regular app that you delete like any
+  other
 
-## Voraussetzungen
+## Requirements
 
-- macOS **14.2 (Sonoma)** oder neuer
-- Zum Bauen: Xcode 15.2 oder neuer bzw. die Command Line Tools (`xcode-select --install`)
+- macOS **14.2 (Sonoma)** or later
+- To build: Xcode 15.2 or later, or the Command Line Tools (`xcode-select --install`)
 
 ## Installation
 
-Es gibt noch keine fertige Release-Version. Die App wird aus dem Quellcode gebaut:
+There is no prebuilt release yet. Build the app from source:
 
 ```bash
 git clone https://github.com/lhpt2/mac-multistereo.git
@@ -52,96 +49,112 @@ cd mac-multistereo
 open build/MultiStereo.app
 ```
 
-Wenn du möchtest, kopierst du die App nach `/Applications`. Das ist auch nötig, damit
-„Bei Anmeldung starten“ zuverlässig funktioniert:
+You can copy the app to `/Applications` if you like. You need to do this for "Launch at
+login" to work reliably:
 
 ```bash
 cp -R build/MultiStereo.app /Applications/
 ```
 
-Beim ersten Start fragt macOS nach der Berechtigung **„Systemaudio aufnehmen“**. Erlaube sie.
-Ohne diese Berechtigung kommt nur Stille an. Du kannst sie später ändern unter
-*Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme*.
+On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
+Without it, the app only receives silence. You can change it later under
+*System Settings → Privacy & Security → Screen & System Audio Recording*.
 
-> Die App ist nur ad hoc signiert, nicht notarisiert. Lädst du eine fertig gebaute App von
-> jemand anderem herunter, blockiert Gatekeeper sie zunächst. Öffne sie dann per Rechtsklick
-> → *Öffnen*. Baust du sie selbst, tritt das Problem nicht auf.
+> The app is only ad-hoc signed, not notarized. If you download a build made by someone else,
+> Gatekeeper blocks it at first. Right-click the app and choose *Open*. This does not happen
+> when you build it yourself.
 
-## Bedienung
+## Usage
 
-1. Klicke in der Menüleiste auf das Lautsprecher-Symbol.
-2. Wähle unter **Ausgabe** deine Soundkarte.
-3. Lege in der Liste **Ausgänge** für jeden Kanal die Quelle fest, oder nimm eine **Vorlage**.
-4. Schalte MultiStereo mit dem Schalter oben rechts ein.
+1. Click the speaker icon in the menu bar.
+2. Choose your audio interface under **Output**.
+3. In the **Outputs** list, pick a source for each channel, or choose a **preset**.
+4. Turn MultiStereo on with the switch at the top right.
 
-Am besten stellst du in den Systemeinstellungen dieselbe Soundkarte als Ausgabegerät ein.
-Dann laufen der Systemton und MultiStereo mit derselben Clock, und die Lautstärketasten des
-Macs regeln alle Kanäle. Nötig ist das aber nicht.
+It works best if you also set the same interface as the output device in System Settings.
+Then system audio and MultiStereo share the same clock, and the Mac's volume keys control all
+channels. This is not required, though.
 
-## So funktioniert es
+## How it works
 
 ```
- Apps ──► Core Audio ──► Process Tap (global, stereo) ──┐
-                         Originalton stummgeschaltet    │
+ Apps ──► Core Audio ──► process tap (global, stereo) ──┐
+                         original output muted          │
                                                         ▼
-                         privates Aggregate-Device = Soundkarte + Tap
-                                                        │  IOProc: Routing pro Kanal
+                         private aggregate device = audio interface + tap
+                                                        │  IOProc: per-channel routing
                                                         ▼
-                         Soundkarte: Out 1 = L, Out 2 = R, Out 3 = L, Out 4 = R, …
+                         interface: out 1 = L, out 2 = R, out 3 = L, out 4 = R, …
 ```
 
-1. Ein **globaler Stereo-Tap** (`CATapDescription`, ab macOS 14.2) greift den Ton aller Apps
-   ab. MultiStereo selbst ist davon ausgenommen.
-2. Solange der Tap läuft, ist der **Originalton der Apps stummgeschaltet** (`mutedWhenTapped`).
-   Dadurch hörst du auf 1/2 nichts doppelt oder mit Verzögerung.
-3. Ein **privates Aggregate-Device** aus Soundkarte und Tap liefert den Tap als Eingang. Eine
-   Echtzeit-Callback-Funktion schreibt L, R oder L+R auf jeden Ausgang, so wie du es eingestellt
-   hast. Sie arbeitet ohne Speicherreservierung und ohne Locks.
+1. A **global stereo tap** (`CATapDescription`, macOS 14.2+) captures the audio of all apps.
+   MultiStereo itself is excluded.
+2. While the tap runs, the **apps' original output is muted** (`mutedWhenTapped`). This way
+   nothing plays twice or delayed on 1/2.
+3. A **private aggregate device** made of the interface and the tap provides the tap as an
+   input. A real-time callback writes L, R or L+R to each output, as you configured it. It
+   runs without memory allocations and without locks.
 
-Das Aggregate-Device ist privat und taucht deshalb nirgends in der Geräteliste auf. Beendest du
-die App, entfernt macOS es automatisch.
+The aggregate device is private, so it never shows up in any device list. macOS removes it
+automatically when you quit the app.
 
-### Latenz
+### Latency
 
-Der Weg über den Tap kostet ungefähr einen zusätzlichen Audio-Buffer. Bei üblichen
-Buffergrößen sind das wenige Millisekunden. Zum Musikhören, für Video und zum Abhören reicht
-das problemlos. Spielst du live über eine DAW ein, routest du dort direkt auf die Ausgänge.
+Going through the tap adds about one extra audio buffer. With common buffer sizes, that is a
+few milliseconds. This is fine for listening to music, watching videos and monitoring. If you
+play live through a DAW, route to the outputs directly in the DAW instead.
 
-## Bekannte Einschränkungen
+### Why not a virtual audio device?
 
-- Hat die Soundkarte auch Eingänge, nimmt die App an, dass die letzten beiden Eingangskanäle des
-  Aggregates der Tap sind. So ordnet Core Audio sie an.
-- Es wird immer die **gesamte** Systemsumme abgegriffen. Einzelne Apps lassen sich (noch)
-  nicht getrennt routen.
-- Ist eine andere Soundkarte als System-Ausgabe eingestellt, wirken die Lautstärketasten nicht
-  auf MultiStereo. Nimm dann den Regler in der App.
+A virtual audio driver (like BlackHole) would not lower the latency. The app would still have
+to read from the virtual device and write to the real interface. A driver also needs admin
+rights to install and a restart of the audio system, and signing and notarizing it is more
+work. The process tap needs none of that.
 
-## Entwicklung
+## Known limitations
+
+- If the interface also has inputs, the app assumes the last two input channels of the
+  aggregate are the tap. This is how Core Audio orders them.
+- The app always captures the **whole** system mix. Routing individual apps separately is not
+  supported (yet).
+- If a different device is set as the system output, the volume keys don't affect
+  MultiStereo. Use the slider in the app instead.
+
+## Development
 
 ```
 Sources/
-  MultiStereoCore/   plattformunabhängige Logik: Routing, Mixer, Vorlagen (getestet)
-  MultiStereo/       macOS-App: Core-Audio-Anbindung (Tap, Aggregate, IOProc) und SwiftUI-Oberfläche
+  MultiStereoCore/   platform-independent logic: routing, mixer, presets (unit tested)
+  MultiStereo/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MultiStereoCoreTests/
-Resources/Info.plist App-Metadaten inkl. NSAudioCaptureUsageDescription
-build-app.sh         baut build/MultiStereo.app
+Resources/
+  Info.plist         app metadata incl. NSAudioCaptureUsageDescription
+  en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
+build-app.sh         builds build/MultiStereo.app
 ```
 
-Tests ausführen:
+Run the tests:
 
 ```bash
 swift test
 ```
 
-Die Tests decken den Echtzeit-Mixer ab, also die Duplizierung auf mehrere Paare, Mono-Summe,
-Gain, stumme Kanäle, mehrere Ausgabebuffer und zu kurze Eingaben. Dazu kommen die Zuordnung der
-Tap-Kanäle, die Vorlagen und das Speichern/Laden des Routings. Den Core-Audio-Teil (Tap,
-Aggregate-Device) testest du am echten Gerät. Die GitHub-Actions-CI führt bei jedem Push
-`swift test` aus und baut die App.
+The tests cover the real-time mixer: duplicating to several pairs, mono sum, gain, silent
+channels, multiple output buffers and short input. They also cover the tap channel mapping,
+the presets and saving/loading the routing. The Core Audio part (tap, aggregate device) has
+to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
+push.
 
-Beiträge, Fehlerberichte und Ideen sind willkommen, gern als Issue oder Pull Request.
+### Adding a language
 
-## Lizenz
+The English source strings are the keys. To add a language, create
+`Resources/<language>.lproj/` containing `Localizable.strings` and `InfoPlist.strings` (copy
+the German files as a template). Then add the language code to `CFBundleLocalizations` in
+`Resources/Info.plist`.
+
+Contributions, bug reports and ideas are welcome, as issues or pull requests.
+
+## License
 
 [GPL-3.0](LICENSE)

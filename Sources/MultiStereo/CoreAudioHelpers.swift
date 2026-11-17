@@ -8,7 +8,7 @@ struct CoreAudioError: LocalizedError {
     let status: OSStatus
 
     var errorDescription: String? {
-        "\(operation) fehlgeschlagen (\(describeOSStatus(status)))"
+        String(localized: "\(operation) failed (\(describeOSStatus(status)))")
     }
 }
 
@@ -22,7 +22,7 @@ struct OutputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
     let uid: String
     let name: String
-    /// Display name per output channel (driver name or "Ausgang N").
+    /// Display name per output channel (driver name or "Output N").
     let channelNames: [String]
 
     var outputChannels: Int { channelNames.count }
@@ -83,7 +83,8 @@ enum CA {
             let name = string(id, kAudioObjectPropertyName) ?? uid
             let names = (1...channels).map { channel in
                 channelDisplayName(channel: channel,
-                                   driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput))
+                                   driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput),
+                                   fallback: { String(localized: "Output \($0)") })
             }
             return OutputDevice(id: id, uid: uid, name: name, channelNames: names)
         }

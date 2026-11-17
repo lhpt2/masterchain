@@ -1,0 +1,27 @@
+/* German localization. Keys are the English source strings. */
+
+/* Menu */
+"Output" = "Ausgabe";
+"– no device –" = "– kein Gerät –";
+"%@ (%lld channels)" = "%@ (%lld Kanäle)";
+"Outputs" = "Ausgänge";
+"Presets" = "Vorlagen";
+"Stereo on all pairs (1/2, 3/4, …)" = "Stereo auf alle Paare (1/2, 3/4, …)";
+"Only 1/2" = "Nur 1/2";
+"Mono (L+R) on all" = "Mono (L+R) auf alle";
+"All off" = "Alle aus";
+"Off" = "Aus";
+"Output %lld" = "Ausgang %lld";
+"Launch at login" = "Bei Anmeldung starten";
+"Refresh devices" = "Geräte aktualisieren";
+"Quit" = "Beenden";
+
+/* Errors */
+"%@ failed (%@)" = "%@ fehlgeschlagen (%@)";
+"Create process tap" = "Process Tap erstellen";
+"Create aggregate device" = "Aggregate-Device erstellen";
+"Create IOProc" = "IOProc erstellen";
+"Start audio" = "Audio starten";
+"Launch at login: %@" = "Autostart: %@";
+"Please select an output device." = "Bitte ein Ausgabegerät wählen.";
+"Output device was disconnected." = "Ausgabegerät wurde getrennt.";

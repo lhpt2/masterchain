@@ -159,11 +159,30 @@ a menu for choices. Right-click a control to reset it. *Reload* loads the file a
 edited it. If a plugin fails to compile, the error is shown and the audio passes through
 unchanged.
 
-Plugins with their own graphics (`@gfx`) have an **Open graphics** button in the editor. It
-opens the plugin's user interface in a resizable window, at the frame rate the plugin asks for.
-Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work. Dropping files
-onto the window and docking (`gfx_dock`) don't. The generated slider controls stay available
-alongside.
+Plugins with their own graphics (`@gfx`) show their user interface directly in the effects
+editor, above the generated slider controls. **Open in window** opens it in a separate window;
+resizing that window resizes the plugin's canvas. The graphics run at the frame rate the
+plugin asks for. Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work.
+Dropping files and docking (`gfx_dock`) don't.
+
+With **Graphics** checked in the menu's *Effects* section, the plugins' graphics appear right in
+the menu, under their pair.
+
+### Rack
+
+**Rack** in the menu opens a window with every pair's chain at a glance: volume, EQ curves and
+the plugins' graphics, each effect with a bypass switch. At the top you choose where the rack
+sits:
+- **Window:** a regular window.
+- **Always on top:** above all other windows, on all Spaces.
+- **On desktop:** behind all windows on the desktop, on all Spaces, like a desktop widget.
+
+The rack remembers its size and position and reopens at launch if it was open. (A real macOS
+widget isn't possible here: widgets are static snapshots and can't show live graphics or take
+mouse input.)
+
+All views of a plugin share one renderer, so `@gfx` runs once per plugin, however many places
+show it.
 
 The browser marks plugins with graphics with a badge and hides plugins that only process MIDI.
 A checkbox turns that filter off.

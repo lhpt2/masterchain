@@ -113,6 +113,21 @@ final class RouterModel: ObservableObject {
 
     /// Open graphics windows of JSFX plugins, by slot ID.
     private var jsfxGraphicsWindows: [UUID: JSFXGraphicsWindowController] = [:]
+    /// Whether the menu shows the plugins' graphics under each pair.
+    @Published var showGraphicsInMenu: Bool {
+        didSet { defaults.set(showGraphicsInMenu, forKey: Keys.showGraphicsInMenu) }
+    }
+    /// Where the rack window sits (normal, always on top, on the desktop).
+    @Published var rackPlacement: RackPlacement {
+        didSet {
+            defaults.set(rackPlacement.rawValue, forKey: Keys.rackPlacement)
+            rackWindow?.apply(rackPlacement)
+        }
+    }
+    private var rackWindow: RackWindowController?
+
+    /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
+    private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
@@ -129,6 +144,9 @@ final class RouterModel: ObservableObject {
         static let effects = "effectChainsByDevice"
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
+        static let showGraphicsInMenu = "showGraphicsInMenu"
+        static let rackPlacement = "rackPlacement"
+        static let rackOpen = "rackOpen"
         static let hideMIDIOnlyJSFX = "hideMIDIOnlyJSFX"
     }
 
@@ -138,6 +156,8 @@ final class RouterModel: ObservableObject {
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
+        showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
+        rackPlacement = RackPlacement(rawValue: defaults.string(forKey: Keys.rackPlacement) ?? "") ?? .normal
         hideMIDIOnlyJSFX = defaults.object(forKey: Keys.hideMIDIOnlyJSFX) as? Bool ?? true
 
         refreshDevices()
@@ -155,6 +175,11 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        if self.defaults.bool(forKey: Keys.rackOpen) {
+            // After the device and chains are set up, so the rack shows the plugins' graphics.
+            // Without taking focus from the app you're using.
+            DispatchQueue.main.async { [weak self] in self?.showRack(activate: false) }
+        }
     }
 
     var selectedDevice: OutputDevice? { devices.first { $0.uid == selectedUID } }
@@ -310,22 +335,46 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
+    /// or `nil` if the slot has no loaded plugin with graphics.
+    func graphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
+        if let renderer = jsfxRenderers[slotID] { return renderer }
+        guard let node = effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
+        // The node changes on reload or sample rate changes; the renderer follows it.
+        let renderer = JSFXGraphicsRenderer(nodeProvider: { [weak self] in self?.effectNodes[slotID] as? JSFXNode })
+        jsfxRenderers[slotID] = renderer
+        return renderer
+    }
+
     /// Opens (or brings to front) the window with the plugin's own graphics.
     func openJSFXGraphics(_ slotID: UUID) {
         if let existing = jsfxGraphicsWindows[slotID] {
             existing.show()
             return
         }
-        guard let node = effectNodes[slotID] as? JSFXNode else { return }
+        guard let renderer = graphicsRenderer(slotID) else { return }
         let controller = JSFXGraphicsWindowController(
-            title: node.info.name,
-            size: node.preferredGraphicsSize,
-            // The node changes on reload or sample rate changes; the window follows it.
-            nodeProvider: { [weak self] in self?.effectNodes[slotID] as? JSFXNode },
+            title: jsfxInfo(slotID)?.name ?? "JSFX",
+            renderer: renderer,
             onClose: { [weak self] in self?.jsfxGraphicsWindows[slotID] = nil }
         )
         jsfxGraphicsWindows[slotID] = controller
         controller.show()
+    }
+
+    /// Opens the rack window (also reopened at launch if it was open, e.g. as a desktop widget).
+    func showRack(activate: Bool = true) {
+        let rack = rackWindow ?? RackWindowController(model: self) { [weak self] in
+            self?.defaults.set(false, forKey: Keys.rackOpen)
+        }
+        rackWindow = rack
+        rack.show(placement: rackPlacement, activate: activate)
+        defaults.set(true, forKey: Keys.rackOpen)
+    }
+
+    /// JSFX slots with graphics in a pair's chain (for the menu and the rack).
+    func graphicsSlots(for pair: Int) -> [EffectSlot] {
+        chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
     }
 
     /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
@@ -453,8 +502,14 @@ final class RouterModel: ObservableObject {
         let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
-        // Close graphics windows of removed slots.
+        // Close graphics windows and stop renderers of removed slots (or slots whose plugin
+        // no longer has graphics, e.g. after choosing another file).
         for (id, window) in jsfxGraphicsWindows where !slotIDs.contains(id) { window.close() }
+        for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+            if let window = jsfxGraphicsWindows[id] { window.close() }
+            renderer.stop()
+            jsfxRenderers[id] = nil
+        }
         router.effects.setChains(chains)
     }
 

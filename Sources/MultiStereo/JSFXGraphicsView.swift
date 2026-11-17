@@ -1,12 +1,20 @@
 import AppKit
 import CYSFX
+import SwiftUI
 
-/// Shows a JSFX plugin's `@gfx` output and forwards mouse and keyboard input to it.
+/// Runs a JSFX plugin's `@gfx` code and provides the resulting image to any number of views.
 ///
-/// ysfx draws into a BGRA frame buffer owned by this view. A timer runs `@gfx` at the rate the
-/// plugin asks for; changed frames are shown as the layer's contents. Everything runs on the
-/// main thread, as ysfx requires for its graphics functions.
-final class JSFXGraphicsView: NSView {
+/// There is one renderer per plugin slot, so the plugin's graphics can be shown in several
+/// places at once (own window, effects editor, menu, rack) without the views fighting over the
+/// canvas size. Views show the image scaled and map their input back to canvas coordinates.
+/// Everything runs on the main thread, as ysfx requires for its graphics functions.
+@MainActor
+final class JSFXGraphicsRenderer: ObservableObject {
+    /// Canvas size in points.
+    @Published private(set) var size: CGSize
+    // Not @Published: views get new frames directly, so SwiftUI doesn't re-render 30 times a second.
+    private(set) var image: CGImage?
+
     /// Returns the current node for the slot (it changes on reload or sample rate changes).
     private let nodeProvider: () -> JSFXNode?
     private var node: JSFXNode?
@@ -16,13 +24,16 @@ final class JSFXGraphicsView: NSView {
     private var pixelHeight = 0
     private var scale: CGFloat = 1
 
+    private let views = NSHashTable<JSFXGraphicsView>.weakObjects()
+    /// The view that last received input; menus and cursors are shown there.
+    private weak var activeView: JSFXGraphicsView?
     private var timer: Timer?
     private var lastRun: CFTimeInterval = 0
     /// `@gfx` can open a menu, which runs a nested event loop; don't re-enter it from the timer.
-    private var isRunningGraphics = false
+    private var isRunning = false
     private var mustRedraw = true
 
-    // Input state, sent with every frame.
+    // Input state in canvas pixels, sent with every frame.
     private var mouseX: Int32 = 0
     private var mouseY: Int32 = 0
     private var mouseButtons: UInt32 = 0
@@ -30,44 +41,46 @@ final class JSFXGraphicsView: NSView {
     private var wheel: Double = 0
     private var hwheel: Double = 0
     private var mouseInside = false
-    private var trackingArea: NSTrackingArea?
-
-    // Menu shown by `gfx_showmenu`.
     private var selectedMenuItem: Int32 = 0
 
     init(nodeProvider: @escaping () -> JSFXNode?) {
         self.nodeProvider = nodeProvider
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        layer?.contentsGravity = .topLeft
-        layer?.magnificationFilter = .nearest
+        let preferred = nodeProvider()?.preferredGraphicsSize ?? (0, 0)
+        size = CGSize(width: preferred.width > 0 ? preferred.width : 640,
+                      height: preferred.height > 0 ? preferred.height : 400)
     }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
 
     deinit {
         pixels?.deallocate()
     }
 
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Changes the canvas size (the plugin's own window drives this when resized).
+    func resize(to newSize: CGSize) {
+        let s = CGSize(width: max(60, newSize.width.rounded()), height: max(40, newSize.height.rounded()))
+        guard s != size else { return }
+        size = s
+        mustRedraw = true
+    }
 
-    // MARK: Lifecycle
+    // MARK: Views
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        timer?.invalidate()
-        timer = nil
-        guard window != nil else { return }
-        // 60 Hz tick; `@gfx` itself runs at the plugin's requested rate.
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+    func attach(_ view: JSFXGraphicsView) {
+        views.add(view)
+        if timer == nil {
+            // 60 Hz tick; `@gfx` itself runs at the plugin's requested rate.
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-        window?.makeFirstResponder(self)
+        mustRedraw = true
+    }
+
+    func detach(_ view: JSFXGraphicsView) {
+        views.remove(view)
+        if activeView === view { activeView = nil }
+        if views.allObjects.isEmpty { stop() }
     }
 
     func stop() {
@@ -75,20 +88,19 @@ final class JSFXGraphicsView: NSView {
         timer = nil
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds,
-                                  options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
+    private var visibleViews: [JSFXGraphicsView] {
+        views.allObjects.filter { view in
+            guard let window = view.window else { return false }
+            return window.isVisible && window.occlusionState.contains(.visible) && !view.isHiddenOrHasHiddenAncestor
+        }
     }
 
     // MARK: Rendering
 
     private func tick() {
-        guard !isRunningGraphics, let window, window.occlusionState.contains(.visible) else { return }
+        guard !isRunning else { return }
+        let visible = visibleViews
+        guard !visible.isEmpty else { return }
 
         // Follow node changes (reload, sample rate change).
         let current = nodeProvider()
@@ -98,7 +110,7 @@ final class JSFXGraphicsView: NSView {
             lastRun = 0
         }
         guard let node else {
-            layer?.contents = nil
+            image = nil
             return
         }
 
@@ -106,9 +118,10 @@ final class JSFXGraphicsView: NSView {
         guard now - lastRun >= 1.0 / Double(node.graphicsFrameRate) - 0.002 else { return }
         lastRun = now
 
-        let newScale = node.graphicsWantsRetina ? (window.backingScaleFactor) : 1
-        let width = max(1, Int(bounds.width * newScale))
-        let height = max(1, Int(bounds.height * newScale))
+        let backingScale = visible.compactMap { $0.window?.backingScaleFactor }.max() ?? 1
+        let newScale = node.graphicsWantsRetina ? backingScale : 1
+        let width = max(1, Int(size.width * newScale))
+        let height = max(1, Int(size.height * newScale))
         if width != pixelWidth || height != pixelHeight || newScale != scale {
             pixels?.deallocate()
             let p = UnsafeMutablePointer<UInt8>.allocate(capacity: width * height * 4)
@@ -129,114 +142,79 @@ final class JSFXGraphicsView: NSView {
         config.scale_factor = Double(scale)
         config.show_menu = { userData, spec, x, y in
             guard let userData, let spec else { return 0 }
-            let view = Unmanaged<JSFXGraphicsView>.fromOpaque(userData).takeUnretainedValue()
-            return MainActor.assumeIsolated { view.showMenu(spec: spec, x: x, y: y) }
+            let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
+            return MainActor.assumeIsolated { renderer.showMenu(spec: spec, x: x, y: y) }
         }
         config.set_cursor = { userData, cursor in
             guard let userData else { return }
-            let view = Unmanaged<JSFXGraphicsView>.fromOpaque(userData).takeUnretainedValue()
-            MainActor.assumeIsolated { view.setCursor(cursor) }
+            let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
+            MainActor.assumeIsolated { renderer.activeView?.setPluginCursor(cursor) }
         }
         config.get_drop_file = { _, _ in nil }
 
-        isRunningGraphics = true
+        let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
+
+        isRunning = true
         node.graphicsSetup(&config)
         node.graphicsUpdateMouse(mods: mods, x: mouseX, y: mouseY, buttons: mouseButtons, wheel: wheel, hwheel: hwheel)
         wheel = 0
         hwheel = 0
-        node.graphicsSetWindowState(focused: window.isKeyWindow, visible: true, mouseOver: mouseInside)
+        node.graphicsSetWindowState(focused: focused, visible: true, mouseOver: mouseInside)
         let changed = node.graphicsRun()
-        isRunningGraphics = false
+        isRunning = false
 
         if changed || mustRedraw {
             mustRedraw = false
-            showFrame()
+            image = makeImage()
+            for view in views.allObjects { view.show(image) }
         }
     }
 
-    private func showFrame() {
-        guard let pixels, pixelWidth > 0, pixelHeight > 0 else { return }
-        let byteCount = pixelWidth * pixelHeight * 4
+    private func makeImage() -> CGImage? {
+        guard let pixels, pixelWidth > 0, pixelHeight > 0 else { return nil }
         // ysfx writes BGRA in little-endian order; the alpha byte is ignored.
-        let data = Data(bytes: pixels, count: byteCount) as CFData
-        guard let provider = CGDataProvider(data: data),
-              let image = CGImage(width: pixelWidth, height: pixelHeight,
-                                  bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixelWidth * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue
-                                                           | CGImageAlphaInfo.noneSkipFirst.rawValue),
-                                  provider: provider, decode: nil, shouldInterpolate: false,
-                                  intent: .defaultIntent) else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.contentsScale = scale
-        layer?.contents = image
-        CATransaction.commit()
+        let data = Data(bytes: pixels, count: pixelWidth * pixelHeight * 4) as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: pixelWidth, height: pixelHeight,
+                       bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixelWidth * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue
+                                                | CGImageAlphaInfo.noneSkipFirst.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    // MARK: Mouse
+    // MARK: Input (canvas points from the views)
 
-    private func updateMouse(_ event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
+    func mouseMoved(to point: CGPoint, flags: NSEvent.ModifierFlags, from view: JSFXGraphicsView) {
+        activeView = view
         mouseX = Int32((point.x * scale).rounded())
         mouseY = Int32((point.y * scale).rounded())
-        mods = Self.translate(event.modifierFlags)
+        mods = Self.translate(flags)
     }
 
-    override func mouseEntered(with event: NSEvent) { mouseInside = true; updateMouse(event) }
-    override func mouseExited(with event: NSEvent) { mouseInside = false }
-    override func mouseMoved(with event: NSEvent) { updateMouse(event) }
-    override func mouseDragged(with event: NSEvent) { updateMouse(event) }
-    override func rightMouseDragged(with event: NSEvent) { updateMouse(event) }
-    override func otherMouseDragged(with event: NSEvent) { updateMouse(event) }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        updateMouse(event)
-        mouseButtons |= UInt32(ysfx_button_left)
-    }
-    override func mouseUp(with event: NSEvent) {
-        updateMouse(event)
-        mouseButtons &= ~UInt32(ysfx_button_left)
-    }
-    override func rightMouseDown(with event: NSEvent) {
-        updateMouse(event)
-        mouseButtons |= UInt32(ysfx_button_right)
-    }
-    override func rightMouseUp(with event: NSEvent) {
-        updateMouse(event)
-        mouseButtons &= ~UInt32(ysfx_button_right)
-    }
-    override func otherMouseDown(with event: NSEvent) {
-        updateMouse(event)
-        mouseButtons |= UInt32(ysfx_button_middle)
-    }
-    override func otherMouseUp(with event: NSEvent) {
-        updateMouse(event)
-        mouseButtons &= ~UInt32(ysfx_button_middle)
+    func setButton(_ button: Int, down: Bool) {
+        let bit = UInt32(button)
+        if down { mouseButtons |= bit } else { mouseButtons &= ~bit }
     }
 
-    override func scrollWheel(with event: NSEvent) {
-        updateMouse(event)
-        // ysfx wants wheel steps normalized to ±1; trackpads send many small precise deltas.
-        let factor = event.hasPreciseScrollingDeltas ? 0.1 : 1
-        wheel += Double(event.scrollingDeltaY) * factor
-        hwheel += Double(event.scrollingDeltaX) * factor
+    func scroll(dx: Double, dy: Double) {
+        wheel += dy
+        hwheel += dx
     }
 
-    // MARK: Keyboard
-
-    override func keyDown(with event: NSEvent) { sendKey(event, press: true) }
-    override func keyUp(with event: NSEvent) { sendKey(event, press: false) }
-
-    override func flagsChanged(with event: NSEvent) {
-        mods = Self.translate(event.modifierFlags)
+    func setHover(_ inside: Bool, from view: JSFXGraphicsView) {
+        if inside { activeView = view }
+        if inside || activeView === view { mouseInside = inside }
     }
 
-    private func sendKey(_ event: NSEvent, press: Bool) {
+    func key(_ event: NSEvent, press: Bool) {
         guard let node, let key = Self.translateKey(event) else { return }
         mods = Self.translate(event.modifierFlags)
         node.graphicsAddKey(mods: mods, key: key, press: press)
+    }
+
+    func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
+        mods = Self.translate(flags)
     }
 
     /// Same mapping as ysfx's own plugin (JUCE): Control → ctrl, Command → super.
@@ -281,15 +259,15 @@ final class JSFXGraphicsView: NSView {
             }
         }
         if event.keyCode == 53 { return UInt32(ysfx_key_escape) }
-        // Plain characters: the character without modifiers applied (like REAPER), lowercase.
+        // Plain characters: the character without modifiers applied (like REAPER).
         guard let scalar = (event.charactersIgnoringModifiers ?? event.characters)?.unicodeScalars.first else { return nil }
         return scalar.value
     }
 
-    // MARK: Menu and cursor (called from inside @gfx)
+    // MARK: Menu (called from inside @gfx)
 
     private func showMenu(spec: UnsafePointer<CChar>, x: Int32, y: Int32) -> Int32 {
-        guard let parsed = ysfx_parse_menu(spec) else { return 0 }
+        guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
         defer { ysfx_menu_free(parsed) }
 
         let root = NSMenu()
@@ -298,21 +276,22 @@ final class JSFXGraphicsView: NSView {
         for i in 0..<Int(parsed.pointee.insn_count) {
             let insn = parsed.pointee.insns[i]
             let name = insn.name.map { String(cString: $0) } ?? ""
-            let flags = insn.item_flags
+            let disabled = insn.item_flags & UInt32(ysfx_menu_item_disabled.rawValue) != 0
+            let checked = insn.item_flags & UInt32(ysfx_menu_item_checked.rawValue) != 0
             switch insn.opcode {
             case ysfx_menu_item:
-                let item = NSMenuItem(title: name, action: #selector(menuItemChosen(_:)), keyEquivalent: "")
-                item.target = self
+                let item = NSMenuItem(title: name, action: #selector(MenuTarget.chosen(_:)), keyEquivalent: "")
+                item.target = MenuTarget.shared
                 item.tag = Int(insn.id)
-                item.isEnabled = flags & UInt32(ysfx_menu_item_disabled.rawValue) == 0
-                item.state = flags & UInt32(ysfx_menu_item_checked.rawValue) != 0 ? .on : .off
+                item.isEnabled = !disabled
+                item.state = checked ? .on : .off
                 stack.last?.addItem(item)
             case ysfx_menu_separator:
                 stack.last?.addItem(.separator())
             case ysfx_menu_sub:
                 let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
-                item.isEnabled = flags & UInt32(ysfx_menu_item_disabled.rawValue) == 0
-                item.state = flags & UInt32(ysfx_menu_item_checked.rawValue) != 0 ? .on : .off
+                item.isEnabled = !disabled
+                item.state = checked ? .on : .off
                 let sub = NSMenu(title: name)
                 sub.autoenablesItems = false
                 item.submenu = sub
@@ -325,20 +304,138 @@ final class JSFXGraphicsView: NSView {
             }
         }
 
-        selectedMenuItem = 0
-        let point = NSPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
-        root.popUp(positioning: nil, at: point, in: self) // returns when the menu closes
+        MenuTarget.shared.selected = 0
+        let canvasPoint = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
+        root.popUp(positioning: nil, at: view.viewPoint(fromCanvas: canvasPoint), in: view) // returns when closed
         // The mouse button was released while the menu was open.
         mouseButtons = 0
-        return selectedMenuItem
+        return MenuTarget.shared.selected
     }
 
-    @objc private func menuItemChosen(_ sender: NSMenuItem) {
-        selectedMenuItem = Int32(sender.tag)
+    /// Receives the chosen menu item (NSMenuItem needs an Objective-C target).
+    private final class MenuTarget: NSObject {
+        static let shared = MenuTarget()
+        var selected: Int32 = 0
+        @objc func chosen(_ sender: NSMenuItem) { selected = Int32(sender.tag) }
     }
+}
+
+/// Shows a renderer's image (scaled to fit, keeping the aspect ratio) and forwards input to it.
+final class JSFXGraphicsView: NSView {
+    let renderer: JSFXGraphicsRenderer
+    /// The plugin's own window drives the canvas size; embedded views only scale the image.
+    private let drivesCanvasSize: Bool
+    private var trackingArea: NSTrackingArea?
+
+    init(renderer: JSFXGraphicsRenderer, drivesCanvasSize: Bool) {
+        self.renderer = renderer
+        self.drivesCanvasSize = drivesCanvasSize
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.contentsGravity = .resizeAspect
+        show(renderer.image)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { renderer.attach(self) } else { renderer.detach(self) }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if drivesCanvasSize { renderer.resize(to: newSize) }
+    }
+
+    func show(_ image: CGImage?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.contents = image
+        CATransaction.commit()
+    }
+
+    // MARK: Coordinates
+
+    /// Where the canvas is drawn inside the view (aspect fit).
+    private var canvasRect: CGRect {
+        let canvas = renderer.size
+        guard canvas.width > 0, canvas.height > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
+        let factor = min(bounds.width / canvas.width, bounds.height / canvas.height)
+        let size = CGSize(width: canvas.width * factor, height: canvas.height * factor)
+        return CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
+                      width: size.width, height: size.height)
+    }
+
+    private func canvasPoint(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        let rect = canvasRect
+        let canvas = renderer.size
+        return CGPoint(x: (p.x - rect.minX) * canvas.width / max(rect.width, 1),
+                       y: (p.y - rect.minY) * canvas.height / max(rect.height, 1))
+    }
+
+    func viewPoint(fromCanvas point: CGPoint) -> CGPoint {
+        let rect = canvasRect
+        let canvas = renderer.size
+        return CGPoint(x: rect.minX + point.x * rect.width / max(canvas.width, 1),
+                       y: rect.minY + point.y * rect.height / max(canvas.height, 1))
+    }
+
+    // MARK: Mouse
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds,
+                                  options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    private func move(_ event: NSEvent) {
+        renderer.mouseMoved(to: canvasPoint(event), flags: event.modifierFlags, from: self)
+    }
+
+    override func mouseEntered(with event: NSEvent) { renderer.setHover(true, from: self); move(event) }
+    override func mouseExited(with event: NSEvent) { renderer.setHover(false, from: self) }
+    override func mouseMoved(with event: NSEvent) { move(event) }
+    override func mouseDragged(with event: NSEvent) { move(event) }
+    override func rightMouseDragged(with event: NSEvent) { move(event) }
+    override func otherMouseDragged(with event: NSEvent) { move(event) }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        move(event)
+        renderer.setButton(ysfx_button_left, down: true)
+    }
+    override func mouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_left, down: false) }
+    override func rightMouseDown(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_right, down: true) }
+    override func rightMouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_right, down: false) }
+    override func otherMouseDown(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_middle, down: true) }
+    override func otherMouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_middle, down: false) }
+
+    override func scrollWheel(with event: NSEvent) {
+        move(event)
+        // ysfx wants wheel steps normalized to ±1; trackpads send many small precise deltas.
+        let factor = event.hasPreciseScrollingDeltas ? 0.1 : 1
+        renderer.scroll(dx: Double(event.scrollingDeltaX) * factor, dy: Double(event.scrollingDeltaY) * factor)
+    }
+
+    // MARK: Keyboard
+
+    override func keyDown(with event: NSEvent) { renderer.key(event, press: true) }
+    override func keyUp(with event: NSEvent) { renderer.key(event, press: false) }
+    override func flagsChanged(with event: NSEvent) { renderer.modifiersChanged(event.modifierFlags) }
 
     /// `gfx_setcursor` uses Windows cursor resource IDs.
-    private func setCursor(_ id: Int32) {
+    func setPluginCursor(_ id: Int32) {
         let cursor: NSCursor
         switch id {
         case 32513: cursor = .iBeam
@@ -350,22 +447,44 @@ final class JSFXGraphicsView: NSView {
         case 32649: cursor = .pointingHand
         default: cursor = .arrow
         }
-        if mouseInside { cursor.set() }
+        cursor.set()
     }
 }
 
-/// Window showing a JSFX plugin's graphics.
+/// Embeds a plugin's graphics in SwiftUI (effects editor, menu, rack).
+struct JSFXGraphicsEmbed: NSViewRepresentable {
+    let renderer: JSFXGraphicsRenderer
+
+    func makeNSView(context: Context) -> JSFXGraphicsView {
+        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: false)
+    }
+
+    func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
+}
+
+/// Embedded graphics with the canvas's aspect ratio, limited to `maxHeight`.
+struct JSFXGraphicsPanel: View {
+    @ObservedObject var renderer: JSFXGraphicsRenderer
+    var maxHeight: CGFloat
+
+    var body: some View {
+        JSFXGraphicsEmbed(renderer: renderer)
+            .id(ObjectIdentifier(renderer)) // new renderer (e.g. after reload) → new view
+            .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: maxHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// Window showing a JSFX plugin's graphics; resizing it resizes the plugin's canvas.
 @MainActor
 final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
-    private let view: JSFXGraphicsView
     private let onClose: () -> Void
 
-    init(title: String, size: (width: Int, height: Int), nodeProvider: @escaping () -> JSFXNode?, onClose: @escaping () -> Void) {
-        let width = size.width > 0 ? size.width : 640
-        let height = size.height > 0 ? size.height : 400
-        view = JSFXGraphicsView(nodeProvider: nodeProvider)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+    init(title: String, renderer: JSFXGraphicsRenderer, onClose: @escaping () -> Void) {
+        let view = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: renderer.size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         self.onClose = onClose
@@ -388,7 +507,6 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        view.stop()
         onClose()
     }
 }

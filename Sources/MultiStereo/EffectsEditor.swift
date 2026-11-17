@@ -417,6 +417,9 @@ struct JSFXEditor: View {
                     .frame(maxHeight: 120)
                 }
             } else if let info = model.jsfxInfo(slotID) {
+                if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 320)
+                }
                 sliders(info)
             }
         }
@@ -435,8 +438,8 @@ struct JSFXEditor: View {
                 }
                 Spacer()
                 if model.jsfxInfo(slotID)?.hasGraphics == true {
-                    Button("Open graphics") { model.openJSFXGraphics(slotID) }
-                        .help("Show the plugin's own user interface in a window")
+                    Button("Open in window") { model.openJSFXGraphics(slotID) }
+                        .help("Show the plugin's own user interface in a separate, resizable window")
                 }
                 Button("Reload") { model.reloadJSFX(slotID) }
                     .help("Load the file again, e.g. after editing it")

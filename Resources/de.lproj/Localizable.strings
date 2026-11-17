@@ -106,6 +106,18 @@
 "Plugins that only process MIDI have no effect on audio." = "Plugins, die nur MIDI verarbeiten, wirken nicht auf den Ton.";
 "MIDI only" = "Nur MIDI";
 "%lld of %lld plugins, %lld hidden by filters" = "%lld von %lld Plugins, %lld durch Filter ausgeblendet";
-"Open graphics" = "Grafik öffnen";
-"Show the plugin's own user interface in a window" = "Die eigene Oberfläche des Plugins in einem Fenster zeigen";
 "Graphics" = "Grafik";
+
+/* Embedded graphics and rack */
+"Open in window" = "Im Fenster öffnen";
+"Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
+"Show the plugins' own graphics here" = "Die Grafik der Plugins hier anzeigen";
+"Rack" = "Rack";
+"Open the rack: all chains with plugin graphics, also usable as a desktop widget" = "Rack öffnen: alle Ketten mit Plugin-Grafik, auch als Schreibtisch-Widget nutzbar";
+"MultiStereo Rack" = "MultiStereo-Rack";
+"Window" = "Fenster";
+"Always on top" = "Immer im Vordergrund";
+"On desktop" = "Auf dem Schreibtisch";
+"Placement" = "Platzierung";
+"Edit" = "Bearbeiten";
+"%lld controls" = "%lld Regler";

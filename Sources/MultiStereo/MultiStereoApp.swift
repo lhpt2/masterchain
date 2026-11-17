@@ -86,6 +86,15 @@ struct EffectsSummaryView: View {
             HStack {
                 Text("Effects").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
+                if hasAnyGraphics {
+                    Toggle("Graphics", isOn: $model.showGraphicsInMenu)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                        .help("Show the plugins' own graphics here")
+                }
+                Button("Rack") { model.showRack() }
+                    .controlSize(.small)
+                    .help("Open the rack: all chains with plugin graphics, also usable as a desktop widget")
                 Button("Edit…") { model.showEffectsEditor() }
                     .controlSize(.small)
             }
@@ -107,8 +116,21 @@ struct EffectsSummaryView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                if model.showGraphicsInMenu {
+                    ForEach(model.graphicsSlots(for: pair)) { slot in
+                        if let renderer = model.graphicsRenderer(slot.id) {
+                            JSFXGraphicsPanel(renderer: renderer, maxHeight: 150)
+                                .opacity(slot.bypassed ? 0.5 : 1)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private var hasAnyGraphics: Bool {
+        (0..<model.pairCount).contains { !model.graphicsSlots(for: $0).isEmpty }
     }
 }
 

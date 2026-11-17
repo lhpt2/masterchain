@@ -22,6 +22,35 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 
+# App icon: Resources/AppIcon.svg (or AppIcon.png, ideally 1024×1024) becomes AppIcon.icns.
+ICON_SRC=""
+[ -f Resources/AppIcon.svg ] && ICON_SRC=Resources/AppIcon.svg
+[ -z "$ICON_SRC" ] && [ -f Resources/AppIcon.png ] && ICON_SRC=Resources/AppIcon.png
+if [ -n "$ICON_SRC" ]; then
+    WORK="$(mktemp -d)"
+    if [ "${ICON_SRC##*.}" = "svg" ]; then
+        # Quick Look renders SVG files (macOS has no other SVG converter built in).
+        qlmanage -t -s 1024 -o "$WORK" "$ICON_SRC" >/dev/null 2>&1
+        BASE="$WORK/$(basename "$ICON_SRC").png"
+    else
+        BASE="$ICON_SRC"
+    fi
+    if [ -f "$BASE" ]; then
+        ICONSET="$WORK/AppIcon.iconset"
+        mkdir -p "$ICONSET"
+        for size in 16 32 128 256 512; do
+            sips -z $size $size "$BASE" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+            sips -z $((size * 2)) $((size * 2)) "$BASE" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+        done
+        iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$APP/Contents/Info.plist"
+    else
+        echo "Warning: could not render $ICON_SRC; building without an icon."
+    fi
+    rm -rf "$WORK"
+fi
+
 # Licenses of bundled third-party code (versions with JSFX).
 if [ -d ThirdParty/ysfx ]; then
     LICENSES="$APP/Contents/Resources/ThirdPartyLicenses"

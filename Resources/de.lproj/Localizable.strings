@@ -104,9 +104,25 @@
 "Add a JSFX folder" = "JSFX-Ordner hinzufügen";
 "Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
 "Plugins with their own graphics but no sliders can't be operated in MultiStereo yet." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in MultiStereo noch nicht bedienen.";
-"Hide MIDI-only plugins" = "Reine MIDI-Plugins ausblenden";
-"Plugins that only process MIDI have no effect on audio." = "Plugins, die nur MIDI verarbeiten, wirken nicht auf den Ton.";
 "Graphics only" = "Nur Grafik";
 "Graphics not shown" = "Grafik nicht angezeigt";
 "MIDI only" = "Nur MIDI";
 "%lld of %lld plugins, %lld hidden by filters" = "%lld von %lld Plugins, %lld durch Filter ausgeblendet";
+"Only audio effects" = "Nur Audio-Effekte";
+"Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators." = "Blendet Plugins aus, die den eingehenden Ton nicht bearbeiten: MIDI-Werkzeuge, Synths, Sampler und Generatoren.";
+"Instrument" = "Instrument";
+"Category" = "Kategorie";
+"All plugins (%lld)" = "Alle Plugins (%lld)";
+"Tags" = "Tags";
+"%@ (%lld)" = "%@ (%lld)";
+"Without tags (%lld)" = "Ohne Tags (%lld)";
+"Folders" = "Ordner";
+"Top level" = "Oberste Ebene";
+
+/* Gain staging */
+"Gain staging" = "Gain-Staging";
+"Show input/output gain and level meters for each effect" = "Ein-/Ausgangsverstärkung und Pegelmeter für jeden Effekt zeigen";
+"In" = "In";
+"Out" = "Out";
+"Level" = "Pegel";
+"Gain in dB. Drag up or down, double-click for 0 dB." = "Verstärkung in dB. Nach oben oder unten ziehen, Doppelklick für 0 dB.";

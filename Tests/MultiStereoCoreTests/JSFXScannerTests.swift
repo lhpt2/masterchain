@@ -110,4 +110,57 @@ final class JSFXScannerTests: XCTestCase {
         XCTAssertFalse(JSFXScanner.containsAudioAccess("myspl0 = 1"))
         XCTAssertFalse(JSFXScanner.containsAudioAccess("obj.spl0 = 1"))
     }
+
+    func testAudioReadDetection() {
+        XCTAssertTrue(JSFXScanner.containsAudioRead("spl0 *= g"))
+        XCTAssertTrue(JSFXScanner.containsAudioRead("x = spl0 + spl1"))
+        XCTAssertTrue(JSFXScanner.containsAudioRead("y = spl(ch)"))
+        XCTAssertTrue(JSFXScanner.containsAudioRead("spl0 == 0 ? x = 1"))
+        XCTAssertFalse(JSFXScanner.containsAudioRead("spl0 = osc"))
+        XCTAssertFalse(JSFXScanner.containsAudioRead("spl0 = spl1 = osc * 0.5"))
+        XCTAssertFalse(JSFXScanner.containsAudioRead("spl(i) = 0"))
+        XCTAssertFalse(JSFXScanner.containsAudioRead("splitter = 1"))
+    }
+
+    func testSynthIsAnInstrument() throws {
+        let synth = try XCTUnwrap(JSFXScanner.analyze("""
+        desc:Tiny Synth
+        @block
+        while (midirecv(o, m1, m2, m3)) ( note = m2; );
+        @sample
+        osc += 0.01;
+        spl0 = spl1 = sin(osc) * 0.3;
+        """))
+        XCTAssertTrue(synth.isInstrument)
+        XCTAssertFalse(synth.isMIDIOnly)
+    }
+
+    func testInstrumentByPinsAndTags() throws {
+        let noInputs = try XCTUnwrap(JSFXScanner.analyze("desc:Noise\nin_pin:none\nout_pin:L\n@sample\nspl0 *= 0.5;"))
+        XCTAssertTrue(noInputs.isInstrument)
+        let tagged = try XCTUnwrap(JSFXScanner.analyze("desc:Gen\ntags:generator\n@sample\nspl0 += 0.1;"))
+        XCTAssertTrue(tagged.isInstrument)
+    }
+
+    func testEffectIsNotAnInstrument() throws {
+        let gain = try XCTUnwrap(JSFXScanner.analyze("desc:Gain\ntags:utility\n@sample\nspl0 *= 2; spl1 *= 2;"))
+        XCTAssertFalse(gain.isInstrument)
+        XCTAssertFalse(gain.isMIDIOnly)
+        let entry = JSFXPluginEntry(path: "/g", name: gain.name, folder: "", tags: gain.tags)
+        XCTAssertTrue(entry.isAudioEffect)
+    }
+
+    func testCategoriesAndFolders() {
+        let entries = [
+            JSFXPluginEntry(path: "/a", name: "A", folder: "Saike", tags: ["Dynamics", "compressor"]),
+            JSFXPluginEntry(path: "/b", name: "B", folder: "Saike", tags: ["dynamics"]),
+            JSFXPluginEntry(path: "/c", name: "C", folder: "", tags: ["eq"]),
+        ]
+        let categories = JSFXScanner.categories(of: entries)
+        XCTAssertEqual(categories.first?.name, "dynamics")
+        XCTAssertEqual(categories.first?.count, 2)
+        XCTAssertEqual(Set(categories.map(\.name)), ["dynamics", "compressor", "eq"])
+        XCTAssertEqual(JSFXScanner.folders(of: entries).map(\.name), ["", "Saike"])
+        XCTAssertEqual(JSFXScanner.folders(of: entries).last?.count, 2)
+    }
 }

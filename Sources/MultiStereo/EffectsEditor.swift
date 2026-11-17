@@ -42,6 +42,14 @@ final class EffectsSelection: ObservableObject {
     @Published var jsfxBrowser: JSFXBrowserMode?
 }
 
+/// Category filter of the plugin browser.
+enum BrowserCategory: Hashable {
+    case all
+    case tag(String)
+    case untagged
+    case folder(String)
+}
+
 /// What the plugin browser is used for.
 enum JSFXBrowserMode: Identifiable, Equatable {
     case add
@@ -123,6 +131,9 @@ struct EffectsEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Toggle("Gain staging", isOn: $model.showGainStaging)
+                    .toggleStyle(.checkbox)
+                    .help("Show input/output gain and level meters for each effect")
                 Menu("Add effect") {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
@@ -178,6 +189,11 @@ struct EffectsEditorView: View {
 
             Spacer()
 
+            if model.showGainStaging, !slot.bypassed {
+                EffectMeters(slotID: slot.id, compact: true)
+                    .frame(width: 90)
+            }
+
             Button { model.moveSlot(slot.id, in: pair, by: -1) } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
@@ -220,6 +236,10 @@ struct EffectsEditorView: View {
 
     @ViewBuilder
     private var detail: some View {
+        if let slot = selectedSlot, model.showGainStaging {
+            GainStagingStrip(slot: slot, pair: selection.pair)
+            Divider()
+        }
         if let slot = selectedSlot {
             switch slot.kind {
             case .eq(let profileID):
@@ -247,16 +267,26 @@ struct JSFXBrowser: View {
     let onCancel: () -> Void
 
     @State private var query = ""
+    @State private var category: BrowserCategory = .all
     @State private var selected: String?
     @State private var showFolders = false
 
     /// Catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
         model.jsfxCatalog.filter { entry in
-            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideMIDIOnlyJSFX && entry.isMIDIOnly)
+            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideNonAudioJSFX && !entry.isAudioEffect)
         }
     }
-    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(usable, query: query) }
+    /// Usable plugins in the chosen category.
+    private var inCategory: [JSFXPluginEntry] {
+        switch category {
+        case .all: return usable
+        case .tag(let tag): return usable.filter { $0.categories.contains(tag) }
+        case .untagged: return usable.filter { $0.tags.isEmpty }
+        case .folder(let folder): return usable.filter { $0.folder == folder }
+        }
+    }
+    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(inCategory, query: query) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -272,10 +302,15 @@ struct JSFXBrowser: View {
                 .textFieldStyle(.roundedBorder)
 
             HStack(spacing: 16) {
+                categoryPicker
+                Spacer()
+            }
+
+            HStack(spacing: 16) {
                 Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
                     .help("Plugins with their own graphics but no sliders can't be operated in MultiStereo yet.")
-                Toggle("Hide MIDI-only plugins", isOn: $model.hideMIDIOnlyJSFX)
-                    .help("Plugins that only process MIDI have no effect on audio.")
+                Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
+                    .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
             }
             .toggleStyle(.checkbox)
             .font(.callout)
@@ -299,6 +334,7 @@ struct JSFXBrowser: View {
                                     badge("Graphics not shown")
                                 }
                                 if entry.isMIDIOnly { badge("MIDI only") }
+                                if entry.isInstrument { badge("Instrument") }
                             }
                             Text(location(entry))
                                 .font(.caption)
@@ -381,6 +417,39 @@ struct JSFXBrowser: View {
             .controlSize(.small)
         }
         .padding(.top, 4)
+    }
+
+    /// Filter by the plugins' tags (from their `tags:` lines) or by folder.
+    private var categoryPicker: some View {
+        let tags = JSFXScanner.categories(of: usable)
+        let folders = JSFXScanner.folders(of: usable)
+        let untagged = usable.filter { $0.tags.isEmpty }.count
+        return Picker("Category", selection: $category) {
+            Text("All plugins (\(usable.count))").tag(BrowserCategory.all)
+            if !tags.isEmpty {
+                Section("Tags") {
+                    ForEach(tags, id: \.name) { tag in
+                        Text("\(tag.name.capitalized) (\(tag.count))").tag(BrowserCategory.tag(tag.name))
+                    }
+                    if untagged > 0 {
+                        Text("Without tags (\(untagged))").tag(BrowserCategory.untagged)
+                    }
+                }
+            }
+            if folders.count > 1 {
+                Section("Folders") {
+                    ForEach(folders, id: \.name) { folder in
+                        Text("\(folder.name.isEmpty ? String(localized: "Top level") : folder.name) (\(folder.count))")
+                            .tag(BrowserCategory.folder(folder.name))
+                    }
+                }
+            }
+        }
+        .fixedSize()
+        .onChange(of: model.jsfxCatalog) {
+            // The chosen category may be gone after a rescan.
+            if inCategory.isEmpty { category = .all }
+        }
     }
 
     private func badge(_ text: LocalizedStringKey) -> some View {

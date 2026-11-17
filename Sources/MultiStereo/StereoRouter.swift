@@ -26,8 +26,10 @@ final class StereoRouter {
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
     static let maxChannels = 128
 
-    /// Per-channel EQ (applied after routing and volume).
-    let eq = EQBank(channelCount: StereoRouter.maxChannels)
+    /// Effect chain per output pair (runs after routing, before volume).
+    let effects = EffectEngine()
+    /// Unity gains for the mixer; volume is applied after the effect chains.
+    private let unityGains = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
 
     /// Sample rate of the running device (48 kHz until started).
     private(set) var sampleRate: Double = 48_000
@@ -38,12 +40,14 @@ final class StereoRouter {
 
     init() {
         gainsPtr.initialize(repeating: 1, count: Self.maxChannels)
+        unityGains.initialize(repeating: 1, count: Self.maxChannels)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
     }
 
     deinit {
         stop()
         gainsPtr.deallocate()
+        unityGains.deallocate()
         routesPtr.deallocate()
     }
 
@@ -141,13 +145,15 @@ final class StereoRouter {
     private func startIO() throws {
         let gainsPtr = self.gainsPtr
         let routesPtr = self.routesPtr
-        let eq = self.eq
+        let effects = self.effects
+        let unityGains = self.unityGains
 
         var procID: AudioDeviceIOProcID?
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            Self.render(input: input, output: output, routes: routesPtr, gains: gainsPtr, eq: eq)
+            Self.render(input: input, output: output, routes: routesPtr,
+                        gains: gainsPtr, unityGains: unityGains, effects: effects)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
@@ -191,12 +197,30 @@ final class StereoRouter {
         return nil
     }
 
+    /// Mutable pointer + stride for an output channel, counted across all buffers.
+    @inline(__always)
+    private static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
+        -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)? {
+        var base = 0
+        for buffer in list {
+            let channels = Int(buffer.mNumberChannels)
+            if flatIndex < base + channels {
+                guard let data = buffer.mData, channels > 0 else { return nil }
+                let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
+                return (data.assumingMemoryBound(to: Float.self) + (flatIndex - base), channels, frames)
+            }
+            base += channels
+        }
+        return nil
+    }
+
     private static func render(input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
                                routes: UnsafeMutablePointer<UInt8>,
                                gains: UnsafeMutablePointer<Float>,
-                               eq: EQBank) {
-        eq.syncFromMainThread()
+                               unityGains: UnsafeMutablePointer<Float>,
+                               effects: EffectEngine) {
+        effects.sync()
 
         var inputChannels = 0
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
@@ -205,19 +229,54 @@ final class StereoRouter {
         let left = indices.flatMap { channel(input, $0.left) }
         let right = indices.flatMap { channel(input, $0.right) }
 
-        var flat = 0
+        // 1. Routing (at unity gain).
+        var outputChannels = 0
         for buffer in output {
             let channels = Int(buffer.mNumberChannels)
-            defer { flat += channels }
+            defer { outputChannels += channels }
             guard let raw = buffer.mData, channels > 0 else { continue }
             let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
-            let dst = raw.assumingMemoryBound(to: Float.self)
-            Mixer.render(output: dst,
-                         channels: channels, frames: frames, firstChannel: flat,
+            Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
+                         channels: channels, frames: frames, firstChannel: outputChannels,
                          left: left, right: right,
-                         routes: routes, gains: gains, routeCount: maxChannels)
-            for c in 0..<channels {
-                eq.process(channel: flat + c, data: dst + c, stride: channels, frames: frames)
+                         routes: routes, gains: unityGains, routeCount: maxChannels)
+        }
+
+        // 2. Effect chain per pair, 3. volume.
+        let channelLimit = min(outputChannels, maxChannels)
+        var pair = 0
+        while pair * 2 < channelLimit {
+            defer { pair += 1 }
+            let lIndex = pair * 2
+            let rIndex = lIndex + 1
+            guard let l = outputChannel(output, lIndex) else { continue }
+            let r = rIndex < channelLimit ? outputChannel(output, rIndex) : nil
+            let gainL = gains[lIndex]
+            let gainR = rIndex < maxChannels ? gains[rIndex] : 0
+            let frames = min(l.frames, r?.frames ?? l.frames)
+
+            if effects.hasChain(pair: pair) {
+                let scratchL = effects.scratchL
+                let scratchR = effects.scratchR
+                var start = 0
+                while start < frames {
+                    let n = min(EffectEngine.maxFrames, frames - start)
+                    for f in 0..<n {
+                        scratchL[f] = l.data[(start + f) * l.stride]
+                        scratchR[f] = r.map { $0.data[(start + f) * $0.stride] } ?? 0
+                    }
+                    effects.processScratch(pair: pair, frames: n)
+                    for f in 0..<n {
+                        l.data[(start + f) * l.stride] = scratchL[f] * gainL
+                    }
+                    if let r {
+                        for f in 0..<n { r.data[(start + f) * r.stride] = scratchR[f] * gainR }
+                    }
+                    start += n
+                }
+            } else {
+                if gainL != 1 { for f in 0..<l.frames { l.data[f * l.stride] *= gainL } }
+                if let r, gainR != 1 { for f in 0..<r.frames { r.data[f * r.stride] *= gainR } }
             }
         }
     }

@@ -36,17 +36,12 @@
 "Please select an output device." = "Bitte ein Ausgabegerät wählen.";
 "Output device was disconnected." = "Ausgabegerät wurde getrennt.";
 
-/* Equalizer */
-"Equalizer" = "Equalizer";
+/* Effects and equalizer */
 "Edit…" = "Bearbeiten …";
-"No EQ" = "Kein EQ";
-"Edit this EQ" = "Diesen EQ bearbeiten";
 "EQ %lld" = "EQ %lld";
 "Profile" = "Profil";
 "Name" = "Name";
 "New profile" = "Neues Profil";
-"Delete profile" = "Profil löschen";
-"No EQ profile yet." = "Noch kein EQ-Profil.";
 "Curves" = "Kurven";
 "Flat" = "Linear";
 "Bass boost" = "Bass anheben";
@@ -56,6 +51,21 @@
 "Bass cut" = "Bass absenken";
 "Preamp" = "Vorverstärkung";
 "Reset" = "Zurücksetzen";
-"Not used by any output pair. Assign it in the menu under Equalizer." = "Wird von keinem Ausgangspaar verwendet. Zuweisen im Menü unter „Equalizer“.";
 "Used by: %@" = "Verwendet von: %@";
 "Double-click to reset" = "Doppelklick zum Zurücksetzen";
+"Effects" = "Effekte";
+"No effects" = "Keine Effekte";
+"EQ: %@" = "EQ: %@";
+"Select an output device first." = "Bitte zuerst ein Ausgabegerät wählen.";
+"Output pair" = "Ausgangspaar";
+"Signal flow: routing → effects (top to bottom) → volume" = "Signalfluss: Routing → Effekte (von oben nach unten) → Lautstärke";
+"Add effect" = "Effekt hinzufügen";
+"10-band EQ" = "10-Band-EQ";
+"No effects on this pair." = "Keine Effekte auf diesem Paar.";
+"Bypass" = "Ein/Aus (Bypass)";
+"Move up" = "Nach oben";
+"Move down" = "Nach unten";
+"Remove from chain" = "Aus der Kette entfernen";
+"Select an effect to edit it." = "Wähle einen Effekt aus, um ihn zu bearbeiten.";
+"Delete profile (also removes it from all chains)" = "Profil löschen (entfernt es auch aus allen Ketten)";
+"Not used by any output pair." = "Wird von keinem Ausgangspaar verwendet.";

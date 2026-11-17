@@ -15,7 +15,7 @@ final class RouterModel: ObservableObject {
             defaults.set(selectedUID, forKey: Keys.device)
             loadRoutes()
             loadVolumes()
-            loadEQAssignments()
+            loadEffects()
             if isRunning { start() }
         }
     }
@@ -49,18 +49,18 @@ final class RouterModel: ObservableObject {
     @Published var eqProfiles: [EQProfile] {
         didSet {
             if let data = EQStorage.encodeProfiles(eqProfiles) { defaults.set(data, forKey: Keys.eqProfiles) }
-            pushEQ()
+            pushEffects()
         }
     }
 
-    /// EQ profile per output pair of the selected device (`nil` = no EQ). Saved per device.
-    @Published var pairEQ: [UUID?] = [] {
+    /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
+    @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
-            pushEQ()
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]] ?? [:]
-            all[selectedUID] = EQStorage.encodeAssignments(pairEQ)
-            defaults.set(all, forKey: Keys.eqAssignments)
+            pushEffects()
+            guard !selectedUID.isEmpty, selectedDevice != nil, let data = EffectStorage.encode(pairEffects) else { return }
+            var all = defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]
+            all[selectedUID] = data
+            defaults.set(all, forKey: Keys.effects)
         }
     }
 
@@ -90,7 +90,9 @@ final class RouterModel: ObservableObject {
     private let hud = VolumeHUD()
     private var mediaKeyTap: MediaKeyTap?
     private var permissionTimer: Timer?
-    private lazy var eqWindow = EQWindowController(model: self)
+    private lazy var effectsWindow = EffectsWindowController(model: self)
+    /// Live effect instances by slot ID, reused across changes so filters keep their state.
+    private var effectNodes: [UUID: EffectNode] = [:]
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -99,7 +101,9 @@ final class RouterModel: ObservableObject {
         static let volumes = "pairVolumesByDevice"
         static let volumeKeys = "volumeKeysEnabled"
         static let eqProfiles = "eqProfiles"
+        /// Older setting (one EQ per pair), migrated into `effects`.
         static let eqAssignments = "eqAssignmentsByDevice"
+        static let effects = "effectChainsByDevice"
         static let running = "wasRunning"
     }
 
@@ -115,9 +119,9 @@ final class RouterModel: ObservableObject {
         }
         loadRoutes()
         loadVolumes()
-        loadEQAssignments()
+        loadEffects()
         router.onSampleRateChange = { [weak self] _ in
-            MainActor.assumeIsolated { self?.pushEQ() }
+            MainActor.assumeIsolated { self?.pushEffects() }
         }
         observeDeviceList()
         updateMediaKeyTap(prompt: false)
@@ -141,20 +145,67 @@ final class RouterModel: ObservableObject {
     func ensureRoutes() {
         if routes.count != channelCount { loadRoutes() }
         if pairVolumes.count != pairCount { loadVolumes() }
-        if pairEQ.count != pairCount { loadEQAssignments() }
+        if pairEffects.count != pairCount { loadEffects() }
     }
 
-    // MARK: Equalizer
+    // MARK: Effects
 
-    func eqProfileID(for pair: Int) -> UUID? {
-        pair < pairEQ.count ? pairEQ[pair] : nil
+    func chain(for pair: Int) -> [EffectSlot] {
+        pair < pairEffects.count ? pairEffects[pair] : []
     }
 
-    func setEQProfile(_ id: UUID?, for pair: Int) {
+    func updateChain(for pair: Int, _ change: (inout [EffectSlot]) -> Void) {
         ensureRoutes()
-        guard pair < pairEQ.count else { return }
-        pairEQ[pair] = id
+        guard pair < pairEffects.count else { return }
+        var chain = pairEffects[pair]
+        change(&chain)
+        pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
     }
+
+    /// Appends a built-in EQ with a new flat profile to the pair's chain and returns the slot ID.
+    @discardableResult
+    func addEQ(to pair: Int) -> UUID? {
+        guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
+        let slot = EffectSlot(kind: .eq(profileID: addEQProfile()))
+        updateChain(for: pair) { $0.append(slot) }
+        return slot.id
+    }
+
+    func removeSlot(_ id: UUID, from pair: Int) {
+        updateChain(for: pair) { $0.removeAll { $0.id == id } }
+    }
+
+    func moveSlot(_ id: UUID, in pair: Int, by offset: Int) {
+        updateChain(for: pair) { chain in
+            guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
+            chain = EffectChain.move(chain, index: index, by: offset)
+        }
+    }
+
+    func updateSlot(_ id: UUID, in pair: Int, _ change: (inout EffectSlot) -> Void) {
+        updateChain(for: pair) { chain in
+            guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
+            change(&chain[index])
+        }
+    }
+
+    /// Short description of a chain for the menu, e.g. "EQ: Sub → EQ: Loudness".
+    func chainSummary(for pair: Int) -> String {
+        let names = chain(for: pair).filter { !$0.bypassed }.map(slotName)
+        return names.isEmpty ? String(localized: "No effects") : names.joined(separator: " → ")
+    }
+
+    func slotName(_ slot: EffectSlot) -> String {
+        switch slot.kind {
+        case .eq(let id): return String(localized: "EQ: \(eqProfile(id)?.name ?? "?")")
+        }
+    }
+
+    func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {
+        effectsWindow.show(pair: pair, slot: slot)
+    }
+
+    // MARK: EQ profiles
 
     func eqProfile(_ id: UUID?) -> EQProfile? {
         eqProfiles.first { $0.id == id }
@@ -176,60 +227,48 @@ final class RouterModel: ObservableObject {
         return profile.id
     }
 
+    /// Deletes a profile and removes the EQ slots that use it (on the selected device;
+    /// other devices drop them when their chains are loaded).
     func deleteEQProfile(_ id: UUID) {
         eqProfiles.removeAll { $0.id == id }
-        // Other devices drop the deleted ID when their assignments are loaded.
-        pairEQ = pairEQ.map { $0 == id ? nil : $0 }
+        pairEffects = pairEffects.map { $0.filter { $0.eqProfileID != id } }
     }
 
-    /// Pairs of the selected device that use a profile, e.g. "1/2, 3/4".
+    /// Pairs of the selected device whose chain uses a profile, e.g. "1/2, 3/4".
     func pairsUsing(_ id: UUID) -> String {
-        pairEQ.indices.filter { pairEQ[$0] == id }.map(pairLabel).joined(separator: ", ")
+        pairEffects.indices.filter { pairEffects[$0].contains { $0.eqProfileID == id } }
+            .map(pairLabel).joined(separator: ", ")
     }
 
-    func showEQEditor(selecting id: UUID? = nil) {
-        eqWindow.show(selecting: id)
-    }
-
-    private func loadEQAssignments() {
-        let saved = (defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]])?[selectedUID]
-        pairEQ = EQStorage.decodeAssignments(saved, pairCount: pairCount, validIDs: Set(eqProfiles.map(\.id)))
-    }
-
-    /// Computes the filters for every output channel and hands them to the audio thread.
-    private func pushEQ() {
-        let sampleRate = router.sampleRate
-        var cache: [UUID: ChannelEQ] = [:]
-        let channels: [ChannelEQ?] = (0..<channelCount).map { channel in
-            guard let id = eqProfileID(for: channel / 2), let profile = eqProfile(id) else { return nil }
-            if let cached = cache[id] { return cached }
-            let eq = ChannelEQ(sections: GraphicEQ.sections(gains: profile.gains, sampleRate: sampleRate),
-                               preamp: GraphicEQ.decibelsToGain(profile.preamp))
-            cache[id] = eq
-            return eq
+    private func loadEffects() {
+        let valid = Set(eqProfiles.map(\.id))
+        let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
+        if let chains = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
+            pairEffects = chains
+        } else {
+            let old = (defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]])?[selectedUID]
+            pairEffects = EffectStorage.migrate(eqAssignments: old, pairCount: pairCount, validProfileIDs: valid)
         }
-        router.eq.update(channels)
     }
 
-    // MARK: Volume
-
-    var pairCount: Int { Volume.pairCount(channelCount: channelCount) }
-
-    func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
-
-    func volume(for pair: Int) -> PairVolume {
-        pair < pairVolumes.count ? pairVolumes[pair] : PairVolume()
-    }
-
-    func updateVolume(for pair: Int, _ change: (inout PairVolume) -> Void) {
-        ensureRoutes()
-        guard pair < pairVolumes.count else { return }
-        change(&pairVolumes[pair])
-    }
-
-    private func loadVolumes() {
-        let saved = (defaults.dictionary(forKey: Keys.volumes) as? [String: Data])?[selectedUID]
-        pairVolumes = Volume.decode(saved, pairCount: pairCount)
+    /// Builds the live effect nodes for every pair and hands them to the audio thread.
+    private func pushEffects() {
+        let sampleRate = router.sampleRate
+        var nodes: [UUID: EffectNode] = [:]
+        let chains: [[EffectNode]] = (0..<pairCount).map { pair in
+            chain(for: pair).filter { !$0.bypassed }.compactMap { slot -> EffectNode? in
+                switch slot.kind {
+                case .eq(let id):
+                    guard let profile = eqProfile(id) else { return nil }
+                    let node = effectNodes[slot.id] as? EQNode ?? EQNode()
+                    node.update(profile: profile, sampleRate: sampleRate)
+                    nodes[slot.id] = node
+                    return node
+                }
+            }
+        }
+        effectNodes = nodes
+        router.effects.setChains(chains)
     }
 
     // MARK: Volume keys
@@ -309,7 +348,7 @@ final class RouterModel: ObservableObject {
         }
         do {
             try router.start(outputDeviceUID: device.uid)
-            pushEQ() // filters depend on the device's sample rate
+            pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
         } catch {
@@ -330,7 +369,7 @@ final class RouterModel: ObservableObject {
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
             loadVolumes()
-            loadEQAssignments()
+            loadEffects()
         }
     }
 

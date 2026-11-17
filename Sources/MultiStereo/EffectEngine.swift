@@ -1,0 +1,205 @@
+import Foundation
+import MultiStereoCore
+import os
+
+/// An effect in a pair's chain.
+///
+/// Subclasses override `process`, which runs on the real-time audio thread: no allocations,
+/// no blocking locks, no Objective-C/Swift runtime work that may take locks.
+/// Parameter changes from the main thread must be handed over without blocking
+/// (see `EQNode` for the pattern).
+class EffectNode {
+    /// Processes one stereo block in place. For a mono "pair" (odd last channel),
+    /// `right` is a scratch buffer whose result is discarded.
+    func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {}
+}
+
+/// The built-in 10-band graphic EQ as a chain effect.
+final class EQNode: EffectNode {
+    private let bands = GraphicEQ.bandCount
+
+    // Owned by the audio thread.
+    private let active: UnsafeMutablePointer<Biquad>
+    private let activePreamp: UnsafeMutablePointer<Float>
+    private let stateL: UnsafeMutablePointer<BiquadState>
+    private let stateR: UnsafeMutablePointer<BiquadState>
+
+    // Shared, protected by `lock`.
+    private let pending: UnsafeMutablePointer<Biquad>
+    private let pendingPreamp: UnsafeMutablePointer<Float>
+    private let dirty: UnsafeMutablePointer<Bool>
+    private let lock: UnsafeMutablePointer<os_unfair_lock>
+
+    override init() {
+        active = .allocate(capacity: bands)
+        active.initialize(repeating: .identity, count: bands)
+        pending = .allocate(capacity: bands)
+        pending.initialize(repeating: .identity, count: bands)
+        stateL = .allocate(capacity: bands)
+        stateL.initialize(repeating: BiquadState(), count: bands)
+        stateR = .allocate(capacity: bands)
+        stateR.initialize(repeating: BiquadState(), count: bands)
+        activePreamp = .allocate(capacity: 1)
+        activePreamp.initialize(to: 1)
+        pendingPreamp = .allocate(capacity: 1)
+        pendingPreamp.initialize(to: 1)
+        dirty = .allocate(capacity: 1)
+        dirty.initialize(to: false)
+        lock = .allocate(capacity: 1)
+        lock.initialize(to: os_unfair_lock())
+        super.init()
+    }
+
+    deinit {
+        [active, pending].forEach { $0.deallocate() }
+        [stateL, stateR].forEach { $0.deallocate() }
+        [activePreamp, pendingPreamp].forEach { $0.deallocate() }
+        dirty.deallocate()
+        lock.deallocate()
+    }
+
+    /// Main thread.
+    func update(profile: EQProfile, sampleRate: Double) {
+        let sections = GraphicEQ.sections(gains: profile.gains, sampleRate: sampleRate)
+        let preamp = GraphicEQ.decibelsToGain(profile.preamp)
+        os_unfair_lock_lock(lock)
+        for b in 0..<bands { pending[b] = b < sections.count ? sections[b] : .identity }
+        pendingPreamp.pointee = preamp
+        dirty.pointee = true
+        os_unfair_lock_unlock(lock)
+    }
+
+    override func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
+        // Pick up new settings only if the lock is free; otherwise keep the old ones for this block.
+        if os_unfair_lock_trylock(lock) {
+            if dirty.pointee {
+                active.update(from: pending, count: bands)
+                activePreamp.pointee = pendingPreamp.pointee
+                dirty.pointee = false
+            }
+            os_unfair_lock_unlock(lock)
+        }
+        GraphicEQ.process(left, stride: 1, frames: frames, sections: active, state: stateL,
+                          count: bands, preamp: activePreamp.pointee)
+        GraphicEQ.process(right, stride: 1, frames: frames, sections: active, state: stateR,
+                          count: bands, preamp: activePreamp.pointee)
+    }
+}
+
+/// The effect chains of all output pairs, shared between the main thread and the audio thread.
+///
+/// The main thread publishes new chains under a lock; the audio thread only *tries* to take
+/// it at the start of each buffer. The audio thread never retains or releases nodes: it holds
+/// unmanaged references, and the main thread keeps every node alive until the audio thread
+/// has confirmed it switched to a newer chain set.
+final class EffectEngine {
+    static let maxPairs = StereoRouter.maxChannels / 2
+    static let maxSlots = EffectChain.maxSlotsPerPair
+    /// Block size for chain processing; longer device buffers are processed in pieces.
+    static let maxFrames = 4096
+
+    // Owned by the audio thread.
+    private let activeNodes: UnsafeMutablePointer<Unmanaged<EffectNode>?>
+    private let activeCounts: UnsafeMutablePointer<Int>
+    /// Deinterleaved scratch buffers for one pair.
+    let scratchL: UnsafeMutablePointer<Float>
+    let scratchR: UnsafeMutablePointer<Float>
+
+    // Shared, protected by `lock`.
+    private let pendingNodes: UnsafeMutablePointer<Unmanaged<EffectNode>?>
+    private let pendingCounts: UnsafeMutablePointer<Int>
+    private let dirty: UnsafeMutablePointer<Bool>
+    private let pendingGeneration: UnsafeMutablePointer<Int>
+    private let appliedGeneration: UnsafeMutablePointer<Int>
+    private let lock: UnsafeMutablePointer<os_unfair_lock>
+
+    // Main thread only: strong references per published generation.
+    private var retained: [Int: [EffectNode]] = [:]
+    private var generation = 0
+
+    init() {
+        let slots = Self.maxPairs * Self.maxSlots
+        activeNodes = .allocate(capacity: slots)
+        activeNodes.initialize(repeating: nil, count: slots)
+        pendingNodes = .allocate(capacity: slots)
+        pendingNodes.initialize(repeating: nil, count: slots)
+        activeCounts = .allocate(capacity: Self.maxPairs)
+        activeCounts.initialize(repeating: 0, count: Self.maxPairs)
+        pendingCounts = .allocate(capacity: Self.maxPairs)
+        pendingCounts.initialize(repeating: 0, count: Self.maxPairs)
+        scratchL = .allocate(capacity: Self.maxFrames)
+        scratchL.initialize(repeating: 0, count: Self.maxFrames)
+        scratchR = .allocate(capacity: Self.maxFrames)
+        scratchR.initialize(repeating: 0, count: Self.maxFrames)
+        dirty = .allocate(capacity: 1)
+        dirty.initialize(to: false)
+        pendingGeneration = .allocate(capacity: 1)
+        pendingGeneration.initialize(to: 0)
+        appliedGeneration = .allocate(capacity: 1)
+        appliedGeneration.initialize(to: 0)
+        lock = .allocate(capacity: 1)
+        lock.initialize(to: os_unfair_lock())
+    }
+
+    deinit {
+        [activeNodes, pendingNodes].forEach { $0.deallocate() }
+        [activeCounts, pendingCounts].forEach { $0.deallocate() }
+        [scratchL, scratchR].forEach { $0.deallocate() }
+        dirty.deallocate()
+        [pendingGeneration, appliedGeneration].forEach { $0.deallocate() }
+        lock.deallocate()
+    }
+
+    /// Main thread: publishes the (non-bypassed) effects per pair, in processing order.
+    func setChains(_ chains: [[EffectNode]]) {
+        generation += 1
+        retained[generation] = chains.flatMap { $0 }
+
+        os_unfair_lock_lock(lock)
+        for pair in 0..<Self.maxPairs {
+            let chain = pair < chains.count ? Array(chains[pair].prefix(Self.maxSlots)) : []
+            pendingCounts[pair] = chain.count
+            for slot in 0..<Self.maxSlots {
+                pendingNodes[pair * Self.maxSlots + slot] = slot < chain.count ? Unmanaged.passUnretained(chain[slot]) : nil
+            }
+        }
+        pendingGeneration.pointee = generation
+        dirty.pointee = true
+        let applied = appliedGeneration.pointee
+        os_unfair_lock_unlock(lock)
+
+        // Generations older than the one the audio thread uses can't be referenced any more.
+        retained = retained.filter { $0.key >= applied }
+    }
+
+    /// Audio thread: picks up new chains if available, without ever blocking.
+    @inline(__always)
+    func sync() {
+        guard os_unfair_lock_trylock(lock) else { return }
+        if dirty.pointee {
+            activeNodes.update(from: pendingNodes, count: Self.maxPairs * Self.maxSlots)
+            activeCounts.update(from: pendingCounts, count: Self.maxPairs)
+            appliedGeneration.pointee = pendingGeneration.pointee
+            dirty.pointee = false
+        }
+        os_unfair_lock_unlock(lock)
+    }
+
+    /// Audio thread.
+    @inline(__always)
+    func hasChain(pair: Int) -> Bool {
+        pair < Self.maxPairs && activeCounts[pair] > 0
+    }
+
+    /// Audio thread: runs the pair's chain on the scratch buffers (`frames` ≤ `maxFrames`).
+    @inline(__always)
+    func processScratch(pair: Int, frames: Int) {
+        guard pair < Self.maxPairs else { return }
+        let base = pair * Self.maxSlots
+        for slot in 0..<activeCounts[pair] {
+            activeNodes[base + slot]?._withUnsafeGuaranteedRef {
+                $0.process(left: scratchL, right: scratchR, frames: frames)
+            }
+        }
+    }
+}

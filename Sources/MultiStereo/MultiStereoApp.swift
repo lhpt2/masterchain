@@ -47,7 +47,7 @@ struct ContentView: View {
                 Divider()
                 VolumeView()
                 Divider()
-                EQAssignmentView()
+                EffectsSummaryView()
             }
 
             if let error = model.errorMessage {
@@ -76,44 +76,36 @@ struct ContentView: View {
     }
 }
 
-/// EQ profile per output pair, plus a button to open the editor.
-struct EQAssignmentView: View {
+/// Effect chain summary per output pair, with a button to open the effects editor.
+struct EffectsSummaryView: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Equalizer").font(.subheadline).foregroundStyle(.secondary)
+                Text("Effects").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Button("Edit…") { model.showEQEditor() }
+                Button("Edit…") { model.showEffectsEditor() }
                     .controlSize(.small)
             }
             ForEach(0..<model.pairCount, id: \.self) { pair in
-                HStack {
-                    Text(model.pairLabel(pair))
-                        .monospacedDigit()
-                        .frame(width: 40, alignment: .leading)
-                    Picker("", selection: Binding(
-                        get: { model.eqProfileID(for: pair) },
-                        set: { model.setEQProfile($0, for: pair) }
-                    )) {
-                        Text("No EQ").tag(UUID?.none)
-                        if !model.eqProfiles.isEmpty { Divider() }
-                        ForEach(model.eqProfiles) { profile in
-                            Text(profile.name).tag(Optional(profile.id))
-                        }
+                Button {
+                    model.showEffectsEditor(pair: pair)
+                } label: {
+                    HStack {
+                        Text(model.pairLabel(pair))
+                            .monospacedDigit()
+                            .frame(width: 40, alignment: .leading)
+                        Text(model.chainSummary(for: pair))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .foregroundStyle(model.chain(for: pair).isEmpty ? .secondary : .primary)
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                     }
-                    .labelsHidden()
-                    if let id = model.eqProfileID(for: pair) {
-                        Button {
-                            model.showEQEditor(selecting: id)
-                        } label: {
-                            Image(systemName: "slider.vertical.3")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Edit this EQ")
-                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
     }

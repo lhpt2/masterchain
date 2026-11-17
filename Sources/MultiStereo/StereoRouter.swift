@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import MultiStereoCore
 
 /// Greift die Stereosumme aller Apps per Core Audio Process Tap ab und schreibt sie
 /// auf beliebig viele Kanalpaare eines Ausgabegeräts (z. B. 1/2 und 3/4).
@@ -10,22 +11,6 @@ import Foundation
 ///     (`mutedWhenTapped`), damit nichts doppelt oder verzögert auf 1/2 landet.
 ///  2. Privates Aggregate-Device = Ziel-Soundkarte + Tap. Der Tap erscheint dort als Eingang.
 ///  3. Eine IOProc auf dem Aggregate kopiert L/R aus dem Tap auf jedes aktivierte Ausgangspaar.
-/// Was auf einem Ausgangskanal landet.
-enum ChannelSource: UInt8, CaseIterable, Identifiable {
-    case off = 0, left = 1, right = 2, mono = 3
-
-    var id: UInt8 { rawValue }
-
-    var label: String {
-        switch self {
-        case .off: "Aus"
-        case .left: "L"
-        case .right: "R"
-        case .mono: "L+R"
-        }
-    }
-}
-
 final class StereoRouter {
     static let aggregateUIDPrefix = "de.multistereo.aggregate."
 
@@ -157,19 +142,17 @@ final class StereoRouter {
 
     // MARK: - Echtzeit-Rendering
 
-    private typealias SourceChannel = (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)
-
     /// Liefert Zeiger + Stride für einen Kanal, gezählt über alle Buffer hinweg.
     @inline(__always)
-    private static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
-        -> SourceChannel? {
+    private static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int) -> SourceChannel? {
         var base = 0
         for buffer in list {
             let channels = Int(buffer.mNumberChannels)
             if flatIndex < base + channels {
                 guard let data = buffer.mData, channels > 0 else { return nil }
                 let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
-                return (data.assumingMemoryBound(to: Float.self) + (flatIndex - base), channels, frames)
+                let ptr = UnsafePointer(data.assumingMemoryBound(to: Float.self)) + (flatIndex - base)
+                return SourceChannel(data: ptr, stride: channels, frames: frames)
             }
             base += channels
         }
@@ -180,47 +163,23 @@ final class StereoRouter {
                                output: UnsafeMutableAudioBufferListPointer,
                                gain: Float,
                                routes: UnsafeMutablePointer<UInt8>) {
-        let maxChannels = Self.maxChannels
-        // Im Aggregate kommen zuerst ggf. die Eingänge der Soundkarte, danach der Tap.
-        // Der Tap ist stereo → die letzten beiden Eingangskanäle sind L und R.
         var inputChannels = 0
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
-        let left = inputChannels >= 1 ? channel(input, max(0, inputChannels - 2)) : nil
-        let right = inputChannels >= 2 ? channel(input, inputChannels - 1) : left
+        let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels)
+        let left = indices.flatMap { channel(input, $0.left) }
+        let right = indices.flatMap { channel(input, $0.right) }
 
         var flat = 0
         for buffer in output {
             let channels = Int(buffer.mNumberChannels)
-            guard let raw = buffer.mData, channels > 0 else { flat += channels; continue }
-            let dst = raw.assumingMemoryBound(to: Float.self)
+            defer { flat += channels }
+            guard let raw = buffer.mData, channels > 0 else { continue }
             let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
-
-            for c in 0..<channels {
-                let outIndex = flat + c
-                let route = outIndex < maxChannels ? routes[outIndex] : ChannelSource.off.rawValue
-
-                var a: SourceChannel?
-                var b: SourceChannel?
-                var g = gain
-                switch route {
-                case ChannelSource.left.rawValue: a = left
-                case ChannelSource.right.rawValue: a = right
-                case ChannelSource.mono.rawValue: a = left; b = right; g *= 0.5
-                default: break
-                }
-
-                var n = 0
-                if let a, let b {
-                    n = min(frames, a.frames, b.frames)
-                    for f in 0..<n { dst[f * channels + c] = (a.data[f * a.stride] + b.data[f * b.stride]) * g }
-                } else if let a {
-                    n = min(frames, a.frames)
-                    for f in 0..<n { dst[f * channels + c] = a.data[f * a.stride] * g }
-                }
-                for f in n..<frames { dst[f * channels + c] = 0 }
-            }
-            flat += channels
+            Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
+                         channels: channels, frames: frames, firstChannel: flat,
+                         left: left, right: right, gain: gain,
+                         routes: routes, routeCount: maxChannels)
         }
     }
 }

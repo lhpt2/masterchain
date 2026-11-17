@@ -1,4 +1,5 @@
 import AppKit
+import MultiStereoCore
 import SwiftUI
 
 @main
@@ -88,11 +89,11 @@ struct RoutingView: View {
                 Text("Ausgänge").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 Menu("Vorlagen") {
-                    Button("Stereo auf alle Paare (1/2, 3/4, …)") { model.presetStereoAllPairs() }
-                    Button("Nur 1/2") { model.presetFirstPairOnly() }
-                    Button("Mono (L+R) auf alle") { model.presetMonoAll() }
+                    Button("Stereo auf alle Paare (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
+                    Button("Nur 1/2") { model.apply(.firstPairOnly) }
+                    Button("Mono (L+R) auf alle") { model.apply(.monoAll) }
                     Divider()
-                    Button("Alle aus") { model.presetAllOff() }
+                    Button("Alle aus") { model.apply(.allOff) }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

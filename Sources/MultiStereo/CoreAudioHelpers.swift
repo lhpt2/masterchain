@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import MultiStereoCore
 
 /// Fehler aus einem Core-Audio-Aufruf.
 struct CoreAudioError: LocalizedError {
@@ -7,14 +8,7 @@ struct CoreAudioError: LocalizedError {
     let status: OSStatus
 
     var errorDescription: String? {
-        "\(operation) fehlgeschlagen (OSStatus \(status)\(fourCC))"
-    }
-
-    private var fourCC: String {
-        let n = UInt32(bitPattern: status)
-        let bytes = [24, 16, 8, 0].map { UInt8((n >> UInt32($0)) & 0xFF) }
-        guard bytes.allSatisfy({ $0 >= 0x20 && $0 < 0x7F }) else { return "" }
-        return ", '\(String(decoding: bytes, as: UTF8.self))'"
+        "\(operation) fehlgeschlagen (\(describeOSStatus(status)))"
     }
 }
 
@@ -88,8 +82,8 @@ enum CA {
                   !uid.hasPrefix(StereoRouter.aggregateUIDPrefix) else { return nil }
             let name = string(id, kAudioObjectPropertyName) ?? uid
             let names = (1...channels).map { channel in
-                let custom = channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput)
-                return custom.map { "\(channel): \($0)" } ?? "Ausgang \(channel)"
+                channelDisplayName(channel: channel,
+                                   driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput))
             }
             return OutputDevice(id: id, uid: uid, name: name, channelNames: names)
         }

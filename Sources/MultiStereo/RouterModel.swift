@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import MultiStereoCore
 import ServiceManagement
 
 @MainActor
@@ -25,7 +26,7 @@ final class RouterModel: ObservableObject {
             // das gespeicherte überschreiben (z. B. Soundkarte beim Start noch nicht verbunden).
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
             var all = defaults.dictionary(forKey: Keys.routes) as? [String: [Int]] ?? [:]
-            all[selectedUID] = routes.map { Int($0.rawValue) }
+            all[selectedUID] = RoutingStorage.encode(routes)
             defaults.set(all, forKey: Keys.routes)
         }
     }
@@ -94,37 +95,15 @@ final class RouterModel: ObservableObject {
 
     // MARK: Presets
 
-    /// L/R auf alle Paare: 1=L, 2=R, 3=L, 4=R, …
-    func presetStereoAllPairs() {
-        routes = (0..<channelCount).map { $0 % 2 == 0 ? .left : .right }
-    }
-
-    /// Nur 1/2 wie normal, alles andere aus.
-    func presetFirstPairOnly() {
-        routes = (0..<channelCount).map { $0 == 0 ? .left : ($0 == 1 ? .right : .off) }
-    }
-
-    /// Mono-Summe auf alle Ausgänge.
-    func presetMonoAll() {
-        routes = Array(repeating: .mono, count: channelCount)
-    }
-
-    func presetAllOff() {
-        routes = Array(repeating: .off, count: channelCount)
+    func apply(_ preset: RoutingPreset) {
+        routes = preset.routes(channelCount: channelCount)
     }
 
     private var channelCount: Int { min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels) }
 
     private func loadRoutes() {
-        let count = channelCount
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
-        if let saved {
-            routes = (0..<count).map { i in
-                i < saved.count ? ChannelSource(rawValue: UInt8(clamping: saved[i])) ?? .off : .off
-            }
-        } else {
-            presetStereoAllPairs()
-        }
+        routes = RoutingStorage.decode(saved, channelCount: channelCount)
     }
 
     func toggleRunning() { isRunning ? stop() : start() }

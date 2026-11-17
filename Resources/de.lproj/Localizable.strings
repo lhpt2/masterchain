@@ -16,6 +16,16 @@
 "Refresh devices" = "Geräte aktualisieren";
 "Quit" = "Beenden";
 
+/* Volume */
+"Volume" = "Lautstärke";
+"Mute" = "Stummschalten";
+"Unmute" = "Stummschaltung aufheben";
+"%lld%%" = "%lld %%";
+"Control this pair with the volume keys" = "Dieses Paar mit den Lautstärketasten regeln";
+"Control with volume keys" = "Mit Lautstärketasten regeln";
+"MultiStereo needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MultiStereo die Berechtigung „Bedienungshilfen“.";
+"Open Accessibility settings" = "Bedienungshilfen öffnen";
+
 /* Errors */
 "%@ failed (%@)" = "%@ fehlgeschlagen (%@)";
 "Create process tap" = "Process Tap erstellen";

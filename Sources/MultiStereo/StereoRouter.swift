@@ -19,8 +19,9 @@ final class StereoRouter {
     private var ioProcID: AudioDeviceIOProcID?
     private let ioQueue = DispatchQueue(label: "de.multistereo.io", qos: .userInteractive)
 
-    /// Values read live from the real-time thread (no locks, no allocations).
-    private let gainPtr = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    // Values read live from the real-time thread (no locks, no allocations).
+    /// Linear gain per output channel (index = channel - 1).
+    private let gainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
     /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
     static let maxChannels = 128
@@ -28,20 +29,21 @@ final class StereoRouter {
     private(set) var isRunning = false
 
     init() {
-        gainPtr.initialize(to: 1.0)
+        gainsPtr.initialize(repeating: 1, count: Self.maxChannels)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
     }
 
     deinit {
         stop()
-        gainPtr.deallocate()
+        gainsPtr.deallocate()
         routesPtr.deallocate()
     }
 
-    /// Linear volume 0…1 (can be changed live).
-    var gain: Float {
-        get { gainPtr.pointee }
-        set { gainPtr.pointee = max(0, min(newValue, 2)) }
+    /// Linear gain per output channel (can be changed live). Channels without an entry play at 1.
+    func setChannelGains(_ gains: [Float]) {
+        for i in 0..<Self.maxChannels {
+            gainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
+        }
     }
 
     /// Routing per output channel (can be changed live). Channels without an entry stay silent.
@@ -127,14 +129,14 @@ final class StereoRouter {
     }
 
     private func startIO() throws {
-        let gainPtr = self.gainPtr
+        let gainsPtr = self.gainsPtr
         let routesPtr = self.routesPtr
 
         var procID: AudioDeviceIOProcID?
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            Self.render(input: input, output: output, gain: gainPtr.pointee, routes: routesPtr)
+            Self.render(input: input, output: output, routes: routesPtr, gains: gainsPtr)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
@@ -161,8 +163,8 @@ final class StereoRouter {
 
     private static func render(input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
-                               gain: Float,
-                               routes: UnsafeMutablePointer<UInt8>) {
+                               routes: UnsafeMutablePointer<UInt8>,
+                               gains: UnsafeMutablePointer<Float>) {
         var inputChannels = 0
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
@@ -178,8 +180,8 @@ final class StereoRouter {
             let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
             Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
                          channels: channels, frames: frames, firstChannel: flat,
-                         left: left, right: right, gain: gain,
-                         routes: routes, routeCount: maxChannels)
+                         left: left, right: right,
+                         routes: routes, gains: gains, routeCount: maxChannels)
         }
     }
 }

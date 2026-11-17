@@ -44,12 +44,8 @@ struct ContentView: View {
 
             if let device = model.selectedDevice {
                 RoutingView(device: device)
-            }
-
-            HStack {
-                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                Slider(value: $model.volume, in: 0...1)
-                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                Divider()
+                VolumeView()
             }
 
             if let error = model.errorMessage {
@@ -75,6 +71,72 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(width: 380)
+    }
+}
+
+/// Volume slider, mute and "follows volume keys" switch per output pair.
+struct VolumeView: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Volume").font(.subheadline).foregroundStyle(.secondary)
+
+            ForEach(0..<model.pairCount, id: \.self) { pair in
+                let volume = model.volume(for: pair)
+                HStack(spacing: 8) {
+                    Text(model.pairLabel(pair))
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .leading)
+
+                    Button {
+                        model.updateVolume(for: pair) { $0.muted.toggle() }
+                    } label: {
+                        Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .frame(width: 20)
+                            .foregroundStyle(volume.muted ? Color.red : Color.primary)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(volume.muted ? Text("Unmute") : Text("Mute"))
+
+                    Slider(value: Binding(
+                        get: { volume.level },
+                        set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
+                    ), in: 0...1)
+                    .disabled(volume.muted)
+
+                    Text("\(Int((volume.level * 100).rounded()))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 38, alignment: .trailing)
+
+                    Toggle(isOn: Binding(
+                        get: { volume.followsVolumeKeys },
+                        set: { follows in model.updateVolume(for: pair) { $0.followsVolumeKeys = follows } }
+                    )) {
+                        Image(systemName: "keyboard")
+                    }
+                    .toggleStyle(.button)
+                    .disabled(!model.volumeKeysEnabled)
+                    .help("Control this pair with the volume keys")
+                }
+            }
+
+            Toggle("Control with volume keys", isOn: $model.volumeKeysEnabled)
+                .toggleStyle(.checkbox)
+
+            if model.needsAccessibilityPermission {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("MultiStereo needs the Accessibility permission to use the volume keys.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open Accessibility settings") { model.openAccessibilitySettings() }
+                        .controlSize(.small)
+                }
+            }
+        }
+        .onAppear { model.ensureRoutes() }
     }
 }
 

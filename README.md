@@ -20,7 +20,11 @@ The app is available in English and German. It follows the system language.
   **L+R** (mono sum)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
-- One shared volume slider. Changes take effect immediately, without dropouts
+- **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without
+  dropouts
+- **Volume keys**: optionally, the keyboard volume keys control MultiStereo instead of the
+  system volume. You choose which pairs follow the keys (e.g. only 3/4). An on-screen display
+  shows the level. Option+Shift gives fine steps, like in macOS
 - Routing is saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
@@ -60,6 +64,13 @@ On first launch, macOS asks for the **"System Audio Recording"** permission. All
 Without it, the app only receives silence. You can change it later under
 *System Settings → Privacy & Security → Screen & System Audio Recording*.
 
+If you enable **Control with volume keys**, macOS also asks for the **Accessibility**
+permission. MultiStereo needs it to intercept the volume keys. It reads no other keys.
+
+> **Note:** For ad-hoc signed apps, macOS ties these permissions to the exact build. After
+> rebuilding the app, you may have to remove MultiStereo from the list under *Accessibility*
+> (and *Screen & System Audio Recording*) and allow it again.
+
 > The app is only ad-hoc signed, not notarized. If you download a build made by someone else,
 > Gatekeeper blocks it at first. Right-click the app and choose *Open*. This does not happen
 > when you build it yourself.
@@ -69,11 +80,19 @@ Without it, the app only receives silence. You can change it later under
 1. Click the speaker icon in the menu bar.
 2. Choose your audio interface under **Output**.
 3. In the **Outputs** list, pick a source for each channel, or choose a **preset**.
-4. Turn MultiStereo on with the switch at the top right.
+4. Set the **volume** per pair. With the keyboard button next to a slider, you choose whether
+   that pair follows the volume keys.
+5. Turn MultiStereo on with the switch at the top right.
 
 It works best if you also set the same interface as the output device in System Settings.
-Then system audio and MultiStereo share the same clock, and the Mac's volume keys control all
-channels. This is not required, though.
+Then system audio and MultiStereo share the same clock. This is not required, though.
+
+### Volume keys
+
+With **Control with volume keys** enabled, MultiStereo intercepts the volume up, down and mute
+keys while it is playing, and changes only the pairs whose keyboard button is on. The system
+volume stays untouched. If MultiStereo is off, or no pair follows the keys, the keys work as
+usual.
 
 ## How it works
 
@@ -117,8 +136,8 @@ work. The process tap needs none of that.
   aggregate are the tap. This is how Core Audio orders them.
 - The app always captures the **whole** system mix. Routing individual apps separately is not
   supported (yet).
-- If a different device is set as the system output, the volume keys don't affect
-  MultiStereo. Use the slider in the app instead.
+- The volume keys are intercepted with an event tap. Keyboards or remotes that send volume
+  commands in a different way (e.g. some Bluetooth headsets) are not covered.
 
 ## Development
 
@@ -140,9 +159,10 @@ Run the tests:
 swift test
 ```
 
-The tests cover the real-time mixer: duplicating to several pairs, mono sum, gain, silent
-channels, multiple output buffers and short input. They also cover the tap channel mapping,
-the presets and saving/loading the routing. The Core Audio part (tap, aggregate device) has
+The tests cover the real-time mixer: duplicating to several pairs, mono sum, per-channel gain,
+silent channels, multiple output buffers and short input. They also cover the tap channel
+mapping, the presets, saving/loading the routing, and the volume logic (gain curve, key steps,
+mute, which pairs follow the keys). The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 

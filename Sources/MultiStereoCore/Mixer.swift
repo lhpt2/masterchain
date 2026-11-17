@@ -33,20 +33,22 @@ public enum Mixer {
     ///   - output: interleaved Float32 buffer with `channels` channels and `frames` frames.
     ///   - firstChannel: global index of this buffer's first channel (for devices with several buffers).
     ///   - routes: raw `ChannelSource` values, index = global output channel.
-    ///   - routeCount: number of valid entries in `routes`; channels beyond it stay silent.
+    ///   - gains: linear gain per global output channel, same length as `routes`.
+    ///   - routeCount: number of valid entries in `routes`/`gains`; channels beyond it stay silent.
     public static func render(output: UnsafeMutablePointer<Float>,
                               channels: Int,
                               frames: Int,
                               firstChannel: Int,
                               left: SourceChannel?,
                               right: SourceChannel?,
-                              gain: Float,
                               routes: UnsafePointer<UInt8>,
+                              gains: UnsafePointer<Float>,
                               routeCount: Int) {
         guard channels > 0, frames > 0 else { return }
         for c in 0..<channels {
             let outIndex = firstChannel + c
             let route = outIndex < routeCount ? routes[outIndex] : ChannelSource.off.rawValue
+            let gain = outIndex < routeCount ? gains[outIndex] : 0
 
             var a: SourceChannel?
             var b: SourceChannel?

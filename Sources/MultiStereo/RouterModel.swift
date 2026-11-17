@@ -166,6 +166,14 @@ final class RouterModel: ObservableObject {
     @Published var menuEffectsMode: MenuEffectsMode {
         didSet { defaults.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
+    /// Whether saved chains include the open plugin windows (position, size, placement)…
+    @Published var saveWindowsWithChains: Bool {
+        didSet { defaults.set(saveWindowsWithChains, forKey: Keys.saveWindowsWithChains) }
+    }
+    /// … and whether loading a chain reopens them.
+    @Published var restoreWindowsWithChains: Bool {
+        didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
+    }
     /// The effect shown per pair in the menu's "one plugin" view.
     @Published var menuSelectedSlot: [Int: UUID] = [:]
     /// Where the rack window sits (normal, always on top, on the desktop).
@@ -222,6 +230,8 @@ final class RouterModel: ObservableObject {
         /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
         static let showGraphicsInMenu = "showGraphicsInMenu"
         static let menuEffectsMode = "menuEffectsMode"
+        static let saveWindowsWithChains = "saveWindowsWithChains"
+        static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
         static let pluginWindowPlacement = "pluginWindowPlacements"
@@ -241,6 +251,8 @@ final class RouterModel: ObservableObject {
         menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "")
             ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .compact)
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
+        saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
+        restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
@@ -426,7 +438,8 @@ final class RouterModel: ObservableObject {
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
         do {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
-            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles)
+            let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
+            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles) { windows[$0]?.windowState }
             try preset.encoded().write(to: url, options: .atomic)
         } catch {
             errorMessage = error.localizedDescription
@@ -442,9 +455,24 @@ final class RouterModel: ObservableObject {
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
             }
+            if restoreWindowsWithChains {
+                // Same order as in the file; slots that didn't fit into the chain are skipped.
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
+                    restorePluginWindow(slot.id, window)
+                }
+            }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
         }
+    }
+
+    /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
+    private func restorePluginWindow(_ slotID: UUID, _ state: ChainPreset.WindowState) {
+        if let placement = RackPlacement(rawValue: state.placement) { pluginWindowPlacements[slotID] = placement }
+        if state.showsGainStaging { pluginWindowGainStaging.insert(slotID) } else { pluginWindowGainStaging.remove(slotID) }
+        openJSFXGraphics(slotID)
+        jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
     }
 
     func deleteChain(_ url: URL) {

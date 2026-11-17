@@ -50,4 +50,19 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertEqual(ChainPreset.fileName(for: "Bass / Sub: v2"), "Bass - Sub- v2.msfxchain")
         XCTAssertEqual(ChainPreset.fileName(for: "  "), "Chain.msfxchain")
     }
+
+    func testWindowStatesAreSavedAndOptional() throws {
+        let window = ChainPreset.WindowState(x: 100, y: 200, width: 640, height: 400, placement: "floating", showsGainStaging: true)
+        let jsfxID = chain[1].id
+        let preset = ChainPreset(name: "w", chain: chain, profiles: [sub]) { $0 == jsfxID ? window : nil }
+        XCTAssertNil(preset.slots[0].window)
+        XCTAssertEqual(preset.slots[1].window, window)
+        XCTAssertEqual(try ChainPreset.decode(preset.encoded()).slots[1].window, window)
+
+        // Saved before windows could be stored: no "window" key at all.
+        let old = ChainPreset(name: "old", chain: chain, profiles: [sub])
+        let json = String(decoding: try old.encoded(), as: UTF8.self)
+        XCTAssertFalse(json.contains("window"))
+        XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).slots[1].window)
+    }
 }

@@ -15,12 +15,37 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         public var bypassed: Bool
         public var inputGain: Double
         public var outputGain: Double
+        /// The effect's own window, if it was open and windows were saved with the chain.
+        /// (Files without it – older ones, or saved without windows – load fine.)
+        public var window: WindowState?
 
-        public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0) {
+        public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
+                    window: WindowState? = nil) {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
             self.outputGain = outputGain
+            self.window = window
+        }
+    }
+
+    /// Position, size and options of an effect's own window (screen coordinates, points).
+    public struct WindowState: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        /// Raw value of the window placement (window / always on top / on desktop).
+        public var placement: String
+        public var showsGainStaging: Bool
+
+        public init(x: Double, y: Double, width: Double, height: Double, placement: String, showsGainStaging: Bool) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.placement = placement
+            self.showsGainStaging = showsGainStaging
         }
     }
 
@@ -36,7 +61,9 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     }
 
     /// Captures a chain; EQ slots take a copy of their profile. Slots with missing profiles are left out.
-    public init(name: String, chain: [EffectSlot], profiles: [EQProfile]) {
+    /// `window` returns the state of an effect's open window (by slot ID) to store with it.
+    public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
+                window: (UUID) -> WindowState? = { _ in nil }) {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
             let effect: Effect
@@ -47,7 +74,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             case .jsfx(let path, let sliders):
                 effect = .jsfx(path: path, sliders: sliders)
             }
-            return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain)
+            return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
+                        window: window(slot.id))
         })
     }
 

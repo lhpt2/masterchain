@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CYSFX
+import MultiStereoCore
 import SwiftUI
 
 /// Runs a JSFX plugin's `@gfx` code and provides the resulting image to any number of views.
@@ -682,6 +683,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     /// Width the gain staging strips add to the window (both sides).
     private static let stripsWidth = 2 * PluginWindowContentView.stripWidth
     private let content: PluginWindowContentView
+    private let renderer: JSFXGraphicsRenderer
 
     init(title: String, renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel,
          placement: RackPlacement, showPlacementControls: Bool, showGainStaging: Bool,
@@ -697,6 +699,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         self.onClose = onClose
         accessory = NSTitlebarAccessoryViewController()
         content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging)
+        self.renderer = renderer
         super.init()
         window.title = title
         // The window decides the size; the plugin's canvas follows it.
@@ -745,9 +748,10 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         // loaded into the slot). Resizes by the user land here too, but then nothing changes.
         sizeObserver = renderer.$size
             .removeDuplicates()
-            .sink { [weak self] size in
+            .sink { [weak self] _ in
                 // Deferred for the same reason: never resize the window inside a layout pass.
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.fit(to: size) } }
+                // `fit` reads the size when it runs, so a restored frame isn't undone by an older value.
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.fitToCanvas() } }
             }
     }
 
@@ -757,6 +761,31 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
 
     func setPlacementControlsVisible(_ visible: Bool) {
         accessory.isHidden = !visible
+    }
+
+    /// Position, size and options of this window, to save with a chain.
+    var windowState: ChainPreset.WindowState {
+        let frame = window.frame
+        return ChainPreset.WindowState(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height,
+                                       placement: state.placement.rawValue, showsGainStaging: state.showGainStaging)
+    }
+
+    /// Puts the window at a saved frame (centered instead if that is on no connected screen),
+    /// and gives the plugin the canvas size that frame leaves for it.
+    func restoreFrame(_ frame: NSRect) {
+        let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
+        if visible {
+            window.setFrame(frame, display: true)
+        } else {
+            window.setContentSize(window.contentRect(forFrameRect: frame).size)
+            window.center()
+        }
+        content.layoutSubtreeIfNeeded()
+        renderer.resize(to: content.graphics.frame.size)
+    }
+
+    private func fitToCanvas() {
+        fit(to: renderer.size)
     }
 
     private func fit(to canvas: CGSize) {

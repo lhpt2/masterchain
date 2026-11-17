@@ -211,3 +211,5 @@
 "Previous effect" = "Vorheriger Effekt";
 "Next effect" = "Nächster Effekt";
 "%@ — Outputs %@ · Plugin %lld of %lld" = "%@ — Ausgänge %@ · Plugin %lld von %lld";
+"Save plugin windows with the chain" = "Plugin-Fenster mit der Kette speichern";
+"Restore plugin windows when loading" = "Plugin-Fenster beim Laden wiederherstellen";

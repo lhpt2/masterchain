@@ -545,6 +545,9 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
+            Toggle("Save plugin windows with the chain", isOn: $model.saveWindowsWithChains)
+            Toggle("Restore plugin windows when loading", isOn: $model.restoreWindowsWithChains)
+            Divider()
             Button("Show chains folder") { model.revealChainsFolder() }
         } label: {
             if compact { Image(systemName: "square.stack.3d.up") } else { Text("Chains") }

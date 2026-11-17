@@ -17,6 +17,8 @@ let package = Package(
             name: "MasterChain",
             dependencies: ["MasterChainCore"],
             path: "Sources/MasterChain",
+            // This branch's variant: only the built-in 10-band EQ, without the JSFX host
+            // (no CYSFX module, see Features.swift).
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

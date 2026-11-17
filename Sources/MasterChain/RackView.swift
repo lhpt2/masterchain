@@ -1,0 +1,604 @@
+import Combine
+import AppKit
+import MasterChainCore
+import SwiftUI
+
+/// Where a rack or plugin window sits.
+enum RackPlacement: String, CaseIterable, Identifiable {
+    /// A regular window.
+    case normal
+    /// Stays above other windows, on all Spaces.
+    case floating
+    /// Sits on the desktop behind all windows, on all Spaces, like a desktop widget.
+    case desktop
+
+    var id: String { rawValue }
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .normal: "Window"
+        case .floating: "Always on top"
+        case .desktop: "On desktop"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .normal: "macwindow"
+        case .floating: "pin"
+        case .desktop: "menubar.dock.rectangle"
+        }
+    }
+
+    func apply(to window: NSWindow) {
+        switch self {
+        case .normal:
+            window.level = .normal
+            window.collectionBehavior = []
+        case .floating:
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        case .desktop:
+            // Just above the desktop icons, below all regular windows.
+            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        }
+    }
+}
+
+/// A rack window: all chains side by side, or the chain of one pair.
+@MainActor
+final class RackWindowController: NSObject, NSWindowDelegate {
+    private let window: NSWindow
+    private let onClose: () -> Void
+    private var placement: RackPlacement = .normal
+
+    /// `pair == nil`: all pairs side by side.
+    init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        let hosting = NSHostingController(rootView: RackView(pair: pair).environmentObject(model))
+        hosting.sizingOptions = [.minSize]
+        window = NSWindow(contentViewController: hosting)
+        super.init()
+        if let pair {
+            window.title = String(localized: "Rack – \(model.pairLabel(pair))")
+        } else {
+            window.title = String(localized: "MasterChain Rack")
+        }
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        let columns = pair == nil ? max(1, min(model.pairCount, 3)) : 1
+        window.setContentSize(NSSize(width: CGFloat(columns) * 372 + 24, height: 640))
+        window.center()
+        // Remember size and position between launches, per rack.
+        window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
+
+        // Controls in the title bar, like the FX windows: all controls / compact, gain staging,
+        // effects window, placement.
+        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair).environmentObject(model))
+        bar.frame.size = bar.fittingSize
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = bar
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClose()
+    }
+
+    func show(placement: RackPlacement, activate: Bool) {
+        apply(placement)
+        if activate {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFront(nil)
+        }
+    }
+
+    func apply(_ placement: RackPlacement) {
+        self.placement = placement
+        placement.apply(to: window)
+    }
+
+    /// Position, size and placement, to save with a chain.
+    var rackState: ChainPreset.RackWindowState {
+        let frame = window.frame
+        return ChainPreset.RackWindowState(x: frame.origin.x, y: frame.origin.y,
+                                           width: frame.width, height: frame.height,
+                                           placement: placement.rawValue)
+    }
+
+    /// Moves the window to a saved frame; centered at the saved size if that is off all screens.
+    func restoreFrame(_ frame: NSRect) {
+        let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
+        if visible {
+            window.setFrame(frame, display: true)
+        } else {
+            window.setContentSize(window.contentRect(forFrameRect: frame).size)
+            window.center()
+        }
+    }
+
+    func close() {
+        window.close()
+    }
+}
+
+/// Rack window title bar: all controls / compact (dial, like the FX windows' gain staging
+/// button), gain staging, effects window, and placement.
+private struct RackTitleBarAccessory: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Toggle(isOn: Binding(get: { !model.rackCompact }, set: { model.rackCompact = !$0 })) {
+                Image(systemName: "dial.medium")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show all controls (off: compact – only the plugins' graphics and the EQ curves)")
+            Toggle(isOn: $model.showGainStaging) {
+                Image(systemName: "gauge.with.needle")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .disabled(model.rackCompact)
+            .help("Show input/output gain and level meters for each effect")
+            Button { model.showEffectsEditor(pair: pair) } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .buttonStyle(.borderless)
+            .help("Effects window")
+            Picker("Placement", selection: Binding(
+                get: { model.rackPlacement(pair: pair) },
+                set: { model.setRackPlacement($0, pair: pair) }
+            )) {
+                ForEach(RackPlacement.allCases) { placement in
+                    Image(systemName: placement.symbol)
+                        .help(Text(placement.label))
+                        .tag(placement)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+}
+
+struct RackView: View {
+    @EnvironmentObject private var model: RouterModel
+    /// `nil`: all pairs side by side.
+    let pair: Int?
+
+    /// Width of one chain column.
+    static let columnWidth: CGFloat = 360
+
+    /// Room kept free for a scroll bar (none with overlay scroll bars). The rack's content
+    /// always leaves it, so a scroll bar appearing doesn't narrow the content: otherwise the
+    /// width-fitted graphics would shrink, the scroll bar vanish, the graphics grow again, …
+    /// – a layout loop that made the rack lag.
+    static var scrollerReserve: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
+                Text("Select an output device first.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let pair {
+                GeometryReader { geo in
+                    ScrollView {
+                        RackPairView(pair: pair, inAllChainsRack: false)
+                            .padding(12)
+                            .frame(width: max(geo.size.width - Self.scrollerReserve, 100))
+                    }
+                }
+            } else {
+                // All chains side by side, each column scrolling on its own. Columns share the
+                // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
+                GeometryReader { geo in
+                    let count = CGFloat(max(model.pairCount, 1))
+                    let available = geo.size.width - 24 - 12 * (count - 1)
+                    let width = max(Self.columnWidth, available / count)
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(0..<model.pairCount, id: \.self) { pair in
+                                ScrollView {
+                                    RackPairView(pair: pair, inAllChainsRack: true)
+                                        .frame(width: width - Self.scrollerReserve)
+                                }
+                                .frame(width: width)
+                            }
+                        }
+                        .padding(12)
+                        .frame(height: max(geo.size.height - Self.scrollerReserve, 100), alignment: .top)
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 300, minHeight: 200)
+    }
+}
+
+/// One output pair in the rack: its volume and its chain, top to bottom.
+private struct RackPairView: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    /// In the rack with all chains: offer to open this chain in a rack of its own.
+    let inAllChainsRack: Bool
+
+    var body: some View {
+        let chain = model.chain(for: pair)
+        let volume = model.volume(for: pair)
+        VStack(alignment: .leading, spacing: 8) {
+            // The compact rack shows only the effects; the chain's color frame marks the pair.
+            if !model.rackCompact {
+                HStack {
+                    ChainBypassToggle(pair: pair)
+                    PairColorDot(pair: pair)
+                    Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
+                    Spacer()
+                    ChainsMenu(pair: pair, compact: true)
+                        .menuStyle(.borderlessButton)
+                    if inAllChainsRack {
+                        Button { model.showRack(pair: pair) } label: {
+                            Image(systemName: "rectangle.portrait.on.rectangle.portrait")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Open this chain in a rack window of its own")
+                    }
+                }
+                HStack {
+                    AutoGainToggle(pair: pair)
+                        .controlSize(.small)
+                    Spacer()
+                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .foregroundStyle(volume.muted ? Color.red : Color.secondary)
+                    Text("\(Int((volume.level * 100).rounded()))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if chain.isEmpty {
+                Text("No effects")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if model.rackCompact && chain.allSatisfy(\.bypassed) {
+                Text("All effects bypassed")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            // The compact rack leaves bypassed effects out completely.
+            ForEach(chain.filter { !(model.rackCompact && $0.bypassed) }) { slot in
+                RackSlotView(pair: pair, slot: slot)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+        .background {
+            if let color = model.pairColor(pair) {
+                RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.05))
+            }
+        }
+        .overlay {
+            if let color = model.pairColor(pair) {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.8), lineWidth: 1.5)
+            }
+        }
+        .opacity(model.isChainBypassed(pair) ? 0.6 : 1)
+    }
+}
+
+/// One effect in the rack: name, bypass, and its graphics (EQ curve or plugin UI).
+private struct RackSlotView: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    let slot: EffectSlot
+    @State private var showControls = false
+    /// Zoom while the resize handle is being dragged (saved when the drag ends).
+    @State private var dragZoom: Double?
+    @State private var dragStartWidth: CGFloat?
+    /// Width the plugin's graphics currently take in the rack. A plain reference (not
+    /// published), so measuring it doesn't re-render the slot.
+    @State private var panelWidth = MeasuredSize()
+    @State private var dragStartHeight: CGFloat?
+
+    var body: some View {
+        if model.rackCompact {
+            compactBody
+        } else {
+            fullBody
+        }
+    }
+
+    /// Compact rack: only the graphics (plugin UI or EQ curve), the name as a tooltip;
+    /// effects without graphics as one line. Double-click opens the effect's own window.
+    @ViewBuilder
+    private var compactBody: some View {
+        Group {
+            switch slot.kind {
+            case .eq(let profileID):
+                if let profile = model.eqProfile(profileID) {
+                    eqCurve(profile)
+                        .onTapGesture(count: 2) { model.openJSFXGraphics(slot.id) }
+                }
+            case .jsfx:
+                if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                                      onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
+                        resizeHandle(renderer)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.secondary : Color.orange)
+                        Text(model.slotName(slot))
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
+                }
+            }
+        }
+        .opacity(slot.bypassed ? 0.45 : 1)
+        .help(slot.bypassed ? Text("Bypassed") : Text(model.slotName(slot)))
+    }
+
+    private var fullBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                EffectPowerButton(pair: pair, slot: slot)
+                Text(model.slotName(slot))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(slot.bypassed ? .secondary : .primary)
+                Spacer()
+                if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
+                    JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
+                        .menuStyle(.borderlessButton)
+                } else if case .eq(let profileID) = slot.kind, model.eqProfile(profileID) != nil {
+                    EQPresetsMenu(profileID: profileID, compact: true)
+                        .menuStyle(.borderlessButton)
+                }
+                if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
+                    zoomMenu
+                } else if case .eq = slot.kind {
+                    eqZoomMenu
+                }
+                if model.canOpenWindow(slot.id) {
+                    Button { model.openJSFXGraphics(slot.id) } label: {
+                        Image(systemName: "macwindow")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open in window")
+                }
+                Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .buttonStyle(.borderless)
+                .help("Edit")
+            }
+            // A bypassed effect is just its line; graphics and controls come back when it's on.
+            if !slot.bypassed {
+                content
+                if model.showGainStaging {
+                    GainStagingStrip(slot: slot, pair: pair, compact: true)
+                }
+            }
+        }
+    }
+
+    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
+    private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Color.black.opacity(0.45)))
+            .padding(4)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                dragZoom = nil
+                model.setRackZoom(nil, for: slot.id)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let canvasWidth = max(renderer.size.width, 1)
+                        let current = panelWidth.value > 0 ? panelWidth.value : canvasWidth
+                        let start = dragStartWidth ?? current
+                        dragStartWidth = start
+                        let zoom = Double((start + drag.translation.width) / canvasWidth)
+                        dragZoom = min(max(zoom, 0.25), 3)
+                    }
+                    .onEnded { _ in
+                        if let dragZoom { model.setRackZoom((dragZoom * 100).rounded() / 100, for: slot.id) }
+                        dragZoom = nil
+                        dragStartWidth = nil
+                    }
+            )
+            .help(Text("Drag to resize, double-click to fit to the rack"))
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+    }
+
+    /// Default height of the EQ curve in the rack (zoom 1).
+    private static let eqCurveHeight: CGFloat = 70
+
+    /// The EQ curve, always as wide as the rack; its height follows the slot's rack zoom.
+    private func eqCurve(_ profile: EQProfile) -> some View {
+        let zoom = dragZoom ?? model.rackZoom[slot.id] ?? 1
+        return EQCurveView(profile: profile)
+            .frame(height: Self.eqCurveHeight * zoom)
+            .overlay(alignment: .bottomTrailing) { eqResizeHandle }
+    }
+
+    /// Drag up or down to change the EQ curve's height (50–400 %); double-click for the default.
+    private var eqResizeHandle: some View {
+        Image(systemName: "arrow.up.and.down")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Color.black.opacity(0.45)))
+            .padding(4)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                dragZoom = nil
+                model.setRackZoom(nil, for: slot.id)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStartHeight ?? Self.eqCurveHeight * (model.rackZoom[slot.id] ?? 1)
+                        dragStartHeight = start
+                        let zoom = Double((start + drag.translation.height) / Self.eqCurveHeight)
+                        dragZoom = min(max(zoom, 0.5), 4)
+                    }
+                    .onEnded { _ in
+                        if let dragZoom { model.setRackZoom((dragZoom * 100).rounded() / 100, for: slot.id) }
+                        dragZoom = nil
+                        dragStartHeight = nil
+                    }
+            )
+            .help(Text("Drag to change the height, double-click for the default height"))
+            .onHover { inside in
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+    }
+
+    /// Height of the EQ curve in the rack.
+    private var eqZoomMenu: some View {
+        let zoom = model.rackZoom[slot.id]
+        return Menu {
+            Button {
+                model.setRackZoom(nil, for: slot.id)
+            } label: {
+                if zoom == nil { Label("Default height", systemImage: "checkmark") } else { Text("Default height") }
+            }
+            Divider()
+            ForEach(RouterModel.rackZoomLevels, id: \.self) { level in
+                Button {
+                    model.setRackZoom(level, for: slot.id)
+                } label: {
+                    let title = "\(Int((level * 100).rounded())) %"
+                    if zoom == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+            Divider()
+            Button("Zoom in") { model.stepRackZoom(slot.id, by: 1) }
+            Button("Zoom out") { model.stepRackZoom(slot.id, by: -1) }
+        } label: {
+            Image(systemName: "plus.magnifyingglass")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(Text("Height of the EQ curve in the rack: \(Int(((zoom ?? 1) * 100).rounded())) %"))
+    }
+
+    private func zoomDescription(_ zoom: Double?) -> String {
+        switch zoom {
+        case nil: return String(localized: "Size in the rack: fit")
+        case .some(RouterModel.fillRackWidth): return String(localized: "Size in the rack: full width")
+        case let zoom?: return String(localized: "Size in the rack: \(Int((zoom * 100).rounded())) %")
+        }
+    }
+
+    /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
+    private var zoomMenu: some View {
+        let zoom = model.rackZoom[slot.id]
+        return Menu {
+            Button {
+                model.setRackZoom(nil, for: slot.id)
+            } label: {
+                if zoom == nil { Label("Fit to rack", systemImage: "checkmark") } else { Text("Fit to rack") }
+            }
+            Button {
+                model.setRackZoom(RouterModel.fillRackWidth, for: slot.id)
+            } label: {
+                let title = String(localized: "Fill rack width")
+                if zoom == RouterModel.fillRackWidth { Label(title, systemImage: "checkmark") } else { Text(title) }
+            }
+            Divider()
+            ForEach(RouterModel.rackZoomLevels, id: \.self) { level in
+                Button {
+                    model.setRackZoom(level, for: slot.id)
+                } label: {
+                    let title = "\(Int((level * 100).rounded())) %"
+                    if zoom == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+            Divider()
+            Button("Zoom in") { model.stepRackZoom(slot.id, by: 1) }
+            Button("Zoom out") { model.stepRackZoom(slot.id, by: -1) }
+        } label: {
+            Image(systemName: "plus.magnifyingglass")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(zoomDescription(zoom))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch slot.kind {
+        case .eq(let profileID):
+            if let profile = model.eqProfile(profileID) {
+                eqCurve(profile)
+                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    EQBandControls(profileID: profileID, compact: true)
+                        .padding(.top, 4)
+                }
+                .font(.caption)
+            }
+        case .jsfx(_, let values):
+            if let error = model.jsfxErrors[slot.id] {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else if let info = model.jsfxInfo(slot.id) {
+                let sliders = info.sliders.filter(\.isVisible)
+                if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                                      onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
+                        resizeHandle(renderer)
+                    }
+                    // Plugins with graphics: the generated controls on request.
+                    if !sliders.isEmpty {
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
+                    }
+                } else if sliders.isEmpty {
+                    Text("This plugin has no adjustable sliders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    // Plugins without graphics: their controls right here.
+                    JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+                }
+            }
+        }
+    }
+}
+
+/// A size measured during layout, kept outside SwiftUI's state so updating it re-renders nothing.
+final class MeasuredSize {
+    var value: CGFloat = 0
+}

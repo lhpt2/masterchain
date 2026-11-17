@@ -6,8 +6,18 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
-> This is the **`minimal`** branch: routing, volume and the built-in 10-band EQ, without JSFX
-> plugin support and without third-party code. The full version is on `main`.
+> **Three versions**, one branch each, with the same code (they differ only in what
+> `Package.swift` builds in, see `Sources/MasterChain/Features.swift`):
+>
+> | Version | Branch | Effects |
+> |---|---|---|
+> | **Full** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
+> | **Graphics** | `jsfx-graphics` | like Full, plus the JSFX plugins' own graphics (`@gfx`), the rack with plugin graphics and plugin windows (experimental) |
+> | **Minimal** | `minimal` | only the built-in 10-band EQ, no third-party code |
+>
+> Everything else (routing, volume, chains, presets, rack, colors, gain staging, …) is the same.
+> Parts of this README about JSFX don't apply to Minimal, and parts about plugin graphics only
+> apply to Graphics.
 
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
@@ -30,18 +40,22 @@ The app is available in English and German. It follows the system language.
 - **Volume keys**: optionally, the keyboard volume keys control MasterChain instead of the
   system volume. You choose which pairs follow the keys (e.g. only 3/4). An on-screen display
   shows the level. Option+Shift gives fine steps, like in macOS
-- **Effects window in REAPER style**: the chain on the left, the selected effect on the right
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
-- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that
-  can be shared between chains. The editor shows the frequency response and has curve presets
+- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp); each EQ has its own
+  settings, saved and recalled with presets. The editor shows the frequency response and has curve presets
+- **JSFX plugins** (REAPER's script effects) in the chain, hosted with
+  [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
-  to drive an effect at the level it expects and match the level afterwards
+  to drive plugins at the level they expect and match the level afterwards
 - **Automatic gain compensation** per chain: the chain's output is kept as loud as its input
-  (RMS over a few seconds, slowly followed, ±24 dB, paused in silence). In gain staging, **Match**
-  sets an effect's output gain once so it is as loud as its input
+  (RMS over a few seconds, slowly followed, ±24 dB, paused in silence). In gain staging, **Out = In**
+  sets an effect's output gain once so it is as loud as its input; below the button you see
+  what a click would change (e.g. −3.2 dB) or a check mark when the effect is already matched
 - **Bypass a whole chain** per pair with one click, right in the menu (power button), without
   losing the effects' own on/off settings
+- **Saved effect chains** (like REAPER's FX chains) and **JSFX presets** in REAPER's RPL format,
+  including the factory presets that come with many plugins
 - Routing, volume and effect chains are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
@@ -55,27 +69,25 @@ The app is available in English and German. It follows the system language.
 
 ## Installation
 
-There is no prebuilt release yet. Build the app from source:
+There is no prebuilt release yet. `install.sh` builds the app from source and installs it in
+`/Applications` (it checks for macOS 14.2 and the Command Line Tools, quits a running
+MasterChain, and starts the new one). Without a checkout, in Terminal:
 
 ```bash
-git clone https://github.com/lhpt2/mac-multistereo.git
-```
-```bash
-cd mac-multistereo
-```
-```bash
-./build-app.sh
-```
-```bash
-open build/MasterChain.app
+curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash
 ```
 
-You can copy the app to `/Applications` if you like. You need to do this for "Launch at
-login" to work reliably:
+For another version, add `--variant graphics` or `--variant minimal`:
 
 ```bash
-cp -R build/MasterChain.app /Applications/
+curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash -s -- --variant graphics
 ```
+
+In a checkout, `./install.sh` installs the checked-out branch. `--user` installs to
+`~/Applications` (no administrator password), `--no-open` doesn't start the app.
+
+By hand: `./build-app.sh` builds `build/MasterChain.app`; copy it to `/Applications` (needed for
+"Launch at login" to work reliably).
 
 On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
 Without it, the app only receives silence. You can change it later under
@@ -160,6 +172,139 @@ to read from the virtual device and write to the real interface. A driver also n
 rights to install and a restart of the audio system, and signing and notarizing it is more
 work. The process tap needs none of that.
 
+### Saved chains and presets
+
+The effects editor is laid out like REAPER's FX window: the chain is listed on the left (top to
+bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click
+menu), and the selected effect's settings are on the right.
+
+Once a pair's chain was loaded from or saved as a named chain, the menu shows that name instead of
+the list of effects (with ✱ after effects were added, removed or reordered).
+
+**Chains** in the effects editor saves the current pair's chain under a name, and loads saved
+chains into any pair: replacing its chain, or appended to it. Saved chains are files in
+`~/Library/Application Support/MasterChain/FX Chains`. They are self-contained: EQ settings are
+stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
+and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
+the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
+screen). Both options are on by default. A separate option, *Save and restore the rack window and
+plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
+placement) and each effect's size in the rack; loading the chain opens that rack window at the same
+place. (The rack with all chains side by side belongs to no single chain and isn't saved.) FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
+launches: its last state (the default), or a saved chain with all its settings, including its FX
+window positions. The setting is per pair and audio interface. Each EQ in a loaded chain gets its own copy of the
+saved settings, so loading a chain never changes other EQs.
+
+**Plugin presets** in the JSFX editor works like REAPER's preset menu:
+- **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
+  plugin), as in REAPER.
+- **Save preset…** stores the current slider values under a name. Your presets are saved per
+  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/JSFX Presets`. That's
+  REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
+  preset library*), and libraries from REAPER can be copied there.
+- Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
+
+The **10-band EQ** has the same preset menu, in the same format: its factory presets are the
+built-in curves, and your presets go to `10-band EQ.rpl` in the same folder (sliders 1–10 are the
+band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
+(Earlier versions had named EQ profiles that EQs could share; they are gone. When you update, every
+EQ keeps its current settings as its own.)
+
+In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too. Plugins with graphics
+also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack*, *Fill rack width*
+(scales with the window) or 50 to 200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
+to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
+rack scroll sideways.
+
+### JSFX plugins
+
+In the effects editor, choose **Add effect → JSFX plugin…**. A browser lists all plugins found
+in the **search folders**, with their names from the plugins' `desc:` lines. Type to filter by
+name, folder or tag, and double-click a plugin to add it. By default, the search folder is
+REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`). Under *Search folders*
+you can add your own folders or remove them. *Other file…* picks a plugin anywhere else.
+Files the plugin imports (e.g. `*.jsfx-inc`) are found in the plugin's folder tree, like in
+REAPER.
+
+MasterChain builds a control for every slider the plugin declares: a slider for numeric values,
+a menu for choices. Right-click a control to reset it. *Reload* loads the file again after you
+edited it. If a plugin fails to compile, the error is shown and the audio passes through
+unchanged.
+
+The **10-band EQ** can open in its own window too (*Open in window* in the effects editor, or
+the window buttons in the menu and rack). It shows the EQ curve; the gain staging button in its
+title bar folds out the In/Out strips and the band controls. EQ windows have the same placement,
+color and title as plugin windows, reopen at launch and are saved with chains.
+
+Plugins with their own graphics (`@gfx`) show their user interface directly in the effects
+editor, above the generated slider controls. **Open in window** opens it in a separate window.
+Resizing that window zooms the plugin; the other views keep the plugin's own size. For plugins
+with resizable interfaces, the ↖↘ button in the title bar lets the plugin follow the window size
+instead. The graphics run at the frame rate the
+plugin asks for. Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work.
+Dropping files and docking (`gfx_dock`) don't.
+
+The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,
+*eq*, *delay*) or by folder. **Only audio effects** hides plugins that don't process the
+incoming audio: MIDI tools, synths, samplers and generators. MasterChain recognizes them by their
+tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
+
+A plugin window's title shows the plugin, the outputs it is on and its place in the chain
+(e.g. "Distressor — Outputs 3/4 · Plugin 2 of 3"). Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
+or on the desktop (saved per plugin). The dial button next to them shows gain staging
+strips left and right of the plugin: input gain and meter on the left, output gain, meter and
+*Out = In* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
+size). The small × hides these buttons in all plugin windows;
+*Placement buttons in plugin windows* in the menu shows them again.
+
+The menu's *Effects* section has three views: **Compact** (one line per pair), **List** (every
+effect of the chain with a bypass checkbox and buttons to open its own window or show it in the
+effects window), and **One plugin** (one effect at a time with its graphics or EQ curve; ‹ ›
+switch between the effects of the chain). The list is the default; the view you choose is remembered. The color dot next to each pair (in *Volume* and *Effects*; an empty ring while it's off) turns on
+**color coding by output pair**: each pair gets a color (click its dot to pick one of 8 colors, or *Custom color…* for any color), and its
+effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
+bar, next to the outputs they are on. FX windows get a tinted title bar and a thin colored frame; EQ windows get a hint of color in the title bar and a hairline frame, the
+effects window the faintest tint in its title bar; a rack of a single chain is framed and tinted
+like a column of the full rack; in the rack with all chains, each column has a thin colored frame.
+
+### Rack
+
+The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
+staging, the effects window and the placement buttons.
+
+**Rack** in the menu opens a window with all chains side by side, one column per pair. The
+arrow next to it (or the button in a column's header) opens a single chain in a rack window
+of its own, so you can place each chain separately. Each rack window has its own placement, size
+and position. The rack shows each chain's volume, EQ curves and
+the plugins' graphics, each effect with a power button (a bypassed effect shrinks to its line). JSFX plugins without graphics show
+their controls (sliders and menus) right in the rack. For plugins with graphics and for the
+10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With
+With gain staging on (the gauge button in the title bar of the rack and effects windows), each effect also shows its input/output gain knobs and meters.
+Plugin graphics are resized with the magnifier menu or the handle in their corner; an EQ curve's
+height the same way (its handle drags up and down). These sizes are kept between launches, also
+for pairs that start with a saved chain. In the effects window, plugin graphics scale with the
+window, and the grip below the EQ curve changes its height (double-click for the default). At the top you choose where the rack
+sits:
+- **Window:** a regular window.
+- **Always on top:** above all other windows, on all Spaces.
+- **On desktop:** behind all windows on the desktop, on all Spaces, like a desktop widget.
+
+The rack remembers its size and position and reopens at launch if it was open. (A real macOS
+widget isn't possible here: widgets are static snapshots and can't show live graphics or take
+mouse input.)
+
+All views of a plugin share one renderer, so `@gfx` runs once per plugin, however many places
+show it.
+
+The browser marks plugins with graphics with a badge.
+
+Not supported (yet): MIDI, file sliders, and saving the
+plugin's internal state (`@serialize`). Only the slider values are saved. Plugins that need more
+than two inputs (e.g. sidechain) get silence on the extra inputs.
+
+Check the license of a JSFX before you use it outside REAPER. Many free JSFX can be used
+anywhere, but the effects that ship with REAPER are licensed for use with REAPER.
+
 ## Known limitations
 
 - If the interface also has inputs, the app assumes the last two input channels of the
@@ -177,11 +322,35 @@ Sources/
   MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MasterChainCoreTests/
+ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MasterChain.app
+install.sh           builds and installs it (also without a checkout)
 ```
+
+The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
+and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
+doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Full builds
+ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
+`Features.jsfx` and `Features.jsfxGraphics`; the few ysfx-specific parts are wrapped in
+`#if canImport(CYSFX)`.
+
+The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
+`ThirdParty/ysfx` (Full and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
+`swift test` yourself, fetch it once:
+
+```bash
+git submodule update --init ThirdParty/ysfx
+```
+```bash
+git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
+```
+
+EEL2 compiles JSFX code to machine code at runtime (JIT). The ad-hoc signed build needs no
+extra setup. If you sign the app with the hardened runtime, add the
+`com.apple.security.cs.allow-jit` entitlement.
 
 Run the tests:
 
@@ -193,8 +362,8 @@ The tests cover the real-time mixer: duplicating to several pairs, mono sum, per
 silent channels, multiple output buffers and short input. They also cover the tap channel
 mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
 mute, which pairs follow the keys), the EQ (filter response at and away from the band
-center, processing of real signals, stability near Nyquist, profile storage), and the effect
-chains (reordering, storage, migration). The Core Audio part (tap, aggregate device) has
+center, processing of real signals, stability near Nyquist, settings storage, presets), the effect
+chains (reordering, storage, migration), and finding and classifying JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 
@@ -210,3 +379,12 @@ Contributions, bug reports and ideas are welcome, as issues or pull requests.
 ## License
 
 [GPL-3.0](LICENSE)
+
+Bundled third-party code (licenses are copied into the app under
+`Contents/Resources/ThirdPartyLicenses`):
+
+- [ysfx](https://github.com/JoepVanlier/ysfx): Apache-2.0
+- [WDL / EEL2](https://www.cockos.com/wdl/) (part of ysfx): zlib license
+- [dr_libs](https://github.com/mackron/dr_libs) (part of ysfx): public domain or MIT-0
+- [stb](https://github.com/nothings/stb) image loaders (part of ysfx): public domain or MIT
+- LICE and SWELL (graphics, part of WDL): zlib license

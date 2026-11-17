@@ -68,6 +68,60 @@ struct EffectMeters: View {
     }
 }
 
+/// "Out = In": sets an effect's output gain once so it is as loud as its input (unlike the
+/// chain's auto gain, which keeps correcting). Below it, what a click would change: the gain
+/// difference, or a check mark when the effect is already matched.
+struct LevelMatchButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    let pair: Int
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Button {
+                model.matchOutputLevel(slot: slot.id, in: pair)
+            } label: {
+                Text("Out = In")
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(slot.bypassed)
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                hint
+            }
+        }
+        .help("Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time.")
+    }
+
+    @ViewBuilder
+    private var hint: some View {
+        if slot.bypassed {
+            Text(" ").font(.caption2)
+        } else if let target = model.matchingOutputGain(slot.id) {
+            let change = target - slot.outputGain
+            if abs(change) < 0.3 {
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.green)
+            } else {
+                Text(String(format: "%+.1f dB", change))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Text("no signal")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
 /// Input and output gain knobs with meters for one effect slot.
 struct GainStagingStrip: View {
     @EnvironmentObject private var model: RouterModel
@@ -81,18 +135,7 @@ struct GainStagingStrip: View {
             EffectMeters(slotID: slot.id, compact: compact)
                 .frame(minWidth: 80)
             gainKnob("Out", value: slot.outputGain) { model.setGain(output: $0, slot: slot.id, in: pair) }
-            Button {
-                model.matchOutputLevel(slot: slot.id, in: pair)
-            } label: {
-                if compact {
-                    Image(systemName: "equal.circle")
-                } else {
-                    Label("Match", systemImage: "equal.circle")
-                }
-            }
-            .buttonStyle(.borderless)
-            .disabled(slot.bypassed)
-            .help("Sets Out so the effect is as loud as its input (measured over the last few seconds)")
+            LevelMatchButton(slot: slot, pair: pair)
         }
         .opacity(slot.bypassed ? 0.5 : 1)
     }
@@ -136,5 +179,146 @@ struct AutoGainToggle: View {
         }
         .fixedSize()
         .disabled(model.chain(for: pair).isEmpty || model.isChainBypassed(pair))
+    }
+}
+
+/// Vertical peak meter from -60 to +6 dBFS (bottom to top); red from 0 dB.
+struct VerticalLevelMeter: View {
+    let level: Float
+    var width: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { geo in
+            let position = LevelMeter.meterPosition(level)
+            let zero = LevelMeter.meterPosition(1)
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.secondary.opacity(0.2))
+                Capsule()
+                    .fill(LinearGradient(stops: [
+                        .init(color: .green, location: 0),
+                        .init(color: .green, location: 0.7),
+                        .init(color: .yellow, location: zero - 0.03),
+                        .init(color: .red, location: zero),
+                    ], startPoint: .bottom, endPoint: .top))
+                    .mask(alignment: .bottom) {
+                        Rectangle().frame(height: geo.size.height * position)
+                    }
+                // 0 dB mark.
+                Rectangle()
+                    .fill(Color.primary.opacity(0.5))
+                    .frame(height: 1)
+                    .offset(y: -geo.size.height * zero)
+            }
+        }
+        .frame(width: width)
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
+    }
+}
+
+/// One side of a plugin window's gain staging: input (left) or output (right).
+/// Gain knob, value, a vertical meter, and on the output side the "Match" button.
+struct GainStagingSideStrip: View {
+    enum Side { case input, output }
+
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let side: Side
+
+    static let width: CGFloat = 64
+    /// Below this height (for the meter area), the strip shows a ring meter instead of a bar.
+    static let minimumBarMeterHeight: CGFloat = 110
+
+    var body: some View {
+        if let found = model.locateSlot(slotID) {
+            let pair = found.pair
+            let slot = found.slot
+            let value = side == .input ? slot.inputGain : slot.outputGain
+            VStack(spacing: 6) {
+                Text(side == .input ? "In" : "Out")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Knob(value: Binding(
+                    get: { value },
+                    set: { db in
+                        let rounded = (db * 2).rounded() / 2
+                        if side == .input {
+                            model.setGain(input: rounded, slot: slotID, in: pair)
+                        } else {
+                            model.setGain(output: rounded, slot: slotID, in: pair)
+                        }
+                    }
+                ), range: EffectSlot.gainRange, defaultValue: 0)
+                .help(Text("Gain in dB. Drag up or down, double-click for 0 dB."))
+                Text(value == 0 ? "0 dB" : String(format: "%+.1f", value))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+
+                // A vertical meter when there is room for it; a ring meter in low windows.
+                GeometryReader { geo in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+                        let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
+                        let level = side == .input ? levels.input : levels.output
+                        if geo.size.height >= Self.minimumBarMeterHeight {
+                            VStack(spacing: 4) {
+                                VerticalLevelMeter(level: level)
+                                    .frame(maxHeight: .infinity)
+                                Text(level > 0 ? String(format: "%.1f", LevelMeter.decibels(level)) : "–∞")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+                            }
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        } else {
+                            CircularLevelMeter(level: level)
+                                .frame(width: 44, height: 44)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                        }
+                    }
+                }
+
+                if side == .output {
+                    LevelMatchButton(slot: slot, pair: pair)
+                }
+            }
+            .padding(.vertical, 10)
+            .frame(width: Self.width)
+            .frame(maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .opacity(slot.bypassed ? 0.5 : 1)
+        }
+    }
+}
+
+/// Ring meter for low windows: fills clockwise over 270° from bottom left (-60 dB) to bottom
+/// right (+6 dB), green → yellow → red, with the level in dB in the middle.
+struct CircularLevelMeter: View {
+    let level: Float
+
+    var body: some View {
+        let position = LevelMeter.meterPosition(level)
+        let zero = LevelMeter.meterPosition(1)
+        let color: Color = position >= zero ? .red : position >= zero - 0.08 ? .yellow : .green
+        ZStack {
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.secondary.opacity(0.2), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            Circle()
+                .trim(from: 0, to: 0.75 * position)
+                .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            // 0 dB mark.
+            Capsule()
+                .fill(Color.primary.opacity(0.5))
+                .frame(width: 1.5, height: 7)
+                .offset(y: -18)
+                .rotationEffect(.degrees(-135 + 270 * zero))
+            Text(level > 0 ? String(format: "%.0f", LevelMeter.decibels(level)) : "–∞")
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+        }
+        .padding(3)
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
     }
 }

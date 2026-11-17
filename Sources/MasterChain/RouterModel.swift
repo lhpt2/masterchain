@@ -1487,10 +1487,28 @@ final class RouterModel: ObservableObject {
     /// gets only silence while the apps are muted, so the menu shows a warning.
     /// (MasterChain's own output may be an aggregate device.)
     @Published private(set) var systemOutputIsAggregate = false
+    /// The device to use as system output instead: the aggregate's first sub-device that isn't
+    /// a virtual one like BlackHole (usually the audio interface), with its name.
+    @Published private(set) var suggestedSystemOutput: (uid: String, name: String)?
 
     private func checkSystemOutput() {
-        let aggregate = CA.defaultOutputDeviceUID().map { CA.aggregateSubDevices(ofUID: $0) != nil } ?? false
+        let sub = CA.defaultOutputDeviceUID().flatMap { CA.aggregateSubDevices(ofUID: $0) }
+        let aggregate = sub != nil
         if systemOutputIsAggregate != aggregate { systemOutputIsAggregate = aggregate }
+        let candidates = (sub?.uids ?? []).compactMap { uid -> (uid: String, name: String)? in
+            guard let id = CA.deviceID(forUID: uid) else { return nil }
+            return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
+        }
+        let suggestion = candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
+        if suggestedSystemOutput?.uid != suggestion?.uid { suggestedSystemOutput = suggestion }
+    }
+
+    /// Sets the system output to the suggested device (the listener then restarts the tap).
+    func useSuggestedSystemOutput() {
+        guard let suggestion = suggestedSystemOutput else { return }
+        if !CA.setDefaultOutputDevice(uid: suggestion.uid) {
+            errorMessage = String(localized: "The system output could not be changed. Change it in System Settings → Sound.")
+        }
     }
 
     private func deviceListChanged() {

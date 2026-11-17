@@ -135,6 +135,18 @@ enum CA {
         return string(device, kAudioDevicePropertyDeviceUID)
     }
 
+    static func deviceID(forUID uid: String) -> AudioDeviceID? {
+        allDeviceIDs().first { string($0, kAudioDevicePropertyDeviceUID) == uid }
+    }
+
+    /// Makes a device the system output (like choosing it in System Settings → Sound).
+    @discardableResult
+    static func setDefaultOutputDevice(uid: String) -> Bool {
+        guard var device = deviceID(forUID: uid) else { return false }
+        var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
+        return AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &device) == noErr
+    }
+
     /// Number of channels a process tap delivers.
     static func tapChannelCount(_ tap: AudioObjectID) -> Int? {
         var addr = address(kAudioTapPropertyFormat)

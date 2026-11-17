@@ -10,6 +10,8 @@ struct JSFXInfo: Equatable {
     var inputs: Int
     var outputs: Int
     var sliders: [JSFXSlider]
+    /// Has its own graphics (`@gfx`), shown in a separate window.
+    var hasGraphics: Bool
 }
 
 struct JSFXLoadError: LocalizedError {
@@ -71,7 +73,7 @@ final class JSFXNode: EffectNode {
         ysfx_config_free(config) // the effect keeps its own reference
 
         log.isCollecting = true
-        let loaded = ysfx_load_file(fx, path, 0) && ysfx_compile(fx, UInt32(ysfx_compile_no_gfx.rawValue))
+        let loaded = ysfx_load_file(fx, path, 0) && ysfx_compile(fx, 0)
         log.isCollecting = false
         guard loaded else {
             ysfx_free(fx)
@@ -88,7 +90,8 @@ final class JSFXNode: EffectNode {
                         author: Self.string(ysfx_get_author(fx)) ?? "",
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
-                        sliders: Self.readSliders(fx))
+                        sliders: Self.readSliders(fx),
+                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue))
 
         inputs = .allocate(capacity: 2)
         inputs.initialize(repeating: nil, count: 2)
@@ -144,6 +147,44 @@ final class JSFXNode: EffectNode {
                               step: range.inc, choices: choices,
                               isVisible: ysfx_slider_is_initially_visible(fx, index) && !ysfx_slider_is_path(fx, index))
         }
+    }
+
+    // MARK: Graphics (main thread only)
+
+    /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
+    var preferredGraphicsSize: (width: Int, height: Int) {
+        var dim: [UInt32] = [0, 0]
+        _ = ysfx_get_gfx_dim(fx, &dim)
+        return (Int(dim[0]), Int(dim[1]))
+    }
+
+    var graphicsWantsRetina: Bool { ysfx_gfx_wants_retina(fx) }
+
+    /// Frames per second the plugin asks for (REAPER's default is 30).
+    var graphicsFrameRate: Int {
+        let fps = Int(ysfx_get_requested_framerate(fx))
+        return fps > 0 ? min(fps, 60) : 30
+    }
+
+    func graphicsSetup(_ config: inout ysfx_gfx_config_t) {
+        ysfx_gfx_setup(fx, &config)
+    }
+
+    /// Runs `@gfx`; returns whether the frame buffer changed.
+    func graphicsRun() -> Bool {
+        ysfx_gfx_run(fx)
+    }
+
+    func graphicsUpdateMouse(mods: UInt32, x: Int32, y: Int32, buttons: UInt32, wheel: Double, hwheel: Double) {
+        ysfx_gfx_update_mouse(fx, mods, x, y, buttons, wheel, hwheel)
+    }
+
+    func graphicsAddKey(mods: UInt32, key: UInt32, press: Bool) {
+        ysfx_gfx_add_key(fx, mods, key, press)
+    }
+
+    func graphicsSetWindowState(focused: Bool, visible: Bool, mouseOver: Bool) {
+        ysfx_gfx_set_window_state(fx, focused, visible, mouseOver)
     }
 
     /// Main thread: sets slider values (index → value). Sliders not in `values` get their default.

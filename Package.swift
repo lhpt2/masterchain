@@ -1,8 +1,9 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-/// Settings for building ysfx (JSFX host, https://github.com/JoepVanlier/ysfx) without its
-/// graphics and plugin parts. Mirrors the library targets in its CMake files.
+/// Settings for building ysfx (JSFX host, https://github.com/JoepVanlier/ysfx) with graphics
+/// (LICE + SWELL for Cocoa), without its plugin parts. Mirrors the library targets in its
+/// CMake files for Apple platforms.
 let ysfxHeaderPaths = [
     "include",
     "sources",
@@ -15,11 +16,13 @@ let ysfxDefines: [(String, String?)] = [
     ("WDL_FFT_REALSIZE", "8"),
     ("WDL_LINEPARSE_ATOF", "ysfx_wdl_atof"),
     ("NSEEL_ATOF", "ysfx_wdl_atof"),
-    ("YSFX_NO_GFX", nil),
+    // Unique prefix for SWELL's Objective-C classes, so they can't clash with other code.
+    ("SWELL_APP_PREFIX", "MultiStereoSWELL"),
     ("_FILE_OFFSET_BITS", "64"),
 ]
-// WDL expects a signed char (unsigned by default on ARM); -w silences warnings in third-party code.
-let ysfxFlags = ["-fsigned-char", "-w"]
+// WDL expects a signed char (unsigned by default on ARM); SWELL uses manual reference counting
+// (no ARC); -w silences warnings in third-party code.
+let ysfxFlags = ["-fsigned-char", "-fno-objc-arc", "-w"]
 
 let ysfxCSettings: [CSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) }
     + ysfxDefines.map { .define($0.0, to: $0.1) }
@@ -72,10 +75,43 @@ let package = Package(
                 "thirdparty/WDL/source/WDL/eel2/nseel-lextab.c",
                 "thirdparty/WDL/source/WDL/eel2/nseel-ram.c",
                 "thirdparty/WDL/source/WDL/eel2/nseel-yylex.c",
+                // Graphics: LICE (drawing) …
+                "thirdparty/WDL/source/WDL/lice/lice.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_arc.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_colorspace.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_image.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_line.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_palette.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_texgen.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_text.cpp",
+                "thirdparty/WDL/source/WDL/lice/lice_textnew.cpp",
+                "sources/lice_stb/lice_stb_loaders.cpp",
+                "sources/lice_stb/lice_stb_bmp.cpp",
+                "sources/lice_stb/lice_stb_gif.cpp",
+                "sources/lice_stb/lice_stb_jpg.cpp",
+                "sources/lice_stb/lice_stb_png.cpp",
+                "sources/lice_stb/lice_stb_write.cpp",
+                // … and SWELL (fonts, text and GDI on top of Cocoa).
+                "thirdparty/WDL/source/WDL/swell/swell-ini.cpp",
+                "thirdparty/WDL/source/WDL/swell/swell.cpp",
+                "thirdparty/WDL/source/WDL/swell/swell-appstub.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-dlg.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-gdi.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-kb.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-menu.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-misc.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-miscdlg.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-modstub.mm",
+                "thirdparty/WDL/source/WDL/swell/swell-wnd.mm",
             ],
             publicHeadersPath: "include",
             cSettings: ysfxCSettings,
-            cxxSettings: ysfxCXXSettings
+            cxxSettings: ysfxCXXSettings,
+            linkerSettings: [
+                .linkedFramework("Cocoa"),
+                .linkedFramework("Carbon"),
+                .linkedFramework("Metal"),
+            ]
         ),
         .executableTarget(
             name: "MultiStereo",

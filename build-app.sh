@@ -28,6 +28,7 @@ mkdir -p "$LICENSES"
 cp ThirdParty/ysfx/LICENSE "$LICENSES/ysfx-LICENSE.txt"
 cp ThirdParty/ysfx/thirdparty/WDL/LICENSE.txt "$LICENSES/WDL-EEL2-LICENSE.txt"
 cp ThirdParty/ysfx/thirdparty/dr_libs/LICENSE "$LICENSES/dr_libs-LICENSE.txt"
+cp ThirdParty/ysfx/thirdparty/stb/LICENSE "$LICENSES/stb-LICENSE.txt"
 
 # Ad-hoc signature so macOS can attach the "System Audio Recording" permission to the app.
 codesign --force --sign - "$APP"

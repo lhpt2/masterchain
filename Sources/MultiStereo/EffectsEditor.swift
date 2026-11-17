@@ -252,9 +252,8 @@ struct JSFXBrowser: View {
 
     /// Catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
-        model.jsfxCatalog.filter { entry in
-            !(model.hideGraphicsOnlyJSFX && entry.needsGraphics) && !(model.hideMIDIOnlyJSFX && entry.isMIDIOnly)
-        }
+        // Plugins with graphics are usable here (their UI opens in a window); only MIDI is filtered.
+        model.jsfxCatalog.filter { entry in !(model.hideMIDIOnlyJSFX && entry.isMIDIOnly) }
     }
     private var entries: [JSFXPluginEntry] { JSFXScanner.filter(usable, query: query) }
 
@@ -272,8 +271,6 @@ struct JSFXBrowser: View {
                 .textFieldStyle(.roundedBorder)
 
             HStack(spacing: 16) {
-                Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
-                    .help("Plugins with their own graphics but no sliders can't be operated in MultiStereo yet.")
                 Toggle("Hide MIDI-only plugins", isOn: $model.hideMIDIOnlyJSFX)
                     .help("Plugins that only process MIDI have no effect on audio.")
             }
@@ -293,11 +290,7 @@ struct JSFXBrowser: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(entry.name)
-                                if entry.needsGraphics {
-                                    badge("Graphics only")
-                                } else if entry.hasGraphics {
-                                    badge("Graphics not shown")
-                                }
+                                if entry.hasGraphics { badge("Graphics") }
                                 if entry.isMIDIOnly { badge("MIDI only") }
                             }
                             Text(location(entry))
@@ -441,6 +434,10 @@ struct JSFXEditor: View {
                     Text(URL(fileURLWithPath: path).lastPathComponent).font(.headline)
                 }
                 Spacer()
+                if model.jsfxInfo(slotID)?.hasGraphics == true {
+                    Button("Open graphics") { model.openJSFXGraphics(slotID) }
+                        .help("Show the plugin's own user interface in a window")
+                }
                 Button("Reload") { model.reloadJSFX(slotID) }
                     .help("Load the file again, e.g. after editing it")
                 Button("Choose file…") { onChooseFile() }

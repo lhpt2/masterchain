@@ -4,6 +4,9 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
+> This is the **`jsfx-graphics`** branch: like `main`, plus the JSFX plugins' own graphics
+> (`@gfx`). It is experimental.
+
 MultiStereo is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
 typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and
@@ -156,12 +159,16 @@ a menu for choices. Right-click a control to reset it. *Reload* loads the file a
 edited it. If a plugin fails to compile, the error is shown and the audio passes through
 unchanged.
 
-The browser hides plugins MultiStereo can't use yet. That covers plugins that can only be
-operated through their own graphics (an `@gfx` section and no sliders), and plugins that only
-process MIDI. Two checkboxes turn these filters off. Badges mark plugins whose graphics aren't
-shown.
+Plugins with their own graphics (`@gfx`) have an **Open graphics** button in the editor. It
+opens the plugin's user interface in a resizable window, at the frame rate the plugin asks for.
+Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work. Dropping files
+onto the window and docking (`gfx_dock`) don't. The generated slider controls stay available
+alongside.
 
-Not supported (yet): the plugin's own graphics (`@gfx`), MIDI, file sliders, and saving the
+The browser marks plugins with graphics with a badge and hides plugins that only process MIDI.
+A checkbox turns that filter off.
+
+Not supported (yet): MIDI, file sliders, and saving the
 plugin's internal state (`@serialize`). Only the slider values are saved. Plugins that need more
 than two inputs (e.g. sidechain) get silence on the extra inputs.
 
@@ -241,3 +248,5 @@ Bundled third-party code (licenses are copied into the app under
 - [ysfx](https://github.com/JoepVanlier/ysfx): Apache-2.0
 - [WDL / EEL2](https://www.cockos.com/wdl/) (part of ysfx): zlib license
 - [dr_libs](https://github.com/mackron/dr_libs) (part of ysfx): public domain or MIT-0
+- [stb](https://github.com/nothings/stb) image loaders (part of ysfx): public domain or MIT
+- LICE and SWELL (graphics, part of WDL): zlib license

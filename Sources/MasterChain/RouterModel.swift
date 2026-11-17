@@ -186,7 +186,10 @@ final class RouterModel: ObservableObject {
     private var terminationObserver: NSObjectProtocol?
 
     /// The effect shown per pair in the menu's "one plugin" view.
-    @Published var menuSelectedSlot: [Int: UUID] = [:]
+    /// Saved per audio interface and pair, so it is still there after a restart.
+    @Published private var menuSelectedSlots: [String: [String: String]] = [:] {
+        didSet { defaults.set(menuSelectedSlots, forKey: Keys.menuSelectedSlots) }
+    }
     /// Where the rack window sits (normal, always on top, on the desktop).
     /// Placement per rack window ("all" or "pair-N"), saved.
     @Published private(set) var rackPlacements: [String: RackPlacement] = [:] {
@@ -241,6 +244,7 @@ final class RouterModel: ObservableObject {
         /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
         static let showGraphicsInMenu = "showGraphicsInMenu"
         static let menuEffectsMode = "menuEffectsMode"
+        static let menuSelectedSlots = "menuSelectedSlots"
         static let saveWindowsWithChains = "saveWindowsWithChains"
         static let openPluginWindows = "openPluginWindows"
         static let startupChains = "startupChains"
@@ -271,6 +275,7 @@ final class RouterModel: ObservableObject {
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
+        menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
@@ -410,7 +415,8 @@ final class RouterModel: ObservableObject {
     /// The effect the menu's "one plugin" view shows for a pair (the first, if none was chosen).
     func menuSlot(for pair: Int) -> EffectSlot? {
         let chain = chain(for: pair)
-        return chain.first { $0.id == menuSelectedSlot[pair] } ?? chain.first
+        let selected = menuSelectedSlots[selectedUID]?[String(pair)].flatMap(UUID.init(uuidString:))
+        return chain.first { $0.id == selected } ?? chain.first
     }
 
     /// Shows the previous (`-1`) or next (`+1`) effect of the pair in the menu, wrapping around.
@@ -418,7 +424,7 @@ final class RouterModel: ObservableObject {
         let chain = chain(for: pair)
         guard !chain.isEmpty else { return }
         let index = chain.firstIndex { $0.id == menuSlot(for: pair)?.id } ?? 0
-        menuSelectedSlot[pair] = chain[(index + step + chain.count) % chain.count].id
+        menuSelectedSlots[selectedUID, default: [:]][String(pair)] = chain[(index + step + chain.count) % chain.count].id.uuidString
     }
 
     /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.

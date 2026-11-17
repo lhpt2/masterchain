@@ -158,6 +158,10 @@ work. The process tap needs none of that.
 
 ### Saved chains and presets
 
+The effects editor is laid out like REAPER's FX window: the chain is listed on the left (top to
+bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click
+menu), and the selected effect's settings are on the right.
+
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
 chains into any pair: replacing its chain, or appended to it. Saved chains are files in
 `~/Library/Application Support/MultiStereo/FX Chains`. They are self-contained: EQ settings are

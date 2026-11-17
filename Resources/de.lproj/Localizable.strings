@@ -184,3 +184,7 @@
 "Play some audio through the effect first, then match its level." = "Spiele zuerst etwas Audio durch den Effekt und gleiche dann den Pegel an.";
 "Auto gain" = "Auto-Gain";
 "Keeps the chain's output as loud as its input, so effects don't change the overall level" = "Hält den Ausgang der Kette so laut wie ihren Eingang, damit Effekte die Gesamtlautstärke nicht verändern";
+
+/* Effects window layout */
+"Chain" = "Kette";
+"Uses profile" = "Verwendet Profil";

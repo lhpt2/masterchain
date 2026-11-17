@@ -11,8 +11,8 @@ Du brauchst dafür keinen virtuellen Audiotreiber (BlackHole, Loopback usw.). Di
 1. Ein globaler Stereo-Tap greift den Ton aller Apps ab. MultiStereo selbst ist davon ausgenommen.
 2. Solange der Tap läuft, ist der Originalton der Apps stummgeschaltet. Dadurch hörst du nichts
    doppelt oder mit Verzögerung.
-3. Ein privates Aggregate-Device aus Soundkarte und Tap schreibt L/R auf jedes Kanalpaar, das du
-   aktiviert hast.
+3. Ein privates Aggregate-Device aus Soundkarte und Tap schreibt L, R oder L+R auf jeden Ausgang,
+   so wie du es eingestellt hast.
 
 Es ist egal, welches Gerät in den Systemeinstellungen als Ausgabe eingestellt ist. Empfohlen ist
 trotzdem die Soundkarte selbst, weil dann die Taps und die Ausgabe dieselbe Clock nutzen.
@@ -45,10 +45,13 @@ Klicke in der Menüleiste auf das Lautsprecher-Symbol. Dort kannst du:
 
 - MultiStereo mit dem Schalter ein- und ausschalten
 - unter **Ausgabe** deine Soundkarte wählen
-- die **Kanalpaare** anhaken, auf die die Summe gehen soll (Standard: 1/2 und 3/4)
+- für **jeden Ausgang** der Soundkarte festlegen, was dort ankommt: **Aus**, **L**, **R** oder
+  **L+R** (Mono-Summe). Die Kanalnamen kommen vom Treiber, sonst steht dort „Ausgang N“.
+- unter **Vorlagen** schnell umschalten: Stereo auf alle Paare (Standard), nur 1/2, Mono auf alle
+  oder alle aus
 - mit dem **Lautstärkeregler** die Ausgabe auf allen Paaren gemeinsam anpassen
 
-Die App speichert deine Einstellungen. Wenn sie beim Beenden aktiv war, startet sie beim nächsten
+Die App speichert deine Einstellungen, das Routing für jede Soundkarte getrennt. Wenn sie beim Beenden aktiv war, startet sie beim nächsten
 Mal automatisch. Ziehst du die Soundkarte ab, stoppt die App. Steckst du sie wieder an, läuft sie
 weiter.
 

@@ -10,6 +10,22 @@ import Foundation
 ///     (`mutedWhenTapped`), damit nichts doppelt oder verzögert auf 1/2 landet.
 ///  2. Privates Aggregate-Device = Ziel-Soundkarte + Tap. Der Tap erscheint dort als Eingang.
 ///  3. Eine IOProc auf dem Aggregate kopiert L/R aus dem Tap auf jedes aktivierte Ausgangspaar.
+/// Was auf einem Ausgangskanal landet.
+enum ChannelSource: UInt8, CaseIterable, Identifiable {
+    case off = 0, left = 1, right = 2, mono = 3
+
+    var id: UInt8 { rawValue }
+
+    var label: String {
+        switch self {
+        case .off: "Aus"
+        case .left: "L"
+        case .right: "R"
+        case .mono: "L+R"
+        }
+    }
+}
+
 final class StereoRouter {
     static let aggregateUIDPrefix = "de.multistereo.aggregate."
 
@@ -20,19 +36,21 @@ final class StereoRouter {
 
     /// Werte, die live aus dem Echtzeit-Thread gelesen werden (keine Locks, keine Allokationen).
     private let gainPtr = UnsafeMutablePointer<Float>.allocate(capacity: 1)
-    private let pairMaskPtr = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
+    /// Quelle je Ausgangskanal (Index = Kanal - 1), Rohwerte von `ChannelSource`.
+    private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
+    static let maxChannels = 128
 
     private(set) var isRunning = false
 
     init() {
         gainPtr.initialize(to: 1.0)
-        pairMaskPtr.initialize(to: .max)
+        routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
     }
 
     deinit {
         stop()
         gainPtr.deallocate()
-        pairMaskPtr.deallocate()
+        routesPtr.deallocate()
     }
 
     /// Lineare Lautstärke 0…1 (live änderbar).
@@ -41,10 +59,11 @@ final class StereoRouter {
         set { gainPtr.pointee = max(0, min(newValue, 2)) }
     }
 
-    /// Bit n gesetzt = Kanalpaar n aktiv (Bit 0 = 1/2, Bit 1 = 3/4, …). Live änderbar.
-    var pairMask: UInt64 {
-        get { pairMaskPtr.pointee }
-        set { pairMaskPtr.pointee = newValue }
+    /// Routing je Ausgangskanal (live änderbar). Kanäle ohne Eintrag bleiben stumm.
+    func setRoutes(_ routes: [ChannelSource]) {
+        for i in 0..<Self.maxChannels {
+            routesPtr[i] = i < routes.count ? routes[i].rawValue : ChannelSource.off.rawValue
+        }
     }
 
     func start(outputDeviceUID: String) throws {
@@ -124,13 +143,13 @@ final class StereoRouter {
 
     private func startIO() throws {
         let gainPtr = self.gainPtr
-        let pairMaskPtr = self.pairMaskPtr
+        let routesPtr = self.routesPtr
 
         var procID: AudioDeviceIOProcID?
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            Self.render(input: input, output: output, gain: gainPtr.pointee, pairMask: pairMaskPtr.pointee)
+            Self.render(input: input, output: output, gain: gainPtr.pointee, routes: routesPtr)
         }, "IOProc erstellen")
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), "Audio starten")
@@ -138,10 +157,12 @@ final class StereoRouter {
 
     // MARK: - Echtzeit-Rendering
 
+    private typealias SourceChannel = (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)
+
     /// Liefert Zeiger + Stride für einen Kanal, gezählt über alle Buffer hinweg.
     @inline(__always)
     private static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
-        -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)? {
+        -> SourceChannel? {
         var base = 0
         for buffer in list {
             let channels = Int(buffer.mNumberChannels)
@@ -158,7 +179,8 @@ final class StereoRouter {
     private static func render(input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
                                gain: Float,
-                               pairMask: UInt64) {
+                               routes: UnsafeMutablePointer<UInt8>) {
+        let maxChannels = Self.maxChannels
         // Im Aggregate kommen zuerst ggf. die Eingänge der Soundkarte, danach der Tap.
         // Der Tap ist stereo → die letzten beiden Eingangskanäle sind L und R.
         var inputChannels = 0
@@ -176,19 +198,27 @@ final class StereoRouter {
 
             for c in 0..<channels {
                 let outIndex = flat + c
-                let pair = outIndex / 2
-                let enabled = pair < 64 && (pairMask & (UInt64(1) << UInt64(pair))) != 0
-                let source = (outIndex % 2 == 0) ? left : right
+                let route = outIndex < maxChannels ? routes[outIndex] : ChannelSource.off.rawValue
 
-                if enabled, let source {
-                    let n = min(frames, source.frames)
-                    for f in 0..<n {
-                        dst[f * channels + c] = source.data[f * source.stride] * gain
-                    }
-                    for f in n..<frames { dst[f * channels + c] = 0 }
-                } else {
-                    for f in 0..<frames { dst[f * channels + c] = 0 }
+                var a: SourceChannel?
+                var b: SourceChannel?
+                var g = gain
+                switch route {
+                case ChannelSource.left.rawValue: a = left
+                case ChannelSource.right.rawValue: a = right
+                case ChannelSource.mono.rawValue: a = left; b = right; g *= 0.5
+                default: break
                 }
+
+                var n = 0
+                if let a, let b {
+                    n = min(frames, a.frames, b.frames)
+                    for f in 0..<n { dst[f * channels + c] = (a.data[f * a.stride] + b.data[f * b.stride]) * g }
+                } else if let a {
+                    n = min(frames, a.frames)
+                    for f in 0..<n { dst[f * channels + c] = a.data[f * a.stride] * g }
+                }
+                for f in n..<frames { dst[f * channels + c] = 0 }
             }
             flat += channels
         }

@@ -28,10 +28,10 @@ struct OutputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
     let uid: String
     let name: String
-    let outputChannels: Int
+    /// Anzeigename je Ausgangskanal (Treiber-Name oder "Ausgang N").
+    let channelNames: [String]
 
-    /// Anzahl der Kanalpaare (1/2, 3/4, ...). Ein ungerader Restkanal zählt als eigenes "Paar".
-    var pairCount: Int { (outputChannels + 1) / 2 }
+    var outputChannels: Int { channelNames.count }
 }
 
 enum CA {
@@ -44,7 +44,12 @@ enum CA {
     }
 
     static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
-        var addr = address(selector)
+        string(object, address(selector))
+    }
+
+    static func string(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> String? {
+        var addr = address
+        guard AudioObjectHasProperty(object, &addr) else { return nil }
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         var value: Unmanaged<CFString>?
         let status = withUnsafeMutablePointer(to: &value) {
@@ -82,9 +87,20 @@ enum CA {
                   let uid = string(id, kAudioDevicePropertyDeviceUID),
                   !uid.hasPrefix(StereoRouter.aggregateUIDPrefix) else { return nil }
             let name = string(id, kAudioObjectPropertyName) ?? uid
-            return OutputDevice(id: id, uid: uid, name: name, outputChannels: channels)
+            let names = (1...channels).map { channel in
+                let custom = channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput)
+                return custom.map { "\(channel): \($0)" } ?? "Ausgang \(channel)"
+            }
+            return OutputDevice(id: id, uid: uid, name: name, channelNames: names)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Kanalname, wie ihn der Treiber meldet (z. B. "Line Out 3"). Viele Treiber liefern keinen.
+    static func channelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> String? {
+        let addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
+        guard let name = string(device, addr)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        return name
     }
 
     /// Core-Audio-Prozessobjekt des eigenen Prozesses (damit wir uns selbst nicht mit aufnehmen).

@@ -42,18 +42,7 @@ struct ContentView: View {
             }
 
             if let device = model.selectedDevice {
-                Text("Stereosumme ausgeben auf:")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), alignment: .leading)], alignment: .leading) {
-                    ForEach(0..<min(device.pairCount, 64), id: \.self) { pair in
-                        Toggle(label(for: pair, channels: device.outputChannels), isOn: Binding(
-                            get: { model.isPairEnabled(pair) },
-                            set: { model.setPair(pair, enabled: $0) }
-                        ))
-                        .toggleStyle(.checkbox)
-                    }
-                }
+                RoutingView(device: device)
             }
 
             HStack {
@@ -84,11 +73,65 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .frame(width: 320)
+        .frame(width: 380)
+    }
+}
+
+/// Liste aller Ausgänge der gewählten Soundkarte mit Quellenauswahl je Kanal.
+struct RoutingView: View {
+    @EnvironmentObject private var model: RouterModel
+    let device: OutputDevice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Ausgänge").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Menu("Vorlagen") {
+                    Button("Stereo auf alle Paare (1/2, 3/4, …)") { model.presetStereoAllPairs() }
+                    Button("Nur 1/2") { model.presetFirstPairOnly() }
+                    Button("Mono (L+R) auf alle") { model.presetMonoAll() }
+                    Divider()
+                    Button("Alle aus") { model.presetAllOff() }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(Array(model.routes.indices), id: \.self) { channel in
+                        HStack(spacing: 8) {
+                            Text(name(channel))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
+                            Picker("", selection: Binding(
+                                get: { model.source(for: channel) },
+                                set: { model.setSource($0, for: channel) }
+                            )) {
+                                ForEach(ChannelSource.allCases) { source in
+                                    Text(source.label).tag(source)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 170)
+                        }
+                        // Paare optisch gruppieren: 1/2 | 3/4 | …
+                        if channel % 2 == 1, channel < model.routes.count - 1 {
+                            Divider().opacity(0.4)
+                        }
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+            .frame(maxHeight: min(CGFloat(model.routes.count) * 30 + 10, 320))
+        }
     }
 
-    private func label(for pair: Int, channels: Int) -> String {
-        let first = pair * 2 + 1
-        return first + 1 <= channels ? "\(first)/\(first + 1)" : "\(first)"
+    private func name(_ channel: Int) -> String {
+        channel < device.channelNames.count ? device.channelNames[channel] : "Ausgang \(channel + 1)"
     }
 }

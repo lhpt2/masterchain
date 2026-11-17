@@ -25,25 +25,19 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertEqual(try ChainPreset.decode(preset.encoded()), preset)
     }
 
-    func testInstantiateReusesIdenticalProfiles() {
+    func testInstantiateGivesEachEQItsOwnSettings() {
         let preset = ChainPreset(name: "x", chain: chain, profiles: [sub])
-        let result = preset.instantiate(existingProfiles: [sub])
-        XCTAssertTrue(result.newProfiles.isEmpty)
-        XCTAssertEqual(result.slots[0].eqProfileID, sub.id)
+        let result = preset.instantiate()
         XCTAssertEqual(result.slots[1].jsfxPath, "/fx/comp")
         // Fresh slot IDs, so the same chain can be loaded twice.
         XCTAssertNotEqual(result.slots[0].id, chain[0].id)
-    }
-
-    func testInstantiateCreatesNewProfilesWithoutTouchingExistingOnes() {
-        let preset = ChainPreset(name: "x", chain: chain, profiles: [sub])
-        var changed = sub
-        changed.gains[0] = 0 // the user edited "Sub" since saving the chain
-        let result = preset.instantiate(existingProfiles: [changed])
+        // The EQ's settings are a copy under the new slot's ID.
         XCTAssertEqual(result.newProfiles.count, 1)
-        XCTAssertNotEqual(result.newProfiles[0].id, sub.id)
+        XCTAssertEqual(result.newProfiles[0].id, result.slots[0].id)
+        XCTAssertEqual(result.slots[0].eqProfileID, result.slots[0].id)
         XCTAssertTrue(result.newProfiles[0].hasSameSettings(as: sub))
-        XCTAssertEqual(result.slots[0].eqProfileID, result.newProfiles[0].id)
+        // Loading twice gives independent EQs.
+        XCTAssertNotEqual(preset.instantiate().newProfiles[0].id, result.newProfiles[0].id)
     }
 
     func testFileName() {

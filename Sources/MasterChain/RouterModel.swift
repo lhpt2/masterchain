@@ -73,7 +73,8 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// All EQ profiles (shared by all devices).
+    /// The settings of every EQ in all chains (of all devices), each stored under its slot's ID.
+    /// (Called profiles for historical reasons: EQs used to share named profiles.)
     @Published var eqProfiles: [EQProfile] {
         didSet {
             if let data = EQStorage.encodeProfiles(eqProfiles) { defaults.set(data, forKey: Keys.eqProfiles) }
@@ -480,17 +481,23 @@ final class RouterModel: ObservableObject {
         ensureRoutes()
         guard pair < pairEffects.count else { return }
         var chain = pairEffects[pair]
+        let before = pairEffects[pair]
         change(&chain)
         pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+        // A removed EQ takes its settings with it.
+        let kept = Set(pairEffects[pair].map(\.id))
+        let removed = Set(before.filter { !kept.contains($0.id) && $0.eqProfileID == $0.id }.map(\.id))
+        if !removed.isEmpty { eqProfiles.removeAll { removed.contains($0.id) } }
     }
 
-    /// Appends a built-in EQ with a new flat profile to the pair's chain and returns the slot ID.
+    /// Appends a flat built-in EQ to the pair's chain and returns the slot ID.
     @discardableResult
     func addEQ(to pair: Int) -> UUID? {
         guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
-        let slot = EffectSlot(kind: .eq(profileID: addEQProfile()))
-        updateChain(for: pair) { $0.append(slot) }
-        return slot.id
+        let id = UUID()
+        eqProfiles.append(EQProfile(id: id, name: String(localized: "10-band EQ")))
+        updateChain(for: pair) { $0.append(EffectSlot(id: id, kind: .eq(profileID: id))) }
+        return id
     }
 
     func removeSlot(_ id: UUID, from pair: Int) {
@@ -613,7 +620,7 @@ final class RouterModel: ObservableObject {
     func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil, restoreRack: Bool = true) {
         do {
             let preset = try ChainPreset.decode(Data(contentsOf: url))
-            let result = preset.instantiate(existingProfiles: eqProfiles)
+            let result = preset.instantiate()
             if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
@@ -815,7 +822,7 @@ final class RouterModel: ObservableObject {
         guard let profile = eqProfile(profileID) else { return }
         guard let name = Self.askForName(title: String(localized: "Save preset"),
                                          message: String(localized: "Saves the current settings of the 10-band EQ."),
-                                         defaultName: profile.name) else { return }
+                                         defaultName: "") else { return }
         let bank = JSFXPresets.eqBankPath
         if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
@@ -879,7 +886,7 @@ final class RouterModel: ObservableObject {
 
     func slotName(_ slot: EffectSlot) -> String {
         switch slot.kind {
-        case .eq(let id): return String(localized: "EQ: \(eqProfile(id)?.name ?? "?")")
+        case .eq: return String(localized: "10-band EQ")
         case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
         }
     }
@@ -1164,7 +1171,7 @@ final class RouterModel: ObservableObject {
         effectsWindow.show(pair: pair, slot: slot)
     }
 
-    // MARK: EQ profiles
+    // MARK: EQ settings
 
     func eqProfile(_ id: UUID?) -> EQProfile? {
         eqProfiles.first { $0.id == id }
@@ -1175,28 +1182,16 @@ final class RouterModel: ObservableObject {
         change(&eqProfiles[index])
     }
 
-    /// Creates a new flat profile and returns its ID.
-    @discardableResult
-    func addEQProfile() -> UUID {
-        let names = Set(eqProfiles.map(\.name))
-        var n = eqProfiles.count + 1
-        while names.contains(String(localized: "EQ \(n)")) { n += 1 }
-        let profile = EQProfile(name: String(localized: "EQ \(n)"))
-        eqProfiles.append(profile)
-        return profile.id
-    }
-
-    /// Deletes a profile and removes the EQ slots that use it (on the selected device;
-    /// other devices drop them when their chains are loaded).
-    func deleteEQProfile(_ id: UUID) {
-        eqProfiles.removeAll { $0.id == id }
-        pairEffects = pairEffects.map { $0.filter { $0.eqProfileID != id } }
-    }
-
-    /// Pairs of the selected device whose chain uses a profile, e.g. "1/2, 3/4".
-    func pairsUsing(_ id: UUID) -> String {
-        pairEffects.indices.filter { pairEffects[$0].contains { $0.eqProfileID == id } }
-            .map(pairLabel).joined(separator: ", ")
+    /// Drops EQ settings no chain of any device refers to (e.g. old shared profiles after
+    /// every EQ got its own copy).
+    private func pruneUnusedEQSettings() {
+        let all = Set(eqProfiles.map(\.id))
+        var used = Set(pairEffects.flatMap { $0.compactMap(\.eqProfileID) })
+        for data in (defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]).values {
+            let chains = EffectStorage.decode(data, pairCount: 64, validProfileIDs: all) ?? []
+            used.formUnion(chains.flatMap { $0.compactMap(\.eqProfileID) })
+        }
+        if used != all { eqProfiles.removeAll { !used.contains($0.id) } }
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
@@ -1250,12 +1245,18 @@ final class RouterModel: ObservableObject {
         chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
         let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
-        if let chains = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
-            pairEffects = chains
+        let chains: [[EffectSlot]]
+        if let saved = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid) {
+            chains = saved
         } else {
             let old = (defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]])?[selectedUID]
-            pairEffects = EffectStorage.migrate(eqAssignments: old, pairCount: pairCount, validProfileIDs: valid)
+            chains = EffectStorage.migrate(eqAssignments: old, pairCount: pairCount, validProfileIDs: valid)
         }
+        // Each EQ gets its own settings (older versions shared named profiles).
+        let owned = EffectChain.ownEQSettings(chains, profiles: eqProfiles)
+        if !owned.added.isEmpty { eqProfiles += owned.added }
+        pairEffects = owned.chains
+        pruneUnusedEQSettings()
     }
 
     /// Builds the live effect nodes for every pair and hands them to the audio thread.

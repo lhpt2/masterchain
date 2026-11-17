@@ -107,27 +107,24 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         }, rack: rack)
     }
 
-    /// Turns the saved chain into slots for a pair. EQ settings become profiles: an existing
-    /// profile with identical settings and name is reused, otherwise a new one is returned in
-    /// `newProfiles` (with a fresh ID, so loading never changes existing profiles).
-    public func instantiate(existingProfiles: [EQProfile]) -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
+    /// Turns the saved chain into slots for a pair, with fresh slot IDs (so a chain can be
+    /// loaded twice). Each EQ gets its own copy of the saved settings in `newProfiles`, under
+    /// its slot's ID (see `EffectChain.ownEQSettings`).
+    public func instantiate() -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
         var newProfiles: [EQProfile] = []
         let slots = self.slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
+            let id = UUID()
             let kind: EffectKind
             switch saved.effect {
             case .eq(let profile):
-                if let same = (existingProfiles + newProfiles).first(where: { $0.hasSameSettings(as: profile) }) {
-                    kind = .eq(profileID: same.id)
-                } else {
-                    var copy = profile
-                    copy.id = UUID()
-                    newProfiles.append(copy)
-                    kind = .eq(profileID: copy.id)
-                }
+                var copy = profile
+                copy.id = id
+                newProfiles.append(copy)
+                kind = .eq(profileID: id)
             case .jsfx(let path, let sliders):
                 kind = .jsfx(path: path, sliders: sliders)
             }
-            return EffectSlot(kind: kind, bypassed: saved.bypassed,
+            return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain)
         }
         return (slots, newProfiles)

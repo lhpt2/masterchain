@@ -32,8 +32,8 @@ The app is available in English and German. It follows the system language.
   shows the level. Option+Shift gives fine steps, like in macOS
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
   reordered. For example, 1/2 without effects and 3/4 with a bass-boost EQ for a subwoofer
-- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp) with named profiles that
-  can be shared between chains. The editor shows the frequency response and has curve presets
+- **Built-in 10-band graphic EQ** (31 Hz – 16 kHz, ±12 dB, adjustable Q per band, preamp); each EQ has its own
+  settings, saved and recalled with presets. The editor shows the frequency response and has curve presets
 - **JSFX plugins** (REAPER's script effects) in the chain, hosted with
   [ysfx](https://github.com/JoepVanlier/ysfx). Their sliders appear as regular controls
 - **Gain staging** (optional): input and output gain per effect (±24 dB) with peak meters,
@@ -184,8 +184,8 @@ plugin sizes in the rack* (also on by default), stores the chain's own rack wind
 placement) and each effect's size in the rack; loading the chain opens that rack window at the same
 place. (The rack with all chains side by side belongs to no single chain and isn't saved.) FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
 launches: its last state (the default), or a saved chain with all its settings, including its FX
-window positions. The setting is per pair and audio interface. Loading a chain never changes your existing EQ profiles. It
-reuses a profile with identical settings or adds a new one.
+window positions. The setting is per pair and audio interface. Each EQ in a loaded chain gets its own copy of the
+saved settings, so loading a chain never changes other EQs.
 
 **Plugin presets** in the JSFX editor works like REAPER's preset menu:
 - **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
@@ -198,17 +198,15 @@ reuses a profile with identical settings or adds a new one.
 
 The **10-band EQ** has the same preset menu, in the same format: its factory presets are the
 built-in curves, and your presets go to `10-band EQ.rpl` in the same folder (sliders 1–10 are the
-band gains, 11–20 the Qs, 21 the preamp). A preset sets the profile's bands, Qs and preamp; the
-profile's name stays.
+band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
+(Earlier versions had named EQ profiles that EQs could share; they are gone. When you update, every
+EQ keeps its current settings as its own.)
 
 In the rack, each pair has a chains menu and each JSFX plugin a presets menu, too. Plugins with graphics
 also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit to rack*, *Fill rack width*
 (scales with the window) or 50 to 200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
 to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
 rack scroll sideways.
-
-For the built-in EQ, the **EQ profiles** are the presets: pick one per EQ slot, or save the
-current settings as a new profile.
 
 ### JSFX plugins
 
@@ -348,7 +346,7 @@ The tests cover the real-time mixer: duplicating to several pairs, mono sum, per
 silent channels, multiple output buffers and short input. They also cover the tap channel
 mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
 mute, which pairs follow the keys), the EQ (filter response at and away from the band
-center, processing of real signals, stability near Nyquist, profile storage), the effect
+center, processing of real signals, stability near Nyquist, settings storage, presets), the effect
 chains (reordering, storage, migration), and finding and classifying JSFX plugins in folders. The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.

@@ -109,6 +109,28 @@ public enum EffectChain {
         return result
     }
 
+    /// Every EQ has its own settings, stored as the profile with the slot's own ID. Older
+    /// versions let EQs share named profiles: an EQ slot pointing at another profile gets a copy
+    /// of it under its own ID. Returns the updated chains and the profiles to add.
+    public static func ownEQSettings(_ chains: [[EffectSlot]], profiles: [EQProfile]) -> (chains: [[EffectSlot]], added: [EQProfile]) {
+        let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var added: [EQProfile] = []
+        let updated = chains.map { chain in
+            chain.map { slot -> EffectSlot in
+                guard case .eq(let profileID) = slot.kind, profileID != slot.id,
+                      var copy = byID[profileID] else { return slot }
+                var owned = slot
+                if byID[slot.id] == nil {
+                    copy.id = slot.id
+                    added.append(copy)
+                }
+                owned.kind = .eq(profileID: slot.id)
+                return owned
+            }
+        }
+        return (updated, added)
+    }
+
     /// Removes EQ slots whose profile no longer exists and limits the chain length.
     public static func sanitize(_ chain: [EffectSlot], validProfileIDs: Set<UUID>) -> [EffectSlot] {
         Array(chain.filter { slot in

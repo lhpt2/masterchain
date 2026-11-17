@@ -295,23 +295,6 @@ struct EffectsEditorView: View {
         }
     }
 
-    /// Chooses which EQ profile the slot uses (profiles can be shared between slots and pairs).
-    private func profileMenu(slot: EffectSlot, pair: Int, current: UUID) -> some View {
-        Menu(model.eqProfile(current)?.name ?? "?") {
-            ForEach(model.eqProfiles) { profile in
-                Button(profile.name) {
-                    model.updateSlot(slot.id, in: pair) { $0.kind = .eq(profileID: profile.id) }
-                }
-            }
-            Divider()
-            Button("New profile") {
-                let id = model.addEQProfile()
-                model.updateSlot(slot.id, in: pair) { $0.kind = .eq(profileID: id) }
-            }
-        }
-        .fixedSize()
-    }
-
     // MARK: Detail
 
     @ViewBuilder
@@ -326,11 +309,11 @@ struct EffectsEditorView: View {
                 HStack {
                     Text("10-band EQ").font(.headline)
                     Spacer()
+                    if model.eqProfile(profileID) != nil {
+                        EQPresetsMenu(profileID: profileID)
+                    }
                     Button("Open in window") { model.openJSFXGraphics(slot.id) }
                         .help("Show the EQ curve in its own window, with gain staging and band controls on request")
-                    Text("Uses profile")
-                        .foregroundStyle(.secondary)
-                    profileMenu(slot: slot, pair: selection.pair, current: profileID)
                 }
                 if model.eqProfile(profileID) != nil {
                     EQProfileEditor(profileID: profileID)
@@ -989,7 +972,7 @@ struct EQBandControls: View {
     }
 }
 
-/// Editor for one EQ profile: name, curve, band sliders, preamp.
+/// Editor for one EQ's settings: curve, band sliders, preamp.
 struct EQProfileEditor: View {
     @EnvironmentObject private var model: RouterModel
     let profileID: UUID
@@ -999,50 +982,14 @@ struct EQProfileEditor: View {
     var body: some View {
         if let profile = model.eqProfile(profileID) {
             VStack(alignment: .leading, spacing: 14) {
-                header(profile)
                 VStack(spacing: 2) {
                     EQCurveView(profile: profile)
                         .frame(height: curveHeight)
                     HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
                 }
                 EQBandControls(profileID: profile.id)
-                Text(usage(profile))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func header(_ profile: EQProfile) -> some View {
-        HStack(spacing: 8) {
-            Text("Profile")
-            TextField("Name", text: Binding(
-                get: { profile.name },
-                set: { name in model.updateEQProfile(profile.id) { $0.name = name } }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 160)
-
-            Spacer()
-
-            EQPresetsMenu(profileID: profile.id)
-
-            Button(role: .destructive) {
-                model.deleteEQProfile(profile.id)
-            } label: {
-                Image(systemName: "trash")
-            }
-            .help("Delete profile (also removes it from all chains)")
-        }
-    }
-
-    // MARK: Text
-
-    private func usage(_ profile: EQProfile) -> String {
-        let pairs = model.pairsUsing(profile.id)
-        return pairs.isEmpty
-            ? String(localized: "Not used by any output pair.")
-            : String(localized: "Used by: \(pairs)")
     }
 
 }

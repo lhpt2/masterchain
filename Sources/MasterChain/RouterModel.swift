@@ -218,6 +218,11 @@ final class RouterModel: ObservableObject {
         return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
     }
 
+    /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
+    /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
+    @Published var glassWindows: Bool {
+        didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
+    }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
@@ -391,6 +396,7 @@ final class RouterModel: ObservableObject {
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
+        glassWindows = defaults.bool(forKey: WindowGlass.defaultsKey)
         rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {

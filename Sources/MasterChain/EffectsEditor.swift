@@ -1108,6 +1108,8 @@ struct Knob: View {
 struct EQCurveView: View {
     let profile: EQProfile
     private let sampleRate = 48_000.0
+    /// On glass windows the curve keeps a solid backing, so it stays readable on any background.
+    @AppStorage(WindowGlass.defaultsKey) private var glass = false
 
     var body: some View {
         Canvas { context, size in
@@ -1142,6 +1144,9 @@ struct EQCurveView: View {
             context.stroke(curve, with: .color(.accentColor), lineWidth: 2)
         }
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
+        .background {
+            if glass { RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.92)) }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }

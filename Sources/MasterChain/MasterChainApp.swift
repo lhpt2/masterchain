@@ -117,7 +117,7 @@ struct EffectsSummaryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ForEach(model.activePairs, id: \.self) { pair in
+            ForEach(model.chainPairs, id: \.self) { pair in
                 pairHeader(pair)
                 if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
                     switch model.menuEffectsMode {
@@ -155,7 +155,7 @@ struct EffectsSummaryView: View {
             Menu {
                 Button("All chains side by side") { model.showRack() }
                 Divider()
-                ForEach(model.activePairs, id: \.self) { pair in
+                ForEach(model.chainPairs, id: \.self) { pair in
                     Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
                 }
             } label: {
@@ -442,6 +442,35 @@ struct RoutingView: View {
 
     private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
 
+    /// Lets a pair follow another one (aux output after that pair's effect chain).
+    private func followMenu(pair: Int) -> some View {
+        let leader = model.leader(of: pair)
+        return Menu {
+            Button {
+                model.setLeader(nil, for: pair)
+            } label: {
+                if leader == nil { Label("Own routing and effects", systemImage: "checkmark") } else { Text("Own routing and effects") }
+            }
+            Divider()
+            ForEach(model.possibleLeaders(for: pair), id: \.self) { other in
+                Button {
+                    model.setLeader(other, for: pair)
+                } label: {
+                    let title = String(localized: "Follow \(model.pairLabel(other)) (after its FX)")
+                    if leader == other { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            Image(systemName: leader == nil ? "link" : "link.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 22)
+        .help(leader.map { Text("\(model.pairLabel(pair)) follows \(model.pairLabel($0)): an aux output after its effect chain, with its own volume") }
+              ?? Text("Let \(model.pairLabel(pair)) follow another pair: an aux output after that pair's effect chain, with its own volume"))
+    }
+
     private var rows: some View {
         VStack(spacing: 4) {
             ForEach(0..<channelCount, id: \.self) { channel in
@@ -453,17 +482,30 @@ struct RoutingView: View {
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                    Picker("", selection: Binding(
-                        get: { model.source(for: channel) },
-                        set: { model.setSource($0, for: channel) }
-                    )) {
-                        ForEach(ChannelSource.allCases) { source in
-                            Text(LocalizedStringKey(source.label)).tag(source)
+                    if let leader = model.leader(of: channel / 2) {
+                        // Aux output: the other pair's signal after its chain (L or R of it).
+                        Text("\(channel % 2 == 0 ? "L" : "R") of \(model.pairLabel(leader)) after its FX")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 170, alignment: .leading)
+                    } else {
+                        Picker("", selection: Binding(
+                            get: { model.source(for: channel) },
+                            set: { model.setSource($0, for: channel) }
+                        )) {
+                            ForEach(ChannelSource.allCases) { source in
+                                Text(LocalizedStringKey(source.label)).tag(source)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 170)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 170)
+                    if channel % 2 == 0, channel / 2 < model.pairCount {
+                        followMenu(pair: channel / 2)
+                    } else {
+                        Color.clear.frame(width: 22)
+                    }
                 }
                 .frame(height: 24)
                 // Visually group pairs: 1/2 | 3/4 | …

@@ -18,7 +18,10 @@ final class EffectsWindowController {
         if let slot { selection.slotID = slot }
         if window == nil {
             let view = EffectsEditorView(selection: selection).environmentObject(model)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            let hosting = NSHostingController(rootView: view)
+            // Let the window follow the content size (e.g. when switching to a longer chain).
+            hosting.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Effects")
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.isReleasedWhenClosed = false

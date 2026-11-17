@@ -73,6 +73,7 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(width: 380)
+        .fitsWindowToContent()
     }
 }
 

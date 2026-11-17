@@ -93,6 +93,10 @@ final class RouterModel: ObservableObject {
     private lazy var effectsWindow = EffectsWindowController(model: self)
     /// Live effect instances by slot ID, reused across changes so filters keep their state.
     private var effectNodes: [UUID: EffectNode] = [:]
+    /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
+    @Published private(set) var jsfxErrors: [UUID: String] = [:]
+    /// Last failed load per slot, so a broken file isn't recompiled on every change.
+    private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -198,6 +202,89 @@ final class RouterModel: ObservableObject {
     func slotName(_ slot: EffectSlot) -> String {
         switch slot.kind {
         case .eq(let id): return String(localized: "EQ: \(eqProfile(id)?.name ?? "?")")
+        case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
+        }
+    }
+
+    // MARK: JSFX
+
+    /// Plugin information of a loaded JSFX slot (`nil` if not loaded or failed).
+    func jsfxInfo(_ slotID: UUID) -> JSFXInfo? {
+        (effectNodes[slotID] as? JSFXNode)?.info
+    }
+
+    /// Lets the user pick a JSFX file and appends it to the pair's chain. Returns the slot ID.
+    @discardableResult
+    func addJSFX(to pair: Int) -> UUID? {
+        guard chain(for: pair).count < EffectChain.maxSlotsPerPair, let url = chooseJSFXFile() else { return nil }
+        let slot = EffectSlot(kind: .jsfx(path: url.path, sliders: [:]))
+        updateChain(for: pair) { $0.append(slot) }
+        return slot.id
+    }
+
+    /// Replaces the file of a JSFX slot (slider values are reset).
+    func replaceJSFX(_ slotID: UUID, in pair: Int) {
+        guard let url = chooseJSFXFile() else { return }
+        updateSlot(slotID, in: pair) { $0.kind = .jsfx(path: url.path, sliders: [:]) }
+    }
+
+    func setJSFXSlider(_ index: Int, to value: Double, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { slot in
+            guard case .jsfx(let path, var sliders) = slot.kind else { return }
+            sliders[index] = value
+            slot.kind = .jsfx(path: path, sliders: sliders)
+        }
+    }
+
+    func resetJSFXSliders(slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { slot in
+            guard case .jsfx(let path, _) = slot.kind else { return }
+            slot.kind = .jsfx(path: path, sliders: [:])
+        }
+    }
+
+    /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
+    func reloadJSFX(_ slotID: UUID) {
+        effectNodes[slotID] = nil
+        failedJSFX[slotID] = nil
+        pushEffects()
+    }
+
+    private func chooseJSFXFile() -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Choose a JSFX plugin")
+        panel.message = String(localized: "JSFX files often have no file extension, or end in .jsfx.")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        // REAPER's effects folder, if it exists.
+        let reaperEffects = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/REAPER/Effects")
+        if FileManager.default.fileExists(atPath: reaperEffects.path) { panel.directoryURL = reaperEffects }
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// Returns a running node for a JSFX slot: the existing one if file and sample rate still
+    /// match, otherwise a freshly loaded one. Records load errors.
+    private func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
+        if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
+            node.setSliders(sliders)
+            return node
+        }
+        if let failed = failedJSFX[slot.id], failed.path == path, failed.sampleRate == sampleRate {
+            return nil // already failed with this file; don't retry on every change
+        }
+        do {
+            let node = try JSFXNode(path: path, sampleRate: sampleRate, blockSize: EffectEngine.maxFrames)
+            node.setSliders(sliders)
+            jsfxErrors[slot.id] = nil
+            failedJSFX[slot.id] = nil
+            return node
+        } catch {
+            jsfxErrors[slot.id] = error.localizedDescription
+            failedJSFX[slot.id] = (path, sampleRate)
+            return nil
         }
     }
 
@@ -256,18 +343,31 @@ final class RouterModel: ObservableObject {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
         let chains: [[EffectNode]] = (0..<pairCount).map { pair in
-            chain(for: pair).filter { !$0.bypassed }.compactMap { slot -> EffectNode? in
-                switch slot.kind {
-                case .eq(let id):
-                    guard let profile = eqProfile(id) else { return nil }
-                    let node = effectNodes[slot.id] as? EQNode ?? EQNode()
-                    node.update(profile: profile, sampleRate: sampleRate)
-                    nodes[slot.id] = node
-                    return node
-                }
+            // Bypassed effects stay loaded (keeping their state), but aren't processed.
+            chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
+                let node: EffectNode? = {
+                    switch slot.kind {
+                    case .eq(let id):
+                        guard let profile = eqProfile(id) else { return nil }
+                        let node = effectNodes[slot.id] as? EQNode ?? EQNode()
+                        node.update(profile: profile, sampleRate: sampleRate)
+                        return node
+                    case .jsfx(let path, let sliders):
+                        return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
+                    }
+                }()
+                guard let node else { return nil }
+                nodes[slot.id] = node
+                return (node, slot.bypassed)
             }
+            .filter { !$0.1 }
+            .map { $0.0 }
         }
         effectNodes = nodes
+        // Forget errors of slots that were removed.
+        let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
+        jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
+        failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
         router.effects.setChains(chains)
     }
 

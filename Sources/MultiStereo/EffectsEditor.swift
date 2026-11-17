@@ -94,6 +94,9 @@ struct EffectsEditorView: View {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
+                    Button("JSFX plugin…") {
+                        if let id = model.addJSFX(to: selection.pair) { selection.slotID = id }
+                    }
                 }
                 .fixedSize()
                 .disabled(chain.count >= EffectChain.maxSlotsPerPair)
@@ -134,6 +137,12 @@ struct EffectsEditorView: View {
                 Image(systemName: "slider.vertical.3")
                 Text("10-band EQ")
                 profileMenu(slot: slot, pair: pair, current: profileID)
+            case .jsfx:
+                Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.primary : Color.orange)
+                Text(model.slotName(slot))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
             Spacer()
@@ -186,12 +195,142 @@ struct EffectsEditorView: View {
                 if model.eqProfile(profileID) != nil {
                     EQProfileEditor(profileID: profileID)
                 }
+            case .jsfx(let path, let sliders):
+                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders)
             }
         } else {
             Text("Select an effect to edit it.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80)
         }
+    }
+}
+
+/// Settings of a JSFX plugin: file, status and one control per slider.
+struct JSFXEditor: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let pair: Int
+    let path: String
+    let values: [Int: Double]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let error = model.jsfxErrors[slotID] {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    ScrollView {
+                        Text(error)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 120)
+                }
+            } else if let info = model.jsfxInfo(slotID) {
+                sliders(info)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let info = model.jsfxInfo(slotID) {
+                    Text(info.name).font(.headline)
+                    if !info.author.isEmpty {
+                        Text(info.author).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(URL(fileURLWithPath: path).lastPathComponent).font(.headline)
+                }
+                Spacer()
+                Button("Reload") { model.reloadJSFX(slotID) }
+                    .help("Load the file again, e.g. after editing it")
+                Button("Choose file…") { model.replaceJSFX(slotID, in: pair) }
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .help("Show in Finder")
+            }
+            Text(path)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private func sliders(_ info: JSFXInfo) -> some View {
+        let visible = info.sliders.filter(\.isVisible)
+        if visible.isEmpty {
+            Text("This plugin has no adjustable sliders.")
+                .foregroundStyle(.secondary)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(visible) { slider in
+                        row(slider)
+                    }
+                }
+                .padding(.trailing, 8)
+            }
+            .frame(maxHeight: 360)
+            .fixedSize(horizontal: false, vertical: visible.count <= 10)
+
+            HStack {
+                Spacer()
+                Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
+            }
+        }
+    }
+
+    private func row(_ slider: JSFXSlider) -> some View {
+        let value = values[slider.index] ?? slider.defaultValue
+        let set: (Double) -> Void = { model.setJSFXSlider(slider.index, to: slider.constrain($0), slot: slotID, in: pair) }
+        return HStack(spacing: 10) {
+            Text(slider.name)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: 170, alignment: .leading)
+                .help(slider.name)
+
+            if !slider.choices.isEmpty {
+                Picker("", selection: Binding(
+                    get: { Int(value.rounded()) },
+                    set: { set(Double($0)) }
+                )) {
+                    ForEach(Array(slider.choices.enumerated()), id: \.offset) { i, name in
+                        Text(name).tag(Int(slider.min) + i)
+                    }
+                }
+                .labelsHidden()
+            } else if slider.min != slider.max {
+                Slider(value: Binding(get: { value }, set: set),
+                       in: Swift.min(slider.min, slider.max)...Swift.max(slider.min, slider.max))
+                Text(format(value, step: slider.step))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 70, alignment: .trailing)
+            } else {
+                Text(format(value, step: slider.step)).foregroundStyle(.secondary)
+            }
+        }
+        .contextMenu {
+            Button("Reset to default") { set(slider.defaultValue) }
+        }
+    }
+
+    private func format(_ value: Double, step: Double) -> String {
+        // Show as many decimals as the step size needs (e.g. step 0.01 → 2 decimals).
+        let decimals = step > 0 ? max(0, min(4, Int((-log10(step)).rounded(.up)))) : 2
+        return String(format: "%.\(decimals)f", value)
     }
 }
 

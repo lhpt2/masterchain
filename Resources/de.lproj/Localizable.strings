@@ -71,3 +71,17 @@
 "Not used by any output pair." = "Wird von keinem Ausgangspaar verwendet.";
 "Reset all Q values" = "Alle Q-Werte zurücksetzen";
 "Q (filter width): drag up for narrower, down for wider. Bandwidth %@ octaves. Double-click to reset." = "Q (Filtergüte): nach oben ziehen für schmaler, nach unten für breiter. Bandbreite %@ Oktaven. Doppelklick zum Zurücksetzen.";
+
+/* JSFX */
+"JSFX plugin…" = "JSFX-Plugin …";
+"Choose a JSFX plugin" = "JSFX-Plugin auswählen";
+"JSFX files often have no file extension, or end in .jsfx." = "JSFX-Dateien haben oft keine Dateiendung oder enden auf .jsfx.";
+"The file could not be loaded." = "Die Datei konnte nicht geladen werden.";
+"The plugin could not be loaded. Audio passes through unchanged." = "Das Plugin konnte nicht geladen werden. Der Ton wird unverändert durchgereicht.";
+"Reload" = "Neu laden";
+"Load the file again, e.g. after editing it" = "Datei neu laden, z. B. nachdem du sie bearbeitet hast";
+"Choose file…" = "Datei wählen …";
+"Show in Finder" = "Im Finder zeigen";
+"This plugin has no adjustable sliders." = "Dieses Plugin hat keine einstellbaren Regler.";
+"Reset to defaults" = "Auf Standardwerte zurücksetzen";
+"Reset to default" = "Auf Standardwert zurücksetzen";

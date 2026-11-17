@@ -1,4 +1,6 @@
+#if canImport(CYSFX)
 import CYSFX
+#endif
 import Foundation
 import MasterChainCore
 import os
@@ -10,7 +12,7 @@ struct JSFXInfo: Equatable {
     var inputs: Int
     var outputs: Int
     var sliders: [JSFXSlider]
-    /// Has its own graphics (`@gfx`), shown in a separate window.
+    /// Has its own graphics (`@gfx`) that this version shows (never without `Features.jsfxGraphics`).
     var hasGraphics: Bool
     /// The plugin's own preset library (`.rpl` next to it), or "" if it has none.
     var factoryBankPath: String
@@ -21,6 +23,7 @@ struct JSFXLoadError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+#if canImport(CYSFX)
 /// A JSFX plugin in a pair's effect chain, hosted with ysfx.
 ///
 /// Loading and compiling happen on the main thread. Slider changes are queued and applied on
@@ -93,7 +96,7 @@ final class JSFXNode: EffectNode {
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
                         sliders: Self.readSliders(fx),
-                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue),
+                        hasGraphics: Features.jsfxGraphics && ysfx_has_section(fx, ysfx_section_gfx.rawValue),
                         factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
 
         inputs = .allocate(capacity: 2)
@@ -244,3 +247,28 @@ private final class LogCollector {
         errors.append(message)
     }
 }
+#else
+
+/// The minimal version has no JSFX host: a JSFX slot (e.g. from a chain saved in another
+/// version) never loads, and its audio passes through unchanged.
+final class JSFXNode: EffectNode {
+    static let maxSliders = 256
+
+    let path: String
+    let sampleRate: Double
+    let info: JSFXInfo
+
+    init(path: String, sampleRate: Double, blockSize: Int) throws {
+        throw JSFXLoadError(message: String(localized: "This version of MasterChain has no JSFX support."))
+    }
+
+    var preferredGraphicsSize: (width: Int, height: Int) { (0, 0) }
+    var graphicsWantsRetina: Bool { false }
+    var graphicsFrameRate: Int { 30 }
+    func graphicsRun() -> Bool { false }
+    func graphicsUpdateMouse(mods: UInt32, x: Int32, y: Int32, buttons: UInt32, wheel: Double, hwheel: Double) {}
+    func graphicsAddKey(mods: UInt32, key: UInt32, press: Bool) {}
+    func graphicsSetWindowState(focused: Bool, visible: Bool, mouseOver: Bool) {}
+    func setSliders(_ values: [Int: Double]) {}
+}
+#endif

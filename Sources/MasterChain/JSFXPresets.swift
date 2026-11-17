@@ -1,4 +1,6 @@
+#if canImport(CYSFX)
 import CYSFX
+#endif
 import Foundation
 import MasterChainCore
 
@@ -21,19 +23,19 @@ enum JSFXPresets {
             .appendingPathComponent("MasterChain/JSFX Presets", isDirectory: true)
     }
 
+    /// The 10-band EQ's own presets: the same RPL format, its settings stored as sliders
+    /// (see `EQPresetSliders`). Read and written by `RPL`, so they work in every version.
+    static var eqBankURL: URL { userFolder.appendingPathComponent("10-band EQ.rpl") }
+    static let eqBankName = "MasterChain 10-band EQ"
+
     /// The user preset bank of a plugin, named after its file (like REAPER's per-effect presets).
     static func userBankPath(forPlugin pluginPath: String) -> String {
         let name = URL(fileURLWithPath: pluginPath).deletingPathExtension().lastPathComponent
         return userFolder.appendingPathComponent(name + ".rpl").path
     }
 
-    /// The 10-band EQ's own presets: the same RPL format, its settings stored as sliders
-    /// (see `EQPresetSliders`).
-    static var eqBankPath: String {
-        userFolder.appendingPathComponent("10-band EQ.rpl").path
-    }
-    static let eqBankName = "MasterChain 10-band EQ"
 
+#if canImport(CYSFX)
     /// All presets in an RPL file (empty if it doesn't exist or can't be read).
     static func load(bankPath path: String) -> [JSFXPreset] {
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path),
@@ -84,6 +86,15 @@ enum JSFXPresets {
         defer { ysfx_bank_free(updated) }
         guard ysfx_save_bank(path, updated) else { throw PresetError.cannotWrite(path) }
     }
+
+#else
+    // Without the JSFX host (minimal version) there are no JSFX plugins, hence no JSFX presets.
+    static func load(bankPath path: String) -> [JSFXPreset] { [] }
+    static func save(_ preset: JSFXPreset, toBank path: String, bankName: String) throws {
+        throw PresetError.cannotWrite(path)
+    }
+    static func delete(named name: String, fromBank path: String) throws {}
+#endif
 
     enum PresetError: LocalizedError {
         case cannotWrite(String)

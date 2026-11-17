@@ -1,6 +1,14 @@
 import AppKit
 import Combine
+#if canImport(CYSFX)
 import CYSFX
+#else
+// Mouse buttons as ysfx numbers them; without the JSFX host (minimal version) the graphics
+// code is compiled but never runs.
+private let ysfx_button_left = 1
+private let ysfx_button_middle = 2
+private let ysfx_button_right = 4
+#endif
 import MasterChainCore
 import SwiftUI
 
@@ -157,6 +165,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             mustRedraw = true
         }
 
+        #if canImport(CYSFX)
         var config = ysfx_gfx_config_t()
         config.user_data = Unmanaged.passUnretained(self).toOpaque()
         config.pixel_width = UInt32(pixelWidth)
@@ -180,6 +189,10 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
         isRunning = true
         node.graphicsSetup(&config)
+        #else
+        let focused = false
+        isRunning = true
+        #endif
         node.graphicsUpdateMouse(mods: mods, x: mouseX, y: mouseY, buttons: mouseButtons, wheel: wheel, hwheel: hwheel)
         wheel = 0
         hwheel = 0
@@ -244,14 +257,17 @@ final class JSFXGraphicsRenderer: ObservableObject {
     /// Same mapping as ysfx's own plugin (JUCE): Control → ctrl, Command → super.
     static func translate(_ flags: NSEvent.ModifierFlags) -> UInt32 {
         var m: UInt32 = 0
+        #if canImport(CYSFX)
         if flags.contains(.shift) { m |= UInt32(ysfx_mod_shift) }
         if flags.contains(.control) { m |= UInt32(ysfx_mod_ctrl) }
         if flags.contains(.option) { m |= UInt32(ysfx_mod_alt) }
         if flags.contains(.command) { m |= UInt32(ysfx_mod_super) }
+        #endif
         return m
     }
 
     static func translateKey(_ event: NSEvent) -> UInt32? {
+        #if canImport(CYSFX)
         if let special = event.specialKey {
             switch special {
             case .leftArrow: return UInt32(ysfx_key_left)
@@ -283,6 +299,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             }
         }
         if event.keyCode == 53 { return UInt32(ysfx_key_escape) }
+        #endif
         // Plain characters: the character without modifiers applied (like REAPER).
         guard let scalar = (event.charactersIgnoringModifiers ?? event.characters)?.unicodeScalars.first else { return nil }
         return scalar.value
@@ -291,6 +308,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     // MARK: Menu (called from inside @gfx)
 
     private func showMenu(spec: UnsafePointer<CChar>, x: Int32, y: Int32) -> Int32 {
+        #if canImport(CYSFX)
         guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
         defer { ysfx_menu_free(parsed) }
 
@@ -334,6 +352,9 @@ final class JSFXGraphicsRenderer: ObservableObject {
         // The mouse button was released while the menu was open.
         mouseButtons = 0
         return MenuTarget.shared.selected
+        #else
+        return 0
+        #endif
     }
 
     /// Receives the chosen menu item (NSMenuItem needs an Objective-C target).

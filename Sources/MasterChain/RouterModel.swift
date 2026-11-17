@@ -159,6 +159,10 @@ final class RouterModel: ObservableObject {
         }
     }
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
+    /// Without graphics support: hide plugins that can only be operated through their graphics.
+    @Published var hideGraphicsOnlyJSFX: Bool {
+        didSet { defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
+    }
     @Published var hideNonAudioJSFX: Bool {
         didSet { defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
@@ -366,6 +370,7 @@ final class RouterModel: ObservableObject {
         static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
+        static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
     }
 
     init() {
@@ -411,6 +416,7 @@ final class RouterModel: ObservableObject {
         }
         showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
         hideNonAudioJSFX = defaults.object(forKey: Keys.hideNonAudioJSFX) as? Bool ?? true
+        hideGraphicsOnlyJSFX = defaults.object(forKey: Keys.hideGraphicsOnlyJSFX) as? Bool ?? true
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -809,7 +815,8 @@ final class RouterModel: ObservableObject {
             profile.gains = curve.gains
             return JSFXPreset(name: curve.localizedName, sliders: EQPresetSliders.sliders(of: profile))
         }
-        return (factory, JSFXPresets.load(bankPath: JSFXPresets.eqBankPath))
+        let user = RPL.load(JSFXPresets.eqBankURL)?.presets.map { JSFXPreset(name: $0.name, sliders: $0.sliders) } ?? []
+        return (factory, user)
     }
 
     /// Sets an EQ profile's bands, Qs and preamp from a preset (its name stays).
@@ -823,12 +830,12 @@ final class RouterModel: ObservableObject {
         guard let name = Self.askForName(title: String(localized: "Save preset"),
                                          message: String(localized: "Saves the current settings of the 10-band EQ."),
                                          defaultName: "") else { return }
-        let bank = JSFXPresets.eqBankPath
-        if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
+        var bank = RPL.load(JSFXPresets.eqBankURL) ?? RPL.Bank(name: JSFXPresets.eqBankName)
+        if bank.presets.contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+        bank.set(RPL.Preset(name: name, sliders: EQPresetSliders.sliders(of: profile)))
         do {
-            try JSFXPresets.save(JSFXPreset(name: name, sliders: EQPresetSliders.sliders(of: profile)),
-                                 toBank: bank, bankName: JSFXPresets.eqBankName)
+            try RPL.save(bank, to: JSFXPresets.eqBankURL)
             objectWillChange.send()
         } catch {
             errorMessage = error.localizedDescription
@@ -837,8 +844,10 @@ final class RouterModel: ObservableObject {
 
     func deleteEQPreset(_ preset: JSFXPreset) {
         guard Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
+        guard var bank = RPL.load(JSFXPresets.eqBankURL) else { return }
+        bank.remove(named: preset.name)
         do {
-            try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.eqBankPath)
+            try RPL.save(bank, to: JSFXPresets.eqBankURL)
             objectWillChange.send()
         } catch {
             errorMessage = error.localizedDescription
@@ -914,6 +923,7 @@ final class RouterModel: ObservableObject {
 
     /// Searches `jsfxFolders` in the background and updates `jsfxCatalog`.
     func rescanJSFX() {
+        guard Features.jsfx else { return }
         scanGeneration += 1
         let generation = scanGeneration
         let folders = jsfxFolders

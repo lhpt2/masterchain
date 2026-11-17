@@ -6,8 +6,18 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
-> This is the **`jsfx-graphics`** branch: like `main`, plus the JSFX plugins' own graphics
-> (`@gfx`). It is experimental.
+> **Three versions**, one branch each, with the same code (they differ only in what
+> `Package.swift` builds in, see `Sources/MasterChain/Features.swift`):
+>
+> | Version | Branch | Effects |
+> |---|---|---|
+> | **Full** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
+> | **Graphics** | `jsfx-graphics` | like Full, plus the JSFX plugins' own graphics (`@gfx`), the rack with plugin graphics and plugin windows (experimental) |
+> | **Minimal** | `minimal` | only the built-in 10-band EQ, no third-party code |
+>
+> Everything else (routing, volume, chains, presets, rack, colors, gain staging, …) is the same.
+> Parts of this README about JSFX don't apply to Minimal, and parts about plugin graphics only
+> apply to Graphics.
 
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
@@ -59,27 +69,25 @@ The app is available in English and German. It follows the system language.
 
 ## Installation
 
-There is no prebuilt release yet. Build the app from source:
+There is no prebuilt release yet. `install.sh` builds the app from source and installs it in
+`/Applications` (it checks for macOS 14.2 and the Command Line Tools, quits a running
+MasterChain, and starts the new one). Without a checkout, in Terminal:
 
 ```bash
-git clone https://github.com/lhpt2/mac-multistereo.git
-```
-```bash
-cd mac-multistereo
-```
-```bash
-./build-app.sh
-```
-```bash
-open build/MasterChain.app
+curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash
 ```
 
-You can copy the app to `/Applications` if you like. You need to do this for "Launch at
-login" to work reliably:
+For another version, add `--variant graphics` or `--variant minimal`:
 
 ```bash
-cp -R build/MasterChain.app /Applications/
+curl -fsSL https://raw.githubusercontent.com/lhpt2/mac-multistereo/main/install.sh | bash -s -- --variant graphics
 ```
+
+In a checkout, `./install.sh` installs the checked-out branch. `--user` installs to
+`~/Applications` (no administrator password), `--no-open` doesn't start the app.
+
+By hand: `./build-app.sh` builds `build/MasterChain.app`; copy it to `/Applications` (needed for
+"Launch at login" to work reliably).
 
 On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
 Without it, the app only receives silence. You can change it later under
@@ -314,15 +322,23 @@ Sources/
   MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MasterChainCoreTests/
-ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0)
+ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MasterChain.app
+install.sh           builds and installs it (also without a checkout)
 ```
 
+The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
+and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
+doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Full builds
+ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
+`Features.jsfx` and `Features.jsfxGraphics`; the few ysfx-specific parts are wrapped in
+`#if canImport(CYSFX)`.
+
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx`. `build-app.sh` fetches it automatically. Before running `swift build` or
+`ThirdParty/ysfx` (Full and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
 `swift test` yourself, fetch it once:
 
 ```bash

@@ -261,3 +261,7 @@
 "Out = In" = "Out = In";
 "no signal" = "kein Signal";
 "Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time." = "Pegelangleich: stellt Out einmalig so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden). Auto Gain korrigiert dagegen laufend die ganze Kette.";
+"Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
+"Plugins with their own graphics but no sliders can't be operated in this version of MasterChain." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in dieser Version von MasterChain nicht bedienen.";
+"Graphics only" = "Nur Grafik";
+"Graphics not shown" = "Grafik nicht angezeigt";

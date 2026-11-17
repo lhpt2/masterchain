@@ -223,7 +223,9 @@ struct EffectsEditorView: View {
                     Button("10-band EQ") {
                         if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
                     }
-                    Button("JSFX plugin…") { selection.jsfxBrowser = .add }
+                    if Features.jsfx {
+                        Button("JSFX plugin…") { selection.jsfxBrowser = .add }
+                    }
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
@@ -345,9 +347,12 @@ struct JSFXBrowser: View {
 
     /// Catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
-        // Plugins with graphics are usable here (their UI opens in a window); only plugins that
-        // don't process audio are filtered.
-        model.jsfxCatalog.filter { entry in !(model.hideNonAudioJSFX && !entry.isAudioEffect) }
+        // With graphics support, plugins with graphics are usable (their UI opens in a window);
+        // without it, plugins that only have graphics (no sliders) can be hidden.
+        model.jsfxCatalog.filter { entry in
+            !(model.hideNonAudioJSFX && !entry.isAudioEffect)
+                && !(!Features.jsfxGraphics && model.hideGraphicsOnlyJSFX && entry.needsGraphics)
+        }
     }
     /// Usable plugins in the chosen category.
     private var inCategory: [JSFXPluginEntry] {
@@ -379,6 +384,10 @@ struct JSFXBrowser: View {
             }
 
             HStack(spacing: 16) {
+                if !Features.jsfxGraphics {
+                    Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
+                        .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
+                }
                 Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
                     .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
             }
@@ -398,7 +407,13 @@ struct JSFXBrowser: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(entry.name)
-                                if entry.hasGraphics { badge("Graphics") }
+                                if Features.jsfxGraphics {
+                                    if entry.hasGraphics { badge("Graphics") }
+                                } else if entry.needsGraphics {
+                                    badge("Graphics only")
+                                } else if entry.hasGraphics {
+                                    badge("Graphics not shown")
+                                }
                                 if entry.isMIDIOnly { badge("MIDI only") }
                                 if entry.isInstrument { badge("Instrument") }
                             }

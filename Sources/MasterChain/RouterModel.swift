@@ -1122,6 +1122,17 @@ final class RouterModel: ObservableObject {
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
 
+    /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
+    /// that fit the rack adapt to any width), including the column's padding; 0 if none.
+    func rackNeededWidth(pair: Int) -> CGFloat {
+        let widths = chain(for: pair).compactMap { slot -> CGFloat? in
+            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth,
+                  jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
+            return renderer.size.width * zoom
+        }
+        return widths.max().map { $0 + 24 } ?? 0
+    }
+
     /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
     func setRackZoom(_ zoom: Double?, for slotID: UUID) {
         rackZoom[slotID] = zoom

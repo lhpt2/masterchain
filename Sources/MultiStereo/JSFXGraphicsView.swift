@@ -368,7 +368,15 @@ final class JSFXGraphicsView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        if drivesCanvasSize { renderer.resize(to: newSize) }
+        guard drivesCanvasSize else { return }
+        // Not during the layout pass that is resizing us: the new canvas size may resize the
+        // window, and resizing a window from inside its own layout crashes AppKit.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.renderer.resize(to: self.bounds.size)
+            }
+        }
     }
 
     func show(_ image: CGImage?) {
@@ -677,15 +685,19 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             }
         })
         stateObservers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Widen or narrow the window by the strips, so the plugin keeps its size.
-                var frame = self.window.frame
-                let delta = show ? Self.stripsWidth : -Self.stripsWidth
-                frame.origin.x -= delta / 2
-                frame.size.width += delta
-                self.window.setFrame(frame, display: true, animate: false)
-                onGainStagingChange(show)
+            onGainStagingChange(show)
+            // After the click has been handled and SwiftUI has updated the content: changing the
+            // window's frame from inside a SwiftUI update or layout pass crashes AppKit.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    // Widen or narrow the window by the strips, so the plugin keeps its size.
+                    var frame = self.window.frame
+                    let delta = show ? Self.stripsWidth : -Self.stripsWidth
+                    frame.origin.x -= delta / 2
+                    frame.size.width = max(frame.size.width + delta, self.window.minSize.width)
+                    self.window.setFrame(frame, display: true, animate: false)
+                }
             }
         })
 
@@ -694,7 +706,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         sizeObserver = renderer.$size
             .removeDuplicates()
             .sink { [weak self] size in
-                MainActor.assumeIsolated { self?.fit(to: size) }
+                // Deferred for the same reason: never resize the window inside a layout pass.
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.fit(to: size) } }
             }
     }
 
@@ -703,6 +716,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     }
 
     private func fit(to canvas: CGSize) {
+        // While the user drags the window edge, the window leads and the canvas follows.
+        guard !window.inLiveResize else { return }
         let size = CGSize(width: canvas.width + (state.showGainStaging ? Self.stripsWidth : 0), height: canvas.height)
         let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }

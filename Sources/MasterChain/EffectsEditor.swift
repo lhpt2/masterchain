@@ -545,6 +545,40 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
+            // What this pair starts with when the app launches.
+            Menu {
+                Button {
+                    model.setStartupChain(nil, for: pair)
+                } label: {
+                    if model.startupChain(for: pair) == nil {
+                        Label("Restore last state", systemImage: "checkmark")
+                    } else {
+                        Text("Restore last state")
+                    }
+                }
+                if !saved.isEmpty {
+                    Section("Load a saved chain with all its settings") {
+                        ForEach(saved, id: \.url) { item in
+                            Button {
+                                model.setStartupChain(item.url.lastPathComponent, for: pair)
+                            } label: {
+                                if model.startupChain(for: pair) == item.url.lastPathComponent {
+                                    Label(item.name, systemImage: "checkmark")
+                                } else {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if let name = model.startupChainName(for: pair) {
+                    Text("At launch: \(name)")
+                } else {
+                    Text("At launch: last state")
+                }
+            }
+            Divider()
             Toggle("Save FX window positions with the chain", isOn: $model.saveWindowsWithChains)
             Toggle("Restore FX window positions when loading", isOn: $model.restoreWindowsWithChains)
             Divider()

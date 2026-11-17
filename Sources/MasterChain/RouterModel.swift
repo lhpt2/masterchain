@@ -174,6 +174,11 @@ final class RouterModel: ObservableObject {
     @Published var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
+    /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
+    @Published private(set) var startupChains: [String: [String: String]] = [:] {
+        didSet { defaults.set(startupChains, forKey: Keys.startupChains) }
+    }
+
     /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
     private var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
@@ -238,6 +243,7 @@ final class RouterModel: ObservableObject {
         static let menuEffectsMode = "menuEffectsMode"
         static let saveWindowsWithChains = "saveWindowsWithChains"
         static let openPluginWindows = "openPluginWindows"
+        static let startupChains = "startupChains"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
@@ -262,6 +268,7 @@ final class RouterModel: ObservableObject {
         saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
         openWindowStates = Self.loadOpenWindowStates(defaults)
+        startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
@@ -302,9 +309,12 @@ final class RouterModel: ObservableObject {
         }
         // FX windows that were open when the app quit, at their places – after the chains are
         // loaded and audio has started (plugins are then running at the device's sample rate).
-        if !openWindowStates.isEmpty {
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.reopenPluginWindows() }
+        // Pairs set to start with a saved chain get it now (with its FX windows); the others
+        // keep their last state and reopen their FX windows.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.applyStartupChains()
+                self?.reopenPluginWindows()
             }
         }
         let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
@@ -468,7 +478,8 @@ final class RouterModel: ObservableObject {
     }
 
     /// Loads a saved chain into a pair, replacing its chain or appending to it.
-    func loadChain(_ url: URL, into pair: Int, append: Bool) {
+    /// `restoreWindows` overrides the "restore FX window positions" option (e.g. at launch).
+    func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil) {
         do {
             let preset = try ChainPreset.decode(Data(contentsOf: url))
             let result = preset.instantiate(existingProfiles: eqProfiles)
@@ -476,7 +487,7 @@ final class RouterModel: ObservableObject {
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
             }
-            if restoreWindowsWithChains {
+            if restoreWindows ?? restoreWindowsWithChains {
                 // Same order as in the file; slots that didn't fit into the chain are skipped.
                 for (saved, slot) in zip(preset.slots, result.slots) {
                     guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
@@ -485,6 +496,39 @@ final class RouterModel: ObservableObject {
             }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Chain at launch
+
+    /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
+    /// to restore the last state.
+    func startupChain(for pair: Int) -> String? {
+        startupChains[selectedUID]?[String(pair)]
+    }
+
+    func setStartupChain(_ fileName: String?, for pair: Int) {
+        var forDevice = startupChains[selectedUID] ?? [:]
+        forDevice[String(pair)] = fileName
+        startupChains[selectedUID] = forDevice
+    }
+
+    /// Display name of a pair's launch setting, for menus.
+    func startupChainName(for pair: Int) -> String? {
+        startupChain(for: pair).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
+    private func applyStartupChains() {
+        for pair in 0..<pairCount {
+            guard let fileName = startupChain(for: pair) else { continue }
+            let url = chainsFolder.appendingPathComponent(fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
+                continue
+            }
+            // The replaced effects' windows don't reopen.
+            for slot in chain(for: pair) { forgetOpenWindow(slot.id) }
+            loadChain(url, into: pair, append: false, restoreWindows: true)
         }
     }
 

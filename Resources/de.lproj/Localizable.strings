@@ -215,3 +215,10 @@
 "Restore FX window positions when loading" = "FX-Fensterpositionen beim Laden wiederherstellen";
 "This effect is bypassed. Click to turn it on." = "Dieser Effekt ist überbrückt. Klicken zum Einschalten.";
 "Click to bypass this effect." = "Klicken, um diesen Effekt zu überbrücken.";
+
+/* Chain at launch */
+"Restore last state" = "Letzten Zustand wiederherstellen";
+"Load a saved chain with all its settings" = "Gespeicherte Kette mit allen Einstellungen laden";
+"At launch: %@" = "Beim Start: %@";
+"At launch: last state" = "Beim Start: letzter Zustand";
+"The chain “%@” for %@ was not found; the last state was kept." = "Die Kette „%@“ für %@ wurde nicht gefunden; der letzte Zustand wurde beibehalten.";

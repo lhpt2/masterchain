@@ -175,7 +175,9 @@ chains into any pair: replacing its chain, or appended to it. Saved chains are f
 stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
 and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
-screen). Both options are on by default. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. Loading a chain never changes your existing EQ profiles. It
+screen). Both options are on by default. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
+launches: its last state (the default), or a saved chain with all its settings, including its FX
+window positions. The setting is per pair and audio interface. Loading a chain never changes your existing EQ profiles. It
 reuses a profile with identical settings or adds a new one.
 
 **Plugin presets** in the JSFX editor works like REAPER's preset menu:

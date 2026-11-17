@@ -615,6 +615,99 @@ struct JSFXSliderControls: View {
     }
 }
 
+/// The bands of an EQ profile (gain fader and Q knob each) and the preamp.
+/// Used in the effects editor and, `compact`, in the rack.
+struct EQBandControls: View {
+    @EnvironmentObject private var model: RouterModel
+    let profileID: UUID
+    var compact = false
+
+    var body: some View {
+        if let profile = model.eqProfile(profileID) {
+            VStack(alignment: .leading, spacing: compact ? 8 : 14) {
+                bandSliders(profile)
+                preamp(profile)
+                    .controlSize(compact ? .small : .regular)
+            }
+        }
+    }
+
+    private func bandSliders(_ profile: EQProfile) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(0..<GraphicEQ.bandCount, id: \.self) { band in
+                VStack(spacing: compact ? 3 : 6) {
+                    Text(dbText(profile.gains[band]))
+                        .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        // Double-click the value to reset the band.
+                        .onTapGesture(count: 2) {
+                            model.updateEQProfile(profile.id) { $0.gains[band] = 0 }
+                        }
+                        .help("Double-click to reset")
+                    VerticalSlider(value: Binding(
+                        get: { profile.gains[band] },
+                        set: { value in
+                            // Snap to 0.5 dB, and to exactly 0 near the middle.
+                            let snapped = abs(value) < 0.25 ? 0 : (value * 2).rounded() / 2
+                            model.updateEQProfile(profile.id) { $0.gains[band] = snapped }
+                        }
+                    ), range: GraphicEQ.gainRange, tickMarks: 9)
+                    .frame(width: compact ? 22 : 28, height: compact ? 90 : 160)
+                    Text(frequencyText(GraphicEQ.frequencies[band]))
+                        .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
+                    Knob(value: Binding(
+                        get: { profile.qs[band] },
+                        set: { q in
+                            let rounded = (q * 100).rounded() / 100
+                            model.updateEQProfile(profile.id) { $0.qs[band] = GraphicEQ.clampQ(rounded) }
+                        }
+                    ), range: GraphicEQ.qRange, defaultValue: GraphicEQ.q, logarithmic: true)
+                    .help(qHelp(profile.qs[band]))
+                    Text(String(format: "Q %.2f", profile.qs[band]))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func preamp(_ profile: EQProfile) -> some View {
+        HStack {
+            Text("Preamp").font(compact ? .caption : .body)
+            Slider(value: Binding(
+                get: { profile.preamp },
+                set: { value in model.updateEQProfile(profile.id) { $0.preamp = (value * 2).rounded() / 2 } }
+            ), in: GraphicEQ.gainRange)
+            Text(dbText(profile.preamp))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: compact ? 52 : 60, alignment: .trailing)
+                .font(compact ? .caption : .body)
+            Button("Reset") {
+                model.updateEQProfile(profile.id) {
+                    $0.gains = EQCurve.flat.gains
+                    $0.qs = GraphicEQ.defaultQs
+                    $0.preamp = 0
+                }
+            }
+        }
+    }
+
+    private func qHelp(_ q: Double) -> String {
+        let octaves = String(format: "%.2f", GraphicEQ.bandwidthInOctaves(q: q))
+        return String(localized: "Q (filter width): drag up for narrower, down for wider. Bandwidth \(octaves) octaves. Double-click to reset.")
+    }
+
+    private func dbText(_ db: Double) -> String {
+        db == 0 ? "0 dB" : String(format: "%+.1f dB", db)
+    }
+
+    private func frequencyText(_ f: Double) -> String {
+        f >= 1000 ? "\(Int(f / 1000))k" : "\(Int(f))"
+    }
+}
+
 /// Editor for one EQ profile: name, curve, band sliders, preamp.
 struct EQProfileEditor: View {
     @EnvironmentObject private var model: RouterModel
@@ -626,8 +719,7 @@ struct EQProfileEditor: View {
                 header(profile)
                 EQCurveView(profile: profile)
                     .frame(height: 110)
-                bandSliders(profile)
-                preamp(profile)
+                EQBandControls(profileID: profile.id)
                 Text(usage(profile))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -669,69 +761,6 @@ struct EQProfileEditor: View {
         }
     }
 
-    // MARK: Bands
-
-    private func bandSliders(_ profile: EQProfile) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(0..<GraphicEQ.bandCount, id: \.self) { band in
-                VStack(spacing: 6) {
-                    Text(dbText(profile.gains[band]))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        // Double-click the value to reset the band.
-                        .onTapGesture(count: 2) {
-                            model.updateEQProfile(profile.id) { $0.gains[band] = 0 }
-                        }
-                        .help("Double-click to reset")
-                    VerticalSlider(value: Binding(
-                        get: { profile.gains[band] },
-                        set: { value in
-                            // Snap to 0.5 dB, and to exactly 0 near the middle.
-                            let snapped = abs(value) < 0.25 ? 0 : (value * 2).rounded() / 2
-                            model.updateEQProfile(profile.id) { $0.gains[band] = snapped }
-                        }
-                    ), range: GraphicEQ.gainRange, tickMarks: 9)
-                    .frame(width: 28, height: 160)
-                    Text(frequencyText(GraphicEQ.frequencies[band]))
-                        .font(.caption.monospacedDigit())
-                    Knob(value: Binding(
-                        get: { profile.qs[band] },
-                        set: { q in
-                            let rounded = (q * 100).rounded() / 100
-                            model.updateEQProfile(profile.id) { $0.qs[band] = GraphicEQ.clampQ(rounded) }
-                        }
-                    ), range: GraphicEQ.qRange, defaultValue: GraphicEQ.q, logarithmic: true)
-                    .help(qHelp(profile.qs[band]))
-                    Text(String(format: "Q %.2f", profile.qs[band]))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func preamp(_ profile: EQProfile) -> some View {
-        HStack {
-            Text("Preamp")
-            Slider(value: Binding(
-                get: { profile.preamp },
-                set: { value in model.updateEQProfile(profile.id) { $0.preamp = (value * 2).rounded() / 2 } }
-            ), in: GraphicEQ.gainRange)
-            Text(dbText(profile.preamp))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .trailing)
-            Button("Reset") {
-                model.updateEQProfile(profile.id) {
-                    $0.gains = EQCurve.flat.gains
-                    $0.qs = GraphicEQ.defaultQs
-                    $0.preamp = 0
-                }
-            }
-        }
-    }
-
     // MARK: Text
 
     private func usage(_ profile: EQProfile) -> String {
@@ -739,19 +768,6 @@ struct EQProfileEditor: View {
         return pairs.isEmpty
             ? String(localized: "Not used by any output pair.")
             : String(localized: "Used by: \(pairs)")
-    }
-
-    private func qHelp(_ q: Double) -> String {
-        let octaves = String(format: "%.2f", GraphicEQ.bandwidthInOctaves(q: q))
-        return String(localized: "Q (filter width): drag up for narrower, down for wider. Bandwidth \(octaves) octaves. Double-click to reset.")
-    }
-
-    private func dbText(_ db: Double) -> String {
-        db == 0 ? "0 dB" : String(format: "%+.1f dB", db)
-    }
-
-    private func frequencyText(_ f: Double) -> String {
-        f >= 1000 ? "\(Int(f / 1000))k" : "\(Int(f))"
     }
 
     private func curveName(_ curve: EQCurve) -> LocalizedStringKey {

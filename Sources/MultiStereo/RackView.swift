@@ -89,6 +89,9 @@ struct RackView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
+                Toggle("Gain staging", isOn: $model.showGainStaging)
+                    .toggleStyle(.checkbox)
+                    .help("Show input/output gain and level meters for each effect")
                 Button("Edit…") { model.showEffectsEditor() }
             }
             .padding(10)
@@ -182,6 +185,9 @@ private struct RackSlotView: View {
                 .help("Edit")
             }
             content
+            if model.showGainStaging {
+                GainStagingStrip(slot: slot, pair: pair, compact: true)
+            }
         }
         .opacity(slot.bypassed ? 0.55 : 1)
     }
@@ -193,6 +199,11 @@ private struct RackSlotView: View {
             if let profile = model.eqProfile(profileID) {
                 EQCurveView(profile: profile)
                     .frame(height: 70)
+                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    EQBandControls(profileID: profileID, compact: true)
+                        .padding(.top, 4)
+                }
+                .font(.caption)
             }
         case .jsfx(_, let values):
             if let error = model.jsfxErrors[slot.id] {

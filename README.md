@@ -182,8 +182,9 @@ the menu, under their pair.
 
 **Rack** in the menu opens a window with every pair's chain at a glance: volume, EQ curves and
 the plugins' graphics, each effect with a bypass switch. JSFX plugins without graphics show
-their controls (sliders and menus) right in the rack. For plugins with graphics, the generated
-controls are under *Controls*. At the top you choose where the rack
+their controls (sliders and menus) right in the rack. For plugins with graphics and for the
+10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With
+*Gain staging* checked, each effect also shows its input/output gain knobs and meters. At the top you choose where the rack
 sits:
 - **Window:** a regular window.
 - **Always on top:** above all other windows, on all Spaces.

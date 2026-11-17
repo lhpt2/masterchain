@@ -57,7 +57,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     /// `pair == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
         self.onClose = onClose
-        let hosting = NSHostingController(rootView: RackView(pair: pair).environmentObject(model))
+        var fit: ((CGFloat) -> Void)?
+        let hosting = NSHostingController(rootView: RackView(pair: pair, onContentHeight: { fit?($0) }).environmentObject(model))
         hosting.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: hosting)
         super.init()
@@ -93,6 +94,27 @@ final class RackWindowController: NSObject, NSWindowDelegate {
                     guard let self else { return }
                     PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
                 }
+            }
+        }
+        PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
+        fit = { [weak self] height in self?.fitHeight(to: height) }
+    }
+
+    /// The window's height follows its content (e.g. when a plugin's size in the rack changes),
+    /// keeping its top edge; at most the screen's height. Deferred: never resize during layout.
+    private func fitHeight(to contentHeight: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, contentHeight > 0 else { return }
+                var frame = self.window.frame
+                let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width,
+                                                                          height: max(contentHeight, 200))).height
+                let maxHeight = self.window.screen?.visibleFrame.height ?? wanted
+                let height = min(wanted, maxHeight)
+                guard abs(height - frame.height) >= 1 else { return }
+                frame.origin.y += frame.height - height
+                frame.size.height = height
+                self.window.setFrame(frame, display: true)
             }
         }
     }
@@ -190,6 +212,8 @@ struct RackView: View {
     @EnvironmentObject private var model: RouterModel
     /// `nil`: all pairs side by side.
     let pair: Int?
+    /// Height the content needs (so the window can follow it).
+    var onContentHeight: ((CGFloat) -> Void)?
 
     /// Width of one chain column.
     static let columnWidth: CGFloat = 360
@@ -215,8 +239,12 @@ struct RackView: View {
                         RackPairView(pair: pair, inAllChainsRack: false)
                             .padding(12)
                             .frame(width: max(geo.size.width - Self.scrollerReserve, 100))
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
+                            })
                     }
                 }
+                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0) }
             } else {
                 // All chains side by side, each column scrolling on its own. Columns share the
                 // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
@@ -230,6 +258,9 @@ struct RackView: View {
                                 ScrollView {
                                     RackPairView(pair: pair, inAllChainsRack: true)
                                         .frame(width: width - Self.scrollerReserve)
+                                        .background(GeometryReader { g in
+                                            Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
+                                        })
                                 }
                                 .frame(width: width)
                             }
@@ -238,6 +269,7 @@ struct RackView: View {
                         .frame(height: max(geo.size.height - Self.scrollerReserve, 100), alignment: .top)
                     }
                 }
+                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0 + 24 + Self.scrollerReserve) }
             }
         }
         .frame(minWidth: 300, minHeight: 200)
@@ -616,4 +648,10 @@ private struct RackSlotView: View {
 /// A size measured during layout, kept outside SwiftUI's state so updating it re-renders nothing.
 final class MeasuredSize {
     var value: CGFloat = 0
+}
+
+/// Height of the rack's content (the tallest chain).
+private struct RackContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

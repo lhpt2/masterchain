@@ -4,11 +4,11 @@ import PackageDescription
 let package = Package(
     name: "MultiStereo",
     platforms: [
-        // Core Audio Process Taps (CATapDescription) gibt es ab macOS 14.2.
+        // Core Audio process taps (CATapDescription) require macOS 14.2.
         .macOS("14.2")
     ],
     targets: [
-        // Plattformunabhängige Logik (Routing, Mixer, Vorlagen) – ohne Core Audio, daher testbar.
+        // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(
             name: "MultiStereoCore",
             path: "Sources/MultiStereoCore"

@@ -3,14 +3,14 @@ import CoreAudio
 import Foundation
 import MultiStereoCore
 
-/// Greift die Stereosumme aller Apps per Core Audio Process Tap ab und schreibt sie
-/// auf beliebig viele Kanalpaare eines Ausgabegeräts (z. B. 1/2 und 3/4).
+/// Captures the stereo mix of all apps via a Core Audio process tap and writes it
+/// to any number of channels of an output device (e.g. 1/2 and 3/4).
 ///
-/// Ablauf:
-///  1. Globaler Stereo-Tap über alle Prozesse (außer uns selbst), Original stummgeschaltet
-///     (`mutedWhenTapped`), damit nichts doppelt oder verzögert auf 1/2 landet.
-///  2. Privates Aggregate-Device = Ziel-Soundkarte + Tap. Der Tap erscheint dort als Eingang.
-///  3. Eine IOProc auf dem Aggregate kopiert L/R aus dem Tap auf jedes aktivierte Ausgangspaar.
+/// How it works:
+///  1. Global stereo tap over all processes (except ourselves). The original output is muted
+///     (`mutedWhenTapped`) so nothing plays twice or delayed on 1/2.
+///  2. Private aggregate device = target audio interface + tap. The tap shows up as its input.
+///  3. An IOProc on the aggregate copies L/R from the tap to every routed output channel.
 final class StereoRouter {
     static let aggregateUIDPrefix = "de.multistereo.aggregate."
 
@@ -19,9 +19,9 @@ final class StereoRouter {
     private var ioProcID: AudioDeviceIOProcID?
     private let ioQueue = DispatchQueue(label: "de.multistereo.io", qos: .userInteractive)
 
-    /// Werte, die live aus dem Echtzeit-Thread gelesen werden (keine Locks, keine Allokationen).
+    /// Values read live from the real-time thread (no locks, no allocations).
     private let gainPtr = UnsafeMutablePointer<Float>.allocate(capacity: 1)
-    /// Quelle je Ausgangskanal (Index = Kanal - 1), Rohwerte von `ChannelSource`.
+    /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
     static let maxChannels = 128
 
@@ -38,13 +38,13 @@ final class StereoRouter {
         routesPtr.deallocate()
     }
 
-    /// Lineare Lautstärke 0…1 (live änderbar).
+    /// Linear volume 0…1 (can be changed live).
     var gain: Float {
         get { gainPtr.pointee }
         set { gainPtr.pointee = max(0, min(newValue, 2)) }
     }
 
-    /// Routing je Ausgangskanal (live änderbar). Kanäle ohne Eintrag bleiben stumm.
+    /// Routing per output channel (can be changed live). Channels without an entry stay silent.
     func setRoutes(_ routes: [ChannelSource]) {
         for i in 0..<Self.maxChannels {
             routesPtr[i] = i < routes.count ? routes[i].rawValue : ChannelSource.off.rawValue
@@ -93,8 +93,8 @@ final class StereoRouter {
         description.uuid = tapUUID
         description.name = "MultiStereo Tap"
         description.isPrivate = true
-        // Original-Ausgabe der Apps stummschalten, solange wir abgreifen –
-        // wir geben das Signal selbst (auf allen gewählten Paaren) wieder aus.
+        // Mute the apps' original output while we are tapping –
+        // we play the signal ourselves (on all routed channels).
         description.muteBehavior = .mutedWhenTapped
 
         var id = AudioObjectID(kAudioObjectUnknown)
@@ -140,9 +140,9 @@ final class StereoRouter {
         try check(AudioDeviceStart(aggregateID, procID), "Audio starten")
     }
 
-    // MARK: - Echtzeit-Rendering
+    // MARK: - Real-time rendering
 
-    /// Liefert Zeiger + Stride für einen Kanal, gezählt über alle Buffer hinweg.
+    /// Returns pointer + stride for a channel, counted across all buffers.
     @inline(__always)
     private static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int) -> SourceChannel? {
         var base = 0

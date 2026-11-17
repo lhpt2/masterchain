@@ -1,6 +1,6 @@
 import Foundation
 
-/// Was auf einem Ausgangskanal landet.
+/// What gets played on an output channel.
 public enum ChannelSource: UInt8, CaseIterable, Identifiable, Sendable {
     case off = 0, left = 1, right = 2, mono = 3
 
@@ -16,13 +16,13 @@ public enum ChannelSource: UInt8, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Routing-Vorlagen und (De-)Serialisierung. Reine Funktionen, damit sie testbar sind.
+/// Routing presets and (de)serialization. Pure functions so they are testable.
 public enum RoutingPreset: CaseIterable, Sendable {
-    /// L/R auf alle Paare: 1=L, 2=R, 3=L, 4=R, …
+    /// L/R on all pairs: 1=L, 2=R, 3=L, 4=R, …
     case stereoAllPairs
-    /// Nur 1/2, alles andere aus.
+    /// Only 1/2, everything else off.
     case firstPairOnly
-    /// Mono-Summe (L+R) auf alle Ausgänge.
+    /// Mono sum (L+R) on all outputs.
     case monoAll
     case allOff
 
@@ -42,9 +42,9 @@ public enum RoutingStorage {
         routes.map { Int($0.rawValue) }
     }
 
-    /// Passt gespeichertes Routing an die aktuelle Kanalzahl an.
-    /// Fehlende oder ungültige Einträge werden zu `.off`, überzählige verworfen.
-    /// Ohne gespeichertes Routing gilt `stereoAllPairs`.
+    /// Adapts saved routing to the current channel count.
+    /// Missing or invalid entries become `.off`, surplus entries are dropped.
+    /// Without saved routing, `stereoAllPairs` is used.
     public static func decode(_ saved: [Int]?, channelCount: Int) -> [ChannelSource] {
         guard let saved else { return RoutingPreset.stereoAllPairs.routes(channelCount: channelCount) }
         return (0..<max(0, channelCount)).map { i in
@@ -54,7 +54,7 @@ public enum RoutingStorage {
     }
 }
 
-/// Anzeigename eines Ausgangskanals (1-basiert).
+/// Display name of an output channel (1-based).
 public func channelDisplayName(channel: Int, driverName: String?) -> String {
     let trimmed = driverName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return trimmed.isEmpty ? "Ausgang \(channel)" : "\(channel): \(trimmed)"

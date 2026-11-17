@@ -1,7 +1,7 @@
-/// Ein Quellkanal in einem (evtl. interleavten) Float32-Buffer.
+/// A source channel inside a (possibly interleaved) Float32 buffer.
 public struct SourceChannel {
     public var data: UnsafePointer<Float>
-    /// Abstand zwischen zwei Samples desselben Kanals (= Kanalzahl des Buffers).
+    /// Distance between two samples of the same channel (= channel count of the buffer).
     public var stride: Int
     public var frames: Int
 
@@ -12,13 +12,13 @@ public struct SourceChannel {
     }
 }
 
-/// Echtzeit-sichere Mischfunktionen: keine Allokationen, keine Locks.
+/// Real-time safe mixing functions: no allocations, no locks.
 public enum Mixer {
-    /// Welche Eingangskanäle (0-basiert, über alle Buffer gezählt) L und R sind.
+    /// Which input channels (0-based, counted across all buffers) are L and R.
     ///
-    /// Im Aggregate-Device kommen zuerst ggf. die Eingänge der Soundkarte, danach der
-    /// Stereo-Tap. Deshalb sind die letzten beiden Eingangskanäle L und R. Bei nur einem
-    /// Kanal wird er für beide Seiten verwendet.
+    /// In the aggregate device the audio interface's own inputs (if any) come first,
+    /// followed by the stereo tap. So the last two input channels are L and R. With only
+    /// one channel, it is used for both sides.
     public static func tapChannelIndices(totalInputChannels n: Int) -> (left: Int, right: Int)? {
         switch n {
         case ..<1: return nil
@@ -27,13 +27,13 @@ public enum Mixer {
         }
     }
 
-    /// Schreibt einen Ausgabebuffer.
+    /// Renders one output buffer.
     ///
     /// - Parameters:
-    ///   - output: interleavter Float32-Buffer mit `channels` Kanälen und `frames` Frames.
-    ///   - firstChannel: globaler Index des ersten Kanals dieses Buffers (bei mehreren Buffern).
-    ///   - routes: Rohwerte von `ChannelSource`, Index = globaler Ausgangskanal.
-    ///   - routeCount: Anzahl gültiger Einträge in `routes`; Kanäle darüber bleiben stumm.
+    ///   - output: interleaved Float32 buffer with `channels` channels and `frames` frames.
+    ///   - firstChannel: global index of this buffer's first channel (for devices with several buffers).
+    ///   - routes: raw `ChannelSource` values, index = global output channel.
+    ///   - routeCount: number of valid entries in `routes`; channels beyond it stay silent.
     public static func render(output: UnsafeMutablePointer<Float>,
                               channels: Int,
                               frames: Int,

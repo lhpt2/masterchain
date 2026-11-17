@@ -19,7 +19,7 @@ final class TapChannelIndexTests: XCTestCase {
     }
 
     func testTapComesAfterDeviceInputs() {
-        // Soundkarte mit 4 Eingängen + Stereo-Tap → Tap = Kanäle 4 und 5.
+        // Interface with 4 inputs + stereo tap → tap = channels 4 and 5.
         let idx = Mixer.tapChannelIndices(totalInputChannels: 6)
         XCTAssertEqual(idx?.left, 4)
         XCTAssertEqual(idx?.right, 5)
@@ -27,11 +27,11 @@ final class TapChannelIndexTests: XCTestCase {
 }
 
 final class MixerRenderTests: XCTestCase {
-    /// Interleavter Stereo-Eingang: L = 1, 2, 3 …, R = -1, -2, -3 …
+    /// Interleaved stereo input: L = 1, 2, 3 …, R = -1, -2, -3 …
     private let frames = 4
     private lazy var stereoInput: [Float] = (0..<frames).flatMap { f in [Float(f + 1), -Float(f + 1)] }
 
-    /// Rendert in einen interleavten Buffer und gibt ihn zurück.
+    /// Renders into an interleaved buffer and returns it.
     private func render(channels: Int,
                         routes: [ChannelSource],
                         gain: Float = 1,
@@ -59,7 +59,7 @@ final class MixerRenderTests: XCTestCase {
         return output
     }
 
-    /// Kanal `c` aus einem interleavten Buffer.
+    /// Channel `c` of an interleaved buffer.
     private func channel(_ buffer: [Float], _ c: Int, of channels: Int) -> [Float] {
         stride(from: c, to: buffer.count, by: channels).map { buffer[$0] }
     }
@@ -123,7 +123,7 @@ final class MixerRenderTests: XCTestCase {
     }
 
     func testFirstChannelOffsetForSecondOutputBuffer() {
-        // Gerät mit zwei Stereo-Streams: dieser Buffer enthält die globalen Kanäle 3/4 (Index 2, 3).
+        // Device with two stereo streams: this buffer holds global channels 3/4 (index 2, 3).
         let out = render(channels: 2, routes: [.off, .off, .right, .mono], firstChannel: 2)
         XCTAssertEqual(channel(out, 0, of: 2), [-1, -2, -3, -4])
         XCTAssertEqual(channel(out, 1, of: 2), [0, 0, 0, 0])

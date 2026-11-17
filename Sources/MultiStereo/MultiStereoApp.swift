@@ -78,7 +78,7 @@ struct ContentView: View {
     }
 }
 
-/// Liste aller Ausgänge der gewählten Soundkarte mit Quellenauswahl je Kanal.
+/// List of all outputs of the selected device with a source picker per channel.
 struct RoutingView: View {
     @EnvironmentObject private var model: RouterModel
     let device: OutputDevice
@@ -99,8 +99,8 @@ struct RoutingView: View {
                 .fixedSize()
             }
 
-            // Bis 12 Kanäle ohne ScrollView (die würde im Menüleisten-Fenster auf Höhe 0
-            // zusammenfallen); darüber mit fester Höhe scrollbar.
+            // Up to 12 channels without a ScrollView (it would collapse to zero height in the
+            // menu bar window); above that, scrollable with a fixed height.
             if channelCount <= 12 {
                 rows
             } else {
@@ -135,7 +135,7 @@ struct RoutingView: View {
                     .frame(width: 170)
                 }
                 .frame(height: 24)
-                // Paare optisch gruppieren: 1/2 | 3/4 | …
+                // Visually group pairs: 1/2 | 3/4 | …
                 if channel % 2 == 1, channel < channelCount - 1 {
                     Divider().opacity(0.4)
                 }

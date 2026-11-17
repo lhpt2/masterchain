@@ -2,7 +2,7 @@ import CoreAudio
 import Foundation
 import MultiStereoCore
 
-/// Fehler aus einem Core-Audio-Aufruf.
+/// Error from a Core Audio call.
 struct CoreAudioError: LocalizedError {
     let operation: String
     let status: OSStatus
@@ -17,12 +17,12 @@ func check(_ status: OSStatus, _ operation: String) throws {
     guard status == noErr else { throw CoreAudioError(operation: operation, status: status) }
 }
 
-/// Ein Audio-Ausgabegerät, wie es in der Geräteauswahl angezeigt wird.
+/// An audio output device as shown in the device picker.
 struct OutputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
     let uid: String
     let name: String
-    /// Anzeigename je Ausgangskanal (Treiber-Name oder "Ausgang N").
+    /// Display name per output channel (driver name or "Ausgang N").
     let channelNames: [String]
 
     var outputChannels: Int { channelNames.count }
@@ -73,7 +73,7 @@ enum CA {
         return UnsafeMutableAudioBufferListPointer(listPtr).reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
-    /// Alle Geräte mit mindestens zwei Ausgangskanälen (ohne unsere eigenen privaten Aggregate).
+    /// All devices with at least two output channels (excluding our own private aggregates).
     static func outputDevices() -> [OutputDevice] {
         allDeviceIDs().compactMap { id in
             let channels = channelCount(id, scope: kAudioObjectPropertyScopeOutput)
@@ -90,14 +90,14 @@ enum CA {
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// Kanalname, wie ihn der Treiber meldet (z. B. "Line Out 3"). Viele Treiber liefern keinen.
+    /// Channel name as reported by the driver (e.g. "Line Out 3"). Many drivers report none.
     static func channelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> String? {
         let addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
         guard let name = string(device, addr)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
         return name
     }
 
-    /// Core-Audio-Prozessobjekt des eigenen Prozesses (damit wir uns selbst nicht mit aufnehmen).
+    /// Core Audio process object of our own process (so we don't capture ourselves).
     static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
         var pid = pid

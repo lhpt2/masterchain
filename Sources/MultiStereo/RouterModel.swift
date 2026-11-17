@@ -17,13 +17,13 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Quelle je Ausgangskanal des gewählten Geräts (Index 0 = Ausgang 1).
-    /// Wird pro Gerät gespeichert, sodass jede Soundkarte ihr eigenes Routing behält.
+    /// Source per output channel of the selected device (index 0 = output 1).
+    /// Saved per device, so every audio interface keeps its own routing.
     @Published var routes: [ChannelSource] = [] {
         didSet {
             router.setRoutes(routes)
-            // Nur speichern, wenn das Gerät gerade da ist – sonst würde ein leeres Routing
-            // das gespeicherte überschreiben (z. B. Soundkarte beim Start noch nicht verbunden).
+            // Only save while the device is present – otherwise an empty routing would
+            // overwrite the saved one (e.g. interface not yet connected at launch).
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
             var all = defaults.dictionary(forKey: Keys.routes) as? [String: [Int]] ?? [:]
             all[selectedUID] = RoutingStorage.encode(routes)
@@ -88,7 +88,7 @@ final class RouterModel: ObservableObject {
         routes[channel] = source
     }
 
-    /// Stellt sicher, dass es für jeden Ausgang des Geräts einen Routing-Eintrag gibt.
+    /// Makes sure there is a routing entry for every output of the device.
     func ensureRoutes() {
         if routes.count != channelCount { loadRoutes() }
     }
@@ -147,7 +147,7 @@ final class RouterModel: ObservableObject {
 
     private func deviceListChanged() {
         refreshDevices()
-        // Soundkarte abgezogen → sauber stoppen; wieder da → automatisch weiter.
+        // Interface unplugged → stop cleanly; plugged back in → resume automatically.
         if isRunning, selectedDevice == nil {
             router.stop()
             isRunning = false

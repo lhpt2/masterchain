@@ -265,3 +265,6 @@
 "Plugins with their own graphics but no sliders can't be operated in this version of MasterChain." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in dieser Version von MasterChain nicht bedienen.";
 "Graphics only" = "Nur Grafik";
 "Graphics not shown" = "Grafik nicht angezeigt";
+"Glass windows" = "Glasfenster";
+"Translucent backgrounds for the rack, effects and plugin windows" = "Durchscheinende Hintergründe für Rack-, Effekt- und Plugin-Fenster";
+"More: color coding by output pair, glass windows" = "Mehr: Farbmarkierung nach Ausgangspaar, Glasfenster";

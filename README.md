@@ -267,6 +267,11 @@ bar, next to the outputs they are on. FX windows get a tinted title bar and a th
 effects window the faintest tint in its title bar; a rack of a single chain is framed and tinted
 like a column of the full rack; in the rack with all chains, each column has a thin colored frame.
 
+**Glass windows** (in the menu's *…* button) gives the rack, effects, FX and EQ windows a
+translucent background: Liquid Glass on macOS 26 (when built with Xcode 26), the frosted blur of
+earlier macOS versions otherwise. The pair colors tint the glass. EQ curves keep a solid backing
+so they stay readable on any background.
+
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain

@@ -168,13 +168,16 @@ struct EffectsSummaryView: View {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
+                Divider()
+                Toggle("Glass windows", isOn: $model.glassWindows)
+                    .help("Translucent backgrounds for the rack, effects and plugin windows")
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("More: color coding by output pair")
+            .help("More: color coding by output pair, glass windows")
         }
     }
 

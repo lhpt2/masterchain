@@ -474,40 +474,49 @@ struct RoutingView: View {
     private var rows: some View {
         VStack(spacing: 4) {
             ForEach(0..<channelCount, id: \.self) { channel in
-                HStack(spacing: 8) {
-                    // Channels of a pair share its color (when color coding is on).
-                    PairColorBar(pair: channel / 2)
-                    Text(name(channel))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                    if let leader = model.leader(of: channel / 2) {
-                        // Aux output: the other pair's signal after its chain (L or R of it).
-                        Text("\(channel % 2 == 0 ? "L" : "R") of \(model.pairLabel(leader)) after its FX")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 170, alignment: .leading)
-                    } else {
-                        Picker("", selection: Binding(
-                            get: { model.source(for: channel) },
-                            set: { model.setSource($0, for: channel) }
-                        )) {
-                            ForEach(ChannelSource.allCases) { source in
-                                Text(LocalizedStringKey(source.label)).tag(source)
+                let leader = model.leader(of: channel / 2)
+                // An aux output pair takes one row (on its first channel).
+                if leader == nil || channel % 2 == 0 {
+                    HStack(spacing: 8) {
+                        // Channels of a pair share its color (when color coding is on).
+                        PairColorBar(pair: channel / 2)
+                        if let leader {
+                            let names = channel + 1 < channelCount ? "\(name(channel))/\(name(channel + 1))" : name(channel)
+                            Text(names)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("L/R of \(model.pairLabel(leader)) after its FX")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        } else {
+                            Text(name(channel))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
+                            Picker("", selection: Binding(
+                                get: { model.source(for: channel) },
+                                set: { model.setSource($0, for: channel) }
+                            )) {
+                                ForEach(ChannelSource.allCases) { source in
+                                    Text(LocalizedStringKey(source.label)).tag(source)
+                                }
                             }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 170)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 170)
+                        if channel % 2 == 0, channel / 2 < model.pairCount {
+                            followMenu(pair: channel / 2)
+                        } else {
+                            Color.clear.frame(width: 22)
+                        }
                     }
-                    if channel % 2 == 0, channel / 2 < model.pairCount {
-                        followMenu(pair: channel / 2)
-                    } else {
-                        Color.clear.frame(width: 22)
-                    }
+                    .frame(height: 24)
                 }
-                .frame(height: 24)
                 // Visually group pairs: 1/2 | 3/4 | …
                 if channel % 2 == 1, channel < channelCount - 1 {
                     Divider().opacity(0.4)

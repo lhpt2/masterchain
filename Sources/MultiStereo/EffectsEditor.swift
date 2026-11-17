@@ -468,12 +468,8 @@ struct JSFXEditor: View {
                 .foregroundStyle(.secondary)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(visible) { slider in
-                        row(slider)
-                    }
-                }
-                .padding(.trailing, 8)
+                JSFXSliderControls(slotID: slotID, pair: pair, sliders: visible, values: values, compact: false)
+                    .padding(.trailing, 8)
             }
             .frame(maxHeight: 360)
             .fixedSize(horizontal: false, vertical: visible.count <= 10)
@@ -484,15 +480,34 @@ struct JSFXEditor: View {
             }
         }
     }
+}
+
+/// One control per JSFX slider: a slider for numbers, a menu for choices.
+/// Used in the effects editor and, `compact`, in the rack.
+struct JSFXSliderControls: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let pair: Int
+    let sliders: [JSFXSlider]
+    let values: [Int: Double]
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+            ForEach(sliders) { slider in
+                row(slider)
+            }
+        }
+    }
 
     private func row(_ slider: JSFXSlider) -> some View {
         let value = values[slider.index] ?? slider.defaultValue
         let set: (Double) -> Void = { model.setJSFXSlider(slider.index, to: slider.constrain($0), slot: slotID, in: pair) }
-        return HStack(spacing: 10) {
+        return HStack(spacing: compact ? 6 : 10) {
             Text(slider.name)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 170, alignment: .leading)
+                .frame(width: compact ? 110 : 170, alignment: .leading)
                 .help(slider.name)
 
             if !slider.choices.isEmpty {
@@ -511,11 +526,13 @@ struct JSFXEditor: View {
                 Text(format(value, step: slider.step))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(width: 70, alignment: .trailing)
+                    .frame(width: compact ? 56 : 70, alignment: .trailing)
             } else {
                 Text(format(value, step: slider.step)).foregroundStyle(.secondary)
             }
         }
+        .font(compact ? .callout : .body)
+        .controlSize(compact ? .small : .regular)
         .contextMenu {
             Button("Reset to default") { set(slider.defaultValue) }
         }

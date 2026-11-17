@@ -151,6 +151,7 @@ private struct RackSlotView: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int
     let slot: EffectSlot
+    @State private var showControls = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -193,18 +194,32 @@ private struct RackSlotView: View {
                 EQCurveView(profile: profile)
                     .frame(height: 70)
             }
-        case .jsfx:
+        case .jsfx(_, let values):
             if let error = model.jsfxErrors[slot.id] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .lineLimit(2)
-            } else if let renderer = model.graphicsRenderer(slot.id) {
-                JSFXGraphicsPanel(renderer: renderer, maxHeight: 280)
             } else if let info = model.jsfxInfo(slot.id) {
-                Text("\(info.sliders.filter(\.isVisible).count) controls")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                let sliders = info.sliders.filter(\.isVisible)
+                if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280)
+                    // Plugins with graphics: the generated controls on request.
+                    if !sliders.isEmpty {
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
+                    }
+                } else if sliders.isEmpty {
+                    Text("This plugin has no adjustable sliders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    // Plugins without graphics: their controls right here.
+                    JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+                }
             }
         }
     }

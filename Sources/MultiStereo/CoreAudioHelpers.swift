@@ -53,6 +53,14 @@ enum CA {
         return value.takeRetainedValue() as String
     }
 
+    static func double(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Double? {
+        var addr = address(selector)
+        var value: Float64 = 0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        guard AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
     static func allDeviceIDs() -> [AudioDeviceID] {
         var addr = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0

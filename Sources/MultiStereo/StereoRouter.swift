@@ -26,6 +26,14 @@ final class StereoRouter {
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
     static let maxChannels = 128
 
+    /// Per-channel EQ (applied after routing and volume).
+    let eq = EQBank(channelCount: StereoRouter.maxChannels)
+
+    /// Sample rate of the running device (48 kHz until started).
+    private(set) var sampleRate: Double = 48_000
+    /// Called on the main thread when the device's sample rate changes while running.
+    var onSampleRateChange: ((Double) -> Void)?
+
     private(set) var isRunning = false
 
     init() {
@@ -58,6 +66,8 @@ final class StereoRouter {
         do {
             try createTap()
             try createAggregate(outputDeviceUID: outputDeviceUID)
+            readSampleRate()
+            observeSampleRate()
             try startIO()
             isRunning = true
         } catch {
@@ -131,15 +141,35 @@ final class StereoRouter {
     private func startIO() throws {
         let gainsPtr = self.gainsPtr
         let routesPtr = self.routesPtr
+        let eq = self.eq
 
         var procID: AudioDeviceIOProcID?
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            Self.render(input: input, output: output, routes: routesPtr, gains: gainsPtr)
+            Self.render(input: input, output: output, routes: routesPtr, gains: gainsPtr, eq: eq)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
+    }
+
+    // MARK: - Sample rate
+
+    private func readSampleRate() {
+        if let rate = CA.double(aggregateID, kAudioDevicePropertyNominalSampleRate), rate > 0 {
+            sampleRate = rate
+        }
+    }
+
+    private func observeSampleRate() {
+        var addr = CA.address(kAudioDevicePropertyNominalSampleRate)
+        let device = aggregateID
+        // The listener goes away with the aggregate device when it is destroyed in `stop()`.
+        AudioObjectAddPropertyListenerBlock(device, &addr, .main) { [weak self] _, _ in
+            guard let self, self.aggregateID == device else { return }
+            self.readSampleRate()
+            self.onSampleRateChange?(self.sampleRate)
+        }
     }
 
     // MARK: - Real-time rendering
@@ -164,7 +194,10 @@ final class StereoRouter {
     private static func render(input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
                                routes: UnsafeMutablePointer<UInt8>,
-                               gains: UnsafeMutablePointer<Float>) {
+                               gains: UnsafeMutablePointer<Float>,
+                               eq: EQBank) {
+        eq.syncFromMainThread()
+
         var inputChannels = 0
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
@@ -178,10 +211,14 @@ final class StereoRouter {
             defer { flat += channels }
             guard let raw = buffer.mData, channels > 0 else { continue }
             let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
-            Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
+            let dst = raw.assumingMemoryBound(to: Float.self)
+            Mixer.render(output: dst,
                          channels: channels, frames: frames, firstChannel: flat,
                          left: left, right: right,
                          routes: routes, gains: gains, routeCount: maxChannels)
+            for c in 0..<channels {
+                eq.process(channel: flat + c, data: dst + c, stride: channels, frames: frames)
+            }
         }
     }
 }

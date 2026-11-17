@@ -46,6 +46,8 @@ struct ContentView: View {
                 RoutingView(device: device)
                 Divider()
                 VolumeView()
+                Divider()
+                EQAssignmentView()
             }
 
             if let error = model.errorMessage {
@@ -71,6 +73,49 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(width: 380)
+    }
+}
+
+/// EQ profile per output pair, plus a button to open the editor.
+struct EQAssignmentView: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Equalizer").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button("Edit…") { model.showEQEditor() }
+                    .controlSize(.small)
+            }
+            ForEach(0..<model.pairCount, id: \.self) { pair in
+                HStack {
+                    Text(model.pairLabel(pair))
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .leading)
+                    Picker("", selection: Binding(
+                        get: { model.eqProfileID(for: pair) },
+                        set: { model.setEQProfile($0, for: pair) }
+                    )) {
+                        Text("No EQ").tag(UUID?.none)
+                        if !model.eqProfiles.isEmpty { Divider() }
+                        ForEach(model.eqProfiles) { profile in
+                            Text(profile.name).tag(Optional(profile.id))
+                        }
+                    }
+                    .labelsHidden()
+                    if let id = model.eqProfileID(for: pair) {
+                        Button {
+                            model.showEQEditor(selecting: id)
+                        } label: {
+                            Image(systemName: "slider.vertical.3")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Edit this EQ")
+                    }
+                }
+            }
+        }
     }
 }
 

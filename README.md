@@ -25,7 +25,10 @@ The app is available in English and German. It follows the system language.
 - **Volume keys**: optionally, the keyboard volume keys control MultiStereo instead of the
   system volume. You choose which pairs follow the keys (e.g. only 3/4). An on-screen display
   shows the level. Option+Shift gives fine steps, like in macOS
-- Routing is saved **per audio interface**
+- **10-band graphic equalizer** (31 Hz – 16 kHz, ±12 dB, preamp) with named profiles. Each
+  output pair gets its own profile or no EQ, e.g. 1/2 flat and 3/4 with a bass boost for a
+  subwoofer. The editor shows the frequency response and has curve presets
+- Routing, volume and EQ assignment are saved **per audio interface**
 - If you unplug the interface, the app stops. Plug it back in and it resumes
 - Optional launch at login
 - **No driver, no kernel extension, no reboot**. It is a regular app that you delete like any
@@ -82,7 +85,9 @@ permission. MultiStereo needs it to intercept the volume keys. It reads no other
 3. In the **Outputs** list, pick a source for each channel, or choose a **preset**.
 4. Set the **volume** per pair. With the keyboard button next to a slider, you choose whether
    that pair follows the volume keys.
-5. Turn MultiStereo on with the switch at the top right.
+5. Optionally, pick an **EQ profile** per pair under **Equalizer**. *Edit…* opens the EQ editor,
+   where you create profiles and set the bands.
+6. Turn MultiStereo on with the switch at the top right.
 
 It works best if you also set the same interface as the output device in System Settings.
 Then system audio and MultiStereo share the same clock. This is not required, though.
@@ -111,8 +116,10 @@ usual.
 2. While the tap runs, the **apps' original output is muted** (`mutedWhenTapped`). This way
    nothing plays twice or delayed on 1/2.
 3. A **private aggregate device** made of the interface and the tap provides the tap as an
-   input. A real-time callback writes L, R or L+R to each output, as you configured it. It
-   runs without memory allocations and without locks.
+   input. A real-time callback writes L, R or L+R to each output with the pair's volume, then
+   runs the pair's EQ (one peaking filter per band, from the RBJ Audio EQ Cookbook). It
+   runs without memory allocations and never waits for a lock. New EQ settings are handed to
+   the audio thread with a `trylock`, so dragging a slider can't cause dropouts.
 
 The aggregate device is private, so it never shows up in any device list. macOS removes it
 automatically when you quit the app.
@@ -161,8 +168,9 @@ swift test
 
 The tests cover the real-time mixer: duplicating to several pairs, mono sum, per-channel gain,
 silent channels, multiple output buffers and short input. They also cover the tap channel
-mapping, the presets, saving/loading the routing, and the volume logic (gain curve, key steps,
-mute, which pairs follow the keys). The Core Audio part (tap, aggregate device) has
+mapping, the presets, saving/loading the routing, the volume logic (gain curve, key steps,
+mute, which pairs follow the keys), and the EQ (filter response at and away from the band
+center, processing of real signals, stability near Nyquist, profile storage). The Core Audio part (tap, aggregate device) has
 to be tested on real hardware. GitHub Actions runs `swift test` and builds the app on every
 push.
 

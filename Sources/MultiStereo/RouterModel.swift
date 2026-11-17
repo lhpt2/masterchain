@@ -15,6 +15,7 @@ final class RouterModel: ObservableObject {
             defaults.set(selectedUID, forKey: Keys.device)
             loadRoutes()
             loadVolumes()
+            loadEQAssignments()
             if isRunning { start() }
         }
     }
@@ -44,6 +45,25 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// All EQ profiles (shared by all devices).
+    @Published var eqProfiles: [EQProfile] {
+        didSet {
+            if let data = EQStorage.encodeProfiles(eqProfiles) { defaults.set(data, forKey: Keys.eqProfiles) }
+            pushEQ()
+        }
+    }
+
+    /// EQ profile per output pair of the selected device (`nil` = no EQ). Saved per device.
+    @Published var pairEQ: [UUID?] = [] {
+        didSet {
+            pushEQ()
+            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
+            var all = defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]] ?? [:]
+            all[selectedUID] = EQStorage.encodeAssignments(pairEQ)
+            defaults.set(all, forKey: Keys.eqAssignments)
+        }
+    }
+
     /// Whether the keyboard volume keys control MultiStereo instead of the system volume.
     @Published var volumeKeysEnabled: Bool {
         didSet {
@@ -70,6 +90,7 @@ final class RouterModel: ObservableObject {
     private let hud = VolumeHUD()
     private var mediaKeyTap: MediaKeyTap?
     private var permissionTimer: Timer?
+    private lazy var eqWindow = EQWindowController(model: self)
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -77,6 +98,8 @@ final class RouterModel: ObservableObject {
         static let routes = "routesByDevice"
         static let volumes = "pairVolumesByDevice"
         static let volumeKeys = "volumeKeysEnabled"
+        static let eqProfiles = "eqProfiles"
+        static let eqAssignments = "eqAssignmentsByDevice"
         static let running = "wasRunning"
     }
 
@@ -84,6 +107,7 @@ final class RouterModel: ObservableObject {
         let defaults = UserDefaults.standard
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
+        eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
 
         refreshDevices()
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
@@ -91,6 +115,10 @@ final class RouterModel: ObservableObject {
         }
         loadRoutes()
         loadVolumes()
+        loadEQAssignments()
+        router.onSampleRateChange = { [weak self] _ in
+            MainActor.assumeIsolated { self?.pushEQ() }
+        }
         observeDeviceList()
         updateMediaKeyTap(prompt: false)
 
@@ -113,6 +141,74 @@ final class RouterModel: ObservableObject {
     func ensureRoutes() {
         if routes.count != channelCount { loadRoutes() }
         if pairVolumes.count != pairCount { loadVolumes() }
+        if pairEQ.count != pairCount { loadEQAssignments() }
+    }
+
+    // MARK: Equalizer
+
+    func eqProfileID(for pair: Int) -> UUID? {
+        pair < pairEQ.count ? pairEQ[pair] : nil
+    }
+
+    func setEQProfile(_ id: UUID?, for pair: Int) {
+        ensureRoutes()
+        guard pair < pairEQ.count else { return }
+        pairEQ[pair] = id
+    }
+
+    func eqProfile(_ id: UUID?) -> EQProfile? {
+        eqProfiles.first { $0.id == id }
+    }
+
+    func updateEQProfile(_ id: UUID, _ change: (inout EQProfile) -> Void) {
+        guard let index = eqProfiles.firstIndex(where: { $0.id == id }) else { return }
+        change(&eqProfiles[index])
+    }
+
+    /// Creates a new flat profile and returns its ID.
+    @discardableResult
+    func addEQProfile() -> UUID {
+        let names = Set(eqProfiles.map(\.name))
+        var n = eqProfiles.count + 1
+        while names.contains(String(localized: "EQ \(n)")) { n += 1 }
+        let profile = EQProfile(name: String(localized: "EQ \(n)"))
+        eqProfiles.append(profile)
+        return profile.id
+    }
+
+    func deleteEQProfile(_ id: UUID) {
+        eqProfiles.removeAll { $0.id == id }
+        // Other devices drop the deleted ID when their assignments are loaded.
+        pairEQ = pairEQ.map { $0 == id ? nil : $0 }
+    }
+
+    /// Pairs of the selected device that use a profile, e.g. "1/2, 3/4".
+    func pairsUsing(_ id: UUID) -> String {
+        pairEQ.indices.filter { pairEQ[$0] == id }.map(pairLabel).joined(separator: ", ")
+    }
+
+    func showEQEditor(selecting id: UUID? = nil) {
+        eqWindow.show(selecting: id)
+    }
+
+    private func loadEQAssignments() {
+        let saved = (defaults.dictionary(forKey: Keys.eqAssignments) as? [String: [String]])?[selectedUID]
+        pairEQ = EQStorage.decodeAssignments(saved, pairCount: pairCount, validIDs: Set(eqProfiles.map(\.id)))
+    }
+
+    /// Computes the filters for every output channel and hands them to the audio thread.
+    private func pushEQ() {
+        let sampleRate = router.sampleRate
+        var cache: [UUID: ChannelEQ] = [:]
+        let channels: [ChannelEQ?] = (0..<channelCount).map { channel in
+            guard let id = eqProfileID(for: channel / 2), let profile = eqProfile(id) else { return nil }
+            if let cached = cache[id] { return cached }
+            let eq = ChannelEQ(sections: GraphicEQ.sections(gains: profile.gains, sampleRate: sampleRate),
+                               preamp: GraphicEQ.decibelsToGain(profile.preamp))
+            cache[id] = eq
+            return eq
+        }
+        router.eq.update(channels)
     }
 
     // MARK: Volume
@@ -213,6 +309,7 @@ final class RouterModel: ObservableObject {
         }
         do {
             try router.start(outputDeviceUID: device.uid)
+            pushEQ() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
         } catch {
@@ -233,6 +330,7 @@ final class RouterModel: ObservableObject {
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
             loadVolumes()
+            loadEQAssignments()
         }
     }
 

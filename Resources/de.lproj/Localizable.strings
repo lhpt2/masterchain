@@ -35,3 +35,27 @@
 "Launch at login: %@" = "Autostart: %@";
 "Please select an output device." = "Bitte ein Ausgabegerät wählen.";
 "Output device was disconnected." = "Ausgabegerät wurde getrennt.";
+
+/* Equalizer */
+"Equalizer" = "Equalizer";
+"Edit…" = "Bearbeiten …";
+"No EQ" = "Kein EQ";
+"Edit this EQ" = "Diesen EQ bearbeiten";
+"EQ %lld" = "EQ %lld";
+"Profile" = "Profil";
+"Name" = "Name";
+"New profile" = "Neues Profil";
+"Delete profile" = "Profil löschen";
+"No EQ profile yet." = "Noch kein EQ-Profil.";
+"Curves" = "Kurven";
+"Flat" = "Linear";
+"Bass boost" = "Bass anheben";
+"Treble boost" = "Höhen anheben";
+"Loudness" = "Loudness";
+"Vocal" = "Stimme";
+"Bass cut" = "Bass absenken";
+"Preamp" = "Vorverstärkung";
+"Reset" = "Zurücksetzen";
+"Not used by any output pair. Assign it in the menu under Equalizer." = "Wird von keinem Ausgangspaar verwendet. Zuweisen im Menü unter „Equalizer“.";
+"Used by: %@" = "Verwendet von: %@";
+"Double-click to reset" = "Doppelklick zum Zurücksetzen";

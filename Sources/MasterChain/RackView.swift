@@ -241,6 +241,8 @@ struct RackView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 200)
+        // With minimal title bars, the rack reaches under the title bar.
+        .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
     }
 }
 

@@ -271,6 +271,27 @@ final class RouterModel: ObservableObject {
         router.effects.setChains(chains)
     }
 
+    // MARK: Volume
+
+    var pairCount: Int { Volume.pairCount(channelCount: channelCount) }
+
+    func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
+
+    func volume(for pair: Int) -> PairVolume {
+        pair < pairVolumes.count ? pairVolumes[pair] : PairVolume()
+    }
+
+    func updateVolume(for pair: Int, _ change: (inout PairVolume) -> Void) {
+        ensureRoutes()
+        guard pair < pairVolumes.count else { return }
+        change(&pairVolumes[pair])
+    }
+
+    private func loadVolumes() {
+        let saved = (defaults.dictionary(forKey: Keys.volumes) as? [String: Data])?[selectedUID]
+        pairVolumes = Volume.decode(saved, pairCount: pairCount)
+    }
+
     // MARK: Volume keys
 
     func openAccessibilitySettings() {

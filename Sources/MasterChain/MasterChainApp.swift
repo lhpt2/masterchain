@@ -50,6 +50,14 @@ struct ContentView: View {
                 EffectsSummaryView()
             }
 
+            if model.systemOutputIsAggregate {
+                Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let error = model.errorMessage {
                 Text(error)
                     .font(.caption)

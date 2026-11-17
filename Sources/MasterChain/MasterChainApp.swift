@@ -61,9 +61,6 @@ struct ContentView: View {
 
             Toggle("Launch at login", isOn: $model.launchAtLogin)
                 .toggleStyle(.checkbox)
-            Toggle("Placement buttons in plugin windows", isOn: $model.showPlacementInPluginWindows)
-                .toggleStyle(.checkbox)
-                .help("Window, always on top or on desktop – in the title bar of each plugin window")
 
             HStack {
                 Button("Refresh devices") { model.refreshDevices() }

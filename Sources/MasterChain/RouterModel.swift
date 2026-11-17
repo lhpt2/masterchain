@@ -62,6 +62,20 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Per pair: the pair it follows (`nil`: none). A following pair is an aux output: it gets
+    /// the other pair's signal after that pair's effect chain, with its own volume, and has no
+    /// routing or chain of its own. Saved per device.
+    @Published private(set) var pairFollows: [Int?] = [] {
+        didSet {
+            router.setFollows(pairFollows)
+            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
+            var all = defaults.dictionary(forKey: Keys.follows) as? [String: [Int]] ?? [:]
+            all[selectedUID] = pairFollows.map { $0 ?? -1 }
+            defaults.set(all, forKey: Keys.follows)
+            pushEffects()
+        }
+    }
+
     /// Volume per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairVolumes: [PairVolume] = [] {
         didSet {
@@ -347,6 +361,7 @@ final class RouterModel: ObservableObject {
     private enum Keys {
         static let device = "outputDeviceUID"
         static let routes = "routesByDevice"
+        static let follows = "pairFollowsByDevice"
         static let volumes = "pairVolumesByDevice"
         static let volumeKeys = "volumeKeysEnabled"
         static let eqProfiles = "eqProfiles"
@@ -1297,7 +1312,8 @@ final class RouterModel: ObservableObject {
         var nodes: [UUID: EffectNode] = [:]
         let chains: [[EffectNode]] = (0..<pairCount).map { pair in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
-            chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
+            // Aux outputs (following another pair) run no chain of their own.
+            (leader(of: pair) == nil ? chain(for: pair) : []).compactMap { slot -> (EffectNode, Bool)? in
                 let node: EffectNode? = {
                     switch slot.kind {
                     case .eq(let id):
@@ -1343,7 +1359,16 @@ final class RouterModel: ObservableObject {
     /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
     /// in the menu, the effects window and the rack (their settings are kept).
     var activePairs: [Int] {
-        (0..<pairCount).filter { source(for: 2 * $0) != .off || source(for: 2 * $0 + 1) != .off }
+        (0..<pairCount).filter { pair in
+            func routed(_ p: Int) -> Bool { source(for: 2 * p) != .off || source(for: 2 * p + 1) != .off }
+            if let leader = leader(of: pair) { return routed(leader) }
+            return routed(pair)
+        }
+    }
+
+    /// Active pairs with an effect chain of their own (aux outputs share their leader's).
+    var chainPairs: [Int] {
+        activePairs.filter { leader(of: $0) == nil }
     }
 
     func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
@@ -1428,6 +1453,39 @@ final class RouterModel: ObservableObject {
     private func loadRoutes() {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
+        let follows = (defaults.dictionary(forKey: Keys.follows) as? [String: [Int]])?[selectedUID] ?? []
+        let count = pairCount
+        pairFollows = (0..<count).map { pair in
+            guard pair < follows.count, follows[pair] >= 0, follows[pair] < count, follows[pair] != pair else { return nil }
+            return follows[pair]
+        }
+    }
+
+    /// The pair a pair follows, if it is an aux output.
+    func leader(of pair: Int) -> Int? {
+        pair < pairFollows.count ? pairFollows[pair] : nil
+    }
+
+    func followers(of pair: Int) -> [Int] {
+        pairFollows.indices.filter { pairFollows[$0] == pair }
+    }
+
+    /// Pairs another pair can follow: not itself, and not pairs that follow another pair.
+    func possibleLeaders(for pair: Int) -> [Int] {
+        (0..<pairCount).filter { $0 != pair && leader(of: $0) == nil }
+    }
+
+    /// Makes a pair follow another (`nil`: stand on its own again). A pair that others follow
+    /// can't follow itself, so its followers stand on their own then.
+    func setLeader(_ leader: Int?, for pair: Int) {
+        var follows = (0..<pairCount).map { self.leader(of: $0) }
+        guard pair < follows.count else { return }
+        if let leader {
+            guard leader != pair, leader < follows.count, follows[leader] == nil else { return }
+            for other in follows.indices where follows[other] == pair { follows[other] = nil }
+        }
+        follows[pair] = leader
+        pairFollows = follows
     }
 
     func toggleRunning() { isRunning ? stop() : start() }

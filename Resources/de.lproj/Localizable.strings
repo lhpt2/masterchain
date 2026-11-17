@@ -273,3 +273,8 @@
 "The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only." = "Die Systemausgabe ist ein Aggregatgerät: Daraus bekommt MasterChain nur Stille, und die Apps bleiben stumm. Stelle die Systemausgabe (Systemeinstellungen → Ton) auf dein Audio-Interface und wähle das Aggregatgerät nur in MasterChain.";
 "Use “%@” as system output" = "„%@“ als Systemausgabe verwenden";
 "The system output could not be changed. Change it in System Settings → Sound." = "Die Systemausgabe konnte nicht geändert werden. Ändere sie in Systemeinstellungen → Ton.";
+"%@ of %@ after its FX" = "%1$@ von %2$@ nach dessen FX";
+"Own routing and effects" = "Eigenes Routing und eigene Effekte";
+"Follow %@ (after its FX)" = "%@ folgen (nach dessen FX)";
+"%@ follows %@: an aux output after its effect chain, with its own volume" = "%1$@ folgt %2$@: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
+"Let %@ follow another pair: an aux output after that pair's effect chain, with its own volume" = "%@ einem anderen Paar folgen lassen: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";

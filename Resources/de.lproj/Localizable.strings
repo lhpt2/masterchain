@@ -111,7 +111,6 @@
 "Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
 "Show the plugins' own graphics here" = "Die Grafik der Plugins hier anzeigen";
 "Rack" = "Rack";
-"Open the rack: all chains with plugin graphics, also usable as a desktop widget" = "Rack öffnen: alle Ketten mit Plugin-Grafik, auch als Schreibtisch-Widget nutzbar";
 "MultiStereo Rack" = "MultiStereo-Rack";
 "Window" = "Fenster";
 "Always on top" = "Immer im Vordergrund";
@@ -188,3 +187,13 @@
 /* Effects window layout */
 "Chain" = "Kette";
 "Uses profile" = "Verwendet Profil";
+
+/* Racks and plugin window placement */
+"All chains side by side" = "Alle Ketten nebeneinander";
+"Chain %@" = "Kette %@";
+"Open the rack: all chains side by side, or one chain per window – also usable as a desktop widget" = "Rack öffnen: alle Ketten nebeneinander oder eine Kette pro Fenster – auch als Schreibtisch-Widget nutzbar";
+"Rack – %@" = "Rack – %@";
+"Open this chain in a rack window of its own" = "Diese Kette in einem eigenen Rack-Fenster öffnen";
+"Placement buttons in plugin windows" = "Platzierungsknöpfe in Plugin-Fenstern";
+"Window, always on top or on desktop – in the title bar of each plugin window" = "Fenster, immer im Vordergrund oder auf dem Schreibtisch – in der Titelleiste jedes Plugin-Fensters";
+"Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";

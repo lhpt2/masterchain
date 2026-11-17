@@ -61,6 +61,9 @@ struct ContentView: View {
 
             Toggle("Launch at login", isOn: $model.launchAtLogin)
                 .toggleStyle(.checkbox)
+            Toggle("Placement buttons in plugin windows", isOn: $model.showPlacementInPluginWindows)
+                .toggleStyle(.checkbox)
+                .help("Window, always on top or on desktop – in the title bar of each plugin window")
 
             HStack {
                 Button("Refresh devices") { model.refreshDevices() }
@@ -113,9 +116,21 @@ struct EffectsSummaryView: View {
                         .controlSize(.small)
                         .help("Show the plugins' own graphics here")
                 }
-                Button("Rack") { model.showRack() }
-                    .controlSize(.small)
-                    .help("Open the rack: all chains with plugin graphics, also usable as a desktop widget")
+                Menu {
+                    Button("All chains side by side") { model.showRack() }
+                    Divider()
+                    ForEach(0..<model.pairCount, id: \.self) { pair in
+                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                    }
+                } label: {
+                    Text("Rack")
+                } primaryAction: {
+                    model.showRack()
+                }
+                .menuStyle(.borderlessButton)
+                .controlSize(.small)
+                .fixedSize()
+                .help("Open the rack: all chains side by side, or one chain per window – also usable as a desktop widget")
                 Button("Edit…") { model.showEffectsEditor() }
                     .controlSize(.small)
             }

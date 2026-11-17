@@ -2,7 +2,7 @@ import AppKit
 import MultiStereoCore
 import SwiftUI
 
-/// Where the rack window sits.
+/// Where a rack or plugin window sits.
 enum RackPlacement: String, CaseIterable, Identifiable {
     /// A regular window.
     case normal
@@ -20,28 +20,57 @@ enum RackPlacement: String, CaseIterable, Identifiable {
         case .desktop: "On desktop"
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .normal: "macwindow"
+        case .floating: "pin"
+        case .desktop: "menubar.dock.rectangle"
+        }
+    }
+
+    func apply(to window: NSWindow) {
+        switch self {
+        case .normal:
+            window.level = .normal
+            window.collectionBehavior = []
+        case .floating:
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        case .desktop:
+            // Just above the desktop icons, below all regular windows.
+            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        }
+    }
 }
 
-/// The rack: every pair's effect chain at a glance, with EQ curves and plugin graphics.
+/// A rack window: all chains side by side, or the chain of one pair.
 @MainActor
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
 
-    init(model: RouterModel, onClose: @escaping () -> Void) {
+    /// `pair == nil`: all pairs side by side.
+    init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
         self.onClose = onClose
-        let hosting = NSHostingController(rootView: RackView().environmentObject(model))
+        let hosting = NSHostingController(rootView: RackView(pair: pair).environmentObject(model))
+        hosting.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: hosting)
         super.init()
-        window.title = String(localized: "MultiStereo Rack")
+        if let pair {
+            window.title = String(localized: "Rack – \(model.pairLabel(pair))")
+        } else {
+            window.title = String(localized: "MultiStereo Rack")
+        }
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 420, height: 600))
-        window.contentMinSize = NSSize(width: 300, height: 200)
+        let columns = pair == nil ? max(1, min(model.pairCount, 3)) : 1
+        window.setContentSize(NSSize(width: CGFloat(columns) * 372 + 24, height: 640))
         window.center()
-        // Remember size and position between launches.
-        window.setFrameAutosaveName("MultiStereoRack")
+        // Remember size and position between launches, per rack.
+        window.setFrameAutosaveName("MultiStereoRack-" + RouterModel.rackKey(pair: pair))
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -59,28 +88,29 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     }
 
     func apply(_ placement: RackPlacement) {
-        switch placement {
-        case .normal:
-            window.level = .normal
-            window.collectionBehavior = []
-        case .floating:
-            window.level = .floating
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        case .desktop:
-            // Just above the desktop icons, below all regular windows.
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        }
+        placement.apply(to: window)
+    }
+
+    func close() {
+        window.close()
     }
 }
 
 struct RackView: View {
     @EnvironmentObject private var model: RouterModel
+    /// `nil`: all pairs side by side.
+    let pair: Int?
+
+    /// Width of one chain column.
+    static let columnWidth: CGFloat = 360
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("Placement", selection: $model.rackPlacement) {
+                Picker("Placement", selection: Binding(
+                    get: { model.rackPlacement(pair: pair) },
+                    set: { model.setRackPlacement($0, pair: pair) }
+                )) {
                     ForEach(RackPlacement.allCases) { placement in
                         Text(placement.label).tag(placement)
                     }
@@ -92,24 +122,34 @@ struct RackView: View {
                 Toggle("Gain staging", isOn: $model.showGainStaging)
                     .toggleStyle(.checkbox)
                     .help("Show input/output gain and level meters for each effect")
-                Button("Edit…") { model.showEffectsEditor() }
+                Button("Edit…") { model.showEffectsEditor(pair: pair) }
             }
             .padding(10)
 
             Divider()
 
-            if model.pairCount == 0 {
+            if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
                 Text("Select an output device first.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            } else if let pair {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    RackPairView(pair: pair, inAllChainsRack: false)
+                        .padding(12)
+                }
+            } else {
+                // All chains side by side, each column scrolling on its own.
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
                         ForEach(0..<model.pairCount, id: \.self) { pair in
-                            RackPairView(pair: pair)
+                            ScrollView {
+                                RackPairView(pair: pair, inAllChainsRack: true)
+                            }
+                            .frame(width: Self.columnWidth)
                         }
                     }
                     .padding(12)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
         }
@@ -121,6 +161,8 @@ struct RackView: View {
 private struct RackPairView: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int
+    /// In the rack with all chains: offer to open this chain in a rack of its own.
+    let inAllChainsRack: Bool
 
     var body: some View {
         let chain = model.chain(for: pair)
@@ -130,10 +172,20 @@ private struct RackPairView: View {
                 ChainBypassToggle(pair: pair)
                 Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                 Spacer()
-                AutoGainToggle(pair: pair)
-                    .controlSize(.small)
                 ChainsMenu(pair: pair, compact: true)
                     .menuStyle(.borderlessButton)
+                if inAllChainsRack {
+                    Button { model.showRack(pair: pair) } label: {
+                        Image(systemName: "rectangle.portrait.on.rectangle.portrait")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open this chain in a rack window of its own")
+                }
+            }
+            HStack {
+                AutoGainToggle(pair: pair)
+                    .controlSize(.small)
+                Spacer()
                 Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .foregroundStyle(volume.muted ? Color.red : Color.secondary)
                 Text("\(Int((volume.level * 100).rounded()))%")

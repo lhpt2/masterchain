@@ -213,12 +213,19 @@ The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.
 incoming audio: MIDI tools, synths, samplers and generators. MultiStereo recognizes them by their
 tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
 
+Plugin windows have placement buttons in their title bar, like the rack: window, always on top,
+or on the desktop (saved per plugin). The small × hides these buttons in all plugin windows;
+*Placement buttons in plugin windows* in the menu shows them again.
+
 With **Graphics** checked in the menu's *Effects* section, the plugins' graphics appear right in
 the menu, under their pair.
 
 ### Rack
 
-**Rack** in the menu opens a window with every pair's chain at a glance: volume, EQ curves and
+**Rack** in the menu opens a window with all chains side by side, one column per pair. The
+arrow next to it (or the button in a column's header) opens a single chain in a rack window
+of its own, so you can place each chain separately. Each rack window has its own placement, size
+and position. The rack shows each chain's volume, EQ curves and
 the plugins' graphics, each effect with a bypass switch. JSFX plugins without graphics show
 their controls (sliders and menus) right in the rack. For plugins with graphics and for the
 10-band EQ (bands, Q and preamp), the controls are under *Controls*, collapsed by default. With

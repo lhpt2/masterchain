@@ -540,19 +540,65 @@ extension JSFXGraphicsPanel where Corner == EmptyView {
     }
 }
 
+/// The placement choice shown in a plugin window's title bar.
+@MainActor
+final class PlacementState: ObservableObject {
+    @Published var placement: RackPlacement
+    init(_ placement: RackPlacement) { self.placement = placement }
+}
+
+/// Placement buttons for a plugin window's title bar (window / always on top / on desktop).
+private struct PlacementAccessory: View {
+    @ObservedObject var state: PlacementState
+    let onHide: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Picker("Placement", selection: $state.placement) {
+                ForEach(RackPlacement.allCases) { placement in
+                    Image(systemName: placement.symbol)
+                        .help(Text(placement.label))
+                        .tag(placement)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            Button(action: onHide) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .buttonStyle(.borderless)
+            .help("Hide these buttons in all plugin windows (show them again in the menu)")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+}
+
 /// Window showing a JSFX plugin's graphics; resizing it resizes the plugin's canvas.
 @MainActor
 final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
     private var sizeObserver: AnyCancellable?
+    private var placementObserver: AnyCancellable?
+    private let placementState: PlacementState
+    private let accessory: NSTitlebarAccessoryViewController
 
-    init(title: String, renderer: JSFXGraphicsRenderer, onClose: @escaping () -> Void) {
+    init(title: String, renderer: JSFXGraphicsRenderer,
+         placement: RackPlacement, showPlacementControls: Bool,
+         onPlacementChange: @escaping (RackPlacement) -> Void,
+         onHidePlacementControls: @escaping () -> Void,
+         onClose: @escaping () -> Void) {
         let view = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: renderer.size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         self.onClose = onClose
+        placementState = PlacementState(placement)
+        accessory = NSTitlebarAccessoryViewController()
         super.init()
         window.title = title
         window.contentView = view
@@ -561,6 +607,25 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
 
+        // Window / always on top / on desktop, like the rack. Hideable.
+        let hosting = NSHostingView(rootView: PlacementAccessory(state: placementState, onHide: onHidePlacementControls))
+        hosting.frame.size = hosting.fittingSize
+        accessory.view = hosting
+        accessory.layoutAttribute = .trailing
+        accessory.isHidden = !showPlacementControls
+        window.addTitlebarAccessoryViewController(accessory)
+        placement.apply(to: window)
+        placementObserver = placementState.$placement
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] placement in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    placement.apply(to: self.window)
+                    onPlacementChange(placement)
+                }
+            }
+
         // Follow canvas size changes that don't come from this window (e.g. another plugin
         // loaded into the slot). Resizes by the user land here too, but then nothing changes.
         sizeObserver = renderer.$size
@@ -568,6 +633,10 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             .sink { [weak self] size in
                 MainActor.assumeIsolated { self?.fit(to: size) }
             }
+    }
+
+    func setPlacementControlsVisible(_ visible: Bool) {
+        accessory.isHidden = !visible
     }
 
     private func fit(to size: CGSize) {

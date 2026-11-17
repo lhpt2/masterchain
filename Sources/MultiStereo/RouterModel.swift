@@ -145,13 +145,27 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(showGraphicsInMenu, forKey: Keys.showGraphicsInMenu) }
     }
     /// Where the rack window sits (normal, always on top, on the desktop).
-    @Published var rackPlacement: RackPlacement {
+    /// Placement per rack window ("all" or "pair-N"), saved.
+    @Published private(set) var rackPlacements: [String: RackPlacement] = [:] {
+        didSet { defaults.set(rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement) }
+    }
+    /// Open rack windows by key.
+    private var rackWindows: [String: RackWindowController] = [:]
+
+    /// Placement per JSFX plugin window (by slot), saved.
+    @Published private(set) var pluginWindowPlacements: [UUID: RackPlacement] = [:] {
         didSet {
-            defaults.set(rackPlacement.rawValue, forKey: Keys.rackPlacement)
-            rackWindow?.apply(rackPlacement)
+            let raw = Dictionary(uniqueKeysWithValues: pluginWindowPlacements.map { ($0.key.uuidString, $0.value.rawValue) })
+            defaults.set(raw, forKey: Keys.pluginWindowPlacement)
         }
     }
-    private var rackWindow: RackWindowController?
+    /// Whether plugin windows show the placement buttons in their title bar.
+    @Published var showPlacementInPluginWindows: Bool {
+        didSet {
+            defaults.set(showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
+            for window in jsfxGraphicsWindows.values { window.setPlacementControlsVisible(showPlacementInPluginWindows) }
+        }
+    }
     /// Zoom of each plugin's graphics in the rack, by slot (missing = fit to the rack).
     @Published private(set) var rackZoom: [UUID: Double] = [:] {
         didSet { defaults.set(Dictionary(uniqueKeysWithValues: rackZoom.map { ($0.key.uuidString, $0.value) }), forKey: Keys.rackZoom) }
@@ -178,8 +192,10 @@ final class RouterModel: ObservableObject {
         static let running = "wasRunning"
         static let jsfxFolders = "jsfxFolders"
         static let showGraphicsInMenu = "showGraphicsInMenu"
-        static let rackPlacement = "rackPlacement"
-        static let rackOpen = "rackOpen"
+        static let rackPlacement = "rackPlacements"
+        static let rackOpen = "openRacks"
+        static let pluginWindowPlacement = "pluginWindowPlacements"
+        static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
         static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
@@ -192,7 +208,16 @@ final class RouterModel: ObservableObject {
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         showGraphicsInMenu = defaults.bool(forKey: Keys.showGraphicsInMenu)
-        rackPlacement = RackPlacement(rawValue: defaults.string(forKey: Keys.rackPlacement) ?? "") ?? .normal
+        showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
+        if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
+            rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
+        }
+        if let saved = defaults.dictionary(forKey: Keys.pluginWindowPlacement) as? [String: String] {
+            pluginWindowPlacements = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
+                guard let id = UUID(uuidString: key), let placement = RackPlacement(rawValue: value) else { return nil }
+                return (id, placement)
+            })
+        }
         if let saved = defaults.dictionary(forKey: Keys.rackZoom) as? [String: Double] {
             rackZoom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
                 UUID(uuidString: key).map { ($0, value) }
@@ -216,10 +241,13 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
-        if self.defaults.bool(forKey: Keys.rackOpen) {
-            // After the device and chains are set up, so the rack shows the plugins' graphics.
+        let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
+        if !openRacks.isEmpty {
+            // After the device and chains are set up, so the racks show the plugins' graphics.
             // Without taking focus from the app you're using.
-            DispatchQueue.main.async { [weak self] in self?.showRack(activate: false) }
+            DispatchQueue.main.async { [weak self] in
+                for key in openRacks { self?.showRack(pair: Self.rackPair(key: key), activate: false) }
+            }
         }
     }
 
@@ -552,39 +580,64 @@ final class RouterModel: ObservableObject {
         let controller = JSFXGraphicsWindowController(
             title: jsfxInfo(slotID)?.name ?? "JSFX",
             renderer: renderer,
+            placement: pluginWindowPlacement(slotID),
+            showPlacementControls: showPlacementInPluginWindows,
+            onPlacementChange: { [weak self] in self?.setPluginWindowPlacement($0, for: slotID) },
+            onHidePlacementControls: { [weak self] in self?.showPlacementInPluginWindows = false },
             onClose: { [weak self] in self?.jsfxGraphicsWindows[slotID] = nil }
         )
         jsfxGraphicsWindows[slotID] = controller
         controller.show()
     }
 
-    /// Opens the rack window (also reopened at launch if it was open, e.g. as a desktop widget).
-    func showRack(activate: Bool = true) {
-        let rack = rackWindow ?? RackWindowController(model: self) { [weak self] in
-            self?.defaults.set(false, forKey: Keys.rackOpen)
-        }
-        rackWindow = rack
-        rack.show(placement: rackPlacement, activate: activate)
-        defaults.set(true, forKey: Keys.rackOpen)
+    // MARK: Racks
+
+    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair.
+    static func rackKey(pair: Int?) -> String {
+        pair.map { "pair-\($0)" } ?? "all"
     }
 
-    /// Zoom levels offered for plugin graphics in the rack.
-    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
-
-    /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
-    func setRackZoom(_ zoom: Double?, for slotID: UUID) {
-        rackZoom[slotID] = zoom
+    static func rackPair(key: String) -> Int? {
+        key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
     }
 
-    /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
-    func stepRackZoom(_ slotID: UUID, by step: Int) {
-        let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID] else {
-            rackZoom[slotID] = 1
-            return
+    func rackPlacement(pair: Int?) -> RackPlacement {
+        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
+        let key = Self.rackKey(pair: pair)
+        rackPlacements[key] = placement
+        rackWindows[key]?.apply(placement)
+    }
+
+    /// Opens a rack window: all chains side by side (`pair == nil`) or one pair's chain.
+    /// Open racks reopen at launch (e.g. as desktop widgets).
+    func showRack(pair: Int? = nil, activate: Bool = true) {
+        if let pair, pair >= pairCount { return }
+        let key = Self.rackKey(pair: pair)
+        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair) { [weak self] in
+            guard let self else { return }
+            self.rackWindows[key] = nil
+            self.saveOpenRacks()
         }
-        let index = levels.firstIndex { $0 >= current - 0.001 } ?? levels.count - 1
-        rackZoom[slotID] = levels[min(max(index + step, 0), levels.count - 1)]
+        rackWindows[key] = rack
+        rack.show(placement: rackPlacement(pair: pair), activate: activate)
+        saveOpenRacks()
+    }
+
+    private func saveOpenRacks() {
+        defaults.set(rackWindows.keys.sorted(), forKey: Keys.rackOpen)
+    }
+
+    // MARK: Plugin window placement
+
+    func pluginWindowPlacement(_ slotID: UUID) -> RackPlacement {
+        pluginWindowPlacements[slotID] ?? .normal
+    }
+
+    func setPluginWindowPlacement(_ placement: RackPlacement, for slotID: UUID) {
+        pluginWindowPlacements[slotID] = placement
     }
 
     /// JSFX slots with graphics in a pair's chain (for the menu and the rack).

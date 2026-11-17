@@ -545,8 +545,8 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
-            Toggle("Save plugin windows with the chain", isOn: $model.saveWindowsWithChains)
-            Toggle("Restore plugin windows when loading", isOn: $model.restoreWindowsWithChains)
+            Toggle("Save FX window positions with the chain", isOn: $model.saveWindowsWithChains)
+            Toggle("Restore FX window positions when loading", isOn: $model.restoreWindowsWithChains)
             Divider()
             Button("Show chains folder") { model.revealChainsFolder() }
         } label: {

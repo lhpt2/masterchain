@@ -722,6 +722,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                 guard let self else { return }
                 placement.apply(to: self.window)
                 onPlacementChange(placement)
+                self.onChange?()
             }
         })
         stateObservers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
@@ -740,6 +741,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                     frame.origin.x -= delta / 2
                     frame.size.width += delta
                     self.window.setFrame(frame, display: true, animate: false)
+                    self.onChange?()
                 }
             }
         })
@@ -814,4 +816,10 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         onClose()
     }
+
+    /// Called when position, size, placement or gain staging changed (to remember open windows).
+    var onChange: (() -> Void)?
+
+    func windowDidMove(_ notification: Notification) { onChange?() }
+    func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
 }

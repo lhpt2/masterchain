@@ -173,10 +173,9 @@ menu), and the selected effect's settings are on the right.
 chains into any pair: replacing its chain, or appended to it. Saved chains are files in
 `~/Library/Application Support/MasterChain/FX Chains`. They are self-contained: EQ settings are
 stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
-and their slider values are stored). With *Save plugin windows with the chain* (in the **Chains** menu), the open plugin windows of
-the chain are stored too: position, size, placement and gain staging strips. *Restore plugin
-windows when loading* reopens them where they were (centered if that spot is on no connected
-screen). Both options are on by default. Loading a chain never changes your existing EQ profiles. It
+and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
+the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
+screen). Both options are on by default. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. Loading a chain never changes your existing EQ profiles. It
 reuses a profile with identical settings or adds a new one.
 
 **Plugin presets** in the JSFX editor works like REAPER's preset menu:

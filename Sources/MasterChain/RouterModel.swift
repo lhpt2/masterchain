@@ -174,6 +174,12 @@ final class RouterModel: ObservableObject {
     @Published var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
+    /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
+    private var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
+    /// Set while the app quits, so closing windows then isn't remembered as "closed".
+    private var isTerminating = false
+    private var terminationObserver: NSObjectProtocol?
+
     /// The effect shown per pair in the menu's "one plugin" view.
     @Published var menuSelectedSlot: [Int: UUID] = [:]
     /// Where the rack window sits (normal, always on top, on the desktop).
@@ -231,6 +237,7 @@ final class RouterModel: ObservableObject {
         static let showGraphicsInMenu = "showGraphicsInMenu"
         static let menuEffectsMode = "menuEffectsMode"
         static let saveWindowsWithChains = "saveWindowsWithChains"
+        static let openPluginWindows = "openPluginWindows"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackPlacement = "rackPlacements"
         static let rackOpen = "openRacks"
@@ -254,6 +261,7 @@ final class RouterModel: ObservableObject {
         showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
         saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
+        openWindowStates = Self.loadOpenWindowStates(defaults)
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
@@ -287,6 +295,18 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isTerminating = true }
+        }
+        // FX windows that were open when the app quit, at their places – after the chains are
+        // loaded and audio has started (plugins are then running at the device's sample rate).
+        if !openWindowStates.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.reopenPluginWindows() }
+            }
+        }
         let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
         if !openRacks.isEmpty {
             // After the device and chains are set up, so the racks show the plugins' graphics.
@@ -465,6 +485,39 @@ final class RouterModel: ObservableObject {
             }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Open FX windows across launches
+
+    /// Remembers an open plugin window (position, size, placement, gain staging), so it reopens
+    /// at the next launch.
+    private func rememberOpenWindow(_ slotID: UUID) {
+        guard let state = jsfxGraphicsWindows[slotID]?.windowState else { return }
+        openWindowStates[slotID] = state
+        saveOpenWindowStates()
+    }
+
+    private func forgetOpenWindow(_ slotID: UUID) {
+        guard openWindowStates.removeValue(forKey: slotID) != nil else { return }
+        saveOpenWindowStates()
+    }
+
+    private func saveOpenWindowStates() {
+        let raw = Dictionary(uniqueKeysWithValues: openWindowStates.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(raw) { defaults.set(data, forKey: Keys.openPluginWindows) }
+    }
+
+    private static func loadOpenWindowStates(_ defaults: UserDefaults) -> [UUID: ChainPreset.WindowState] {
+        guard let data = defaults.data(forKey: Keys.openPluginWindows),
+              let raw = try? JSONDecoder().decode([String: ChainPreset.WindowState].self, from: data) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
+    private func reopenPluginWindows() {
+        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && jsfxInfo(slotID)?.hasGraphics == true {
+            restorePluginWindow(slotID, state)
         }
     }
 
@@ -693,10 +746,17 @@ final class RouterModel: ObservableObject {
                 if on { self?.pluginWindowGainStaging.insert(slotID) } else { self?.pluginWindowGainStaging.remove(slotID) }
             },
             onHidePlacementControls: { [weak self] in self?.showPlacementInPluginWindows = false },
-            onClose: { [weak self] in self?.jsfxGraphicsWindows[slotID] = nil }
+            onClose: { [weak self] in
+                guard let self else { return }
+                self.jsfxGraphicsWindows[slotID] = nil
+                // Quitting the app doesn't count as closing: those windows reopen at the next launch.
+                if !self.isTerminating { self.forgetOpenWindow(slotID) }
+            }
         )
+        controller.onChange = { [weak self] in self?.rememberOpenWindow(slotID) }
         jsfxGraphicsWindows[slotID] = controller
         controller.show()
+        rememberOpenWindow(slotID)
     }
 
     // MARK: Racks

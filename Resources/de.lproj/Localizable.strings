@@ -23,7 +23,7 @@
 "%lld%%" = "%lld %%";
 "Control this pair with the volume keys" = "Dieses Paar mit den Lautstärketasten regeln";
 "Control with volume keys" = "Mit Lautstärketasten regeln";
-"MultiStereo needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MultiStereo die Berechtigung „Bedienungshilfen“.";
+"MasterChain needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MasterChain die Berechtigung „Bedienungshilfen“.";
 "Open Accessibility settings" = "Bedienungshilfen öffnen";
 
 /* Errors */
@@ -110,7 +110,7 @@
 "Open in window" = "Im Fenster öffnen";
 "Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
 "Rack" = "Rack";
-"MultiStereo Rack" = "MultiStereo-Rack";
+"MasterChain Rack" = "MasterChain-Rack";
 "Window" = "Fenster";
 "Always on top" = "Immer im Vordergrund";
 "On desktop" = "Auf dem Schreibtisch";

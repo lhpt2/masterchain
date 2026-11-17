@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds MultiStereo.app into build/ (requires Xcode or the Command Line Tools, macOS 14.2+).
+# Builds MasterChain.app into build/ (requires Xcode or the Command Line Tools, macOS 14.2+).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -12,12 +12,12 @@ if [ ! -f ThirdParty/ysfx/include/ysfx.h ] || [ ! -f ThirdParty/ysfx/thirdparty/
 fi
 
 swift build -c release
-BIN="$(swift build -c release --show-bin-path)/MultiStereo"
+BIN="$(swift build -c release --show-bin-path)/MasterChain"
 
-APP="build/MultiStereo.app"
+APP="build/MasterChain.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp "$BIN" "$APP/Contents/MacOS/MultiStereo"
+cp "$BIN" "$APP/Contents/MacOS/MasterChain"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"

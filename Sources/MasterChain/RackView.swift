@@ -1,5 +1,5 @@
 import AppKit
-import MultiStereoCore
+import MasterChainCore
 import SwiftUI
 
 /// Where a rack or plugin window sits.
@@ -61,7 +61,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         if let pair {
             window.title = String(localized: "Rack – \(model.pairLabel(pair))")
         } else {
-            window.title = String(localized: "MultiStereo Rack")
+            window.title = String(localized: "MasterChain Rack")
         }
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
@@ -70,7 +70,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         window.setContentSize(NSSize(width: CGFloat(columns) * 372 + 24, height: 640))
         window.center()
         // Remember size and position between launches, per rack.
-        window.setFrameAutosaveName("MultiStereoRack-" + RouterModel.rackKey(pair: pair))
+        window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
     }
 
     func windowWillClose(_ notification: Notification) {

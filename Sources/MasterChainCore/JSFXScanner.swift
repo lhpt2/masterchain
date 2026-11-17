@@ -9,9 +9,9 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     public var folder: String
     /// From the plugin's `tags:` line.
     public var tags: [String]
-    /// Sliders MultiStereo can show (not hidden with "-", not file sliders).
+    /// Sliders MasterChain can show (not hidden with "-", not file sliders).
     public var visibleSliderCount: Int
-    /// Has its own graphics (`@gfx`), which MultiStereo doesn't show.
+    /// Has its own graphics (`@gfx`), which MasterChain doesn't show.
     public var hasGraphics: Bool
     /// Processes MIDI only and never touches audio.
     public var isMIDIOnly: Bool
@@ -23,7 +23,7 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     /// Can only be operated through its own graphics.
     public var needsGraphics: Bool { hasGraphics && visibleSliderCount == 0 }
 
-    /// Processes the incoming audio – the kind of plugin that makes sense in MultiStereo.
+    /// Processes the incoming audio – the kind of plugin that makes sense in MasterChain.
     public var isAudioEffect: Bool { !isMIDIOnly && !isInstrument }
 
     /// Tags in lowercase, for grouping (e.g. "Dynamics" and "dynamics" are one category).
@@ -43,7 +43,7 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-/// What MultiStereo can tell about a JSFX file without compiling it.
+/// What MasterChain can tell about a JSFX file without compiling it.
 public struct JSFXFileInfo: Equatable, Sendable {
     public var name: String
     public var tags: [String]

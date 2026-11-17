@@ -17,7 +17,7 @@ let ysfxDefines: [(String, String?)] = [
     ("WDL_LINEPARSE_ATOF", "ysfx_wdl_atof"),
     ("NSEEL_ATOF", "ysfx_wdl_atof"),
     // Unique prefix for SWELL's Objective-C classes, so they can't clash with other code.
-    ("SWELL_APP_PREFIX", "MultiStereoSWELL"),
+    ("SWELL_APP_PREFIX", "MasterChainSWELL"),
     ("_FILE_OFFSET_BITS", "64"),
 ]
 // WDL expects a signed char (unsigned by default on ARM); SWELL uses manual reference counting
@@ -32,7 +32,7 @@ let ysfxCXXSettings: [CXXSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) 
     + [.unsafeFlags(ysfxFlags)]
 
 let package = Package(
-    name: "MultiStereo",
+    name: "MasterChain",
     platforms: [
         // Core Audio process taps (CATapDescription) require macOS 14.2.
         .macOS("14.2")
@@ -40,8 +40,8 @@ let package = Package(
     targets: [
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(
-            name: "MultiStereoCore",
-            path: "Sources/MultiStereoCore"
+            name: "MasterChainCore",
+            path: "Sources/MasterChainCore"
         ),
         // JSFX host library (git submodule, see README).
         .target(
@@ -114,9 +114,9 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "MultiStereo",
-            dependencies: ["MultiStereoCore", "CYSFX"],
-            path: "Sources/MultiStereo",
+            name: "MasterChain",
+            dependencies: ["MasterChainCore", "CYSFX"],
+            path: "Sources/MasterChain",
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
@@ -124,9 +124,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "MultiStereoCoreTests",
-            dependencies: ["MultiStereoCore"],
-            path: "Tests/MultiStereoCoreTests"
+            name: "MasterChainCoreTests",
+            dependencies: ["MasterChainCore"],
+            path: "Tests/MasterChainCoreTests"
         ),
     ],
     cxxLanguageStandard: .cxx17

@@ -1,6 +1,6 @@
 import CYSFX
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 import os
 
 /// What the editor needs to know about a loaded JSFX plugin.

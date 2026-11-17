@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Small on-screen volume display, shown when the volume keys are used
-/// (macOS doesn't show its own one when MultiStereo swallows the keys).
+/// (macOS doesn't show its own one when MasterChain swallows the keys).
 @MainActor
 final class VolumeHUD {
     private final class State: ObservableObject {

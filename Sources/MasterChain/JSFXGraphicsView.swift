@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 import CYSFX
-import MultiStereoCore
+import MasterChainCore
 import SwiftUI
 
 /// Runs a JSFX plugin's `@gfx` code and provides the resulting image to any number of views.

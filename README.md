@@ -1,4 +1,6 @@
-# MultiStereo
+# MasterChain
+
+*Formerly MultiStereo.*
 
 [![CI](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/mac-multistereo/actions/workflows/ci.yml)
 
@@ -7,7 +9,7 @@
 > This is the **`jsfx-graphics`** branch: like `main`, plus the JSFX plugins' own graphics
 > (`@gfx`). It is experimental.
 
-MultiStereo is a small macOS menu bar app. It takes everything your Mac plays (music,
+MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
 typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and
 3/4**, e.g. for studio monitors and a headphone amp, or for two pairs of speakers.
@@ -25,7 +27,7 @@ The app is available in English and German. It follows the system language.
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
 - **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without
   dropouts
-- **Volume keys**: optionally, the keyboard volume keys control MultiStereo instead of the
+- **Volume keys**: optionally, the keyboard volume keys control MasterChain instead of the
   system volume. You choose which pairs follow the keys (e.g. only 3/4). An on-screen display
   shows the level. Option+Shift gives fine steps, like in macOS
 - **Effect chain per output pair**: up to 8 effects in series, each can be bypassed or
@@ -68,14 +70,14 @@ cd mac-multistereo
 ./build-app.sh
 ```
 ```bash
-open build/MultiStereo.app
+open build/MasterChain.app
 ```
 
 You can copy the app to `/Applications` if you like. You need to do this for "Launch at
 login" to work reliably:
 
 ```bash
-cp -R build/MultiStereo.app /Applications/
+cp -R build/MasterChain.app /Applications/
 ```
 
 On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
@@ -83,15 +85,20 @@ Without it, the app only receives silence. You can change it later under
 *System Settings → Privacy & Security → Screen & System Audio Recording*.
 
 If you enable **Control with volume keys**, macOS also asks for the **Accessibility**
-permission. MultiStereo needs it to intercept the volume keys. It reads no other keys.
+permission. MasterChain needs it to intercept the volume keys. It reads no other keys.
 
 > **Note:** For ad-hoc signed apps, macOS ties these permissions to the exact build. After
-> rebuilding the app, you may have to remove MultiStereo from the list under *Accessibility*
+> rebuilding the app, you may have to remove MasterChain from the list under *Accessibility*
 > (and *Screen & System Audio Recording*) and allow it again.
 
 > The app is only ad-hoc signed, not notarized. If you download a build made by someone else,
 > Gatekeeper blocks it at first. Right-click the app and choose *Open*. This does not happen
 > when you build it yourself.
+
+> **Renamed from MultiStereo:** on the first launch, MasterChain takes over MultiStereo's
+> settings, saved chains, presets and window positions. macOS treats it as a new app, though:
+> allow *System Audio Recording* (and *Accessibility*, for the volume keys) again, and remove the
+> old MultiStereo entries from those lists and from login items.
 
 ## Usage
 
@@ -102,16 +109,16 @@ permission. MultiStereo needs it to intercept the volume keys. It reads no other
    that pair follows the volume keys.
 5. Optionally, click a pair under **Effects** to open the effects editor. Add effects to the
    pair's chain, reorder or bypass them, and select one to edit its settings.
-6. Turn MultiStereo on with the switch at the top right.
+6. Turn MasterChain on with the switch at the top right.
 
 It works best if you also set the same interface as the output device in System Settings.
-Then system audio and MultiStereo share the same clock. This is not required, though.
+Then system audio and MasterChain share the same clock. This is not required, though.
 
 ### Volume keys
 
-With **Control with volume keys** enabled, MultiStereo intercepts the volume up, down and mute
+With **Control with volume keys** enabled, MasterChain intercepts the volume up, down and mute
 keys while it is playing, and changes only the pairs whose keyboard button is on. The system
-volume stays untouched. If MultiStereo is off, or no pair follows the keys, the keys work as
+volume stays untouched. If MasterChain is off, or no pair follows the keys, the keys work as
 usual.
 
 ## How it works
@@ -129,8 +136,8 @@ usual.
 1. A **process tap** (`CATapDescription`, macOS 14.2+) captures what the apps play to the
    system output device, taken directly from that device's output stream, without a stereo
    mixdown. (A mixdown would average a multichannel device's channels and, on a 4-channel
-   interface, cost 6 dB.) MultiStereo itself is excluded. When you change the system output
-   device, MultiStereo follows it.
+   interface, cost 6 dB.) MasterChain itself is excluded. When you change the system output
+   device, MasterChain follows it.
 2. While the tap runs, the **apps' original output is muted** (`mutedWhenTapped`). This way
    nothing plays twice or delayed on 1/2.
 3. A **private aggregate device** made of the interface and the tap provides the tap as an
@@ -164,7 +171,7 @@ menu), and the selected effect's settings are on the right.
 
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
 chains into any pair: replacing its chain, or appended to it. Saved chains are files in
-`~/Library/Application Support/MultiStereo/FX Chains`. They are self-contained: EQ settings are
+`~/Library/Application Support/MasterChain/FX Chains`. They are self-contained: EQ settings are
 stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
 and their slider values are stored). With *Save plugin windows with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore plugin
@@ -176,7 +183,7 @@ reuses a profile with identical settings or adds a new one.
 - **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
   plugin), as in REAPER.
 - **Save preset…** stores the current slider values under a name. Your presets are saved per
-  plugin as `.rpl` files in `~/Library/Application Support/MultiStereo/JSFX Presets`. That's
+  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/JSFX Presets`. That's
   REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
   preset library*), and libraries from REAPER can be copied there.
 - Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
@@ -200,7 +207,7 @@ you can add your own folders or remove them. *Other file…* picks a plugin anyw
 Files the plugin imports (e.g. `*.jsfx-inc`) are found in the plugin's folder tree, like in
 REAPER.
 
-MultiStereo builds a control for every slider the plugin declares: a slider for numeric values,
+MasterChain builds a control for every slider the plugin declares: a slider for numeric values,
 a menu for choices. Right-click a control to reset it. *Reload* loads the file again after you
 edited it. If a plugin fails to compile, the error is shown and the audio passes through
 unchanged.
@@ -213,7 +220,7 @@ Dropping files and docking (`gfx_dock`) don't.
 
 The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,
 *eq*, *delay*) or by folder. **Only audio effects** hides plugins that don't process the
-incoming audio: MIDI tools, synths, samplers and generators. MultiStereo recognizes them by their
+incoming audio: MIDI tools, synths, samplers and generators. MasterChain recognizes them by their
 tags, by `in_pin:none`, or by code that writes audio samples without ever reading them.
 
 A plugin window's title shows the plugin, the outputs it is on and its place in the chain
@@ -273,15 +280,15 @@ anywhere, but the effects that ship with REAPER are licensed for use with REAPER
 
 ```
 Sources/
-  MultiStereoCore/   platform-independent logic: routing, mixer, presets (unit tested)
-  MultiStereo/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
+  MasterChainCore/   platform-independent logic: routing, mixer, presets (unit tested)
+  MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
-  MultiStereoCoreTests/
+  MasterChainCoreTests/
 ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
-build-app.sh         builds build/MultiStereo.app
+build-app.sh         builds build/MasterChain.app
 ```
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in

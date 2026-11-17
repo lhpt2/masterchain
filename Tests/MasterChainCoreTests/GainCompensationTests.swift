@@ -1,5 +1,5 @@
 import XCTest
-@testable import MultiStereoCore
+@testable import MasterChainCore
 
 final class GainCompensationTests: XCTestCase {
     func testMeanSquare() {

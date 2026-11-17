@@ -1,5 +1,5 @@
 import XCTest
-@testable import MultiStereoCore
+@testable import MasterChainCore
 
 final class EffectsTests: XCTestCase {
     private let a = UUID(), b = UUID()

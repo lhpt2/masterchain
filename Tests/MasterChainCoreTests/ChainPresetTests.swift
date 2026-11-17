@@ -1,5 +1,5 @@
 import XCTest
-@testable import MultiStereoCore
+@testable import MasterChainCore
 
 final class ChainPresetTests: XCTestCase {
     private let sub = EQProfile(name: "Sub", gains: EQCurve.bassBoost.gains, preamp: -3)

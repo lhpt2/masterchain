@@ -1,4 +1,4 @@
-import MultiStereoCore
+import MasterChainCore
 import SwiftUI
 
 /// Horizontal peak meter from -60 to +6 dBFS; red from 0 dB (clipping).

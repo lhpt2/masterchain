@@ -65,6 +65,11 @@ final class JSFXGraphicsRenderer: ObservableObject {
         pixels?.deallocate()
     }
 
+    /// Back to the size the plugin asks for (when its window stops resizing the canvas).
+    func resetToPreferredSize() {
+        resize(to: Self.preferredSize(of: node ?? nodeProvider()))
+    }
+
     /// Changes the canvas size (the plugin's own window drives this when resized).
     func resize(to newSize: CGSize) {
         let s = CGSize(width: max(60, newSize.width.rounded()), height: max(40, newSize.height.rounded()))
@@ -342,8 +347,19 @@ final class JSFXGraphicsRenderer: ObservableObject {
 /// Shows a renderer's image (scaled to fit, keeping the aspect ratio) and forwards input to it.
 final class JSFXGraphicsView: NSView {
     let renderer: JSFXGraphicsRenderer
-    /// The plugin's own window drives the canvas size; embedded views only scale the image.
-    private let drivesCanvasSize: Bool
+    /// When set (plugin window with "plugin follows window size"), the view's size is the
+    /// canvas size; otherwise the view only scales the image (zoom).
+    var drivesCanvasSize: Bool {
+        didSet {
+            guard drivesCanvasSize, !oldValue else { return }
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.drivesCanvasSize else { return }
+                    self.renderer.resize(to: self.bounds.size)
+                }
+            }
+        }
+    }
     private var trackingArea: NSTrackingArea?
 
     init(renderer: JSFXGraphicsRenderer, drivesCanvasSize: Bool) {
@@ -374,7 +390,7 @@ final class JSFXGraphicsView: NSView {
         // window, and resizing a window from inside its own layout crashes AppKit.
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.drivesCanvasSize else { return }
                 self.renderer.resize(to: self.bounds.size)
             }
         }
@@ -559,9 +575,16 @@ extension JSFXGraphicsPanel where Corner == EmptyView {
 final class PluginWindowState: ObservableObject {
     @Published var placement: RackPlacement
     @Published var showGainStaging: Bool
-    init(placement: RackPlacement, showGainStaging: Bool) {
+    /// The plugin gets the window's size (for plugins with resizable interfaces); otherwise
+    /// resizing the window zooms the plugin.
+    @Published var reflow: Bool
+    /// Whether the window offers the reflow switch (plugin windows; not the EQ).
+    let offersReflow: Bool
+    init(placement: RackPlacement, showGainStaging: Bool, reflow: Bool = false, offersReflow: Bool = false) {
         self.placement = placement
         self.showGainStaging = showGainStaging
+        self.reflow = reflow
+        self.offersReflow = offersReflow
     }
 }
 
@@ -573,6 +596,14 @@ struct PluginWindowAccessory: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            if state.offersReflow {
+                Toggle(isOn: $state.reflow) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size.")
+            }
             Toggle(isOn: $state.showGainStaging) {
                 Image(systemName: "dial.medium")
             }
@@ -621,8 +652,8 @@ final class PluginWindowContentView: NSView {
         }
     }
 
-    init(renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel, showStrips: Bool) {
-        graphics = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
+    init(renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel, showStrips: Bool, reflow: Bool) {
+        graphics = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: reflow)
         let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
         let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
         // These views get their frame from us; they must not try to size the window.
@@ -686,19 +717,20 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private let renderer: JSFXGraphicsRenderer
 
     init(title: String, renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel,
-         placement: RackPlacement, showPlacementControls: Bool, showGainStaging: Bool,
+         placement: RackPlacement, showPlacementControls: Bool, showGainStaging: Bool, reflow: Bool,
          onPlacementChange: @escaping (RackPlacement) -> Void,
          onGainStagingChange: @escaping (Bool) -> Void,
+         onReflowChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
          onClose: @escaping () -> Void) {
-        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
+        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging, reflow: reflow, offersReflow: true)
         let extra = showGainStaging ? Self.stripsWidth : 0
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: renderer.size.width + extra, height: renderer.size.height),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         self.onClose = onClose
         accessory = NSTitlebarAccessoryViewController()
-        content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging)
+        content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging, reflow: reflow)
         self.renderer = renderer
         super.init()
         window.title = title
@@ -741,6 +773,18 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                 placement.apply(to: self.window)
                 onPlacementChange(placement)
                 self.onChange?()
+            }
+        })
+        stateObservers.append(state.$reflow.dropFirst().removeDuplicates().sink { [weak self] reflow in
+            onReflowChange(reflow)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.content.graphics.drivesCanvasSize = reflow
+                    // Back to the plugin's own size (the window is resized to fit it).
+                    if !reflow { self.renderer.resetToPreferredSize() }
+                    self.onChange?()
+                }
             }
         })
         stateObservers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
@@ -800,8 +844,12 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             window.setContentSize(window.contentRect(forFrameRect: frame).size)
             window.center()
         }
-        content.layoutSubtreeIfNeeded()
-        renderer.resize(to: content.graphics.frame.size)
+        // With "plugin follows window size", the restored frame sets the canvas; otherwise the
+        // plugin keeps its own size and the window zooms it.
+        if state.reflow {
+            content.layoutSubtreeIfNeeded()
+            renderer.resize(to: content.graphics.frame.size)
+        }
     }
 
     private func fitToCanvas() {

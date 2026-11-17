@@ -222,8 +222,10 @@ title bar folds out the In/Out strips and the band controls. EQ windows have the
 color and title as plugin windows, reopen at launch and are saved with chains.
 
 Plugins with their own graphics (`@gfx`) show their user interface directly in the effects
-editor, above the generated slider controls. **Open in window** opens it in a separate window;
-resizing that window resizes the plugin's canvas. The graphics run at the frame rate the
+editor, above the generated slider controls. **Open in window** opens it in a separate window.
+Resizing that window zooms the plugin; the other views keep the plugin's own size. For plugins
+with resizable interfaces, the ↖↘ button in the title bar lets the plugin follow the window size
+instead. The graphics run at the frame rate the
 plugin asks for. Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work.
 Dropping files and docking (`gfx_dock`) don't.
 

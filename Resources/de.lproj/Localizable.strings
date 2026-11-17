@@ -250,3 +250,4 @@
 "Show the EQ curve in its own window, with gain staging and band controls on request" = "Die EQ-Kurve in einem eigenen Fenster zeigen, auf Wunsch mit Gain-Staging und Bändern";
 "Open the effect's own window" = "Das eigene Fenster des Effekts öffnen";
 "Color coding by output pair (off) – click to choose a color" = "Farbmarkierung nach Ausgangspaar (aus) – klicken, um eine Farbe zu wählen";
+"Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size." = "Plugin passt sich der Fenstergröße an (für Plugins mit skalierbarer Oberfläche). Aus: Vergrößern des Fensters zoomt das Plugin, und die anderen Ansichten behalten seine eigene Größe.";

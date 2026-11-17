@@ -297,6 +297,10 @@ final class RouterModel: ObservableObject {
             defaults.set(raw, forKey: Keys.pluginWindowPlacement)
         }
     }
+    /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
+    @Published private(set) var pluginWindowReflow: Set<UUID> = [] {
+        didSet { defaults.set(pluginWindowReflow.map(\.uuidString), forKey: Keys.pluginWindowReflow) }
+    }
     /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
     @Published private(set) var pluginWindowGainStaging: Set<UUID> = [] {
         didSet { defaults.set(pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging) }
@@ -350,6 +354,7 @@ final class RouterModel: ObservableObject {
         static let pluginWindowPlacement = "pluginWindowPlacements"
         static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
         static let pluginWindowGainStaging = "pluginWindowGainStaging"
+        static let pluginWindowReflow = "pluginWindowReflow"
         static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
@@ -380,6 +385,7 @@ final class RouterModel: ObservableObject {
         pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
         menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
         pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
+        pluginWindowReflow = Set((defaults.stringArray(forKey: Keys.pluginWindowReflow) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {
             rackPlacements = saved.compactMapValues(RackPlacement.init(rawValue:))
         }
@@ -914,7 +920,11 @@ final class RouterModel: ObservableObject {
                 placement: pluginWindowPlacement(slotID),
                 showPlacementControls: showPlacementInPluginWindows,
                 showGainStaging: pluginWindowGainStaging.contains(slotID),
+                reflow: pluginWindowReflow.contains(slotID),
                 onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onReflowChange: { [weak self] on in
+                    if on { self?.pluginWindowReflow.insert(slotID) } else { self?.pluginWindowReflow.remove(slotID) }
+                },
                 onHidePlacementControls: onHide, onClose: onClose)
         } else if locateSlot(slotID)?.slot.eqProfileID != nil {
             controller = EQWindowController(

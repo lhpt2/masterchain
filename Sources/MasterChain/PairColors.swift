@@ -220,6 +220,9 @@ enum PairWindowTint {
         defer {
             let minimal = widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey)
             window.titleVisibility = minimal ? .hidden : .visible
+            // Only the close button stays.
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal
+            window.standardWindowButton(.zoomButton)?.isHidden = minimal
             if minimal { window.titlebarAppearsTransparent = true }
         }
         if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {

@@ -645,12 +645,6 @@ struct PluginWindowAccessory: View {
             .labelsHidden()
             .controlSize(.small)
             .fixedSize()
-            Button(action: onHide) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-            }
-            .buttonStyle(.borderless)
-            .help("Hide these buttons in all plugin windows (show them again in the menu)")
         }
         .padding(.horizontal, 8)
         .frame(height: 28)

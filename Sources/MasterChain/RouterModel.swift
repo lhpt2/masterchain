@@ -393,7 +393,7 @@ final class RouterModel: ObservableObject {
         // checkbox was on).
         menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "")
             ?? (defaults.bool(forKey: Keys.showGraphicsInMenu) ? .single : .list)
-        showPlacementInPluginWindows = defaults.object(forKey: Keys.showPlacementInPluginWindows) as? Bool ?? true
+        showPlacementInPluginWindows = true // always shown (the option was removed)
         saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
         restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
         rackWindowsWithChains = defaults.object(forKey: Keys.rackWindowsWithChains) as? Bool ?? true

@@ -254,8 +254,7 @@ A plugin window's title shows the plugin, the outputs it is on and its place in 
 or on the desktop (saved per plugin). The dial button next to them shows gain staging
 strips left and right of the plugin: input gain and meter on the left, output gain, meter and
 *Out = In* on the right (saved per plugin; the window grows by the strips, so the plugin keeps its
-size). The small × hides these buttons in all plugin windows;
-*Placement buttons in plugin windows* in the menu shows them again.
+size).
 
 The menu's *Effects* section has three views: **Compact** (one line per pair), **List** (every
 effect of the chain with a bypass checkbox and buttons to open its own window or show it in the
@@ -274,7 +273,7 @@ so they stay readable on any background.
 
 **Minimal title bars** (same menu) hides the title of FX, EQ and rack windows and makes their
 title bar see-through, so they look more like widgets. The window buttons and the controls on the
-right stay, and you still drag the window by its title bar.
+right stay (of the window buttons only close), and you still drag the window by its title bar.
 
 ### Rack
 

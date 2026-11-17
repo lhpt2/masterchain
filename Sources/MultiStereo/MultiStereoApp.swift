@@ -98,37 +98,49 @@ struct RoutingView: View {
                 .fixedSize()
             }
 
-            ScrollView {
-                VStack(spacing: 4) {
-                    ForEach(Array(model.routes.indices), id: \.self) { channel in
-                        HStack(spacing: 8) {
-                            Text(name(channel))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                            Picker("", selection: Binding(
-                                get: { model.source(for: channel) },
-                                set: { model.setSource($0, for: channel) }
-                            )) {
-                                ForEach(ChannelSource.allCases) { source in
-                                    Text(source.label).tag(source)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 170)
-                        }
-                        // Paare optisch gruppieren: 1/2 | 3/4 | …
-                        if channel % 2 == 1, channel < model.routes.count - 1 {
-                            Divider().opacity(0.4)
+            // Bis 12 Kanäle ohne ScrollView (die würde im Menüleisten-Fenster auf Höhe 0
+            // zusammenfallen); darüber mit fester Höhe scrollbar.
+            if channelCount <= 12 {
+                rows
+            } else {
+                ScrollView { rows.padding(.trailing, 8) }
+                    .frame(height: 320)
+            }
+        }
+        .onAppear { model.ensureRoutes() }
+    }
+
+    private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
+
+    private var rows: some View {
+        VStack(spacing: 4) {
+            ForEach(0..<channelCount, id: \.self) { channel in
+                HStack(spacing: 8) {
+                    Text(name(channel))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
+                    Picker("", selection: Binding(
+                        get: { model.source(for: channel) },
+                        set: { model.setSource($0, for: channel) }
+                    )) {
+                        ForEach(ChannelSource.allCases) { source in
+                            Text(source.label).tag(source)
                         }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 170)
                 }
-                .padding(.trailing, 4)
+                .frame(height: 24)
+                // Paare optisch gruppieren: 1/2 | 3/4 | …
+                if channel % 2 == 1, channel < channelCount - 1 {
+                    Divider().opacity(0.4)
+                }
             }
-            .frame(maxHeight: min(CGFloat(model.routes.count) * 30 + 10, 320))
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func name(_ channel: Int) -> String {

@@ -82,8 +82,14 @@ final class RouterModel: ObservableObject {
     }
 
     func setSource(_ source: ChannelSource, for channel: Int) {
+        ensureRoutes()
         guard channel < routes.count else { return }
         routes[channel] = source
+    }
+
+    /// Stellt sicher, dass es für jeden Ausgang des Geräts einen Routing-Eintrag gibt.
+    func ensureRoutes() {
+        if routes.count != channelCount { loadRoutes() }
     }
 
     // MARK: Presets

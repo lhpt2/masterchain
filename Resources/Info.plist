@@ -10,13 +10,13 @@
         <string>de</string>
     </array>
     <key>CFBundleName</key>
-    <string>MultiStereo</string>
+    <string>MasterChain</string>
     <key>CFBundleDisplayName</key>
-    <string>MultiStereo</string>
+    <string>MasterChain</string>
     <key>CFBundleIdentifier</key>
-    <string>de.multistereo.app</string>
+    <string>de.masterchain.app</string>
     <key>CFBundleExecutable</key>
-    <string>MultiStereo</string>
+    <string>MasterChain</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -28,6 +28,6 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>MultiStereo captures the Mac's stereo mix to play it on several outputs of your audio interface at the same time.</string>
+    <string>MasterChain captures the Mac's stereo mix to play it on several outputs of your audio interface at the same time.</string>
 </dict>
 </plist>

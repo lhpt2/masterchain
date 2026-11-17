@@ -1,6 +1,6 @@
 import CoreAudio
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 
 /// Error from a Core Audio call.
 struct CoreAudioError: LocalizedError {

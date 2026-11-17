@@ -1,7 +1,7 @@
 import AppKit
 import CoreAudio
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 import ServiceManagement
 
 @MainActor
@@ -91,7 +91,7 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Whether the keyboard volume keys control MultiStereo instead of the system volume.
+    /// Whether the keyboard volume keys control MasterChain instead of the system volume.
     @Published var volumeKeysEnabled: Bool {
         didSet {
             defaults.set(volumeKeysEnabled, forKey: Keys.volumeKeys)
@@ -138,6 +138,7 @@ final class RouterModel: ObservableObject {
     }
 
     init() {
+        LegacyMigration.runOnce()
         let defaults = UserDefaults.standard
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
@@ -426,7 +427,7 @@ final class RouterModel: ObservableObject {
 
     /// Returns whether the key was handled (and should not change the system volume).
     private func handleVolumeKey(_ key: VolumeKey, isDown: Bool, fine: Bool) -> Bool {
-        // Only take over the keys while MultiStereo plays and at least one pair follows them.
+        // Only take over the keys while MasterChain plays and at least one pair follows them.
         guard isRunning, Volume.summary(pairVolumes) != nil else { return false }
         guard isDown else { return true }
 

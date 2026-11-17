@@ -1,9 +1,9 @@
 import AppKit
-import MultiStereoCore
+import MasterChainCore
 import SwiftUI
 
 @main
-struct MultiStereoApp: App {
+struct MasterChainApp: App {
     @StateObject private var model = RouterModel()
 
     var body: some Scene {
@@ -23,7 +23,7 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("MultiStereo").font(.headline)
+                Text("MasterChain").font(.headline)
                 Spacer()
                 Toggle("", isOn: Binding(
                     get: { model.isRunning },
@@ -190,7 +190,7 @@ struct VolumeView: View {
 
             if model.needsAccessibilityPermission {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("MultiStereo needs the Accessibility permission to use the volume keys.")
+                    Text("MasterChain needs the Accessibility permission to use the volume keys.")
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)

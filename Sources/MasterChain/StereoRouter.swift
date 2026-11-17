@@ -1,7 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
-import MultiStereoCore
+import MasterChainCore
 
 /// Captures the stereo mix of all apps via a Core Audio process tap and writes it
 /// to any number of channels of an output device (e.g. 1/2 and 3/4).
@@ -12,12 +12,12 @@ import MultiStereoCore
 ///  2. Private aggregate device = target audio interface + tap. The tap shows up as its input.
 ///  3. An IOProc on the aggregate copies L/R from the tap to every routed output channel.
 final class StereoRouter {
-    static let aggregateUIDPrefix = "de.multistereo.aggregate."
+    static let aggregateUIDPrefix = "de.masterchain.aggregate."
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
-    private let ioQueue = DispatchQueue(label: "de.multistereo.io", qos: .userInteractive)
+    private let ioQueue = DispatchQueue(label: "de.masterchain.io", qos: .userInteractive)
 
     // Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
@@ -120,7 +120,7 @@ final class StereoRouter {
         }
         tapUUID = UUID()
         description.uuid = tapUUID
-        description.name = "MultiStereo Tap"
+        description.name = "MasterChain Tap"
         description.isPrivate = true
         // Mute the apps' original output while we are tapping –
         // we play the signal ourselves (on all routed channels).
@@ -134,7 +134,7 @@ final class StereoRouter {
 
     private func createAggregate(outputDeviceUID: String) throws {
         let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "MultiStereo",
+            kAudioAggregateDeviceNameKey: "MasterChain",
             kAudioAggregateDeviceUIDKey: Self.aggregateUIDPrefix + UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputDeviceUID,
             kAudioAggregateDeviceIsPrivateKey: true,

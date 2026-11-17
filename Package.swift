@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "MultiStereo",
+    name: "MasterChain",
     platforms: [
         // Core Audio process taps (CATapDescription) require macOS 14.2.
         .macOS("14.2")
@@ -10,13 +10,13 @@ let package = Package(
     targets: [
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(
-            name: "MultiStereoCore",
-            path: "Sources/MultiStereoCore"
+            name: "MasterChainCore",
+            path: "Sources/MasterChainCore"
         ),
         .executableTarget(
-            name: "MultiStereo",
-            dependencies: ["MultiStereoCore"],
-            path: "Sources/MultiStereo",
+            name: "MasterChain",
+            dependencies: ["MasterChainCore"],
+            path: "Sources/MasterChain",
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
@@ -24,9 +24,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "MultiStereoCoreTests",
-            dependencies: ["MultiStereoCore"],
-            path: "Tests/MultiStereoCoreTests"
+            name: "MasterChainCoreTests",
+            dependencies: ["MasterChainCore"],
+            path: "Tests/MasterChainCoreTests"
         ),
     ]
 )

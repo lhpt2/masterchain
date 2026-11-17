@@ -44,7 +44,7 @@ final class EffectsWindowController {
 
     private func updateTint() {
         guard let window else { return }
-        PairWindowTint.apply(model.pairColor(selection.pair), to: window)
+        PairWindowTint.apply(model.pairColor(selection.pair), to: window, style: .titleBarOnly)
     }
 }
 

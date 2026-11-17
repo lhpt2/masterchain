@@ -719,7 +719,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         // Window tinted in the color of the plugin's outputs (follows color changes and moves).
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window)
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong)
         }
         stateObservers.append(model.objectWillChange.sink { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }

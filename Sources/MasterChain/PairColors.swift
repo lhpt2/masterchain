@@ -109,20 +109,45 @@ struct PluginPairBadge: View {
     }
 }
 
-/// Tints a window in an output pair's color: title bar and a frame around the content.
+/// Tints a window in an output pair's color: title bar and, optionally, a frame around the content.
 @MainActor
 enum PairWindowTint {
-    static func apply(_ color: Color?, to window: NSWindow) {
+    /// How strongly a window shows its pair color.
+    enum Style {
+        /// FX windows: clearly tinted title bar, thin frame – to tell them apart at a glance.
+        case strong
+        /// Rack of one chain: a hint of color in the title bar, hairline frame.
+        case subtle
+        /// Effects window: a hint of color in the title bar only.
+        case titleBarOnly
+
+        var titleBarTint: CGFloat {
+            switch self {
+            case .strong: 0.3
+            case .subtle, .titleBarOnly: 0.12
+            }
+        }
+
+        var frameWidth: CGFloat {
+            switch self {
+            case .strong: 1.5
+            case .subtle: 1
+            case .titleBarOnly: 0
+            }
+        }
+    }
+
+    static func apply(_ color: Color?, to window: NSWindow, style: Style) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
         if let color {
             let tint = NSColor(color)
-            // A transparent title bar shows the window's background color: a light tint of the pair color.
+            // A transparent title bar shows the window's background color: a tint of the pair color.
             window.titlebarAppearsTransparent = true
-            window.backgroundColor = NSColor.windowBackgroundColor.blended(withFraction: 0.35, of: tint) ?? tint
+            window.backgroundColor = NSColor.windowBackgroundColor.blended(withFraction: style.titleBarTint, of: tint) ?? tint
             // Drawn above the window's content (layer borders sit on top of sublayers).
-            contentView.layer?.borderWidth = 3
-            contentView.layer?.borderColor = tint.cgColor
+            contentView.layer?.borderWidth = style.frameWidth
+            contentView.layer?.borderColor = tint.withAlphaComponent(0.8).cgColor
         } else {
             window.titlebarAppearsTransparent = false
             window.backgroundColor = .windowBackgroundColor

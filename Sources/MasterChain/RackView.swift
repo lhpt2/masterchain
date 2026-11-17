@@ -78,7 +78,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         if let pair {
             let tint = { [weak self, weak model] in
                 guard let self, let model else { return }
-                PairWindowTint.apply(model.pairColor(pair), to: self.window)
+                PairWindowTint.apply(model.pairColor(pair), to: self.window, style: .subtle)
             }
             tintObserver = model.objectWillChange.sink { _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
@@ -226,12 +226,12 @@ private struct RackPairView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .background {
             if let color = model.pairColor(pair) {
-                RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.10))
+                RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.05))
             }
         }
         .overlay {
             if let color = model.pairColor(pair) {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(color, lineWidth: 3)
+                RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.8), lineWidth: 1.5)
             }
         }
         .opacity(model.isChainBypassed(pair) ? 0.6 : 1)

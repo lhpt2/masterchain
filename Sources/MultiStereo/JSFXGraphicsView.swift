@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CYSFX
 import SwiftUI
 
@@ -18,6 +19,8 @@ final class JSFXGraphicsRenderer: ObservableObject {
     /// Returns the current node for the slot (it changes on reload or sample rate changes).
     private let nodeProvider: () -> JSFXNode?
     private var node: JSFXNode?
+    /// File of the plugin the canvas size belongs to; another plugin gets its own size.
+    private var sizedForPath: String?
 
     private var pixels: UnsafeMutablePointer<UInt8>?
     private var pixelWidth = 0
@@ -45,8 +48,15 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     init(nodeProvider: @escaping () -> JSFXNode?) {
         self.nodeProvider = nodeProvider
-        let preferred: (width: Int, height: Int) = nodeProvider()?.preferredGraphicsSize ?? (0, 0)
-        size = CGSize(width: preferred.width > 0 ? preferred.width : 640,
+        let node = nodeProvider()
+        size = Self.preferredSize(of: node)
+        sizedForPath = node?.path
+    }
+
+    /// The size a plugin asks for in its `@gfx` line, or 640×400 if it doesn't say.
+    private static func preferredSize(of node: JSFXNode?) -> CGSize {
+        let preferred: (width: Int, height: Int) = node?.preferredGraphicsSize ?? (0, 0)
+        return CGSize(width: preferred.width > 0 ? preferred.width : 640,
                       height: preferred.height > 0 ? preferred.height : 400)
     }
 
@@ -108,6 +118,14 @@ final class JSFXGraphicsRenderer: ObservableObject {
             node = current
             mustRedraw = true
             lastRun = 0
+            // A different plugin in this slot gets the size it asks for (the same plugin,
+            // reloaded, keeps the size the user chose).
+            if let current, current.path != sizedForPath {
+                sizedForPath = current.path
+                size = Self.preferredSize(of: current)
+            }
+            // Don't show the previous plugin's picture until the new one has drawn.
+            pixels?.update(repeating: 0, count: pixelWidth * pixelHeight * 4)
         }
         guard let node else {
             image = nil
@@ -481,6 +499,7 @@ struct JSFXGraphicsPanel: View {
 final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
+    private var sizeObserver: AnyCancellable?
 
     init(title: String, renderer: JSFXGraphicsRenderer, onClose: @escaping () -> Void) {
         let view = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: true)
@@ -495,6 +514,25 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
+
+        // Follow canvas size changes that don't come from this window (e.g. another plugin
+        // loaded into the slot). Resizes by the user land here too, but then nothing changes.
+        sizeObserver = renderer.$size
+            .removeDuplicates()
+            .sink { [weak self] size in
+                MainActor.assumeIsolated { self?.fit(to: size) }
+            }
+    }
+
+    private func fit(to size: CGSize) {
+        let current = window.contentRect(forFrameRect: window.frame).size
+        guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }
+        // Keep the top-left corner in place.
+        let top = window.frame.maxY
+        window.setContentSize(size)
+        var frame = window.frame
+        frame.origin.y = top - frame.height
+        window.setFrame(frame, display: true)
     }
 
     func show() {

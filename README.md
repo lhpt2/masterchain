@@ -248,9 +248,9 @@ effects window), and **One plugin** (one effect at a time with its graphics or E
 switch between the effects of the chain). The list is the default; the view you choose is remembered. The color dot next to each pair (in *Volume* and *Effects*; an empty ring while it's off) turns on
 **color coding by output pair**: each pair gets a color (click its dot to pick one of 8 colors, or *Custom color…* for any color), and its
 effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
-bar, next to the outputs they are on. FX windows get a tinted title bar and a thin colored frame; the rack of a
-single chain and the effects window (for the selected pair) get a hint of color in the title bar
-(the rack also a hairline frame); in the rack with all chains, each column has a thin colored frame.
+bar, next to the outputs they are on. FX windows get a tinted title bar and a thin colored frame; EQ windows and the
+rack of a single chain get a hint of color in the title bar and a hairline frame; the effects
+window shows the color only next to the pair picker and in its effect list; in the rack with all chains, each column has a thin colored frame.
 
 ### Rack
 

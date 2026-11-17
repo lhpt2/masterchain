@@ -195,7 +195,7 @@ enum PairWindowTint {
         var titleBarTint: CGFloat {
             switch self {
             case .strong: 0.3
-            case .subtle, .titleBarOnly: 0.12
+            case .subtle, .titleBarOnly: 0.08
             }
         }
 

@@ -183,6 +183,8 @@ struct GainStagingSideStrip: View {
     let side: Side
 
     static let width: CGFloat = 64
+    /// Below this height (for the meter area), the strip shows a ring meter instead of a bar.
+    static let minimumBarMeterHeight: CGFloat = 110
 
     var body: some View {
         if let found = model.locateSlot(slotID) {
@@ -209,15 +211,25 @@ struct GainStagingSideStrip: View {
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
 
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
-                    let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
-                    let level = side == .input ? levels.input : levels.output
-                    VStack(spacing: 4) {
-                        VerticalLevelMeter(level: level)
-                            .frame(maxHeight: .infinity)
-                        Text(level > 0 ? String(format: "%.1f", LevelMeter.decibels(level)) : "–∞")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+                // A vertical meter when there is room for it; a ring meter in low windows.
+                GeometryReader { geo in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+                        let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
+                        let level = side == .input ? levels.input : levels.output
+                        if geo.size.height >= Self.minimumBarMeterHeight {
+                            VStack(spacing: 4) {
+                                VerticalLevelMeter(level: level)
+                                    .frame(maxHeight: .infinity)
+                                Text(level > 0 ? String(format: "%.1f", LevelMeter.decibels(level)) : "–∞")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+                            }
+                            .frame(width: geo.size.width, height: geo.size.height)
+                        } else {
+                            CircularLevelMeter(level: level)
+                                .frame(width: 44, height: 44)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                        }
                     }
                 }
 
@@ -238,5 +250,39 @@ struct GainStagingSideStrip: View {
             .background(Color(nsColor: .windowBackgroundColor))
             .opacity(slot.bypassed ? 0.5 : 1)
         }
+    }
+}
+
+/// Ring meter for low windows: fills clockwise over 270° from bottom left (-60 dB) to bottom
+/// right (+6 dB), green → yellow → red, with the level in dB in the middle.
+struct CircularLevelMeter: View {
+    let level: Float
+
+    var body: some View {
+        let position = LevelMeter.meterPosition(level)
+        let zero = LevelMeter.meterPosition(1)
+        let color: Color = position >= zero ? .red : position >= zero - 0.08 ? .yellow : .green
+        ZStack {
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.secondary.opacity(0.2), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            Circle()
+                .trim(from: 0, to: 0.75 * position)
+                .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            // 0 dB mark.
+            Capsule()
+                .fill(Color.primary.opacity(0.5))
+                .frame(width: 1.5, height: 7)
+                .offset(y: -18)
+                .rotationEffect(.degrees(-135 + 270 * zero))
+            Text(level > 0 ? String(format: "%.0f", LevelMeter.decibels(level)) : "–∞")
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(level >= 1 ? Color.red : Color.secondary)
+        }
+        .padding(3)
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
     }
 }

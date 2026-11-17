@@ -44,7 +44,8 @@ final class EffectsWindowController {
 
     private func updateTint() {
         guard let window else { return }
-        PairWindowTint.apply(model.pairColor(selection.pair), to: window, style: .titleBarOnly)
+        // No tint here: the color dot next to the pair picker and the bars in the list are enough.
+        PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
     }
 }
 

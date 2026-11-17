@@ -223,6 +223,10 @@ final class RouterModel: ObservableObject {
     @Published var glassWindows: Bool {
         didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
     }
+    /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
+    @Published var minimalTitleBars: Bool {
+        didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
+    }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
@@ -397,6 +401,7 @@ final class RouterModel: ObservableObject {
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
         glassWindows = defaults.bool(forKey: WindowGlass.defaultsKey)
+        minimalTitleBars = defaults.bool(forKey: PairWindowTint.minimalTitleBarsKey)
         rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {

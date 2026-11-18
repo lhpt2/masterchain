@@ -110,6 +110,10 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 320) }
         content.pluginSize = size
         content.pluginView = view
+        // The plugin resized its own view (e.g. with its own size button): the window follows.
+        content.onPluginResize = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.fitWindow() } }
+        }
         fitWindow()
     }
 
@@ -168,15 +172,42 @@ final class AUWindowContentView: NSView {
     /// frame follows the window (AppKit scales drawing and mouse coordinates accordingly).
     var pluginSize = NSSize(width: 480, height: 320)
     private let scaler = NSView()
+    private var frameObserver: NSObjectProtocol?
+    /// Called when the plugin changed its view's size itself.
+    var onPluginResize: (() -> Void)?
     var pluginView: NSView? {
         didSet {
             oldValue?.removeFromSuperview()
+            if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+            frameObserver = nil
             if let pluginView {
                 pluginView.autoresizingMask = []
                 scaler.addSubview(pluginView)
+                pluginView.postsFrameChangedNotifications = true
+                frameObserver = NotificationCenter.default.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: pluginView, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.pluginFrameChanged() }
+                }
             }
             layoutParts()
         }
+    }
+
+    /// The plugin changed its own size: take it as the new natural size (layout sets the
+    /// view's frame to `pluginSize` itself, which then matches and is ignored).
+    private func pluginFrameChanged() {
+        guard let pluginView else { return }
+        let size = pluginView.frame.size
+        guard size.width > 10, size.height > 10,
+              abs(size.width - pluginSize.width) > 1 || abs(size.height - pluginSize.height) > 1 else { return }
+        pluginSize = size
+        layoutParts()
+        onPluginResize?()
+    }
+
+    deinit {
+        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
     }
     var showStrips: Bool {
         didSet {

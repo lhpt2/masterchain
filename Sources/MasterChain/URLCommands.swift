@@ -91,6 +91,7 @@ extension RouterModel {
             case "hide": if open { MenuBarMenu.click() }
             default: MenuBarMenu.click()
             }
+        #if !MINIMAL
         case "rack":
             let pair = value("output").flatMap { pair(for: $0) }
             if value("output") != nil, pair == nil {
@@ -102,6 +103,7 @@ extension RouterModel {
             case "hide": closeRack(pair: pair)
             default: if isRackOpen(pair: pair) { closeRack(pair: pair) } else { showRack(pair: pair) }
             }
+        #endif
         default:
             errorMessage = String(localized: "Unknown command “\(command)”.")
         }

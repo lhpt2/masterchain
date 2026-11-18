@@ -17,7 +17,9 @@ protocol EffectWindow: AnyObject {
     func restoreFrame(_ frame: NSRect)
 }
 
+#if JSFX_GRAPHICS
 extension JSFXGraphicsWindowController: EffectWindow {}
+#endif
 
 /// Contents of a 10-band EQ's own window: the curve, and – with the gain staging button – the
 /// In/Out strips left and right and the band controls below the curve.

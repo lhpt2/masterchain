@@ -481,11 +481,18 @@ struct RoutingView: View {
                         // Channels of a pair share its color (when color coding is on).
                         PairColorBar(pair: channel / 2)
                         if let leader {
-                            let names = channel + 1 < channelCount ? "\(name(channel))/\(name(channel + 1))" : name(channel)
-                            Text(names)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            // The pair ("5/6"), plus the driver's names when they say more than the numbers.
+                            HStack(spacing: 6) {
+                                Text(model.pairLabel(channel / 2))
+                                if let names = pairNames(channel) {
+                                    Text(names)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Text("L/R of \(model.pairLabel(leader)) after its FX")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -524,6 +531,21 @@ struct RoutingView: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The driver's own names of a pair's channels (without "5: "), e.g. "Line Out 5/6";
+    /// `nil` when they are only the numbers.
+    private func pairNames(_ first: Int) -> String? {
+        func own(_ channel: Int) -> String? {
+            guard channel < device.channelNames.count else { return nil }
+            var name = device.channelNames[channel]
+            let prefix = "\(channel + 1): "
+            if name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
+            name = name.trimmingCharacters(in: .whitespaces)
+            return name.isEmpty || name == "\(channel + 1)" ? nil : name
+        }
+        let names = [own(first), first + 1 < channelCount ? own(first + 1) : nil].compactMap { $0 }
+        return names.isEmpty ? nil : names.joined(separator: " / ")
     }
 
     private func name(_ channel: Int) -> String {

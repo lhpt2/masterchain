@@ -46,6 +46,7 @@ mod ffi {
         pub fn ysfx_config_new() -> *mut ysfx_config_t;
         pub fn ysfx_config_free(config: *mut ysfx_config_t);
         pub fn ysfx_guess_file_roots(config: *mut ysfx_config_t, path: *const c_char);
+        pub fn ysfx_set_import_root(config: *mut ysfx_config_t, root: *const c_char);
         pub fn ysfx_register_builtin_audio_formats(config: *mut ysfx_config_t);
         pub fn ysfx_set_log_reporter(config: *mut ysfx_config_t, reporter: Reporter);
         pub fn ysfx_set_user_data(config: *mut ysfx_config_t, userdata: isize);
@@ -209,6 +210,12 @@ fn string(ptr: *const c_char) -> String {
 impl Jsfx {
     /// Loads and compiles the effect at `path` and sets the given slider values.
     pub fn load(path: &str, sample_rate: f64, block_size: usize, sliders: &[(u32, f64)]) -> Result<Self, String> {
+        Self::load_with_root(path, None, sample_rate, block_size, sliders)
+    }
+
+    /// Like [`Jsfx::load`]; imports are also looked for in `import_root` (the JSFX folder the
+    /// effect is in, like REAPER's Effects folder).
+    pub fn load_with_root(path: &str, import_root: Option<&str>, sample_rate: f64, block_size: usize, sliders: &[(u32, f64)]) -> Result<Self, String> {
         let c_path = CString::new(path).map_err(|_| "invalid path".to_string())?;
         let log = Box::into_raw(Box::new(Mutex::new(String::new())));
         unsafe {
@@ -220,6 +227,9 @@ impl Jsfx {
             ffi::ysfx_set_log_reporter(config, report);
             ffi::ysfx_set_user_data(config, log as isize);
             ffi::ysfx_guess_file_roots(config, c_path.as_ptr());
+            if let Some(root) = import_root.and_then(|r| CString::new(format!("{}/", r.trim_end_matches('/'))).ok()) {
+                ffi::ysfx_set_import_root(config, root.as_ptr());
+            }
             ffi::ysfx_register_builtin_audio_formats(config);
             let fx = ffi::ysfx_new(config);
             ffi::ysfx_config_free(config); // the effect keeps its own reference

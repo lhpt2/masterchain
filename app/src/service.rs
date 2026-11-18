@@ -316,7 +316,8 @@ impl Service {
                     }
                     _ => {
                         let values: Vec<(u32, f64)> = sliders.iter().map(|(&i, &v)| (i, v)).collect();
-                        match Jsfx::load(&path, sample_rate, block_size, &values) {
+                        let root = self.folders.jsfx.iter().find(|f| Path::new(&path).starts_with(f)).map(|f| f.to_string_lossy().into_owned());
+                        match Jsfx::load_with_root(&path, root.as_deref(), sample_rate, block_size, &values) {
                             Ok(fx) => {
                                 self.plugin_errors.remove(&slot.id);
                                 self.jsfx.insert(slot.id, (path, Arc::new(fx)));

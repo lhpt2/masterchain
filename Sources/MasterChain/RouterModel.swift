@@ -947,6 +947,12 @@ final class RouterModel: ObservableObject {
         updateSlot(slotID, in: pair) { $0.kind = .jsfx(path: path, sliders: [:]) }
     }
 
+    /// Replaces an effect by a flat 10-band EQ (keeping its place, bypass and gain staging).
+    func replaceWithEQ(_ slotID: UUID, in pair: Int) {
+        if eqProfile(slotID) == nil { eqProfiles.append(EQProfile(id: slotID, name: String(localized: "10-band EQ"))) }
+        updateSlot(slotID, in: pair) { $0.kind = .eq(profileID: slotID) }
+    }
+
     /// Searches `jsfxFolders` in the background and updates `jsfxCatalog`.
     func rescanJSFX() {
         guard Features.jsfx else { return }

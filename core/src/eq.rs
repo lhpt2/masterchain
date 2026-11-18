@@ -128,6 +128,25 @@ impl EqProfile {
         out.push((2 * BAND_COUNT as u32, self.preamp));
         out
     }
+
+    /// Takes over a preset's values (sliders 0–9 gains, 10–19 Qs, 20 preamp); others stay.
+    pub fn apply_preset_sliders(&mut self, sliders: &std::collections::BTreeMap<u32, f64>) {
+        self.gains.resize(BAND_COUNT, 0.0);
+        for band in 0..BAND_COUNT {
+            if let Some(&gain) = sliders.get(&(band as u32)) {
+                self.gains[band] = clamp_gain(gain);
+            }
+            if let Some(&q) = sliders.get(&((BAND_COUNT + band) as u32)) {
+                if self.qs.len() < BAND_COUNT {
+                    self.qs.resize(BAND_COUNT, DEFAULT_Q);
+                }
+                self.qs[band] = clamp_q(q);
+            }
+        }
+        if let Some(&preamp) = sliders.get(&(2 * BAND_COUNT as u32)) {
+            self.preamp = preamp.clamp(-24.0, 12.0);
+        }
+    }
 }
 
 /// Built-in curves (gains per band), as in the macOS app.

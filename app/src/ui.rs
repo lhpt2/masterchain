@@ -11,6 +11,7 @@ use eframe::egui;
 use masterchain_core::effects::{EffectKind, EffectSlot};
 use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
 use masterchain_core::json;
+use masterchain_core::rpl;
 use masterchain_core::routing::{ChannelSource, RoutingPreset};
 use masterchain_core::volume::gain_for_level;
 use std::collections::{HashMap, HashSet};
@@ -106,6 +107,12 @@ pub struct App {
     browser: Browser,
     preset_edit: String,
     rename_edit: String,
+    folders: crate::model::Folders,
+    /// Effect presets per slot: the library that comes with it, and yours.
+    preset_banks: HashMap<Uuid, (Option<rpl::Bank>, rpl::Bank)>,
+    /// The effect preset applied last, per slot.
+    applied_preset: HashMap<Uuid, String>,
+    preset_save_name: String,
 }
 
 impl App {
@@ -134,6 +141,10 @@ impl App {
             browser: Browser::default(),
             preset_edit: String::new(),
             rename_edit: String::new(),
+            folders: crate::model::Folders::new(),
+            preset_banks: HashMap::new(),
+            applied_preset: HashMap::new(),
+            preset_save_name: String::new(),
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -353,7 +364,7 @@ impl App {
                 self.command(&format!("scene {name}"));
                 self.scene_name = name;
             }
-            ui.menu_button("Save…", |ui| {
+            form_menu(ui, "Save…", |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.scene_name).hint_text("Scene name").desired_width(160.0));
                 let name = self.scene_name.trim().to_string();
                 if ui.add_enabled(!name.is_empty(), egui::Button::new("Save scene")).clicked() {
@@ -387,7 +398,7 @@ impl App {
 
     fn view_menu(&mut self, ui: &mut egui::Ui) {
         let appearance = self.snapshot.appearance;
-        ui.menu_button("View", |ui| {
+        form_menu(ui, "View", |ui| {
             if ui.radio(appearance.glass, "Glass").clicked() {
                 self.command("appearance glass");
             }
@@ -557,7 +568,7 @@ impl App {
             return;
         }
         let label = self.model.pair_label(pair);
-        ui.menu_button("+", |ui| {
+        form_menu(ui, "+", |ui| {
             if ui.button("Browse effects…").clicked() {
                 self.open_browser(pair);
                 ui.close();
@@ -607,7 +618,7 @@ impl App {
             self.chain_names.resize(pair + 1, String::new());
         }
         let label = self.model.pair_label(pair);
-        ui.menu_button("…", |ui| {
+        form_menu(ui, "…", |ui| {
             ui.label("Load chain");
             if self.lists.chains.is_empty() {
                 ui.weak("No saved chains");
@@ -954,7 +965,7 @@ impl App {
             if save.clicked() {
                 self.command(&format!("save-chain {label} {name}"));
             }
-            ui.menu_button("Save as…", |ui| {
+            form_menu(ui, "Save as…", |ui| {
                 if self.preset_edit.is_empty() {
                     self.preset_edit = name.clone();
                 }
@@ -968,7 +979,7 @@ impl App {
                 }
             });
             ui.add_enabled_ui(!name.is_empty(), |ui| {
-                ui.menu_button("⋯", |ui| {
+                form_menu(ui, "⋯", |ui| {
                     ui.label("Rename to");
                     if self.rename_edit.is_empty() {
                         self.rename_edit = name.clone();
@@ -988,6 +999,130 @@ impl App {
                 });
             });
         });
+    }
+
+    // --- Effect presets (EQ and JSFX): REAPER preset libraries, as on the Mac ---------------
+
+    /// Your preset library of a slot's effect, and its name inside the file.
+    fn user_bank_file(&self, slot: &EffectSlot) -> Option<(std::path::PathBuf, String)> {
+        match &slot.kind {
+            EffectKind::Eq { .. } => Some((self.folders.presets.join("10-band EQ.rpl"), "MasterChain 10-band EQ".into())),
+            EffectKind::Jsfx { path, .. } => {
+                let stem = std::path::Path::new(path).file_stem()?.to_string_lossy().into_owned();
+                let name = self.plugin(slot.id).map_or(stem.clone(), |p| p.name.clone());
+                Some((self.folders.presets.join(format!("{stem}.rpl")), format!("JS: {name}")))
+            }
+            _ => None,
+        }
+    }
+
+    fn banks(&mut self, slot: &EffectSlot) -> Option<&(Option<rpl::Bank>, rpl::Bank)> {
+        if !self.preset_banks.contains_key(&slot.id) {
+            let (file, name) = self.user_bank_file(slot)?;
+            let factory = self.plugin(slot.id).and_then(|p| p.factory_presets.clone()).and_then(|p| rpl::Bank::load(std::path::Path::new(&p)));
+            let user = rpl::Bank::load(&file).unwrap_or_else(|| rpl::Bank::new(&name));
+            self.preset_banks.insert(slot.id, (factory, user));
+        }
+        self.preset_banks.get(&slot.id)
+    }
+
+    /// The effect's current values as preset sliders.
+    fn current_sliders(&self, slot: &EffectSlot) -> std::collections::BTreeMap<u32, f64> {
+        match &slot.kind {
+            EffectKind::Eq { profile_id } => self.model.profiles.get(profile_id).map(|p| p.preset_sliders().into_iter().collect()).unwrap_or_default(),
+            EffectKind::Jsfx { sliders, .. } => sliders.clone(),
+            _ => Default::default(),
+        }
+    }
+
+    fn apply_preset(&mut self, pair: usize, index: usize, preset: &rpl::Preset) {
+        let slot = &mut self.model.chains[pair][index];
+        match &mut slot.kind {
+            EffectKind::Eq { profile_id } => {
+                if let Some(profile) = self.model.profiles.get_mut(profile_id) {
+                    profile.apply_preset_sliders(&preset.sliders);
+                }
+            }
+            EffectKind::Jsfx { sliders, .. } => sliders.extend(preset.sliders.iter().map(|(k, v)| (*k, *v))),
+            _ => return,
+        }
+        self.applied_preset.insert(slot.id, preset.name.clone());
+        self.edited = true;
+    }
+
+    /// Preset menu of an EQ or JSFX: the presets that come with it, yours, save, delete.
+    fn effect_presets(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let slot = self.model.chains[pair][index].clone();
+        if self.user_bank_file(&slot).is_none() {
+            return;
+        }
+        let current = self.applied_preset.get(&slot.id).cloned();
+        let mut apply = None;
+        let mut save = None;
+        let mut delete = None;
+        form_menu(ui, current.clone().map_or("Presets".to_string(), |n| format!("Preset: {n}")), |ui| {
+            let Some((factory, user)) = self.banks(&slot).cloned() else { return };
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                if let Some(factory) = factory.filter(|b| !b.presets.is_empty()) {
+                    ui.weak("Factory");
+                    for preset in &factory.presets {
+                        if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
+                            apply = Some(preset.clone());
+                        }
+                    }
+                    ui.separator();
+                }
+                ui.weak("Yours");
+                if user.presets.is_empty() {
+                    ui.weak("  none yet");
+                }
+                for preset in &user.presets {
+                    if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
+                        apply = Some(preset.clone());
+                    }
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if self.preset_save_name.is_empty() {
+                    self.preset_save_name = current.clone().unwrap_or_default();
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.preset_save_name).hint_text("Preset name").desired_width(150.0));
+                let name = self.preset_save_name.trim().to_string();
+                let exists = user.presets.iter().any(|p| p.name == name);
+                if ui.add_enabled(!name.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
+                    save = Some(name);
+                }
+            });
+            if let Some(name) = current.clone().filter(|n| user.presets.iter().any(|p| p.name == *n)) {
+                if ui.button(format!("Delete “{name}”")).clicked() {
+                    delete = Some(name);
+                }
+            }
+            if apply.is_some() || save.is_some() || delete.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(preset) = apply {
+            self.apply_preset(pair, index, &preset);
+        }
+        if save.is_some() || delete.is_some() {
+            let Some((file, _)) = self.user_bank_file(&slot) else { return };
+            let Some((_, mut user)) = self.banks(&slot).cloned() else { return };
+            if let Some(name) = save {
+                user.set(rpl::Preset { name: name.clone(), sliders: self.current_sliders(&slot) });
+                self.applied_preset.insert(slot.id, name);
+            }
+            if let Some(name) = delete {
+                user.remove(&name);
+                self.applied_preset.remove(&slot.id);
+            }
+            if let Err(e) = user.save(&file) {
+                self.error = Some(format!("The preset couldn't be saved: {e}"));
+            }
+            self.preset_banks.clear(); // other slots of the same effect share the file
+            self.preset_save_name.clear();
+        }
     }
 
     // --- FX window, rack and effect views ----------------------------------------------------
@@ -1048,6 +1183,7 @@ impl App {
                         self.model.chains[pair][index].bypassed = !on;
                         self.edited = true;
                     }
+                    self.effect_presets(ui, pair, index);
                 });
             });
             ui.separator();
@@ -1335,6 +1471,14 @@ fn slot_title(slot: &EffectSlot) -> String {
 
 fn slot_available(slot: &EffectSlot) -> bool {
     matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. })
+}
+
+/// A menu with fields or sliders: stays open while clicking inside it (closed by
+/// `ui.close()` or a click outside).
+fn form_menu<R>(ui: &mut egui::Ui, text: impl Into<String>, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    use egui::containers::menu::{MenuButton, MenuConfig};
+    let config = MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    MenuButton::new(text.into()).config(config).ui(ui, content).0
 }
 
 /// A table cell: the widget left-aligned in a fixed width.

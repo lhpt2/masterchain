@@ -10,5 +10,6 @@ pub mod gain;
 pub mod json;
 pub mod mixer;
 pub mod routing;
+pub mod rpl;
 pub mod scene;
 pub mod volume;

@@ -73,6 +73,9 @@ pub struct PluginInfo {
     pub sliders: Vec<SliderInfo>,
     /// Size the effect's graphics ask for, if it has graphics.
     pub gfx: Option<(u32, u32)>,
+    /// JSFX: the preset library that comes with it (next to its file), if there is one.
+    #[serde(default)]
+    pub factory_presets: Option<String>,
     pub error: Option<String>,
 }
 
@@ -316,7 +319,8 @@ impl Service {
     }
 
     fn plugin_infos(&self) -> Vec<PluginInfo> {
-        let loaded = self.jsfx.iter().map(|(id, (_, fx))| PluginInfo {
+        let loaded = self.jsfx.iter().map(|(id, (path, fx))| PluginInfo {
+            factory_presets: Some(format!("{path}.rpl")).filter(|p| Path::new(p).is_file()),
             slot: *id,
             name: fx.info.name.clone(),
             author: fx.info.author.clone(),
@@ -362,6 +366,7 @@ impl Service {
                 })
                 .collect(),
             gfx: None,
+            factory_presets: None,
             error: None,
         });
         let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });

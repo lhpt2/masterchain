@@ -29,6 +29,8 @@ pub struct Folders {
     pub current: PathBuf,
     /// Where JSFX effects are looked for: our own folder, then REAPER's.
     pub jsfx: Vec<PathBuf>,
+    /// Your JSFX and EQ presets (REAPER preset libraries, one per effect).
+    pub presets: PathBuf,
 }
 
 impl Folders {
@@ -41,6 +43,7 @@ impl Folders {
             chains: renamed(data.join("fx_chains"), &[data.join("fx chains")]),
             current: config.join("current.mcscene"),
             jsfx: vec![data.join("jsfx"), reaper],
+            presets: renamed(data.join("jsfx_presets"), &[data.join("jsfx presets")]),
         }
     }
 

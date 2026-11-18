@@ -73,6 +73,7 @@ struct AUEditor: View {
                 Text(component.name).font(.headline)
                 Text(component.manufacturerName).foregroundStyle(.secondary)
                 Spacer()
+                AUPresetsMenu(slotID: slotID)
                 Picker("", selection: $showsInterface) {
                     Text("Interface").tag(true)
                     Text("Controls").tag(false)
@@ -234,4 +235,50 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AUWindowContentView, context: Context) {}
+}
+
+/// Presets of an Audio Unit: its own (factory) presets and your `.aupreset` files.
+struct AUPresetsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    var compact = false
+
+    var body: some View {
+        let presets = model.audioUnitPresets(slotID)
+        return Menu {
+            if presets.factory.isEmpty && presets.user.isEmpty {
+                Text("No presets yet")
+            }
+            if !presets.user.isEmpty {
+                Section("Your presets") {
+                    ForEach(presets.user, id: \.self) { url in
+                        Button(url.deletingPathExtension().lastPathComponent) { model.applyAudioUnitPreset(file: url, slot: slotID) }
+                    }
+                }
+            }
+            if !presets.factory.isEmpty {
+                Section("Factory presets") {
+                    ForEach(presets.factory, id: \.number) { preset in
+                        Button(preset.name) { model.applyAudioUnitPreset(preset, slot: slotID) }
+                    }
+                }
+            }
+            Divider()
+            Button("Save preset…") { model.saveAudioUnitPreset(slot: slotID) }
+            if !presets.user.isEmpty {
+                Menu("Delete preset") {
+                    ForEach(presets.user, id: \.self) { url in
+                        Button(url.deletingPathExtension().lastPathComponent) { model.deleteAudioUnitPreset(file: url) }
+                    }
+                }
+            }
+            Divider()
+            Button("Show presets folder") { model.revealAudioUnitPresets(slot: slotID) }
+        } label: {
+            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }
+        }
+        .fixedSize()
+        .disabled(model.audioUnit(slotID) == nil)
+        .help("Presets")
+    }
 }

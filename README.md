@@ -288,7 +288,10 @@ right stay (of the window buttons only close), and you still drag the window by 
 saved chains. *Open in window* shows its own interface (or the generic one macOS provides), which scales with the window (keeping its proportions); the
 effects window shows its interface too (scaled), or with *Controls* its parameters as sliders; the rack (*Controls*) lists its parameters. Its settings are saved with the
 slot (every 30 seconds, when its window closes, when a chain is saved and when MasterChain quits).
-Not yet: Audio Units in the rack's graphics, their presets, and reopening their windows at launch.
+**Presets** (effects window and rack): the unit's own factory presets, and your presets as
+`.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
+GarageBand use, so presets are shared with them. Not yet: Audio Units in the rack's graphics, and
+reopening their windows at launch.
 
 ### Rack
 

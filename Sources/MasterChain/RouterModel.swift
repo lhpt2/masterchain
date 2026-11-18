@@ -1300,6 +1300,79 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    // MARK: Audio Unit presets
+
+    /// Where user presets of an Audio Unit live: ~/Library/Audio/Presets/<manufacturer>/<name>,
+    /// as `.aupreset` files (the unit's full state) – the folder Logic and GarageBand use too.
+    private func auPresetFolder(_ component: AUComponent) -> URL {
+        func clean(_ s: String) -> String { s.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Audio/Presets", isDirectory: true)
+            .appendingPathComponent(clean(component.manufacturerName), isDirectory: true)
+            .appendingPathComponent(clean(component.name), isDirectory: true)
+    }
+
+    /// The unit's own presets and the user's `.aupreset` files, by name.
+    func audioUnitPresets(_ slotID: UUID) -> (factory: [AUAudioPreset], user: [URL]) {
+        guard let node = effectNodes[slotID] as? AUNode else { return ([], []) }
+        let files = (try? FileManager.default.contentsOfDirectory(at: auPresetFolder(node.component), includingPropertiesForKeys: nil)) ?? []
+        let user = files.filter { $0.pathExtension == "aupreset" }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+        return (node.unit.factoryPresets ?? [], user)
+    }
+
+    func applyAudioUnitPreset(_ preset: AUAudioPreset, slot slotID: UUID) {
+        guard let unit = audioUnit(slotID) else { return }
+        unit.currentPreset = preset
+        captureAudioUnitStates()
+    }
+
+    func applyAudioUnitPreset(file url: URL, slot slotID: UUID) {
+        guard let unit = audioUnit(slotID),
+              let data = try? Data(contentsOf: url),
+              let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            errorMessage = String(localized: "The preset could not be loaded.")
+            return
+        }
+        unit.fullState = state
+        captureAudioUnitStates()
+    }
+
+    /// Asks for a name and saves the unit's current settings as an `.aupreset` file.
+    func saveAudioUnitPreset(slot slotID: UUID) {
+        guard let node = effectNodes[slotID] as? AUNode, let state = node.unit.fullState else { return }
+        guard let name = Self.askForName(title: String(localized: "Save preset"),
+                                         message: String(localized: "Saves the current settings of “\(node.component.name)”."),
+                                         defaultName: "") else { return }
+        let folder = auPresetFolder(node.component)
+        let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + ".aupreset")
+        if FileManager.default.fileExists(atPath: url.path),
+           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+        var preset = state
+        preset["name"] = name
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let data = try PropertyListSerialization.data(fromPropertyList: preset, format: .xml, options: 0)
+            try data.write(to: url, options: .atomic)
+            objectWillChange.send() // menus list the presets
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deleteAudioUnitPreset(file url: URL) {
+        guard Self.confirm(String(localized: "Delete the preset “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        objectWillChange.send()
+    }
+
+    func revealAudioUnitPresets(slot slotID: UUID) {
+        guard let node = effectNodes[slotID] as? AUNode else { return }
+        let folder = auPresetFolder(node.component)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
     func isLoadingAudioUnit(_ slotID: UUID) -> Bool {
         loadingAUs[slotID] != nil
     }

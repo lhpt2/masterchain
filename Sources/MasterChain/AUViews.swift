@@ -47,7 +47,8 @@ struct AUEditor: View {
                     }
                 }
                 if showsInterface {
-                    AUInterfacePanel(unit: unit, slotID: slotID, maxHeight: max(200, detailHeight - (model.showGainStaging ? 190 : 70)))
+                    AUInterfacePanel(unit: unit, slotID: slotID, place: "effects",
+                                     maxHeight: max(200, detailHeight - (model.showGainStaging ? 190 : 70)))
                         .id(ObjectIdentifier(unit)) // another instance (e.g. new sample rate) → new view
                 } else {
                     AUParameterList(unit: unit)
@@ -122,11 +123,13 @@ struct AUInterfacePanel: View {
     @EnvironmentObject private var model: RouterModel
     let unit: AUAudioUnit
     let slotID: UUID
+    /// Where it is shown ("effects", "rack"); each place has an interface of its own.
+    let place: String
     let maxHeight: CGFloat
     @State private var pluginSize: CGSize?
 
     var body: some View {
-        AUInterfaceEmbed(unit: unit, slotID: slotID, model: model) { size in pluginSize = size }
+        AUInterfaceEmbed(unit: unit, slotID: slotID, place: place, model: model) { size in pluginSize = size }
             .aspectRatio(pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: min(maxHeight, max(pluginSize?.height ?? 300, 120) * 2))
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -136,6 +139,7 @@ struct AUInterfacePanel: View {
 private struct AUInterfaceEmbed: NSViewRepresentable {
     let unit: AUAudioUnit
     let slotID: UUID
+    let place: String
     let model: RouterModel
     let onSize: (CGSize) -> Void
 
@@ -148,7 +152,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
         let report = onSize
-        model.audioUnitInterface(slotID, unit: unit) { [weak content] controller in
+        model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
             // Never inside the SwiftUI update that creates this view (a kept interface comes back at once).
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

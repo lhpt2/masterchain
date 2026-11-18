@@ -287,12 +287,11 @@ right stay (of the window buttons only close), and you still drag the window by 
 all formats, like REAPER's: the built-in EQ, JSFX plugins and the Audio Unit effects installed on this Mac
 (AUv2 and AUv3), with categories (format, JSFX tags and folders, AU manufacturers) and search. An Audio Unit runs in the chain like any other effect: bypass, gain staging, Out = In,
 saved chains. *Open in window* shows its own interface (or the generic one macOS provides), which scales with the window (keeping its proportions); the
-effects window shows its interface too (scaled), or with *Controls* its parameters as sliders; the rack (*Controls*) lists its parameters. Its settings are saved with the
+effects window shows its interface too (scaled), or with *Controls* its parameters as sliders; the rack shows its interface too (scaled to the rack's width; parameters under *Controls*). Its settings are saved with the
 slot (every 30 seconds, when its window closes, when a chain is saved and when MasterChain quits).
 **Presets** (effects window and rack): the unit's own factory presets, and your presets as
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
-GarageBand use, so presets are shared with them. Not yet: Audio Units in the rack's graphics, and
-reopening their windows at launch.
+GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
 ### Rack
 

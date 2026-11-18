@@ -433,6 +433,11 @@ private struct RackSlotView: View {
                     .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
                 }
             case .audioUnit:
+                if let unit = model.audioUnit(slot.id) {
+                    // The Audio Unit's own interface, scaled to the rack's width.
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280)
+                        .id(ObjectIdentifier(unit))
+                } else {
                 // One line; double-click opens the Audio Unit's window.
                 HStack(spacing: 6) {
                     Image(systemName: model.auErrors[slot.id] == nil ? "waveform" : "exclamationmark.triangle.fill")
@@ -444,6 +449,7 @@ private struct RackSlotView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { model.openEffect(slot.id, in: pair) }
+                }
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -667,6 +673,8 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280)
+                    .id(ObjectIdentifier(unit))
                 DisclosureGroup("Controls", isExpanded: $showControls) {
                     AUParameterList(unit: unit)
                         .padding(.top, 4)

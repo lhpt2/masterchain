@@ -79,6 +79,7 @@ struct ContentView: View {
             HStack {
                 Button("Refresh devices") { model.refreshDevices() }
                 Spacer()
+                Button("About") { AboutWindow.show() }
                 Button("Quit") {
                     model.stop()
                     NSApplication.shared.terminate(nil)

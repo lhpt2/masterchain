@@ -1,3 +1,4 @@
+import AppKit
 import AudioToolbox
 import AVFoundation
 import MasterChainCore
@@ -60,6 +61,9 @@ struct AUBrowser: View {
 /// An Audio Unit in the effects window: name, state, its window, and its parameters.
 struct AUEditor: View {
     @EnvironmentObject private var model: RouterModel
+    @Environment(\.effectsDetailHeight) private var detailHeight
+    /// Show the plugin's own interface here instead of the parameter sliders.
+    @AppStorage("auEditorShowsInterface") private var showsInterface = true
     let slotID: UUID
     let component: AUComponent
 
@@ -69,6 +73,14 @@ struct AUEditor: View {
                 Text(component.name).font(.headline)
                 Text(component.manufacturerName).foregroundStyle(.secondary)
                 Spacer()
+                Picker("", selection: $showsInterface) {
+                    Text("Interface").tag(true)
+                    Text("Controls").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Show the Audio Unit's own interface or its parameters as sliders")
                 Button("Open in window") { model.openJSFXGraphics(slotID) }
                     .disabled(model.audioUnit(slotID) == nil)
                     .help("Show the Audio Unit's own user interface in a separate window")
@@ -87,7 +99,12 @@ struct AUEditor: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                AUParameterList(unit: unit)
+                if showsInterface {
+                    AUInterfacePanel(unit: unit, slotID: slotID, maxHeight: max(200, detailHeight - (model.showGainStaging ? 190 : 70)))
+                        .id(ObjectIdentifier(unit)) // another instance (e.g. new sample rate) → new view
+                } else {
+                    AUParameterList(unit: unit)
+                }
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -149,4 +166,71 @@ struct AUParameterList: View {
                 .frame(width: 80, alignment: .trailing)
         }
     }
+}
+
+/// The Audio Unit's own interface embedded in the effects window, scaled to the space
+/// (keeping its proportions). It asks the unit for an interface of its own, so the plugin
+/// window can be open at the same time.
+struct AUInterfacePanel: View {
+    @EnvironmentObject private var model: RouterModel
+    let unit: AUAudioUnit
+    let slotID: UUID
+    let maxHeight: CGFloat
+    @State private var pluginSize: CGSize?
+
+    var body: some View {
+        AUInterfaceEmbed(unit: unit, slotID: slotID, model: model) { size in pluginSize = size }
+            .aspectRatio(pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: min(maxHeight, max(pluginSize?.height ?? 300, 120) * 2))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct AUInterfaceEmbed: NSViewRepresentable {
+    let unit: AUAudioUnit
+    let slotID: UUID
+    let model: RouterModel
+    let onSize: (CGSize) -> Void
+
+    final class Coordinator {
+        var viewController: NSViewController?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> AUWindowContentView {
+        let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
+        let report = onSize
+        unit.requestViewController { [weak content] controller in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let content else { return }
+                    let view: NSView
+                    if let controller {
+                        context.coordinator.viewController = controller
+                        view = controller.view
+                    } else {
+                        let label = NSTextField(labelWithString: String(localized: "This Audio Unit has no user interface of its own."))
+                        label.alignment = .center
+                        view = label
+                    }
+                    var size = controller?.preferredContentSize ?? .zero
+                    if size.width < 50 || size.height < 50 { size = view.frame.size }
+                    if size.width < 50 || size.height < 50 { size = view.fittingSize }
+                    if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 300) }
+                    content.pluginSize = size
+                    content.pluginView = view
+                    report(size)
+                    content.onPluginResize = { [weak content] in
+                        guard let content else { return }
+                        let size = content.pluginSize
+                        DispatchQueue.main.async { report(size) }
+                    }
+                }
+            }
+        }
+        return content
+    }
+
+    func updateNSView(_ view: AUWindowContentView, context: Context) {}
 }

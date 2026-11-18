@@ -292,3 +292,6 @@
 "L/R of %@ after its FX" = "L/R von %@ nach dessen FX";
 "The Audio Unit reports an error while processing (%lld); audio passes through unchanged." = "Die Audio Unit meldet beim Verarbeiten einen Fehler (%lld); das Audio läuft unverändert durch.";
 "The Audio Unit doesn't accept stereo audio at %lld Hz: %@ (%d)" = "Die Audio Unit nimmt kein Stereo-Audio mit %lld Hz an: %@ (%d)";
+"Interface" = "Oberfläche";
+"Show the Audio Unit's own interface or its parameters as sliders" = "Die eigene Oberfläche der Audio Unit oder ihre Parameter als Regler zeigen";
+"This Audio Unit has no user interface of its own." = "Diese Audio Unit hat keine eigene Oberfläche.";

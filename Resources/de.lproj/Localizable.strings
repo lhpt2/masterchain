@@ -297,3 +297,13 @@
 "This Audio Unit has no user interface of its own." = "Diese Audio Unit hat keine eigene Oberfläche.";
 "The preset could not be loaded." = "Das Preset konnte nicht geladen werden.";
 "Replace with" = "Ersetzen durch";
+"Replace effect" = "Effekt ersetzen";
+"Replace…" = "Ersetzen…";
+"Search by name, manufacturer, folder or tag" = "Nach Name, Hersteller, Ordner oder Tag suchen";
+"All plugins" = "Alle Plugins";
+"Built-in" = "Eingebaut";
+"All JS (%lld)" = "Alle JS (%lld)";
+"All AU (%lld)" = "Alle AU (%lld)";
+"%lld plugins" = "%lld Plugins";
+"JSFX search folders" = "JSFX-Suchordner";
+"Other JSFX file…" = "Andere JSFX-Datei…";

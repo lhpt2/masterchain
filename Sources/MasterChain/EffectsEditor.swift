@@ -78,18 +78,18 @@ final class EffectsSelection: ObservableObject {
     @Published var slotID: UUID?
     /// Open plugin browser, if any.
     @Published var jsfxBrowser: JSFXBrowserMode?
-    /// Audio Unit browser open …
-    @Published var auBrowser = false
-    /// … to replace this slot's effect (otherwise to add one).
-    @Published var auReplaceSlot: UUID?
 }
 
 /// Category filter of the plugin browser.
 enum BrowserCategory: Hashable {
     case all
+    case builtIn
+    case jsfxAll
     case tag(String)
     case untagged
     case folder(String)
+    case auAll
+    case auManufacturer(String)
 }
 
 /// What the plugin browser is used for.
@@ -147,24 +147,9 @@ struct EffectsEditorView: View {
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
-        .sheet(isPresented: $selection.auBrowser) {
-            AUBrowser { component in
-                selection.auBrowser = false
-                if let slotID = selection.auReplaceSlot {
-                    model.replaceWithAudioUnit(slotID, in: selection.pair, component: component)
-                } else if let id = model.addAudioUnit(component, to: selection.pair) {
-                    selection.slotID = id
-                }
-                selection.auReplaceSlot = nil
-            } onCancel: {
-                selection.auBrowser = false
-                selection.auReplaceSlot = nil
-            }
-            .environmentObject(model)
-        }
         .sheet(item: $selection.jsfxBrowser) { mode in
-            JSFXBrowser(mode: mode) { path in
-                pick(path, mode: mode)
+            PluginBrowser(mode: mode) { choice in
+                pick(choice, mode: mode)
             } onCancel: {
                 selection.jsfxBrowser = nil
             }
@@ -172,13 +157,22 @@ struct EffectsEditorView: View {
         }
     }
 
-    private func pick(_ path: String, mode: JSFXBrowserMode) {
+    private func pick(_ choice: PluginChoice, mode: JSFXBrowserMode) {
         selection.jsfxBrowser = nil
-        switch mode {
-        case .add:
-            if let id = model.addJSFX(path: path, to: selection.pair) { selection.slotID = id }
-        case .replace(let slotID):
-            model.replaceJSFX(slotID, in: selection.pair, path: path)
+        let pair = selection.pair
+        switch (mode, choice) {
+        case (.add, .eq):
+            if let id = model.addEQ(to: pair) { selection.slotID = id }
+        case (.add, .jsfx(let path)):
+            if let id = model.addJSFX(path: path, to: pair) { selection.slotID = id }
+        case (.add, .audioUnit(let component)):
+            if let id = model.addAudioUnit(component, to: pair) { selection.slotID = id }
+        case (.replace(let slotID), .eq):
+            model.replaceWithEQ(slotID, in: pair)
+        case (.replace(let slotID), .jsfx(let path)):
+            model.replaceJSFX(slotID, in: pair, path: path)
+        case (.replace(let slotID), .audioUnit(let component)):
+            model.replaceWithAudioUnit(slotID, in: pair, component: component)
         }
     }
 
@@ -240,18 +234,8 @@ struct EffectsEditorView: View {
             Divider()
 
             HStack(spacing: 8) {
-                Menu {
-                    Button("10-band EQ") {
-                        if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
-                    }
-                    if Features.jsfx {
-                        Button("JSFX plugin…") { selection.jsfxBrowser = .add }
-                    }
-                    Button("Audio Unit…") {
-                        selection.auReplaceSlot = nil
-                        selection.auBrowser = true
-                    }
-                } label: {
+                // Like REAPER: one button, the browser lists every kind of effect.
+                Button { selection.jsfxBrowser = .add } label: {
                     Label("Add", systemImage: "plus")
                 }
                 .fixedSize()
@@ -318,20 +302,9 @@ struct EffectsEditorView: View {
             Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
                 .disabled(index == chain.count - 1)
             Divider()
-            Menu("Replace with") {
-                Button("10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
-                    .disabled(slot.eqProfileID != nil)
-                if Features.jsfx {
-                    Button("JSFX plugin…") {
-                        selection.slotID = slot.id
-                        selection.jsfxBrowser = .replace(slotID: slot.id)
-                    }
-                }
-                Button("Audio Unit…") {
-                    selection.slotID = slot.id
-                    selection.auReplaceSlot = slot.id
-                    selection.auBrowser = true
-                }
+            Button("Replace…") {
+                selection.slotID = slot.id
+                selection.jsfxBrowser = .replace(slotID: slot.id)
             }
             Divider()
             Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
@@ -377,139 +350,227 @@ struct EffectsEditorView: View {
 }
 
 /// Lists the JSFX plugins found in the search folders, with search and folder settings.
-struct JSFXBrowser: View {
+/// What the plugin browser picked.
+enum PluginChoice {
+    case eq
+    case jsfx(path: String)
+    case audioUnit(AUComponent)
+}
+
+/// One plugin in the browser's list.
+private struct PluginRow: Identifiable {
+    let id: String
+    let choice: PluginChoice
+    let name: String
+    let detail: String
+    let format: String
+    var badges: [LocalizedStringKey] = []
+}
+
+/// Plugin browser like REAPER's: all formats in one list (the built-in EQ, JSFX plugins, Audio
+/// Units), with categories on the left, search, and the JSFX folder settings.
+struct PluginBrowser: View {
     @EnvironmentObject private var model: RouterModel
     let mode: JSFXBrowserMode
-    let onPick: (String) -> Void
+    let onPick: (PluginChoice) -> Void
     let onCancel: () -> Void
 
     @State private var query = ""
     @State private var category: BrowserCategory = .all
     @State private var selected: String?
     @State private var showFolders = false
+    @State private var audioUnits: [AUComponent] = []
 
-    /// Catalog without the plugin types the user chose to hide.
+    /// JSFX catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
-        // With graphics support, plugins with graphics are usable (their UI opens in a window);
-        // without it, plugins that only have graphics (no sliders) can be hidden.
-        model.jsfxCatalog.filter { entry in
+        guard Features.jsfx else { return [] }
+        return model.jsfxCatalog.filter { entry in
             !(model.hideNonAudioJSFX && !entry.isAudioEffect)
                 && !(!Features.jsfxGraphics && model.hideGraphicsOnlyJSFX && entry.needsGraphics)
         }
     }
-    /// Usable plugins in the chosen category.
-    private var inCategory: [JSFXPluginEntry] {
-        switch category {
-        case .all: return usable
-        case .tag(let tag): return usable.filter { $0.categories.contains(tag) }
-        case .untagged: return usable.filter { $0.tags.isEmpty }
-        case .folder(let folder): return usable.filter { $0.folder == folder }
+
+    private var rows: [PluginRow] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        var result: [PluginRow] = []
+        // Built-in
+        if [.all, .builtIn].contains(category) {
+            let name = String(localized: "10-band EQ")
+            if q.isEmpty || name.lowercased().contains(q) {
+                result.append(PluginRow(id: "builtin:eq", choice: .eq, name: name, detail: "MasterChain", format: "Built-in"))
+            }
         }
+        // JSFX
+        let jsfx: [JSFXPluginEntry]
+        switch category {
+        case .all, .jsfxAll: jsfx = usable
+        case .tag(let tag): jsfx = usable.filter { $0.categories.contains(tag) }
+        case .untagged: jsfx = usable.filter { $0.tags.isEmpty }
+        case .folder(let folder): jsfx = usable.filter { $0.folder == folder }
+        default: jsfx = []
+        }
+        for entry in JSFXScanner.filter(jsfx, query: query) {
+            var badges: [LocalizedStringKey] = []
+            if Features.jsfxGraphics {
+                if entry.hasGraphics { badges.append("Graphics") }
+            } else if entry.needsGraphics {
+                badges.append("Graphics only")
+            } else if entry.hasGraphics {
+                badges.append("Graphics not shown")
+            }
+            if entry.isMIDIOnly { badges.append("MIDI only") }
+            if entry.isInstrument { badges.append("Instrument") }
+            result.append(PluginRow(id: "jsfx:" + entry.path, choice: .jsfx(path: entry.path), name: entry.name,
+                                    detail: location(entry), format: "JS", badges: badges))
+        }
+        // Audio Units
+        let units: [AUComponent]
+        switch category {
+        case .all, .auAll: units = audioUnits
+        case .auManufacturer(let m): units = audioUnits.filter { $0.manufacturerName == m }
+        default: units = []
+        }
+        for unit in units where q.isEmpty || unit.name.lowercased().contains(q) || unit.manufacturerName.lowercased().contains(q) {
+            result.append(PluginRow(id: "au:\(unit.type)-\(unit.subtype)-\(unit.manufacturer)", choice: .audioUnit(unit),
+                                    name: unit.name, detail: unit.manufacturerName, format: "AU"))
+        }
+        return result
     }
-    private var entries: [JSFXPluginEntry] { JSFXScanner.filter(inCategory, query: query) }
 
     var body: some View {
+        let rows = self.rows
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(mode == .add ? LocalizedStringKey("Add JSFX plugin") : LocalizedStringKey("Choose JSFX plugin")).font(.headline)
+                Text(mode == .add ? LocalizedStringKey("Add effect") : LocalizedStringKey("Replace effect")).font(.headline)
                 Spacer()
                 if model.isScanningJSFX { ProgressView().controlSize(.small) }
-                Button { model.rescanJSFX() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Search the folders again")
+                if Features.jsfx {
+                    Button { model.rescanJSFX() } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Search the folders again")
+                }
             }
 
-            TextField("Search by name, folder or tag", text: $query)
+            TextField("Search by name, manufacturer, folder or tag", text: $query)
                 .textFieldStyle(.roundedBorder)
 
-            HStack(spacing: 16) {
-                categoryPicker
-                Spacer()
-            }
-
-            HStack(spacing: 16) {
-                if !Features.jsfxGraphics {
-                    Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
-                        .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
-                }
-                Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
-                    .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
-            }
-            .toggleStyle(.checkbox)
-            .font(.callout)
-
-            if model.jsfxCatalog.isEmpty, !model.isScanningJSFX {
-                VStack(spacing: 6) {
-                    Text("No JSFX plugins found in the search folders.")
-                    Text("Add a folder below, or choose a file directly.")
+            HStack(alignment: .top, spacing: 10) {
+                categoryList
+                    .frame(width: 170)
+                VStack(alignment: .leading, spacing: 6) {
+                    List(selection: $selected) {
+                        ForEach(rows) { row in
+                            HStack(spacing: 8) {
+                                Text(row.format)
+                                    .font(.caption2.weight(.semibold).monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 26, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(row.name)
+                                        ForEach(Array(row.badges.enumerated()), id: \.offset) { badge($0.element) }
+                                    }
+                                    Text(row.detail)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                            }
+                            .tag(row.id)
+                        }
+                    }
+                    // Double-click (or Return) picks the plugin.
+                    .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { ids in
+                        if let id = ids.first, let row = rows.first(where: { $0.id == id }) { onPick(row.choice) }
+                    })
+                    Text("\(rows.count) plugins")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(selection: $selected) {
-                    ForEach(entries) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(entry.name)
-                                if Features.jsfxGraphics {
-                                    if entry.hasGraphics { badge("Graphics") }
-                                } else if entry.needsGraphics {
-                                    badge("Graphics only")
-                                } else if entry.hasGraphics {
-                                    badge("Graphics not shown")
-                                }
-                                if entry.isMIDIOnly { badge("MIDI only") }
-                                if entry.isInstrument { badge("Instrument") }
-                            }
-                            Text(location(entry))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .tag(entry.path)
-                        .help(entry.path)
-                    }
-                }
-                // Double-click (or Return) picks the plugin.
-                .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { paths in
-                    if let path = paths.first { onPick(path) }
-                })
-                let hidden = model.jsfxCatalog.count - usable.count
-                Group {
-                    if hidden > 0 {
-                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins, \(hidden) hidden by filters")
-                    } else {
-                        Text("\(entries.count) of \(model.jsfxCatalog.count) plugins")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
 
-            DisclosureGroup("Search folders", isExpanded: $showFolders) {
-                folderList
+            if Features.jsfx {
+                HStack(spacing: 16) {
+                    if !Features.jsfxGraphics {
+                        Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
+                            .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
+                    }
+                    Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
+                        .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
+                }
+                .toggleStyle(.checkbox)
+                .font(.callout)
+
+                DisclosureGroup("JSFX search folders", isExpanded: $showFolders) {
+                    folderList
+                }
             }
 
             HStack {
-                Button("Other file…") {
-                    if let path = model.chooseJSFXFileManually() { onPick(path) }
+                if Features.jsfx {
+                    Button("Other JSFX file…") {
+                        if let path = model.chooseJSFXFileManually() { onPick(.jsfx(path: path)) }
+                    }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Button(mode == .add ? LocalizedStringKey("Add") : LocalizedStringKey("Choose")) {
-                    if let selected { onPick(selected) }
+                    if let selected, let row = rows.first(where: { $0.id == selected }) { onPick(row.choice) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected == nil)
             }
         }
         .padding(16)
-        .frame(width: 540, height: 560)
+        .frame(width: 720, height: 600)
         .onAppear {
-            // Show the folder settings right away if nothing was found.
-            if model.jsfxCatalog.isEmpty { showFolders = true }
+            audioUnits = model.availableAudioUnits()
+            if Features.jsfx, model.jsfxCatalog.isEmpty { showFolders = true }
         }
+        .onChange(of: model.jsfxCatalog) {
+            // The chosen category may be gone after a rescan.
+            if rows.isEmpty { category = .all }
+        }
+    }
+
+    /// Categories like REAPER's FX browser: all, by format, JSFX tags and folders, AU makers.
+    private var categoryList: some View {
+        let tags = JSFXScanner.categories(of: usable)
+        let folders = JSFXScanner.folders(of: usable)
+        let untagged = usable.filter { $0.tags.isEmpty }.count
+        let makers = Dictionary(grouping: audioUnits, by: \.manufacturerName)
+            .map { (name: $0.key, count: $0.value.count) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return List(selection: Binding(get: { category }, set: { if let c = $0 { category = c } })) {
+            Text("All plugins").tag(BrowserCategory.all)
+            Text("Built-in").tag(BrowserCategory.builtIn)
+            if Features.jsfx {
+                Section("JS") {
+                    Text("All JS (\(usable.count))").tag(BrowserCategory.jsfxAll)
+                    ForEach(tags, id: \.name) { tag in
+                        Text("\(tag.name.capitalized) (\(tag.count))").tag(BrowserCategory.tag(tag.name))
+                    }
+                    if untagged > 0, !tags.isEmpty {
+                        Text("Without tags (\(untagged))").tag(BrowserCategory.untagged)
+                    }
+                    if folders.count > 1 {
+                        ForEach(folders, id: \.name) { folder in
+                            Label("\(folder.name.isEmpty ? String(localized: "Top level") : folder.name) (\(folder.count))",
+                                  systemImage: "folder")
+                                .tag(BrowserCategory.folder(folder.name))
+                        }
+                    }
+                }
+            }
+            Section("AU") {
+                Text("All AU (\(audioUnits.count))").tag(BrowserCategory.auAll)
+                ForEach(makers, id: \.name) { maker in
+                    Text("\(maker.name) (\(maker.count))").tag(BrowserCategory.auManufacturer(maker.name))
+                }
+            }
+        }
+        .listStyle(.sidebar)
     }
 
     private var folderList: some View {
@@ -541,39 +602,6 @@ struct JSFXBrowser: View {
             .controlSize(.small)
         }
         .padding(.top, 4)
-    }
-
-    /// Filter by the plugins' tags (from their `tags:` lines) or by folder.
-    private var categoryPicker: some View {
-        let tags = JSFXScanner.categories(of: usable)
-        let folders = JSFXScanner.folders(of: usable)
-        let untagged = usable.filter { $0.tags.isEmpty }.count
-        return Picker("Category", selection: $category) {
-            Text("All plugins (\(usable.count))").tag(BrowserCategory.all)
-            if !tags.isEmpty {
-                Section("Tags") {
-                    ForEach(tags, id: \.name) { tag in
-                        Text("\(tag.name.capitalized) (\(tag.count))").tag(BrowserCategory.tag(tag.name))
-                    }
-                    if untagged > 0 {
-                        Text("Without tags (\(untagged))").tag(BrowserCategory.untagged)
-                    }
-                }
-            }
-            if folders.count > 1 {
-                Section("Folders") {
-                    ForEach(folders, id: \.name) { folder in
-                        Text("\(folder.name.isEmpty ? String(localized: "Top level") : folder.name) (\(folder.count))")
-                            .tag(BrowserCategory.folder(folder.name))
-                    }
-                }
-            }
-        }
-        .fixedSize()
-        .onChange(of: model.jsfxCatalog) {
-            // The chosen category may be gone after a rescan.
-            if inCategory.isEmpty { category = .all }
-        }
     }
 
     private func badge(_ text: LocalizedStringKey) -> some View {

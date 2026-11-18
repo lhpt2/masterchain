@@ -4,60 +4,6 @@ import AVFoundation
 import MasterChainCore
 import SwiftUI
 
-/// Lists the Audio Unit effects installed on this Mac, with search.
-struct AUBrowser: View {
-    @EnvironmentObject private var model: RouterModel
-    let onPick: (AUComponent) -> Void
-    let onCancel: () -> Void
-
-    @State private var all: [AUComponent] = []
-    @State private var query = ""
-    @State private var selected: AUComponent?
-
-    private var shown: [AUComponent] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return all }
-        return all.filter { $0.name.lowercased().contains(q) || $0.manufacturerName.lowercased().contains(q) }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Add Audio Unit").font(.headline)
-            TextField("Search by name or manufacturer", text: $query)
-                .textFieldStyle(.roundedBorder)
-            if all.isEmpty {
-                Text("No Audio Unit effects found.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(shown, id: \.self, selection: $selected) { component in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(component.name)
-                        Text(component.manufacturerName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .tag(component)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { onPick(component) }
-                    .onTapGesture { selected = component }
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-                Button("Add") { if let selected { onPick(selected) } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selected == nil)
-            }
-        }
-        .padding(16)
-        .frame(width: 460, height: 480)
-        .onAppear { all = model.availableAudioUnits() }
-    }
-}
-
 /// An Audio Unit in the effects window: name, state, its window, and its parameters.
 struct AUEditor: View {
     @EnvironmentObject private var model: RouterModel

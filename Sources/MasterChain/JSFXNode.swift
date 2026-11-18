@@ -175,7 +175,10 @@ final class JSFXNode: EffectNode {
     #endif
 
     /// Main thread: sets slider values (index → value). Sliders not in `values` get their default.
-    func setSliders(_ values: [Int: Double]) {
+    /// `immediately`: set them right away on this thread – only while the audio thread doesn't
+    /// use the node (a new node, or audio stopped), so the plugin and its graphics show the
+    /// values at once instead of at the next processed block.
+    func setSliders(_ values: [Int: Double], immediately: Bool = false) {
         var changes: [(Int, Double)] = []
         for slider in info.sliders {
             let value = slider.constrain(values[slider.index] ?? slider.defaultValue)
@@ -185,6 +188,10 @@ final class JSFXNode: EffectNode {
             }
         }
         guard !changes.isEmpty else { return }
+        if immediately {
+            for (index, value) in changes { ysfx_slider_set_value(fx, UInt32(index), value, true) }
+            return
+        }
         os_unfair_lock_lock(lock)
         for (index, value) in changes {
             pendingValues[index] = value

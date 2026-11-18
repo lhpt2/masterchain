@@ -33,6 +33,8 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
+            StatesMenu()
+
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
                     Text("– no device –").tag(model.selectedUID)
@@ -178,8 +180,6 @@ struct EffectsSummaryView: View {
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
-                StatesMenu()
-                Divider()
                 Toggle("Glass windows", isOn: $model.glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
                 Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
@@ -192,7 +192,7 @@ struct EffectsSummaryView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("More: states, color coding by output pair, glass windows")
+            .help("More: color coding by output pair, glass windows")
         }
     }
 
@@ -567,7 +567,7 @@ struct StatesMenu: View {
 
     var body: some View {
         let states = model.savedStates()
-        Menu("States") {
+        Menu {
             Button("Save state…") { model.saveState() }
                 .disabled(model.selectedDevice == nil)
             if !states.isEmpty {
@@ -613,6 +613,13 @@ struct StatesMenu: View {
             .help("What this audio interface starts with: the last state, or a saved state with everything (it takes precedence over the pairs' launch chains)")
             Divider()
             Button("Show states folder") { model.revealStatesFolder() }
+        } label: {
+            if let name = model.currentState {
+                Text("State: \(name)")
+            } else {
+                Text("State: –")
+            }
         }
+        .help("MasterChain states: the whole setup in one preset – load, save, choose one for launch")
     }
 }

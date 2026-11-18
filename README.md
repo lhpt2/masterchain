@@ -136,6 +136,9 @@ keys while it is playing, and changes only the pairs whose keyboard button is on
 volume stays untouched. If MasterChain is off, or no pair follows the keys, the keys work as
 usual.
 
+**About** (bottom of the menu) shows the version (with the commit and branch it was built from),
+the variant (Full, Graphics or Minimal), the license and the licenses of the bundled third-party code.
+
 ## How it works
 
 ```

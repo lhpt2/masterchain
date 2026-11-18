@@ -1,5 +1,5 @@
-//! Builds ysfx (the JSFX host, git submodule ThirdParty/ysfx) without graphics, the way its
-//! CMake files do for Linux.
+//! Builds ysfx (the JSFX host, git submodule ThirdParty/ysfx) with LICE graphics and headless SWELL,
+//! the way its CMake files do for Linux.
 
 use std::path::PathBuf;
 
@@ -55,7 +55,7 @@ const EEL_SOURCES: &[&str] = &[
 ];
 
 fn main() {
-    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../ThirdParty/ysfx");
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../ThirdParty/ysfx");
     if !root.join("sources/ysfx.cpp").exists() {
         panic!("ysfx is missing: run `git submodule update --init ThirdParty/ysfx` in the repository");
     }

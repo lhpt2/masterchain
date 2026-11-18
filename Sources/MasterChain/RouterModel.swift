@@ -1733,6 +1733,8 @@ final class RouterModel: ObservableObject {
                 }
             }
         }
+    }
+
     var isEffectsEditorVisible: Bool { effectsWindow.isVisible }
 
     func hideEffectsEditor() {

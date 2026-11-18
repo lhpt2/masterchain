@@ -70,10 +70,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.content.showStrips = show
-                    var frame = self.window.frame
-                    let dw = 2 * GainStagingSideStrip.width
-                    frame.size.width = max(frame.size.width + (show ? dw : -dw), self.window.minSize.width)
-                    self.window.setFrame(frame, display: true, animate: false)
+                    self.fitWindow()
                     self.onChange?()
                 }
             }
@@ -111,9 +108,19 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if size.width < 50 || size.height < 50 { size = view.fittingSize }
         if size.width < 50 || size.height < 50 { size = view.frame.size }
         if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 320) }
+        content.pluginSize = size
         content.pluginView = view
+        fitWindow()
+    }
+
+    /// Window exactly around the plugin's own size (plus the strips, below the title bar).
+    private func fitWindow() {
+        let size = content.pluginSize
         let strips = content.showStrips ? 2 * GainStagingSideStrip.width : 0
-        window.setContentSize(NSSize(width: size.width + strips, height: size.height))
+        let top = content.safeAreaInsets.top
+        let contentSize = NSSize(width: size.width + strips, height: size.height + top)
+        window.contentMinSize = contentSize
+        window.setContentSize(contentSize)
     }
 
     var windowState: ChainPreset.WindowState {
@@ -155,6 +162,8 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
 final class AUWindowContentView: NSView {
     private let left: NSView
     private let right: NSView
+    /// The plugin view's own size; it is shown at that size (plugin views often can't resize).
+    var pluginSize = NSSize(width: 480, height: 320)
     var pluginView: NSView? {
         didSet {
             oldValue?.removeFromSuperview()
@@ -194,10 +203,20 @@ final class AUWindowContentView: NSView {
         layoutParts()
     }
 
+    override func layout() {
+        super.layout()
+        layoutParts()
+    }
+
     private func layoutParts() {
+        // Below the title bar, also when the window's content reaches under it.
+        let area = safeAreaRect
         let strip = showStrips ? GainStagingSideStrip.width : 0
-        left.frame = NSRect(x: 0, y: 0, width: strip, height: bounds.height)
-        right.frame = NSRect(x: bounds.width - strip, y: 0, width: strip, height: bounds.height)
-        pluginView?.frame = NSRect(x: strip, y: 0, width: max(bounds.width - 2 * strip, 0), height: bounds.height)
+        left.frame = NSRect(x: area.minX, y: area.minY, width: strip, height: area.height)
+        right.frame = NSRect(x: area.maxX - strip, y: area.minY, width: strip, height: area.height)
+        // The plugin at its own size, centered in the space between the strips.
+        let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
+        pluginView?.frame = NSRect(x: space.midX - pluginSize.width / 2, y: space.minY + max((space.height - pluginSize.height) / 2, 0),
+                                   width: pluginSize.width, height: pluginSize.height)
     }
 }

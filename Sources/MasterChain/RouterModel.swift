@@ -361,7 +361,7 @@ final class RouterModel: ObservableObject {
 
     /// Audio Units: units instantiated (asynchronously) and waiting for their node, loads in
     /// progress (slot → sample rate), and failed loads (not retried on every change).
-    private var loadedAUs: [UUID: (unit: AUAudioUnit, component: AUComponent, sampleRate: Double)] = [:]
+    private var loadedAUs: [UUID: (unit: AVAudioUnit, component: AUComponent, sampleRate: Double)] = [:]
     private var loadingAUs: [UUID: Double] = [:]
     private var failedAUs: [UUID: (component: AUComponent, sampleRate: Double)] = [:]
     /// Why an Audio Unit slot isn't running, by slot.
@@ -1275,6 +1275,11 @@ final class RouterModel: ObservableObject {
         (effectNodes[slotID] as? AUNode)?.unit
     }
 
+    /// The last render error of a running Audio Unit (`nil` if it renders fine).
+    func audioUnitRenderError(_ slotID: UUID) -> OSStatus? {
+        (effectNodes[slotID] as? AUNode)?.renderError
+    }
+
     func isLoadingAudioUnit(_ slotID: UUID) -> Bool {
         loadingAUs[slotID] != nil
     }
@@ -1322,7 +1327,7 @@ final class RouterModel: ObservableObject {
         let description = AudioComponentDescription(componentType: component.type, componentSubType: component.subtype,
                                                     componentManufacturer: component.manufacturer,
                                                     componentFlags: 0, componentFlagsMask: 0)
-        AUAudioUnit.instantiate(with: description, options: []) { [weak self] unit, error in
+        AVAudioUnit.instantiate(with: description, options: []) { [weak self] unit, error in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.loadingAUs[slotID] == sampleRate else { return }
@@ -1333,7 +1338,7 @@ final class RouterModel: ObservableObject {
                         self.failedAUs[slotID] = (component, sampleRate)
                         return
                     }
-                    AUNode.applyState(state, to: unit)
+                    AUNode.applyState(state, to: unit.auAudioUnit)
                     self.loadedAUs[slotID] = (unit, component, sampleRate)
                     self.pushEffects()
                 }

@@ -80,6 +80,13 @@ struct AUEditor: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if let unit = model.audioUnit(slotID) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    if let status = model.audioUnitRenderError(slotID) {
+                        Label("The Audio Unit reports an error while processing (\(Int(status))); audio passes through unchanged.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
                 AUParameterList(unit: unit)
             } else {
                 HStack(spacing: 6) {

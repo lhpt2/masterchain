@@ -290,3 +290,5 @@
 "%@ follows %@: an aux output after its effect chain, with its own volume" = "%1$@ folgt %2$@: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
 "Let %@ follow another pair: an aux output after that pair's effect chain, with its own volume" = "%@ einem anderen Paar folgen lassen: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
 "L/R of %@ after its FX" = "L/R von %@ nach dessen FX";
+"The Audio Unit reports an error while processing (%lld); audio passes through unchanged." = "Die Audio Unit meldet beim Verarbeiten einen Fehler (%lld); das Audio läuft unverändert durch.";
+"The Audio Unit doesn't accept stereo audio at %lld Hz: %@ (%d)" = "Die Audio Unit nimmt kein Stereo-Audio mit %lld Hz an: %@ (%d)";

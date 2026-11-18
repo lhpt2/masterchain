@@ -10,62 +10,57 @@ struct AUNodeError: LocalizedError {
 
 /// An Audio Unit effect (AUv2 or AUv3) in a pair's chain.
 ///
-/// The unit is instantiated asynchronously by `RouterModel` and handed over ready; the node sets
-/// its formats (stereo, non-interleaved Float32 at the device's sample rate), allocates its
-/// render resources and renders it on the audio thread through its render block. Everything
-/// the audio thread touches is allocated up front.
+/// The unit is instantiated asynchronously by `RouterModel` (as an `AVAudioUnit`) and handed
+/// over ready. The node renders it the classic way, which works the same for AUv2 and AUv3
+/// units: stereo non-interleaved Float32 at the device's sample rate, the input supplied by a
+/// render callback, `AudioUnitRender` on the audio thread. Everything the audio thread touches
+/// is allocated up front.
 final class AUNode: EffectNode {
-    let unit: AUAudioUnit
+    let avUnit: AVAudioUnit
+    /// The unit's object interface (parameters, state, user interface).
+    var unit: AUAudioUnit { avUnit.auAudioUnit }
     let component: AUComponent
     let sampleRate: Double
 
-    private let renderBlock: AURenderBlock
-    private let pullInput: AURenderPullInputBlock
+    private let audioUnit: AudioUnit
     private let output: UnsafeMutableAudioBufferListPointer
     private let outL: UnsafeMutablePointer<Float>
     private let outR: UnsafeMutablePointer<Float>
-    /// The block being processed (left, right), read by `pullInput`.
+    /// The block being processed (left, right), read by the render callback.
     private let input: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>
     private let timestamp: UnsafeMutablePointer<AudioTimeStamp>
     private let flags: UnsafeMutablePointer<AudioUnitRenderActionFlags>
+    /// Result of the last render (audio thread writes, main thread reads; for diagnostics).
+    private let lastStatus: UnsafeMutablePointer<OSStatus>
 
-    init(unit: AUAudioUnit, component: AUComponent, sampleRate: Double, maxFrames: Int) throws {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
-            throw AUNodeError(message: "No stereo format at \(sampleRate) Hz")
-        }
-        guard unit.outputBusses.count > 0 else {
-            throw AUNodeError(message: String(localized: "This Audio Unit has no audio output."))
-        }
-        do {
-            if unit.inputBusses.count > 0 { try unit.inputBusses[0].setFormat(format) }
-            try unit.outputBusses[0].setFormat(format)
-            unit.maximumFramesToRender = AUAudioFrameCount(maxFrames)
-            try unit.allocateRenderResources()
-        } catch {
-            throw AUNodeError(message: String(localized: "The Audio Unit doesn't accept stereo audio at \(Int(sampleRate)) Hz: \(error.localizedDescription)"))
-        }
-        self.unit = unit
-        self.component = component
-        self.sampleRate = sampleRate
-        renderBlock = unit.renderBlock
-
-        outL = .allocate(capacity: maxFrames)
-        outL.initialize(repeating: 0, count: maxFrames)
-        outR = .allocate(capacity: maxFrames)
-        outR.initialize(repeating: 0, count: maxFrames)
-        output = AudioBufferList.allocate(maximumBuffers: 2)
+    init(unit avUnit: AVAudioUnit, component: AUComponent, sampleRate: Double, maxFrames: Int) throws {
+        let au = avUnit.audioUnit
         let input = UnsafeMutablePointer<UnsafeMutablePointer<Float>?>.allocate(capacity: 2)
         input.initialize(repeating: nil, count: 2)
-        self.input = input
-        timestamp = .allocate(capacity: 1)
-        var start = AudioTimeStamp()
-        start.mFlags = .sampleTimeValid
-        timestamp.initialize(to: start)
-        flags = .allocate(capacity: 1)
-        flags.initialize(to: [])
 
-        // Audio thread: hands the current block to the unit.
-        pullInput = { _, _, frameCount, _, data in
+        func fail(_ what: String, _ status: OSStatus) -> AUNodeError {
+            input.deallocate()
+            return AUNodeError(message: String(localized: "The Audio Unit doesn't accept stereo audio at \(Int(sampleRate)) Hz: \(what) (\(status))"))
+        }
+
+        AudioUnitUninitialize(au)
+        var format = AudioStreamBasicDescription(
+            mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
+            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+        let formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var status = AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, formatSize)
+        if status != noErr { throw fail("input format", status) }
+        status = AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &format, formatSize)
+        if status != noErr { throw fail("output format", status) }
+        var frames = UInt32(maxFrames)
+        AudioUnitSetProperty(au, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0,
+                             &frames, UInt32(MemoryLayout<UInt32>.size))
+        // The unit pulls its input from the block being processed.
+        var callback = AURenderCallbackStruct(inputProc: { refCon, _, _, _, frameCount, data in
+            guard let data else { return kAudioUnitErr_InvalidParameter }
+            let input = refCon.assumingMemoryBound(to: UnsafeMutablePointer<Float>?.self)
             let list = UnsafeMutableAudioBufferListPointer(data)
             let count = Int(frameCount)
             for i in 0..<min(list.count, 2) {
@@ -78,19 +73,44 @@ final class AUNode: EffectNode {
                 list[i].mDataByteSize = UInt32(count * MemoryLayout<Float>.size)
             }
             return noErr
-        }
+        }, inputProcRefCon: UnsafeMutableRawPointer(input))
+        status = AudioUnitSetProperty(au, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0,
+                                      &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size))
+        if status != noErr { throw fail("input", status) }
+        status = AudioUnitInitialize(au)
+        if status != noErr { throw fail("initialize", status) }
+
+        self.avUnit = avUnit
+        self.component = component
+        self.sampleRate = sampleRate
+        audioUnit = au
+        self.input = input
+        outL = .allocate(capacity: maxFrames)
+        outL.initialize(repeating: 0, count: maxFrames)
+        outR = .allocate(capacity: maxFrames)
+        outR.initialize(repeating: 0, count: maxFrames)
+        output = AudioBufferList.allocate(maximumBuffers: 2)
+        timestamp = .allocate(capacity: 1)
+        var start = AudioTimeStamp()
+        start.mFlags = .sampleTimeValid
+        timestamp.initialize(to: start)
+        flags = .allocate(capacity: 1)
+        flags.initialize(to: [])
+        lastStatus = .allocate(capacity: 1)
+        lastStatus.initialize(to: noErr)
         super.init()
     }
 
     deinit {
         // Main thread: the engine keeps nodes alive until the audio thread no longer uses them.
-        unit.deallocateRenderResources()
+        AudioUnitUninitialize(audioUnit)
         outL.deallocate()
         outR.deallocate()
         free(output.unsafeMutablePointer)
         input.deallocate()
         timestamp.deallocate()
         flags.deallocate()
+        lastStatus.deallocate()
     }
 
     override func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
@@ -100,7 +120,8 @@ final class AUNode: EffectNode {
         output[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: UnsafeMutableRawPointer(outL))
         output[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: UnsafeMutableRawPointer(outR))
         flags.pointee = []
-        let status = renderBlock(flags, timestamp, AUAudioFrameCount(frames), 0, output.unsafeMutablePointer, pullInput)
+        let status = AudioUnitRender(audioUnit, flags, timestamp, 0, UInt32(frames), output.unsafeMutablePointer)
+        lastStatus.pointee = status
         timestamp.pointee.mSampleTime += Double(frames)
         guard status == noErr else { return } // audio passes through unchanged
         // The unit may have pointed the buffers elsewhere (e.g. at its input).
@@ -110,6 +131,12 @@ final class AUNode: EffectNode {
         if let rendered = output[1].mData, rendered != UnsafeMutableRawPointer(right) {
             right.update(from: rendered.assumingMemoryBound(to: Float.self), count: frames)
         }
+    }
+
+    /// Main thread: the last render's error, if it failed (audio then passes through).
+    var renderError: OSStatus? {
+        let status = lastStatus.pointee
+        return status == noErr ? nil : status
     }
 
     /// Main thread: the unit's full state as a property list, to save with the slot.

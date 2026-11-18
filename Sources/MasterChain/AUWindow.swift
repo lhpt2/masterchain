@@ -119,7 +119,8 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         let strips = content.showStrips ? 2 * GainStagingSideStrip.width : 0
         let top = content.safeAreaInsets.top
         let contentSize = NSSize(width: size.width + strips, height: size.height + top)
-        window.contentMinSize = contentSize
+        // Resizing scales the plugin (down to a quarter of its size).
+        window.contentMinSize = NSSize(width: size.width / 4 + strips, height: size.height / 4 + top)
         window.setContentSize(contentSize)
     }
 
@@ -162,12 +163,18 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
 final class AUWindowContentView: NSView {
     private let left: NSView
     private let right: NSView
-    /// The plugin view's own size; it is shown at that size (plugin views often can't resize).
+    /// The plugin view's own size. Plugin views often can't resize, so the view keeps this
+    /// size and is scaled instead: it sits in a container whose bounds are this size while its
+    /// frame follows the window (AppKit scales drawing and mouse coordinates accordingly).
     var pluginSize = NSSize(width: 480, height: 320)
+    private let scaler = NSView()
     var pluginView: NSView? {
         didSet {
             oldValue?.removeFromSuperview()
-            if let pluginView { addSubview(pluginView) }
+            if let pluginView {
+                pluginView.autoresizingMask = []
+                scaler.addSubview(pluginView)
+            }
             layoutParts()
         }
     }
@@ -189,6 +196,8 @@ final class AUWindowContentView: NSView {
         self.showStrips = showStrips
         super.init(frame: .zero)
         autoresizesSubviews = false
+        scaler.autoresizesSubviews = false
+        addSubview(scaler)
         addSubview(left)
         addSubview(right)
         left.isHidden = !showStrips
@@ -214,9 +223,14 @@ final class AUWindowContentView: NSView {
         let strip = showStrips ? GainStagingSideStrip.width : 0
         left.frame = NSRect(x: area.minX, y: area.minY, width: strip, height: area.height)
         right.frame = NSRect(x: area.maxX - strip, y: area.minY, width: strip, height: area.height)
-        // The plugin at its own size, centered in the space between the strips.
+        // The plugin scaled to fit the space between the strips (keeping its proportions), centered.
         let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
-        pluginView?.frame = NSRect(x: space.midX - pluginSize.width / 2, y: space.minY + max((space.height - pluginSize.height) / 2, 0),
-                                   width: pluginSize.width, height: pluginSize.height)
+        guard pluginSize.width > 0, pluginSize.height > 0 else { return }
+        let scale = max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
+        let size = NSSize(width: pluginSize.width * scale, height: pluginSize.height * scale)
+        scaler.frame = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
+                              width: size.width, height: size.height)
+        scaler.bounds = NSRect(origin: .zero, size: pluginSize)
+        pluginView?.frame = NSRect(origin: .zero, size: pluginSize)
     }
 }

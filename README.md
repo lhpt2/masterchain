@@ -285,7 +285,7 @@ right stay (of the window buttons only close), and you still drag the window by 
 
 **Add → Audio Unit…** in the effects window lists the Audio Unit effects installed on this Mac
 (AUv2 and AUv3). An Audio Unit runs in the chain like any other effect: bypass, gain staging, Out = In,
-saved chains. *Open in window* shows its own interface (or the generic one macOS provides); the
+saved chains. *Open in window* shows its own interface (or the generic one macOS provides), which scales with the window (keeping its proportions); the
 effects window and the rack (*Controls*) also list its parameters. Its settings are saved with the
 slot (every 30 seconds, when its window closes, when a chain is saved and when MasterChain quits).
 Not yet: Audio Units in the rack's graphics, their presets, and reopening their windows at launch.

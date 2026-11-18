@@ -17,6 +17,16 @@ background service and shown in the FX window or rack – or as sliders, and LV2
 lilv; their controls as sliders, switches and choices). The browser (`masterchain browser`, or
 "+" → Browse effects…) lists them all by kind and folder/class, with search; FX chains too.
 
+LV2 plugins with their own window (X11 UIs such as DPF, x42, LSP, and external UIs) open it
+with "Plugin window" in the FX window or rack – shown by the window process, talking to the
+plugin in the background service through its control values (meters included). Toolkit UIs
+(GTK, Qt) and UIs that need direct access to the plugin aren't supported; the controls are
+always available as sliders.
+
+Presets of the 10-band EQ and of JSFX use REAPER's preset libraries (`.rpl`), as on the Mac:
+the presets that come with a JSFX (the `.rpl` next to it) and your own, saved in
+`~/.local/share/masterchain/jsfx_presets` – REAPER can import them.
+
 FX chains (presets of a whole chain) are chosen, saved, renamed and deleted at the top of the FX
 window; ✱ marks a chain changed since it was loaded or saved.
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.

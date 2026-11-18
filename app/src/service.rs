@@ -680,6 +680,11 @@ impl Service {
                 self.changed();
                 Ok(String::new())
             }
+            "lv2-outputs" => {
+                let slot: Uuid = rest.parse().map_err(|_| "lv2-outputs <slot>")?;
+                let plugin = self.lv2.get(&slot).ok_or("No such LV2 effect.")?;
+                Ok(plugin.1.output_values().iter().map(|(p, v)| format!("{p}={v}")).collect::<Vec<_>>().join(" "))
+            }
             "check-pair" => self.pair(rest).map(|p| p.to_string()),
             _ => Err(format!("Unknown command “{command}”.")),
         }

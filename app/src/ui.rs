@@ -113,6 +113,11 @@ pub struct App {
     /// The effect preset applied last, per slot.
     applied_preset: HashMap<Uuid, String>,
     preset_save_name: String,
+    /// LV2 plugin windows by slot, and the plugin list they're made from (read when needed).
+    lv2_uis: HashMap<Uuid, masterchain_lv2::PluginUi>,
+    lv2_world: Option<masterchain_lv2::World>,
+    /// Whether an LV2 plugin (by URI) has a window MasterChain can show.
+    lv2_has_ui: HashMap<String, bool>,
 }
 
 impl App {
@@ -145,6 +150,9 @@ impl App {
             preset_banks: HashMap::new(),
             applied_preset: HashMap::new(),
             preset_save_name: String::new(),
+            lv2_uis: HashMap::new(),
+            lv2_world: None,
+            lv2_has_ui: HashMap::new(),
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -1125,6 +1133,78 @@ impl App {
         }
     }
 
+    // --- LV2 plugin windows ----------------------------------------------------------------
+
+    fn lv2_world(&mut self) -> &masterchain_lv2::World {
+        self.lv2_world.get_or_insert_with(masterchain_lv2::World::load)
+    }
+
+    /// "Plugin window" for an LV2 effect that has its own window.
+    fn plugin_window_button(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let slot = &self.model.chains[pair][index];
+        let EffectKind::Lv2 { uri, name, .. } = &slot.kind else { return };
+        let (id, uri, name) = (slot.id, uri.clone(), name.clone());
+        if !self.lv2_has_ui.contains_key(&uri) {
+            let has = self.lv2_world().ui_info(&uri).is_some();
+            self.lv2_has_ui.insert(uri.clone(), has);
+        }
+        if !self.lv2_has_ui[&uri] {
+            return;
+        }
+        let open = self.lv2_uis.contains_key(&id);
+        if ui.add(egui::Button::new("Plugin window").selected(open)).on_hover_text("The plugin's own window").clicked() {
+            if open {
+                self.lv2_uis.remove(&id);
+            } else {
+                let title = format!("{name} – {}", self.model.pair_label(pair));
+                match self.lv2_world().open_ui(&uri, &title) {
+                    Ok(window) => {
+                        self.lv2_uis.insert(id, window);
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+        }
+    }
+
+    /// Keeps the open plugin windows going and their values in step with the setup.
+    fn drive_plugin_uis(&mut self) {
+        let ids: Vec<Uuid> = self.lv2_uis.keys().copied().collect();
+        for id in ids {
+            let position = self.model.chains.iter().enumerate().find_map(|(p, c)| c.iter().position(|s| s.id == id).map(|i| (p, i)));
+            let Some((pair, index)) = position else {
+                self.lv2_uis.remove(&id); // the effect was removed
+                continue;
+            };
+            let Some(window) = self.lv2_uis.get_mut(&id) else { continue };
+            if !window.idle() {
+                self.lv2_uis.remove(&id);
+                continue;
+            }
+            let EffectKind::Lv2 { controls, .. } = &mut self.model.chains[pair][index].kind else { continue };
+            for (port, value) in window.take_changes() {
+                if let Some(symbol) = window.symbol(port) {
+                    controls.insert(symbol.to_string(), value);
+                    window.noted(port, value);
+                    self.edited = true;
+                }
+            }
+            for (symbol, value) in controls.iter() {
+                if let Some(port) = window.port(symbol) {
+                    window.set(port, *value);
+                }
+            }
+            // Meters and other output values from the running plugin.
+            if let Ok(answer) = self.client.request(&format!("lv2-outputs {id}")) {
+                for (port, value) in answer.split_whitespace().filter_map(|pv| pv.split_once('=')) {
+                    if let (Ok(port), Ok(value)) = (port.parse(), value.parse()) {
+                        window.set(port, value);
+                    }
+                }
+            }
+        }
+    }
+
     // --- FX window, rack and effect views ----------------------------------------------------
 
     /// Like REAPER's FX chain window: the effects on the left, the selected one on the right.
@@ -1184,6 +1264,7 @@ impl App {
                         self.edited = true;
                     }
                     self.effect_presets(ui, pair, index);
+                    self.plugin_window_button(ui, pair, index);
                 });
             });
             ui.separator();
@@ -1219,6 +1300,7 @@ impl App {
                 if ui.small_button("⧉").on_hover_text("Show in the FX window").clicked() {
                     self.open_effect(pair, slot.id);
                 }
+                self.plugin_window_button(ui, pair, index);
             });
         }
         match &slot.kind {
@@ -1570,6 +1652,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll();
+        self.drive_plugin_uis();
         if self.applied != Some(self.snapshot.appearance) {
             self.snapshot.appearance.apply(&ctx);
             self.applied = Some(self.snapshot.appearance);

@@ -11,6 +11,9 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod ui;
+pub use ui::{PluginUi, UiInfo, UiKind};
+
 #[allow(non_camel_case_types, dead_code)]
 mod ffi {
     use std::ffi::{c_char, c_void};
@@ -25,6 +28,8 @@ mod ffi {
     pub type LilvPlugins = c_void;
     pub type LilvNodes = c_void;
     pub type LilvScalePoints = c_void;
+    pub type LilvUIs = c_void;
+    pub enum LilvUI {}
 
     #[repr(C)]
     pub struct LV2_Descriptor {
@@ -117,6 +122,18 @@ mod ffi {
         pub fn lilv_scale_point_get_value(p: *const LilvScalePoint) -> *const LilvNode;
         pub fn lilv_plugin_instantiate(p: *const LilvPlugin, rate: f64, features: *const *const LV2_Feature) -> *mut LilvInstance;
         pub fn lilv_instance_free(instance: *mut LilvInstance);
+        pub fn lilv_free(ptr: *mut c_void);
+        pub fn lilv_file_uri_parse(uri: *const c_char, hostname: *mut *mut c_char) -> *mut c_char;
+        pub fn lilv_plugin_get_uis(p: *const LilvPlugin) -> *mut LilvUIs;
+        pub fn lilv_uis_free(c: *mut LilvUIs);
+        pub fn lilv_uis_begin(c: *const LilvUIs) -> *mut LilvIter;
+        pub fn lilv_uis_get(c: *const LilvUIs, i: *mut LilvIter) -> *const LilvUI;
+        pub fn lilv_uis_next(c: *const LilvUIs, i: *mut LilvIter) -> *mut LilvIter;
+        pub fn lilv_uis_is_end(c: *const LilvUIs, i: *mut LilvIter) -> bool;
+        pub fn lilv_ui_get_uri(ui: *const LilvUI) -> *const LilvNode;
+        pub fn lilv_ui_is_a(ui: *const LilvUI, class: *const LilvNode) -> bool;
+        pub fn lilv_ui_get_bundle_uri(ui: *const LilvUI) -> *const LilvNode;
+        pub fn lilv_ui_get_binary_uri(ui: *const LilvUI) -> *const LilvNode;
     }
 }
 
@@ -481,6 +498,7 @@ impl World {
             block_size,
             controls,
             values,
+            outputs: (0..count as u32).filter(|&i| kinds[i as usize] == PortKind::ControlOut).map(|i| (i, AtomicU32::new(0))).collect(),
             audio_in,
             audio_out,
             instances: std::cell::UnsafeCell::new(instances),
@@ -606,6 +624,8 @@ pub struct Plugin {
     block_size: usize,
     pub controls: Vec<Control>,
     values: Vec<AtomicU32>,
+    /// Output control ports (meters and the like): (port, last value).
+    outputs: Vec<(u32, AtomicU32)>,
     audio_in: Vec<u32>,
     audio_out: Vec<u32>,
     instances: std::cell::UnsafeCell<Vec<Instance>>,
@@ -629,6 +649,11 @@ impl Plugin {
     pub fn value(&self, symbol: &str) -> Option<f32> {
         let i = self.controls.iter().position(|c| c.symbol == symbol)?;
         Some(f32::from_bits(self.values[i].load(Ordering::Relaxed)))
+    }
+
+    /// Output controls (meters, gain reduction, …) as last computed: (port index, value).
+    pub fn output_values(&self) -> Vec<(u32, f32)> {
+        self.outputs.iter().map(|(p, v)| (*p, f32::from_bits(v.load(Ordering::Relaxed)))).collect()
     }
 
     /// All controls with their current values.
@@ -682,6 +707,11 @@ impl Plugin {
             }
             if let Some(run) = (*(*instance.raw).descriptor).run {
                 run((*instance.raw).handle, n as u32);
+            }
+            if i == 0 {
+                for (port, value) in &self.outputs {
+                    value.store(instance.ports[*port as usize].to_bits(), Ordering::Relaxed);
+                }
             }
         }
         // A plugin with one output for two inputs: the same signal on both sides.

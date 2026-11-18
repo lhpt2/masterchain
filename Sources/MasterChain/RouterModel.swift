@@ -630,6 +630,105 @@ final class RouterModel: ObservableObject {
     // MARK: Saved chains (like REAPER's FX chains)
 
     /// ~/Library/Application Support/MasterChain/FX Chains
+    // MARK: MasterChain states (everything in one preset)
+
+    var statesFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MasterChain/States", isDirectory: true)
+    }
+
+    func savedStates() -> [(name: String, url: URL)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: statesFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == MasterChainState.fileExtension }
+            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Asks for a name and saves the whole setup of the selected interface.
+    func saveState() {
+        guard let device = selectedDevice else { return }
+        guard let name = Self.askForName(title: String(localized: "Save MasterChain state"),
+                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors."),
+                                         defaultName: "") else { return }
+        let url = statesFolder.appendingPathComponent(MasterChainState.fileName(for: name))
+        if FileManager.default.fileExists(atPath: url.path),
+           !Self.confirm(String(localized: "A state named “\(name)” already exists. Replace it?")) { return }
+        captureAudioUnitStates()
+        let zoom = rackZoom
+        let state = MasterChainState(
+            name: name, deviceName: device.name,
+            routes: routes.map { Int($0.rawValue) },
+            follows: (0..<pairCount).map { leader(of: $0) ?? -1 },
+            volumes: (0..<pairCount).map { volume(for: $0) },
+            chains: (0..<pairCount).map { pair in
+                ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
+                            rackZoom: { zoom[$0] })
+            },
+            chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
+            autoGain: (0..<pairCount).map { isAutoGainOn($0) },
+            colorCoding: colorCodePairs, pairColors: pairColors)
+        do {
+            try FileManager.default.createDirectory(at: statesFolder, withIntermediateDirectories: true)
+            try state.encoded().write(to: url, options: .atomic)
+            objectWillChange.send()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Applies a saved state to the selected interface (what it doesn't have is left out).
+    func loadState(_ url: URL) {
+        let state: MasterChainState
+        do {
+            state = try MasterChainState.decode(Data(contentsOf: url))
+        } catch {
+            errorMessage = String(localized: "The state could not be loaded: \(error.localizedDescription)")
+            return
+        }
+        ensureRoutes()
+        let count = pairCount
+        routes = (0..<channelCount).map { i in
+            i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
+        }
+        pairFollows = (0..<count).map { pair in
+            guard pair < state.follows.count else { return nil }
+            let leader = state.follows[pair]
+            return leader >= 0 && leader < count && leader != pair ? leader : nil
+        }
+        pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
+        // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
+        for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
+        var chains: [[EffectSlot]] = []
+        for pair in 0..<count {
+            guard pair < state.chains.count else { chains.append([]); continue }
+            let preset = state.chains[pair]
+            let result = preset.instantiate()
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            for (saved, slot) in zip(preset.slots, result.slots) {
+                if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
+            }
+            chains.append(result.slots)
+            // The pairs no longer show a saved chain's name.
+            loadedChains[selectedUID]?[String(pair)] = nil
+        }
+        pairEffects = chains
+        chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
+        chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
+        colorCodePairs = state.colorCoding
+        pairColors = state.pairColors
+    }
+
+    func deleteState(_ url: URL) {
+        guard Self.confirm(String(localized: "Delete the state “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        objectWillChange.send()
+    }
+
+    func revealStatesFolder() {
+        try? FileManager.default.createDirectory(at: statesFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(statesFolder)
+    }
+
     var chainsFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MasterChain/FX Chains", isDirectory: true)

@@ -311,3 +311,13 @@
 "Show interface here" = "Oberfläche hierher holen";
 "Preview – click to use the interface here" = "Vorschau – klicken, um die Oberfläche hier zu nutzen";
 "Live preview of the interface shown in another place. Click to use it here." = "Live-Vorschau der Oberfläche, die an anderer Stelle gezeigt wird. Klicken, um sie hier zu nutzen.";
+"States" = "States";
+"Save state…" = "State sichern…";
+"Load" = "Laden";
+"Show states folder" = "State-Ordner zeigen";
+"Save MasterChain state" = "MasterChain-State sichern";
+"Saves the whole setup of “%@”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors." = "Sichert das komplette Setup von „%@“: Ausgänge, Aux-Links, Lautstärken, jede Effektkette mit allen Einstellungen, Bypass, Auto Gain und Farben.";
+"A state named “%@” already exists. Replace it?" = "Ein State namens „%@“ existiert bereits. Ersetzen?";
+"The state could not be loaded: %@" = "Der State konnte nicht geladen werden: %@";
+"Delete the state “%@”?" = "Den State „%@“ löschen?";
+"More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";

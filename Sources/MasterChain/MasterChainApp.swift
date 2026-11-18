@@ -621,7 +621,8 @@ struct ScenesMenu: View {
             Button("Show scenes folder") { model.revealScenesFolder() }
         } label: {
             if let name = model.currentScene {
-                Text("Scene: \(name)")
+                // ✱: changed since the scene was loaded or saved.
+                Text("Scene: \(model.isCurrentSceneModified ? name + " ✱" : name)")
             } else {
                 Text("Scene: –")
             }

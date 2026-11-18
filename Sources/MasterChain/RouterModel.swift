@@ -2,6 +2,7 @@ import AppKit
 @preconcurrency import AudioToolbox
 import AVFoundation
 import CoreAudio
+import CryptoKit
 import Foundation
 import MasterChainCore
 import ServiceManagement
@@ -404,6 +405,7 @@ final class RouterModel: ObservableObject {
         static let loadedChains = "loadedChains"
         static let startupStates = "startupStatesByDevice"
         static let currentStates = "currentStatesByDevice"
+        static let sceneFingerprints = "sceneFingerprintsByDevice"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackWindowsWithChains = "rackWindowsWithChains"
@@ -666,6 +668,9 @@ final class RouterModel: ObservableObject {
         var all = defaults.dictionary(forKey: Keys.currentStates) as? [String: String] ?? [:]
         all[selectedUID] = name
         defaults.set(all, forKey: Keys.currentStates)
+        var prints = defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String] ?? [:]
+        prints[selectedUID] = name == nil ? nil : sceneFingerprint()
+        defaults.set(prints, forKey: Keys.sceneFingerprints)
         objectWillChange.send()
     }
 
@@ -686,10 +691,22 @@ final class RouterModel: ObservableObject {
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
         captureAudioUnitStates()
+        let state = sceneSnapshot(name: name, deviceName: device.name, withWindows: sceneIncludesWindows)
+        do {
+            try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+            try state.encoded().write(to: url, options: .atomic)
+            setCurrentScene(name)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The current setup as a scene.
+    private func sceneSnapshot(name: String, deviceName: String, withWindows: Bool) -> MasterChainScene {
         let zoom = rackZoom
-        let windows = sceneIncludesWindows ? jsfxGraphicsWindows : [:]
-        let state = MasterChainScene(
-            name: name, deviceName: device.name,
+        let windows = withWindows ? jsfxGraphicsWindows : [:]
+        return MasterChainScene(
+            name: name, deviceName: deviceName,
             routes: routes.map { Int($0.rawValue) },
             follows: (0..<pairCount).map { leader(of: $0) ?? -1 },
             volumes: (0..<pairCount).map { volume(for: $0) },
@@ -701,19 +718,27 @@ final class RouterModel: ObservableObject {
             chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
             colorCoding: colorCodePairs, pairColors: pairColors,
-            racks: sceneIncludesWindows ? rackWindows.mapValues(\.rackState) : nil,
+            racks: withWindows ? rackWindows.mapValues(\.rackState) : nil,
             display: sceneIncludesDisplay
                 ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
                                            reduceGraphics: reduceGraphics, rackCompact: rackCompact,
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
                 : nil)
-        do {
-            try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
-            try state.encoded().write(to: url, options: .atomic)
-            setCurrentScene(name)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+    }
+
+    /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
+    /// loaded or saved. Without window positions (they move all the time).
+    private func sceneFingerprint() -> String {
+        let scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
+        guard let data = try? scene.encoded() else { return "" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether the setup changed since the current scene was loaded or saved (shown as ✱).
+    var isCurrentSceneModified: Bool {
+        guard currentScene != nil,
+              let saved = (defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String])?[selectedUID] else { return false }
+        return saved != sceneFingerprint()
     }
 
     /// Applies a saved scene to the selected interface (what it doesn't have is left out).

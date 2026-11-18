@@ -181,7 +181,9 @@ public enum EffectStorage {
 
     /// Chains per output pair, resized to `pairCount` and sanitized.
     public static func decode(_ data: Data?, pairCount: Int, validProfileIDs: Set<UUID>) -> [[EffectSlot]]? {
-        guard let data, let saved = try? JSONDecoder().decode([[EffectSlot]].self, from: data) else { return nil }
+        // Slots of a kind this version doesn't know are left out (see `LossyArray`).
+        guard let data, let lossy = try? JSONDecoder().decode([LossyArray<EffectSlot>].self, from: data) else { return nil }
+        let saved = lossy.map(\.elements)
         return (0..<max(0, pairCount)).map { pair in
             pair < saved.count ? EffectChain.sanitize(saved[pair], validProfileIDs: validProfileIDs) : []
         }

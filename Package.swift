@@ -117,8 +117,9 @@ let package = Package(
             name: "MasterChain",
             dependencies: ["MasterChainCore", "CYSFX"],
             path: "Sources/MasterChain",
-            // This branch's variant: JSFX plugins with graphics (see Features.swift).
-            swiftSettings: [.define("JSFX_GRAPHICS")],
+            // This branch's variant (Full): JSFX plugins with graphics and Audio Units
+            // (see Features.swift).
+            swiftSettings: [.define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")],
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

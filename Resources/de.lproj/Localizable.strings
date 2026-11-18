@@ -360,3 +360,10 @@
 "Double-click the empty space to add an effect" = "Doppelklick auf die leere Fläche fügt einen Effekt hinzu";
 "Show fewer outputs" = "Weniger Ausgänge zeigen";
 "Show all outputs (%lld)" = "Alle Ausgänge zeigen (%lld)";
+"Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" = "Full – 10-Band-EQ, JSFX-Plugins mit Grafik und Audio Units";
+"Audio Units are part of the Full version of MasterChain." = "Audio Units gibt es nur in der Full-Version von MasterChain.";
+"“%@” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain; das Audio läuft unverändert durch.";
+"“%@” is an Audio Unit – they are part of the Full version of MasterChain." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain.";
+"JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged." = "JSFX-Plugins gibt es in dieser Version von MasterChain nicht; das Audio läuft unverändert durch.";
+"Replace with 10-band EQ" = "Durch 10-Band-EQ ersetzen";
+"This version of MasterChain has no JSFX support." = "Diese Version von MasterChain unterstützt keine JSFX.";

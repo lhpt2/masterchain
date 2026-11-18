@@ -1,6 +1,8 @@
 import AppKit
+#if AUDIO_UNITS
 @preconcurrency import AudioToolbox
 import AVFoundation
+#endif
 import CoreAudio
 import CryptoKit
 import Foundation
@@ -370,6 +372,7 @@ final class RouterModel: ObservableObject {
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
 
+    #if AUDIO_UNITS
     /// Audio Units: units instantiated (asynchronously) and waiting for their node, loads in
     /// progress (slot → sample rate), and failed loads (not retried on every change).
     private var loadedAUs: [UUID: (unit: AVAudioUnit, component: AUComponent, sampleRate: Double)] = [:]
@@ -381,6 +384,7 @@ final class RouterModel: ObservableObject {
     /// The Audio Unit interface shown in the effects window, per slot (with the unit it belongs
     /// to). Kept and reused: many units hand out their interface only once.
     private var auInterfaces: [String: (slot: UUID, unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    #endif
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -488,10 +492,12 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        #if AUDIO_UNITS
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureAudioUnitStates() }
         }
+        #endif
         urlCommands = URLCommandHandler(model: self)
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -599,7 +605,7 @@ final class RouterModel: ObservableObject {
     /// Opens an effect: plugins with graphics in their own window, everything else in the
     /// effects editor with the effect selected.
     func openEffect(_ slotID: UUID, in pair: Int) {
-        if jsfxInfo(slotID)?.hasGraphics == true || effectNodes[slotID] is AUNode {
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) {
             openJSFXGraphics(slotID)
         } else {
             showEffectsEditor(pair: pair, slot: slotID)
@@ -1282,7 +1288,7 @@ final class RouterModel: ObservableObject {
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
-        if jsfxInfo(slotID)?.hasGraphics == true || effectNodes[slotID] is AUNode { return true }
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) { return true }
         return locateSlot(slotID)?.slot.eqProfileID != nil
     }
 
@@ -1328,6 +1334,7 @@ final class RouterModel: ObservableObject {
                 onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
                 onHidePlacementControls: onHide, onClose: onClose)
         }
+        #if AUDIO_UNITS
         if made == nil, let unit = (effectNodes[slotID] as? AUNode)?.unit {
             made = AUWindowController(
                 title: pluginWindowTitle(slotID), unit: unit, slotID: slotID, model: self,
@@ -1339,6 +1346,7 @@ final class RouterModel: ObservableObject {
                     self?.captureAudioUnitStates()
                 })
         }
+        #endif
         guard let controller = made else { return }
         controller.onChange = { [weak self] in self?.rememberOpenWindow(slotID) }
         jsfxGraphicsWindows[slotID] = controller
@@ -1451,7 +1459,9 @@ final class RouterModel: ObservableObject {
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
             guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            #if AUDIO_UNITS
             if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
+            #endif
             #if JSFX_GRAPHICS
             guard jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
             return renderer.size.width * zoom
@@ -1530,6 +1540,28 @@ final class RouterModel: ObservableObject {
     }
     #endif
 
+    /// Whether a slot runs an Audio Unit right now (it then has its own window).
+    func isRunningAudioUnit(_ slotID: UUID) -> Bool {
+        #if AUDIO_UNITS
+        return effectNodes[slotID] is AUNode
+        #else
+        return false
+        #endif
+    }
+
+    /// Copies the Audio Units' current settings into their slots, so they are saved (with the
+    /// chains and between launches).
+    func captureAudioUnitStates() {
+        #if AUDIO_UNITS
+        for (id, node) in effectNodes {
+            guard let au = node as? AUNode, let data = au.stateData, let found = locateSlot(id),
+                  case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
+            updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
+        }
+        #endif
+    }
+
+    #if AUDIO_UNITS
     // MARK: Audio Units
 
     /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
@@ -1720,15 +1752,6 @@ final class RouterModel: ObservableObject {
         loadingAUs[slotID] != nil
     }
 
-    /// Copies the Audio Units' current settings into their slots, so they are saved (with the
-    /// chains and between launches).
-    func captureAudioUnitStates() {
-        for (id, node) in effectNodes {
-            guard let au = node as? AUNode, let data = au.stateData, let found = locateSlot(id),
-                  case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
-            updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
-        }
-    }
 
     private func auNode(for slot: EffectSlot, component: AUComponent, state: Data?, sampleRate: Double) -> AUNode? {
         if let node = effectNodes[slot.id] as? AUNode, node.component.isSamePlugin(as: component), node.sampleRate == sampleRate {
@@ -1781,6 +1804,7 @@ final class RouterModel: ObservableObject {
             }
         }
     }
+    #endif
 
     var isEffectsEditorVisible: Bool { effectsWindow.isVisible }
 
@@ -1920,7 +1944,14 @@ final class RouterModel: ObservableObject {
                         return nil
                         #endif
                     case .audioUnit(let component, let state):
+                        #if AUDIO_UNITS
                         return auNode(for: slot, component: component, state: state, sampleRate: sampleRate)
+                        #else
+                        // Audio Units are part of the Full version only: audio passes through.
+                        _ = (component, state)
+                        jsfxErrors[slot.id] = String(localized: "Audio Units are part of the Full version of MasterChain.")
+                        return nil
+                        #endif
                     }
                 }()
                 guard let node else { return nil }
@@ -1937,6 +1968,7 @@ final class RouterModel: ObservableObject {
         let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
+        #if AUDIO_UNITS
         loadedAUs = loadedAUs.filter { slotIDs.contains($0.key) }
         // Kept interfaces of removed slots or replaced units go.
         auInterfaces = auInterfaces.filter { _, kept in
@@ -1949,6 +1981,7 @@ final class RouterModel: ObservableObject {
         for (id, window) in jsfxGraphicsWindows {
             if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit { auWindow.close() }
         }
+        #endif
         // Plugin window titles show the outputs and the place in the chain, which may have changed.
         for (id, window) in jsfxGraphicsWindows where slotIDs.contains(id) { window.setTitle(pluginWindowTitle(id)) }
         // Close graphics windows and stop renderers of removed slots (or slots whose plugin

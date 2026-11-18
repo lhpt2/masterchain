@@ -79,6 +79,17 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         case audioUnit(AUComponent, state: Data?)
     }
 
+    private enum CodingKeys: String, CodingKey { case version, name, slots, rack }
+
+    /// Effects of a kind this version doesn't know are left out (see `LossyArray`).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+        name = try c.decode(String.self, forKey: .name)
+        slots = try c.decode(LossyArray<Slot>.self, forKey: .slots).elements
+        rack = try c.decodeIfPresent(RackWindowState.self, forKey: .rack)
+    }
+
     public init(name: String, slots: [Slot], rack: RackWindowState? = nil) {
         version = Self.currentVersion
         self.name = name

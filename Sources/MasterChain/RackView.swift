@@ -379,6 +379,7 @@ private struct RackSlotView: View {
                 jsfxLine
                 #endif
             case .audioUnit:
+                #if AUDIO_UNITS
                 // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
                 if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                     // The Audio Unit's own interface, scaled to the rack's width.
@@ -399,6 +400,9 @@ private struct RackSlotView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { model.openEffect(slot.id, in: pair) }
                 }
+                #else
+                jsfxLine // just the name (Audio Units are part of the Full version)
+                #endif
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -437,15 +441,22 @@ private struct RackSlotView: View {
                 if case .eq(let profileID) = slot.kind, model.eqProfile(profileID) != nil {
                     EQPresetsMenu(profileID: profileID, compact: true)
                         .menuStyle(.borderlessButton)
-                } else if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+                }
+                #if AUDIO_UNITS
+                if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
                     AUPresetsMenu(slotID: slot.id, compact: true)
                         .menuStyle(.borderlessButton)
                 }
+                #endif
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu
-                } else if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+                }
+                #if AUDIO_UNITS
+                if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
                     zoomMenu
-                } else if case .eq = slot.kind {
+                }
+                #endif
+                if case .eq = slot.kind {
                     eqZoomMenu
                 }
                 if model.canOpenWindow(slot.id) {
@@ -641,7 +652,9 @@ private struct RackSlotView: View {
                 }
                 .font(.caption)
             }
-        case .audioUnit:
+        case .audioUnit(let component, _):
+            #if AUDIO_UNITS
+            let _ = component
             if let error = model.auErrors[slot.id] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -664,6 +677,11 @@ private struct RackSlotView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            #else
+            Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            #endif
         case .jsfx(_, let values):
             #if canImport(CYSFX)
             if let error = model.jsfxErrors[slot.id] {

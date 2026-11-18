@@ -339,11 +339,15 @@ private struct MenuSinglePlugin: View {
                         EmptyView()
                         #endif
                     case .audioUnit:
+                        #if AUDIO_UNITS
                         // Its interface (not with "Reduce graphics load"; then use its window).
                         if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                             AUInterfacePanel(unit: unit, slotID: slot.id, place: "menu", maxHeight: 180)
                                 .id(ObjectIdentifier(unit))
                         }
+                        #else
+                        EmptyView()
+                        #endif
                     }
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)

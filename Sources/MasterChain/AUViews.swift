@@ -116,9 +116,10 @@ struct AUParameterList: View {
     }
 }
 
-/// The Audio Unit's own interface embedded in the effects window, scaled to the space
-/// (keeping its proportions). It asks the unit for an interface of its own, so the plugin
-/// window can be open at the same time.
+/// An Audio Unit's own interface embedded in the effects window or the rack, scaled to the
+/// space (keeping its proportions). Each place asks the unit for an interface of its own, so
+/// several can show it at once. If the unit hands out only one, a place without it shows a
+/// button that brings the interface there.
 struct AUInterfacePanel: View {
     @EnvironmentObject private var model: RouterModel
     let unit: AUAudioUnit
@@ -126,13 +127,64 @@ struct AUInterfacePanel: View {
     /// Where it is shown ("effects", "rack"); each place has an interface of its own.
     let place: String
     let maxHeight: CGFloat
+    /// `nil`: fit (up to `maxHeight`); `0`: fill the width; otherwise a fixed zoom of the
+    /// interface's own size.
+    var zoom: Double? = nil
+    /// Shown at the bottom-right corner (e.g. the rack's resize handle).
+    var corner: AnyView? = nil
     @State private var pluginSize: CGSize?
+    @State private var available = true
 
     var body: some View {
-        AUInterfaceEmbed(unit: unit, slotID: slotID, place: place, model: model) { size in pluginSize = size }
-            .aspectRatio(pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: min(maxHeight, max(pluginSize?.height ?? 300, 120) * 2))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+        let aspect = pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6
+        Group {
+            if !available {
+                VStack(spacing: 6) {
+                    if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {
+                        Text("The interface is shown in another place.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Show interface here") { model.claimAudioUnitInterface(slotID, place: place) }
+                            .controlSize(.small)
+                    } else {
+                        Text("This Audio Unit has no user interface of its own.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 70)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+                // Still embedded (hidden), so a freed interface can come back.
+                .background(embed.opacity(0).allowsHitTesting(false))
+            } else if let zoom, zoom > 0, let size = pluginSize {
+                embed
+                    .frame(width: size.width * zoom, height: size.height * zoom)
+                    .frame(maxWidth: .infinity)
+            } else if zoom == 0 {
+                embed
+                    .aspectRatio(aspect, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+            } else {
+                embed
+                    .aspectRatio(aspect, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: min(maxHeight, max(pluginSize?.height ?? 300, 120) * 2))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .bottomTrailing) {
+            if available, let corner { corner }
+        }
+    }
+
+    private var embed: some View {
+        AUInterfaceEmbed(unit: unit, slotID: slotID, place: place, model: model,
+                         onSize: { size in
+                             pluginSize = size
+                             model.setAudioUnitInterfaceSize(size, for: slotID)
+                         },
+                         onAvailable: { available = $0 })
+            // An interface moved between places: ask again.
+            .id(model.auInterfaceRevision)
     }
 }
 
@@ -142,6 +194,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     let place: String
     let model: RouterModel
     let onSize: (CGSize) -> Void
+    let onAvailable: (Bool) -> Void
 
     final class Coordinator {
         var viewController: NSViewController?
@@ -152,26 +205,25 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
         let report = onSize
+        let available = onAvailable
         model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
             // Never inside the SwiftUI update that creates this view (a kept interface comes back at once).
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let content else { return }
-                    let view: NSView
-                    if let controller {
-                        context.coordinator.viewController = controller
-                        view = controller.view
-                    } else {
-                        let label = NSTextField(labelWithString: String(localized: "This Audio Unit has no user interface of its own."))
-                        label.alignment = .center
-                        view = label
+                    guard let controller else {
+                        available(false)
+                        return
                     }
-                    var size = controller?.preferredContentSize ?? .zero
+                    context.coordinator.viewController = controller
+                    let view = controller.view
+                    var size = controller.preferredContentSize
                     if size.width < 50 || size.height < 50 { size = view.frame.size }
                     if size.width < 50 || size.height < 50 { size = view.fittingSize }
                     if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 300) }
                     content.pluginSize = size
                     content.pluginView = view
+                    available(true)
                     report(size)
                     content.onPluginResize = { [weak content] in
                         guard let content else { return }

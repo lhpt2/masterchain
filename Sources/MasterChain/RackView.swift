@@ -435,7 +435,9 @@ private struct RackSlotView: View {
             case .audioUnit:
                 if let unit = model.audioUnit(slot.id) {
                     // The Audio Unit's own interface, scaled to the rack's width.
-                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280)
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
+                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                         .id(ObjectIdentifier(unit))
                 } else {
                 // One line; double-click opens the Audio Unit's window.
@@ -477,6 +479,8 @@ private struct RackSlotView: View {
                 }
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu
+                } else if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+                    zoomMenu
                 } else if case .eq = slot.kind {
                     eqZoomMenu
                 }
@@ -505,6 +509,11 @@ private struct RackSlotView: View {
 
     /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
     private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
+        resizeHandle(canvasWidth: renderer.size.width)
+    }
+
+    /// Drag to resize graphics of this width (25–300 % of it); double-click to fit.
+    private func resizeHandle(canvasWidth width: CGFloat) -> some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(.white)
@@ -519,7 +528,7 @@ private struct RackSlotView: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
-                        let canvasWidth = max(renderer.size.width, 1)
+                        let canvasWidth = max(width, 1)
                         let current = panelWidth.value > 0 ? panelWidth.value : canvasWidth
                         let start = dragStartWidth ?? current
                         dragStartWidth = start
@@ -673,7 +682,9 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280)
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
+                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                     .id(ObjectIdentifier(unit))
                 DisclosureGroup("Controls", isExpanded: $showControls) {
                     AUParameterList(unit: unit)

@@ -85,12 +85,30 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         })
         tint()
 
+        self.model = model
+        self.slotID = slotID
         // The plugin's view arrives asynchronously (AUv3 views may come from another process).
-        unit.requestViewController { [weak self] controller in
+        requestInterface()
+        // An interface moved between places (effects window, rack, this window): ask again.
+        observers.append(model.$auInterfaceRevision.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.requestInterface() } }
+        })
+    }
+
+    private weak var model: RouterModel?
+    private var slotID = UUID()
+
+    private func requestInterface() {
+        guard let model else { return }
+        model.audioUnitInterface(slotID, unit: unit, place: "window") { [weak self] controller in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.show(controller) }
             }
         }
+    }
+
+    @objc private func showInterfaceHere() {
+        model?.claimAudioUnitInterface(slotID, place: "window")
     }
 
     private func show(_ controller: NSViewController?) {
@@ -98,11 +116,27 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if let controller {
             viewController = controller
             view = controller.view
-        } else {
+        } else if content.pluginView is NSButton || content.pluginView is NSTextField {
+            return // already offering to bring it here (or saying there is none)
+        } else if model?.audioUnitInterfaceShownElsewhere(slotID, place: "window") != true {
             let label = NSTextField(labelWithString: String(localized: "This Audio Unit has no user interface of its own. Its settings are in the effects window."))
             label.alignment = .center
             label.lineBreakMode = .byWordWrapping
-            view = label
+            content.pluginSize = NSSize(width: 360, height: 80)
+            content.pluginView = label
+            fitWindow()
+            return
+        } else {
+            // The unit gives out only one interface, and it is shown elsewhere.
+            viewController = nil
+            let button = NSButton(title: String(localized: "Show interface here"), target: self,
+                                  action: #selector(showInterfaceHere))
+            button.bezelStyle = .rounded
+            button.sizeToFit()
+            content.pluginSize = NSSize(width: max(button.frame.width + 40, 260), height: 80)
+            content.pluginView = button
+            fitWindow()
+            return
         }
         var size = viewController?.preferredContentSize ?? .zero
         if size.width < 50 || size.height < 50 { size = view.fittingSize }

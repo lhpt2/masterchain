@@ -1180,8 +1180,9 @@ final class RouterModel: ObservableObject {
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth,
-                  jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
+            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
+            guard jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
             return renderer.size.width * zoom
         }
         return widths.max().map { $0 + 24 } ?? 0
@@ -1298,6 +1299,32 @@ final class RouterModel: ObservableObject {
     /// requested from the unit (`nil` if it has none).
     /// `place` tells apart the places showing it at the same time (effects window, rack): a
     /// view can only be in one place, so each gets an interface of its own.
+    /// Changes when an interface moved from one place to another (the places then refresh).
+    @Published private(set) var auInterfaceRevision = 0
+    /// Natural size of each Audio Unit's interface (for the rack's zoom and width).
+    @Published private(set) var auInterfaceSizes: [UUID: CGSize] = [:]
+
+    func setAudioUnitInterfaceSize(_ size: CGSize, for slotID: UUID) {
+        if auInterfaceSizes[slotID] != size { auInterfaceSizes[slotID] = size }
+    }
+
+    /// Whether another place than `place` shows the slot's interface right now.
+    func audioUnitInterfaceShownElsewhere(_ slotID: UUID, place: String) -> Bool {
+        let key = "\(slotID.uuidString)-\(place)"
+        return auInterfaces.contains { $0.value.slot == slotID && $0.key != key }
+    }
+
+    /// Moves a slot's interface from the place showing it to `place` (for units that hand out
+    /// only one interface): the other place then offers to take it back.
+    func claimAudioUnitInterface(_ slotID: UUID, place: String) {
+        let key = "\(slotID.uuidString)-\(place)"
+        guard auInterfaces[key] == nil,
+              let other = auInterfaces.first(where: { $0.value.slot == slotID && $0.key != key }) else { return }
+        auInterfaces[key] = other.value
+        auInterfaces[other.key] = nil
+        auInterfaceRevision += 1
+    }
+
     func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String,
                             completion: @escaping (NSViewController?) -> Void) {
         let key = "\(slotID.uuidString)-\(place)"

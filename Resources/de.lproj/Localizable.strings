@@ -307,3 +307,5 @@
 "%lld plugins" = "%lld Plugins";
 "JSFX search folders" = "JSFX-Suchordner";
 "Other JSFX file…" = "Andere JSFX-Datei…";
+"The interface is shown in another place." = "Die Oberfläche wird gerade an anderer Stelle gezeigt.";
+"Show interface here" = "Oberfläche hierher holen";

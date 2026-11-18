@@ -182,6 +182,8 @@ struct EffectsSummaryView: View {
                 Divider()
                 Toggle("Glass windows", isOn: $model.glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
+                Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
+                    .help("Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected.")
                 Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
                     .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
             } label: {

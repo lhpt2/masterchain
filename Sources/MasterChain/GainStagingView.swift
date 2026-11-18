@@ -42,7 +42,7 @@ struct EffectMeters: View {
     var compact = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
             let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 meter("In", levels.input)
@@ -256,7 +256,7 @@ struct GainStagingSideStrip: View {
 
                 // A vertical meter when there is room for it; a ring meter in low windows.
                 GeometryReader { geo in
-                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+                    TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                         let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
                         let level = side == .input ? levels.input : levels.output
                         if geo.size.height >= Self.minimumBarMeterHeight {

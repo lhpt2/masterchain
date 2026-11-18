@@ -289,3 +289,5 @@
 "The state could not be loaded: %@" = "Der State konnte nicht geladen werden: %@";
 "Delete the state “%@”?" = "Den State „%@“ löschen?";
 "More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";
+"Reduce graphics load" = "Grafik schonen";
+"Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected." = "Plugin-Grafiken, Meter und Vorschauen werden seltener aktualisiert – für viele Plugins auf dem Bildschirm. Der Ton bleibt unberührt.";

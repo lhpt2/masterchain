@@ -15,6 +15,16 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
+/// `folder`; a folder with an earlier name is renamed to it.
+fn renamed(folder: PathBuf, former: &[PathBuf]) -> PathBuf {
+    if !folder.exists() {
+        if let Some(old) = former.iter().find(|f| f.is_dir()) {
+            let _ = std::fs::rename(old, &folder);
+        }
+    }
+    folder
+}
+
 pub struct Folders {
     pub scenes: PathBuf,
     pub chains: PathBuf,
@@ -30,7 +40,7 @@ impl Folders {
         let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER/Effects");
         Self {
             scenes: data.join("scenes"),
-            chains: data.join("fx chains"),
+            chains: renamed(data.join("fx_chains"), &[data.join("fx chains")]),
             current: config.join("current.mcscene"),
             jsfx: vec![data.join("jsfx"), reaper],
         }

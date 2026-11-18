@@ -10,7 +10,7 @@ default output back.
 Effects: the built-in 10-band EQ and JSFX (via ysfx, without graphics – sliders instead).
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.
 
-Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx chains`) use the same files as
+Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use the same files as
 the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
 Audio Units are kept in the files and pass audio through.
 

@@ -882,9 +882,9 @@ final class RouterModel: ObservableObject {
         NSWorkspace.shared.open(scenesFolder)
     }
 
-    /// ~/Library/Application Support/MasterChain/fx chains
+    /// ~/Library/Application Support/MasterChain/fx_chains
     var chainsFolder: URL {
-        AppFolders.folder("fx chains", former: ["FX Chains"])
+        AppFolders.folder("fx_chains", former: ["fx chains", "FX Chains"])
     }
 
     /// Saved chains, alphabetically.

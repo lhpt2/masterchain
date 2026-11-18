@@ -14,9 +14,9 @@ struct JSFXPreset: Identifiable, Hashable {
 /// are saved as one `.rpl` file per plugin in MasterChain's folder; REAPER can import them
 /// (FX window → Presets → Import preset library).
 enum JSFXPresets {
-    /// ~/Library/Application Support/MasterChain/jsfx presets
+    /// ~/Library/Application Support/MasterChain/jsfx_presets
     static var userFolder: URL {
-        AppFolders.folder("jsfx presets", former: ["JSFX Presets"])
+        AppFolders.folder("jsfx_presets", former: ["jsfx presets", "JSFX Presets"])
     }
 
     /// The 10-band EQ's own presets: the same RPL format, its settings stored as sliders

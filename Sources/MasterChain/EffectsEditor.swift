@@ -295,6 +295,17 @@ struct EffectsEditorView: View {
             Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
                 .disabled(index == chain.count - 1)
             Divider()
+            Menu("Replace with") {
+                Button("10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
+                    .disabled(slot.eqProfileID != nil)
+                if Features.jsfx {
+                    Button("JSFX plugin…") {
+                        selection.slotID = slot.id
+                        selection.jsfxBrowser = .replace(slotID: slot.id)
+                    }
+                }
+            }
+            Divider()
             Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
         }
     }

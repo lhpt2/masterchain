@@ -33,6 +33,7 @@ The app is available in English and German. It follows the system language.
 
 - For **every output** of the interface, you choose what plays there: **Off**, **L**, **R** or
   **L+R** (mono sum)
+- Interfaces with many outputs show the first 4 pairs; *Show all outputs* unfolds the rest
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
 - **Aux outputs**: the link button next to a pair lets it **follow** another pair. It then gets

@@ -762,6 +762,24 @@ final class RouterModel: ObservableObject {
         return saved != sceneFingerprint()
     }
 
+    /// A note when a scene or chain was made with a bigger version of MasterChain: effects this
+    /// version doesn't run (they pass audio through) or doesn't know (left out). `nil` if none.
+    func versionNotice(kind: String, slots: [EffectSlot], skipped: Int) -> String? {
+        let audioUnits = Features.audioUnits ? 0 : slots.filter { $0.audioUnit != nil }.count
+        let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
+        var parts: [String] = []
+        if audioUnits > 0 { parts.append(String(localized: "\(audioUnits) Audio Unit(s)")) }
+        if jsfx > 0 { parts.append(String(localized: "\(jsfx) JSFX plugin(s)")) }
+        var notes: [String] = []
+        if !parts.isEmpty {
+            notes.append(String(localized: "This \(kind) was made with a bigger version of MasterChain: \(parts.joined(separator: ", ")) aren't available here – audio passes through them unchanged."))
+        }
+        if skipped > 0 {
+            notes.append(String(localized: "\(skipped) effect(s) of a kind this version doesn't know were left out."))
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+
     /// Applies a saved scene to the selected interface (what it doesn't have is left out).
     func loadScene(_ url: URL) {
         let state: MasterChainScene
@@ -822,6 +840,10 @@ final class RouterModel: ObservableObject {
             for (key, rack) in racks { restoreRack(key: key, rack) }
         }
         setCurrentScene(url.deletingPathExtension().lastPathComponent)
+        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 },
+                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }) {
+            errorMessage = notice
+        }
     }
 
     /// File name of the state the selected interface loads at launch, or `nil` for the last
@@ -911,6 +933,9 @@ final class RouterModel: ObservableObject {
             }
             // Replacing names the pair's chain; appending leaves it (now shown as modified).
             if !append { rememberLoadedChain(preset.name, for: pair) }
+            if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: preset.skippedSlots) {
+                errorMessage = notice
+            }
             if restoreWindows ?? restoreWindowsWithChains {
                 // Same order as in the file; slots that didn't fit into the chain are skipped.
                 for (saved, slot) in zip(preset.slots, result.slots) {

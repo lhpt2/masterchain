@@ -9,6 +9,9 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     public var version: Int
     public var name: String
     public var slots: [Slot]
+    /// Effects left out when reading the file because this version doesn't know their kind
+    /// (not saved; see `LossyArray`).
+    public var skippedSlots = 0
     /// The chain's own rack window, if it was open and rack windows were saved with the chain.
     public var rack: RackWindowState?
 
@@ -86,7 +89,9 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         name = try c.decode(String.self, forKey: .name)
-        slots = try c.decode(LossyArray<Slot>.self, forKey: .slots).elements
+        let lossy = try c.decode(LossyArray<Slot>.self, forKey: .slots)
+        slots = lossy.elements
+        skippedSlots = lossy.skipped
         rack = try c.decodeIfPresent(RackWindowState.self, forKey: .rack)
     }
 

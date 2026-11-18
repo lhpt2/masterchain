@@ -25,10 +25,37 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var colorCoding: Bool
     /// Pair index → color (preset name or "#RRGGBB").
     public var pairColors: [String: String]
+    /// Open rack windows (rack key "all" or "pair-N" → position, size, placement), if windows
+    /// were saved with the scene. (The effects' own windows are stored in `chains`.)
+    public var racks: [String: ChainPreset.RackWindowState]?
+    /// Display settings, if saved with the scene.
+    public var display: Display?
+
+    /// How MasterChain looks: window style, rack and menu views.
+    public struct Display: Codable, Equatable, Sendable {
+        public var glassWindows: Bool
+        public var minimalTitleBars: Bool
+        public var reduceGraphics: Bool
+        public var rackCompact: Bool
+        public var showGainStaging: Bool
+        /// Raw value of the menu's effects view (compact / list / one plugin).
+        public var menuEffectsMode: String
+
+        public init(glassWindows: Bool, minimalTitleBars: Bool, reduceGraphics: Bool,
+                    rackCompact: Bool, showGainStaging: Bool, menuEffectsMode: String) {
+            self.glassWindows = glassWindows
+            self.minimalTitleBars = minimalTitleBars
+            self.reduceGraphics = reduceGraphics
+            self.rackCompact = rackCompact
+            self.showGainStaging = showGainStaging
+            self.menuEffectsMode = menuEffectsMode
+        }
+    }
 
     public init(name: String, deviceName: String, routes: [Int], follows: [Int], volumes: [PairVolume],
                 chains: [ChainPreset], chainBypassed: [Bool], autoGain: [Bool],
-                colorCoding: Bool, pairColors: [String: String]) {
+                colorCoding: Bool, pairColors: [String: String],
+                racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil) {
         version = Self.currentVersion
         self.name = name
         self.deviceName = deviceName
@@ -40,6 +67,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         self.autoGain = autoGain
         self.colorCoding = colorCoding
         self.pairColors = pairColors
+        self.racks = racks
+        self.display = display
     }
 
     public func encoded() throws -> Data {

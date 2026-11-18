@@ -648,6 +648,15 @@ final class RouterModel: ObservableObject {
         AppFolders.folder("scenes", former: ["Scenes", "States"])
     }
 
+    /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
+    /// and the display settings – when saving and when loading.
+    @Published var sceneIncludesWindows: Bool = UserDefaults.standard.object(forKey: "sceneIncludesWindows") as? Bool ?? true {
+        didSet { defaults.set(sceneIncludesWindows, forKey: "sceneIncludesWindows") }
+    }
+    @Published var sceneIncludesDisplay: Bool = UserDefaults.standard.object(forKey: "sceneIncludesDisplay") as? Bool ?? true {
+        didSet { defaults.set(sceneIncludesDisplay, forKey: "sceneIncludesDisplay") }
+    }
+
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
     var currentScene: String? {
         (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
@@ -678,6 +687,7 @@ final class RouterModel: ObservableObject {
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
         captureAudioUnitStates()
         let zoom = rackZoom
+        let windows = sceneIncludesWindows ? jsfxGraphicsWindows : [:]
         let state = MasterChainScene(
             name: name, deviceName: device.name,
             routes: routes.map { Int($0.rawValue) },
@@ -685,11 +695,18 @@ final class RouterModel: ObservableObject {
             volumes: (0..<pairCount).map { volume(for: $0) },
             chains: (0..<pairCount).map { pair in
                 ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
+                            window: { windows[$0]?.windowState },
                             rackZoom: { zoom[$0] })
             },
             chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
-            colorCoding: colorCodePairs, pairColors: pairColors)
+            colorCoding: colorCodePairs, pairColors: pairColors,
+            racks: sceneIncludesWindows ? rackWindows.mapValues(\.rackState) : nil,
+            display: sceneIncludesDisplay
+                ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
+                                           reduceGraphics: reduceGraphics, rackCompact: rackCompact,
+                                           showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
+                : nil)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
             try state.encoded().write(to: url, options: .atomic)
@@ -739,6 +756,25 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
+        if sceneIncludesDisplay, let display = state.display {
+            glassWindows = display.glassWindows
+            minimalTitleBars = display.minimalTitleBars
+            reduceGraphics = display.reduceGraphics
+            rackCompact = display.rackCompact
+            showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+        }
+        if sceneIncludesWindows, let racks = state.racks {
+            // The effects' windows where they were (Audio Units only once they're loaded).
+            for (pair, preset) in state.chains.prefix(count).enumerated() {
+                for (saved, slot) in zip(preset.slots, chains[pair]) {
+                    if let window = saved.window, canOpenWindow(slot.id) { restorePluginWindow(slot.id, window) }
+                }
+            }
+            // Exactly the scene's rack windows.
+            for key in rackWindows.keys where racks[key] == nil { rackWindows[key]?.close() }
+            for (key, rack) in racks { restoreRack(key: key, rack) }
+        }
         setCurrentScene(url.deletingPathExtension().lastPathComponent)
     }
 
@@ -1295,6 +1331,15 @@ final class RouterModel: ObservableObject {
     }
 
     /// Opens a pair's rack window at a saved position, size and placement.
+    /// Opens a rack window ("all" or "pair-N") at a saved position, size and placement.
+    private func restoreRack(key: String, _ state: ChainPreset.RackWindowState) {
+        let pair = Self.rackPair(key: key)
+        if let pair, pair >= pairCount { return }
+        if let placement = RackPlacement(rawValue: state.placement) { rackPlacements[key] = placement }
+        showRack(pair: pair, activate: false)
+        rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+    }
+
     private func restoreRack(pair: Int, _ state: ChainPreset.RackWindowState) {
         guard pair < pairCount else { return }
         if let placement = RackPlacement(rawValue: state.placement) {

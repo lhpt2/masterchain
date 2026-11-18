@@ -612,6 +612,11 @@ struct ScenesMenu: View {
             }
             .help("What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)")
             Divider()
+            Toggle("Save and load window layout with scenes", isOn: $model.sceneIncludesWindows)
+                .help("Open FX, EQ and rack windows with their positions, sizes and placements")
+            Toggle("Save and load display settings with scenes", isOn: $model.sceneIncludesDisplay)
+                .help("Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view")
+            Divider()
             Button("Show scenes folder") { model.revealScenesFolder() }
         } label: {
             if let name = model.currentScene {

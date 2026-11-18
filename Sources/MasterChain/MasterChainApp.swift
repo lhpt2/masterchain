@@ -332,7 +332,11 @@ private struct MenuSinglePlugin: View {
                             JSFXGraphicsPanel(renderer: renderer, maxHeight: 180)
                         }
                     case .audioUnit:
-                        EmptyView() // its interface opens in a window (button above)
+                        // Its interface (not with "Reduce graphics load"; then use its window).
+                        if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                            AUInterfacePanel(unit: unit, slotID: slot.id, place: "menu", maxHeight: 180)
+                                .id(ObjectIdentifier(unit))
+                        }
                     }
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)

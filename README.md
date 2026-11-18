@@ -192,7 +192,8 @@ settings (glass windows, minimal title bars, reduce graphics load, compact rack,
 view). Loading one applies it to the selected interface; channels or pairs it doesn't have are left out. Scenes are `.mcscene` files in
 `~/Library/Application Support/MasterChain/scenes` (states saved by earlier versions are taken
 over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
-interface); it takes precedence over the pairs' launch chains.
+interface); it takes precedence over the pairs' launch chains. A ✱ after the scene's name shows that the
+setup changed since it was loaded or saved (window positions don't count).
 
 The effects editor is laid out like REAPER's FX window: the chain is listed on the left (top to
 bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click

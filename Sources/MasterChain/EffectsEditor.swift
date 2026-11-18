@@ -212,6 +212,15 @@ struct EffectsEditorView: View {
                 }
                 .padding(.trailing, 4)
             }
+            // Double-click the empty space (below the effects) to add one.
+            .background(
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        if chain.count < EffectChain.maxSlotsPerPair { selection.jsfxBrowser = .add }
+                    }
+            )
+            .help("Double-click the empty space to add an effect")
 
             Text("Signal flow: routing → effects (top to bottom) → volume")
                 .font(.caption2)

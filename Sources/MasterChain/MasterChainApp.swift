@@ -414,6 +414,9 @@ struct VolumeView: View {
 struct RoutingView: View {
     @EnvironmentObject private var model: RouterModel
     let device: OutputDevice
+    /// Interfaces with many outputs: show all, or only the first pairs (no scroll bar in the menu).
+    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    private static let collapsedChannels = 8 // 4 pairs
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -431,19 +434,25 @@ struct RoutingView: View {
                 .fixedSize()
             }
 
-            // Up to 12 channels without a ScrollView (it would collapse to zero height in the
-            // menu bar window); above that, scrollable with a fixed height.
-            if channelCount <= 12 {
-                rows
-            } else {
-                ScrollView { rows.padding(.trailing, 8) }
-                    .frame(height: 320)
+            // The first 4 pairs, and the rest on request – instead of a scroll bar in the menu.
+            rows
+            if channelCount > Self.collapsedChannels {
+                Button {
+                    showsAll.toggle()
+                } label: {
+                    Label(showsAll ? String(localized: "Show fewer outputs")
+                                   : String(localized: "Show all outputs (\(channelCount))"),
+                          systemImage: showsAll ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                }
+                .buttonStyle(.borderless)
             }
         }
         .onAppear { model.ensureRoutes() }
     }
 
     private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
+    private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
     /// Lets a pair follow another one (aux output after that pair's effect chain).
     private func followMenu(pair: Int) -> some View {
@@ -476,7 +485,7 @@ struct RoutingView: View {
 
     private var rows: some View {
         VStack(spacing: 4) {
-            ForEach(0..<channelCount, id: \.self) { channel in
+            ForEach(0..<shownChannels, id: \.self) { channel in
                 let leader = model.leader(of: channel / 2)
                 // An aux output pair takes one row (on its first channel).
                 if leader == nil || channel % 2 == 0 {
@@ -528,7 +537,7 @@ struct RoutingView: View {
                     .frame(height: 24)
                 }
                 // Visually group pairs: 1/2 | 3/4 | …
-                if channel % 2 == 1, channel < channelCount - 1 {
+                if channel % 2 == 1, channel < shownChannels - 1 {
                     Divider().opacity(0.4)
                 }
             }

@@ -367,6 +367,9 @@ final class RouterModel: ObservableObject {
     /// Why an Audio Unit slot isn't running, by slot.
     @Published private(set) var auErrors: [UUID: String] = [:]
     private var auStateTimer: Timer?
+    /// The Audio Unit interface shown in the effects window, per slot (with the unit it belongs
+    /// to). Kept and reused: many units hand out their interface only once.
+    private var auInterfaces: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -1280,6 +1283,23 @@ final class RouterModel: ObservableObject {
         (effectNodes[slotID] as? AUNode)?.renderError
     }
 
+    /// The interface of a slot's Audio Unit for the effects window: the kept one, or a new one
+    /// requested from the unit (`nil` if it has none).
+    func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, completion: @escaping (NSViewController?) -> Void) {
+        if let kept = auInterfaces[slotID], kept.unit == ObjectIdentifier(unit) {
+            completion(kept.controller)
+            return
+        }
+        unit.requestViewController { [weak self] controller in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let controller { self?.auInterfaces[slotID] = (ObjectIdentifier(unit), controller) }
+                    completion(controller)
+                }
+            }
+        }
+    }
+
     func isLoadingAudioUnit(_ slotID: UUID) -> Bool {
         loadingAUs[slotID] != nil
     }
@@ -1474,6 +1494,10 @@ final class RouterModel: ObservableObject {
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
         loadedAUs = loadedAUs.filter { slotIDs.contains($0.key) }
+        // Kept interfaces of removed slots or replaced units go.
+        auInterfaces = auInterfaces.filter { id, kept in
+            (nodes[id] as? AUNode).map { ObjectIdentifier($0.unit) == kept.unit } ?? false
+        }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

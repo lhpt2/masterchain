@@ -201,7 +201,8 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
         let report = onSize
-        unit.requestViewController { [weak content] controller in
+        model.audioUnitInterface(slotID, unit: unit) { [weak content] controller in
+            // Never inside the SwiftUI update that creates this view (a kept interface comes back at once).
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let content else { return }

@@ -325,11 +325,11 @@ right stay (of the window buttons only close), and you still drag the window by 
 
 ### Audio Units (branch `au_support`, work in progress)
 
-**Add** in the effects window (and *Replace…* when you right-click an effect) opens one plugin browser for
+**Add** in the effects window (or a double-click on the empty space of the chain list; *Replace…* when you right-click an effect) opens one plugin browser for
 all formats, like REAPER's: the built-in EQ, JSFX plugins and the Audio Unit effects installed on this Mac
 (AUv2 and AUv3), with categories (format, JSFX tags and folders, AU manufacturers) and search. Audio Units are
 the ones macOS has registered (AUv2 in `/Library/Audio/Plug-Ins/Components` or
-`~/Library/Audio/Plug-Ins/Components`, AUv3 with their app); *Show AU folder* opens the latter,
+`~/Library/Audio/Plug-Ins/Components`, AUv3 with their app); *Show AU folder* (in the row under the search field) opens the latter,
 *Reload* reads them again (the list also updates by itself when plugins are installed), and
 *Hide Apple's effects* leaves out the ones macOS brings along. An Audio Unit runs in the chain like any other effect: bypass, gain staging, Out = In,
 saved chains. *Open in window* shows its own interface (or the generic one macOS provides), which scales with the window (keeping its proportions); the

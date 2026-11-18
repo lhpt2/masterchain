@@ -473,6 +473,20 @@ struct PluginBrowser: View {
             TextField("Search by name, manufacturer, folder or tag", text: $query)
                 .textFieldStyle(.roundedBorder)
 
+            HStack(spacing: 12) {
+                Text("Audio Units:").font(.callout).foregroundStyle(.secondary)
+                Toggle("Hide Apple's effects", isOn: $hideAppleAudioUnits)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
+                Spacer()
+                Button("Reload") { allAudioUnits = model.availableAudioUnits() }
+                    .help("Read the installed Audio Units again (e.g. after installing a plugin)")
+                Button("Show AU folder") { model.revealAudioUnitFolder() }
+                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app.")
+            }
+            .controlSize(.small)
+
             HStack(alignment: .top, spacing: 10) {
                 categoryList
                     .frame(width: 170)
@@ -526,19 +540,6 @@ struct PluginBrowser: View {
                 }
             }
 
-            HStack(spacing: 12) {
-                Text("Audio Units:").font(.callout).foregroundStyle(.secondary)
-                Toggle("Hide Apple's effects", isOn: $hideAppleAudioUnits)
-                    .toggleStyle(.checkbox)
-                    .font(.callout)
-                    .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
-                Spacer()
-                Button("Reload") { allAudioUnits = model.availableAudioUnits() }
-                    .help("Read the installed Audio Units again (e.g. after installing a plugin)")
-                Button("Show AU folder") { model.revealAudioUnitFolder() }
-                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app.")
-            }
-            .controlSize(.small)
 
             HStack {
                 if Features.jsfx {

@@ -211,7 +211,8 @@ final class AUWindowContentView: NSView {
     var onPluginResize: (() -> Void)?
     var pluginView: NSView? {
         didSet {
-            oldValue?.removeFromSuperview()
+            // Only if it's still here: it may have moved to another place meanwhile.
+            if let oldValue, oldValue.superview === scaler { oldValue.removeFromSuperview() }
             if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
             frameObserver = nil
             if let pluginView {

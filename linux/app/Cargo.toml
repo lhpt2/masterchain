@@ -1,9 +1,16 @@
 [package]
 name = "masterchain"
-description = "MasterChain for Linux: a PipeWire/JACK effect router with an egui interface"
+description = "Routes the system's stereo output to several outputs of an audio interface, each with its own effect chain"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 masterchain-core = { path = "../core" }
+cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+eframe = "0.37"
+serde = "1"
+jack = "0.14"
+rtrb = "0.4"
+dirs = "7"
+uuid = { version = "1", features = ["v4"] }

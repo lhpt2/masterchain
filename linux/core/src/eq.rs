@@ -160,6 +160,11 @@ impl EqProcessor {
         self.preamp = db_to_gain(profile.preamp);
     }
 
+    /// Takes over the filter memory of the processor this one replaces (no click).
+    pub fn continue_from(&mut self, previous: &EqProcessor) {
+        self.state = previous.state;
+    }
+
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         for (channel, data) in [left, right].into_iter().enumerate() {
             let state = &mut self.state[channel];

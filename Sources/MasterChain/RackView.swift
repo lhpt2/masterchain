@@ -378,6 +378,31 @@ private struct RackSlotView: View {
                 #else
                 jsfxLine
                 #endif
+            case .audioUnit:
+                #if AUDIO_UNITS
+                // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
+                if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                    // The Audio Unit's own interface, scaled to the rack's width.
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
+                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
+                        .id(ObjectIdentifier(unit))
+                } else {
+                // One line; double-click opens the Audio Unit's window.
+                HStack(spacing: 6) {
+                    Image(systemName: model.auErrors[slot.id] == nil ? "waveform" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.auErrors[slot.id] == nil ? Color.secondary : Color.orange)
+                    Text(model.slotName(slot))
+                        .font(.caption)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { model.openEffect(slot.id, in: pair) }
+                }
+                #else
+                jsfxLine // just the name (Audio Units are part of the Full version)
+                #endif
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -417,9 +442,21 @@ private struct RackSlotView: View {
                     EQPresetsMenu(profileID: profileID, compact: true)
                         .menuStyle(.borderlessButton)
                 }
+                #if AUDIO_UNITS
+                if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+                    AUPresetsMenu(slotID: slot.id, compact: true)
+                        .menuStyle(.borderlessButton)
+                }
+                #endif
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id)?.hasGraphics == true {
                     zoomMenu
-                } else if case .eq = slot.kind {
+                }
+                #if AUDIO_UNITS
+                if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+                    zoomMenu
+                }
+                #endif
+                if case .eq = slot.kind {
                     eqZoomMenu
                 }
                 if model.canOpenWindow(slot.id) {
@@ -448,6 +485,11 @@ private struct RackSlotView: View {
     /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
     #if JSFX_GRAPHICS
     private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
+        resizeHandle(canvasWidth: renderer.size.width)
+    }
+
+    /// Drag to resize graphics of this width (25–300 % of it); double-click to fit.
+    private func resizeHandle(canvasWidth width: CGFloat) -> some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(.white)
@@ -462,7 +504,7 @@ private struct RackSlotView: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { drag in
-                        let canvasWidth = max(renderer.size.width, 1)
+                        let canvasWidth = max(width, 1)
                         let current = panelWidth.value > 0 ? panelWidth.value : canvasWidth
                         let start = dragStartWidth ?? current
                         dragStartWidth = start
@@ -610,6 +652,36 @@ private struct RackSlotView: View {
                 }
                 .font(.caption)
             }
+        case .audioUnit(let component, _):
+            #if AUDIO_UNITS
+            let _ = component
+            if let error = model.auErrors[slot.id] {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else if let unit = model.audioUnit(slot.id) {
+                if !model.reduceGraphics {
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
+                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
+                    .id(ObjectIdentifier(unit))
+                }
+                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    AUParameterList(unit: unit)
+                        .padding(.top, 4)
+                }
+                .font(.caption)
+            } else {
+                Text("Loading…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            #else
+            Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            #endif
         case .jsfx(_, let values):
             #if canImport(CYSFX)
             if let error = model.jsfxErrors[slot.id] {

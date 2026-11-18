@@ -81,9 +81,16 @@ let package = Package(
             name: "MasterChain",
             dependencies: ["MasterChainCore", "CYSFX"],
             path: "Sources/MasterChain",
+<<<<<<< HEAD
             // This branch's variant (Basic): JSFX plugins without their graphics – no
             // JSFX_GRAPHICS, and the graphics code isn't built (see Features.swift).
-            exclude: ["JSFXGraphicsView.swift"],
+            exclude: ["JSFXGraphicsView.swift", "AUNode.swift", "AUViews.swift", "AUWindow.swift"],
+=======
+            // This branch's variant (Graphics): JSFX plugins with graphics, no Audio Units
+            // (see Features.swift).
+            exclude: ["AUNode.swift", "AUViews.swift", "AUWindow.swift"],
+            swiftSettings: [.define("JSFX_GRAPHICS")],
+>>>>>>> jsfx-graphics
             linkerSettings: [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

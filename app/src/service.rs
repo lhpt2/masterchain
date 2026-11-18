@@ -97,7 +97,7 @@ impl Service {
     fn new() -> Self {
         let folders = Folders::new();
         let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
-        let make_default = settings.as_ref().map_or(true, |s| s.make_default);
+        let make_default = settings.as_ref().is_none_or(|s| s.make_default);
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(DEFAULT_CHANNELS),

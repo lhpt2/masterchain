@@ -589,14 +589,9 @@ impl App {
         let ppp = ui.ctx().pixels_per_point();
         let (input, keys) = ui.input(|i| {
             let m = i.modifiers;
-            let mods = (m.shift as u32) * masterchain_ysfx::MOD_SHIFT
-                | (m.ctrl as u32) * masterchain_ysfx::MOD_CTRL
-                | (m.alt as u32) * masterchain_ysfx::MOD_ALT
-                | (m.mac_cmd as u32) * masterchain_ysfx::MOD_SUPER;
+            let mods = ((m.shift as u32) * masterchain_ysfx::MOD_SHIFT) | ((m.ctrl as u32) * masterchain_ysfx::MOD_CTRL) | ((m.alt as u32) * masterchain_ysfx::MOD_ALT) | ((m.mac_cmd as u32) * masterchain_ysfx::MOD_SUPER);
             let pos = i.pointer.latest_pos().map_or(egui::pos2(-1.0, -1.0), |p| ((p - rect.min) * ppp).to_pos2());
-            let buttons = (i.pointer.primary_down() as u32) * masterchain_ysfx::BUTTON_LEFT
-                | (i.pointer.middle_down() as u32) * masterchain_ysfx::BUTTON_MIDDLE
-                | (i.pointer.secondary_down() as u32) * masterchain_ysfx::BUTTON_RIGHT;
+            let buttons = ((i.pointer.primary_down() as u32) * masterchain_ysfx::BUTTON_LEFT) | ((i.pointer.middle_down() as u32) * masterchain_ysfx::BUTTON_MIDDLE) | ((i.pointer.secondary_down() as u32) * masterchain_ysfx::BUTTON_RIGHT);
             let over = i.pointer.latest_pos().is_some_and(|p| rect.contains(p));
             let (wheel, hwheel) = if over { (i.smooth_scroll_delta().y / 50.0, i.smooth_scroll_delta().x / 50.0) } else { (0.0, 0.0) };
             let mut keys = Vec::new();
@@ -638,7 +633,7 @@ impl App {
             if changed == "1" || !self.textures.contains_key(&id) {
                 if let Ok(mut pixels) = std::fs::read(path) {
                     if pixels.len() == w * h * 4 && w > 0 {
-                        for px in pixels.chunks_exact_mut(4) {
+                        for px in pixels.as_chunks_mut::<4>().0 {
                             px.swap(0, 2); // BGRA → RGBA
                             px[3] = 255;
                         }

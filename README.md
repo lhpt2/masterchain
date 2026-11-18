@@ -185,7 +185,7 @@ the selected interface in one file, like a meta preset: the outputs' routing and
 and mute, every pair's effect chain with all settings (and the plugins' sizes in the rack), chain
 bypass, auto gain and colors. Loading one applies it to the selected interface; channels or pairs
 it doesn't have are left out. Scenes are `.mcscene` files in
-`~/Library/Application Support/MasterChain/Scenes` (states saved by earlier versions are taken
+`~/Library/Application Support/MasterChain/scenes` (states saved by earlier versions are taken
 over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
 interface); it takes precedence over the pairs' launch chains.
 
@@ -198,7 +198,7 @@ the list of effects (with ✱ after effects were added, removed or reordered).
 
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
 chains into any pair: replacing its chain, or appended to it. Saved chains are files in
-`~/Library/Application Support/MasterChain/FX Chains`. They are self-contained: EQ settings are
+`~/Library/Application Support/MasterChain/fx chains`. They are self-contained: EQ settings are
 stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
 and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
@@ -214,7 +214,7 @@ saved settings, so loading a chain never changes other EQs.
 - **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
   plugin), as in REAPER.
 - **Save preset…** stores the current slider values under a name. Your presets are saved per
-  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/JSFX Presets`. That's
+  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/jsfx presets`. That's
   REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
   preset library*), and libraries from REAPER can be copied there.
 - Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.

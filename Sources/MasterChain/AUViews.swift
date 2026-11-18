@@ -133,13 +133,19 @@ struct AUInterfacePanel: View {
     var zoom: Double? = nil
     /// Shown at the bottom-right corner (e.g. the rack's resize handle).
     var corner: AnyView? = nil
+    /// Without an interface of its own here (it's shown elsewhere): nothing at all instead of a
+    /// preview (the compact rack). It comes back when the interface is free.
+    var hidesWhenUnavailable = false
     @State private var pluginSize: CGSize?
     @State private var available = true
 
     var body: some View {
         let aspect = pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6
         Group {
-            if !available {
+            if !available && hidesWhenUnavailable {
+                // Kept (invisible), so a freed interface can come back.
+                embed.frame(width: 1, height: 1).opacity(0).allowsHitTesting(false)
+            } else if !available {
                 VStack(spacing: 6) {
                     if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {
                         livePreview

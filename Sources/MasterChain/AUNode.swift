@@ -139,6 +139,14 @@ final class AUNode: EffectNode {
         return status == noErr ? nil : status
     }
 
+    /// Main thread: tells listeners (the plugin's own interface, hosts' views) that all
+    /// parameters may have changed – after loading a preset or a saved state.
+    func notifyParametersChanged() {
+        var parameter = AudioUnitParameter(mAudioUnit: audioUnit, mParameterID: kAUParameterListener_AnyParameter,
+                                           mScope: kAudioUnitScope_Global, mElement: 0)
+        AUParameterListenerNotify(nil, nil, &parameter)
+    }
+
     /// Main thread: the unit's full state as a property list, to save with the slot.
     var stateData: Data? {
         guard let state = unit.fullState else { return nil }

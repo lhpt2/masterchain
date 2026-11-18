@@ -28,11 +28,12 @@ can be closed again:
 
     masterchain                 main window (starts the service if needed)
     masterchain rack 3/4        all effects of output 3/4 side by side
-    masterchain fx 3/4 2        the second effect of 3/4 in its own window
+    masterchain fx 3/4 [2]      FX window of 3/4: its chain on the left, the (second) effect on the right
     masterchain scene Live      masterchain chain 3/4 Vocal      masterchain bypass 3/4
     masterchain status | start | stop | quit | list scenes|chains|devices|outputs
 
-From the main window, racks and effects open as further windows too.
+The main window is a mixer like REAPER's: one strip per output pair with its FX list, routing,
+fader and meters. Clicking an effect opens the pair's FX window; racks open from there too.
 
 Appearance (View menu, or `masterchain appearance …`): **Glass** – translucent material, light
 edges and capsule controls after macOS' Liquid Glass – or **Classic**; follows the system's

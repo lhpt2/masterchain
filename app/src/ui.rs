@@ -23,6 +23,7 @@ const FX_LIST_HEIGHT: f32 = 132.0;
 const FADER_HEIGHT: f32 = 140.0;
 
 enum FxAction {
+    /// Show the effect (in the FX window of its pair).
     Open(Uuid),
     Bypass(usize),
     Swap(usize),
@@ -44,7 +45,8 @@ struct Lists {
 pub enum View {
     Main,
     Rack(usize),
-    Effect(usize, Uuid),
+    /// A pair's FX window: the chain on the left, the selected effect on the right.
+    Chain(usize),
 }
 
 pub struct App {
@@ -72,10 +74,14 @@ pub struct App {
     /// Window title last set.
     title: String,
     last_sent: std::time::Instant,
+    /// Selected effect per pair (FX windows).
+    selected: HashMap<usize, Uuid>,
+    /// A window to bring to the front.
+    focus: Option<View>,
 }
 
 impl App {
-    pub fn new(client: Client, root: View) -> Self {
+    pub fn new(client: Client, root: View, select: Option<Uuid>) -> Self {
         let mut app = Self {
             client,
             root,
@@ -95,9 +101,14 @@ impl App {
             lists: Lists::default(),
             title: String::new(),
             last_sent: std::time::Instant::now(),
+            selected: HashMap::new(),
+            focus: None,
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
+        if let (View::Chain(pair), Some(id)) = (root, select) {
+            app.selected.insert(pair, id);
+        }
         app
     }
 
@@ -166,16 +177,20 @@ impl App {
         if self.root != view && !self.windows.contains(&view) {
             self.windows.push(view);
         }
+        self.focus = Some(view);
+    }
+
+    /// Shows an effect: selected in its pair's FX window, which opens (or comes to the front).
+    fn open_effect(&mut self, pair: usize, id: Uuid) {
+        self.selected.insert(pair, id);
+        self.open(View::Chain(pair));
     }
 
     fn title(&self, view: View) -> String {
         match view {
             View::Main => "MasterChain".into(),
             View::Rack(pair) => format!("Rack {} – MasterChain", self.model.pair_label(pair)),
-            View::Effect(pair, id) => {
-                let name = self.model.chains.get(pair).and_then(|c| c.iter().find(|s| s.id == id)).map_or("Effect".into(), slot_title);
-                format!("{name} – {}", self.model.pair_label(pair))
-            }
+            View::Chain(pair) => format!("FX {} – MasterChain", self.model.pair_label(pair)),
         }
     }
 
@@ -183,8 +198,7 @@ impl App {
     fn exists(&self, view: View) -> bool {
         match view {
             View::Main => true,
-            View::Rack(pair) => pair < self.model.chains.len(),
-            View::Effect(pair, id) => self.model.chains.get(pair).is_some_and(|c| c.iter().any(|s| s.id == id)),
+            View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
         }
     }
 
@@ -194,12 +208,13 @@ impl App {
             View::Rack(pair) => {
                 egui::ScrollArea::horizontal().show(ui, |ui| self.rack(ui, pair));
             }
-            View::Effect(pair, id) => {
-                if let Some(index) = self.model.chains[pair].iter().position(|s| s.id == id) {
-                    self.effect_panel(ui, pair, index, false);
-                }
-            }
+            View::Chain(pair) => self.chain_view(ui, pair),
         }
+    }
+
+    /// Views that lay out their own panels (the others go into a central panel).
+    fn has_panels(view: View) -> bool {
+        matches!(view, View::Main | View::Chain(_))
     }
 
     // --- Main window: toolbar and mixer (one strip per output pair, like REAPER's mixer) ---
@@ -425,51 +440,66 @@ impl App {
                 self.chain_menu(ui, pair);
             });
         });
+        let action = egui::Frame::new()
+            .fill(ui.visuals().extreme_bg_color)
+            .corner_radius(6)
+            .inner_margin(3)
+            .show(ui, |ui| {
+                ui.set_min_size(egui::vec2(STRIP_WIDTH - 6.0, FX_LIST_HEIGHT));
+                self.slot_list(ui, pair, STRIP_WIDTH - 6.0, None)
+            })
+            .inner;
+        self.apply_fx_action(pair, action);
+    }
+
+    /// The effects of a chain as rows (click: open/select, middle-click: bypass, right-click:
+    /// menu), then "+".
+    fn slot_list(&mut self, ui: &mut egui::Ui, pair: usize, width: f32, selected: Option<Uuid>) -> Option<FxAction> {
         let chain_off = self.model.chain_bypassed[pair];
         let mut action = None;
-        egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(6).inner_margin(3).show(ui, |ui| {
-            ui.set_min_size(egui::vec2(STRIP_WIDTH - 6.0, FX_LIST_HEIGHT));
-            for (index, slot) in self.model.chains[pair].iter().enumerate() {
-                let available = slot_available(slot);
-                let mut text = egui::RichText::new(slot_title(slot));
-                if slot.bypassed || chain_off || !available {
-                    text = text.weak();
-                }
-                if slot.bypassed {
-                    text = text.strikethrough();
-                }
-                let row = ui
-                    .add_sized([STRIP_WIDTH - 6.0, 20.0], egui::Button::selectable(false, text).truncate())
-                    .on_hover_text(if available { "Click: open · right-click: more" } else { "Not available on Linux – audio passes through" });
-                if row.clicked() && available {
-                    action = Some(FxAction::Open(slot.id));
-                }
-                if row.middle_clicked() {
+        for (index, slot) in self.model.chains[pair].iter().enumerate() {
+            let available = slot_available(slot);
+            let mut text = egui::RichText::new(slot_title(slot));
+            if slot.bypassed || chain_off || !available {
+                text = text.weak();
+            }
+            if slot.bypassed {
+                text = text.strikethrough();
+            }
+            let button = egui::Button::selectable(selected == Some(slot.id), text).truncate().min_size(egui::vec2(width, 22.0));
+            let row = ui
+                .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(button))
+                .inner
+                .on_hover_text(if available { "Click: show · middle-click: bypass · right-click: more" } else { "Not available on Linux – audio passes through" });
+            if row.clicked() {
+                action = Some(FxAction::Open(slot.id));
+            }
+            if row.middle_clicked() {
+                action = Some(FxAction::Bypass(index));
+            }
+            row.context_menu(|ui| {
+                if ui.button(if slot.bypassed { "Turn on" } else { "Bypass" }).clicked() {
                     action = Some(FxAction::Bypass(index));
                 }
-                row.context_menu(|ui| {
-                    if available && ui.button("Open").clicked() {
-                        action = Some(FxAction::Open(slot.id));
-                    }
-                    if ui.button(if slot.bypassed { "Turn on" } else { "Bypass" }).clicked() {
-                        action = Some(FxAction::Bypass(index));
-                    }
-                    if index > 0 && ui.button("Move up").clicked() {
-                        action = Some(FxAction::Swap(index - 1));
-                    }
-                    if index + 1 < self.model.chains[pair].len() && ui.button("Move down").clicked() {
-                        action = Some(FxAction::Swap(index));
-                    }
-                    ui.separator();
-                    if ui.button("Remove").clicked() {
-                        action = Some(FxAction::Remove(index));
-                    }
-                });
-            }
-            self.add_menu(ui, pair);
-        });
+                if index > 0 && ui.button("Move up").clicked() {
+                    action = Some(FxAction::Swap(index - 1));
+                }
+                if index + 1 < self.model.chains[pair].len() && ui.button("Move down").clicked() {
+                    action = Some(FxAction::Swap(index));
+                }
+                ui.separator();
+                if ui.button("Remove").clicked() {
+                    action = Some(FxAction::Remove(index));
+                }
+            });
+        }
+        self.add_menu(ui, pair);
+        action
+    }
+
+    fn apply_fx_action(&mut self, pair: usize, action: Option<FxAction>) {
         match action {
-            Some(FxAction::Open(id)) => self.open(View::Effect(pair, id)),
+            Some(FxAction::Open(id)) => self.open_effect(pair, id),
             Some(FxAction::Bypass(i)) => {
                 let slot = &mut self.model.chains[pair][i];
                 slot.bypassed = !slot.bypassed;
@@ -497,7 +527,7 @@ impl App {
             if ui.button("10-band EQ").clicked() {
                 if let Some(id) = self.model.add_eq(pair) {
                     self.edited = true;
-                    self.open(View::Effect(pair, id));
+                    self.open_effect(pair, id);
                 }
                 ui.close();
             }
@@ -525,8 +555,8 @@ impl App {
             if let Some(path) = chosen {
                 self.command(&format!("add {label} {path}")); // reports a compile error
                 self.fetch();
-                if let Some(slot) = self.model.chains[pair].last().filter(|_| self.error.is_none()) {
-                    self.open(View::Effect(pair, slot.id));
+                if let Some(id) = self.model.chains[pair].last().filter(|_| self.error.is_none()).map(|s| s.id) {
+                    self.open_effect(pair, id);
                 }
                 ui.close();
             }
@@ -640,7 +670,69 @@ impl App {
         self.snapshot.plugins.iter().find(|p| p.slot == slot)
     }
 
-    // --- Rack and effect windows -------------------------------------------------------------
+    // --- FX window, rack and effect views ----------------------------------------------------
+
+    /// Like REAPER's FX chain window: the effects on the left, the selected one on the right.
+    fn chain_view(&mut self, ui: &mut egui::Ui, pair: usize) {
+        // Keep a valid selection: the chosen effect, else the first one.
+        let chain = &self.model.chains[pair];
+        let selected = self.selected.get(&pair).copied().filter(|id| chain.iter().any(|s| s.id == *id)).or(chain.first().map(|s| s.id));
+        match selected {
+            Some(id) => self.selected.insert(pair, id),
+            None => self.selected.remove(&pair),
+        };
+        egui::Panel::left(("fx-list", pair)).resizable(true).default_size(200.0).size_range(140.0..=360.0).show(ui, |ui| {
+            theme::backdrop(ui, &self.snapshot.appearance);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let mut on = !self.model.chain_bypassed[pair];
+                if ui.toggle_value(&mut on, "FX").on_hover_text("Effect chain on/off").changed() {
+                    self.model.chain_bypassed[pair] = !on;
+                    self.edited = true;
+                }
+                ui.strong(self.model.pair_label(pair));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("▤").on_hover_text("Rack: all effects side by side").clicked() {
+                        self.open(View::Rack(pair));
+                    }
+                    self.chain_menu(ui, pair);
+                });
+            });
+            ui.separator();
+            let width = ui.available_width();
+            let action = egui::ScrollArea::vertical().show(ui, |ui| self.slot_list(ui, pair, width, selected)).inner;
+            match action {
+                Some(FxAction::Open(id)) => {
+                    self.selected.insert(pair, id);
+                }
+                other => self.apply_fx_action(pair, other),
+            }
+        });
+        egui::CentralPanel::default().show(ui, |ui| {
+            theme::backdrop(ui, &self.snapshot.appearance);
+            let Some(index) = selected.and_then(|id| self.model.chains[pair].iter().position(|s| s.id == id)) else {
+                ui.centered_and_justified(|ui| ui.weak("No effects yet – add one with + on the left."));
+                return;
+            };
+            let slot = self.model.chains[pair][index].clone();
+            ui.horizontal(|ui| {
+                ui.heading(slot_title(&slot));
+                if let Some(plugin) = self.plugin(slot.id).filter(|p| !p.author.is_empty()) {
+                    ui.weak(format!("by {}", plugin.author));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut on = !slot.bypassed;
+                    let text = if on { "On" } else { "Bypassed" };
+                    if ui.toggle_value(&mut on, text).changed() {
+                        self.model.chains[pair][index].bypassed = !on;
+                        self.edited = true;
+                    }
+                });
+            });
+            ui.separator();
+            egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| self.effect_panel(ui, pair, index, false));
+        });
+    }
 
     fn rack(&mut self, ui: &mut egui::Ui, pair: usize) {
         ui.horizontal_top(|ui| {
@@ -667,8 +759,8 @@ impl App {
                     self.model.chains[pair][index].bypassed = !on;
                     self.edited = true;
                 }
-                if slot_available(&slot) && ui.small_button("⧉").on_hover_text("Open in its own window").clicked() {
-                    self.open(View::Effect(pair, slot.id));
+                if ui.small_button("⧉").on_hover_text("Show in the FX window").clicked() {
+                    self.open_effect(pair, slot.id);
                 }
             });
         }
@@ -718,6 +810,10 @@ impl App {
         }
         if !plugin.author.is_empty() {
             ui.weak(format!("{} · {}", plugin.name, plugin.author));
+        }
+        if fill {
+            // In the FX window the sliders use the width there is.
+            ui.spacing_mut().slider_width = (ui.available_width() - 260.0).clamp(160.0, 640.0);
         }
         let EffectKind::Jsfx { sliders, .. } = &mut self.model.chains[pair][index].kind else { return };
         let mut changed = false;
@@ -976,7 +1072,7 @@ impl eframe::App for App {
             self.title = title;
         }
         let root = self.root;
-        if root == View::Main {
+        if Self::has_panels(root) {
             self.show(ui, root);
         } else {
             egui::CentralPanel::default().show(ui, |ui| {
@@ -996,13 +1092,20 @@ impl eframe::App for App {
             let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_transparent(true).with_inner_size(match view {
                 View::Main => [900.0, 600.0],
                 View::Rack(_) => [900.0, 330.0],
-                View::Effect(..) => [520.0, 300.0],
+                View::Chain(_) => [820.0, 440.0],
             });
+            if self.focus == Some(view) {
+                ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
+            }
             let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
-                egui::CentralPanel::default().show(ui, |ui| {
-                    theme::backdrop(ui, &self.snapshot.appearance);
-                    self.show(ui, view)
-                });
+                if Self::has_panels(view) {
+                    self.show(ui, view);
+                } else {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        theme::backdrop(ui, &self.snapshot.appearance);
+                        self.show(ui, view)
+                    });
+                }
                 !ui.ctx().input(|i| i.viewport().close_requested())
             });
             if open {
@@ -1010,6 +1113,7 @@ impl eframe::App for App {
             }
         }
         kept.extend(std::mem::take(&mut self.windows)); // opened from the further windows
+        self.focus = None;
         self.windows = kept;
 
         self.send_edits();

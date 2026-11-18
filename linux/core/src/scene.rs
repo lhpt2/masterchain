@@ -1,0 +1,78 @@
+//! Scenes (`.mcscene`): the whole setup in one file, compatible with the macOS app.
+
+use crate::chain::{ChainPreset, Slot};
+use crate::json::{self, Opaque};
+use crate::volume::PairVolume;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const FILE_EXTENSION: &str = "mcscene";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    #[serde(default = "one")]
+    pub version: i64,
+    pub name: String,
+    #[serde(default)]
+    pub device_name: String,
+    /// Source per output channel (`ChannelSource` raw values).
+    pub routes: Vec<i64>,
+    /// Per pair: the pair it follows, or -1.
+    #[serde(default)]
+    pub follows: Vec<i64>,
+    pub volumes: Vec<PairVolume>,
+    pub chains: Vec<ChainPreset>,
+    #[serde(default)]
+    pub chain_bypassed: Vec<bool>,
+    #[serde(default)]
+    pub auto_gain: Vec<bool>,
+    #[serde(default)]
+    pub color_coding: bool,
+    #[serde(default)]
+    pub pair_colors: BTreeMap<String, String>,
+    /// The macOS app's rack windows and display settings; kept as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub racks: Option<Opaque>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<Opaque>,
+}
+
+fn one() -> i64 {
+    1
+}
+
+impl Scene {
+    pub fn file_name(name: &str) -> String {
+        let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
+        format!("{}.{}", if cleaned.is_empty() { "Scene" } else { &cleaned }, FILE_EXTENSION)
+    }
+
+    /// Effects left out when reading (kinds this version doesn't know), over all chains.
+    pub fn skipped_in(text: &str) -> usize {
+        cson_edit::parse(text).map_or(0, |doc| {
+            json::array(doc.root(), "chains").iter().map(|chain| json::undecodable::<Slot>(chain, "slots")).sum()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_mac_scene() {
+        let json = r#"{"version":1,"name":"Live","deviceName":"Scarlett","routes":[1,2,1,2],"follows":[-1,0],
+            "volumes":[{"level":1,"muted":false,"followsVolumeKeys":true},{"level":0.5,"muted":true,"followsVolumeKeys":false}],
+            "chains":[{"version":1,"name":"1/2","slots":[{"effect":{"au9":{}},"bypassed":false,"inputGain":0,"outputGain":0}]},{"version":1,"name":"3/4","slots":[]}],
+            "chainBypassed":[false,true],"autoGain":[true,false],"colorCoding":true,"pairColors":{"0":"orange"},
+            "display":{"glassWindows":true}}"#;
+        let scene: Scene = json::from_str(json).unwrap();
+        assert_eq!(scene.follows, vec![-1, 0]);
+        assert!(scene.volumes[1].muted);
+        assert_eq!(scene.chains[0].slots.len(), 0);
+        assert_eq!(Scene::skipped_in(json), 1);
+        assert!(json::to_string(&scene).unwrap().contains("glassWindows"));
+        assert_eq!(Scene::file_name("Live"), "Live.mcscene");
+    }
+}

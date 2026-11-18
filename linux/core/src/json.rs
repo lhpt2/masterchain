@@ -1,0 +1,208 @@
+//! Reading and writing the JSON files (chains, scenes, settings) with `cson_edit`.
+//!
+//! Files are written as plain JSON (quoted keys, commas), so the macOS app reads them.
+//! Reading accepts CSON as well. `update` writes a value back into an existing file and keeps
+//! its comments, layout and everything this version doesn't know.
+
+use cson_edit::{KeyStyle, Node, ParseError, Quote, Separator, Style, Value};
+use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde::ser::{SerializeMap, SerializeSeq, Serializer};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+pub type Error = ParseError;
+
+/// Style for files the macOS app must be able to read: standard JSON.
+pub fn json_style() -> Style {
+    Style {
+        separator: Some(Separator::Colon),
+        value_quote: Some(Quote::Double),
+        key_style: Some(KeyStyle::Double),
+        commas: Some(true),
+        trailing_comma: Some(false),
+        ..Style::default()
+    }
+}
+
+pub fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    cson_edit::from_str(text)
+}
+
+/// A value as a new JSON file.
+pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
+    let mut doc = cson_edit::Document::from_serialize(value)?;
+    doc.set_style(json_style());
+    Ok(doc.to_cson_string())
+}
+
+/// Writes `value` into the file text `original`, changing only what differs. Falls back to a
+/// new file if `original` doesn't parse.
+pub fn update<T: Serialize + ?Sized>(original: &str, value: &T) -> Result<String, Error> {
+    match cson_edit::parse(original) {
+        Ok(mut doc) => {
+            doc.merge_from(value)?;
+            Ok(doc.to_cson_string())
+        }
+        Err(_) => to_string(value),
+    }
+}
+
+/// How many elements of the array `key` in the object `node` don't decode as `T`.
+pub fn undecodable<T: DeserializeOwned>(node: &Node<'_>, key: &str) -> usize {
+    match node.value().get(key).map(Node::value) {
+        Some(Value::Array { items, .. }) => items.iter().filter(|n| T::deserialize(*n).is_err()).count(),
+        _ => 0,
+    }
+}
+
+/// Elements of a JSON array of any kind, for `undecodable` over nested arrays.
+pub fn array<'n, 'a>(node: &'n Node<'a>, key: &str) -> &'n [Node<'a>] {
+    match node.value().get(key).map(Node::value) {
+        Some(Value::Array { items, .. }) => items,
+        _ => &[],
+    }
+}
+
+/// Decodes the elements it can and leaves out the others (kinds this version doesn't know).
+pub fn deserialize_lossy<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let values: Vec<Opaque> = Vec::deserialize(deserializer)?;
+    Ok(values.iter().filter_map(|v| v.decode().ok()).collect())
+}
+
+/// Any JSON value, kept as is: settings that belong to the macOS app (window layout, display)
+/// and elements decoded later.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum Opaque {
+    #[default]
+    Null,
+    Bool(bool),
+    Int(i64),
+    UInt(u64),
+    Float(f64),
+    Str(String),
+    Array(Vec<Opaque>),
+    Object(Vec<(String, Opaque)>),
+}
+
+impl Opaque {
+    /// Decodes the value as `T`.
+    pub fn decode<T: DeserializeOwned>(&self) -> Result<T, Error> {
+        let node = Node::new(Value::from_serialize(self)?);
+        T::deserialize(&node)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Opaque> {
+        match self {
+            Opaque::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for Opaque {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Opaque::Null => s.serialize_unit(),
+            Opaque::Bool(b) => s.serialize_bool(*b),
+            Opaque::Int(i) => s.serialize_i64(*i),
+            Opaque::UInt(u) => s.serialize_u64(*u),
+            Opaque::Float(f) => s.serialize_f64(*f),
+            Opaque::Str(t) => s.serialize_str(t),
+            Opaque::Array(items) => {
+                let mut seq = s.serialize_seq(Some(items.len()))?;
+                for item in items {
+                    seq.serialize_element(item)?;
+                }
+                seq.end()
+            }
+            Opaque::Object(entries) => {
+                let mut map = s.serialize_map(Some(entries.len()))?;
+                for (k, v) in entries {
+                    map.serialize_entry(k, v)?;
+                }
+                map.end()
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Opaque {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Opaque;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any JSON value")
+            }
+            fn visit_unit<E>(self) -> Result<Opaque, E> {
+                Ok(Opaque::Null)
+            }
+            fn visit_none<E>(self) -> Result<Opaque, E> {
+                Ok(Opaque::Null)
+            }
+            fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<Opaque, D::Error> {
+                Opaque::deserialize(d)
+            }
+            fn visit_bool<E>(self, b: bool) -> Result<Opaque, E> {
+                Ok(Opaque::Bool(b))
+            }
+            fn visit_i64<E>(self, i: i64) -> Result<Opaque, E> {
+                Ok(Opaque::Int(i))
+            }
+            fn visit_u64<E>(self, u: u64) -> Result<Opaque, E> {
+                Ok(i64::try_from(u).map_or(Opaque::UInt(u), Opaque::Int))
+            }
+            fn visit_f64<E>(self, f: f64) -> Result<Opaque, E> {
+                Ok(Opaque::Float(f))
+            }
+            fn visit_str<E: de::Error>(self, t: &str) -> Result<Opaque, E> {
+                Ok(Opaque::Str(t.to_owned()))
+            }
+            fn visit_string<E>(self, t: String) -> Result<Opaque, E> {
+                Ok(Opaque::Str(t))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Opaque, A::Error> {
+                let mut items = Vec::new();
+                while let Some(item) = seq.next_element()? {
+                    items.push(item);
+                }
+                Ok(Opaque::Array(items))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Opaque, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
+                }
+                Ok(Opaque::Object(entries))
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_plain_json() {
+        let value: Opaque = from_str(r#"{"a":[1,2.5,"x",null,true],"b":{"c":-3}}"#).unwrap();
+        let text = to_string(&value).unwrap();
+        assert!(text.contains(r#""a": ["#) && text.contains(r#""c": -3"#), "{text}");
+        assert_eq!(from_str::<Opaque>(&text).unwrap(), value);
+    }
+
+    #[test]
+    fn update_keeps_comments_and_unknown_keys() {
+        #[derive(Serialize, Deserialize)]
+        struct S {
+            name: String,
+        }
+        let text = update("# mine\n{\"name\": \"a\"}\n", &S { name: "b".into() }).unwrap();
+        assert!(text.contains("# mine") && text.contains("\"b\""), "{text}");
+    }
+}

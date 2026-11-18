@@ -1,0 +1,9 @@
+[package]
+name = "masterchain"
+description = "MasterChain for Linux: a PipeWire/JACK effect router with an egui interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+masterchain-core = { path = "../core" }

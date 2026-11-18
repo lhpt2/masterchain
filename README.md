@@ -23,6 +23,9 @@ plugin in the background service through its control values (meters included). T
 (GTK, Qt) and UIs that need direct access to the plugin aren't supported; the controls are
 always available as sliders.
 
+LV2 presets: the ones that come with a plugin and your own, saved as preset bundles in `~/.lv2`
+(where Ardour, Carla and other hosts find them too). They hold control values.
+
 Presets of the 10-band EQ and of JSFX use REAPER's preset libraries (`.rpl`), as on the Mac:
 the presets that come with a JSFX (the `.rpl` next to it) and your own, saved in
 `~/.local/share/masterchain/jsfx_presets` – REAPER can import them.

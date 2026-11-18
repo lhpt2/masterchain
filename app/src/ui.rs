@@ -118,6 +118,8 @@ pub struct App {
     lv2_world: Option<masterchain_lv2::World>,
     /// Whether an LV2 plugin (by URI) has a window MasterChain can show.
     lv2_has_ui: HashMap<String, bool>,
+    /// LV2 presets by plugin URI (read when the menu opens).
+    lv2_presets: HashMap<String, Vec<masterchain_lv2::Preset>>,
 }
 
 impl App {
@@ -153,6 +155,7 @@ impl App {
             lv2_uis: HashMap::new(),
             lv2_world: None,
             lv2_has_ui: HashMap::new(),
+            lv2_presets: HashMap::new(),
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -1061,6 +1064,10 @@ impl App {
     /// Preset menu of an EQ or JSFX: the presets that come with it, yours, save, delete.
     fn effect_presets(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
         let slot = self.model.chains[pair][index].clone();
+        if let EffectKind::Lv2 { uri, name, .. } = &slot.kind {
+            self.lv2_preset_menu(ui, pair, index, uri, name);
+            return;
+        }
         if self.user_bank_file(&slot).is_none() {
             return;
         }
@@ -1130,6 +1137,92 @@ impl App {
             }
             self.preset_banks.clear(); // other slots of the same effect share the file
             self.preset_save_name.clear();
+        }
+    }
+
+    /// LV2 presets: the plugin's own and yours (preset bundles in ~/.lv2).
+    fn lv2_preset_menu(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, uri: &str, plugin_name: &str) {
+        let id = self.model.chains[pair][index].id;
+        let current = self.applied_preset.get(&id).cloned();
+        let mut apply = None;
+        let mut save = None;
+        let mut delete = None;
+        form_menu(ui, current.clone().map_or("Presets".to_string(), |n| format!("Preset: {n}")), |ui| {
+            if !self.lv2_presets.contains_key(uri) {
+                let list = self.lv2_world().presets(uri);
+                self.lv2_presets.insert(uri.to_string(), list);
+            }
+            let presets = self.lv2_presets[uri].clone();
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (title, user) in [("Factory", false), ("Yours", true)] {
+                    let group: Vec<&masterchain_lv2::Preset> = presets.iter().filter(|p| p.user == user).collect();
+                    if group.is_empty() && !user {
+                        continue;
+                    }
+                    ui.weak(title);
+                    if group.is_empty() {
+                        ui.weak("  none yet");
+                    }
+                    for preset in group {
+                        if ui.selectable_label(current.as_deref() == Some(preset.label.as_str()), &preset.label).clicked() {
+                            apply = Some(preset.clone());
+                        }
+                    }
+                    if !user {
+                        ui.separator();
+                    }
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if self.preset_save_name.is_empty() {
+                    self.preset_save_name = current.clone().unwrap_or_default();
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.preset_save_name).hint_text("Preset name").desired_width(150.0));
+                let name = self.preset_save_name.trim().to_string();
+                let exists = presets.iter().any(|p| p.user && p.label == name);
+                if ui.add_enabled(!name.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
+                    save = Some(name);
+                }
+            });
+            if let Some(mine) = current.as_ref().and_then(|n| presets.iter().find(|p| p.user && p.label == *n)) {
+                if ui.button(format!("Delete “{}”", mine.label)).clicked() {
+                    delete = Some(mine.clone());
+                }
+            }
+            if apply.is_some() || save.is_some() || delete.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(preset) = apply {
+            let values = self.lv2_world().preset_values(&preset.uri);
+            if let EffectKind::Lv2 { controls, .. } = &mut self.model.chains[pair][index].kind {
+                controls.extend(values);
+                self.edited = true;
+            }
+            self.applied_preset.insert(id, preset.label);
+        }
+        if let Some(label) = save {
+            let values: Vec<(String, f32)> = match &self.model.chains[pair][index].kind {
+                EffectKind::Lv2 { controls, .. } => controls.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+                _ => Vec::new(),
+            };
+            let (uri, plugin_name) = (uri.to_string(), plugin_name.to_string());
+            match self.lv2_world().save_preset(&uri, &plugin_name, &label, &values) {
+                Ok(_) => {
+                    self.applied_preset.insert(id, label);
+                }
+                Err(e) => self.error = Some(format!("The preset couldn't be saved: {e}")),
+            }
+            self.lv2_presets.remove(&uri);
+            self.preset_save_name.clear();
+        }
+        if let Some(preset) = delete {
+            if let Err(e) = self.lv2_world().delete_preset(&preset) {
+                self.error = Some(format!("The preset couldn't be deleted: {e}"));
+            }
+            self.applied_preset.remove(&id);
+            self.lv2_presets.remove(uri);
         }
     }
 

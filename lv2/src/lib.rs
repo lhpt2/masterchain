@@ -11,7 +11,9 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod presets;
 mod ui;
+pub use presets::Preset;
 pub use ui::{PluginUi, UiInfo, UiKind};
 
 #[allow(non_camel_case_types, dead_code)]
@@ -123,6 +125,20 @@ mod ffi {
         pub fn lilv_plugin_instantiate(p: *const LilvPlugin, rate: f64, features: *const *const LV2_Feature) -> *mut LilvInstance;
         pub fn lilv_instance_free(instance: *mut LilvInstance);
         pub fn lilv_free(ptr: *mut c_void);
+        pub fn lilv_plugin_get_related(p: *const LilvPlugin, kind: *const LilvNode) -> *mut LilvNodes;
+        pub fn lilv_world_load_resource(world: *mut LilvWorld, resource: *const LilvNode) -> i32;
+        pub fn lilv_world_unload_resource(world: *mut LilvWorld, resource: *const LilvNode) -> i32;
+        pub fn lilv_world_load_bundle(world: *mut LilvWorld, bundle: *const LilvNode);
+        pub fn lilv_world_unload_bundle(world: *mut LilvWorld, bundle: *const LilvNode) -> i32;
+        pub fn lilv_world_get(world: *mut LilvWorld, s: *const LilvNode, p: *const LilvNode, o: *const LilvNode) -> *mut LilvNode;
+        pub fn lilv_new_file_uri(world: *mut LilvWorld, host: *const c_char, path: *const c_char) -> *mut LilvNode;
+        pub fn lilv_state_new_from_world(world: *mut LilvWorld, map: *mut LV2_URID_Map, node: *const LilvNode) -> *mut c_void;
+        pub fn lilv_state_emit_port_values(
+            state: *const c_void,
+            set: unsafe extern "C" fn(*const c_char, *mut c_void, *const c_void, u32, u32),
+            user: *mut c_void,
+        );
+        pub fn lilv_state_free(state: *mut c_void);
         pub fn lilv_file_uri_parse(uri: *const c_char, hostname: *mut *mut c_char) -> *mut c_char;
         pub fn lilv_plugin_get_uis(p: *const LilvPlugin) -> *mut LilvUIs;
         pub fn lilv_uis_free(c: *mut LilvUIs);

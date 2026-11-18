@@ -3,49 +3,6 @@ import AppKit
 import MasterChainCore
 import SwiftUI
 
-/// Where a rack or plugin window sits.
-enum RackPlacement: String, CaseIterable, Identifiable {
-    /// A regular window.
-    case normal
-    /// Stays above other windows, on all Spaces.
-    case floating
-    /// Sits on the desktop behind all windows, on all Spaces, like a desktop widget.
-    case desktop
-
-    var id: String { rawValue }
-
-    var label: LocalizedStringKey {
-        switch self {
-        case .normal: "Window"
-        case .floating: "Always on top"
-        case .desktop: "On desktop"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .normal: "macwindow"
-        case .floating: "pin"
-        case .desktop: "menubar.dock.rectangle"
-        }
-    }
-
-    func apply(to window: NSWindow) {
-        switch self {
-        case .normal:
-            window.level = .normal
-            window.collectionBehavior = []
-        case .floating:
-            window.level = .floating
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        case .desktop:
-            // Just above the desktop icons, below all regular windows.
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        }
-    }
-}
-
 /// A rack window: all chains side by side, or the chain of one pair.
 @MainActor
 final class RackWindowController: NSObject, NSWindowDelegate {
@@ -251,14 +208,8 @@ struct RackView: View {
     /// Width of one chain column.
     static let columnWidth: CGFloat = 360
 
-    /// Room kept free for a scroll bar (none with overlay scroll bars). The rack's content
-    /// always leaves it, so a scroll bar appearing doesn't narrow the content: otherwise the
-    /// width-fitted graphics would shrink, the scroll bar vanish, the graphics grow again, …
-    /// – a layout loop that made the rack lag.
-    static var scrollerReserve: CGFloat {
-        NSScroller.preferredScrollerStyle == .legacy
-            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-    }
+    /// See `ScrollBar.reserve`.
+    static var scrollerReserve: CGFloat { ScrollBar.reserve }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -415,23 +366,18 @@ private struct RackSlotView: View {
                         .onTapGesture(count: 2) { model.openJSFXGraphics(slot.id) }
                 }
             case .jsfx:
+                #if JSFX_GRAPHICS
                 if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
                     JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
                 } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.secondary : Color.orange)
-                        Text(model.slotName(slot))
-                            .font(.caption)
-                            .lineLimit(1)
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
+                    jsfxLine
                 }
+                #else
+                jsfxLine
+                #endif
             case .audioUnit:
                 // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
                 if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
@@ -459,6 +405,20 @@ private struct RackSlotView: View {
         .help(slot.bypassed ? Text("Bypassed") : Text(model.slotName(slot)))
     }
 
+    /// A JSFX plugin without graphics in the compact rack: one line; double-click to edit.
+    private var jsfxLine: some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.jsfxErrors[slot.id] == nil ? "puzzlepiece.extension" : "exclamationmark.triangle.fill")
+                .foregroundStyle(model.jsfxErrors[slot.id] == nil ? Color.secondary : Color.orange)
+            Text(model.slotName(slot))
+                .font(.caption)
+                .lineLimit(1)
+            Spacer()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
+    }
+
     private var fullBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -468,10 +428,13 @@ private struct RackSlotView: View {
                     .truncationMode(.middle)
                     .foregroundStyle(slot.bypassed ? .secondary : .primary)
                 Spacer()
+                #if canImport(CYSFX)
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
                         .menuStyle(.borderlessButton)
-                } else if case .eq(let profileID) = slot.kind, model.eqProfile(profileID) != nil {
+                }
+                #endif
+                if case .eq(let profileID) = slot.kind, model.eqProfile(profileID) != nil {
                     EQPresetsMenu(profileID: profileID, compact: true)
                         .menuStyle(.borderlessButton)
                 } else if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
@@ -509,6 +472,7 @@ private struct RackSlotView: View {
     }
 
     /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
+    #if JSFX_GRAPHICS
     private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
         resizeHandle(canvasWidth: renderer.size.width)
     }
@@ -547,6 +511,7 @@ private struct RackSlotView: View {
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
     }
+    #endif
 
     /// Default height of the EQ curve in the rack (zoom 1).
     private static let eqCurveHeight: CGFloat = 70
@@ -700,6 +665,7 @@ private struct RackSlotView: View {
                     .foregroundStyle(.secondary)
             }
         case .jsfx(_, let values):
+            #if canImport(CYSFX)
             if let error = model.jsfxErrors[slot.id] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -707,6 +673,7 @@ private struct RackSlotView: View {
                     .lineLimit(2)
             } else if let info = model.jsfxInfo(slot.id) {
                 let sliders = info.sliders.filter(\.isVisible)
+                #if JSFX_GRAPHICS
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
                     JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
@@ -720,17 +687,35 @@ private struct RackSlotView: View {
                         }
                         .font(.caption)
                     }
-                } else if sliders.isEmpty {
-                    Text("This plugin has no adjustable sliders.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 } else {
-                    // Plugins without graphics: their controls right here.
-                    JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+                    jsfxControls(sliders: sliders, values: values)
                 }
+                #else
+                jsfxControls(sliders: sliders, values: values)
+                #endif
             }
+            #else
+            let _ = values
+            Text("JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            #endif
         }
     }
+
+    #if canImport(CYSFX)
+    /// Plugins without (shown) graphics: their controls right here.
+    @ViewBuilder
+    private func jsfxControls(sliders: [JSFXSlider], values: [Int: Double]) -> some View {
+        if sliders.isEmpty {
+            Text("This plugin has no adjustable sliders.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            JSFXSliderControls(slotID: slot.id, pair: pair, sliders: sliders, values: values, compact: true)
+        }
+    }
+    #endif
 }
 
 /// A size measured during layout, kept outside SwiftUI's state so updating it re-renders nothing.

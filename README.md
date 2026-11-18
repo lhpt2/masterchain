@@ -420,8 +420,10 @@ The three versions share all code; changes are made on `jsfx-graphics` and merge
 and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
 doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Basic builds
 ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
-`Features.jsfx` and `Features.jsfxGraphics`; the few ysfx-specific parts are wrapped in
-`#if canImport(CYSFX)`.
+`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if canImport(CYSFX)`, for plugin
+graphics `#if JSFX_GRAPHICS`, for the rack `#if !MINIMAL`; the smaller versions also leave whole files
+out of the build (`exclude:` in `Package.swift`): Basic `JSFXGraphicsView.swift`, Minimal additionally
+`JSFXNode.swift`, `JSFXPresets.swift`, `JSFXViews.swift` and `RackView.swift`.
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
 `ThirdParty/ysfx` (Basic and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or

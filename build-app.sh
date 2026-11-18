@@ -21,6 +21,9 @@ cp "$BIN" "$APP/Contents/MacOS/MasterChain"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
+# Command-line tool (install.sh links it to /usr/local/bin/masterchain).
+cp Tools/masterchain "$APP/Contents/Resources/masterchain"
+chmod +x "$APP/Contents/Resources/masterchain"
 
 # App icon: Resources/AppIcon.svg (or AppIcon.png, ideally 1024×1024) becomes AppIcon.icns.
 ICON_SRC=""

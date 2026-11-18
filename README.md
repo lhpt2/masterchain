@@ -180,13 +180,14 @@ work. The process tap needs none of that.
 
 ### Saved chains and presets
 
-**States** (the *State* menu at the top of the menu, above the interface) save the whole setup of the selected interface in one
-file, like a meta preset: the outputs' routing and aux links, volumes and mute, every pair's effect
-chain with all settings (and the plugins' sizes in the rack), chain bypass, auto gain and colors.
-Loading one applies it to the selected interface; channels or pairs it doesn't have are left out.
-States are `.mcstate` files in `~/Library/Application Support/MasterChain/States`. **At launch** in the *State* menu
-makes the interface start with a saved state (per interface); it takes precedence over the pairs'
-launch chains.
+**Scenes** (the *Scene* menu at the top of the menu, above the interface) save the whole setup of
+the selected interface in one file, like a meta preset: the outputs' routing and aux links, volumes
+and mute, every pair's effect chain with all settings (and the plugins' sizes in the rack), chain
+bypass, auto gain and colors. Loading one applies it to the selected interface; channels or pairs
+it doesn't have are left out. Scenes are `.mcscene` files in
+`~/Library/Application Support/MasterChain/Scenes` (states saved by earlier versions are taken
+over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
+interface); it takes precedence over the pairs' launch chains.
 
 The effects editor is laid out like REAPER's FX window: the chain is listed on the left (top to
 bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click
@@ -229,6 +230,30 @@ also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit 
 (scales with the window) or 50 to 200 % of the plugin's own size, saved per effect. Zoomed graphics stay centered in the rack. You can also drag the handle at the bottom right of a plugin's graphics
 to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
 rack scroll sideways.
+
+### Command line, Shortcuts and hotkeys
+
+MasterChain takes commands as `masterchain://` URLs, so scenes and chains can be loaded without
+the menu. `install.sh` installs the `masterchain` command-line tool for them:
+
+```bash
+masterchain scene "Live"
+```
+```bash
+masterchain chain 3/4 "Vocal"
+```
+
+- `masterchain scene <name>` loads a scene
+- `masterchain chain <output> <name> [--append]` loads a saved chain on an output pair; the
+  output is a pair (`3/4`) or one of its channels (`3`)
+- `masterchain bypass <output> [on|off]` bypasses a pair's chain (without on/off: toggles)
+- `masterchain start`, `stop`, `toggle` switch the audio on or off
+- `masterchain list scenes` or `list chains` lists what's saved
+
+The same works with `open "masterchain://scene?name=Live"` or
+`open "masterchain://chain?output=3/4&name=Vocal"`. For **hotkeys**, run these from the
+Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
+Alfred.
 
 ### JSFX plugins
 
@@ -358,6 +383,7 @@ Resources/
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MasterChain.app
 install.sh           builds and installs it (also without a checkout)
+Tools/masterchain    command-line tool (masterchain:// commands)
 Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by build-app.sh
 ```
 

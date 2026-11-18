@@ -18,7 +18,8 @@
 >
 > Everything else (routing, volume, chains, scenes, presets, colors, gain staging, …) is the same,
 > and chains and scenes can be loaded in every version: what a smaller version doesn't have (an
-> Audio Unit, a JSFX plugin) stays in its place and passes the audio through. Parts of this README
+> Audio Unit, a JSFX plugin) stays in its place and passes the audio through. A note then says that the scene or
+> chain was made with a bigger version. Parts of this README
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
 > Graphics and Full, about the rack not to Minimal.
 

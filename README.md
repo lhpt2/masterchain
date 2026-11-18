@@ -183,8 +183,10 @@ work. The process tap needs none of that.
 **Scenes** (the *Scene* menu at the top of the menu, above the interface) save the whole setup of
 the selected interface in one file, like a meta preset: the outputs' routing and aux links, volumes
 and mute, every pair's effect chain with all settings (and the plugins' sizes in the rack), chain
-bypass, auto gain and colors. Loading one applies it to the selected interface; channels or pairs
-it doesn't have are left out. Scenes are `.mcscene` files in
+bypass, auto gain and colors – and, with the two options in the *Scene* menu (both on by default),
+the window layout (open FX, EQ and rack windows with positions, sizes and placements) and the display
+settings (glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu
+view). Loading one applies it to the selected interface; channels or pairs it doesn't have are left out. Scenes are `.mcscene` files in
 `~/Library/Application Support/MasterChain/scenes` (states saved by earlier versions are taken
 over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
 interface); it takes precedence over the pairs' launch chains.

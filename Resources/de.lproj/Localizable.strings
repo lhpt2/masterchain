@@ -303,3 +303,7 @@
 "No output “%@”." = "Kein Ausgang „%@“.";
 "No chain named “%@”." = "Keine Kette namens „%@“.";
 "Unknown command “%@”." = "Unbekannter Befehl „%@“.";
+"Save and load window layout with scenes" = "Fensteranordnung mit Szenen sichern und laden";
+"Open FX, EQ and rack windows with their positions, sizes and placements" = "Offene FX-, EQ- und Rackfenster mit Position, Größe und Platzierung";
+"Save and load display settings with scenes" = "Anzeige-Einstellungen mit Szenen sichern und laden";
+"Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view" = "Glasfenster, minimale Titelleisten, Grafik schonen, kompaktes Rack, Gain Staging, Menüansicht";

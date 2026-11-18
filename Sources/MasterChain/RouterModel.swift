@@ -482,14 +482,11 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
-<<<<<<< HEAD
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureAudioUnitStates() }
         }
-=======
         urlCommands = URLCommandHandler(model: self)
->>>>>>> jsfx-graphics
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in

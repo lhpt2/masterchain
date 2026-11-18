@@ -297,3 +297,5 @@
 "State: %@" = "State: %@";
 "State: –" = "State: –";
 "MasterChain states: the whole setup in one preset – load, save, choose one for launch" = "MasterChain-States: das komplette Setup in einem Preset – laden, sichern, einen für den Start wählen";
+"Show the plugin's own graphics or its sliders" = "Die eigene Grafik des Plugins oder seine Regler zeigen";
+"Interface" = "Oberfläche";

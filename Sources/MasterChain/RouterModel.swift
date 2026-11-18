@@ -387,6 +387,7 @@ final class RouterModel: ObservableObject {
         static let rackCompact = "rackCompact"
         static let loadedChains = "loadedChains"
         static let startupStates = "startupStatesByDevice"
+        static let currentStates = "currentStatesByDevice"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackWindowsWithChains = "rackWindowsWithChains"
@@ -623,6 +624,18 @@ final class RouterModel: ObservableObject {
             .appendingPathComponent("MasterChain/States", isDirectory: true)
     }
 
+    /// Name of the state last loaded or saved on the selected interface (shown in the menu).
+    var currentState: String? {
+        (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
+    }
+
+    private func setCurrentState(_ name: String?) {
+        var all = defaults.dictionary(forKey: Keys.currentStates) as? [String: String] ?? [:]
+        all[selectedUID] = name
+        defaults.set(all, forKey: Keys.currentStates)
+        objectWillChange.send()
+    }
+
     func savedStates() -> [(name: String, url: URL)] {
         let files = (try? FileManager.default.contentsOfDirectory(at: statesFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == MasterChainState.fileExtension }
@@ -656,7 +669,7 @@ final class RouterModel: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: statesFolder, withIntermediateDirectories: true)
             try state.encoded().write(to: url, options: .atomic)
-            objectWillChange.send()
+            setCurrentState(name)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -702,6 +715,7 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
+        setCurrentState(url.deletingPathExtension().lastPathComponent)
     }
 
     /// File name of the state the selected interface loads at launch, or `nil` for the last

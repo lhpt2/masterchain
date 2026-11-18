@@ -32,12 +32,15 @@ MasterChain – several outputs, one effect chain each
 
 fn window(root: View, client: Client) -> Result<(), String> {
     let size = match root {
-        View::Main => [760.0, 520.0],
+        View::Main => [900.0, 600.0],
         View::Rack(_) => [900.0, 330.0],
         View::Effect(..) => [520.0, 300.0],
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size).with_transparent(true),
+        // Several windows render in one frame; with vsync each would wait for its own refresh.
+        renderer: eframe::Renderer::Glow,
+        glow_options: eframe::egui_glow::GlowConfiguration { vsync: false, ..Default::default() },
         ..Default::default()
     };
     eframe::run_native("MasterChain", options, Box::new(move |_| Ok(Box::new(ui::App::new(client, root))))).map_err(|e| e.to_string())

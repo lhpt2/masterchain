@@ -16,7 +16,7 @@ pub struct Appearance {
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { glass: true, transparent: false, opacity: 0.72 }
+        Self { glass: true, transparent: true, opacity: 0.85 }
     }
 }
 

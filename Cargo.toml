@@ -9,3 +9,7 @@ license = "GPL-3.0-or-later"
 
 [profile.release]
 opt-level = 3
+
+# egui, the renderer and ysfx are slow unoptimized; build dependencies optimized even in debug.
+[profile.dev.package."*"]
+opt-level = 2

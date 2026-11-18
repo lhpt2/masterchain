@@ -23,6 +23,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const DEFAULT_CHANNELS: usize = 8;
+/// The setup is kept in memory and written at most this often (and when quitting).
+const AUTOSAVE: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DeviceInfo {
@@ -184,7 +186,7 @@ impl Service {
         self.sync_plugins();
         self.push_config();
         self.revision += 1;
-        self.save_due = Some(Instant::now() + Duration::from_secs(1));
+        self.save_due.get_or_insert_with(|| Instant::now() + AUTOSAVE);
     }
 
     fn push_config(&mut self) {

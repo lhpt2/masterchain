@@ -340,3 +340,10 @@
 "Open FX, EQ and rack windows with their positions, sizes and placements" = "Offene FX-, EQ- und Rackfenster mit Position, Größe und Platzierung";
 "Save and load display settings with scenes" = "Anzeige-Einstellungen mit Szenen sichern und laden";
 "Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view" = "Glasfenster, minimale Titelleisten, Grafik schonen, kompaktes Rack, Gain Staging, Menüansicht";
+"Audio Units:" = "Audio Units:";
+"Hide Apple's effects" = "Apple-Effekte ausblenden";
+"Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)" = "Blendet die Audio Units aus, die macOS mitbringt (AUDelay, AUReverb, …)";
+"Reload" = "Neu einlesen";
+"Read the installed Audio Units again (e.g. after installing a plugin)" = "Die installierten Audio Units neu einlesen (z. B. nach der Installation eines Plugins)";
+"Show AU folder" = "AU-Ordner zeigen";
+"Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app." = "Öffnet ~/Library/Audio/Plug-Ins/Components – dort AUv2-Plugins (.component) ablegen. AUv3-Plugins kommen mit ihrer App.";

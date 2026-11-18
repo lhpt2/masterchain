@@ -1449,6 +1449,14 @@ final class RouterModel: ObservableObject {
 
     // MARK: Audio Units
 
+    /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
+    func revealAudioUnitFolder() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Audio/Plug-Ins/Components", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
     /// Audio Unit effects installed on this Mac, by manufacturer and name.
     func availableAudioUnits() -> [AUComponent] {
         let manager = AVAudioUnitComponentManager.shared()

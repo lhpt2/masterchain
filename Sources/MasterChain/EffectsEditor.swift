@@ -1,5 +1,6 @@
 import Combine
 import AppKit
+import AVFoundation
 import MasterChainCore
 import SwiftUI
 
@@ -379,7 +380,17 @@ struct PluginBrowser: View {
     @State private var category: BrowserCategory = .all
     @State private var selected: String?
     @State private var showFolders = false
-    @State private var audioUnits: [AUComponent] = []
+    @State private var allAudioUnits: [AUComponent] = []
+    /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
+    @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
+
+    private var audioUnits: [AUComponent] {
+        hideAppleAudioUnits ? allAudioUnits.filter { !Self.isApple($0) } : allAudioUnits
+    }
+
+    private static func isApple(_ unit: AUComponent) -> Bool {
+        unit.manufacturer == 0x6170_706C /* 'appl' */ || unit.manufacturerName == "Apple"
+    }
 
     /// JSFX catalog without the plugin types the user chose to hide.
     private var usable: [JSFXPluginEntry] {
@@ -506,6 +517,20 @@ struct PluginBrowser: View {
                 }
             }
 
+            HStack(spacing: 12) {
+                Text("Audio Units:").font(.callout).foregroundStyle(.secondary)
+                Toggle("Hide Apple's effects", isOn: $hideAppleAudioUnits)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
+                Spacer()
+                Button("Reload") { allAudioUnits = model.availableAudioUnits() }
+                    .help("Read the installed Audio Units again (e.g. after installing a plugin)")
+                Button("Show AU folder") { model.revealAudioUnitFolder() }
+                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app.")
+            }
+            .controlSize(.small)
+
             HStack {
                 if Features.jsfx {
                     Button("Other JSFX file…") {
@@ -525,12 +550,16 @@ struct PluginBrowser: View {
         .padding(16)
         .frame(width: 720, height: 600)
         .onAppear {
-            audioUnits = model.availableAudioUnits()
+            allAudioUnits = model.availableAudioUnits()
             if Features.jsfx, model.jsfxCatalog.isEmpty { showFolders = true }
         }
         .onChange(of: model.jsfxCatalog) {
             // The chosen category may be gone after a rescan.
             if rows.isEmpty { category = .all }
+        }
+        // macOS registered or removed Audio Units (e.g. a plugin was installed): list them again.
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioUnitComponentManager.registrationsChangedNotification)) { _ in
+            allAudioUnits = model.availableAudioUnits()
         }
     }
 

@@ -367,3 +367,9 @@
 "JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged." = "JSFX-Plugins gibt es in dieser Version von MasterChain nicht; das Audio läuft unverändert durch.";
 "Replace with 10-band EQ" = "Durch 10-Band-EQ ersetzen";
 "This version of MasterChain has no JSFX support." = "Diese Version von MasterChain unterstützt keine JSFX.";
+"%lld Audio Unit(s)" = "%lld Audio Unit(s)";
+"%lld JSFX plugin(s)" = "%lld JSFX-Plugin(s)";
+"This %@ was made with a bigger version of MasterChain: %@ aren't available here – audio passes through them unchanged." = "Diese(r) %1$@ stammt aus einer größeren Version von MasterChain: %2$@ gibt es hier nicht – dort läuft das Audio unverändert durch.";
+"%lld effect(s) of a kind this version doesn't know were left out." = "%lld Effekt(e) einer Art, die diese Version nicht kennt, wurden ausgelassen.";
+"scene" = "Szene";
+"chain" = "Kette";

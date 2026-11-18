@@ -116,7 +116,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if let controller {
             viewController = controller
             view = controller.view
-        } else if content.pluginView is NSButton || content.pluginView is NSTextField {
+        } else if content.pluginView is AUPreviewHost || content.pluginView is NSTextField {
             return // already offering to bring it here (or saying there is none)
         } else if model?.audioUnitInterfaceShownElsewhere(slotID, place: "window") != true {
             let label = NSTextField(labelWithString: String(localized: "This Audio Unit has no user interface of its own. Its settings are in the effects window."))
@@ -127,14 +127,15 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
             fitWindow()
             return
         } else {
-            // The unit gives out only one interface, and it is shown elsewhere.
+            // The unit gives out only one interface, and it is shown elsewhere: a live preview
+            // of it (a click brings it here), at the interface's size.
             viewController = nil
-            let button = NSButton(title: String(localized: "Show interface here"), target: self,
-                                  action: #selector(showInterfaceHere))
-            button.bezelStyle = .rounded
-            button.sizeToFit()
-            content.pluginSize = NSSize(width: max(button.frame.width + 40, 260), height: 80)
-            content.pluginView = button
+            guard let model else { return }
+            let preview = AUPreviewHost(rootView: AnyView(
+                AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environmentObject(model)))
+            preview.sizingOptions = []
+            content.pluginSize = model.auInterfaceSizes[slotID] ?? NSSize(width: 480, height: 300)
+            content.pluginView = preview
             fitWindow()
             return
         }
@@ -298,5 +299,44 @@ final class AUWindowContentView: NSView {
                               width: size.width, height: size.height)
         scaler.bounds = NSRect(origin: .zero, size: pluginSize)
         pluginView?.frame = NSRect(origin: .zero, size: pluginSize)
+    }
+}
+
+/// Hosts the live preview in a plugin window (a class of its own, to recognize it).
+final class AUPreviewHost: NSHostingView<AnyView> {}
+
+/// Live preview of an Audio Unit's interface shown in another place; a click brings it here.
+struct AUWindowPreview: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let onClaim: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+            if let image = model.audioUnitInterfaceSnapshot(slotID, place: "window") {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .overlay(alignment: .bottom) {
+                        Text("Preview – click to use the interface here")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(.regularMaterial))
+                            .padding(6)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onClaim)
+                    .help("Live preview of the interface shown in another place. Click to use it here.")
+            } else {
+                VStack(spacing: 6) {
+                    Text("The interface is shown in another place.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Show interface here", action: onClaim)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
     }
 }

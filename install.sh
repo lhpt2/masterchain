@@ -6,8 +6,8 @@
 #                  … | bash -s -- --variant graphics
 #
 # Options:
-#   --variant full|graphics|minimal   which version to download when not run in a checkout:
-#                                     full = JSFX plugins without their graphics (branch main, default),
+#   --variant basic|graphics|minimal  which version to download when not run in a checkout:
+#                                     basic = JSFX plugins without their graphics (branch main, default),
 #                                     graphics = JSFX plugins with graphics (jsfx-graphics),
 #                                     minimal = only the built-in 10-band EQ (minimal)
 #   --user                            install to ~/Applications instead of /Applications
@@ -19,7 +19,7 @@ REPO_URL="https://github.com/lhpt2/masterchain.git"
 APP_NAME="MasterChain"
 BUNDLE_ID="de.masterchain.app"
 
-variant="full"
+variant="basic"
 dest_dir="/Applications"
 open_after=1
 
@@ -31,8 +31,8 @@ Builds and installs MasterChain.
   curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- [options]
 
 Options:
-  --variant full|graphics|minimal   version to download when not run in a checkout
-                                    (full: JSFX without graphics, the default; graphics: JSFX
+  --variant basic|graphics|minimal  version to download when not run in a checkout
+                                    (basic: JSFX without graphics, the default; graphics: JSFX
                                     with graphics; minimal: only the 10-band EQ)
   --user                            install to ~/Applications instead of /Applications
   --no-open                         don't start MasterChain afterwards
@@ -51,10 +51,10 @@ while [ $# -gt 0 ]; do
 done
 
 case "$variant" in
-    full) branch="main" ;;
+    basic|full) branch="main" ;;
     graphics) branch="jsfx-graphics" ;;
     minimal) branch="minimal" ;;
-    *) echo "Unknown variant “$variant”: use full, graphics or minimal." >&2; exit 1 ;;
+    *) echo "Unknown variant “$variant”: use basic, graphics or minimal." >&2; exit 1 ;;
 esac
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

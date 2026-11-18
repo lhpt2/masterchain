@@ -478,7 +478,7 @@ final class RouterModel: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 // A state set for launch sets up everything; otherwise the pairs' launch chains.
-                if self?.applyStartupState() != true { self?.applyStartupChains() }
+                if self?.applyStartupScene() != true { self?.applyStartupChains() }
                 self?.reopenPluginWindows()
             }
         }
@@ -617,44 +617,52 @@ final class RouterModel: ObservableObject {
     // MARK: Saved chains (like REAPER's FX chains)
 
     /// ~/Library/Application Support/MasterChain/FX Chains
-    // MARK: MasterChain states (everything in one preset)
+    // MARK: MasterChain scenes (everything in one preset)
 
-    var statesFolder: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MasterChain/States", isDirectory: true)
+    /// ~/Library/Application Support/MasterChain/Scenes (the "States" folder of earlier
+    /// versions is renamed on first use).
+    var scenesFolder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MasterChain", isDirectory: true)
+        let folder = base.appendingPathComponent("Scenes", isDirectory: true)
+        let old = base.appendingPathComponent("States", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: folder.path), FileManager.default.fileExists(atPath: old.path) {
+            try? FileManager.default.moveItem(at: old, to: folder)
+        }
+        return folder
     }
 
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
-    var currentState: String? {
+    var currentScene: String? {
         (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
     }
 
-    private func setCurrentState(_ name: String?) {
+    private func setCurrentScene(_ name: String?) {
         var all = defaults.dictionary(forKey: Keys.currentStates) as? [String: String] ?? [:]
         all[selectedUID] = name
         defaults.set(all, forKey: Keys.currentStates)
         objectWillChange.send()
     }
 
-    func savedStates() -> [(name: String, url: URL)] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: statesFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == MasterChainState.fileExtension }
+    func savedScenes() -> [(name: String, url: URL)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { [MasterChainScene.fileExtension, MasterChainScene.legacyFileExtension].contains($0.pathExtension) }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// Asks for a name and saves the whole setup of the selected interface.
-    func saveState() {
+    func saveScene() {
         guard let device = selectedDevice else { return }
-        guard let name = Self.askForName(title: String(localized: "Save MasterChain state"),
+        guard let name = Self.askForName(title: String(localized: "Save MasterChain scene"),
                                          message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors."),
                                          defaultName: "") else { return }
-        let url = statesFolder.appendingPathComponent(MasterChainState.fileName(for: name))
+        let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
-           !Self.confirm(String(localized: "A state named “\(name)” already exists. Replace it?")) { return }
+           !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
         captureAudioUnitStates()
         let zoom = rackZoom
-        let state = MasterChainState(
+        let state = MasterChainScene(
             name: name, deviceName: device.name,
             routes: routes.map { Int($0.rawValue) },
             follows: (0..<pairCount).map { leader(of: $0) ?? -1 },
@@ -667,21 +675,21 @@ final class RouterModel: ObservableObject {
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
             colorCoding: colorCodePairs, pairColors: pairColors)
         do {
-            try FileManager.default.createDirectory(at: statesFolder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
             try state.encoded().write(to: url, options: .atomic)
-            setCurrentState(name)
+            setCurrentScene(name)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    /// Applies a saved state to the selected interface (what it doesn't have is left out).
-    func loadState(_ url: URL) {
-        let state: MasterChainState
+    /// Applies a saved scene to the selected interface (what it doesn't have is left out).
+    func loadScene(_ url: URL) {
+        let state: MasterChainScene
         do {
-            state = try MasterChainState.decode(Data(contentsOf: url))
+            state = try MasterChainScene.decode(Data(contentsOf: url))
         } catch {
-            errorMessage = String(localized: "The state could not be loaded: \(error.localizedDescription)")
+            errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
             return
         }
         ensureRoutes()
@@ -715,16 +723,16 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
-        setCurrentState(url.deletingPathExtension().lastPathComponent)
+        setCurrentScene(url.deletingPathExtension().lastPathComponent)
     }
 
     /// File name of the state the selected interface loads at launch, or `nil` for the last
     /// state (then the pairs' launch chains apply).
-    var startupState: String? {
+    var startupScene: String? {
         (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
     }
 
-    func setStartupState(_ fileName: String?) {
+    func setStartupScene(_ fileName: String?) {
         var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
         all[selectedUID] = fileName
         defaults.set(all, forKey: Keys.startupStates)
@@ -732,26 +740,26 @@ final class RouterModel: ObservableObject {
     }
 
     /// Loads the launch state, if one is set and found. Returns whether it did.
-    private func applyStartupState() -> Bool {
-        guard let fileName = startupState else { return false }
-        let url = statesFolder.appendingPathComponent(fileName)
+    private func applyStartupScene() -> Bool {
+        guard let fileName = startupScene else { return false }
+        let url = scenesFolder.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            errorMessage = String(localized: "The state “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
+            errorMessage = String(localized: "The scene “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
             return false
         }
-        loadState(url)
+        loadScene(url)
         return true
     }
 
-    func deleteState(_ url: URL) {
-        guard Self.confirm(String(localized: "Delete the state “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
+    func deleteScene(_ url: URL) {
+        guard Self.confirm(String(localized: "Delete the scene “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
         objectWillChange.send()
     }
 
-    func revealStatesFolder() {
-        try? FileManager.default.createDirectory(at: statesFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(statesFolder)
+    func revealScenesFolder() {
+        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(scenesFolder)
     }
 
     var chainsFolder: URL {

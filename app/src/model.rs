@@ -216,6 +216,16 @@ impl Model {
         Some(id)
     }
 
+    pub fn add_clap(&mut self, pair: usize, id: &str, name: &str) -> Option<Uuid> {
+        if self.chains[pair].len() >= MAX_SLOTS_PER_PAIR {
+            return None;
+        }
+        let slot = EffectSlot::new(EffectKind::Clap { id: id.to_string(), name: name.to_string(), params: Default::default(), state: None });
+        let slot_id = slot.id;
+        self.chains[pair].push(slot);
+        Some(slot_id)
+    }
+
     pub fn remove_slot(&mut self, pair: usize, index: usize) {
         let slot = self.chains[pair].remove(index);
         if let Some(id) = slot.eq_profile_id() {
@@ -241,6 +251,7 @@ impl Model {
                             EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
                             EffectKind::Jsfx { .. } => Processor::Jsfx(plugins.jsfx.get(&slot.id)?.clone()),
                             EffectKind::Lv2 { .. } => Processor::Lv2(plugins.lv2.get(&slot.id)?.clone()),
+                            EffectKind::Clap { .. } => Processor::Clap(plugins.clap.get(&slot.id)?.clone()),
                             _ => return None, // not available on Linux (yet): passes audio through
                         };
                         Some(Effect {

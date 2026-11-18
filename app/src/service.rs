@@ -119,6 +119,9 @@ pub struct Service {
     /// Loaded JSFX effects by slot, with the file they were loaded from.
     jsfx: HashMap<Uuid, (String, Arc<Jsfx>)>,
     lv2: HashMap<Uuid, (String, Arc<masterchain_lv2::Plugin>)>,
+    clap: HashMap<Uuid, (String, Arc<masterchain_clap::Plugin>)>,
+    /// The installed CLAP plugins and their libraries.
+    clap_host: masterchain_clap::Clap,
     /// The installed LV2 plugins, read when first needed.
     lv2_world: Option<masterchain_lv2::World>,
     /// The browser's list, made when first asked for.
@@ -147,6 +150,8 @@ impl Service {
             save_due: None,
             jsfx: HashMap::new(),
             lv2: HashMap::new(),
+            clap: HashMap::new(),
+            clap_host: masterchain_clap::Clap::new(),
             lv2_world: None,
             browser: None,
             plugin_errors: HashMap::new(),
@@ -230,6 +235,7 @@ impl Service {
         let plugins = crate::engine::Plugins {
             jsfx: self.jsfx.iter().map(|(id, (_, fx))| (*id, fx.clone())).collect(),
             lv2: self.lv2.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
+            clap: self.clap.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
         };
         if let Some(engine) = &mut self.engine {
             let config = self.model.engine_config(engine.sample_rate, &plugins);
@@ -244,6 +250,32 @@ impl Service {
         let mut present = Vec::new();
         for chain in &self.model.chains {
             for slot in chain {
+                if let EffectKind::Clap { id, params, state, .. } = &slot.kind {
+                    present.push(slot.id);
+                    match self.clap.get(&slot.id) {
+                        Some((loaded, plugin)) if loaded == id && plugin.sample_rate == sample_rate => {
+                            for (&param, &value) in params {
+                                if plugin.value(param).is_some_and(|v| v != value) {
+                                    plugin.set(param, value);
+                                }
+                            }
+                        }
+                        _ => {
+                            let values: Vec<(u32, f64)> = params.iter().map(|(k, v)| (*k, *v)).collect();
+                            match self.clap_host.instantiate(id, sample_rate, block_size, &values, state.as_deref()) {
+                                Ok(plugin) => {
+                                    self.plugin_errors.remove(&slot.id);
+                                    self.clap.insert(slot.id, (id.clone(), Arc::new(plugin)));
+                                }
+                                Err(e) => {
+                                    self.clap.remove(&slot.id);
+                                    self.plugin_errors.insert(slot.id, e);
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if let EffectKind::Lv2 { uri, controls, .. } = &slot.kind {
                     present.push(slot.id);
                     match self.lv2.get(&slot.id) {
@@ -301,6 +333,7 @@ impl Service {
         // Removed effects: the engine may still hold them until the next configuration is in.
         self.jsfx.retain(|id, _| present.contains(id));
         self.lv2.retain(|id, _| present.contains(id));
+        self.clap.retain(|id, _| present.contains(id));
         self.plugin_errors.retain(|id, _| present.contains(id));
     }
 
@@ -313,6 +346,9 @@ impl Service {
                 }
                 if let (EffectKind::Lv2 { controls, .. }, Some((_, plugin))) = (&mut slot.kind, self.lv2.get(&slot.id)) {
                     controls.extend(plugin.values());
+                }
+                if let (EffectKind::Clap { params, .. }, Some((_, plugin))) = (&mut slot.kind, self.clap.get(&slot.id)) {
+                    params.extend(plugin.values());
                 }
             }
         }
@@ -370,7 +406,50 @@ impl Service {
             error: None,
         });
         let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });
-        loaded.chain(lv2).chain(failed).collect()
+        let clap = self.clap.iter().map(|(id, (_, plugin))| PluginInfo {
+            slot: *id,
+            name: plugin.name.clone(),
+            author: String::new(),
+            sliders: plugin
+                .params
+                .iter()
+                .map(|p| SliderInfo {
+                    index: p.id,
+                    // A real group ("Filter/Envelope"), not an internal name some plugins put there.
+                    name: if p.module.contains(['/', ' ']) { format!("{} · {}", p.module, p.name) } else { p.name.clone() },
+                    default: p.default,
+                    min: p.min,
+                    max: p.max,
+                    step: if p.stepped { 1.0 } else { 0.0 },
+                    choices: p.choices.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            gfx: None,
+            factory_presets: None,
+            error: None,
+        });
+        loaded.chain(lv2).chain(clap).chain(failed).collect()
+    }
+
+    /// Takes over the whole state of the CLAP plugins (for saving to a file).
+    fn pull_plugin_states(&mut self) {
+        for chain in &mut self.model.chains {
+            for slot in chain {
+                if let (EffectKind::Clap { state, .. }, Some((_, plugin))) = (&mut slot.kind, self.clap.get(&slot.id)) {
+                    if let Some(saved) = plugin.save_state() {
+                        *state = Some(saved);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Main thread work plugins asked for (CLAP).
+    fn tick_plugins(&self) {
+        for (_, plugin) in self.clap.values() {
+            plugin.main_thread_tick();
+        }
     }
 
     /// Everything the browser offers: JSFX from the folders, installed LV2 effects.
@@ -391,6 +470,24 @@ impl Service {
                     }
                 })
                 .collect();
+            entries.extend(self.clap_host.effects().into_iter().map(|d| BrowserEntry {
+                kind: "clap".into(),
+                category: d
+                    .features
+                    .iter()
+                    .find(|f| !matches!(f.as_str(), "audio-effect" | "stereo" | "mono" | "surround" | "ambisonic"))
+                    .map(|f| {
+                        let mut c = f.replace('-', " ");
+                        if let Some(first) = c.get_mut(0..1) {
+                            first.make_ascii_uppercase();
+                        }
+                        c
+                    })
+                    .unwrap_or_else(|| "Other".into()),
+                id: d.id,
+                name: d.name,
+                author: d.vendor,
+            }));
             let world = self.lv2_world.get_or_insert_with(masterchain_lv2::World::load);
             entries.extend(world.effects().into_iter().map(|d| BrowserEntry {
                 kind: "lv2".into(),
@@ -409,6 +506,7 @@ impl Service {
 
     fn save(&mut self) {
         self.pull_plugin_values();
+        self.pull_plugin_states();
         self.save_due = None;
         if let Err(e) = write_file(&self.folders.current, &self.model.scene()) {
             self.message = Some(format!("The setup couldn't be saved: {e}"));
@@ -504,6 +602,7 @@ impl Service {
                 self.devices = Engine::devices();
                 self.browser = None;
                 self.lv2_world = None; // read again (new plugins); loaded ones keep theirs
+                self.clap_host.rescan();
                 self.revision += 1;
                 Ok(String::new())
             }
@@ -571,6 +670,7 @@ impl Service {
                 }
                 self.model.scene_name = rest.to_string();
                 self.pull_plugin_values();
+                self.pull_plugin_states();
                 write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.model.scene())?;
                 self.changed();
                 Ok(String::new())
@@ -584,6 +684,7 @@ impl Service {
                         return Err("The chain needs a name.".into());
                     }
                     self.pull_plugin_values();
+                    self.pull_plugin_states();
                     self.model.save_chain_file(pair, name, &self.folders.chains)?;
                     self.remember_chain(pair, name);
                     return Ok(String::new());
@@ -644,6 +745,10 @@ impl Service {
                 let what = what.trim();
                 let added = if what.eq_ignore_ascii_case("eq") {
                     self.model.add_eq(pair)
+                } else if let Some(id) = what.strip_prefix("clap:") {
+                    let name = self.browser_entries().iter().find(|e| e.kind == "clap" && e.id == id).map(|e| e.name.clone());
+                    let name = name.ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
+                    self.model.add_clap(pair, id, &name)
                 } else if let Some(uri) = what.strip_prefix("lv2:") {
                     let name = self.browser_entries().iter().find(|e| e.kind == "lv2" && e.id == uri).map(|e| e.name.clone());
                     let name = name.ok_or_else(|| format!("The LV2 plugin {uri} isn't installed."))?;
@@ -903,6 +1008,7 @@ pub fn run() -> Result<(), String> {
     while !quit.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(200));
         let mut s = service.lock().unwrap();
+        s.tick_plugins();
         if s.save_due.is_some_and(|t| Instant::now() >= t) {
             s.save();
         }

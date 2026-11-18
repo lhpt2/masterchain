@@ -788,7 +788,11 @@ impl App {
                 self.open(View::Chain(pair));
             }
             kind => {
-                let what = if kind == "lv2" { format!("lv2:{}", item.id) } else { item.id.clone() };
+                let what = match kind {
+                    "lv2" => format!("lv2:{}", item.id),
+                    "clap" => format!("clap:{}", item.id),
+                    _ => item.id.clone(),
+                };
                 self.command(&format!("add {label} {what}"));
                 self.fetch();
                 if let Some(id) = self.model.chains[pair].last().filter(|_| self.error.is_none()).map(|s| s.id) {
@@ -837,7 +841,7 @@ impl App {
                     Some(item) => {
                         ui.strong(&item.name);
                         ui.weak(match item.kind.as_str() {
-                            "lv2" => item.id.clone(),
+                            "lv2" | "clap" => item.id.clone(),
                             "jsfx" => item.id.clone(),
                             _ => item.category.clone(),
                         });
@@ -891,6 +895,7 @@ impl App {
                         let kind = match item.kind.as_str() {
                             "jsfx" => "JS",
                             "lv2" => "LV2",
+                            "clap" => "CLAP",
                             "chain" => "Chain",
                             _ => "Built-in",
                         };
@@ -925,20 +930,24 @@ impl App {
             });
         };
         let count = |kind: &str| self.browser.entries.iter().filter(|e| e.kind == kind).count();
-        let (jsfx, lv2) = (count("jsfx"), count("lv2"));
+        let (jsfx, lv2, clap) = (count("jsfx"), count("lv2"), count("clap"));
         let groups = |kind: &str| {
             let mut names: Vec<String> = self.browser.entries.iter().filter(|e| e.kind == kind && !e.category.is_empty()).map(|e| e.category.clone()).collect();
             names.sort_by_key(|n| n.to_lowercase());
             names.dedup();
             names
         };
-        let (jsfx_groups, lv2_groups) = (groups("jsfx"), groups("lv2"));
+        let (jsfx_groups, lv2_groups, clap_groups) = (groups("jsfx"), groups("lv2"), groups("clap"));
         let chains = self.lists.chains.len();
         pick(ui, Category::All, "All effects".into(), false);
         pick(ui, Category::BuiltIn, "Built-in".into(), false);
         pick(ui, Category::Kind("jsfx".into()), format!("JSFX ({jsfx})"), false);
         for g in jsfx_groups {
             pick(ui, Category::Sub("jsfx".into(), g.clone()), g, true);
+        }
+        pick(ui, Category::Kind("clap".into()), format!("CLAP ({clap})"), false);
+        for g in clap_groups {
+            pick(ui, Category::Sub("clap".into(), g.clone()), g, true);
         }
         pick(ui, Category::Kind("lv2".into()), format!("LV2 ({lv2})"), false);
         for g in lv2_groups {
@@ -1402,7 +1411,7 @@ impl App {
                     self.edited |= eq_editor(ui, profile);
                 }
             }
-            EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } => self.plugin_panel(ui, pair, index, !in_rack),
+            EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } | EffectKind::Clap { .. } => self.plugin_panel(ui, pair, index, !in_rack),
             _ => {
                 ui.weak("Not available on Linux –\nkept in the setup,\naudio passes through.");
             }
@@ -1456,6 +1465,7 @@ impl App {
             .map(|s| match kind {
                 EffectKind::Jsfx { sliders, .. } => sliders.get(&s.index).copied().unwrap_or(s.default),
                 EffectKind::Lv2 { controls, .. } => controls.get(&s.symbol).map_or(s.default, |v| *v as f64),
+                EffectKind::Clap { params, .. } => params.get(&s.index).copied().unwrap_or(s.default),
                 _ => s.default,
             })
             .collect();
@@ -1478,6 +1488,11 @@ impl App {
                 EffectKind::Lv2 { controls, .. } => {
                     for i in changes {
                         controls.insert(plugin.sliders[i].symbol.clone(), values[i] as f32);
+                    }
+                }
+                EffectKind::Clap { params, .. } => {
+                    for i in changes {
+                        params.insert(plugin.sliders[i].index, values[i]);
                     }
                 }
                 _ => {}
@@ -1638,14 +1653,14 @@ fn meter(ui: &mut egui::Ui, level: f32, muted: bool) {
 fn slot_title(slot: &EffectSlot) -> String {
     match &slot.kind {
         EffectKind::Eq { .. } => "EQ".into(),
-        EffectKind::Lv2 { name, .. } => name.clone(),
+        EffectKind::Lv2 { name, .. } | EffectKind::Clap { name, .. } => name.clone(),
         EffectKind::Jsfx { path, .. } => std::path::Path::new(path).file_stem().map_or(path.clone(), |s| s.to_string_lossy().into_owned()),
         EffectKind::AudioUnit { component, .. } => format!("AU {}", component.name),
     }
 }
 
 fn slot_available(slot: &EffectSlot) -> bool {
-    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. })
+    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } | EffectKind::Clap { .. })
 }
 
 /// A menu with fields or sliders: stays open while clicking inside it (closed by

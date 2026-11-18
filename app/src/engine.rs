@@ -25,6 +25,7 @@ pub enum Processor {
     /// Shared with the service, which keeps it across configurations (its state lives inside).
     Jsfx(Arc<Jsfx>),
     Lv2(Arc<masterchain_lv2::Plugin>),
+    Clap(Arc<masterchain_clap::Plugin>),
 }
 
 /// Loaded plugins by slot, kept by the service across configurations.
@@ -32,6 +33,7 @@ pub enum Processor {
 pub struct Plugins {
     pub jsfx: HashMap<Uuid, Arc<Jsfx>>,
     pub lv2: HashMap<Uuid, Arc<masterchain_lv2::Plugin>>,
+    pub clap: HashMap<Uuid, Arc<masterchain_clap::Plugin>>,
 }
 
 pub struct Effect {
@@ -50,6 +52,7 @@ impl Effect {
             Processor::Eq(eq) => eq.process(left, right),
             Processor::Jsfx(fx) => fx.process(left, right),
             Processor::Lv2(plugin) => plugin.process(left, right),
+            Processor::Clap(plugin) => plugin.process(left, right),
         }
         if self.output_gain != 1.0 {
             left.iter_mut().chain(right.iter_mut()).for_each(|s| *s *= self.output_gain);

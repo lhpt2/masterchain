@@ -15,7 +15,11 @@ default output back.
 Effects: the built-in 10-band EQ, JSFX (via ysfx) with their own graphics – drawn by the
 background service and shown in the FX window or rack – or as sliders, and LV2 effects (via
 lilv; their controls as sliders, switches and choices). The browser (`masterchain browser`, or
-"+" → Browse effects…) lists them all by kind and folder/class, with search; FX chains too.
+"+" → Browse effects…) lists them all (JSFX, CLAP, LV2) by kind and folder/class/feature, with search; FX chains too.
+
+CLAP effects are found in `$CLAP_PATH`, `~/.clap`, `/usr/lib/clap` and `/usr/local/lib/clap`.
+Their parameters are offered as sliders and choices; their whole state (CLAP state extension)
+is saved with scenes and chains as well. (Their own windows aren't shown yet.)
 
 LV2 plugins with their own window (X11 UIs such as DPF, x42, LSP, and external UIs) open it
 with "Plugin window" in the FX window or rack – shown by the window process, talking to the

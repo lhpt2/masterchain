@@ -36,6 +36,17 @@ pub enum Effect {
         #[serde(default)]
         controls: BTreeMap<String, f32>,
     },
+    Clap {
+        id: String,
+        #[serde(default)]
+        name: String,
+        /// Parameter ID → value.
+        #[serde(default)]
+        params: BTreeMap<u32, f64>,
+        /// The plugin's whole state (CLAP state extension), as base64.
+        #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::effects::base64_opt")]
+        state: Option<Vec<u8>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,6 +98,9 @@ impl ChainPreset {
                     EffectKind::Lv2 { uri, name, controls } => {
                         Effect::Lv2 { uri: uri.clone(), name: name.clone(), controls: controls.clone() }
                     }
+                    EffectKind::Clap { id, name, params, state } => {
+                        Effect::Clap { id: id.clone(), name: name.clone(), params: params.clone(), state: state.clone() }
+                    }
                 };
                 Some(Slot { effect, bypassed: slot.bypassed, input_gain: slot.input_gain, output_gain: slot.output_gain, window: None, rack_zoom: None })
             })
@@ -118,6 +132,9 @@ impl ChainPreset {
                     Effect::Lv2 { uri, name, controls } => {
                         EffectKind::Lv2 { uri: uri.clone(), name: name.clone(), controls: controls.clone() }
                     }
+                    Effect::Clap { id, name, params, state } => {
+                        EffectKind::Clap { id: id.clone(), name: name.clone(), params: params.clone(), state: state.clone() }
+                    }
                 };
                 EffectSlot { id, kind, bypassed: saved.bypassed, input_gain: saved.input_gain, output_gain: saved.output_gain }
             })
@@ -145,7 +162,7 @@ mod tests {
         let json = r#"{"name":"Vocal","version":1,"slots":[
             {"effect":{"eq":{"_0":{"id":"8C3E6A2A-1B0A-4C55-9C11-2E0F4B1D7A10","name":"EQ","gains":[1,2,3,4,5,6,7,8,9,10],"qs":[1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41],"preamp":-3}}},"bypassed":false,"inputGain":0,"outputGain":1.5,"rackZoom":2},
             {"effect":{"jsfx":{"path":"/fx/comp","sliders":{"0":-12}}},"bypassed":true,"inputGain":0,"outputGain":0,"window":{"x":1}},
-            {"effect":{"clap":{"id":"x"}},"bypassed":false,"inputGain":0,"outputGain":0}
+            {"effect":{"vst9":{"id":"x"}},"bypassed":false,"inputGain":0,"outputGain":0}
         ]}"#;
         let chain: ChainPreset = json::from_str(json).unwrap();
         assert_eq!(chain.slots.len(), 2);

@@ -9,6 +9,7 @@ license.workspace = true
 masterchain-core = { path = "../core" }
 masterchain-ysfx = { path = "../ysfx" }
 masterchain-lv2 = { path = "../lv2" }
+masterchain-clap = { path = "../clap" }
 cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11", "accesskit", "clipboard"] }
 serde = "1"

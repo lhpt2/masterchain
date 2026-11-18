@@ -48,12 +48,23 @@ pub enum EffectKind {
         #[serde(default)]
         controls: BTreeMap<String, f32>,
     },
+    Clap {
+        id: String,
+        #[serde(default)]
+        name: String,
+        /// Parameter ID → value.
+        #[serde(default)]
+        params: BTreeMap<u32, f64>,
+        /// The plugin's whole state (CLAP state extension), as base64.
+        #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::effects::base64_opt")]
+        state: Option<Vec<u8>>,
+    },
 }
 
 impl EffectKind {
     /// Whether this version runs it (others pass audio through).
     pub fn is_supported_on_linux(&self) -> bool {
-        matches!(self, Self::Eq { .. } | Self::Lv2 { .. })
+        matches!(self, Self::Eq { .. } | Self::Lv2 { .. } | Self::Clap { .. })
     }
 }
 
@@ -139,6 +150,14 @@ mod tests {
         let slot = EffectSlot::new(EffectKind::Lv2 { uri: "urn:x".into(), name: "X".into(), controls: [("gain".to_string(), 0.5)].into() });
         let text = json::to_string(&slot).unwrap();
         assert!(text.contains(r#""lv2": {"#) && text.contains(r#""uri": "urn:x""#), "{text}");
+        assert_eq!(json::from_str::<EffectSlot>(&text).unwrap(), slot);
+    }
+
+    #[test]
+    fn clap_round_trip() {
+        let slot = EffectSlot::new(EffectKind::Clap { id: "org.x".into(), name: "X".into(), params: [(7, 0.25)].into(), state: Some(vec![1, 2, 255]) });
+        let text = json::to_string(&slot).unwrap();
+        assert!(text.contains(r#""clap": {"#) && text.contains(r#""state": "AQL/""#), "{text}");
         assert_eq!(json::from_str::<EffectSlot>(&text).unwrap(), slot);
     }
 }

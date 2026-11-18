@@ -553,6 +553,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap-sys"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
+
+[[package]]
 name = "clipboard-win"
 version = "5.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1641,12 +1647,21 @@ dependencies = [
  "dirs",
  "eframe",
  "jack",
+ "masterchain-clap",
  "masterchain-core",
  "masterchain-lv2",
  "masterchain-ysfx",
  "rtrb",
  "serde",
  "uuid",
+]
+
+[[package]]
+name = "masterchain-clap"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
+ "libloading 0.8.9",
 ]
 
 [[package]]

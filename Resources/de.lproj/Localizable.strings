@@ -279,3 +279,13 @@
 "Let %@ follow another pair: an aux output after that pair's effect chain, with its own volume" = "%@ einem anderen Paar folgen lassen: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
 "L/R of %@ after its FX" = "L/R von %@ nach dessen FX";
 "Replace with" = "Ersetzen durch";
+"States" = "States";
+"Save state…" = "State sichern…";
+"Load" = "Laden";
+"Show states folder" = "State-Ordner zeigen";
+"Save MasterChain state" = "MasterChain-State sichern";
+"Saves the whole setup of “%@”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors." = "Sichert das komplette Setup von „%@“: Ausgänge, Aux-Links, Lautstärken, jede Effektkette mit allen Einstellungen, Bypass, Auto Gain und Farben.";
+"A state named “%@” already exists. Replace it?" = "Ein State namens „%@“ existiert bereits. Ersetzen?";
+"The state could not be loaded: %@" = "Der State konnte nicht geladen werden: %@";
+"Delete the state “%@”?" = "Den State „%@“ löschen?";
+"More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";

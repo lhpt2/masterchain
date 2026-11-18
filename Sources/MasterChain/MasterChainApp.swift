@@ -178,6 +178,8 @@ struct EffectsSummaryView: View {
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
+                StatesMenu()
+                Divider()
                 Toggle("Glass windows", isOn: $model.glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
                 Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
@@ -188,7 +190,7 @@ struct EffectsSummaryView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("More: color coding by output pair, glass windows")
+            .help("More: states, color coding by output pair, glass windows")
         }
     }
 
@@ -548,5 +550,32 @@ struct RoutingView: View {
 
     private func name(_ channel: Int) -> String {
         channel < device.channelNames.count ? device.channelNames[channel] : String(localized: "Output \(channel + 1)")
+    }
+}
+
+/// MasterChain states: the whole setup in one preset (outputs, aux links, volumes, chains, …).
+struct StatesMenu: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        let states = model.savedStates()
+        Menu("States") {
+            Button("Save state…") { model.saveState() }
+                .disabled(model.selectedDevice == nil)
+            if !states.isEmpty {
+                Section("Load") {
+                    ForEach(states, id: \.url) { state in
+                        Button(state.name) { model.loadState(state.url) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(states, id: \.url) { state in
+                        Button(state.name) { model.deleteState(state.url) }
+                    }
+                }
+            }
+            Divider()
+            Button("Show states folder") { model.revealStatesFolder() }
+        }
     }
 }

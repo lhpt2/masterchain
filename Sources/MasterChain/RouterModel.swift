@@ -1369,7 +1369,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// The unit's own presets and the user's `.aupreset` files, by name.
-    func audioUnitPresets(_ slotID: UUID) -> (factory: [AUAudioPreset], user: [URL]) {
+    func audioUnitPresets(_ slotID: UUID) -> (factory: [AUAudioUnitPreset], user: [URL]) {
         guard let node = effectNodes[slotID] as? AUNode else { return ([], []) }
         let files = (try? FileManager.default.contentsOfDirectory(at: auPresetFolder(node.component), includingPropertiesForKeys: nil)) ?? []
         let user = files.filter { $0.pathExtension == "aupreset" }
@@ -1377,7 +1377,7 @@ final class RouterModel: ObservableObject {
         return (node.unit.factoryPresets ?? [], user)
     }
 
-    func applyAudioUnitPreset(_ preset: AUAudioPreset, slot slotID: UUID) {
+    func applyAudioUnitPreset(_ preset: AUAudioUnitPreset, slot slotID: UUID) {
         guard let unit = audioUnit(slotID) else { return }
         unit.currentPreset = preset
         captureAudioUnitStates()

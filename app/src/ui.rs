@@ -5,7 +5,7 @@
 
 use crate::control::Client;
 use crate::model::Model;
-use crate::service::{PluginInfo, Snapshot};
+use crate::service::{BrowserEntry, PluginInfo, SliderInfo, Snapshot};
 use crate::theme::{self, Appearance};
 use eframe::egui;
 use masterchain_core::effects::{EffectKind, EffectSlot};
@@ -47,6 +47,31 @@ pub enum View {
     Rack(usize),
     /// A pair's FX window: the chain on the left, the selected effect on the right.
     Chain(usize),
+    /// Effects and FX chains to add.
+    Browser,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Category {
+    #[default]
+    All,
+    BuiltIn,
+    Kind(String),
+    Sub(String, String),
+    Chains,
+}
+
+#[derive(Default)]
+struct Browser {
+    entries: Vec<BrowserEntry>,
+    loaded: bool,
+    focused: bool,
+    category: Category,
+    search: String,
+    /// (kind, id)
+    selected: Option<(String, String)>,
+    /// The pair effects are added to.
+    target: usize,
 }
 
 pub struct App {
@@ -78,6 +103,9 @@ pub struct App {
     selected: HashMap<usize, Uuid>,
     /// A window to bring to the front.
     focus: Option<View>,
+    browser: Browser,
+    preset_edit: String,
+    rename_edit: String,
 }
 
 impl App {
@@ -103,6 +131,9 @@ impl App {
             last_sent: std::time::Instant::now(),
             selected: HashMap::new(),
             focus: None,
+            browser: Browser::default(),
+            preset_edit: String::new(),
+            rename_edit: String::new(),
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -191,6 +222,7 @@ impl App {
             View::Main => "MasterChain".into(),
             View::Rack(pair) => format!("Rack {} – MasterChain", self.model.pair_label(pair)),
             View::Chain(pair) => format!("FX {} – MasterChain", self.model.pair_label(pair)),
+            View::Browser => "Add effect – MasterChain".into(),
         }
     }
 
@@ -199,6 +231,7 @@ impl App {
         match view {
             View::Main => true,
             View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
+            View::Browser => true,
         }
     }
 
@@ -209,12 +242,13 @@ impl App {
                 egui::ScrollArea::horizontal().show(ui, |ui| self.rack(ui, pair));
             }
             View::Chain(pair) => self.chain_view(ui, pair),
+            View::Browser => self.browser_view(ui),
         }
     }
 
     /// Views that lay out their own panels (the others go into a central panel).
     fn has_panels(view: View) -> bool {
-        matches!(view, View::Main | View::Chain(_))
+        matches!(view, View::Main | View::Chain(_) | View::Browser)
     }
 
     // --- Main window: toolbar and mixer (one strip per output pair, like REAPER's mixer) ---
@@ -524,6 +558,11 @@ impl App {
         }
         let label = self.model.pair_label(pair);
         ui.menu_button("+", |ui| {
+            if ui.button("Browse effects…").clicked() {
+                self.open_browser(pair);
+                ui.close();
+            }
+            ui.separator();
             if ui.button("10-band EQ").clicked() {
                 if let Some(id) = self.model.add_eq(pair) {
                     self.edited = true;
@@ -670,6 +709,287 @@ impl App {
         self.snapshot.plugins.iter().find(|p| p.slot == slot)
     }
 
+    // --- Browser: all effects and FX chains, like REAPER's "Add FX" window -------------------
+
+    fn open_browser(&mut self, pair: usize) {
+        self.browser.target = pair;
+        self.open(View::Browser);
+    }
+
+    fn load_browser(&mut self, rescan: bool) {
+        if rescan {
+            let _ = self.client.request("rescan");
+        }
+        match self.client.request("list plugins").and_then(|t| json::from_str::<Vec<BrowserEntry>>(&t).map_err(|e| e.to_string())) {
+            Ok(entries) => self.browser.entries = entries,
+            Err(e) => self.error = Some(e),
+        }
+        self.browser.loaded = true;
+        self.revision = 0; // chain list too
+    }
+
+    /// The items of the chosen category matching the search.
+    fn browser_items(&self) -> Vec<BrowserEntry> {
+        let b = &self.browser;
+        let builtin = || BrowserEntry { kind: "eq".into(), id: "eq".into(), name: "10-band EQ".into(), category: "Built-in".into(), author: "MasterChain".into() };
+        let chains = || self.lists.chains.iter().map(|n| BrowserEntry { kind: "chain".into(), id: n.clone(), name: n.clone(), category: "FX chain".into(), author: String::new() });
+        let mut items: Vec<BrowserEntry> = match &b.category {
+            Category::All => std::iter::once(builtin()).chain(b.entries.iter().cloned()).collect(),
+            Category::BuiltIn => vec![builtin()],
+            Category::Kind(kind) => b.entries.iter().filter(|e| e.kind == *kind).cloned().collect(),
+            Category::Sub(kind, category) => b.entries.iter().filter(|e| e.kind == *kind && e.category == *category).cloned().collect(),
+            Category::Chains => chains().collect(),
+        };
+        let search = b.search.trim().to_lowercase();
+        if !search.is_empty() {
+            items.retain(|e| search.split_whitespace().all(|w| format!("{} {} {}", e.name, e.category, e.author).to_lowercase().contains(w)));
+        }
+        items
+    }
+
+    /// Adds the effect (or loads the chain) to the target pair.
+    fn browser_use(&mut self, item: &BrowserEntry) {
+        let pair = self.browser.target;
+        if pair >= self.model.chains.len() {
+            return;
+        }
+        let label = self.model.pair_label(pair);
+        match item.kind.as_str() {
+            "eq" => {
+                if let Some(id) = self.model.add_eq(pair) {
+                    self.edited = true;
+                    self.open_effect(pair, id);
+                }
+            }
+            "chain" => {
+                self.command(&format!("chain {label} {}", item.id));
+                self.open(View::Chain(pair));
+            }
+            kind => {
+                let what = if kind == "lv2" { format!("lv2:{}", item.id) } else { item.id.clone() };
+                self.command(&format!("add {label} {what}"));
+                self.fetch();
+                if let Some(id) = self.model.chains[pair].last().filter(|_| self.error.is_none()).map(|s| s.id) {
+                    self.open_effect(pair, id);
+                }
+            }
+        }
+    }
+
+    fn browser_view(&mut self, ui: &mut egui::Ui) {
+        if !self.browser.loaded {
+            self.load_browser(false);
+        }
+        egui::Panel::top("browser-top").show(ui, |ui| {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let search = ui.add(egui::TextEdit::singleline(&mut self.browser.search).hint_text("Search effects…").desired_width(260.0));
+                if !self.browser.focused {
+                    search.request_focus();
+                    self.browser.focused = true;
+                }
+                ui.label("Add to");
+                let pairs: Vec<usize> = self.model.active_pairs().into_iter().filter(|&p| self.model.leader(p).is_none()).collect();
+                let target = self.browser.target;
+                egui::ComboBox::from_id_salt("browser-target").width(70.0).selected_text(self.model.pair_label(target)).show_ui(ui, |ui| {
+                    for p in pairs {
+                        if ui.selectable_label(p == target, self.model.pair_label(p)).clicked() {
+                            self.browser.target = p;
+                        }
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Rescan").on_hover_text("Look for new JSFX and LV2 effects").clicked() {
+                        self.load_browser(true);
+                    }
+                });
+            });
+            ui.add_space(4.0);
+        });
+        let items = self.browser_items();
+        let selected = self.browser.selected.clone().and_then(|(kind, id)| items.iter().find(|e| e.kind == kind && e.id == id).cloned());
+        egui::Panel::bottom("browser-bottom").show(ui, |ui| {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                match &selected {
+                    Some(item) => {
+                        ui.strong(&item.name);
+                        ui.weak(match item.kind.as_str() {
+                            "lv2" => item.id.clone(),
+                            "jsfx" => item.id.clone(),
+                            _ => item.category.clone(),
+                        });
+                    }
+                    None => {
+                        ui.weak(format!("{} effects · double-click adds to {}", items.len(), self.model.pair_label(self.browser.target)));
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let Some(item) = selected.clone() else { return };
+                    if item.kind == "chain" {
+                        if ui.button("Delete").clicked() {
+                            self.command(&format!("delete-chain {}", item.id));
+                            self.browser.selected = None;
+                        }
+                        if ui.add(egui::Button::new("Load").selected(true)).clicked() {
+                            self.browser_use(&item);
+                        }
+                    } else if ui.add(egui::Button::new("Add").selected(true)).clicked() {
+                        self.browser_use(&item);
+                    }
+                });
+            });
+            ui.add_space(2.0);
+        });
+        egui::Panel::left("browser-categories").resizable(true).default_size(190.0).size_range(140.0..=320.0).show(ui, |ui| {
+            theme::backdrop(ui, &self.snapshot.appearance);
+            egui::ScrollArea::vertical().show(ui, |ui| self.categories(ui));
+        });
+        egui::CentralPanel::default().show(ui, |ui| {
+            theme::backdrop(ui, &self.snapshot.appearance);
+            let widths = [ui.available_width() * 0.42, 52.0, ui.available_width() * 0.25];
+            ui.horizontal(|ui| {
+                for (title, width) in ["Name", "Type", "Category"].iter().zip(widths) {
+                    cell(ui, width, 18.0, egui::Label::new(egui::RichText::new(*title).weak()));
+                }
+                ui.label(egui::RichText::new("Author").weak());
+            });
+            ui.separator();
+            let row_height = 22.0;
+            let mut chosen = None;
+            egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, row_height, items.len(), |ui, range| {
+                for item in &items[range] {
+                    let is_selected = selected.as_ref().is_some_and(|s| s.kind == item.kind && s.id == item.id);
+                    ui.horizontal(|ui| {
+                        let name = ui
+                            .allocate_ui_with_layout(egui::vec2(widths[0], row_height - 2.0), egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                                ui.add(egui::Button::selectable(is_selected, &item.name).truncate())
+                            })
+                            .inner;
+                        let kind = match item.kind.as_str() {
+                            "jsfx" => "JS",
+                            "lv2" => "LV2",
+                            "chain" => "Chain",
+                            _ => "Built-in",
+                        };
+                        cell(ui, widths[1], row_height - 2.0, egui::Label::new(egui::RichText::new(kind).weak()));
+                        cell(ui, widths[2], row_height - 2.0, egui::Label::new(&item.category).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new(&item.author).weak()).truncate());
+                        if name.clicked() {
+                            self.browser.selected = Some((item.kind.clone(), item.id.clone()));
+                        }
+                        if name.double_clicked() {
+                            chosen = Some(item.clone());
+                        }
+                    });
+                }
+            });
+            if let Some(item) = chosen {
+                self.browser_use(&item);
+            }
+        });
+    }
+
+    fn categories(&mut self, ui: &mut egui::Ui) {
+        let mut pick = |ui: &mut egui::Ui, category: Category, text: String, indent: bool| {
+            ui.horizontal(|ui| {
+                if indent {
+                    ui.add_space(14.0);
+                }
+                if ui.add(egui::Button::selectable(self.browser.category == category, text).truncate()).clicked() {
+                    self.browser.category = category;
+                    self.browser.selected = None;
+                }
+            });
+        };
+        let count = |kind: &str| self.browser.entries.iter().filter(|e| e.kind == kind).count();
+        let (jsfx, lv2) = (count("jsfx"), count("lv2"));
+        let groups = |kind: &str| {
+            let mut names: Vec<String> = self.browser.entries.iter().filter(|e| e.kind == kind && !e.category.is_empty()).map(|e| e.category.clone()).collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            names.dedup();
+            names
+        };
+        let (jsfx_groups, lv2_groups) = (groups("jsfx"), groups("lv2"));
+        let chains = self.lists.chains.len();
+        pick(ui, Category::All, "All effects".into(), false);
+        pick(ui, Category::BuiltIn, "Built-in".into(), false);
+        pick(ui, Category::Kind("jsfx".into()), format!("JSFX ({jsfx})"), false);
+        for g in jsfx_groups {
+            pick(ui, Category::Sub("jsfx".into(), g.clone()), g, true);
+        }
+        pick(ui, Category::Kind("lv2".into()), format!("LV2 ({lv2})"), false);
+        for g in lv2_groups {
+            pick(ui, Category::Sub("lv2".into(), g.clone()), g, true);
+        }
+        ui.separator();
+        pick(ui, Category::Chains, format!("FX chains ({chains})"), false);
+    }
+
+    /// The pair's chain preset: choose, save, save as, rename, delete.
+    fn preset_bar(&mut self, ui: &mut egui::Ui, pair: usize) {
+        let (name, modified) = self.snapshot.chain_presets.get(pair).cloned().unwrap_or_default();
+        let label = self.model.pair_label(pair);
+        let shown = match (name.is_empty(), modified) {
+            (true, _) => "No preset".to_string(),
+            (false, true) => format!("{name} ✱"),
+            (false, false) => name.clone(),
+        };
+        let mut load = None;
+        egui::ComboBox::from_id_salt(("preset", pair)).width(ui.available_width() - 8.0).selected_text(shown).show_ui(ui, |ui| {
+            if self.lists.chains.is_empty() {
+                ui.weak("No saved chains");
+            }
+            for chain in &self.lists.chains {
+                if ui.selectable_label(*chain == name, chain).clicked() {
+                    load = Some(chain.clone());
+                }
+            }
+        });
+        if let Some(chain) = load {
+            self.command(&format!("chain {label} {chain}"));
+        }
+        ui.horizontal(|ui| {
+            let save = ui.add_enabled(!name.is_empty() && modified, egui::Button::new("Save")).on_hover_text("Save the changes to this preset");
+            if save.clicked() {
+                self.command(&format!("save-chain {label} {name}"));
+            }
+            ui.menu_button("Save as…", |ui| {
+                if self.preset_edit.is_empty() {
+                    self.preset_edit = name.clone();
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.preset_edit).hint_text("Preset name").desired_width(160.0));
+                let new = self.preset_edit.trim().to_string();
+                let exists = self.lists.chains.contains(&new);
+                if ui.add_enabled(!new.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
+                    self.command(&format!("save-chain {label} {new}"));
+                    self.preset_edit.clear();
+                    ui.close();
+                }
+            });
+            ui.add_enabled_ui(!name.is_empty(), |ui| {
+                ui.menu_button("⋯", |ui| {
+                    ui.label("Rename to");
+                    if self.rename_edit.is_empty() {
+                        self.rename_edit = name.clone();
+                    }
+                    ui.add(egui::TextEdit::singleline(&mut self.rename_edit).desired_width(160.0));
+                    let new = self.rename_edit.trim().to_string();
+                    if ui.add_enabled(!new.is_empty() && new != name, egui::Button::new("Rename")).clicked() {
+                        self.command(&format!("rename-chain {name}\t{new}"));
+                        self.rename_edit.clear();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button(format!("Delete “{name}”")).clicked() {
+                        self.command(&format!("delete-chain {name}"));
+                        ui.close();
+                    }
+                });
+            });
+        });
+    }
+
     // --- FX window, rack and effect views ----------------------------------------------------
 
     /// Like REAPER's FX chain window: the effects on the left, the selected one on the right.
@@ -698,6 +1018,7 @@ impl App {
                     self.chain_menu(ui, pair);
                 });
             });
+            self.preset_bar(ui, pair);
             ui.separator();
             let width = ui.available_width();
             let action = egui::ScrollArea::vertical().show(ui, |ui| self.slot_list(ui, pair, width, selected)).inner;
@@ -770,7 +1091,7 @@ impl App {
                     self.edited |= eq_editor(ui, profile);
                 }
             }
-            EffectKind::Jsfx { .. } => self.jsfx_panel(ui, pair, index, !in_rack),
+            EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } => self.plugin_panel(ui, pair, index, !in_rack),
             _ => {
                 ui.weak("Not available on Linux –\nkept in the setup,\naudio passes through.");
             }
@@ -779,7 +1100,8 @@ impl App {
 }
 
 impl App {
-    fn jsfx_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, fill: bool) {
+    /// A JSFX or LV2 effect: its graphics (JSFX) or its controls.
+    fn plugin_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, fill: bool) {
         let id = self.model.chains[pair][index].id;
         let Some(plugin) = self.plugin(id).cloned() else {
             ui.weak("Loading…");
@@ -815,42 +1137,45 @@ impl App {
             // In the FX window the sliders use the width there is.
             ui.spacing_mut().slider_width = (ui.available_width() - 260.0).clamp(160.0, 640.0);
         }
-        let EffectKind::Jsfx { sliders, .. } = &mut self.model.chains[pair][index].kind else { return };
-        let mut changed = false;
-        egui::Grid::new(("jsfx", id)).num_columns(2).striped(true).show(ui, |ui| {
-            for s in &plugin.sliders {
-                let mut value = sliders.get(&s.index).copied().unwrap_or(s.default);
-                ui.label(&s.name);
-                if !s.choices.is_empty() {
-                    let current = s.choices.get(value.round().max(0.0) as usize).cloned().unwrap_or_else(|| format!("{value}"));
-                    egui::ComboBox::from_id_salt(("choice", id, s.index)).selected_text(current).show_ui(ui, |ui| {
-                        for (i, choice) in s.choices.iter().enumerate() {
-                            let v = s.min + i as f64;
-                            if ui.selectable_label(value == v, choice).clicked() {
-                                value = v;
-                                changed = true;
-                                sliders.insert(s.index, value);
-                            }
-                        }
-                    });
-                } else {
-                    let (lo, hi) = if s.min <= s.max { (s.min, s.max) } else { (s.max, s.min) };
-                    let mut slider = egui::Slider::new(&mut value, lo..=hi);
-                    if s.step > 0.0 {
-                        slider = slider.step_by(s.step);
-                    }
-                    if ui.add(slider).changed() {
-                        sliders.insert(s.index, value);
-                        changed = true;
-                    }
+        // Current values: JSFX sliders by index, LV2 controls by symbol.
+        let kind = &self.model.chains[pair][index].kind;
+        let mut values: Vec<f64> = plugin
+            .sliders
+            .iter()
+            .map(|s| match kind {
+                EffectKind::Jsfx { sliders, .. } => sliders.get(&s.index).copied().unwrap_or(s.default),
+                EffectKind::Lv2 { controls, .. } => controls.get(&s.symbol).map_or(s.default, |v| *v as f64),
+                _ => s.default,
+            })
+            .collect();
+        let mut changes = Vec::new();
+        egui::Grid::new(("controls", id)).num_columns(2).striped(true).show(ui, |ui| {
+            for (i, s) in plugin.sliders.iter().enumerate() {
+                if control_row(ui, id, s, &mut values[i]) {
+                    changes.push(i);
                 }
                 ui.end_row();
             }
         });
+        if !changes.is_empty() {
+            match &mut self.model.chains[pair][index].kind {
+                EffectKind::Jsfx { sliders, .. } => {
+                    for i in changes {
+                        sliders.insert(plugin.sliders[i].index, values[i]);
+                    }
+                }
+                EffectKind::Lv2 { controls, .. } => {
+                    for i in changes {
+                        controls.insert(plugin.sliders[i].symbol.clone(), values[i] as f32);
+                    }
+                }
+                _ => {}
+            }
+            self.edited = true;
+        }
         if plugin.sliders.is_empty() {
             ui.weak("No controls.");
         }
-        self.edited |= changed;
     }
 }
 
@@ -1009,7 +1334,50 @@ fn slot_title(slot: &EffectSlot) -> String {
 }
 
 fn slot_available(slot: &EffectSlot) -> bool {
-    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. })
+    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. })
+}
+
+/// A table cell: the widget left-aligned in a fixed width.
+fn cell(ui: &mut egui::Ui, width: f32, height: f32, widget: impl egui::Widget) -> egui::Response {
+    ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_width(width);
+        ui.add(widget)
+    })
+    .inner
+}
+
+/// One control: name and a slider, switch or choice; whether it changed.
+fn control_row(ui: &mut egui::Ui, id: Uuid, s: &SliderInfo, value: &mut f64) -> bool {
+    ui.label(&s.name);
+    let (lo, hi) = if s.min <= s.max { (s.min, s.max) } else { (s.max, s.min) };
+    if s.toggle {
+        let mut on = *value > (lo + hi) / 2.0;
+        let text = if on { "On" } else { "Off" };
+        let changed = ui.toggle_value(&mut on, text).changed();
+        if changed {
+            *value = if on { hi } else { lo };
+        }
+        return changed;
+    }
+    if !s.choices.is_empty() {
+        let values: Vec<f64> = if s.choice_values.len() == s.choices.len() { s.choice_values.clone() } else { (0..s.choices.len()).map(|i| s.min + i as f64).collect() };
+        let current = values.iter().position(|v| (v - *value).abs() < 1e-4).and_then(|i| s.choices.get(i).cloned()).unwrap_or_else(|| format!("{value}"));
+        let mut changed = false;
+        egui::ComboBox::from_id_salt(("choice", id, s.index)).selected_text(current).show_ui(ui, |ui| {
+            for (choice, v) in s.choices.iter().zip(&values) {
+                if ui.selectable_label((v - *value).abs() < 1e-4, choice).clicked() {
+                    *value = *v;
+                    changed = true;
+                }
+            }
+        });
+        return changed;
+    }
+    let mut slider = egui::Slider::new(value, lo..=hi).logarithmic(s.log);
+    if s.step > 0.0 {
+        slider = slider.step_by(s.step);
+    }
+    ui.add(slider).changed()
 }
 
 /// The 10-band EQ: a vertical slider, value, frequency and Q per band, preamp, curves.
@@ -1093,6 +1461,7 @@ impl eframe::App for App {
                 View::Main => [900.0, 600.0],
                 View::Rack(_) => [900.0, 330.0],
                 View::Chain(_) => [820.0, 440.0],
+                View::Browser => [860.0, 520.0],
             });
             if self.focus == Some(view) {
                 ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);

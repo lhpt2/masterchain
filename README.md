@@ -12,8 +12,13 @@ default output, so every application plays to it. Its monitor feeds MasterChain,
 each pair's effect chain and plays to the selected interface's outputs. Quitting gives the
 default output back.
 
-Effects: the built-in 10-band EQ and JSFX (via ysfx) with their own graphics – drawn by the
-background service and shown in the effect's window or rack – or as sliders.
+Effects: the built-in 10-band EQ, JSFX (via ysfx) with their own graphics – drawn by the
+background service and shown in the FX window or rack – or as sliders, and LV2 effects (via
+lilv; their controls as sliders, switches and choices). The browser (`masterchain browser`, or
+"+" → Browse effects…) lists them all by kind and folder/class, with search; FX chains too.
+
+FX chains (presets of a whole chain) are chosen, saved, renamed and deleted at the top of the FX
+window; ✱ marks a chain changed since it was loaded or saved.
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.
 
 Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use the same files as
@@ -48,7 +53,7 @@ for its own plugin):
     git submodule update --init ThirdParty/ysfx
     git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
 
-    sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
+    sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev liblilv-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain
 
 Engine test against a running JACK server: `cargo test -p masterchain -- --ignored`.

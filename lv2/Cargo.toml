@@ -1,0 +1,8 @@
+[package]
+name = "masterchain-lv2"
+description = "LV2 effects for MasterChain on Linux, hosted through lilv"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "lilv-0"
+build = "build.rs"

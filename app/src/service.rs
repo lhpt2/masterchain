@@ -32,16 +32,36 @@ pub struct DeviceInfo {
     pub channels: usize,
 }
 
-/// A JSFX slider, for the windows.
+/// A plugin control (JSFX slider, LV2 control port), for the windows.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SliderInfo {
     pub index: u32,
+    /// LV2: the port symbol the value is saved under.
+    pub symbol: String,
     pub name: String,
     pub default: f64,
     pub min: f64,
     pub max: f64,
     pub step: f64,
     pub choices: Vec<String>,
+    /// Values of the choices (LV2); empty: min, min + 1, …
+    pub choice_values: Vec<f64>,
+    pub toggle: bool,
+    pub log: bool,
+}
+
+/// A plugin as the browser lists it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct BrowserEntry {
+    /// "jsfx" or "lv2".
+    pub kind: String,
+    /// JSFX: the file; LV2: the URI.
+    pub id: String,
+    pub name: String,
+    /// JSFX: its folder; LV2: its class (Reverb, EQ, …).
+    pub category: String,
+    pub author: String,
 }
 
 /// A loaded plugin (or why it couldn't be loaded), by slot.
@@ -67,6 +87,9 @@ pub struct Snapshot {
     pub devices: Vec<DeviceInfo>,
     pub plugins: Vec<PluginInfo>,
     pub appearance: Appearance,
+    /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
+    /// changed since.
+    pub chain_presets: Vec<(String, bool)>,
     pub state: State,
 }
 
@@ -92,7 +115,14 @@ pub struct Service {
     save_due: Option<Instant>,
     /// Loaded JSFX effects by slot, with the file they were loaded from.
     jsfx: HashMap<Uuid, (String, Arc<Jsfx>)>,
+    lv2: HashMap<Uuid, (String, Arc<masterchain_lv2::Plugin>)>,
+    /// The installed LV2 plugins, read when first needed.
+    lv2_world: Option<masterchain_lv2::World>,
+    /// The browser's list, made when first asked for.
+    browser: Option<Vec<BrowserEntry>>,
     plugin_errors: HashMap<Uuid, String>,
+    /// Per pair: the chain preset loaded or saved last, with the chain's fingerprint then.
+    loaded_chains: HashMap<usize, (String, u64)>,
 }
 
 impl Service {
@@ -113,7 +143,11 @@ impl Service {
             revision: 1,
             save_due: None,
             jsfx: HashMap::new(),
+            lv2: HashMap::new(),
+            lv2_world: None,
+            browser: None,
             plugin_errors: HashMap::new(),
+            loaded_chains: HashMap::new(),
         };
         let current = service.folders.current.clone();
         if let Ok(text) = std::fs::read_to_string(&current) {
@@ -158,7 +192,7 @@ impl Service {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let config = self.model.engine_config(48_000.0, &HashMap::new());
+        let config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
         match Engine::start(&device, &inputs, config) {
             Ok(engine) => {
                 self.engine = Some(engine);
@@ -190,9 +224,12 @@ impl Service {
     }
 
     fn push_config(&mut self) {
-        let jsfx: HashMap<Uuid, Arc<Jsfx>> = self.jsfx.iter().map(|(id, (_, fx))| (*id, fx.clone())).collect();
+        let plugins = crate::engine::Plugins {
+            jsfx: self.jsfx.iter().map(|(id, (_, fx))| (*id, fx.clone())).collect(),
+            lv2: self.lv2.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
+        };
         if let Some(engine) = &mut self.engine {
-            let config = self.model.engine_config(engine.sample_rate, &jsfx);
+            let config = self.model.engine_config(engine.sample_rate, &plugins);
             engine.update(config);
         }
     }
@@ -204,6 +241,33 @@ impl Service {
         let mut present = Vec::new();
         for chain in &self.model.chains {
             for slot in chain {
+                if let EffectKind::Lv2 { uri, controls, .. } = &slot.kind {
+                    present.push(slot.id);
+                    match self.lv2.get(&slot.id) {
+                        Some((loaded, plugin)) if loaded == uri && plugin.sample_rate == sample_rate => {
+                            for (symbol, &value) in controls {
+                                if plugin.value(symbol).is_some_and(|v| v != value) {
+                                    plugin.set(symbol, value);
+                                }
+                            }
+                        }
+                        _ => {
+                            let world = self.lv2_world.get_or_insert_with(masterchain_lv2::World::load);
+                            let values: Vec<(String, f32)> = controls.iter().map(|(s, v)| (s.clone(), *v)).collect();
+                            match world.instantiate(uri, sample_rate, block_size, &values) {
+                                Ok(plugin) => {
+                                    self.plugin_errors.remove(&slot.id);
+                                    self.lv2.insert(slot.id, (uri.clone(), Arc::new(plugin)));
+                                }
+                                Err(e) => {
+                                    self.lv2.remove(&slot.id);
+                                    self.plugin_errors.insert(slot.id, e);
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let EffectKind::Jsfx { path, sliders } = &slot.kind else { continue };
                 present.push(slot.id);
                 let path = resolve_jsfx(path, &self.folders.jsfx);
@@ -233,6 +297,7 @@ impl Service {
         }
         // Removed effects: the engine may still hold them until the next configuration is in.
         self.jsfx.retain(|id, _| present.contains(id));
+        self.lv2.retain(|id, _| present.contains(id));
         self.plugin_errors.retain(|id, _| present.contains(id));
     }
 
@@ -242,6 +307,9 @@ impl Service {
             for slot in chain {
                 if let (EffectKind::Jsfx { sliders, .. }, Some((_, fx))) = (&mut slot.kind, self.jsfx.get(&slot.id)) {
                     sliders.extend(fx.slider_values());
+                }
+                if let (EffectKind::Lv2 { controls, .. }, Some((_, plugin))) = (&mut slot.kind, self.lv2.get(&slot.id)) {
+                    controls.extend(plugin.values());
                 }
             }
         }
@@ -257,13 +325,81 @@ impl Service {
                 .sliders
                 .iter()
                 .filter(|s| s.visible)
-                .map(|s| SliderInfo { index: s.index, name: s.name.clone(), default: s.default, min: s.min, max: s.max, step: s.step, choices: s.choices.clone() })
+                .map(|s| SliderInfo {
+                    index: s.index,
+                    name: s.name.clone(),
+                    default: s.default,
+                    min: s.min,
+                    max: s.max,
+                    step: s.step,
+                    choices: s.choices.clone(),
+                    ..Default::default()
+                })
                 .collect(),
             gfx: fx.info.gfx,
             error: None,
         });
+        let lv2 = self.lv2.iter().map(|(id, (_, plugin))| PluginInfo {
+            slot: *id,
+            name: plugin.name.clone(),
+            author: String::new(),
+            sliders: plugin
+                .controls
+                .iter()
+                .enumerate()
+                .map(|(i, c)| SliderInfo {
+                    index: i as u32,
+                    symbol: c.symbol.clone(),
+                    name: c.name.clone(),
+                    default: c.default as f64,
+                    min: c.min as f64,
+                    max: c.max as f64,
+                    step: if c.integer { 1.0 } else { 0.0 },
+                    choices: c.choices.iter().map(|(_, l)| l.clone()).collect(),
+                    choice_values: c.choices.iter().map(|(v, _)| *v as f64).collect(),
+                    toggle: c.toggled,
+                    log: c.logarithmic,
+                })
+                .collect(),
+            gfx: None,
+            error: None,
+        });
         let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });
-        loaded.chain(failed).collect()
+        loaded.chain(lv2).chain(failed).collect()
+    }
+
+    /// Everything the browser offers: JSFX from the folders, installed LV2 effects.
+    fn browser_entries(&mut self) -> &[BrowserEntry] {
+        if self.browser.is_none() {
+            let mut entries: Vec<BrowserEntry> = jsfx_files(&self.folders.jsfx)
+                .into_iter()
+                .map(|(name, path)| {
+                    let (folder, file) = name.rsplit_once('/').unwrap_or(("", &name));
+                    let (title, author) = jsfx_header(Path::new(&path));
+                    let file = file.strip_suffix(".jsfx").unwrap_or(file);
+                    BrowserEntry {
+                        kind: "jsfx".into(),
+                        id: path.clone(),
+                        name: title.unwrap_or_else(|| file.to_string()),
+                        category: folder.to_string(),
+                        author: author.unwrap_or_default(),
+                    }
+                })
+                .collect();
+            let world = self.lv2_world.get_or_insert_with(masterchain_lv2::World::load);
+            entries.extend(world.effects().into_iter().map(|d| BrowserEntry {
+                kind: "lv2".into(),
+                id: d.uri,
+                name: d.name,
+                category: match d.class.trim_end_matches(" Plugin") {
+                    "" | "Plugin" => "Other".to_string(),
+                    class => class.to_string(),
+                },
+                author: d.author,
+            }));
+            self.browser = Some(entries);
+        }
+        self.browser.as_deref().unwrap_or_default()
     }
 
     fn save(&mut self) {
@@ -280,11 +416,34 @@ impl Service {
         self.revision += 1;
     }
 
+    /// What a chain preset of the pair would contain, as a number (to see changes).
+    fn chain_fingerprint(&self, pair: usize) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let chain = masterchain_core::chain::ChainPreset::capture("", &self.model.chains[pair], &self.model.profiles);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        json::to_string(&chain).unwrap_or_default().hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Remembers the pair's chain as the preset `name` (after loading or saving it).
+    fn remember_chain(&mut self, pair: usize, name: &str) {
+        self.pull_plugin_values();
+        let fingerprint = self.chain_fingerprint(pair);
+        self.loaded_chains.insert(pair, (name.to_string(), fingerprint));
+        self.revision += 1;
+    }
+
     fn snapshot(&mut self) -> Snapshot {
         self.pull_plugin_values();
         Snapshot {
             plugins: self.plugin_infos(),
             appearance: self.appearance,
+            chain_presets: (0..self.model.chains.len())
+                .map(|pair| match self.loaded_chains.get(&pair) {
+                    Some((name, fingerprint)) => (name.clone(), *fingerprint != self.chain_fingerprint(pair)),
+                    None => (String::new(), false),
+                })
+                .collect(),
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,
@@ -338,6 +497,8 @@ impl Service {
             )),
             "rescan" => {
                 self.devices = Engine::devices();
+                self.browser = None;
+                self.lv2_world = None; // read again (new plugins); loaded ones keep theirs
                 self.revision += 1;
                 Ok(String::new())
             }
@@ -383,6 +544,10 @@ impl Service {
                 "scenes" => Ok(Folders::list(&self.folders.scenes, SCENE_EXTENSION).join("\n")),
                 "chains" => Ok(Folders::list(&self.folders.chains, CHAIN_EXTENSION).join("\n")),
                 "devices" => Ok(self.devices.iter().map(|d| format!("{} ({} ch)", d.name, d.ports.len())).collect::<Vec<_>>().join("\n")),
+                "plugins" => {
+                    let entries = self.browser_entries().to_vec();
+                    json::to_string(&entries).map_err(|e| e.to_string())
+                }
                 "jsfx" => Ok(jsfx_files(&self.folders.jsfx).iter().map(|(name, path)| format!("{name}\t{path}")).collect::<Vec<_>>().join("\n")),
                 "outputs" => Ok(self.model.active_pairs().iter().map(|&p| self.model.pair_label(p)).collect::<Vec<_>>().join("\n")),
                 _ => Err("list scenes | chains | devices | outputs | jsfx".into()),
@@ -391,6 +556,7 @@ impl Service {
                 let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
                 let notice = self.model.load_scene_file(&path).map_err(|e| format!("“{rest}” couldn't be loaded: {e}"))?;
                 self.message = notice.clone();
+                self.loaded_chains.clear();
                 self.changed();
                 Ok(notice.unwrap_or_default())
             }
@@ -409,14 +575,52 @@ impl Service {
                 let pair = self.pair(pair)?;
                 let name = name.trim();
                 if command == "save-chain" {
+                    if name.is_empty() {
+                        return Err("The chain needs a name.".into());
+                    }
                     self.pull_plugin_values();
-                    return self.model.save_chain_file(pair, name, &self.folders.chains).map(|_| String::new());
+                    self.model.save_chain_file(pair, name, &self.folders.chains)?;
+                    self.remember_chain(pair, name);
+                    return Ok(String::new());
                 }
                 let path = self.folders.chains.join(format!("{name}.{CHAIN_EXTENSION}"));
                 let notice = self.model.load_chain_file(pair, &path).map_err(|e| format!("“{name}” couldn't be loaded: {e}"))?;
                 self.message = notice.clone();
                 self.changed();
+                self.remember_chain(pair, name);
                 Ok(notice.unwrap_or_default())
+            }
+            "delete-chain" => {
+                let path = self.folders.chains.join(format!("{rest}.{CHAIN_EXTENSION}"));
+                std::fs::remove_file(&path).map_err(|e| format!("“{rest}” couldn't be deleted: {e}"))?;
+                self.loaded_chains.retain(|_, (name, _)| name != rest);
+                self.revision += 1;
+                Ok(String::new())
+            }
+            "rename-chain" => {
+                // Old and new name separated by a tab (names may contain spaces).
+                let (old, new) = rest.split_once('\t').ok_or("rename-chain <old><TAB><new>")?;
+                let new = new.trim();
+                if new.is_empty() || new.contains('/') {
+                    return Err("Choose another name.".into());
+                }
+                let from = self.folders.chains.join(format!("{old}.{CHAIN_EXTENSION}"));
+                let to = self.folders.chains.join(format!("{new}.{CHAIN_EXTENSION}"));
+                if to.exists() {
+                    return Err(format!("There already is a chain “{new}”."));
+                }
+                let text = std::fs::read_to_string(&from).map_err(|e| format!("“{old}”: {e}"))?;
+                let mut chain: masterchain_core::chain::ChainPreset = json::from_str(&text).map_err(|e| e.to_string())?;
+                chain.name = new.to_string();
+                std::fs::write(&to, json::update(&text, &chain).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                let _ = std::fs::remove_file(&from);
+                for (name, _) in self.loaded_chains.values_mut() {
+                    if name == old {
+                        *name = new.to_string();
+                    }
+                }
+                self.revision += 1;
+                Ok(String::new())
             }
             "bypass" => {
                 let pair = self.pair(rest.split_whitespace().next().unwrap_or(""))?;
@@ -435,6 +639,10 @@ impl Service {
                 let what = what.trim();
                 let added = if what.eq_ignore_ascii_case("eq") {
                     self.model.add_eq(pair)
+                } else if let Some(uri) = what.strip_prefix("lv2:") {
+                    let name = self.browser_entries().iter().find(|e| e.kind == "lv2" && e.id == uri).map(|e| e.name.clone());
+                    let name = name.ok_or_else(|| format!("The LV2 plugin {uri} isn't installed."))?;
+                    self.model.add_lv2(pair, uri, &name)
                 } else {
                     let files = jsfx_files(&self.folders.jsfx);
                     let path = files
@@ -499,6 +707,21 @@ pub fn jsfx_files(folders: &[PathBuf]) -> Vec<(String, String)> {
         walk(folder, folder, 0, &mut files);
     }
     files
+}
+
+/// A JSFX's name (`desc:`) and author (`author:`) from the top of its file.
+fn jsfx_header(path: &Path) -> (Option<String>, Option<String>) {
+    let Ok(mut file) = std::fs::File::open(path) else { return (None, None) };
+    let mut head = vec![0u8; 4096];
+    let n = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
+    let text = String::from_utf8_lossy(&head[..n]);
+    let field = |key: &str| {
+        text.lines()
+            .find_map(|l| l.trim_start().strip_prefix(key))
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    (field("desc:"), field("author:"))
 }
 
 /// The effect's file on this machine: as saved, or – for a file saved on another machine (e.g.

@@ -1,7 +1,7 @@
 //! The setup being edited: routing, aux outputs, volumes and effect chains, with scene and
 //! chain files (the same formats as the macOS app).
 
-use crate::engine::{Config, Effect, Processor};
+use crate::engine::{Config, Effect, Plugins, Processor};
 use masterchain_core::chain::ChainPreset;
 use masterchain_core::effects::{EffectKind, EffectSlot, MAX_SLOTS_PER_PAIR};
 use masterchain_core::eq::{db_to_gain, EqProcessor, EqProfile};
@@ -9,8 +9,6 @@ use masterchain_core::json;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
 use masterchain_core::scene::Scene;
 use masterchain_core::volume::PairVolume;
-use masterchain_ysfx::Jsfx;
-use std::sync::Arc;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -205,6 +203,16 @@ impl Model {
         Some(id)
     }
 
+    pub fn add_lv2(&mut self, pair: usize, uri: &str, name: &str) -> Option<Uuid> {
+        if self.chains[pair].len() >= MAX_SLOTS_PER_PAIR {
+            return None;
+        }
+        let slot = EffectSlot::new(EffectKind::Lv2 { uri: uri.to_string(), name: name.to_string(), controls: Default::default() });
+        let id = slot.id;
+        self.chains[pair].push(slot);
+        Some(id)
+    }
+
     pub fn remove_slot(&mut self, pair: usize, index: usize) {
         let slot = self.chains[pair].remove(index);
         if let Some(id) = slot.eq_profile_id() {
@@ -213,7 +221,7 @@ impl Model {
     }
 
     /// What the audio thread runs for this setup.
-    pub fn engine_config(&self, sample_rate: f64, jsfx: &HashMap<Uuid, Arc<Jsfx>>) -> Config {
+    pub fn engine_config(&self, sample_rate: f64, plugins: &Plugins) -> Config {
         let pairs = self.pair_count();
         let source_pair = (0..pairs).map(|p| self.leader(p).unwrap_or(p)).collect();
         let gains = (0..pairs).map(|p| self.volumes[p].gain()).collect();
@@ -228,7 +236,8 @@ impl Model {
                     .filter_map(|slot| {
                         let processor = match &slot.kind {
                             EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
-                            EffectKind::Jsfx { .. } => Processor::Jsfx(jsfx.get(&slot.id)?.clone()),
+                            EffectKind::Jsfx { .. } => Processor::Jsfx(plugins.jsfx.get(&slot.id)?.clone()),
+                            EffectKind::Lv2 { .. } => Processor::Lv2(plugins.lv2.get(&slot.id)?.clone()),
                             _ => return None, // not available on Linux (yet): passes audio through
                         };
                         Some(Effect {
@@ -377,7 +386,7 @@ mod tests {
         let new_id = other.chains[0][0].eq_profile_id().unwrap();
         assert_eq!(other.profiles[&new_id].gains[3], 4.0);
 
-        let config = other.engine_config(48_000.0, &HashMap::new());
+        let config = other.engine_config(48_000.0, &Plugins::default());
         assert_eq!(config.chains[0].len(), 1);
         assert!(config.chains[2].is_empty());
         assert_eq!(config.source_pair, vec![0, 1, 0]);

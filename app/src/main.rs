@@ -20,10 +20,12 @@ MasterChain – several outputs, one effect chain each
   masterchain                    open the main window (starts the background service)
   masterchain daemon             run the background service without windows
   masterchain rack <output>      open the rack of an output, e.g. masterchain rack 3/4
+  masterchain browser            browse JSFX, LV2 effects and FX chains
   masterchain fx <output> [<n>]  open the FX window of an output (with its n-th effect)
   masterchain scene <name>       load a scene         masterchain save-scene <name>
   masterchain chain <output> <name>                   masterchain save-chain <output> <name>
-  masterchain add <output> eq | <JSFX>    masterchain remove <output> <n>
+  masterchain delete-chain <name>                     masterchain list plugins
+  masterchain add <output> eq | <JSFX> | lv2:<URI>    masterchain remove <output> <n>
   masterchain bypass <output> [on|off]
   masterchain device <name>      masterchain default on|off
   masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
@@ -35,6 +37,7 @@ fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), 
         View::Main => [900.0, 600.0],
         View::Rack(_) => [900.0, 330.0],
         View::Chain(_) => [820.0, 440.0],
+        View::Browser => [860.0, 520.0],
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size).with_transparent(true),
@@ -73,6 +76,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let pair: usize = client.request(&format!("check-pair {output}"))?.trim().parse().map_err(|_| "?")?;
             window(View::Chain(pair), client, None)
         }
+        ["browser"] => window(View::Browser, Client::connect_or_start()?, None),
         ["quit"] => match Client::connect() {
             Ok(mut client) => client.request("quit").map(|_| ()),
             Err(_) => Ok(()), // not running

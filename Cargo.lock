@@ -1642,6 +1642,7 @@ dependencies = [
  "eframe",
  "jack",
  "masterchain-core",
+ "masterchain-lv2",
  "masterchain-ysfx",
  "rtrb",
  "serde",
@@ -1657,6 +1658,10 @@ dependencies = [
  "serde",
  "uuid",
 ]
+
+[[package]]
+name = "masterchain-lv2"
+version = "0.1.0"
 
 [[package]]
 name = "masterchain-ysfx"

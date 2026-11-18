@@ -8,6 +8,7 @@
 
 use masterchain_core::eq::EqProcessor;
 use masterchain_ysfx::Jsfx;
+use std::collections::HashMap;
 use masterchain_core::routing::ChannelSource;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -23,6 +24,14 @@ pub enum Processor {
     Eq(Box<EqProcessor>),
     /// Shared with the service, which keeps it across configurations (its state lives inside).
     Jsfx(Arc<Jsfx>),
+    Lv2(Arc<masterchain_lv2::Plugin>),
+}
+
+/// Loaded plugins by slot, kept by the service across configurations.
+#[derive(Default)]
+pub struct Plugins {
+    pub jsfx: HashMap<Uuid, Arc<Jsfx>>,
+    pub lv2: HashMap<Uuid, Arc<masterchain_lv2::Plugin>>,
 }
 
 pub struct Effect {
@@ -40,6 +49,7 @@ impl Effect {
         match &mut self.processor {
             Processor::Eq(eq) => eq.process(left, right),
             Processor::Jsfx(fx) => fx.process(left, right),
+            Processor::Lv2(plugin) => plugin.process(left, right),
         }
         if self.output_gain != 1.0 {
             left.iter_mut().chain(right.iter_mut()).for_each(|s| *s *= self.output_gain);

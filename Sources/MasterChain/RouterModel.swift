@@ -640,20 +640,12 @@ final class RouterModel: ObservableObject {
 
     // MARK: Saved chains (like REAPER's FX chains)
 
-    /// ~/Library/Application Support/MasterChain/FX Chains
     // MARK: MasterChain scenes (everything in one preset)
 
-    /// ~/Library/Application Support/MasterChain/Scenes (the "States" folder of earlier
-    /// versions is renamed on first use).
+    /// ~/Library/Application Support/MasterChain/scenes (earlier "Scenes" or "States" folders
+    /// are renamed on first use).
     var scenesFolder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MasterChain", isDirectory: true)
-        let folder = base.appendingPathComponent("Scenes", isDirectory: true)
-        let old = base.appendingPathComponent("States", isDirectory: true)
-        if !FileManager.default.fileExists(atPath: folder.path), FileManager.default.fileExists(atPath: old.path) {
-            try? FileManager.default.moveItem(at: old, to: folder)
-        }
-        return folder
+        AppFolders.folder("scenes", former: ["Scenes", "States"])
     }
 
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
@@ -786,9 +778,9 @@ final class RouterModel: ObservableObject {
         NSWorkspace.shared.open(scenesFolder)
     }
 
+    /// ~/Library/Application Support/MasterChain/fx chains
     var chainsFolder: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MasterChain/FX Chains", isDirectory: true)
+        AppFolders.folder("fx chains", former: ["FX Chains"])
     }
 
     /// Saved chains, alphabetically.

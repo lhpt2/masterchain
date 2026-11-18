@@ -729,7 +729,18 @@ final class RouterModel: ObservableObject {
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
     /// loaded or saved. Without window positions (they move all the time).
     private func sceneFingerprint() -> String {
-        let scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
+        var scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
+        // Without Audio Units' internal state: it is copied in now and then and may differ in
+        // its bytes without a change.
+        scene.chains = scene.chains.map { chain in
+            var chain = chain
+            chain.slots = chain.slots.map { slot in
+                var slot = slot
+                if case .audioUnit(let component, _) = slot.effect { slot.effect = .audioUnit(component, state: nil) }
+                return slot
+            }
+            return chain
+        }
         guard let data = try? scene.encoded() else { return "" }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

@@ -119,6 +119,14 @@ struct AUParameterList: View {
         }
     }
 
+    /// The parameter's value as the plugin shows it. Always with an explicit value: passing
+    /// `nil` ("current value") reaches some AUv2 plugins (e.g. JUCE-based ones) as a null
+    /// pointer and crashes them.
+    private static func valueText(_ parameter: AUParameter) -> String {
+        var value = parameter.value
+        return parameter.string(fromValue: &value)
+    }
+
     private func row(_ parameter: AUParameter) -> some View {
         HStack(spacing: 8) {
             Text(parameter.displayName)
@@ -128,7 +136,7 @@ struct AUParameterList: View {
                 get: { Double(parameter.value) },
                 set: { parameter.value = AUValue($0) }
             ), in: Double(parameter.minValue)...Double(max(parameter.maxValue, parameter.minValue + 0.0001)))
-            Text(parameter.string(fromValue: nil))
+            Text(Self.valueText(parameter))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 80, alignment: .trailing)

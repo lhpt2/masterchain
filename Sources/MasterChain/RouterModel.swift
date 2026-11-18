@@ -1733,6 +1733,19 @@ final class RouterModel: ObservableObject {
                 }
             }
         }
+    var isEffectsEditorVisible: Bool { effectsWindow.isVisible }
+
+    func hideEffectsEditor() {
+        effectsWindow.hide()
+    }
+
+    /// Whether a rack window is open (`pair == nil`: the rack with all chains).
+    func isRackOpen(pair: Int?) -> Bool {
+        rackWindows[Self.rackKey(pair: pair)] != nil
+    }
+
+    func closeRack(pair: Int?) {
+        rackWindows[Self.rackKey(pair: pair)]?.close()
     }
 
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {

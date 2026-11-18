@@ -16,6 +16,12 @@ final class EffectsWindowController {
         self.model = model
     }
 
+    var isVisible: Bool { window?.isVisible ?? false }
+
+    func hide() {
+        window?.orderOut(nil)
+    }
+
     func show(pair: Int?, slot: UUID?) {
         if let pair { selection.pair = pair }
         if let slot { selection.slotID = slot }

@@ -255,6 +255,11 @@ masterchain chain 3/4 "Vocal"
 - `masterchain chain <output> <name> [--append]` loads a saved chain on an output pair; the
   output is a pair (`3/4`) or one of its channels (`3`)
 - `masterchain bypass <output> [on|off]` bypasses a pair's chain (without on/off: toggles)
+- `masterchain effects [show|hide|toggle] [output]` shows, hides or toggles the effects window
+  (with an output: shows that pair)
+- `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
+  output: the rack with all chains)
+- `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
 - `masterchain start`, `stop`, `toggle` switch the audio on or off
 - `masterchain list scenes` or `list chains` lists what's saved
 

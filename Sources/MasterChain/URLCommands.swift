@@ -9,6 +9,9 @@ import MasterChainCore
 ///     masterchain://scene?name=Live
 ///     masterchain://chain?output=3/4&name=Vocal[&append=1]
 ///     masterchain://bypass?output=1/2[&on=1|0]        (no `on`: toggle)
+///     masterchain://effects?action=show|hide|toggle[&output=3/4]   (no action: toggle)
+///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: all chains)
+///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
 @MainActor
 final class URLCommandHandler: NSObject {
@@ -68,6 +71,37 @@ extension RouterModel {
             case "0", "false", "no", "off": setChainBypassed(false, for: pair)
             default: setChainBypassed(!isChainBypassed(pair), for: pair)
             }
+        case "effects":
+            let pair = value("output").flatMap { pair(for: $0) }
+            if value("output") != nil, pair == nil {
+                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                return
+            }
+            switch value("action")?.lowercased() {
+            case "show": showEffectsEditor(pair: pair)
+            case "hide": hideEffectsEditor()
+            default:
+                // Toggle; with an output, a visible window just switches to that pair.
+                if isEffectsEditorVisible && pair == nil { hideEffectsEditor() } else { showEffectsEditor(pair: pair) }
+            }
+        case "menu":
+            let open = MenuBarMenu.isOpen
+            switch value("action")?.lowercased() {
+            case "show": if !open { MenuBarMenu.click() }
+            case "hide": if open { MenuBarMenu.click() }
+            default: MenuBarMenu.click()
+            }
+        case "rack":
+            let pair = value("output").flatMap { pair(for: $0) }
+            if value("output") != nil, pair == nil {
+                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                return
+            }
+            switch value("action")?.lowercased() {
+            case "show": showRack(pair: pair)
+            case "hide": closeRack(pair: pair)
+            default: if isRackOpen(pair: pair) { closeRack(pair: pair) } else { showRack(pair: pair) }
+            }
         default:
             errorMessage = String(localized: "Unknown command “\(command)”.")
         }
@@ -79,5 +113,32 @@ extension RouterModel {
         if let pair = (0..<pairCount).first(where: { pairLabel($0) == output }) { return pair }
         guard let channel = Int(output), channel >= 1, (channel - 1) / 2 < pairCount else { return nil }
         return (channel - 1) / 2
+    }
+}
+
+/// The menu bar menu. macOS offers no call to open a menu bar extra, so this clicks
+/// MasterChain's status item (found in the app's status bar window).
+@MainActor
+enum MenuBarMenu {
+    static var isOpen: Bool {
+        NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("MenuBarExtraWindow") }
+    }
+
+    static func click() {
+        for window in NSApp.windows where String(describing: type(of: window)).contains("NSStatusBarWindow") {
+            if let button = statusButton(in: window.contentView) {
+                button.performClick(nil)
+                return
+            }
+        }
+    }
+
+    private static func statusButton(in view: NSView?) -> NSButton? {
+        guard let view else { return nil }
+        if let button = view as? NSButton { return button }
+        for subview in view.subviews {
+            if let button = statusButton(in: subview) { return button }
+        }
+        return nil
     }
 }

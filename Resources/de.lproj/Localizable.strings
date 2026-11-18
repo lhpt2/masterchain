@@ -350,7 +350,7 @@
 "About MasterChain" = "Über MasterChain";
 "Version %@" = "Version %@";
 "Graphics – 10-band EQ and JSFX plugins with their graphics" = "Graphics – 10-Band-EQ und JSFX-Plugins mit ihrer Grafik";
-"Full – 10-band EQ and JSFX plugins" = "Full – 10-Band-EQ und JSFX-Plugins";
+"Basic – 10-band EQ and JSFX plugins (without their graphics)" = "Basic – 10-Band-EQ und JSFX-Plugins (ohne ihre Grafik)";
 "Minimal – 10-band EQ only" = "Minimal – nur der 10-Band-EQ";
 "Plays your Mac's stereo mix on several outputs of an audio interface at the same time, with an effect chain and volume per output pair." = "Spielt den Stereo-Mix deines Macs gleichzeitig auf mehreren Ausgängen eines Audio-Interfaces ab, mit Effektkette und Lautstärke pro Ausgangspaar.";
 "Free software under the GNU General Public License v3" = "Freie Software unter der GNU General Public License v3";

@@ -1395,6 +1395,22 @@ impl App {
         }
     }
 
+    /// "Own process": the plugin runs in a process of its own, so a crash only stops it.
+    fn process_toggle(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let slot = &mut self.model.chains[pair][index];
+        if !matches!(slot.kind, EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } | EffectKind::Clap { .. }) {
+            return;
+        }
+        let mut own = slot.separate_process;
+        let toggle = ui
+            .toggle_value(&mut own, "Own process")
+            .on_hover_text("Run the plugin in a process of its own: if it crashes, only this effect stops (its audio passes through) and it can be restarted.");
+        if toggle.changed() {
+            slot.separate_process = own;
+            self.edited = true;
+        }
+    }
+
     /// Keeps the open plugin windows going and their values in step with the setup.
     fn drive_plugin_uis(&mut self) {
         let ids: Vec<Uuid> = self.lv2_uis.keys().copied().collect();
@@ -1493,6 +1509,7 @@ impl App {
                     }
                     self.effect_presets(ui, pair, index);
                     self.plugin_window_button(ui, pair, index);
+                    self.process_toggle(ui, pair, index);
                 });
             });
             ui.separator();
@@ -1556,6 +1573,9 @@ impl App {
         if let Some(error) = &plugin.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
             ui.weak("Audio passes through.");
+            if self.model.chains[pair][index].separate_process && ui.button("Restart").on_hover_text("Start the plugin's process again").clicked() {
+                self.command(&format!("restart {id}"));
+            }
             return;
         }
         if let Some(size) = plugin.gfx {

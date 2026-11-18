@@ -82,14 +82,25 @@ pub struct EffectSlot {
     /// … and after the effect.
     #[serde(default)]
     pub output_gain: f64,
+    /// Linux: the plugin runs in a process of its own (a crash only stops this effect).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub separate_process: bool,
+}
+
+pub(crate) fn is_false(value: &bool) -> bool {
+    !value
 }
 
 pub const GAIN_RANGE: (f64, f64) = (-24.0, 24.0);
 pub const MAX_SLOTS_PER_PAIR: usize = 8;
 
 impl EffectSlot {
+    pub fn new_with_id(id: Uuid, kind: EffectKind) -> Self {
+        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
+    }
+
     pub fn new(kind: EffectKind) -> Self {
-        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0 }
+        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
     }
 
     pub fn eq_profile_id(&self) -> Option<Uuid> {

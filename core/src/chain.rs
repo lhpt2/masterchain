@@ -65,6 +65,9 @@ pub struct Slot {
     /// Size of the effect in the rack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rack_zoom: Option<f64>,
+    /// Linux: the plugin runs in a process of its own.
+    #[serde(default, skip_serializing_if = "crate::effects::is_false")]
+    pub separate_process: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,7 +105,15 @@ impl ChainPreset {
                         Effect::Clap { id: id.clone(), name: name.clone(), params: params.clone(), state: state.clone() }
                     }
                 };
-                Some(Slot { effect, bypassed: slot.bypassed, input_gain: slot.input_gain, output_gain: slot.output_gain, window: None, rack_zoom: None })
+                Some(Slot {
+                    effect,
+                    bypassed: slot.bypassed,
+                    input_gain: slot.input_gain,
+                    output_gain: slot.output_gain,
+                    window: None,
+                    rack_zoom: None,
+                    separate_process: slot.separate_process,
+                })
             })
             .collect();
         Self { version: 1, name: name.into(), slots, rack: None }
@@ -136,7 +147,14 @@ impl ChainPreset {
                         EffectKind::Clap { id: id.clone(), name: name.clone(), params: params.clone(), state: state.clone() }
                     }
                 };
-                EffectSlot { id, kind, bypassed: saved.bypassed, input_gain: saved.input_gain, output_gain: saved.output_gain }
+                EffectSlot {
+                    id,
+                    kind,
+                    bypassed: saved.bypassed,
+                    input_gain: saved.input_gain,
+                    output_gain: saved.output_gain,
+                    separate_process: saved.separate_process,
+                }
             })
             .collect();
         (slots, profiles)
@@ -182,7 +200,7 @@ mod tests {
         let id = Uuid::new_v4();
         let mut profile = EqProfile::flat(id);
         profile.gains[0] = 6.0;
-        let slot = EffectSlot { id, kind: EffectKind::Eq { profile_id: id }, bypassed: false, input_gain: 0.0, output_gain: 0.0 };
+        let slot = EffectSlot::new_with_id(id, EffectKind::Eq { profile_id: id });
         let chain = ChainPreset::capture("x", &[slot], &[(id, profile.clone())].into());
         let back: ChainPreset = json::from_str(&json::to_string(&chain).unwrap()).unwrap();
         assert_eq!(back, chain);

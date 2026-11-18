@@ -37,6 +37,13 @@ Presets of the 10-band EQ and of JSFX use REAPER's preset libraries (`.rpl`), as
 the presets that come with a JSFX (the `.rpl` next to it) and your own, saved in
 `~/.local/share/masterchain/jsfx_presets` – REAPER can import them.
 
+**Own process** (FX window, per effect; or `masterchain separate <output> <n> on|off`): the
+plugin runs in a process of its own, like REAPER's bridging. If it crashes, only that effect
+stops – its audio passes through, the rest of the chain and the service keep running – and
+"Restart" starts it again. Audio goes through shared memory within the audio callback, so
+there's no extra latency. Its window, graphics, menus and presets work as usual. The setting
+is saved with scenes and chains.
+
 FX chains (presets of a whole chain) are chosen, saved, renamed and deleted at the top of the FX
 window; ✱ marks a chain changed since it was loaded or saved.
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.

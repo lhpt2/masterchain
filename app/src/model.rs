@@ -192,7 +192,7 @@ impl Model {
         }
         let id = Uuid::new_v4();
         self.profiles.insert(id, EqProfile::flat(id));
-        self.chains[pair].push(EffectSlot { id, kind: EffectKind::Eq { profile_id: id }, bypassed: false, input_gain: 0.0, output_gain: 0.0 });
+        self.chains[pair].push(EffectSlot::new_with_id(id, EffectKind::Eq { profile_id: id }));
         Some(id)
     }
 
@@ -248,6 +248,7 @@ impl Model {
                     .filter(|s| !s.bypassed)
                     .filter_map(|slot| {
                         let processor = match &slot.kind {
+                            _ if slot.separate_process && plugins.bridged.contains_key(&slot.id) => Processor::Bridged(plugins.bridged[&slot.id].clone()),
                             EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
                             EffectKind::Jsfx { .. } => Processor::Jsfx(plugins.jsfx.get(&slot.id)?.clone()),
                             EffectKind::Lv2 { .. } => Processor::Lv2(plugins.lv2.get(&slot.id)?.clone()),

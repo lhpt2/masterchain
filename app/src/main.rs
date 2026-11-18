@@ -4,6 +4,7 @@
 //! Input"); windows and commands talk to it and can come and go.
 
 mod control;
+mod bridge;
 mod engine;
 mod lv2_helper;
 mod model;
@@ -27,7 +28,7 @@ MasterChain – several outputs, one effect chain each
   masterchain chain <output> <name>                   masterchain save-chain <output> <name>
   masterchain delete-chain <name>                     masterchain list plugins
   masterchain add <output> eq | <JSFX> | lv2:<URI>    masterchain remove <output> <n>
-  masterchain bypass <output> [on|off]
+  masterchain bypass <output> [on|off]   masterchain separate <output> <n> on|off   masterchain restart <slot>
   masterchain device <name>      masterchain default on|off
   masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
   masterchain start | stop | status | quit
@@ -81,6 +82,9 @@ fn run(args: &[String]) -> Result<(), String> {
             window(View::Chain(pair), client, None)
         }
         ["lv2-ui", slot] => lv2_helper::run(slot),
+        ["plugin-host", socket, shm, rate, block] => {
+            bridge::host(socket, shm, rate.parse().map_err(|_| "rate")?, block.parse().map_err(|_| "block")?)
+        }
         ["browser"] => window(View::Browser, Client::connect_or_start()?, None),
         ["quit"] => match Client::connect() {
             Ok(mut client) => client.request("quit").map(|_| ()),

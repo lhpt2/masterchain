@@ -15,6 +15,8 @@ eframe = { version = "0.37", default-features = false, features = ["glow", "defa
 serde = "1"
 jack = "0.14"
 rtrb = "0.4"
+libc = "0.2"
+base64 = "0.22"
 dirs = "7"
 ctrlc = { version = "3", features = ["termination"] }
 uuid = { version = "1", features = ["v4"] }

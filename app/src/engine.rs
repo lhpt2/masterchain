@@ -26,6 +26,8 @@ pub enum Processor {
     Jsfx(Arc<Jsfx>),
     Lv2(Arc<masterchain_lv2::Plugin>),
     Clap(Arc<masterchain_clap::Plugin>),
+    /// In a process of its own.
+    Bridged(Arc<crate::bridge::BridgeAudio>),
 }
 
 /// Loaded plugins by slot, kept by the service across configurations.
@@ -34,6 +36,7 @@ pub struct Plugins {
     pub jsfx: HashMap<Uuid, Arc<Jsfx>>,
     pub lv2: HashMap<Uuid, Arc<masterchain_lv2::Plugin>>,
     pub clap: HashMap<Uuid, Arc<masterchain_clap::Plugin>>,
+    pub bridged: HashMap<Uuid, Arc<crate::bridge::BridgeAudio>>,
 }
 
 pub struct Effect {
@@ -53,6 +56,7 @@ impl Effect {
             Processor::Jsfx(fx) => fx.process(left, right),
             Processor::Lv2(plugin) => plugin.process(left, right),
             Processor::Clap(plugin) => plugin.process(left, right),
+            Processor::Bridged(bridge) => bridge.process(left, right),
         }
         if self.output_gain != 1.0 {
             left.iter_mut().chain(right.iter_mut()).for_each(|s| *s *= self.output_gain);

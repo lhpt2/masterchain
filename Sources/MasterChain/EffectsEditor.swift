@@ -810,6 +810,8 @@ struct JSFXEditor: View {
     /// Height of the effects window's detail area: the plugin graphics fill its width, up to
     /// this height minus room for the header (and gain staging), so they scale with the window.
     @Environment(\.effectsDetailHeight) private var detailHeight
+    /// For plugins with graphics and sliders: show the graphics (or else the sliders).
+    @AppStorage("jsfxEditorShowsInterface") private var showsInterface = true
     let slotID: UUID
     let pair: Int
     let path: String
@@ -833,11 +835,27 @@ struct JSFXEditor: View {
                     .frame(maxHeight: 120)
                 }
             } else if let info = model.jsfxInfo(slotID) {
+                let hasSliders = info.sliders.contains(where: \.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    JSFXGraphicsPanel(renderer: renderer,
-                                      maxHeight: max(160, detailHeight - (model.showGainStaging ? 190 : 70)))
+                    if hasSliders {
+                        Picker("", selection: $showsInterface) {
+                            Text("Interface").tag(true)
+                            Text("Controls").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        .help("Show the plugin's own graphics or its sliders")
+                    }
+                    if showsInterface || !hasSliders {
+                        JSFXGraphicsPanel(renderer: renderer,
+                                          maxHeight: max(160, detailHeight - (model.showGainStaging ? 220 : 100)))
+                    } else {
+                        sliders(info)
+                    }
+                } else {
+                    sliders(info)
                 }
-                sliders(info)
             }
         }
     }

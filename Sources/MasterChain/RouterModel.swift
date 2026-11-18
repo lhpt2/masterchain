@@ -237,6 +237,10 @@ final class RouterModel: ObservableObject {
     @Published var glassWindows: Bool {
         didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
     }
+    /// See `GraphicsLoad`.
+    @Published var reduceGraphics: Bool {
+        didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
+    }
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
     @Published var minimalTitleBars: Bool {
         didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
@@ -417,6 +421,7 @@ final class RouterModel: ObservableObject {
         colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
         glassWindows = defaults.bool(forKey: WindowGlass.defaultsKey)
         minimalTitleBars = defaults.bool(forKey: PairWindowTint.minimalTitleBarsKey)
+        reduceGraphics = defaults.bool(forKey: GraphicsLoad.defaultsKey)
         rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {

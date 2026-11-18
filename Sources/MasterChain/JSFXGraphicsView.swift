@@ -147,7 +147,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
         }
 
         let now = CACurrentMediaTime()
-        guard now - lastRun >= 1.0 / Double(node.graphicsFrameRate) - 0.002 else { return }
+        guard now - lastRun >= 1.0 / Double(GraphicsLoad.frameRate(requested: node.graphicsFrameRate)) - 0.002 else { return }
         lastRun = now
 
         let backingScale = visible.compactMap { $0.window?.backingScaleFactor }.max() ?? 1

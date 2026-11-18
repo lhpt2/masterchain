@@ -1,16 +1,92 @@
 //! MasterChain for Linux: routes the system's stereo output to several outputs of an audio
-//! interface, each pair with its own effect chain. Runs as a JACK client on PipeWire and adds
-//! a virtual default output ("MasterChain Input") that all applications play to.
+//! interface, each pair with its own effect chain. A background service (`masterchain daemon`)
+//! runs the engine as a JACK client on PipeWire and adds a virtual default output ("MasterChain
+//! Input"); windows and commands talk to it and can come and go.
 
+mod control;
 mod engine;
 mod model;
 mod pipewire;
+mod service;
 mod ui;
 
-fn main() -> eframe::Result {
+use control::Client;
+use ui::View;
+
+const HELP: &str = "\
+MasterChain – several outputs, one effect chain each
+
+  masterchain                    open the main window (starts the background service)
+  masterchain daemon             run the background service without windows
+  masterchain rack <output>      open the rack of an output, e.g. masterchain rack 3/4
+  masterchain fx <output> <n>    open the n-th effect of an output in its own window
+  masterchain scene <name>       load a scene         masterchain save-scene <name>
+  masterchain chain <output> <name>                   masterchain save-chain <output> <name>
+  masterchain bypass <output> [on|off]
+  masterchain device <name>      masterchain default on|off
+  masterchain start | stop | status | quit
+  masterchain list scenes | chains | devices | outputs";
+
+fn window(root: View, client: Client) -> Result<(), String> {
+    let size = match root {
+        View::Main => [760.0, 520.0],
+        View::Rack(_) => [900.0, 330.0],
+        View::Effect(..) => [520.0, 300.0],
+    };
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_inner_size([760.0, 520.0]),
+        viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size),
         ..Default::default()
     };
-    eframe::run_native("MasterChain", options, Box::new(|_| Ok(Box::new(ui::App::new()))))
+    eframe::run_native("MasterChain", options, Box::new(move |_| Ok(Box::new(ui::App::new(client, root))))).map_err(|e| e.to_string())
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        [] | ["show"] => window(View::Main, Client::connect_or_start()?),
+        ["daemon"] | ["--headless"] => service::run(),
+        ["-h" | "--help" | "help"] => {
+            println!("{HELP}");
+            Ok(())
+        }
+        ["rack", output] => {
+            let mut client = Client::connect_or_start()?;
+            let pair = client.request(&format!("check-pair {output}"))?.trim().parse().map_err(|_| "?")?;
+            window(View::Rack(pair), client)
+        }
+        ["fx", output, n] => {
+            let mut client = Client::connect_or_start()?;
+            let pair: usize = client.request(&format!("check-pair {output}"))?.trim().parse().map_err(|_| "?")?;
+            let snapshot: service::Snapshot = masterchain_core::json::from_str(&client.request("snapshot")?).map_err(|e| e.to_string())?;
+            let index = n.parse::<usize>().ok().filter(|&i| i >= 1).ok_or("Effects are counted from 1.")?;
+            let slot = snapshot.state.chains.get(pair).and_then(|c| c.get(index - 1)).ok_or(format!("Output {output} has no effect {index}."))?;
+            window(View::Effect(pair, slot.id), client)
+        }
+        ["quit"] => match Client::connect() {
+            Ok(mut client) => client.request("quit").map(|_| ()),
+            Err(_) => Ok(()), // not running
+        },
+        ["status"] => {
+            match Client::connect() {
+                Ok(mut client) => println!("{}", client.request("status")?),
+                Err(_) => println!("not running"),
+            }
+            Ok(())
+        }
+        _ => {
+            let answer = Client::connect_or_start()?.request(&words.join(" "))?;
+            if !answer.is_empty() {
+                println!("{answer}");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(message) = run(&args) {
+        eprintln!("masterchain: {message}");
+        std::process::exit(1);
+    }
 }

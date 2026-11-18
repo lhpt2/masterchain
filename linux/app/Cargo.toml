@@ -13,4 +13,5 @@ serde = "1"
 jack = "0.14"
 rtrb = "0.4"
 dirs = "7"
+ctrlc = { version = "3", features = ["termination"] }
 uuid = { version = "1", features = ["v4"] }

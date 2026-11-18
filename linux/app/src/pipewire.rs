@@ -28,7 +28,13 @@ impl VirtualSink {
     pub fn create(make_default: bool) -> Result<Self, String> {
         let exists = pactl(&["list", "short", "sinks"])?.lines().any(|l| l.split('\t').nth(1) == Some(SINK_NAME));
         let module = if exists {
-            None
+            // Left over from a crash: take it over, so it's removed again on quit.
+            pactl(&["list", "short", "modules"])
+                .unwrap_or_default()
+                .lines()
+                .find(|l| l.contains(&format!("sink_name={SINK_NAME}")))
+                .and_then(|l| l.split('\t').next())
+                .map(str::to_string)
         } else {
             let id = pactl(&[
                 "load-module",
@@ -58,7 +64,19 @@ impl VirtualSink {
 
     /// Gives the default output back (to the one before MasterChain).
     pub fn restore_default(&mut self) {
-        if let Some(previous) = self.previous_default.take() {
+        let previous = self.previous_default.take().or_else(|| {
+            // Unknown (e.g. after a crash): any other sink rather than a silent one.
+            if pactl(&["get-default-sink"]).ok()? != SINK_NAME {
+                return None;
+            }
+            pactl(&["list", "short", "sinks"])
+                .ok()?
+                .lines()
+                .filter_map(|l| l.split('\t').nth(1))
+                .find(|name| *name != SINK_NAME)
+                .map(str::to_string)
+        });
+        if let Some(previous) = previous {
             let _ = pactl(&["set-default-sink", &previous]);
         }
     }

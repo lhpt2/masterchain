@@ -1,207 +1,244 @@
-//! The window: device and start/stop, scenes, and one row per output pair with routing,
-//! volume, meters and its effect chain; EQ editors in their own windows.
+//! Windows on the background service: the main window, a rack per pair (all effects side by
+//! side) and single effect windows. Each is its own OS window; any of them can be the first
+//! one opened (`masterchain`, `masterchain rack 3/4`, `masterchain fx 3/4 2`), the others open
+//! from there. Closing windows leaves the service – and the sound – running.
 
-use crate::engine::{Device, Engine};
-use crate::model::{write_file, Folders, Model};
-use crate::pipewire::VirtualSink;
+use crate::control::Client;
+use crate::model::Model;
+use crate::service::Snapshot;
 use eframe::egui;
-use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
-use masterchain_core::effects::EffectKind;
-use masterchain_core::eq::{self, CURVES, FREQUENCIES};
+use masterchain_core::effects::{EffectKind, EffectSlot};
+use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
+use masterchain_core::json;
 use masterchain_core::routing::{ChannelSource, RoutingPreset};
-use masterchain_core::scene::{Scene, FILE_EXTENSION as SCENE_EXTENSION};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use uuid::Uuid;
 
-const DEFAULT_CHANNELS: usize = 8;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    Main,
+    Rack(usize),
+    Effect(usize, Uuid),
+}
 
 pub struct App {
+    client: Client,
+    root: View,
+    /// Further windows opened from this one.
+    windows: Vec<View>,
     model: Model,
-    folders: Folders,
-    devices: Vec<Device>,
-    engine: Option<Engine>,
-    sink: Option<VirtualSink>,
-    make_default: bool,
-    message: Option<String>,
-    /// Open EQ editors: (pair, slot ID).
-    eq_windows: Vec<(usize, Uuid)>,
+    snapshot: Snapshot,
+    revision: u64,
+    meters: Vec<f32>,
     scene_name: String,
     chain_names: Vec<String>,
-    meters: Vec<f32>,
-    /// The setup changed: hand it to the engine, save it soon.
-    changed: bool,
-    save_due: Option<Instant>,
+    /// Local edits to send to the service.
+    edited: bool,
+    error: Option<String>,
 }
 
 impl App {
-    pub fn new() -> Self {
-        let folders = Folders::new();
-        let mut model = Model::new(DEFAULT_CHANNELS);
-        let mut message = None;
-        if folders.current.exists() {
-            match model.load_scene_file(&folders.current) {
-                Ok(notice) => message = notice,
-                Err(e) => message = Some(format!("The last setup couldn't be read: {e}")),
-            }
-            if let Ok(text) = std::fs::read_to_string(&folders.current) {
-                if let Ok(scene) = masterchain_core::json::from_str::<Scene>(&text) {
-                    model.device_name = scene.device_name;
-                }
-            }
-        }
+    pub fn new(client: Client, root: View) -> Self {
         let mut app = Self {
-            scene_name: model.scene_name.clone(),
-            model,
-            folders,
-            devices: Engine::devices(),
-            engine: None,
-            sink: None,
-            make_default: true,
-            message,
-            eq_windows: Vec::new(),
-            chain_names: Vec::new(),
+            client,
+            root,
+            windows: Vec::new(),
+            model: Model::new(2),
+            snapshot: Snapshot::default(),
+            revision: 0,
             meters: Vec::new(),
-            changed: false,
-            save_due: None,
+            scene_name: String::new(),
+            chain_names: Vec::new(),
+            edited: false,
+            error: None,
         };
-        if let Some(device) = app.selected_device() {
-            app.model.fit(device.ports.len());
-            app.start();
-        }
+        app.fetch();
+        app.scene_name = app.model.scene_name.clone();
         app
     }
 
-    fn selected_device(&self) -> Option<Device> {
-        self.devices.iter().find(|d| d.name == self.model.device_name).cloned()
-    }
-
-    fn start(&mut self) {
-        self.stop();
-        let Some(device) = self.selected_device() else {
-            self.message = Some("Choose an output device.".into());
-            return;
-        };
-        self.model.fit(device.ports.len());
-        match VirtualSink::create(self.make_default) {
-            Ok(sink) => self.sink = Some(sink),
-            Err(e) => self.message = Some(format!("The virtual output couldn't be created: {e}")),
-        }
-        // The sink's ports take a moment to show up in the graph.
-        let mut inputs = Default::default();
-        for _ in 0..20 {
-            inputs = Engine::find_ports(&VirtualSink::port_prefixes(), ["monitor_FL", "monitor_FR"]);
-            if inputs.iter().all(|p: &String| !p.is_empty()) {
-                break;
+    fn fetch(&mut self) {
+        match self.client.request("snapshot").and_then(|t| json::from_str::<Snapshot>(&t).map_err(|e| e.to_string())) {
+            Ok(snapshot) => {
+                self.model.fit(snapshot.state.routes.len());
+                self.model.apply_state(snapshot.state.clone());
+                self.revision = snapshot.revision;
+                self.snapshot = snapshot;
             }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        let config = self.model.engine_config(48_000.0);
-        match Engine::start(&device, &inputs, config) {
-            Ok(engine) => {
-                self.engine = Some(engine);
-                self.changed = true; // rebuild at the real sample rate
-            }
-            Err(e) => {
-                self.message = Some(e);
-                self.sink = None;
-            }
+            Err(e) => self.error = Some(e),
         }
     }
 
-    fn stop(&mut self) {
-        if let Some(engine) = self.engine.take() {
-            engine.stop();
+    /// Runs a service command; the setup is fetched again afterwards.
+    fn command(&mut self, command: &str) {
+        self.send_edits();
+        match self.client.request(command) {
+            Ok(_) => self.error = None,
+            Err(e) => self.error = Some(e),
         }
-        self.sink = None; // gives the default output back
+        self.revision = 0;
     }
 
-    fn save_current(&mut self) {
-        if let Err(e) = write_file(&self.folders.current, &self.model.scene()) {
-            self.message = Some(format!("The setup couldn't be saved: {e}"));
-        }
-    }
-
-    fn commit(&mut self) {
-        if !self.changed {
+    fn send_edits(&mut self) {
+        if !std::mem::take(&mut self.edited) {
             return;
         }
-        self.changed = false;
-        if let Some(engine) = &mut self.engine {
-            let config = self.model.engine_config(engine.sample_rate);
-            engine.update(config);
+        let state = json::to_string(&self.model.state()).map_err(|e| e.to_string());
+        match state.and_then(|s| self.client.request(&format!("set-state {s}"))) {
+            Ok(revision) => self.revision = revision.trim().parse().unwrap_or(0),
+            Err(e) => self.error = Some(e),
         }
-        self.save_due = Some(Instant::now() + Duration::from_secs(1));
     }
 
-    // --- Parts ------------------------------------------------------------------------------
+    fn poll(&mut self) {
+        match self.client.request("poll") {
+            Ok(answer) => {
+                let mut parts = answer.split_whitespace();
+                let revision: u64 = parts.next().and_then(|r| r.parse().ok()).unwrap_or(0);
+                let peaks: Vec<f32> = parts.filter_map(|p| p.parse().ok()).collect();
+                self.meters.resize(peaks.len(), 0.0);
+                for (m, p) in self.meters.iter_mut().zip(peaks) {
+                    *m = p.max(*m * 0.85);
+                }
+                if revision != self.revision {
+                    self.fetch();
+                }
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    fn open(&mut self, view: View) {
+        if self.root != view && !self.windows.contains(&view) {
+            self.windows.push(view);
+        }
+    }
+
+    fn title(&self, view: View) -> String {
+        match view {
+            View::Main => "MasterChain".into(),
+            View::Rack(pair) => format!("Rack {} – MasterChain", self.model.pair_label(pair)),
+            View::Effect(pair, id) => {
+                let name = self.model.chains.get(pair).and_then(|c| c.iter().find(|s| s.id == id)).map_or("Effect".into(), slot_title);
+                format!("{name} – {}", self.model.pair_label(pair))
+            }
+        }
+    }
+
+    /// Whether a view still refers to something that exists.
+    fn exists(&self, view: View) -> bool {
+        match view {
+            View::Main => true,
+            View::Rack(pair) => pair < self.model.chains.len(),
+            View::Effect(pair, id) => self.model.chains.get(pair).is_some_and(|c| c.iter().any(|s| s.id == id)),
+        }
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, view: View) {
+        match view {
+            View::Main => self.main_view(ui),
+            View::Rack(pair) => {
+                egui::ScrollArea::horizontal().show(ui, |ui| self.rack(ui, pair));
+            }
+            View::Effect(pair, id) => {
+                if let Some(index) = self.model.chains[pair].iter().position(|s| s.id == id) {
+                    self.effect_panel(ui, pair, index, false);
+                }
+            }
+        }
+    }
+
+    // --- Main window ------------------------------------------------------------------------
+
+    fn main_view(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::top("header").show(ui, |ui| {
+            self.header(ui);
+            let message = self.error.clone().or(self.snapshot.message.clone());
+            if let Some(message) = message {
+                ui.horizontal(|ui| {
+                    ui.colored_label(ui.visuals().warn_fg_color, message);
+                    if ui.small_button("✕").clicked() {
+                        self.error = None;
+                        self.command("clear-message");
+                    }
+                });
+            }
+        });
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let active = self.model.active_pairs();
+                for pair in 0..self.model.pair_count() {
+                    if active.contains(&pair) {
+                        self.pair_row(ui, pair);
+                        ui.separator();
+                        continue;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.weak(format!("{} off", self.model.pair_label(pair)));
+                        for channel in [2 * pair, 2 * pair + 1] {
+                            if channel < self.model.channels() && ui.small_button(format!("Route {}", channel + 1)).clicked() {
+                                self.model.routes[channel] = if channel % 2 == 0 { ChannelSource::Left } else { ChannelSource::Right };
+                                self.edited = true;
+                            }
+                        }
+                    });
+                }
+            });
+        });
+    }
 
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let running = self.engine.is_some();
+            let running = self.snapshot.running;
             if ui.button(if running { "⏹ Stop" } else { "▶ Start" }).clicked() {
-                if running {
-                    self.stop()
-                } else {
-                    self.start()
-                }
+                self.command(if running { "stop" } else { "start" });
             }
             ui.label("Output:");
             let mut chosen = None;
-            egui::ComboBox::from_id_salt("device")
-                .selected_text(if self.model.device_name.is_empty() { "–" } else { &self.model.device_name })
-                .show_ui(ui, |ui| {
-                    for device in &self.devices {
-                        let label = format!("{} ({} ch)", device.name, device.ports.len());
-                        if ui.selectable_label(device.name == self.model.device_name, label).clicked() {
-                            chosen = Some(device.name.clone());
-                        }
+            let current = self.snapshot.state.device_name.clone();
+            egui::ComboBox::from_id_salt("device").selected_text(if current.is_empty() { "–" } else { &current }).show_ui(ui, |ui| {
+                for device in &self.snapshot.devices {
+                    if ui.selectable_label(device.name == current, format!("{} ({} ch)", device.name, device.channels)).clicked() {
+                        chosen = Some(device.name.clone());
                     }
-                });
-            if ui.button("⟳").on_hover_text("Look for devices again").clicked() {
-                self.devices = Engine::devices();
-            }
+                }
+            });
             if let Some(name) = chosen {
-                self.model.device_name = name;
-                self.start();
+                self.command(&format!("device {name}"));
             }
+            if ui.button("⟳").on_hover_text("Look for devices again").clicked() {
+                self.command("rescan");
+            }
+            let mut make_default = self.snapshot.make_default;
             if ui
-                .checkbox(&mut self.make_default, "Default system output")
+                .checkbox(&mut make_default, "Default system output")
                 .on_hover_text("Make “MasterChain Input” the default output, so every application plays through MasterChain")
                 .changed()
             {
-                if let Some(sink) = &mut self.sink {
-                    if self.make_default {
-                        let _ = sink.make_default();
-                    } else {
-                        sink.restore_default();
-                    }
-                }
+                self.command(if make_default { "default on" } else { "default off" });
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Quit").on_hover_text("Stop MasterChain completely (closing the window keeps it running)").clicked() {
+                    let _ = self.client.request("quit");
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
         });
         ui.horizontal(|ui| {
             ui.label("Scene:");
-            let scenes = Folders::list(&self.folders.scenes, SCENE_EXTENSION);
+            let scenes = self.client.request("list scenes").unwrap_or_default();
             egui::ComboBox::from_id_salt("scenes").selected_text("Load…").show_ui(ui, |ui| {
-                for name in &scenes {
+                for name in scenes.lines().filter(|l| !l.is_empty()) {
                     if ui.selectable_label(false, name).clicked() {
-                        let path = self.folders.scenes.join(format!("{name}.{SCENE_EXTENSION}"));
-                        match self.model.load_scene_file(&path) {
-                            Ok(notice) => self.message = notice,
-                            Err(e) => self.message = Some(format!("“{name}” couldn't be loaded: {e}")),
-                        }
-                        self.scene_name = self.model.scene_name.clone();
-                        self.eq_windows.clear();
-                        self.changed = true;
+                        self.command(&format!("scene {name}"));
+                        self.scene_name = name.to_string();
                     }
                 }
             });
             ui.add(egui::TextEdit::singleline(&mut self.scene_name).hint_text("Name").desired_width(140.0));
-            if ui.add_enabled(!self.scene_name.trim().is_empty(), egui::Button::new("Save scene")).clicked() {
-                self.model.scene_name = self.scene_name.trim().to_string();
-                let path = self.folders.scenes.join(Scene::file_name(&self.model.scene_name));
-                if let Err(e) = write_file(&path, &self.model.scene()) {
-                    self.message = Some(format!("The scene couldn't be saved: {e}"));
-                }
+            let name = self.scene_name.trim().to_string();
+            if ui.add_enabled(!name.is_empty(), egui::Button::new("Save scene")).clicked() {
+                self.command(&format!("save-scene {name}"));
             }
             ui.menu_button("Routing", |ui| {
                 for (preset, label) in [
@@ -211,7 +248,7 @@ impl App {
                 ] {
                     if ui.button(label).clicked() {
                         self.model.routes = preset.routes(self.model.channels());
-                        self.changed = true;
+                        self.edited = true;
                         ui.close();
                     }
                 }
@@ -232,26 +269,20 @@ impl App {
                     for source in ChannelSource::ALL {
                         if ui.selectable_label(source == current, source.label()).clicked() {
                             self.model.routes[channel] = source;
-                            self.changed = true;
+                            self.edited = true;
                         }
                     }
                 });
             }
             let volume = &mut self.model.volumes[pair];
-            if ui.add(egui::Slider::new(&mut volume.level, 0.0..=1.0).show_value(false)).changed() {
-                self.changed = true;
-            }
-            if ui.toggle_value(&mut volume.muted, "🔇").on_hover_text("Mute").changed() {
-                self.changed = true;
-            }
+            self.edited |= ui.add(egui::Slider::new(&mut volume.level, 0.0..=1.0).show_value(false)).changed();
+            self.edited |= ui.toggle_value(&mut volume.muted, "🔇").on_hover_text("Mute").changed();
             for channel in [2 * pair, 2 * pair + 1] {
                 if let Some(&level) = self.meters.get(channel) {
                     let db = 20.0 * level.max(1e-6).log10();
-                    let fill = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
-                    ui.add(egui::ProgressBar::new(fill).desired_width(50.0).desired_height(8.0));
+                    ui.add(egui::ProgressBar::new(((db + 60.0) / 60.0).clamp(0.0, 1.0)).desired_width(50.0).desired_height(8.0));
                 }
             }
-            // Aux output: plays another pair's chain.
             let leader = self.model.leader(pair);
             let candidates: Vec<usize> = (0..self.model.pair_count()).filter(|&p| p != pair && self.model.leader(p).is_none()).collect();
             egui::ComboBox::from_id_salt(("follows", pair))
@@ -259,12 +290,12 @@ impl App {
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(leader.is_none(), "Own chain").clicked() {
                         self.model.set_leader(pair, None);
-                        self.changed = true;
+                        self.edited = true;
                     }
                     for p in candidates {
                         if ui.selectable_label(leader == Some(p), format!("Follows {}", self.model.pair_label(p))).clicked() {
                             self.model.set_leader(pair, Some(p));
-                            self.changed = true;
+                            self.edited = true;
                         }
                     }
                 });
@@ -277,34 +308,26 @@ impl App {
     fn chain_row(&mut self, ui: &mut egui::Ui, pair: usize) {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(48.0);
-            if ui.toggle_value(&mut self.model.chain_bypassed[pair], "Bypass").on_hover_text("Bypass the whole chain").changed() {
-                self.changed = true;
+            self.edited |= ui.toggle_value(&mut self.model.chain_bypassed[pair], "Bypass").on_hover_text("Bypass the whole chain").changed();
+            if ui.button("Rack").on_hover_text("All effects of this output in one window").clicked() {
+                self.open(View::Rack(pair));
             }
             let mut remove = None;
             let mut swap = None;
-            let count = self.model.chains[pair].len();
-            for index in 0..count {
+            let mut open = None;
+            for index in 0..self.model.chains[pair].len() {
                 let slot = &mut self.model.chains[pair][index];
-                let (title, available) = match &slot.kind {
-                    EffectKind::Eq { .. } => ("EQ".to_string(), true),
-                    EffectKind::Lv2 { name, .. } => (name.clone(), false),
-                    EffectKind::Jsfx { path, .. } => (format!("JSFX {}", file_stem(path)), false),
-                    EffectKind::AudioUnit { component, .. } => (format!("AU {}", component.name), false),
-                };
+                let available = slot_available(slot);
                 ui.group(|ui| {
-                    let button = egui::Button::new(&title).selected(!slot.bypassed);
-                    let response = ui.add_enabled(available, button).on_hover_text("Click: open · right-click: bypass");
-                    let response = if available { response } else { response.on_disabled_hover_text("Not available on Linux – kept in the setup, audio passes through") };
+                    let response = ui.add_enabled(available, egui::Button::new(slot_title(slot)).selected(!slot.bypassed));
+                    let response = response.on_hover_text("Click: open in a window · right-click: bypass");
+                    let response = response.on_disabled_hover_text("Not available on Linux – kept in the setup, audio passes through");
                     if response.clicked() {
-                        if let EffectKind::Eq { .. } = slot.kind {
-                            if !self.eq_windows.contains(&(pair, slot.id)) {
-                                self.eq_windows.push((pair, slot.id));
-                            }
-                        }
+                        open = Some(View::Effect(pair, slot.id));
                     }
                     if response.secondary_clicked() || ui.small_button(if slot.bypassed { "○" } else { "●" }).on_hover_text("Bypass").clicked() {
                         slot.bypassed = !slot.bypassed;
-                        self.changed = true;
+                        self.edited = true;
                     }
                     if index > 0 && ui.small_button("◀").clicked() {
                         swap = Some(index);
@@ -314,20 +337,21 @@ impl App {
                     }
                 });
             }
+            if let Some(view) = open {
+                self.open(view);
+            }
             if let Some(i) = swap {
                 self.model.chains[pair].swap(i - 1, i);
-                self.changed = true;
+                self.edited = true;
             }
             if let Some(i) = remove {
-                let id = self.model.chains[pair][i].id;
-                self.eq_windows.retain(|w| w.1 != id);
                 self.model.remove_slot(pair, i);
-                self.changed = true;
+                self.edited = true;
             }
             if ui.button("+ EQ").clicked() {
                 if let Some(id) = self.model.add_eq(pair) {
-                    self.eq_windows.push((pair, id));
-                    self.changed = true;
+                    self.open(View::Effect(pair, id));
+                    self.edited = true;
                 }
             }
             self.chain_files(ui, pair);
@@ -338,20 +362,16 @@ impl App {
         if self.chain_names.len() <= pair {
             self.chain_names.resize(pair + 1, String::new());
         }
+        let label = self.model.pair_label(pair);
         ui.menu_button("Chain…", |ui| {
-            let chains = Folders::list(&self.folders.chains, CHAIN_EXTENSION);
-            if chains.is_empty() {
+            let chains = self.client.request("list chains").unwrap_or_default();
+            let names: Vec<&str> = chains.lines().filter(|l| !l.is_empty()).collect();
+            if names.is_empty() {
                 ui.label("No saved chains");
             }
-            for name in chains {
-                if ui.button(&name).clicked() {
-                    let path = self.folders.chains.join(format!("{name}.{CHAIN_EXTENSION}"));
-                    match self.model.load_chain_file(pair, &path) {
-                        Ok(notice) => self.message = notice,
-                        Err(e) => self.message = Some(format!("“{name}” couldn't be loaded: {e}")),
-                    }
-                    self.eq_windows.retain(|w| w.0 != pair);
-                    self.changed = true;
+            for name in names {
+                if ui.button(name).clicked() {
+                    self.command(&format!("chain {label} {name}"));
                     ui.close();
                 }
             }
@@ -360,129 +380,151 @@ impl App {
                 ui.add(egui::TextEdit::singleline(&mut self.chain_names[pair]).hint_text("Name").desired_width(120.0));
                 let name = self.chain_names[pair].trim().to_string();
                 if ui.add_enabled(!name.is_empty(), egui::Button::new("Save")).clicked() {
-                    if let Err(e) = self.model.save_chain_file(pair, &name, &self.folders.chains) {
-                        self.message = Some(format!("The chain couldn't be saved: {e}"));
-                    }
+                    self.command(&format!("save-chain {label} {name}"));
                     ui.close();
                 }
             });
         });
     }
 
-    fn eq_editor(&mut self, ctx: &egui::Context, pair: usize, id: Uuid) -> bool {
-        let title = format!("EQ – {}", self.model.pair_label(pair));
-        let Some(profile_id) = self.model.chains[pair].iter().find(|s| s.id == id).and_then(|s| s.eq_profile_id()) else {
-            return false;
-        };
-        let mut open = true;
-        let mut changed = false;
-        if let Some(profile) = self.model.profiles.get_mut(&profile_id) {
-            egui::Window::new(title).id(egui::Id::unique(("eq", id))).open(&mut open).resizable(false).show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    for band in 0..FREQUENCIES.len() {
-                        ui.vertical(|ui| {
-                            let gain = &mut profile.gains[band];
-                            changed |= ui
-                                .add(egui::Slider::new(gain, eq::GAIN_RANGE.0..=eq::GAIN_RANGE.1).vertical().step_by(0.1).show_value(false))
-                                .changed();
-                            ui.label(format!("{:+.1}", gain));
-                            let f = FREQUENCIES[band];
-                            ui.small(if f >= 1000.0 { format!("{}k", f / 1000.0) } else { format!("{f}") });
-                            let mut q = profile.q(band);
-                            if ui.add(egui::DragValue::new(&mut q).range(eq::Q_RANGE.0..=eq::Q_RANGE.1).speed(0.02).max_decimals(2)).changed() {
-                                if profile.qs.len() < FREQUENCIES.len() {
-                                    profile.qs.resize(FREQUENCIES.len(), eq::DEFAULT_Q);
-                                }
-                                profile.qs[band] = eq::clamp_q(q);
-                                changed = true;
-                            }
-                        });
-                    }
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        changed |= ui.add(egui::Slider::new(&mut profile.preamp, -24.0..=12.0).vertical().step_by(0.1).show_value(false)).changed();
-                        ui.label(format!("{:+.1}", profile.preamp));
-                        ui.small("Preamp");
-                    });
+    // --- Rack and effect windows -------------------------------------------------------------
+
+    fn rack(&mut self, ui: &mut egui::Ui, pair: usize) {
+        ui.horizontal_top(|ui| {
+            if self.model.chains[pair].is_empty() {
+                ui.label("No effects on this output.");
+            }
+            for index in 0..self.model.chains[pair].len() {
+                ui.group(|ui| {
+                    ui.vertical(|ui| self.effect_panel(ui, pair, index, true));
                 });
-                ui.horizontal(|ui| {
-                    for (name, gains) in CURVES {
-                        if ui.small_button(name).clicked() {
-                            profile.gains = gains.to_vec();
-                            changed = true;
-                        }
-                    }
-                });
+            }
+        });
+    }
+
+    /// An effect's controls; in the rack with a title bar (bypass, own window).
+    fn effect_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, in_rack: bool) {
+        let slot = self.model.chains[pair][index].clone();
+        if in_rack {
+            ui.horizontal(|ui| {
+                ui.strong(slot_title(&slot));
+                let mut on = !slot.bypassed;
+                let text = if on { "On" } else { "Off" };
+                if ui.toggle_value(&mut on, text).changed() {
+                    self.model.chains[pair][index].bypassed = !on;
+                    self.edited = true;
+                }
+                if slot_available(&slot) && ui.small_button("⧉").on_hover_text("Open in its own window").clicked() {
+                    self.open(View::Effect(pair, slot.id));
+                }
             });
         }
-        if changed {
-            self.changed = true;
+        match &slot.kind {
+            EffectKind::Eq { profile_id } => {
+                if let Some(profile) = self.model.profiles.get_mut(profile_id) {
+                    self.edited |= eq_editor(ui, profile);
+                }
+            }
+            _ => {
+                ui.weak("Not available on Linux –\nkept in the setup,\naudio passes through.");
+            }
         }
-        open
     }
 }
 
-fn file_stem(path: &str) -> String {
-    std::path::Path::new(path).file_stem().map_or(path.to_string(), |s| s.to_string_lossy().into_owned())
+fn slot_title(slot: &EffectSlot) -> String {
+    match &slot.kind {
+        EffectKind::Eq { .. } => "EQ".into(),
+        EffectKind::Lv2 { name, .. } => name.clone(),
+        EffectKind::Jsfx { path, .. } => std::path::Path::new(path).file_stem().map_or(path.clone(), |s| s.to_string_lossy().into_owned()),
+        EffectKind::AudioUnit { component, .. } => format!("AU {}", component.name),
+    }
+}
+
+fn slot_available(slot: &EffectSlot) -> bool {
+    matches!(slot.kind, EffectKind::Eq { .. })
+}
+
+/// The 10-band EQ: a vertical slider, value, frequency and Q per band, preamp, curves.
+fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        for band in 0..FREQUENCIES.len() {
+            ui.vertical(|ui| {
+                let gain = &mut profile.gains[band];
+                changed |= ui.add(egui::Slider::new(gain, eq::GAIN_RANGE.0..=eq::GAIN_RANGE.1).vertical().step_by(0.1).show_value(false)).changed();
+                ui.label(format!("{:+.1}", gain));
+                let f = FREQUENCIES[band];
+                ui.small(if f >= 1000.0 { format!("{}k", f / 1000.0) } else { format!("{f}") });
+                let mut q = profile.q(band);
+                if ui.add(egui::DragValue::new(&mut q).range(eq::Q_RANGE.0..=eq::Q_RANGE.1).speed(0.02).max_decimals(2)).changed() {
+                    if profile.qs.len() < FREQUENCIES.len() {
+                        profile.qs.resize(FREQUENCIES.len(), eq::DEFAULT_Q);
+                    }
+                    profile.qs[band] = eq::clamp_q(q);
+                    changed = true;
+                }
+            });
+        }
+        ui.separator();
+        ui.vertical(|ui| {
+            changed |= ui.add(egui::Slider::new(&mut profile.preamp, -24.0..=12.0).vertical().step_by(0.1).show_value(false)).changed();
+            ui.label(format!("{:+.1}", profile.preamp));
+            ui.small("Preamp");
+        });
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (name, gains) in CURVES {
+            if ui.small_button(name).clicked() {
+                profile.gains = gains.to_vec();
+                changed = true;
+            }
+        }
+    });
+    changed
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = &ui.ctx().clone();
-        if let Some(engine) = &self.engine {
-            let peaks = engine.meters.take();
-            self.meters.resize(peaks.len(), 0.0);
-            for (m, p) in self.meters.iter_mut().zip(peaks) {
-                *m = p.max(*m * 0.85); // falls back smoothly
-            }
-            ctx.request_repaint_after(Duration::from_millis(33));
+        let ctx = ui.ctx().clone();
+        self.poll();
+        if !self.exists(self.root) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
         }
-        egui::Panel::top("header").show(ui, |ui| {
-            self.header(ui);
-            if let Some(message) = self.message.clone() {
-                ui.horizontal(|ui| {
-                    ui.colored_label(ui.visuals().warn_fg_color, message);
-                    if ui.small_button("✕").clicked() {
-                        self.message = None;
-                    }
-                });
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title(self.root)));
+        let root = self.root;
+        if root == View::Main {
+            self.show(ui, root);
+        } else {
+            egui::CentralPanel::default().show(ui, |ui| self.show(ui, root));
+        }
+
+        // Further windows, each its own OS window.
+        let windows = std::mem::take(&mut self.windows);
+        let mut kept = Vec::new();
+        for view in windows {
+            if !self.exists(view) {
+                continue;
             }
-        });
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let active = self.model.active_pairs();
-                for pair in 0..self.model.pair_count() {
-                    if !active.contains(&pair) {
-                        ui.weak(format!("{} off", self.model.pair_label(pair)));
-                        ui.horizontal(|ui| {
-                            for channel in [2 * pair, 2 * pair + 1] {
-                                if channel < self.model.channels() && ui.small_button(format!("Route {}", channel + 1)).clicked() {
-                                    self.model.routes[channel] = if channel % 2 == 0 { ChannelSource::Left } else { ChannelSource::Right };
-                                    self.changed = true;
-                                }
-                            }
-                        });
-                        continue;
-                    }
-                    self.pair_row(ui, pair);
-                    ui.separator();
-                }
+            let id = egui::ViewportId::from_hash_of(format!("{view:?}"));
+            let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_inner_size(match view {
+                View::Main => [760.0, 520.0],
+                View::Rack(_) => [900.0, 330.0],
+                View::Effect(..) => [520.0, 300.0],
             });
-        });
-        let windows = std::mem::take(&mut self.eq_windows);
-        self.eq_windows = windows.into_iter().filter(|&(pair, id)| self.eq_editor(ctx, pair, id)).collect();
-
-        self.commit();
-        if self.save_due.is_some_and(|t| Instant::now() >= t) {
-            self.save_due = None;
-            self.save_current();
-        } else if self.save_due.is_some() {
-            ctx.request_repaint_after(Duration::from_millis(250));
+            let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
+                egui::CentralPanel::default().show(ui, |ui| self.show(ui, view));
+                !ui.ctx().input(|i| i.viewport().close_requested())
+            });
+            if open {
+                kept.push(view);
+            }
         }
-    }
+        kept.extend(std::mem::take(&mut self.windows)); // opened from the further windows
+        self.windows = kept;
 
-    fn on_exit(&mut self) {
-        self.save_current();
-        self.stop();
+        self.send_edits();
+        ctx.request_repaint_after(Duration::from_millis(40));
     }
 }

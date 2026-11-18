@@ -1,0 +1,14 @@
+# Starts MasterChain in the background with the session:
+#   cp masterchain.service ~/.config/systemd/user/ && systemctl --user enable --now masterchain
+[Unit]
+Description=MasterChain (several outputs, one effect chain each)
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service pipewire-pulse.service
+
+[Service]
+ExecStart=%h/.cargo/bin/masterchain daemon
+ExecStop=%h/.cargo/bin/masterchain quit
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

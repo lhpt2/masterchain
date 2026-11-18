@@ -59,6 +59,29 @@ pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), Str
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// The editable setup as daemon and windows exchange it (slot IDs kept, so the engine
+/// continues its filters without clicks).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub scene_name: String,
+    pub device_name: String,
+    pub routes: Vec<i64>,
+    pub leaders: Vec<i64>,
+    pub volumes: Vec<PairVolume>,
+    pub chains: Vec<Vec<EffectSlot>>,
+    pub chain_bypassed: Vec<bool>,
+    pub profiles: Vec<EqProfile>,
+}
+
+/// Pair from a label ("3/4", "5") or a 1-based pair number.
+pub fn parse_pair(text: &str, pair_count: usize, channels: usize) -> Option<usize> {
+    let text = text.trim();
+    (0..pair_count)
+        .find(|&p| routing::pair_label(p, channels) == text)
+        .or_else(|| text.parse::<usize>().ok().filter(|&n| n >= 1 && n <= pair_count).map(|n| n - 1))
+}
+
 pub struct Model {
     pub scene_name: String,
     pub device_name: String,
@@ -188,6 +211,32 @@ impl Model {
             })
             .collect();
         Config::new(self.routes.clone(), source_pair, gains, chains)
+    }
+
+    pub fn state(&self) -> State {
+        State {
+            scene_name: self.scene_name.clone(),
+            device_name: self.device_name.clone(),
+            routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
+            leaders: self.leaders.iter().map(|l| l.map_or(-1, |l| l as i64)).collect(),
+            volumes: self.volumes.clone(),
+            chains: self.chains.clone(),
+            chain_bypassed: self.chain_bypassed.clone(),
+            profiles: self.profiles.values().cloned().collect(),
+        }
+    }
+
+    /// Takes over an edited setup (the device stays as it is).
+    pub fn apply_state(&mut self, state: State) {
+        let channels = self.channels();
+        self.scene_name = state.scene_name;
+        self.routes = routing::decode_routes(Some(&state.routes), channels);
+        self.leaders = state.leaders.iter().map(|&l| usize::try_from(l).ok()).collect();
+        self.volumes = state.volumes;
+        self.chains = state.chains;
+        self.chain_bypassed = state.chain_bypassed;
+        self.profiles = state.profiles.into_iter().map(|p| (p.id, p)).collect();
+        self.fit(channels);
     }
 
     // --- Files ------------------------------------------------------------------------------

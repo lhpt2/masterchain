@@ -6,6 +6,7 @@ use crate::control::{read_message, socket_path, write_message};
 use crate::engine::{Device, Engine};
 use crate::model::{parse_pair, write_file, Folders, Model, State};
 use crate::pipewire::VirtualSink;
+use crate::theme::Appearance;
 use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
 use masterchain_core::effects::EffectKind;
 use masterchain_core::json;
@@ -63,6 +64,7 @@ pub struct Snapshot {
     pub message: Option<String>,
     pub devices: Vec<DeviceInfo>,
     pub plugins: Vec<PluginInfo>,
+    pub appearance: Appearance,
     pub state: State,
 }
 
@@ -70,6 +72,8 @@ pub struct Snapshot {
 #[serde(rename_all = "camelCase")]
 struct Settings {
     make_default: bool,
+    #[serde(default)]
+    appearance: Appearance,
 }
 
 pub struct Service {
@@ -79,6 +83,7 @@ pub struct Service {
     engine: Option<Engine>,
     sink: Option<VirtualSink>,
     make_default: bool,
+    appearance: Appearance,
     message: Option<String>,
     /// Counts changes, so windows know when to fetch the setup again.
     revision: u64,
@@ -91,10 +96,9 @@ pub struct Service {
 impl Service {
     fn new() -> Self {
         let folders = Folders::new();
-        let make_default = std::fs::read_to_string(folders.settings())
-            .ok()
-            .and_then(|t| json::from_str::<Settings>(&t).ok())
-            .map_or(true, |s| s.make_default);
+        let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
+        let make_default = settings.as_ref().map_or(true, |s| s.make_default);
+        let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(DEFAULT_CHANNELS),
             folders,
@@ -102,6 +106,7 @@ impl Service {
             engine: None,
             sink: None,
             make_default,
+            appearance,
             message: None,
             revision: 1,
             save_due: None,
@@ -268,10 +273,16 @@ impl Service {
         }
     }
 
+    fn save_settings(&mut self) {
+        let _ = write_file(&self.folders.settings(), &Settings { make_default: self.make_default, appearance: self.appearance });
+        self.revision += 1;
+    }
+
     fn snapshot(&mut self) -> Snapshot {
         self.pull_plugin_values();
         Snapshot {
             plugins: self.plugin_infos(),
+            appearance: self.appearance,
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,
@@ -349,8 +360,21 @@ impl Service {
                         sink.restore_default();
                     }
                 }
-                let _ = write_file(&self.folders.settings(), &Settings { make_default: self.make_default });
-                self.revision += 1;
+                self.save_settings();
+                Ok(String::new())
+            }
+            "appearance" => {
+                let mut words = rest.split_whitespace();
+                match (words.next(), words.next()) {
+                    (Some("glass"), _) => self.appearance.glass = true,
+                    (Some("classic"), _) => self.appearance.glass = false,
+                    (Some("transparent"), value) => self.appearance.transparent = value != Some("off"),
+                    (Some("opacity"), Some(value)) => {
+                        self.appearance.opacity = value.parse::<f32>().map_err(|_| "opacity 0.15 … 1")?.clamp(0.15, 1.0)
+                    }
+                    _ => return Err("appearance glass | classic | transparent on|off | opacity <0.15…1>".into()),
+                }
+                self.save_settings();
                 Ok(String::new())
             }
             "list" => match rest {

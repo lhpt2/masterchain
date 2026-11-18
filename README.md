@@ -34,6 +34,11 @@ can be closed again:
 
 From the main window, racks and effects open as further windows too.
 
+Appearance (View menu, or `masterchain appearance …`): **Glass** – translucent material, light
+edges and capsule controls after macOS' Liquid Glass – or **Classic**; follows the system's
+light/dark setting. **Transparent windows** lets the desktop show through (opacity adjustable;
+needs a compositing desktop, which may also blur behind the windows, e.g. KDE).
+
 ## Build
 
 Needs the ysfx submodule: `git submodule update --init ThirdParty/ysfx`.

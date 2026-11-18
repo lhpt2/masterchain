@@ -6,6 +6,7 @@
 use crate::control::Client;
 use crate::model::Model;
 use crate::service::{PluginInfo, Snapshot};
+use crate::theme::{self, Appearance};
 use eframe::egui;
 use masterchain_core::effects::{EffectKind, EffectSlot};
 use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
@@ -41,6 +42,8 @@ pub struct App {
     textures: HashMap<Uuid, egui::TextureHandle>,
     show_sliders: HashSet<Uuid>,
     gfx_focus: Option<Uuid>,
+    /// The look currently set up.
+    applied: Option<Appearance>,
 }
 
 impl App {
@@ -60,6 +63,7 @@ impl App {
             textures: HashMap::new(),
             show_sliders: HashSet::new(),
             gfx_focus: None,
+            applied: None,
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -174,6 +178,7 @@ impl App {
             }
         });
         egui::CentralPanel::default().show(ui, |ui| {
+            theme::backdrop(ui, &self.snapshot.appearance);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let active = self.model.active_pairs();
                 for pair in 0..self.model.pair_count() {
@@ -249,6 +254,7 @@ impl App {
             if ui.add_enabled(!name.is_empty(), egui::Button::new("Save scene")).clicked() {
                 self.command(&format!("save-scene {name}"));
             }
+            self.view_menu(ui);
             ui.menu_button("Routing", |ui| {
                 for (preset, label) in [
                     (RoutingPreset::StereoAllPairs, "Stereo on all pairs"),
@@ -262,6 +268,31 @@ impl App {
                     }
                 }
             });
+        });
+    }
+
+    fn view_menu(&mut self, ui: &mut egui::Ui) {
+        let appearance = self.snapshot.appearance;
+        ui.menu_button("View", |ui| {
+            if ui.radio(appearance.glass, "Glass").clicked() {
+                self.command("appearance glass");
+            }
+            if ui.radio(!appearance.glass, "Classic").clicked() {
+                self.command("appearance classic");
+            }
+            ui.separator();
+            let mut transparent = appearance.transparent;
+            if ui.checkbox(&mut transparent, "Transparent windows").on_hover_text("The desktop shows through (needs a compositor)").changed() {
+                self.command(if transparent { "appearance transparent on" } else { "appearance transparent off" });
+            }
+            let mut opacity = appearance.opacity;
+            let slider = ui.add_enabled(appearance.transparent, egui::Slider::new(&mut opacity, 0.15..=1.0).text("Opacity").show_value(false));
+            if slider.changed() {
+                self.snapshot.appearance.opacity = opacity; // live, sent when let go
+            }
+            if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                self.command(&format!("appearance opacity {opacity:.2}"));
+            }
         });
     }
 
@@ -327,7 +358,7 @@ impl App {
             for index in 0..self.model.chains[pair].len() {
                 let slot = &mut self.model.chains[pair][index];
                 let available = slot_available(slot);
-                ui.group(|ui| {
+                theme::card(ui).show(ui, |ui| {
                     let response = ui.add_enabled(available, egui::Button::new(slot_title(slot)).selected(!slot.bypassed));
                     let response = response.on_hover_text("Click: open in a window · right-click: bypass");
                     let response = response.on_disabled_hover_text("Not available on Linux – kept in the setup, audio passes through");
@@ -432,7 +463,7 @@ impl App {
                 ui.label("No effects on this output.");
             }
             for index in 0..self.model.chains[pair].len() {
-                ui.group(|ui| {
+                theme::card(ui).show(ui, |ui| {
                     ui.vertical(|ui| self.effect_panel(ui, pair, index, true));
                 });
             }
@@ -723,9 +754,17 @@ fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        Appearance::clear_color()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll();
+        if self.applied != Some(self.snapshot.appearance) {
+            self.snapshot.appearance.apply(&ctx);
+            self.applied = Some(self.snapshot.appearance);
+        }
         if !self.exists(self.root) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
@@ -735,7 +774,10 @@ impl eframe::App for App {
         if root == View::Main {
             self.show(ui, root);
         } else {
-            egui::CentralPanel::default().show(ui, |ui| self.show(ui, root));
+            egui::CentralPanel::default().show(ui, |ui| {
+                theme::backdrop(ui, &self.snapshot.appearance);
+                self.show(ui, root)
+            });
         }
 
         // Further windows, each its own OS window.
@@ -746,13 +788,16 @@ impl eframe::App for App {
                 continue;
             }
             let id = egui::ViewportId::from_hash_of(format!("{view:?}"));
-            let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_inner_size(match view {
+            let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_transparent(true).with_inner_size(match view {
                 View::Main => [760.0, 520.0],
                 View::Rack(_) => [900.0, 330.0],
                 View::Effect(..) => [520.0, 300.0],
             });
             let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
-                egui::CentralPanel::default().show(ui, |ui| self.show(ui, view));
+                egui::CentralPanel::default().show(ui, |ui| {
+                    theme::backdrop(ui, &self.snapshot.appearance);
+                    self.show(ui, view)
+                });
                 !ui.ctx().input(|i| i.viewport().close_requested())
             });
             if open {

@@ -8,6 +8,7 @@ mod engine;
 mod model;
 mod pipewire;
 mod service;
+mod theme;
 mod ui;
 
 use control::Client;
@@ -25,6 +26,7 @@ MasterChain – several outputs, one effect chain each
   masterchain add <output> eq | <JSFX>    masterchain remove <output> <n>
   masterchain bypass <output> [on|off]
   masterchain device <name>      masterchain default on|off
+  masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
   masterchain start | stop | status | quit
   masterchain list scenes | chains | devices | outputs | jsfx";
 
@@ -35,7 +37,7 @@ fn window(root: View, client: Client) -> Result<(), String> {
         View::Effect(..) => [520.0, 300.0],
     };
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size),
+        viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size).with_transparent(true),
         ..Default::default()
     };
     eframe::run_native("MasterChain", options, Box::new(move |_| Ok(Box::new(ui::App::new(client, root))))).map_err(|e| e.to_string())

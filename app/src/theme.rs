@@ -150,3 +150,17 @@ pub fn card(ui: &egui::Ui) -> egui::Frame {
         .corner_radius(v.widgets.noninteractive.corner_radius)
         .inner_margin(Margin::symmetric(10, 8))
 }
+
+/// The interface font: Inter (SIL Open Font License, see resources/fonts/OFL.txt) – close to
+/// the system font of macOS. egui's own fonts stay behind it for symbols and emoji.
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "Inter".into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../../resources/fonts/Inter-Regular.otf"))),
+    );
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        family.insert(0, "Inter".into());
+    }
+    ctx.set_fonts(fonts);
+}

@@ -46,7 +46,10 @@ fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), 
         glow_options: eframe::egui_glow::GlowConfiguration { vsync: false, ..Default::default() },
         ..Default::default()
     };
-    eframe::run_native("MasterChain", options, Box::new(move |_| Ok(Box::new(ui::App::new(client, root, select))))).map_err(|e| e.to_string())
+    eframe::run_native("MasterChain", options, Box::new(move |cc| {
+            theme::install_fonts(&cc.egui_ctx);
+            Ok(Box::new(ui::App::new(client, root, select)))
+        })).map_err(|e| e.to_string())
 }
 
 fn run(args: &[String]) -> Result<(), String> {

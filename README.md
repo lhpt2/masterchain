@@ -180,6 +180,12 @@ work. The process tap needs none of that.
 
 ### Saved chains and presets
 
+**States** (in the menu's *…* button) save the whole setup of the selected interface in one
+file, like a meta preset: the outputs' routing and aux links, volumes and mute, every pair's effect
+chain with all settings (and the plugins' sizes in the rack), chain bypass, auto gain and colors.
+Loading one applies it to the selected interface; channels or pairs it doesn't have are left out.
+States are `.mcstate` files in `~/Library/Application Support/MasterChain/States`.
+
 The effects editor is laid out like REAPER's FX window: the chain is listed on the left (top to
 bottom is the signal flow, with buttons to add, remove and reorder effects, and a right-click
 menu), and the selected effect's settings are on the right.

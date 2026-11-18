@@ -131,8 +131,20 @@ fi
 # Built locally, so no quarantine flag is expected; remove one just in case.
 xattr -dr com.apple.quarantine "$target" 2>/dev/null || true
 
+# Command-line tool: /usr/local/bin/masterchain → the copy inside the app.
+TOOL="$target/Contents/Resources/masterchain"
+if [ -x "$TOOL" ]; then
+    if [ -w /usr/local/bin ] 2>/dev/null; then
+        ln -sf "$TOOL" /usr/local/bin/masterchain
+    elif [ -d /usr/local/bin ] || sudo mkdir -p /usr/local/bin; then
+        echo "Administrator password needed to install the command-line tool in /usr/local/bin."
+        sudo ln -sf "$TOOL" /usr/local/bin/masterchain || echo "(Skipped: link $TOOL yourself if you want the command.)"
+    fi
+fi
+
 echo
 echo "MasterChain is installed: $target"
+echo "Command line: masterchain scene <name> | chain <output> <name> | start | stop | list scenes"
 echo "On the first start, macOS asks for permission to record system audio – allow it."
 echo "(Volume keys additionally need Accessibility access, if you turn them on.)"
 

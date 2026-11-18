@@ -33,7 +33,7 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
-            StatesMenu()
+            ScenesMenu()
 
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
@@ -561,41 +561,41 @@ struct RoutingView: View {
     }
 }
 
-/// MasterChain states: the whole setup in one preset (outputs, aux links, volumes, chains, …).
-struct StatesMenu: View {
+/// MasterChain scenes: the whole setup in one preset (outputs, aux links, volumes, chains, …).
+struct ScenesMenu: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        let states = model.savedStates()
+        let states = model.savedScenes()
         Menu {
-            Button("Save state…") { model.saveState() }
+            Button("Save scene…") { model.saveScene() }
                 .disabled(model.selectedDevice == nil)
             if !states.isEmpty {
                 Section("Load") {
                     ForEach(states, id: \.url) { state in
-                        Button(state.name) { model.loadState(state.url) }
+                        Button(state.name) { model.loadScene(state.url) }
                     }
                 }
                 Menu("Delete") {
                     ForEach(states, id: \.url) { state in
-                        Button(state.name) { model.deleteState(state.url) }
+                        Button(state.name) { model.deleteScene(state.url) }
                     }
                 }
             }
             Divider()
             Menu {
                 Button {
-                    model.setStartupState(nil)
+                    model.setStartupScene(nil)
                 } label: {
-                    if model.startupState == nil { Label("Last state", systemImage: "checkmark") } else { Text("Last state") }
+                    if model.startupScene == nil { Label("Last state", systemImage: "checkmark") } else { Text("Last state") }
                 }
                 if !states.isEmpty {
                     Divider()
                     ForEach(states, id: \.url) { state in
                         Button {
-                            model.setStartupState(state.url.lastPathComponent)
+                            model.setStartupScene(state.url.lastPathComponent)
                         } label: {
-                            if model.startupState == state.url.lastPathComponent {
+                            if model.startupScene == state.url.lastPathComponent {
                                 Label(state.name, systemImage: "checkmark")
                             } else {
                                 Text(state.name)
@@ -604,22 +604,22 @@ struct StatesMenu: View {
                     }
                 }
             } label: {
-                if let name = model.startupState.map({ URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }) {
+                if let name = model.startupScene.map({ URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }) {
                     Text("At launch: \(name)")
                 } else {
                     Text("At launch: last state")
                 }
             }
-            .help("What this audio interface starts with: the last state, or a saved state with everything (it takes precedence over the pairs' launch chains)")
+            .help("What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)")
             Divider()
-            Button("Show states folder") { model.revealStatesFolder() }
+            Button("Show scenes folder") { model.revealScenesFolder() }
         } label: {
-            if let name = model.currentState {
-                Text("State: \(name)")
+            if let name = model.currentScene {
+                Text("Scene: \(name)")
             } else {
-                Text("State: –")
+                Text("Scene: –")
             }
         }
-        .help("MasterChain states: the whole setup in one preset – load, save, choose one for launch")
+        .help("MasterChain scenes: the whole setup in one preset – load, save, choose one for launch")
     }
 }

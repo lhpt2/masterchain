@@ -1,10 +1,12 @@
 import Foundation
 
-/// A complete MasterChain setup for an audio interface ("meta preset"): routing, aux links,
+/// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
 /// volumes, every pair's effect chain with all settings, chain bypass, auto gain and colors.
 /// Loads on any interface; pairs and channels it doesn't have are left out.
-public struct MasterChainState: Codable, Equatable, Sendable {
-    public static let fileExtension = "mcstate"
+public struct MasterChainScene: Codable, Equatable, Sendable {
+    public static let fileExtension = "mcscene"
+    /// Saved by earlier versions (when scenes were called states); still loaded.
+    public static let legacyFileExtension = "mcstate"
     public static let currentVersion = 1
 
     public var version: Int
@@ -46,13 +48,13 @@ public struct MasterChainState: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    public static func decode(_ data: Data) throws -> MasterChainState {
-        try JSONDecoder().decode(MasterChainState.self, from: data)
+    public static func decode(_ data: Data) throws -> MasterChainScene {
+        try JSONDecoder().decode(MasterChainScene.self, from: data)
     }
 
     public static func fileName(for name: String) -> String {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines).map { "/:\\\\".contains($0) ? "-" : $0 }
-        let base = String(cleaned).isEmpty ? "State" : String(cleaned)
+        let base = String(cleaned).isEmpty ? "Scene" : String(cleaned)
         return base + "." + fileExtension
     }
 }

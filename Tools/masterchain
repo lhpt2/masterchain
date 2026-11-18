@@ -1,0 +1,43 @@
+#!/bin/bash
+# Command-line control for MasterChain (sends masterchain:// commands to the running app).
+#
+#   masterchain scene <name>                 load a scene
+#   masterchain chain <output> <name> [--append]
+#                                            load a saved chain on an output pair ("3/4" or "3")
+#   masterchain bypass <output> [on|off]     bypass a pair's chain (without on/off: toggle)
+#   masterchain start | stop | toggle        audio on/off
+#   masterchain list scenes | chains         list saved scenes or chains
+set -euo pipefail
+
+SUPPORT="$HOME/Library/Application Support/MasterChain"
+
+usage() { sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+enc() { printf '%s' "$1" | perl -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord($1))/ge'; }
+send() { open -g "masterchain://$1"; }   # -g: MasterChain stays in the background
+
+[ $# -ge 1 ] || usage 1
+case "$1" in
+    scene|state)
+        [ $# -ge 2 ] || usage 1
+        send "scene?name=$(enc "$2")" ;;
+    chain)
+        [ $# -ge 3 ] || usage 1
+        extra=""; [ "${4:-}" = "--append" ] && extra="&append=1"
+        send "chain?output=$(enc "$2")&name=$(enc "$3")$extra" ;;
+    bypass)
+        [ $# -ge 2 ] || usage 1
+        on=""
+        case "${3:-}" in on) on="&on=1" ;; off) on="&on=0" ;; "") ;; *) usage 1 ;; esac
+        send "bypass?output=$(enc "$2")$on" ;;
+    start|stop|toggle)
+        send "$1" ;;
+    list)
+        case "${2:-}" in
+            scenes) find "$SUPPORT/Scenes" "$SUPPORT/States" -maxdepth 1 \( -name '*.mcscene' -o -name '*.mcstate' \) 2>/dev/null \
+                        | sed 's#.*/##; s/\.mc[a-z]*$//' | sort -fu ;;
+            chains) find "$SUPPORT/FX Chains" -maxdepth 1 -name '*.msfxchain' 2>/dev/null | sed 's#.*/##; s/\.msfxchain$//' | sort -f ;;
+            *) usage 1 ;;
+        esac ;;
+    -h|--help|help) usage 0 ;;
+    *) usage 1 ;;
+esac

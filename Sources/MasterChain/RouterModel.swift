@@ -1,5 +1,5 @@
 import AppKit
-import AudioToolbox
+@preconcurrency import AudioToolbox
 import AVFoundation
 import CoreAudio
 import Foundation
@@ -1549,10 +1549,11 @@ final class RouterModel: ObservableObject {
             completion(kept.controller)
             return
         }
+        let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
         unit.requestViewController { [weak self] controller in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if let controller { self?.auInterfaces[key] = (slotID, ObjectIdentifier(unit), controller) }
+                    if let controller { self?.auInterfaces[key] = (slotID, unitID, controller) }
                     completion(controller)
                 }
             }

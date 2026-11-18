@@ -46,7 +46,7 @@ struct AboutView: View {
 
     private var variant: LocalizedStringKey {
         if Features.jsfxGraphics { return "Graphics – 10-band EQ and JSFX plugins with their graphics" }
-        if Features.jsfx { return "Full – 10-band EQ and JSFX plugins" }
+        if Features.jsfx { return "Basic – 10-band EQ and JSFX plugins (without their graphics)" }
         return "Minimal – 10-band EQ only"
     }
 

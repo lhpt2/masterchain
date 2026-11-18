@@ -11,8 +11,8 @@
 >
 > | Version | Branch | Effects |
 > |---|---|---|
-> | **Full** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
-> | **Graphics** | `jsfx-graphics` | like Full, plus the JSFX plugins' own graphics (`@gfx`), the rack with plugin graphics and plugin windows (experimental) |
+> | **Basic** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
+> | **Graphics** | `jsfx-graphics` | like Basic, plus the JSFX plugins' own graphics (`@gfx`), the rack with plugin graphics and plugin windows (experimental) |
 > | **Minimal** | `minimal` | only the built-in 10-band EQ, no third-party code |
 >
 > Everything else (routing, volume, chains, presets, rack, colors, gain staging, …) is the same.
@@ -83,7 +83,7 @@ MasterChain, and starts the new one). Without a checkout, in Terminal:
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
 ```
 
-For another version, add `--variant graphics` or `--variant minimal`:
+For another version, add `--variant graphics` or `--variant minimal` (default: `basic`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- --variant graphics
@@ -137,7 +137,7 @@ volume stays untouched. If MasterChain is off, or no pair follows the keys, the 
 usual.
 
 **About** (bottom of the menu) shows the version (with the commit and branch it was built from),
-the variant (Full, Graphics or Minimal), the license and the licenses of the bundled third-party code.
+the variant (Graphics, Basic or Minimal), the license and the licenses of the bundled third-party code.
 
 ## How it works
 
@@ -394,13 +394,13 @@ Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned i
 
 The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
 and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
-doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Full builds
+doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Basic builds
 ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
 `Features.jsfx` and `Features.jsfxGraphics`; the few ysfx-specific parts are wrapped in
 `#if canImport(CYSFX)`.
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx` (Full and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
+`ThirdParty/ysfx` (Basic and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
 `swift test` yourself, fetch it once:
 
 ```bash

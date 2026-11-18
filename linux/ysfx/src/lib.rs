@@ -1,0 +1,324 @@
+//! JSFX effects (REAPER's text-based plugin format) through ysfx, without graphics.
+//!
+//! A [`Jsfx`] is loaded on the main thread and then shared with the audio thread. Slider
+//! changes from the user go through atomics and reach the effect at the start of the next
+//! block; values the effect changes itself are read back after each block.
+
+use std::ffi::{c_char, CStr, CString};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+pub const MAX_SLIDERS: usize = 256;
+const GROUPS: usize = MAX_SLIDERS / 64;
+
+#[allow(non_camel_case_types)]
+mod ffi {
+    use std::ffi::c_char;
+
+    pub enum ysfx_t {}
+    pub enum ysfx_config_t {}
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct ysfx_slider_range_t {
+        pub def: f64,
+        pub min: f64,
+        pub max: f64,
+        pub inc: f64,
+    }
+
+    pub type Reporter = extern "C" fn(userdata: isize, level: u32, message: *const c_char);
+
+    extern "C" {
+        pub fn ysfx_config_new() -> *mut ysfx_config_t;
+        pub fn ysfx_config_free(config: *mut ysfx_config_t);
+        pub fn ysfx_guess_file_roots(config: *mut ysfx_config_t, path: *const c_char);
+        pub fn ysfx_register_builtin_audio_formats(config: *mut ysfx_config_t);
+        pub fn ysfx_set_log_reporter(config: *mut ysfx_config_t, reporter: Reporter);
+        pub fn ysfx_set_user_data(config: *mut ysfx_config_t, userdata: isize);
+        pub fn ysfx_new(config: *mut ysfx_config_t) -> *mut ysfx_t;
+        pub fn ysfx_free(fx: *mut ysfx_t);
+        pub fn ysfx_load_file(fx: *mut ysfx_t, path: *const c_char, options: u32) -> bool;
+        pub fn ysfx_compile(fx: *mut ysfx_t, options: u32) -> bool;
+        pub fn ysfx_get_name(fx: *mut ysfx_t) -> *const c_char;
+        pub fn ysfx_get_author(fx: *mut ysfx_t) -> *const c_char;
+        pub fn ysfx_slider_exists(fx: *mut ysfx_t, index: u32) -> bool;
+        pub fn ysfx_slider_get_name(fx: *mut ysfx_t, index: u32) -> *const c_char;
+        pub fn ysfx_slider_get_range(fx: *mut ysfx_t, index: u32, range: *mut ysfx_slider_range_t) -> bool;
+        pub fn ysfx_slider_is_enum(fx: *mut ysfx_t, index: u32) -> bool;
+        pub fn ysfx_slider_get_enum_names(fx: *mut ysfx_t, index: u32, dest: *mut *const c_char, size: u32) -> u32;
+        pub fn ysfx_slider_get_enum_name(fx: *mut ysfx_t, index: u32, value: u32) -> *const c_char;
+        pub fn ysfx_slider_is_path(fx: *mut ysfx_t, index: u32) -> bool;
+        pub fn ysfx_slider_is_initially_visible(fx: *mut ysfx_t, index: u32) -> bool;
+        pub fn ysfx_slider_get_value(fx: *mut ysfx_t, index: u32) -> f64;
+        pub fn ysfx_slider_set_value(fx: *mut ysfx_t, index: u32, value: f64, notify: bool);
+        pub fn ysfx_set_block_size(fx: *mut ysfx_t, size: u32);
+        pub fn ysfx_set_sample_rate(fx: *mut ysfx_t, rate: f64);
+        pub fn ysfx_init(fx: *mut ysfx_t);
+        pub fn ysfx_fetch_slider_changes(fx: *mut ysfx_t, group: u8) -> u64;
+        pub fn ysfx_fetch_slider_automations(fx: *mut ysfx_t, group: u8) -> u64;
+        pub fn ysfx_process_float(fx: *mut ysfx_t, ins: *const *const f32, outs: *const *mut f32, num_ins: u32, num_outs: u32, frames: u32);
+    }
+}
+
+/// A slider as the effect declares it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slider {
+    pub index: u32,
+    pub name: String,
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    /// Names of the values, for a choice slider.
+    pub choices: Vec<String>,
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Info {
+    pub name: String,
+    pub author: String,
+    pub sliders: Vec<Slider>,
+}
+
+/// A loaded JSFX effect, stereo in and out.
+pub struct Jsfx {
+    fx: *mut ffi::ysfx_t,
+    log: *mut Mutex<String>,
+    pub info: Info,
+    pub sample_rate: f64,
+    block_size: usize,
+    /// Values set from outside, waiting for the next block (bits in `pending`).
+    queued: Vec<AtomicU64>,
+    pending: [AtomicU64; GROUPS],
+    /// Current values as last seen.
+    values: Vec<AtomicU64>,
+    scratch: std::cell::UnsafeCell<[Vec<f32>; 2]>,
+}
+
+// The ysfx instance is used by one thread at a time: set up on the main thread, processed on
+// the audio thread; everything shared goes through atomics.
+unsafe impl Send for Jsfx {}
+unsafe impl Sync for Jsfx {}
+
+extern "C" fn report(userdata: isize, level: u32, message: *const c_char) {
+    if level >= 2 && userdata != 0 && !message.is_null() {
+        let log = unsafe { &*(userdata as *const Mutex<String>) };
+        let text = unsafe { CStr::from_ptr(message) }.to_string_lossy();
+        if let Ok(mut log) = log.lock() {
+            if !log.is_empty() {
+                log.push('\n');
+            }
+            log.push_str(&text);
+        }
+    }
+}
+
+fn string(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+    }
+}
+
+impl Jsfx {
+    /// Loads and compiles the effect at `path` and sets the given slider values.
+    pub fn load(path: &str, sample_rate: f64, block_size: usize, sliders: &[(u32, f64)]) -> Result<Self, String> {
+        let c_path = CString::new(path).map_err(|_| "invalid path".to_string())?;
+        let log = Box::into_raw(Box::new(Mutex::new(String::new())));
+        unsafe {
+            let config = ffi::ysfx_config_new();
+            if config.is_null() {
+                drop(Box::from_raw(log));
+                return Err("ysfx_config_new failed".into());
+            }
+            ffi::ysfx_set_log_reporter(config, report);
+            ffi::ysfx_set_user_data(config, log as isize);
+            ffi::ysfx_guess_file_roots(config, c_path.as_ptr());
+            ffi::ysfx_register_builtin_audio_formats(config);
+            let fx = ffi::ysfx_new(config);
+            ffi::ysfx_config_free(config); // the effect keeps its own reference
+            if fx.is_null() {
+                drop(Box::from_raw(log));
+                return Err("ysfx_new failed".into());
+            }
+            if !(ffi::ysfx_load_file(fx, c_path.as_ptr(), 0) && ffi::ysfx_compile(fx, 0)) {
+                let message = (*log).lock().map(|l| l.clone()).unwrap_or_default();
+                ffi::ysfx_free(fx);
+                drop(Box::from_raw(log));
+                return Err(if message.is_empty() { format!("{path} couldn't be loaded") } else { message });
+            }
+            ffi::ysfx_set_sample_rate(fx, sample_rate);
+            ffi::ysfx_set_block_size(fx, block_size as u32);
+            ffi::ysfx_init(fx);
+            for &(index, value) in sliders {
+                if (index as usize) < MAX_SLIDERS && ffi::ysfx_slider_exists(fx, index) {
+                    ffi::ysfx_slider_set_value(fx, index, value, true);
+                }
+            }
+            let info = Info { name: string(ffi::ysfx_get_name(fx)), author: string(ffi::ysfx_get_author(fx)), sliders: Self::sliders(fx) };
+            let values = (0..MAX_SLIDERS as u32).map(|i| AtomicU64::new(ffi::ysfx_slider_get_value(fx, i).to_bits())).collect();
+            Ok(Self {
+                fx,
+                log,
+                info,
+                sample_rate,
+                block_size,
+                queued: (0..MAX_SLIDERS).map(|_| AtomicU64::new(0)).collect(),
+                pending: Default::default(),
+                values,
+                scratch: std::cell::UnsafeCell::new([vec![0.0; block_size], vec![0.0; block_size]]),
+            })
+        }
+    }
+
+    unsafe fn sliders(fx: *mut ffi::ysfx_t) -> Vec<Slider> {
+        (0..MAX_SLIDERS as u32)
+            .filter(|&i| ffi::ysfx_slider_exists(fx, i))
+            .map(|index| {
+                let mut range = ffi::ysfx_slider_range_t::default();
+                ffi::ysfx_slider_get_range(fx, index, &mut range);
+                let choices = if ffi::ysfx_slider_is_enum(fx, index) {
+                    let count = ffi::ysfx_slider_get_enum_names(fx, index, std::ptr::null_mut(), 0);
+                    (0..count).map(|v| string(ffi::ysfx_slider_get_enum_name(fx, index, v))).collect()
+                } else {
+                    Vec::new()
+                };
+                let name = string(ffi::ysfx_slider_get_name(fx, index));
+                Slider {
+                    index,
+                    name: if name.is_empty() { format!("Slider {}", index + 1) } else { name },
+                    default: range.def,
+                    min: range.min,
+                    max: range.max,
+                    step: range.inc,
+                    choices,
+                    visible: ffi::ysfx_slider_is_initially_visible(fx, index) && !ffi::ysfx_slider_is_path(fx, index),
+                }
+            })
+            .collect()
+    }
+
+    /// Any thread: sets a slider; takes effect at the next block.
+    pub fn set_slider(&self, index: u32, value: f64) {
+        let i = index as usize;
+        if i >= MAX_SLIDERS {
+            return;
+        }
+        self.queued[i].store(value.to_bits(), Ordering::Relaxed);
+        self.values[i].store(value.to_bits(), Ordering::Relaxed);
+        self.pending[i / 64].fetch_or(1 << (i % 64), Ordering::Release);
+    }
+
+    /// Any thread: the slider's current value.
+    pub fn slider(&self, index: u32) -> f64 {
+        self.values.get(index as usize).map_or(0.0, |v| f64::from_bits(v.load(Ordering::Relaxed)))
+    }
+
+    /// All declared sliders with their current values.
+    pub fn slider_values(&self) -> Vec<(u32, f64)> {
+        self.info.sliders.iter().map(|s| (s.index, self.slider(s.index))).collect()
+    }
+
+    /// Audio thread only (one at a time): processes a stereo block in place (in pieces of the
+    /// block size it was loaded with).
+    pub fn process(&self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len().min(right.len());
+        for start in (0..frames).step_by(self.block_size.max(1)) {
+            let end = (start + self.block_size).min(frames);
+            self.process_block(&mut left[start..end], &mut right[start..end]);
+        }
+    }
+
+    fn process_block(&self, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len();
+        unsafe {
+            for group in 0..GROUPS {
+                let mut bits = self.pending[group].swap(0, Ordering::Acquire);
+                while bits != 0 {
+                    let bit = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let index = group * 64 + bit;
+                    let value = f64::from_bits(self.queued[index].load(Ordering::Relaxed));
+                    ffi::ysfx_slider_set_value(self.fx, index as u32, value, true);
+                }
+            }
+            let scratch = &mut *self.scratch.get();
+            scratch[0][..frames].copy_from_slice(&left[..frames]);
+            scratch[1][..frames].copy_from_slice(&right[..frames]);
+            let ins = [scratch[0].as_ptr(), scratch[1].as_ptr()];
+            let outs = [left.as_mut_ptr(), right.as_mut_ptr()];
+            ffi::ysfx_process_float(self.fx, ins.as_ptr(), outs.as_ptr(), 2, 2, frames as u32);
+            // Values the effect changed itself.
+            for group in 0..GROUPS as u8 {
+                let mut bits = ffi::ysfx_fetch_slider_changes(self.fx, group) | ffi::ysfx_fetch_slider_automations(self.fx, group);
+                while bits != 0 {
+                    let bit = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let index = group as usize * 64 + bit;
+                    self.values[index].store(ffi::ysfx_slider_get_value(self.fx, index as u32).to_bits(), Ordering::Relaxed);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Jsfx {
+    fn drop(&mut self) {
+        unsafe {
+            ffi::ysfx_free(self.fx);
+            drop(Box::from_raw(self.log));
+        }
+    }
+}
+
+/// Whether a file looks like a JSFX effect (has a `desc:` line near the top).
+pub fn is_jsfx_file(path: &std::path::Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.starts_with('.') {
+        return false;
+    }
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("jsfx") | None => {}
+        Some(_) => return false,
+    }
+    let Ok(mut file) = std::fs::File::open(path) else { return false };
+    let mut head = vec![0u8; 4096];
+    let n = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
+    String::from_utf8_lossy(&head[..n]).lines().any(|l| l.trim_start().starts_with("desc:"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_and_processes_a_gain_effect() {
+        let dir = std::env::temp_dir().join(format!("ysfx-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("gain.jsfx");
+        std::fs::write(
+            &path,
+            "desc:Test gain\nslider1:gain_db=0<-24,24,0.1>Gain (dB)\nslider2:mode=0<0,2,1{Normal,Inverted,Mute}>Mode\n\
+             @slider\ng = 10^(gain_db/20) * (mode == 1 ? -1 : mode == 2 ? 0 : 1);\n@sample\nspl0 *= g;\nspl1 *= g;\n",
+        )
+        .unwrap();
+        assert!(is_jsfx_file(&path));
+        let fx = Jsfx::load(path.to_str().unwrap(), 48_000.0, 512, &[(0, -6.0206)]).unwrap();
+        assert_eq!(fx.info.name, "Test gain");
+        assert_eq!(fx.info.sliders.len(), 2);
+        assert_eq!(fx.info.sliders[1].choices, vec!["Normal", "Inverted", "Mute"]);
+        let (mut l, mut r) = (vec![1.0f32; 256], vec![0.5f32; 256]);
+        fx.process(&mut l, &mut r);
+        assert!((l[100] - 0.5).abs() < 1e-3 && (r[100] - 0.25).abs() < 1e-3, "{} {}", l[100], r[100]);
+        fx.set_slider(1, 1.0);
+        let (mut l, mut r) = (vec![1.0f32; 256], vec![1.0f32; 256]);
+        fx.process(&mut l, &mut r);
+        assert!((l[100] + 0.5).abs() < 1e-3, "{}", l[100]);
+        assert_eq!(fx.slider(1), 1.0);
+        assert!(Jsfx::load("/nonexistent", 48_000.0, 512, &[]).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

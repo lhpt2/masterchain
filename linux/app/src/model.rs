@@ -9,6 +9,8 @@ use masterchain_core::json;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
 use masterchain_core::scene::Scene;
 use masterchain_core::volume::PairVolume;
+use masterchain_ysfx::Jsfx;
+use std::sync::Arc;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -17,13 +19,21 @@ pub struct Folders {
     pub scenes: PathBuf,
     pub chains: PathBuf,
     pub current: PathBuf,
+    /// Where JSFX effects are looked for: our own folder, then REAPER's.
+    pub jsfx: Vec<PathBuf>,
 }
 
 impl Folders {
     pub fn new() -> Self {
         let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
         let config = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
-        Self { scenes: data.join("scenes"), chains: data.join("chains"), current: config.join("current.mcscene") }
+        let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER/Effects");
+        Self {
+            scenes: data.join("scenes"),
+            chains: data.join("fx chains"),
+            current: config.join("current.mcscene"),
+            jsfx: vec![data.join("jsfx"), reaper],
+        }
     }
 
     /// Names of the files with `extension` in `folder`, sorted.
@@ -175,6 +185,16 @@ impl Model {
         Some(id)
     }
 
+    pub fn add_jsfx(&mut self, pair: usize, path: &str) -> Option<Uuid> {
+        if self.chains[pair].len() >= MAX_SLOTS_PER_PAIR {
+            return None;
+        }
+        let slot = EffectSlot::new(EffectKind::Jsfx { path: path.to_string(), sliders: Default::default() });
+        let id = slot.id;
+        self.chains[pair].push(slot);
+        Some(id)
+    }
+
     pub fn remove_slot(&mut self, pair: usize, index: usize) {
         let slot = self.chains[pair].remove(index);
         if let Some(id) = slot.eq_profile_id() {
@@ -183,7 +203,7 @@ impl Model {
     }
 
     /// What the audio thread runs for this setup.
-    pub fn engine_config(&self, sample_rate: f64) -> Config {
+    pub fn engine_config(&self, sample_rate: f64, jsfx: &HashMap<Uuid, Arc<Jsfx>>) -> Config {
         let pairs = self.pair_count();
         let source_pair = (0..pairs).map(|p| self.leader(p).unwrap_or(p)).collect();
         let gains = (0..pairs).map(|p| self.volumes[p].gain()).collect();
@@ -198,6 +218,7 @@ impl Model {
                     .filter_map(|slot| {
                         let processor = match &slot.kind {
                             EffectKind::Eq { profile_id } => Processor::Eq(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate)),
+                            EffectKind::Jsfx { .. } => Processor::Jsfx(jsfx.get(&slot.id)?.clone()),
                             _ => return None, // not available on Linux (yet): passes audio through
                         };
                         Some(Effect {
@@ -346,7 +367,7 @@ mod tests {
         let new_id = other.chains[0][0].eq_profile_id().unwrap();
         assert_eq!(other.profiles[&new_id].gains[3], 4.0);
 
-        let config = other.engine_config(48_000.0);
+        let config = other.engine_config(48_000.0, &HashMap::new());
         assert_eq!(config.chains[0].len(), 1);
         assert!(config.chains[2].is_empty());
         assert_eq!(config.source_pair, vec![0, 1, 0]);

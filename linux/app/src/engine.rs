@@ -7,6 +7,7 @@
 //! the audio thread.
 
 use masterchain_core::eq::EqProcessor;
+use masterchain_ysfx::Jsfx;
 use masterchain_core::routing::ChannelSource;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -19,6 +20,8 @@ const MAX_FRAMES: usize = 8192;
 /// An effect as the audio thread runs it.
 pub enum Processor {
     Eq(EqProcessor),
+    /// Shared with the service, which keeps it across configurations (its state lives inside).
+    Jsfx(Arc<Jsfx>),
 }
 
 pub struct Effect {
@@ -35,6 +38,7 @@ impl Effect {
         }
         match &mut self.processor {
             Processor::Eq(eq) => eq.process(left, right),
+            Processor::Jsfx(fx) => fx.process(left, right),
         }
         if self.output_gain != 1.0 {
             left.iter_mut().chain(right.iter_mut()).for_each(|s| *s *= self.output_gain);
@@ -42,8 +46,8 @@ impl Effect {
     }
 
     fn continue_from(&mut self, previous: &Effect) {
-        match (&mut self.processor, &previous.processor) {
-            (Processor::Eq(new), Processor::Eq(old)) => new.continue_from(old),
+        if let (Processor::Eq(new), Processor::Eq(old)) = (&mut self.processor, &previous.processor) {
+            new.continue_from(old);
         }
     }
 }
@@ -188,6 +192,7 @@ pub struct Engine {
     retired: rtrb::Consumer<Box<Config>>,
     pub meters: Arc<Meters>,
     pub sample_rate: f64,
+    pub block_size: usize,
 }
 
 impl Engine {
@@ -197,6 +202,7 @@ impl Engine {
         let (client, _) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("Can't connect to PipeWire/JACK: {e}"))?;
         let sample_rate = client.sample_rate() as f64;
+        let block_size = (client.buffer_size() as usize).clamp(16, MAX_FRAMES);
         let input = [
             client.register_port("in_L", jack::AudioIn::default()).map_err(|e| e.to_string())?,
             client.register_port("in_R", jack::AudioIn::default()).map_err(|e| e.to_string())?,
@@ -232,7 +238,7 @@ impl Engine {
         for (ours, theirs) in output_names.iter().zip(&device.ports) {
             let _ = c.connect_ports_by_name(ours, theirs);
         }
-        Ok(Self { client: active, outgoing, retired, meters, sample_rate })
+        Ok(Self { client: active, outgoing, retired, meters, sample_rate, block_size })
     }
 
     /// Hands a new configuration to the audio thread and frees the ones it gave back.

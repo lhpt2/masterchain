@@ -5,7 +5,7 @@
 
 use crate::control::Client;
 use crate::model::Model;
-use crate::service::Snapshot;
+use crate::service::{PluginInfo, Snapshot};
 use eframe::egui;
 use masterchain_core::effects::{EffectKind, EffectSlot};
 use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
@@ -354,8 +354,36 @@ impl App {
                     self.edited = true;
                 }
             }
+            self.jsfx_menu(ui, pair);
             self.chain_files(ui, pair);
         });
+    }
+
+    fn jsfx_menu(&mut self, ui: &mut egui::Ui, pair: usize) {
+        ui.menu_button("+ JSFX", |ui| {
+            let files = self.client.request("list jsfx").unwrap_or_default();
+            let files: Vec<(&str, &str)> = files.lines().filter_map(|l| l.split_once('\t')).collect();
+            if files.is_empty() {
+                ui.label("No JSFX effects found.\nPut them in ~/.local/share/masterchain/jsfx\n(REAPER's Effects folder is searched too).");
+            }
+            egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
+                for (name, path) in files {
+                    if ui.button(name).on_hover_text(path).clicked() {
+                        let label = self.model.pair_label(pair);
+                        self.command(&format!("add {label} {path}")); // reports a compile error
+                        self.fetch();
+                        if let Some(slot) = self.model.chains[pair].last().filter(|_| self.error.is_none()) {
+                            self.open(View::Effect(pair, slot.id));
+                        }
+                        ui.close();
+                    }
+                }
+            });
+        });
+    }
+
+    fn plugin(&self, slot: Uuid) -> Option<&PluginInfo> {
+        self.snapshot.plugins.iter().find(|p| p.slot == slot)
     }
 
     fn chain_files(&mut self, ui: &mut egui::Ui, pair: usize) {
@@ -425,10 +453,65 @@ impl App {
                     self.edited |= eq_editor(ui, profile);
                 }
             }
+            EffectKind::Jsfx { .. } => self.jsfx_panel(ui, pair, index),
             _ => {
                 ui.weak("Not available on Linux –\nkept in the setup,\naudio passes through.");
             }
         }
+    }
+}
+
+impl App {
+    fn jsfx_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let id = self.model.chains[pair][index].id;
+        let Some(plugin) = self.plugin(id).cloned() else {
+            ui.weak("Loading…");
+            return;
+        };
+        if let Some(error) = &plugin.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+            ui.weak("Audio passes through.");
+            return;
+        }
+        if !plugin.author.is_empty() {
+            ui.weak(format!("{} · {}", plugin.name, plugin.author));
+        }
+        let EffectKind::Jsfx { sliders, .. } = &mut self.model.chains[pair][index].kind else { return };
+        let mut changed = false;
+        egui::Grid::new(("jsfx", id)).num_columns(2).striped(true).show(ui, |ui| {
+            for s in &plugin.sliders {
+                let mut value = sliders.get(&s.index).copied().unwrap_or(s.default);
+                ui.label(&s.name);
+                if !s.choices.is_empty() {
+                    let current = s.choices.get(value.round().max(0.0) as usize).cloned().unwrap_or_else(|| format!("{value}"));
+                    egui::ComboBox::from_id_salt(("choice", id, s.index)).selected_text(current).show_ui(ui, |ui| {
+                        for (i, choice) in s.choices.iter().enumerate() {
+                            let v = s.min + i as f64;
+                            if ui.selectable_label(value == v, choice).clicked() {
+                                value = v;
+                                changed = true;
+                                sliders.insert(s.index, value);
+                            }
+                        }
+                    });
+                } else {
+                    let (lo, hi) = if s.min <= s.max { (s.min, s.max) } else { (s.max, s.min) };
+                    let mut slider = egui::Slider::new(&mut value, lo..=hi);
+                    if s.step > 0.0 {
+                        slider = slider.step_by(s.step);
+                    }
+                    if ui.add(slider).changed() {
+                        sliders.insert(s.index, value);
+                        changed = true;
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        if plugin.sliders.is_empty() {
+            ui.weak("No controls.");
+        }
+        self.edited |= changed;
     }
 }
 
@@ -442,7 +525,7 @@ fn slot_title(slot: &EffectSlot) -> String {
 }
 
 fn slot_available(slot: &EffectSlot) -> bool {
-    matches!(slot.kind, EffectKind::Eq { .. })
+    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. })
 }
 
 /// The 10-band EQ: a vertical slider, value, frequency and Q per band, preamp, curves.

@@ -22,10 +22,11 @@ MasterChain – several outputs, one effect chain each
   masterchain fx <output> <n>    open the n-th effect of an output in its own window
   masterchain scene <name>       load a scene         masterchain save-scene <name>
   masterchain chain <output> <name>                   masterchain save-chain <output> <name>
+  masterchain add <output> eq | <JSFX>    masterchain remove <output> <n>
   masterchain bypass <output> [on|off]
   masterchain device <name>      masterchain default on|off
   masterchain start | stop | status | quit
-  masterchain list scenes | chains | devices | outputs";
+  masterchain list scenes | chains | devices | outputs | jsfx";
 
 fn window(root: View, client: Client) -> Result<(), String> {
     let size = match root {

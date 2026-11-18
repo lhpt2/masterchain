@@ -7,7 +7,12 @@ use crate::engine::{Device, Engine};
 use crate::model::{parse_pair, write_file, Folders, Model, State};
 use crate::pipewire::VirtualSink;
 use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
+use masterchain_core::effects::EffectKind;
 use masterchain_core::json;
+use masterchain_ysfx::Jsfx;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
 use masterchain_core::scene::{Scene, FILE_EXTENSION as SCENE_EXTENSION};
 use serde::{Deserialize, Serialize};
 use std::io::BufReader;
@@ -24,6 +29,28 @@ pub struct DeviceInfo {
     pub channels: usize,
 }
 
+/// A JSFX slider, for the windows.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct SliderInfo {
+    pub index: u32,
+    pub name: String,
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub choices: Vec<String>,
+}
+
+/// A loaded plugin (or why it couldn't be loaded), by slot.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PluginInfo {
+    pub slot: Uuid,
+    pub name: String,
+    pub author: String,
+    pub sliders: Vec<SliderInfo>,
+    pub error: Option<String>,
+}
+
 /// What a window shows: the setup plus the service's status.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +60,7 @@ pub struct Snapshot {
     pub make_default: bool,
     pub message: Option<String>,
     pub devices: Vec<DeviceInfo>,
+    pub plugins: Vec<PluginInfo>,
     pub state: State,
 }
 
@@ -53,6 +81,9 @@ pub struct Service {
     /// Counts changes, so windows know when to fetch the setup again.
     revision: u64,
     save_due: Option<Instant>,
+    /// Loaded JSFX effects by slot, with the file they were loaded from.
+    jsfx: HashMap<Uuid, (String, Arc<Jsfx>)>,
+    plugin_errors: HashMap<Uuid, String>,
 }
 
 impl Service {
@@ -72,6 +103,8 @@ impl Service {
             message: None,
             revision: 1,
             save_due: None,
+            jsfx: HashMap::new(),
+            plugin_errors: HashMap::new(),
         };
         let current = service.folders.current.clone();
         if let Ok(text) = std::fs::read_to_string(&current) {
@@ -116,11 +149,12 @@ impl Service {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let config = self.model.engine_config(48_000.0);
+        let config = self.model.engine_config(48_000.0, &HashMap::new());
         match Engine::start(&device, &inputs, config) {
-            Ok(mut engine) => {
-                engine.update(self.model.engine_config(engine.sample_rate));
+            Ok(engine) => {
                 self.engine = Some(engine);
+                self.sync_plugins(); // at the engine's sample rate and block size
+                self.push_config();
             }
             Err(e) => {
                 self.message = Some(e);
@@ -140,15 +174,90 @@ impl Service {
 
     /// After every change to the setup: to the engine, saved soon, windows notified.
     fn changed(&mut self) {
-        if let Some(engine) = &mut self.engine {
-            let config = self.model.engine_config(engine.sample_rate);
-            engine.update(config);
-        }
+        self.sync_plugins();
+        self.push_config();
         self.revision += 1;
         self.save_due = Some(Instant::now() + Duration::from_secs(1));
     }
 
+    fn push_config(&mut self) {
+        let jsfx: HashMap<Uuid, Arc<Jsfx>> = self.jsfx.iter().map(|(id, (_, fx))| (*id, fx.clone())).collect();
+        if let Some(engine) = &mut self.engine {
+            let config = self.model.engine_config(engine.sample_rate, &jsfx);
+            engine.update(config);
+        }
+    }
+
+    /// Loads the JSFX effects the setup has and doesn't have yet (and drops removed ones);
+    /// passes slider changes to the loaded ones.
+    fn sync_plugins(&mut self) {
+        let (sample_rate, block_size) = self.engine.as_ref().map_or((48_000.0, 1024), |e| (e.sample_rate, e.block_size));
+        let mut present = Vec::new();
+        for chain in &self.model.chains {
+            for slot in chain {
+                let EffectKind::Jsfx { path, sliders } = &slot.kind else { continue };
+                present.push(slot.id);
+                let path = resolve_jsfx(path, &self.folders.jsfx);
+                match self.jsfx.get(&slot.id) {
+                    Some((loaded, fx)) if *loaded == path && fx.sample_rate == sample_rate => {
+                        for (&index, &value) in sliders {
+                            if fx.slider(index) != value {
+                                fx.set_slider(index, value);
+                            }
+                        }
+                    }
+                    _ => {
+                        let values: Vec<(u32, f64)> = sliders.iter().map(|(&i, &v)| (i, v)).collect();
+                        match Jsfx::load(&path, sample_rate, block_size, &values) {
+                            Ok(fx) => {
+                                self.plugin_errors.remove(&slot.id);
+                                self.jsfx.insert(slot.id, (path, Arc::new(fx)));
+                            }
+                            Err(e) => {
+                                self.jsfx.remove(&slot.id);
+                                self.plugin_errors.insert(slot.id, e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Removed effects: the engine may still hold them until the next configuration is in.
+        self.jsfx.retain(|id, _| present.contains(id));
+        self.plugin_errors.retain(|id, _| present.contains(id));
+    }
+
+    /// Takes over slider values the effects changed themselves.
+    fn pull_plugin_values(&mut self) {
+        for chain in &mut self.model.chains {
+            for slot in chain {
+                if let (EffectKind::Jsfx { sliders, .. }, Some((_, fx))) = (&mut slot.kind, self.jsfx.get(&slot.id)) {
+                    sliders.extend(fx.slider_values());
+                }
+            }
+        }
+    }
+
+    fn plugin_infos(&self) -> Vec<PluginInfo> {
+        let loaded = self.jsfx.iter().map(|(id, (_, fx))| PluginInfo {
+            slot: *id,
+            name: fx.info.name.clone(),
+            author: fx.info.author.clone(),
+            sliders: fx
+                .info
+                .sliders
+                .iter()
+                .filter(|s| s.visible)
+                .map(|s| SliderInfo { index: s.index, name: s.name.clone(), default: s.default, min: s.min, max: s.max, step: s.step, choices: s.choices.clone() })
+                .collect(),
+            error: None,
+        });
+        let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });
+        loaded.chain(failed).collect()
+    }
+
     fn save(&mut self) {
+        self.pull_plugin_values();
         self.save_due = None;
         if let Err(e) = write_file(&self.folders.current, &self.model.scene()) {
             self.message = Some(format!("The setup couldn't be saved: {e}"));
@@ -156,8 +265,10 @@ impl Service {
         }
     }
 
-    fn snapshot(&self) -> Snapshot {
+    fn snapshot(&mut self) -> Snapshot {
+        self.pull_plugin_values();
         Snapshot {
+            plugins: self.plugin_infos(),
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,
@@ -243,8 +354,9 @@ impl Service {
                 "scenes" => Ok(Folders::list(&self.folders.scenes, SCENE_EXTENSION).join("\n")),
                 "chains" => Ok(Folders::list(&self.folders.chains, CHAIN_EXTENSION).join("\n")),
                 "devices" => Ok(self.devices.iter().map(|d| format!("{} ({} ch)", d.name, d.ports.len())).collect::<Vec<_>>().join("\n")),
+                "jsfx" => Ok(jsfx_files(&self.folders.jsfx).iter().map(|(name, path)| format!("{name}\t{path}")).collect::<Vec<_>>().join("\n")),
                 "outputs" => Ok(self.model.active_pairs().iter().map(|&p| self.model.pair_label(p)).collect::<Vec<_>>().join("\n")),
-                _ => Err("list scenes | chains | devices | outputs".into()),
+                _ => Err("list scenes | chains | devices | outputs | jsfx".into()),
             },
             "scene" => {
                 let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
@@ -258,6 +370,7 @@ impl Service {
                     return Err("The scene needs a name.".into());
                 }
                 self.model.scene_name = rest.to_string();
+                self.pull_plugin_values();
                 write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.model.scene())?;
                 self.changed();
                 Ok(String::new())
@@ -267,6 +380,7 @@ impl Service {
                 let pair = self.pair(pair)?;
                 let name = name.trim();
                 if command == "save-chain" {
+                    self.pull_plugin_values();
                     return self.model.save_chain_file(pair, name, &self.folders.chains).map(|_| String::new());
                 }
                 let path = self.folders.chains.join(format!("{name}.{CHAIN_EXTENSION}"));
@@ -286,10 +400,96 @@ impl Service {
                 self.changed();
                 Ok(String::new())
             }
+            "add" => {
+                let (pair, what) = rest.split_once(' ').ok_or("add <output> eq | <JSFX name or path>")?;
+                let pair = self.pair(pair)?;
+                let what = what.trim();
+                let added = if what.eq_ignore_ascii_case("eq") {
+                    self.model.add_eq(pair)
+                } else {
+                    let files = jsfx_files(&self.folders.jsfx);
+                    let path = files
+                        .iter()
+                        .find(|(name, path)| name == what || path == what)
+                        .or_else(|| files.iter().find(|(name, _)| name.rsplit('/').next() == Some(what)))
+                        .map(|(_, path)| path.clone())
+                        .or_else(|| Path::new(what).is_file().then(|| what.to_string()))
+                        .ok_or_else(|| format!("There is no JSFX effect “{what}”."))?;
+                    self.model.add_jsfx(pair, &path)
+                };
+                added.ok_or("The chain is full.")?;
+                self.changed();
+                let id = self.model.chains[pair].last().map(|s| s.id);
+                match id.and_then(|id| self.plugin_errors.get(&id).cloned()) {
+                    Some(error) => {
+                        let last = self.model.chains[pair].len() - 1;
+                        self.model.remove_slot(pair, last);
+                        self.changed();
+                        Err(error)
+                    }
+                    None => Ok(String::new()),
+                }
+            }
+            "remove" => {
+                let (pair, n) = rest.split_once(' ').ok_or("remove <output> <n>")?;
+                let pair = self.pair(pair)?;
+                let index = n.trim().parse::<usize>().ok().filter(|&i| i >= 1 && i <= self.model.chains[pair].len()).ok_or("No such effect.")?;
+                self.model.remove_slot(pair, index - 1);
+                self.changed();
+                Ok(String::new())
+            }
             "check-pair" => self.pair(rest).map(|p| p.to_string()),
             _ => Err(format!("Unknown command “{command}”.")),
         }
     }
+}
+
+/// JSFX effects in the folders (recursive), as (name relative to its folder, path).
+pub fn jsfx_files(folders: &[PathBuf]) -> Vec<(String, String)> {
+    fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<(String, String)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for path in entries {
+            let hidden = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
+            if hidden {
+                continue;
+            }
+            if path.is_dir() {
+                if depth < 4 {
+                    walk(&path, root, depth + 1, out);
+                }
+            } else if masterchain_ysfx::is_jsfx_file(&path) {
+                let name = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
+                out.push((name, path.to_string_lossy().into_owned()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for folder in folders {
+        walk(folder, folder, 0, &mut files);
+    }
+    files
+}
+
+/// The effect's file on this machine: as saved, or – for a file saved on another machine (e.g.
+/// a Mac) – the same file in one of the JSFX folders.
+pub fn resolve_jsfx(path: &str, folders: &[PathBuf]) -> String {
+    if Path::new(path).exists() {
+        return path.to_string();
+    }
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    // The longest tail that exists in a folder ("Effects/Category/Name" → "Category/Name" …).
+    for start in 0..parts.len() {
+        let tail = parts[start..].join("/");
+        for folder in folders {
+            let candidate = folder.join(&tail);
+            if candidate.is_file() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+    }
+    path.to_string()
 }
 
 impl Folders {

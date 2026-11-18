@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 masterchain-core = { path = "../core" }
+masterchain-ysfx = { path = "../ysfx" }
 cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
 eframe = "0.37"
 serde = "1"

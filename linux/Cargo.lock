@@ -1858,6 +1858,7 @@ dependencies = [
  "eframe",
  "jack",
  "masterchain-core",
+ "masterchain-ysfx",
  "rtrb",
  "serde",
  "uuid",
@@ -1871,6 +1872,13 @@ dependencies = [
  "cson_edit",
  "serde",
  "uuid",
+]
+
+[[package]]
+name = "masterchain-ysfx"
+version = "0.1.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

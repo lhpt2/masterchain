@@ -583,6 +583,35 @@ struct StatesMenu: View {
                 }
             }
             Divider()
+            Menu {
+                Button {
+                    model.setStartupState(nil)
+                } label: {
+                    if model.startupState == nil { Label("Last state", systemImage: "checkmark") } else { Text("Last state") }
+                }
+                if !states.isEmpty {
+                    Divider()
+                    ForEach(states, id: \.url) { state in
+                        Button {
+                            model.setStartupState(state.url.lastPathComponent)
+                        } label: {
+                            if model.startupState == state.url.lastPathComponent {
+                                Label(state.name, systemImage: "checkmark")
+                            } else {
+                                Text(state.name)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if let name = model.startupState.map({ URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }) {
+                    Text("At launch: \(name)")
+                } else {
+                    Text("At launch: last state")
+                }
+            }
+            .help("What this audio interface starts with: the last state, or a saved state with everything (it takes precedence over the pairs' launch chains)")
+            Divider()
             Button("Show states folder") { model.revealStatesFolder() }
         }
     }

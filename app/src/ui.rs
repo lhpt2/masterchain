@@ -1244,6 +1244,17 @@ impl App {
     /// "Plugin window" for an LV2 effect that has its own window.
     fn plugin_window_button(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
         let slot = &self.model.chains[pair][index];
+        if let EffectKind::Clap { .. } = slot.kind {
+            // Shown by the service, which runs the plugin.
+            let id = slot.id;
+            let Some(info) = self.plugin(id).filter(|p| p.has_window).cloned() else { return };
+            if ui.add(egui::Button::new("Plugin window").selected(info.window_open)).on_hover_text("The plugin's own window").clicked() {
+                let action = if info.window_open { "close" } else { "open" };
+                let display = std::env::var("DISPLAY").unwrap_or_default();
+                self.command(&format!("clap-gui {id} {action} {display}"));
+            }
+            return;
+        }
         let EffectKind::Lv2 { uri, name, .. } = &slot.kind else { return };
         let (id, uri, name) = (slot.id, uri.clone(), name.clone());
         if !self.lv2_has_ui.contains_key(&uri) {

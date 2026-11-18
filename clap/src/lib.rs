@@ -4,8 +4,9 @@
 //! `/usr/local/lib/clap`) and loads them. A [`Plugin`] is made on the main thread and then
 //! shared with the audio thread: parameter changes go through atomics and reach the plugin as
 //! events at the start of the next block; changes the plugin makes itself come back the same
-//! way. Its whole state (beyond the parameters) can be saved and restored. Plugin windows
-//! aren't shown yet; the parameters are offered as sliders.
+//! way. Its whole state (beyond the parameters) can be saved and restored, and its window
+//! shown. Everything but the audio processing happens on the CLAP main thread (see
+//! `main_thread`).
 
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::entry::clap_plugin_entry;
@@ -28,6 +29,9 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+
+mod main_thread;
+use main_thread::{run, Send_};
 
 fn string(ptr: *const c_char) -> String {
     if ptr.is_null() {
@@ -112,11 +116,19 @@ pub struct Param {
     pub choices: Vec<String>,
 }
 
-/// The installed CLAP plugins and the libraries loaded so far.
+/// The installed CLAP plugins. (The libraries live on the CLAP main thread.)
 #[derive(Default)]
-pub struct Clap {
+pub struct Clap;
+
+#[derive(Default)]
+struct Registry {
     libraries: HashMap<PathBuf, Arc<Library>>,
     found: Option<Vec<Description>>,
+}
+
+thread_local! {
+    /// Main thread only.
+    static REGISTRY: std::cell::RefCell<Registry> = std::cell::RefCell::new(Registry::default());
 }
 
 /// Where CLAP plugins are looked for.
@@ -142,76 +154,80 @@ fn clap_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Main thread.
+fn library(path: &Path) -> Result<Arc<Library>, String> {
+    if let Some(library) = REGISTRY.with(|r| r.borrow().libraries.get(path).cloned()) {
+        return Ok(library);
+    }
+    let library = Arc::new(Library::load(path)?);
+    REGISTRY.with(|r| r.borrow_mut().libraries.insert(path.to_path_buf(), library.clone()));
+    Ok(library)
+}
+
+/// Main thread.
+fn effects() -> Vec<Description> {
+    if let Some(found) = REGISTRY.with(|r| r.borrow().found.clone()) {
+        return found;
+    }
+    let mut files = Vec::new();
+    for dir in search_paths() {
+        clap_files(&dir, 0, &mut files);
+    }
+    files.sort();
+    files.dedup();
+    let mut found = Vec::new();
+    for file in files {
+        let Ok(library) = library(&file) else { continue };
+        let factory = library.factory();
+        if factory.is_null() {
+            continue;
+        }
+        unsafe {
+            let count = (*factory).get_plugin_count.map_or(0, |f| f(factory));
+            for i in 0..count {
+                let Some(get) = (*factory).get_plugin_descriptor else { break };
+                let d = get(factory, i);
+                if d.is_null() {
+                    continue;
+                }
+                let mut features = Vec::new();
+                let mut f = (*d).features;
+                while !f.is_null() && !(*f).is_null() {
+                    features.push(string(*f));
+                    f = f.add(1);
+                }
+                found.push(Description { id: string((*d).id), name: string((*d).name), vendor: string((*d).vendor), path: file.clone(), features });
+            }
+        }
+    }
+    found.retain(|d| d.features.iter().any(|f| f == "audio-effect"));
+    found.sort_by_key(|d| d.name.to_lowercase());
+    REGISTRY.with(|r| r.borrow_mut().found = Some(found.clone()));
+    found
+}
+
 impl Clap {
     pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn library(&mut self, path: &Path) -> Result<Arc<Library>, String> {
-        if let Some(library) = self.libraries.get(path) {
-            return Ok(library.clone());
-        }
-        let library = Arc::new(Library::load(path)?);
-        self.libraries.insert(path.to_path_buf(), library.clone());
-        Ok(library)
+        Self
     }
 
     /// All installed effects (read once; [`Clap::rescan`] reads again).
     pub fn effects(&mut self) -> Vec<Description> {
-        if self.found.is_none() {
-            let mut files = Vec::new();
-            for dir in search_paths() {
-                clap_files(&dir, 0, &mut files);
-            }
-            files.sort();
-            files.dedup();
-            let mut found = Vec::new();
-            for file in files {
-                let Ok(library) = self.library(&file) else { continue };
-                let factory = library.factory();
-                if factory.is_null() {
-                    continue;
-                }
-                unsafe {
-                    let count = (*factory).get_plugin_count.map_or(0, |f| f(factory));
-                    for i in 0..count {
-                        let Some(get) = (*factory).get_plugin_descriptor else { break };
-                        let d = get(factory, i);
-                        if d.is_null() {
-                            continue;
-                        }
-                        let mut features = Vec::new();
-                        let mut f = (*d).features;
-                        while !f.is_null() && !(*f).is_null() {
-                            features.push(string(*f));
-                            f = f.add(1);
-                        }
-                        found.push(Description {
-                            id: string((*d).id),
-                            name: string((*d).name),
-                            vendor: string((*d).vendor),
-                            path: file.clone(),
-                            features,
-                        });
-                    }
-                }
-            }
-            found.retain(|d| d.features.iter().any(|f| f == "audio-effect"));
-            found.sort_by_key(|d| d.name.to_lowercase());
-            self.found = Some(found);
-        }
-        self.found.clone().unwrap_or_default()
+        run(effects)
     }
 
     pub fn rescan(&mut self) {
-        self.found = None;
+        run(|| REGISTRY.with(|r| r.borrow_mut().found = None));
     }
 
     /// Loads a plugin by its ID, with saved parameter values or a whole saved state.
     pub fn instantiate(&mut self, id: &str, sample_rate: f64, block_size: usize, values: &[(u32, f64)], state: Option<&[u8]>) -> Result<Plugin, String> {
-        let description = self.effects().into_iter().find(|d| d.id == id).ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
-        let library = self.library(&description.path)?;
-        unsafe { Plugin::new(library, &description, sample_rate, block_size.max(16), values, state) }
+        let (id, values, state) = (id.to_string(), values.to_vec(), state.map(<[u8]>::to_vec));
+        run(move || {
+            let description = effects().into_iter().find(|d| d.id == id).ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
+            let library = library(&description.path)?;
+            unsafe { Plugin::new(library, &description, sample_rate, block_size.max(16), &values, state.as_deref()) }
+        })
     }
 }
 
@@ -222,11 +238,66 @@ thread_local! {
 }
 
 /// What the plugin can ask of us.
-struct HostData {
+/// One per plugin instance: the host struct it was made with, and what it asked for.
+pub(crate) struct HostData {
     host: clap_host,
-    callback_requested: AtomicBool,
+    pub(crate) callback_requested: AtomicBool,
     restart_requested: AtomicBool,
-    main_thread: std::thread::ThreadId,
+    /// The instance (set once made).
+    pub(crate) plugin: Cell<*const clap_plugin>,
+}
+
+impl HostData {
+    fn new() -> Box<Self> {
+        let mut host = Box::new(HostData {
+            host: clap_host {
+                clap_version: CLAP_VERSION,
+                host_data: std::ptr::null_mut(),
+                name: c"MasterChain".as_ptr(),
+                vendor: c"MasterChain".as_ptr(),
+                url: c"".as_ptr(),
+                version: c"0.1".as_ptr(),
+                get_extension: Some(host_get_extension),
+                request_restart: Some(host_request_restart),
+                request_process: Some(host_request_process),
+                request_callback: Some(host_request_callback),
+            },
+            callback_requested: AtomicBool::new(false),
+            restart_requested: AtomicBool::new(false),
+            plugin: Cell::new(std::ptr::null()),
+        });
+        host.host.host_data = &*host as *const HostData as *mut c_void;
+        host
+    }
+
+    unsafe fn extension<T>(&self, id: &CStr) -> *const T {
+        let plugin = self.plugin.get();
+        if plugin.is_null() {
+            return std::ptr::null();
+        }
+        (*plugin).get_extension.map_or(std::ptr::null(), |get| get(plugin, id.as_ptr()) as *const T)
+    }
+
+    pub(crate) unsafe fn on_timer(&self, id: clap_id) {
+        let ext = self.extension::<clap_sys::ext::timer_support::clap_plugin_timer_support>(clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT);
+        if let Some(on_timer) = ext.as_ref().and_then(|e| e.on_timer) {
+            on_timer(self.plugin.get(), id);
+        }
+    }
+
+    pub(crate) unsafe fn on_fd(&self, fd: i32, flags: u32) {
+        let ext = self.extension::<clap_sys::ext::posix_fd_support::clap_plugin_posix_fd_support>(clap_sys::ext::posix_fd_support::CLAP_EXT_POSIX_FD_SUPPORT);
+        if let Some(on_fd) = ext.as_ref().and_then(|e| e.on_fd) {
+            on_fd(self.plugin.get(), fd, flags);
+        }
+    }
+
+    pub(crate) unsafe fn on_main_thread(&self) {
+        let plugin = self.plugin.get();
+        if let Some(f) = plugin.as_ref().and_then(|p| p.on_main_thread) {
+            f(plugin);
+        }
+    }
 }
 
 unsafe extern "C" fn host_get_extension(_: *const clap_host, id: *const c_char) -> *const c_void {
@@ -239,6 +310,12 @@ unsafe extern "C" fn host_get_extension(_: *const clap_host, id: *const c_char) 
         &HOST_PARAMS as *const _ as *const c_void
     } else if id == CLAP_EXT_STATE {
         &HOST_STATE as *const _ as *const c_void
+    } else if id == clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT {
+        &main_thread::TIMER_SUPPORT as *const _ as *const c_void
+    } else if id == clap_sys::ext::posix_fd_support::CLAP_EXT_POSIX_FD_SUPPORT {
+        &main_thread::POSIX_FD_SUPPORT as *const _ as *const c_void
+    } else if id == clap_sys::ext::gui::CLAP_EXT_GUI {
+        &main_thread::HOST_GUI as *const _ as *const c_void
     } else {
         std::ptr::null()
     }
@@ -255,8 +332,8 @@ unsafe extern "C" fn host_request_process(_: *const clap_host) {}
 unsafe extern "C" fn host_request_callback(host: *const clap_host) {
     host_data(host).callback_requested.store(true, Ordering::Relaxed);
 }
-unsafe extern "C" fn is_main_thread(host: *const clap_host) -> bool {
-    std::thread::current().id() == host_data(host).main_thread
+unsafe extern "C" fn is_main_thread(_: *const clap_host) -> bool {
+    main_thread::is_main_thread()
 }
 unsafe extern "C" fn is_audio_thread(_: *const clap_host) -> bool {
     AUDIO_THREAD.with(|a| a.get())
@@ -289,10 +366,12 @@ unsafe extern "C" fn in_get(list: *const clap_input_events, index: u32) -> *cons
     events.get(index as usize).map_or(std::ptr::null(), |e| &e.header as *const _)
 }
 
-/// Where the plugin's own parameter changes go.
+/// Where the plugin's own parameter changes go (e.g. from its window).
 struct OutEvents {
     index: HashMap<u32, usize>,
     values: *const [AtomicU64],
+    /// Marked for the other instance of a mono plugin as well.
+    pending: *const [AtomicBool],
 }
 
 unsafe extern "C" fn out_push(list: *const clap_output_events, event: *const clap_event_header) -> bool {
@@ -301,6 +380,7 @@ unsafe extern "C" fn out_push(list: *const clap_output_events, event: *const cla
         let e = &*(event as *const clap_event_param_value);
         if let Some(&i) = out.index.get(&e.param_id) {
             (*out.values)[i].store(e.value.to_bits(), Ordering::Relaxed);
+            (*out.pending)[i].store(true, Ordering::Release);
         }
     }
     true
@@ -322,6 +402,7 @@ unsafe extern "C" fn read_bytes(stream: *const clap_istream, buffer: *mut c_void
 
 /// One instance of the plugin.
 struct Instance {
+    host: Box<HostData>,
     plugin: *const clap_plugin,
     params: *const clap_plugin_params,
     state: *const clap_plugin_state,
@@ -343,7 +424,6 @@ struct Instance {
 /// A loaded CLAP effect, stereo in and out.
 pub struct Plugin {
     _library: Arc<Library>,
-    _host: Box<HostData>,
     pub id: String,
     pub name: String,
     pub sample_rate: f64,
@@ -370,29 +450,21 @@ impl Plugin {
     unsafe fn new(library: Arc<Library>, description: &Description, sample_rate: f64, block_size: usize, values: &[(u32, f64)], state: Option<&[u8]>) -> Result<Self, String> {
         let factory = library.factory();
         let create = (*factory).create_plugin.ok_or("no plugin factory")?;
-        let mut host = Box::new(HostData {
-            host: clap_host {
-                clap_version: CLAP_VERSION,
-                host_data: std::ptr::null_mut(),
-                name: c"MasterChain".as_ptr(),
-                vendor: c"MasterChain".as_ptr(),
-                url: c"".as_ptr(),
-                version: c"0.1".as_ptr(),
-                get_extension: Some(host_get_extension),
-                request_restart: Some(host_request_restart),
-                request_process: Some(host_request_process),
-                request_callback: Some(host_request_callback),
-            },
-            callback_requested: AtomicBool::new(false),
-            restart_requested: AtomicBool::new(false),
-            main_thread: std::thread::current().id(),
-        });
-        host.host.host_data = &*host as *const HostData as *mut c_void;
         let id = CString::new(description.id.as_str()).unwrap_or_default();
 
         let make = || -> Result<Instance, String> {
+            let host = HostData::new();
             let plugin = create(factory, &host.host, id.as_ptr());
-            if plugin.is_null() || !(*plugin).init.is_some_and(|init| init(plugin)) {
+            if plugin.is_null() {
+                return Err(format!("{} couldn't be started.", description.name));
+            }
+            host.plugin.set(plugin);
+            main_thread::register_host(&*host);
+            if !(*plugin).init.is_some_and(|init| init(plugin)) {
+                main_thread::unregister_host(&*host);
+                if let Some(destroy) = (*plugin).destroy {
+                    destroy(plugin);
+                }
                 return Err(format!("{} couldn't be started.", description.name));
             }
             let extension = |name: &CStr| (*plugin).get_extension.map_or(std::ptr::null(), |get| get(plugin, name.as_ptr()));
@@ -415,6 +487,7 @@ impl Plugin {
             };
             let (input_ports, output_ports) = (channels(true), channels(false));
             Ok(Instance {
+                host,
                 plugin,
                 params: extension(CLAP_EXT_PARAMS) as *const clap_plugin_params,
                 state: extension(CLAP_EXT_STATE) as *const clap_plugin_state,
@@ -525,7 +598,6 @@ impl Plugin {
         let count = params.len();
         let mut plugin = Plugin {
             _library: library,
-            _host: host,
             id: description.id.clone(),
             name: description.name.clone(),
             sample_rate,
@@ -535,12 +607,17 @@ impl Plugin {
             pending,
             instances,
             events: UnsafeCell::new(InEvents { events: Vec::with_capacity(count) }),
-            out: Box::new(OutEvents { index, values: std::ptr::null::<[AtomicU64; 0]>() as *const [AtomicU64] }),
+            out: Box::new(OutEvents {
+                index,
+                values: std::ptr::null::<[AtomicU64; 0]>() as *const [AtomicU64],
+                pending: std::ptr::null::<[AtomicBool; 0]>() as *const [AtomicBool],
+            }),
             scratch: UnsafeCell::new([vec![0.0; block_size], vec![0.0; block_size], vec![0.0; block_size], vec![0.0; block_size]]),
             silence: vec![0.0; block_size].into_boxed_slice(),
             steady_time: Cell::new(0),
         };
         plugin.out.values = &*plugin.values as *const [AtomicU64];
+        plugin.out.pending = &*plugin.pending as *const [AtomicBool];
         // Buffers for every port: the main ports' pointers are filled in each block; other
         // inputs read silence, other outputs write into a buffer nobody reads.
         let silence = plugin.silence.as_ptr() as *mut f32;
@@ -581,28 +658,38 @@ impl Plugin {
         self.params.iter().zip(self.values.iter()).map(|(p, v)| (p.id, f64::from_bits(v.load(Ordering::Relaxed)))).collect()
     }
 
-    /// Main thread: the plugin's whole state, to save with the slot.
+    /// The plugin's whole state, to save with the slot.
     pub fn save_state(&self) -> Option<Vec<u8>> {
         let instance = &self.instances[0];
-        unsafe {
-            let save = instance.state.as_ref()?.save?;
+        let (plugin, state) = (Send_(instance.plugin), Send_(instance.state));
+        run(move || unsafe {
+            let save = state.get().as_ref()?.save?;
             let mut data = Vec::new();
             let stream = clap_ostream { ctx: &mut data as *mut Vec<u8> as *mut c_void, write: Some(write_bytes) };
-            save(instance.plugin, &stream).then_some(data)
-        }
+            save(plugin.get(), &stream).then_some(data)
+        })
     }
 
-    /// Main thread, now and then: runs what the plugin asked to do on the main thread.
-    pub fn main_thread_tick(&self) {
-        if self._host.callback_requested.swap(false, Ordering::Relaxed) {
-            for instance in &self.instances {
-                unsafe {
-                    if let Some(f) = (*instance.plugin).on_main_thread {
-                        f(instance.plugin);
-                    }
-                }
-            }
-        }
+    /// Whether the plugin has a window MasterChain can show (X11).
+    pub fn has_gui(&self) -> bool {
+        let plugin = Send_(self.instances[0].plugin);
+        run(move || unsafe { main_thread::has_gui(plugin.get()) })
+    }
+
+    /// Opens the plugin's window (in the process running the plugin; needs DISPLAY).
+    pub fn open_gui(&self, title: &str) -> Result<(), String> {
+        let (plugin, host, title) = (Send_(self.instances[0].plugin), Send_(&*self.instances[0].host as *const HostData), title.to_string());
+        run(move || unsafe { main_thread::open_gui(plugin.get(), host.get(), &title) })
+    }
+
+    pub fn close_gui(&self) {
+        let (plugin, host) = (Send_(self.instances[0].plugin), Send_(&*self.instances[0].host as *const HostData));
+        run(move || unsafe { main_thread::close_gui(plugin.get(), host.get()) });
+    }
+
+    pub fn gui_open(&self) -> bool {
+        let host = Send_(&*self.instances[0].host as *const HostData);
+        run(move || main_thread::gui_open(host.get()))
     }
 
     /// Audio thread only: processes a stereo block in place.
@@ -697,6 +784,7 @@ impl Plugin {
 }
 
 unsafe fn destroy(instance: &Instance) {
+    main_thread::unregister_host(&*instance.host);
     if let Some(destroy) = (*instance.plugin).destroy {
         destroy(instance.plugin);
     }
@@ -704,8 +792,12 @@ unsafe fn destroy(instance: &Instance) {
 
 impl Drop for Plugin {
     fn drop(&mut self) {
-        unsafe {
-            for instance in &self.instances {
+        // On the main thread, where the plugin was made.
+        let instances = Send_(std::mem::take(&mut self.instances));
+        run(move || unsafe {
+            let instances = instances;
+            for instance in &instances.0 {
+                main_thread::close_gui(instance.plugin, &*instance.host);
                 if instance.started.get() {
                     if let Some(stop) = (*instance.plugin).stop_processing {
                         stop(instance.plugin);
@@ -716,7 +808,7 @@ impl Drop for Plugin {
                 }
                 destroy(instance);
             }
-        }
+        });
     }
 }
 
@@ -768,5 +860,15 @@ mod tests {
         let (mut l, mut r) = (vec![0.5f32; 4096], vec![0.5f32; 4096]);
         plugin.process(&mut l, &mut r);
         assert!((l[4000] - 0.25).abs() < 0.03, "{}", l[4000]);
+
+        // Its window (when there's a display).
+        assert!(plugin.has_gui());
+        if std::env::var_os("DISPLAY").is_some() {
+            plugin.open_gui("3 Band EQ – test").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            assert!(plugin.gui_open());
+            plugin.close_gui();
+            assert!(!plugin.gui_open());
+        }
     }
 }

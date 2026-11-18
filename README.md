@@ -19,7 +19,9 @@ lilv; their controls as sliders, switches and choices). The browser (`masterchai
 
 CLAP effects are found in `$CLAP_PATH`, `~/.clap`, `/usr/lib/clap` and `/usr/local/lib/clap`.
 Their parameters are offered as sliders and choices; their whole state (CLAP state extension)
-is saved with scenes and chains as well. (Their own windows aren't shown yet.)
+is saved with scenes and chains as well. Their own windows ("Plugin window") are shown by the
+background service, which runs the plugins (CLAP needs that), on a CLAP main thread with
+timers and file-descriptor support as Linux plugins expect.
 
 LV2 plugins with their own window (X11 UIs such as DPF, x42, LSP, and external UIs) open it
 with "Plugin window" in the FX window or rack – shown by the window process, talking to the

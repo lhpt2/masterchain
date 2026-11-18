@@ -76,6 +76,11 @@ pub struct PluginInfo {
     /// JSFX: the preset library that comes with it (next to its file), if there is one.
     #[serde(default)]
     pub factory_presets: Option<String>,
+    /// CLAP: the plugin has its own window, and whether it's open (shown by this service).
+    #[serde(default)]
+    pub has_window: bool,
+    #[serde(default)]
+    pub window_open: bool,
     pub error: Option<String>,
 }
 
@@ -378,6 +383,8 @@ impl Service {
                 })
                 .collect(),
             gfx: fx.info.gfx,
+            has_window: false,
+            window_open: false,
             error: None,
         });
         let lv2 = self.lv2.iter().map(|(id, (_, plugin))| PluginInfo {
@@ -404,6 +411,8 @@ impl Service {
                 .collect(),
             gfx: None,
             factory_presets: None,
+            has_window: false,
+            window_open: false,
             error: None,
         });
         let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });
@@ -428,6 +437,8 @@ impl Service {
                 .collect(),
             gfx: None,
             factory_presets: None,
+            has_window: plugin.has_gui(),
+            window_open: plugin.gui_open(),
             error: None,
         });
         loaded.chain(lv2).chain(clap).chain(failed).collect()
@@ -446,12 +457,6 @@ impl Service {
         }
     }
 
-    /// Main thread work plugins asked for (CLAP).
-    fn tick_plugins(&self) {
-        for (_, plugin) in self.clap.values() {
-            plugin.main_thread_tick();
-        }
-    }
 
     /// Everything the browser offers: JSFX from the folders, installed LV2 effects.
     fn browser_entries(&mut self) -> &[BrowserEntry] {
@@ -786,6 +791,26 @@ impl Service {
                 self.changed();
                 Ok(String::new())
             }
+            "clap-gui" => {
+                // clap-gui <slot> open|close [<DISPLAY of the asking window>]
+                let mut words = rest.split_whitespace();
+                let slot: Uuid = words.next().and_then(|w| w.parse().ok()).ok_or("clap-gui <slot> open|close")?;
+                let action = words.next().unwrap_or("open");
+                if let Some(display) = words.next() {
+                    if std::env::var_os("DISPLAY").is_none() {
+                        std::env::set_var("DISPLAY", display); // started without one (e.g. systemd)
+                    }
+                }
+                let (_, plugin) = self.clap.get(&slot).ok_or("No such CLAP effect.")?;
+                if action == "close" {
+                    plugin.close_gui();
+                } else {
+                    let pair = self.model.chains.iter().position(|c| c.iter().any(|s| s.id == slot)).unwrap_or(0);
+                    plugin.open_gui(&format!("{} – {}", plugin.name, self.model.pair_label(pair)))?;
+                }
+                self.revision += 1;
+                Ok(String::new())
+            }
             "lv2-outputs" => {
                 let slot: Uuid = rest.parse().map_err(|_| "lv2-outputs <slot>")?;
                 let plugin = self.lv2.get(&slot).ok_or("No such LV2 effect.")?;
@@ -1009,7 +1034,6 @@ pub fn run() -> Result<(), String> {
     while !quit.load(Ordering::SeqCst) {
         std::thread::sleep(Duration::from_millis(200));
         let mut s = service.lock().unwrap();
-        s.tick_plugins();
         if s.save_due.is_some_and(|t| Instant::now() >= t) {
             s.save();
         }

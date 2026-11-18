@@ -375,7 +375,7 @@ final class RouterModel: ObservableObject {
     #if AUDIO_UNITS
     /// Audio Units: units instantiated (asynchronously) and waiting for their node, loads in
     /// progress (slot → sample rate), and failed loads (not retried on every change).
-    private var loadedAUs: [UUID: (unit: AVAudioUnit, component: AUComponent, sampleRate: Double)] = [:]
+    private var loadedAUs: [UUID: (unit: AVAudioUnit, component: AUComponent, sampleRate: Double, state: Data?)] = [:]
     private var loadingAUs: [UUID: Double] = [:]
     private var failedAUs: [UUID: (component: AUComponent, sampleRate: Double)] = [:]
     /// Why an Audio Unit slot isn't running, by slot.
@@ -1545,7 +1545,8 @@ final class RouterModel: ObservableObject {
     #if canImport(CYSFX)
     private func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
         if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
-            node.setSliders(sliders)
+            // Audio stopped: nothing would take the queued values, so set them right away.
+            node.setSliders(sliders, immediately: !isRunning)
             return node
         }
         if let failed = failedJSFX[slot.id], failed.path == path, failed.sampleRate == sampleRate {
@@ -1553,7 +1554,7 @@ final class RouterModel: ObservableObject {
         }
         do {
             let node = try JSFXNode(path: path, sampleRate: sampleRate, blockSize: EffectEngine.maxFrames)
-            node.setSliders(sliders)
+            node.setSliders(sliders, immediately: true) // not running yet: set them right away
             jsfxErrors[slot.id] = nil
             failedJSFX[slot.id] = nil
             return node
@@ -1722,19 +1723,21 @@ final class RouterModel: ObservableObject {
     }
 
     func applyAudioUnitPreset(_ preset: AUAudioUnitPreset, slot slotID: UUID) {
-        guard let unit = audioUnit(slotID) else { return }
-        unit.currentPreset = preset
+        guard let node = effectNodes[slotID] as? AUNode else { return }
+        node.unit.currentPreset = preset
+        node.notifyParametersChanged()
         captureAudioUnitStates()
     }
 
     func applyAudioUnitPreset(file url: URL, slot slotID: UUID) {
-        guard let unit = audioUnit(slotID),
+        guard let node = effectNodes[slotID] as? AUNode,
               let data = try? Data(contentsOf: url),
               let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             errorMessage = String(localized: "The preset could not be loaded.")
             return
         }
-        unit.fullState = state
+        node.unit.fullState = state
+        node.notifyParametersChanged() // so the plugin's interface shows the new values
         captureAudioUnitStates()
     }
 
@@ -1786,6 +1789,11 @@ final class RouterModel: ObservableObject {
             loadedAUs[slot.id] = nil
             do {
                 let node = try AUNode(unit: loaded.unit, component: component, sampleRate: sampleRate, maxFrames: EffectEngine.maxFrames)
+                // Again after initializing: some units reset their state then.
+                if loaded.state != nil {
+                    AUNode.applyState(loaded.state, to: node.unit)
+                    node.notifyParametersChanged()
+                }
                 auErrors[slot.id] = nil
                 return node
             } catch {
@@ -1823,7 +1831,7 @@ final class RouterModel: ObservableObject {
                         return
                     }
                     AUNode.applyState(state, to: unit.auAudioUnit)
-                    self.loadedAUs[slotID] = (unit, component, sampleRate)
+                    self.loadedAUs[slotID] = (unit, component, sampleRate, state)
                     self.pushEffects()
                 }
             }

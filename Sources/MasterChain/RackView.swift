@@ -270,6 +270,17 @@ private struct RackPairView: View {
     /// In the rack with all chains: offer to open this chain in a rack of its own.
     let inAllChainsRack: Bool
 
+    /// Whether an effect appears in the compact rack: Audio Units only with their live interface
+    /// (not while loading, after an error or with "Reduce graphics load").
+    private func showsInCompactRack(_ slot: EffectSlot) -> Bool {
+        guard case .audioUnit = slot.kind else { return true }
+        #if AUDIO_UNITS
+        return model.audioUnit(slot.id) != nil && !model.reduceGraphics
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         let chain = model.chain(for: pair)
         let volume = model.volume(for: pair)
@@ -312,7 +323,8 @@ private struct RackPairView: View {
                     .foregroundStyle(.secondary)
             }
             // The compact rack leaves bypassed effects out completely.
-            ForEach(chain.filter { !(model.rackCompact && $0.bypassed) }) { slot in
+            // The compact rack leaves out bypassed effects and Audio Units without a live interface.
+            ForEach(chain.filter { !(model.rackCompact && ($0.bypassed || !showsInCompactRack($0))) }) { slot in
                 RackSlotView(pair: pair, slot: slot)
             }
         }
@@ -385,7 +397,8 @@ private struct RackSlotView: View {
                     // The Audio Unit's own interface, scaled to the rack's width.
                     AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
                                      zoom: dragZoom ?? model.rackZoom[slot.id],
-                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
+                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
+                                     hidesWhenUnavailable: true)
                         .id(ObjectIdentifier(unit))
                 } else {
                 // One line; double-click opens the Audio Unit's window.

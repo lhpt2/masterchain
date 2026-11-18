@@ -296,3 +296,4 @@
 "Show the Audio Unit's own interface or its parameters as sliders" = "Die eigene Oberfläche der Audio Unit oder ihre Parameter als Regler zeigen";
 "This Audio Unit has no user interface of its own." = "Diese Audio Unit hat keine eigene Oberfläche.";
 "The preset could not be loaded." = "Das Preset konnte nicht geladen werden.";
+"Replace with" = "Ersetzen durch";

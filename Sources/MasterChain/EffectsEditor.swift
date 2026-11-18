@@ -78,8 +78,10 @@ final class EffectsSelection: ObservableObject {
     @Published var slotID: UUID?
     /// Open plugin browser, if any.
     @Published var jsfxBrowser: JSFXBrowserMode?
-    /// Audio Unit browser open.
+    /// Audio Unit browser open …
     @Published var auBrowser = false
+    /// … to replace this slot's effect (otherwise to add one).
+    @Published var auReplaceSlot: UUID?
 }
 
 /// Category filter of the plugin browser.
@@ -148,9 +150,15 @@ struct EffectsEditorView: View {
         .sheet(isPresented: $selection.auBrowser) {
             AUBrowser { component in
                 selection.auBrowser = false
-                if let id = model.addAudioUnit(component, to: selection.pair) { selection.slotID = id }
+                if let slotID = selection.auReplaceSlot {
+                    model.replaceWithAudioUnit(slotID, in: selection.pair, component: component)
+                } else if let id = model.addAudioUnit(component, to: selection.pair) {
+                    selection.slotID = id
+                }
+                selection.auReplaceSlot = nil
             } onCancel: {
                 selection.auBrowser = false
+                selection.auReplaceSlot = nil
             }
             .environmentObject(model)
         }
@@ -239,7 +247,10 @@ struct EffectsEditorView: View {
                     if Features.jsfx {
                         Button("JSFX plugin…") { selection.jsfxBrowser = .add }
                     }
-                    Button("Audio Unit…") { selection.auBrowser = true }
+                    Button("Audio Unit…") {
+                        selection.auReplaceSlot = nil
+                        selection.auBrowser = true
+                    }
                 } label: {
                     Label("Add", systemImage: "plus")
                 }
@@ -306,6 +317,22 @@ struct EffectsEditorView: View {
                 .disabled(index == 0)
             Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
                 .disabled(index == chain.count - 1)
+            Divider()
+            Menu("Replace with") {
+                Button("10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
+                    .disabled(slot.eqProfileID != nil)
+                if Features.jsfx {
+                    Button("JSFX plugin…") {
+                        selection.slotID = slot.id
+                        selection.jsfxBrowser = .replace(slotID: slot.id)
+                    }
+                }
+                Button("Audio Unit…") {
+                    selection.slotID = slot.id
+                    selection.auReplaceSlot = slot.id
+                    selection.auBrowser = true
+                }
+            }
             Divider()
             Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
         }

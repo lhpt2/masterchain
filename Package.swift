@@ -25,6 +25,10 @@ let package = Package(
                 "JSFXGraphicsView.swift",
                 "JSFXViews.swift",
                 "RackView.swift",
+                "PluginBrowser.swift",
+                "AUNode.swift",
+                "AUViews.swift",
+                "AUWindow.swift",
             ],
             swiftSettings: [.define("MINIMAL")],
             linkerSettings: [

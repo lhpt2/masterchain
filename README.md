@@ -23,11 +23,12 @@ is saved with scenes and chains as well. Their own windows ("Plugin window") are
 background service, which runs the plugins (CLAP needs that), on a CLAP main thread with
 timers and file-descriptor support as Linux plugins expect.
 
-LV2 plugins with their own window (X11 UIs such as DPF, x42, LSP, and external UIs) open it
-with "Plugin window" in the FX window or rack – shown by the window process, talking to the
-plugin in the background service through its control values (meters included). Toolkit UIs
-(GTK, Qt) and UIs that need direct access to the plugin aren't supported; the controls are
-always available as sliders.
+LV2 plugins with their own window open it with "Plugin window" in the FX window or rack.
+X11 windows (DPF, x42, LSP, …) and external ones are shown by the window process; GTK 2/3
+windows (Calf, Guitarix, eq10q, …) by a small helper process each (`masterchain lv2-ui`),
+through suil. Either way they talk to the plugin in the background service through its
+control values (meters included). Windows that need direct access to the plugin's memory,
+and Qt windows, aren't supported; the controls are always available as sliders.
 
 LV2 presets: the ones that come with a plugin and your own, saved as preset bundles in `~/.lv2`
 (where Ardour, Carla and other hosts find them too). They hold control values.
@@ -72,7 +73,7 @@ for its own plugin):
     git submodule update --init ThirdParty/ysfx
     git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
 
-    sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev liblilv-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
+    sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev liblilv-dev libsuil-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain
 
 Engine test against a running JACK server: `cargo test -p masterchain -- --ignored`.

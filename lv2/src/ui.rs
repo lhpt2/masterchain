@@ -27,7 +27,32 @@ const URID_UNMAP: &str = "http://lv2plug.in/ns/ext/urid#unmap";
 pub enum UiKind {
     X11,
     External,
+    /// GTK windows: shown by a helper process (see [`crate::ToolkitUi`]).
+    Gtk3,
+    Gtk2,
 }
+
+impl UiKind {
+    /// Shown in its own process (a toolkit that can't share the window process).
+    pub fn needs_helper(self) -> bool {
+        matches!(self, UiKind::Gtk2 | UiKind::Gtk3)
+    }
+}
+
+/// Features a plugin window may require that MasterChain offers.
+const SUPPORTED_UI_FEATURES: &[&str] = &[
+    "http://lv2plug.in/ns/ext/urid#map",
+    "http://lv2plug.in/ns/ext/urid#unmap",
+    "http://lv2plug.in/ns/extensions/ui#parent",
+    "http://lv2plug.in/ns/extensions/ui#resize",
+    "http://lv2plug.in/ns/extensions/ui#idleInterface",
+    "http://lv2plug.in/ns/extensions/ui#portMap",
+    "http://lv2plug.in/ns/extensions/ui#makeResident",
+    "http://lv2plug.in/ns/extensions/ui#noUserResize",
+    "http://lv2plug.in/ns/extensions/ui#fixedSize",
+    "http://lv2plug.in/ns/ext/options#options",
+    "http://lv2plug.in/ns/lv2core#isLive",
+];
 
 /// A plugin's UI as installed.
 #[derive(Clone, Debug)]
@@ -58,8 +83,8 @@ struct Descriptor {
 type WriteFunction = unsafe extern "C" fn(*mut c_void, u32, u32, u32, *const c_void);
 
 #[repr(C)]
-struct IdleInterface {
-    idle: unsafe extern "C" fn(*mut c_void) -> i32,
+pub(crate) struct IdleInterface {
+    pub(crate) idle: unsafe extern "C" fn(*mut c_void) -> i32,
 }
 
 #[repr(C)]
@@ -244,6 +269,8 @@ impl World {
                 ffi::lilv_new_uri(self.0.world, c.as_ptr())
             };
             let (x11, kx, external) = (class(X11_UI), class(KX_EXTERNAL), class(LV2_EXTERNAL));
+            let (gtk2, gtk3) = (class("http://lv2plug.in/ns/extensions/ui#GtkUI"), class("http://lv2plug.in/ns/extensions/ui#Gtk3UI"));
+            let required = class("http://lv2plug.in/ns/lv2core#requiredFeature");
             let mut found: Vec<UiInfo> = Vec::new();
             let mut i = ffi::lilv_uis_begin(uis);
             while !ffi::lilv_uis_is_end(uis, i) {
@@ -252,9 +279,27 @@ impl World {
                     Some(UiKind::X11)
                 } else if ffi::lilv_ui_is_a(ui, kx) || ffi::lilv_ui_is_a(ui, external) {
                     Some(UiKind::External)
+                } else if ffi::lilv_ui_is_a(ui, gtk3) {
+                    Some(UiKind::Gtk3)
+                } else if ffi::lilv_ui_is_a(ui, gtk2) {
+                    Some(UiKind::Gtk2)
                 } else {
                     None
                 };
+                // Only windows whose required features we offer (not, e.g., direct access to
+                // the plugin instance, which lives in another process).
+                let needs = ffi::lilv_world_find_nodes(self.0.world, ffi::lilv_ui_get_uri(ui), required, std::ptr::null());
+                let mut ok = true;
+                if !needs.is_null() {
+                    let mut n = ffi::lilv_nodes_begin(needs);
+                    while !ffi::lilv_nodes_is_end(needs, n) {
+                        let feature = string(ffi::lilv_node_as_uri(ffi::lilv_nodes_get(needs, n)));
+                        ok &= SUPPORTED_UI_FEATURES.contains(&feature.as_str());
+                        n = ffi::lilv_nodes_next(needs, n);
+                    }
+                    ffi::lilv_nodes_free(needs);
+                }
+                let kind = kind.filter(|_| ok);
                 if let Some(kind) = kind {
                     let path = |node: *const ffi::LilvNode| {
                         let p = ffi::lilv_file_uri_parse(ffi::lilv_node_as_uri(node), std::ptr::null_mut());
@@ -271,11 +316,17 @@ impl World {
                 }
                 i = ffi::lilv_uis_next(uis, i);
             }
-            for node in [x11, kx, external] {
+            for node in [x11, kx, external, gtk2, gtk3, required] {
                 ffi::lilv_node_free(node);
             }
             ffi::lilv_uis_free(uis);
-            found.sort_by_key(|u| u.kind != UiKind::X11);
+            // X11 and external first (in the window process), then GTK 3, then GTK 2.
+            found.sort_by_key(|u| match u.kind {
+                UiKind::X11 => 0,
+                UiKind::External => 1,
+                UiKind::Gtk3 => 2,
+                UiKind::Gtk2 => 3,
+            });
             found.into_iter().next()
         }
     }
@@ -293,6 +344,9 @@ impl World {
     /// Opens a plugin's UI (see [`World::ui_info`]); `title` names its window.
     pub fn open_ui(&self, plugin_uri: &str, title: &str) -> Result<PluginUi, String> {
         let info = self.ui_info(plugin_uri).ok_or("This plugin has no window MasterChain can show.")?;
+        if info.kind.needs_helper() {
+            return Err("This plugin's window is shown by a helper process (masterchain lv2-ui).".into());
+        }
         unsafe { PluginUi::open(self, plugin_uri, &info, title) }
     }
 }
@@ -322,6 +376,7 @@ impl PluginUi {
         let window = match info.kind {
             UiKind::X11 => Some(X11Window::open(title, 400, 300)?),
             UiKind::External => None,
+            UiKind::Gtk2 | UiKind::Gtk3 => return Err("A GTK window is shown by a helper process.".into()),
         };
         let strings: Vec<CString> = [URID_MAP, URID_UNMAP, UI_RESIZE, UI_PORT_MAP, UI_IDLE, UI_PARENT, KX_HOST, LV2_EXTERNAL, title]
             .iter()

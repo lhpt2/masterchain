@@ -116,8 +116,10 @@ pub struct App {
     /// LV2 plugin windows by slot, and the plugin list they're made from (read when needed).
     lv2_uis: HashMap<Uuid, masterchain_lv2::PluginUi>,
     lv2_world: Option<masterchain_lv2::World>,
-    /// Whether an LV2 plugin (by URI) has a window MasterChain can show.
-    lv2_has_ui: HashMap<String, bool>,
+    /// The kind of window an LV2 plugin (by URI) has, if MasterChain can show it.
+    lv2_has_ui: HashMap<String, Option<masterchain_lv2::UiKind>>,
+    /// Helper processes showing GTK plugin windows, by slot.
+    lv2_helpers: HashMap<Uuid, std::process::Child>,
     /// LV2 presets by plugin URI (read when the menu opens).
     lv2_presets: HashMap<String, Vec<masterchain_lv2::Preset>>,
     /// A menu a JSFX opened (its graphics wait for the choice).
@@ -246,6 +248,7 @@ impl App {
             lv2_uis: HashMap::new(),
             lv2_world: None,
             lv2_has_ui: HashMap::new(),
+            lv2_helpers: HashMap::new(),
             lv2_presets: HashMap::new(),
             gfx_menu: None,
         };
@@ -1350,10 +1353,30 @@ impl App {
         let EffectKind::Lv2 { uri, name, .. } = &slot.kind else { return };
         let (id, uri, name) = (slot.id, uri.clone(), name.clone());
         if !self.lv2_has_ui.contains_key(&uri) {
-            let has = self.lv2_world().ui_info(&uri).is_some();
-            self.lv2_has_ui.insert(uri.clone(), has);
+            let kind = self.lv2_world().ui_info(&uri).map(|u| u.kind);
+            self.lv2_has_ui.insert(uri.clone(), kind);
         }
-        if !self.lv2_has_ui[&uri] {
+        let Some(kind) = self.lv2_has_ui[&uri] else { return };
+        if kind.needs_helper() {
+            // GTK windows: in a helper process of their own.
+            let running = self.lv2_helpers.get_mut(&id).is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            if !running {
+                self.lv2_helpers.remove(&id);
+            }
+            if ui.add(egui::Button::new("Plugin window").selected(running)).on_hover_text("The plugin's own window").clicked() {
+                if let Some(mut child) = self.lv2_helpers.remove(&id) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                } else {
+                    let exe = std::env::current_exe().map_err(|e| e.to_string());
+                    match exe.and_then(|exe| std::process::Command::new(exe).args(["lv2-ui", &id.to_string()]).spawn().map_err(|e| e.to_string())) {
+                        Ok(child) => {
+                            self.lv2_helpers.insert(id, child);
+                        }
+                        Err(e) => self.error = Some(format!("The plugin window couldn't be opened: {e}")),
+                    }
+                }
+            }
             return;
         }
         let open = self.lv2_uis.contains_key(&id);

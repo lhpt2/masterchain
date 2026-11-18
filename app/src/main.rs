@@ -5,6 +5,7 @@
 
 mod control;
 mod engine;
+mod lv2_helper;
 mod model;
 mod pipewire;
 mod service;
@@ -79,6 +80,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let pair: usize = client.request(&format!("check-pair {output}"))?.trim().parse().map_err(|_| "?")?;
             window(View::Chain(pair), client, None)
         }
+        ["lv2-ui", slot] => lv2_helper::run(slot),
         ["browser"] => window(View::Browser, Client::connect_or_start()?, None),
         ["quit"] => match Client::connect() {
             Ok(mut client) => client.request("quit").map(|_| ()),

@@ -12,7 +12,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod presets;
+mod toolkit;
 mod ui;
+pub use toolkit::ToolkitUi;
 pub use presets::Preset;
 pub use ui::{PluginUi, UiInfo, UiKind};
 
@@ -125,6 +127,7 @@ mod ffi {
         pub fn lilv_plugin_instantiate(p: *const LilvPlugin, rate: f64, features: *const *const LV2_Feature) -> *mut LilvInstance;
         pub fn lilv_instance_free(instance: *mut LilvInstance);
         pub fn lilv_free(ptr: *mut c_void);
+        pub fn lilv_world_find_nodes(world: *mut LilvWorld, s: *const LilvNode, p: *const LilvNode, o: *const LilvNode) -> *mut LilvNodes;
         pub fn lilv_plugin_get_related(p: *const LilvPlugin, kind: *const LilvNode) -> *mut LilvNodes;
         pub fn lilv_world_load_resource(world: *mut LilvWorld, resource: *const LilvNode) -> i32;
         pub fn lilv_world_unload_resource(world: *mut LilvWorld, resource: *const LilvNode) -> i32;

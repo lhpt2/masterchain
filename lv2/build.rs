@@ -10,4 +10,9 @@ fn main() {
         println!("cargo:rustc-link-search=native={dir}");
     }
     println!("cargo:rustc-link-lib=lilv-0");
+    // suil: hosting plugin windows made with GTK (it loads the toolkit parts itself).
+    if !std::process::Command::new("pkg-config").args(["--exists", "suil-0"]).status().is_ok_and(|s| s.success()) {
+        panic!("suil is missing: install libsuil-dev (Debian/Ubuntu) or suil-devel (Fedora)");
+    }
+    println!("cargo:rustc-link-lib=suil-0");
 }

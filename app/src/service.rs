@@ -811,6 +811,31 @@ impl Service {
                 self.revision += 1;
                 Ok(String::new())
             }
+            "lv2-values" => {
+                // Control values (symbol=value) and output values (#port=value).
+                let slot: Uuid = rest.parse().map_err(|_| "lv2-values <slot>")?;
+                let plugin = &self.lv2.get(&slot).ok_or("No such LV2 effect.")?.1;
+                let controls = plugin.values().into_iter().map(|(s, v)| format!("{s}={v}"));
+                let outputs = plugin.output_values().into_iter().map(|(p, v)| format!("#{p}={v}"));
+                Ok(controls.chain(outputs).collect::<Vec<_>>().join(" "))
+            }
+            "lv2-set" => {
+                // From a plugin window: set directly (no new configuration, it comes often).
+                let mut words = rest.split_whitespace();
+                let slot: Uuid = words.next().and_then(|w| w.parse().ok()).ok_or("lv2-set <slot> <symbol> <value>")?;
+                let symbol = words.next().ok_or("lv2-set <slot> <symbol> <value>")?;
+                let value: f32 = words.next().and_then(|w| w.parse().ok()).ok_or("lv2-set <slot> <symbol> <value>")?;
+                let plugin = &self.lv2.get(&slot).ok_or("No such LV2 effect.")?.1;
+                plugin.set(symbol, value);
+                for slot_ in self.model.chains.iter_mut().flatten().filter(|s| s.id == slot) {
+                    if let EffectKind::Lv2 { controls, .. } = &mut slot_.kind {
+                        controls.insert(symbol.to_string(), value);
+                    }
+                }
+                self.revision += 1;
+                self.save_due.get_or_insert_with(|| Instant::now() + AUTOSAVE);
+                Ok(String::new())
+            }
             "lv2-outputs" => {
                 let slot: Uuid = rest.parse().map_err(|_| "lv2-outputs <slot>")?;
                 let plugin = self.lv2.get(&slot).ok_or("No such LV2 effect.")?;

@@ -227,7 +227,7 @@ impl Model {
                     .filter(|s| !s.bypassed)
                     .filter_map(|slot| {
                         let processor = match &slot.kind {
-                            EffectKind::Eq { profile_id } => Processor::Eq(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate)),
+                            EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
                             EffectKind::Jsfx { .. } => Processor::Jsfx(jsfx.get(&slot.id)?.clone()),
                             _ => return None, // not available on Linux (yet): passes audio through
                         };

@@ -713,12 +713,11 @@ fn slot_available(slot: &EffectSlot) -> bool {
 fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        for band in 0..FREQUENCIES.len() {
+        for (band, &f) in FREQUENCIES.iter().enumerate() {
             ui.vertical(|ui| {
                 let gain = &mut profile.gains[band];
                 changed |= ui.add(egui::Slider::new(gain, eq::GAIN_RANGE.0..=eq::GAIN_RANGE.1).vertical().step_by(0.1).show_value(false)).changed();
                 ui.label(format!("{:+.1}", gain));
-                let f = FREQUENCIES[band];
                 ui.small(if f >= 1000.0 { format!("{}k", f / 1000.0) } else { format!("{f}") });
                 let mut q = profile.q(band);
                 if ui.add(egui::DragValue::new(&mut q).range(eq::Q_RANGE.0..=eq::Q_RANGE.1).speed(0.02).max_decimals(2)).changed() {

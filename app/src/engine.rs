@@ -19,7 +19,8 @@ const MAX_FRAMES: usize = 8192;
 
 /// An effect as the audio thread runs it.
 pub enum Processor {
-    Eq(EqProcessor),
+    /// Boxed: the filter state is large, the enum stays small.
+    Eq(Box<EqProcessor>),
     /// Shared with the service, which keeps it across configurations (its state lives inside).
     Jsfx(Arc<Jsfx>),
 }
@@ -311,7 +312,7 @@ mod tests {
 
         let pairs = device.ports.len().div_ceil(2);
         let routes: Vec<ChannelSource> = (0..device.ports.len()).map(|c| if c == 0 { ChannelSource::Left } else if c == 1 { ChannelSource::Mono } else { ChannelSource::Off }).collect();
-        let eq = Effect { id: Uuid::new_v4(), processor: Processor::Eq(EqProcessor::new(&EqProfile::flat(Uuid::new_v4()), 48_000.0)), input_gain: 1.0, output_gain: 0.5 };
+        let eq = Effect { id: Uuid::new_v4(), processor: Processor::Eq(Box::new(EqProcessor::new(&EqProfile::flat(Uuid::new_v4()), 48_000.0))), input_gain: 1.0, output_gain: 0.5 };
         let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
         chains[0].push(eq);
         let config = Config::new(routes, (0..pairs).collect(), vec![1.0; pairs], chains);

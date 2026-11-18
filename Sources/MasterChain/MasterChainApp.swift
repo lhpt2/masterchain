@@ -155,6 +155,7 @@ struct EffectsSummaryView: View {
             .fixedSize()
             .help("Compact summary, list of all effects, or one plugin at a time")
 
+            #if !MINIMAL
             Menu {
                 Button("All chains side by side") { model.showRack() }
                 Divider()
@@ -169,6 +170,7 @@ struct EffectsSummaryView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help("Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget")
+            #endif
 
             Button { model.showEffectsEditor() } label: {
                 Image(systemName: "slider.horizontal.3")
@@ -329,9 +331,13 @@ private struct MenuSinglePlugin: View {
                             EQCurveView(profile: profile).frame(height: 60)
                         }
                     case .jsfx:
+                        #if JSFX_GRAPHICS
                         if let renderer = model.graphicsRenderer(slot.id) {
                             JSFXGraphicsPanel(renderer: renderer, maxHeight: 180)
                         }
+                        #else
+                        EmptyView()
+                        #endif
                     }
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)

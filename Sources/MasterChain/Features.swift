@@ -1,10 +1,11 @@
-/// What this build of MasterChain includes. The branches share the same code and differ only
-/// in `Package.swift`:
-/// - `jsfx-graphics` (Graphics): JSFX plugins with their own graphics (`@gfx`), built with LICE/SWELL and
-///   the `JSFX_GRAPHICS` flag.
-/// - `main` (Basic): JSFX plugins without graphics (ysfx built with `YSFX_NO_GFX`): they are operated
-///   with their sliders.
-/// - `minimal` (Minimal): only the built-in 10-band EQ, without ysfx (no `CYSFX` module).
+/// What this build of MasterChain includes. The branches share the same code; `Package.swift`
+/// decides what is built:
+/// - `jsfx-graphics` (Graphics): everything, with the JSFX plugins' graphics (`JSFX_GRAPHICS`).
+/// - `main` (Basic): JSFX plugins without graphics – `JSFXGraphicsView.swift` isn't built, and
+///   code marked `#if JSFX_GRAPHICS` neither.
+/// - `minimal` (Minimal): only the 10-band EQ – no ysfx (`CYSFX`), the JSFX files and the rack
+///   aren't built (`#if canImport(CYSFX)`, `#if !MINIMAL`).
+/// - `au_support` (Full): Graphics plus Audio Units.
 enum Features {
     #if canImport(CYSFX)
     static let jsfx = true

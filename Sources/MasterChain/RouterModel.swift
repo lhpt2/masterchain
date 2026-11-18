@@ -313,6 +313,8 @@ final class RouterModel: ObservableObject {
     private var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
     private var isTerminating = false
+    /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
+    private var urlCommands: URLCommandHandler?
     private var terminationObserver: NSObjectProtocol?
 
     /// The effect shown per pair in the menu's "one plugin" view.
@@ -466,6 +468,7 @@ final class RouterModel: ObservableObject {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) { start() }
+        urlCommands = URLCommandHandler(model: self)
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in

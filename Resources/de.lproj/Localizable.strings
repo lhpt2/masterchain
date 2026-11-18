@@ -299,3 +299,7 @@
 "MasterChain scenes: the whole setup in one preset – load, save, choose one for launch" = "MasterChain-Szenen: das komplette Setup in einem Preset – laden, sichern, eine für den Start wählen";
 "What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)" = "Womit dieses Audio-Interface startet: mit dem letzten Zustand oder einer gespeicherten Szene mit allem (sie hat Vorrang vor den Start-Ketten der Paare)";
 "The scene “%@” set for launch was not found; the last state was kept." = "Die für den Start gewählte Szene „%@“ wurde nicht gefunden; der letzte Zustand bleibt.";
+"No scene named “%@”." = "Keine Szene namens „%@“.";
+"No output “%@”." = "Kein Ausgang „%@“.";
+"No chain named “%@”." = "Keine Kette namens „%@“.";
+"Unknown command “%@”." = "Unbekannter Befehl „%@“.";

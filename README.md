@@ -231,6 +231,30 @@ also have a zoom menu (magnifying glass) that sets their size in the rack: *Fit 
 to resize it, and double-click the handle to fit it to the rack again. Graphics wider than the
 rack scroll sideways.
 
+### Command line, Shortcuts and hotkeys
+
+MasterChain takes commands as `masterchain://` URLs, so scenes and chains can be loaded without
+the menu. `install.sh` installs the `masterchain` command-line tool for them:
+
+```bash
+masterchain scene "Live"
+```
+```bash
+masterchain chain 3/4 "Vocal"
+```
+
+- `masterchain scene <name>` loads a scene
+- `masterchain chain <output> <name> [--append]` loads a saved chain on an output pair; the
+  output is a pair (`3/4`) or one of its channels (`3`)
+- `masterchain bypass <output> [on|off]` bypasses a pair's chain (without on/off: toggles)
+- `masterchain start`, `stop`, `toggle` switch the audio on or off
+- `masterchain list scenes` or `list chains` lists what's saved
+
+The same works with `open "masterchain://scene?name=Live"` or
+`open "masterchain://chain?output=3/4&name=Vocal"`. For **hotkeys**, run these from the
+Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
+Alfred.
+
 ### JSFX plugins
 
 In the effects editor, choose **Add effect → JSFX plugin…**. A browser lists all plugins found
@@ -359,6 +383,7 @@ Resources/
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
 build-app.sh         builds build/MasterChain.app
 install.sh           builds and installs it (also without a checkout)
+Tools/masterchain    command-line tool (masterchain:// commands)
 Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by build-app.sh
 ```
 

@@ -156,10 +156,28 @@ pub struct GfxCanvas {
     pub width: u32,
     pub height: u32,
     scale: f64,
+    /// Where ysfx's menu callback finds the handler of the frame being drawn (stable address).
+    menu: Box<MenuSlot>,
 }
 
-extern "C" fn no_menu(_: *mut std::ffi::c_void, _: *const c_char, _: i32, _: i32) -> i32 {
-    0
+/// A menu handler: (menu spec, x, y) → chosen item (1-based) or 0.
+type MenuHandler = dyn FnMut(&str, i32, i32) -> i32;
+
+/// The menu handler of the frame being drawn.
+#[derive(Default)]
+struct MenuSlot {
+    handler: Option<*mut MenuHandler>,
+}
+
+extern "C" fn show_menu(user_data: *mut std::ffi::c_void, spec: *const c_char, x: i32, y: i32) -> i32 {
+    if user_data.is_null() || spec.is_null() {
+        return 0;
+    }
+    let slot = unsafe { &mut *(user_data as *mut MenuSlot) };
+    match slot.handler {
+        Some(handler) => unsafe { (*handler)(&string(spec), x, y) },
+        None => 0,
+    }
 }
 extern "C" fn no_cursor(_: *mut std::ffi::c_void, _: i32) {}
 extern "C" fn no_drop(_: *mut std::ffi::c_void, _: i32) -> *const c_char {
@@ -323,6 +341,12 @@ impl Jsfx {
     /// Graphics thread only (always the same one): passes the input on, runs @gfx and
     /// returns whether the canvas changed. The canvas is (re)set up when the size changes.
     pub fn gfx_frame(&self, canvas: &mut GfxCanvas, input: &GfxInput) -> bool {
+        self.gfx_frame_with_menu(canvas, input, &mut |_, _, _| 0)
+    }
+
+    /// Like [`Jsfx::gfx_frame`]; a menu the effect shows (`gfx_showmenu`) goes to `menu`,
+    /// which returns the chosen item (1-based) or 0.
+    pub fn gfx_frame_with_menu(&self, canvas: &mut GfxCanvas, input: &GfxInput, menu: &mut dyn FnMut(&str, i32, i32) -> i32) -> bool {
         if self.info.gfx.is_none() || input.width == 0 || input.height == 0 {
             return false;
         }
@@ -334,13 +358,13 @@ impl Jsfx {
                 canvas.scale = input.scale.max(1.0);
                 canvas.pixels = vec![0; (input.width * input.height * 4) as usize];
                 let mut config = ffi::ysfx_gfx_config_t {
-                    user_data: std::ptr::null_mut(),
+                    user_data: &mut *canvas.menu as *mut MenuSlot as *mut std::ffi::c_void,
                     pixel_width: canvas.width,
                     pixel_height: canvas.height,
                     pixel_stride: canvas.width * 4,
                     pixels: canvas.pixels.as_mut_ptr(),
                     scale_factor: canvas.scale,
-                    show_menu: no_menu,
+                    show_menu,
                     set_cursor: no_cursor,
                     get_drop_file: no_drop,
                 };
@@ -351,7 +375,14 @@ impl Jsfx {
             for &(mods, key, press) in &input.keys {
                 ffi::ysfx_gfx_add_key(self.fx, mods, key, press);
             }
-            ffi::ysfx_gfx_run(self.fx) || resized
+            // The handler is only reachable while this frame is drawn.
+            let handler: *mut (dyn FnMut(&str, i32, i32) -> i32 + '_) = menu;
+            #[allow(clippy::missing_transmute_annotations)]
+            let handler: *mut MenuHandler = std::mem::transmute(handler);
+            canvas.menu.handler = Some(handler);
+            let changed = ffi::ysfx_gfx_run(self.fx) || resized;
+            canvas.menu.handler = None;
+            changed
         }
     }
 
@@ -470,6 +501,19 @@ mod tests {
         assert_eq!(px(20, 15), &[0, 0, 255]); // BGR: red rectangle
         let text: usize = (50..60).flat_map(|y| (10..50).map(move |x| (x, y))).filter(|&(x, y)| px(x, y)[2] > 100).count();
         assert!(text > 10, "text drawn: {text} pixels");
+
+        // A menu: the handler gets its spec, the effect gets the choice.
+        let menu_path = dir.join("menu.jsfx");
+        std::fs::write(&menu_path, "desc:Menu\n@gfx 100 100\nmouse_cap & 2 ? choice = gfx_showmenu(\"First|#Greyed|>Sub|One|<Two\");\ngfx_x=0;gfx_y=0;gfx_r=1;gfx_drawnumber(choice,0);\n").unwrap();
+        let fx = Jsfx::load(menu_path.to_str().unwrap(), 48_000.0, 512, &[]).unwrap();
+        let mut canvas = GfxCanvas::default();
+        let mut seen = String::new();
+        let input = GfxInput { width: 100, height: 100, scale: 1.0, buttons: BUTTON_RIGHT, ..Default::default() };
+        fx.gfx_frame_with_menu(&mut canvas, &input, &mut |spec, _, _| {
+            seen = spec.to_string();
+            4
+        });
+        assert_eq!(seen, "First|#Greyed|>Sub|One|<Two");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

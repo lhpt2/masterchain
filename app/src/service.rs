@@ -906,6 +906,24 @@ struct GfxJob {
 
 static GFX: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<GfxJob>>> = std::sync::OnceLock::new();
 
+/// Effects with a menu open (gfx_showmenu), waiting for the window's choice.
+static GFX_MENUS: std::sync::OnceLock<Mutex<HashMap<Uuid, std::sync::mpsc::Sender<i32>>>> = std::sync::OnceLock::new();
+
+/// `gfx-menu <slot> <choice>`: the item chosen in an effect's menu (0: none).
+fn gfx_menu_choice(args: &str) -> Result<String, String> {
+    let mut words = args.split_whitespace();
+    let slot: Uuid = words.next().and_then(|w| w.parse().ok()).ok_or("gfx-menu <slot> <choice>")?;
+    let choice: i32 = words.next().and_then(|w| w.parse().ok()).unwrap_or(0);
+    let waiting = GFX_MENUS.get_or_init(Default::default).lock().unwrap().remove(&slot);
+    match waiting {
+        Some(tx) => {
+            let _ = tx.send(choice);
+            Ok(String::new())
+        }
+        None => Err("No menu is open for this effect.".into()),
+    }
+}
+
 pub fn gfx_file(slot: Uuid) -> PathBuf {
     crate::control::socket_path().with_file_name(format!("masterchain-gfx-{slot}.bgra"))
 }
@@ -924,7 +942,22 @@ fn gfx_thread(jobs: std::sync::mpsc::Receiver<GfxJob>) {
             *entry = Canvas { canvas: Default::default(), fx: Arc::downgrade(&job.fx), used: Instant::now() };
         }
         entry.used = Instant::now();
-        let changed = job.fx.gfx_frame(&mut entry.canvas, &job.input);
+        // A menu the effect opens is sent to the window as the answer to this request; the
+        // frame then waits for the choice (gfx-menu), and the next request gets the picture.
+        let mut reply = Some(job.reply.clone());
+        let slot = job.slot;
+        let changed = job.fx.gfx_frame_with_menu(&mut entry.canvas, &job.input, &mut |spec, x, y| {
+            let Some(reply) = reply.take() else { return 0 };
+            let (tx, rx) = std::sync::mpsc::channel();
+            GFX_MENUS.get_or_init(Default::default).lock().unwrap().insert(slot, tx);
+            let _ = reply.send(Ok(format!("menu {x} {y} {spec}")));
+            let choice = rx.recv_timeout(Duration::from_secs(120)).unwrap_or(0);
+            GFX_MENUS.get_or_init(Default::default).lock().unwrap().remove(&slot);
+            choice
+        });
+        if reply.is_none() {
+            continue; // answered with the menu
+        }
         let path = gfx_file(job.slot);
         let result = if changed || !path.exists() {
             std::fs::write(&path, &entry.canvas.pixels).map_err(|e| e.to_string())
@@ -989,6 +1022,8 @@ fn serve(stream: UnixStream, service: Arc<Mutex<Service>>, quit: Arc<AtomicBool>
         let answer = if line.trim() == "quit" {
             quit.store(true, Ordering::SeqCst);
             Ok(String::new())
+        } else if let Some(args) = line.strip_prefix("gfx-menu ") {
+            gfx_menu_choice(args)
         } else if let Some(args) = line.strip_prefix("gfx ") {
             gfx_request(args, &service) // without holding the service during the frame
         } else {

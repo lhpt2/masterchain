@@ -120,6 +120,97 @@ pub struct App {
     lv2_has_ui: HashMap<String, bool>,
     /// LV2 presets by plugin URI (read when the menu opens).
     lv2_presets: HashMap<String, Vec<masterchain_lv2::Preset>>,
+    /// A menu a JSFX opened (its graphics wait for the choice).
+    gfx_menu: Option<GfxMenu>,
+}
+
+/// A JSFX's menu (gfx_showmenu), shown where it asked.
+struct GfxMenu {
+    slot: Uuid,
+    position: egui::Pos2,
+    items: Vec<MenuItem>,
+    /// Shown already (the popup keeps itself open from then on).
+    shown: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum MenuItem {
+    Item { id: i32, label: String, checked: bool, enabled: bool },
+    Separator,
+    Sub { label: String, items: Vec<MenuItem> },
+}
+
+/// Parses a menu as REAPER's gfx_showmenu takes it: items separated by `|`; `#` greyed out,
+/// `!` checked, `>` starts a submenu (that item is its title), `<` ends it (with that item);
+/// an empty item is a separator. Items are numbered from 1, submenu titles not counted.
+fn parse_menu(spec: &str) -> Vec<MenuItem> {
+    let mut levels: Vec<(String, Vec<MenuItem>)> = vec![(String::new(), Vec::new())];
+    let mut next = 1;
+    for raw in spec.split('|') {
+        let (mut greyed, mut checked, mut opens, mut closes) = (false, false, false, false);
+        let mut label = raw;
+        while let Some(c) = label.chars().next() {
+            match c {
+                '#' => greyed = true,
+                '!' => checked = true,
+                '>' => opens = true,
+                '<' => closes = true,
+                _ => break,
+            }
+            label = &label[1..];
+        }
+        if opens {
+            levels.push((label.to_string(), Vec::new()));
+        } else {
+            let item = if label.is_empty() {
+                MenuItem::Separator
+            } else {
+                let item = MenuItem::Item { id: next, label: label.to_string(), checked, enabled: !greyed };
+                next += 1;
+                item
+            };
+            if let Some(level) = levels.last_mut() {
+                level.1.push(item);
+            }
+        }
+        if closes && levels.len() > 1 {
+            let (title, items) = levels.pop().unwrap();
+            if let Some(parent) = levels.last_mut() {
+                parent.1.push(MenuItem::Sub { label: title, items });
+            }
+        }
+    }
+    while levels.len() > 1 {
+        let (title, items) = levels.pop().unwrap();
+        levels.last_mut().unwrap().1.push(MenuItem::Sub { label: title, items });
+    }
+    levels.pop().map(|l| l.1).unwrap_or_default()
+}
+
+/// Shows menu items; the chosen one's number.
+fn menu_items(ui: &mut egui::Ui, items: &[MenuItem]) -> Option<i32> {
+    let mut chosen = None;
+    for item in items {
+        match item {
+            MenuItem::Item { id, label, checked, enabled } => {
+                let text = if *checked { format!("✔ {label}") } else { format!("    {label}") };
+                if ui.add_enabled(*enabled, egui::Button::new(text).frame(false)).clicked() {
+                    chosen = Some(*id);
+                }
+            }
+            MenuItem::Separator => {
+                ui.separator();
+            }
+            MenuItem::Sub { label, items } => {
+                ui.menu_button(format!("    {label}"), |ui| {
+                    if let Some(id) = menu_items(ui, items) {
+                        chosen = Some(id);
+                    }
+                });
+            }
+        }
+    }
+    chosen
 }
 
 impl App {
@@ -156,6 +247,7 @@ impl App {
             lv2_world: None,
             lv2_has_ui: HashMap::new(),
             lv2_presets: HashMap::new(),
+            gfx_menu: None,
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -1534,7 +1626,11 @@ impl App {
             let m = i.modifiers;
             let mods = ((m.shift as u32) * masterchain_ysfx::MOD_SHIFT) | ((m.ctrl as u32) * masterchain_ysfx::MOD_CTRL) | ((m.alt as u32) * masterchain_ysfx::MOD_ALT) | ((m.mac_cmd as u32) * masterchain_ysfx::MOD_SUPER);
             let pos = i.pointer.latest_pos().map_or(egui::pos2(-1.0, -1.0), |p| ((p - rect.min) * ppp).to_pos2());
-            let buttons = ((i.pointer.primary_down() as u32) * masterchain_ysfx::BUTTON_LEFT) | ((i.pointer.middle_down() as u32) * masterchain_ysfx::BUTTON_MIDDLE) | ((i.pointer.secondary_down() as u32) * masterchain_ysfx::BUTTON_RIGHT);
+            // Held now, or pressed during this frame (a quick click is shorter than a frame).
+            let down = |button: egui::PointerButton| i.pointer.button_down(button) || i.pointer.button_pressed(button);
+            let buttons = ((down(egui::PointerButton::Primary) as u32) * masterchain_ysfx::BUTTON_LEFT)
+                | ((down(egui::PointerButton::Middle) as u32) * masterchain_ysfx::BUTTON_MIDDLE)
+                | ((down(egui::PointerButton::Secondary) as u32) * masterchain_ysfx::BUTTON_RIGHT);
             let over = i.pointer.latest_pos().is_some_and(|p| rect.contains(p));
             let (wheel, hwheel) = if over { (i.smooth_scroll_delta().y / 50.0, i.smooth_scroll_delta().x / 50.0) } else { (0.0, 0.0) };
             let mut keys = Vec::new();
@@ -1569,7 +1665,22 @@ impl App {
             );
             (input, keys)
         });
-        let answer = self.client.request(&format!("gfx {id} {input} {}", keys.join(" ")));
+        // While an effect's menu is open its graphics wait for the choice: no new frames.
+        let answer = if self.gfx_menu.is_some() {
+            Ok(String::new())
+        } else {
+            self.client.request(&format!("gfx {id} {input} {}", keys.join(" ")))
+        };
+        if let Some(menu) = answer.as_deref().ok().and_then(|a| a.strip_prefix("menu ")) {
+            let mut parts = menu.splitn(3, ' ');
+            let x: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let y: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let spec = parts.next().unwrap_or("");
+            self.gfx_menu = Some(GfxMenu { slot: id, position: rect.min + egui::vec2(x, y) / ppp, items: parse_menu(spec), shown: false });
+        }
+        if self.gfx_menu.as_ref().is_some_and(|m| m.slot == id) {
+            self.show_gfx_menu(&response);
+        }
         let parts: Vec<String> = answer.as_deref().unwrap_or("").splitn(5, ' ').map(str::to_string).collect();
         if let [w, h, changed, _fps, path] = parts.as_slice() {
             let (w, h): (usize, usize) = (w.parse().unwrap_or(0), h.parse().unwrap_or(0));
@@ -1600,6 +1711,38 @@ impl App {
         }
         if focused {
             ui.painter().rect_stroke(rect, 2.0, ui.visuals().selection.stroke, egui::StrokeKind::Outside);
+        }
+    }
+}
+
+impl App {
+    /// The open JSFX menu (an egui menu popup: submenus open on hover); a choice – or none,
+    /// when it's closed otherwise – is sent to the effect.
+    fn show_gfx_menu(&mut self, response: &egui::Response) {
+        let Some(menu) = &mut self.gfx_menu else { return };
+        let open = (!menu.shown).then_some(egui::SetOpenCommand::Bool(true));
+        menu.shown = true;
+        let (slot, position, items) = (menu.slot, menu.position, menu.items.clone());
+        let popup_id = response.id.with("gfx-menu");
+        let shown = egui::Popup::from_response(response)
+            .kind(egui::PopupKind::Menu)
+            .id(popup_id)
+            .at_position(position)
+            .open_memory(open)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                ui.set_min_width(180.0);
+                menu_items(ui, &items)
+            });
+        let chosen = shown.and_then(|r| r.inner);
+        let closed = !egui::Popup::is_id_open(&response.ctx, popup_id);
+        let choice = chosen.or(closed.then_some(0));
+        if let Some(choice) = choice {
+            egui::Popup::close_id(&response.ctx, popup_id);
+            self.gfx_menu = None;
+            if let Err(e) = self.client.request(&format!("gfx-menu {slot} {choice}")) {
+                self.error = Some(e);
+            }
         }
     }
 }
@@ -1833,5 +1976,24 @@ impl eframe::App for App {
 
         self.send_edits();
         ctx.request_repaint_after(Duration::from_millis(40));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_reaper_menus() {
+        let items = parse_menu("First|#Greyed|!Checked||>Sub|One|<Two|Last");
+        assert_eq!(items[0], MenuItem::Item { id: 1, label: "First".into(), checked: false, enabled: true });
+        assert_eq!(items[1], MenuItem::Item { id: 2, label: "Greyed".into(), checked: false, enabled: false });
+        assert_eq!(items[2], MenuItem::Item { id: 3, label: "Checked".into(), checked: true, enabled: true });
+        assert_eq!(items[3], MenuItem::Separator);
+        let MenuItem::Sub { label, items: sub } = &items[4] else { panic!("{:?}", items[4]) };
+        assert_eq!(label, "Sub");
+        assert_eq!(sub.len(), 2);
+        assert!(matches!(&sub[1], MenuItem::Item { id: 5, .. }));
+        assert!(matches!(&items[5], MenuItem::Item { id: 6, .. }));
     }
 }

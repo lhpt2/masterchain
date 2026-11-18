@@ -59,6 +59,11 @@ fn main() {
     if !root.join("sources/ysfx.cpp").exists() {
         panic!("ysfx is missing: run `git submodule update --init ThirdParty/ysfx` in the repository");
     }
+    if !root.join("thirdparty/dr_libs/dr_wav.h").exists() {
+        panic!(
+            "ysfx's own submodule dr_libs is missing: run `git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs` in the repository"
+        );
+    }
     let wdl = root.join("thirdparty/WDL/source");
     let x86_64 = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64");
 

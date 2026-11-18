@@ -41,7 +41,11 @@ needs a compositing desktop, which may also blur behind the windows, e.g. KDE).
 
 ## Build
 
-Needs the ysfx submodule: `git submodule update --init ThirdParty/ysfx`.
+Needs the ysfx submodule and its dr_libs (not the rest of ysfx's submodules, which are only
+for its own plugin):
+
+    git submodule update --init ThirdParty/ysfx
+    git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
 
     sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain

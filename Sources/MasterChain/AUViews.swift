@@ -141,11 +141,7 @@ struct AUInterfacePanel: View {
             if !available {
                 VStack(spacing: 6) {
                     if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {
-                        Text("The interface is shown in another place.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Show interface here") { model.claimAudioUnitInterface(slotID, place: place) }
-                            .controlSize(.small)
+                        livePreview
                     } else {
                         Text("This Audio Unit has no user interface of its own.")
                             .font(.caption)
@@ -173,6 +169,38 @@ struct AUInterfacePanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(alignment: .bottomTrailing) {
             if available, let corner { corner }
+        }
+    }
+
+    /// A picture of the interface where it is shown, refreshed a few times a second (not
+    /// operable); a click brings the real interface here.
+    private var livePreview: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+            if let image = model.audioUnitInterfaceSnapshot(slotID, place: place) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: maxHeight)
+                    .overlay(alignment: .bottom) {
+                        Text("Preview – click to use the interface here")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(.regularMaterial))
+                            .padding(6)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.claimAudioUnitInterface(slotID, place: place) }
+                    .help("Live preview of the interface shown in another place. Click to use it here.")
+            } else {
+                VStack(spacing: 6) {
+                    Text("The interface is shown in another place.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Show interface here") { model.claimAudioUnitInterface(slotID, place: place) }
+                        .controlSize(.small)
+                }
+            }
         }
     }
 

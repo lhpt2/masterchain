@@ -1308,6 +1308,20 @@ final class RouterModel: ObservableObject {
         if auInterfaceSizes[slotID] != size { auInterfaceSizes[slotID] = size }
     }
 
+    /// A picture of the slot's interface where another place shows it (for a live preview);
+    /// `nil` if none is on screen. Interfaces from another process (AUv3) may come out empty.
+    func audioUnitInterfaceSnapshot(_ slotID: UUID, place: String) -> NSImage? {
+        let key = "\(slotID.uuidString)-\(place)"
+        guard let other = auInterfaces.first(where: { $0.value.slot == slotID && $0.key != key }) else { return nil }
+        let view = other.value.controller.view
+        guard view.window != nil, view.bounds.width > 1, view.bounds.height > 1,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+
     /// Whether another place than `place` shows the slot's interface right now.
     func audioUnitInterfaceShownElsewhere(_ slotID: UUID, place: String) -> Bool {
         let key = "\(slotID.uuidString)-\(place)"

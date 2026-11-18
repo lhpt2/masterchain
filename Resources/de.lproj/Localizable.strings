@@ -309,3 +309,5 @@
 "Other JSFX file…" = "Andere JSFX-Datei…";
 "The interface is shown in another place." = "Die Oberfläche wird gerade an anderer Stelle gezeigt.";
 "Show interface here" = "Oberfläche hierher holen";
+"Preview – click to use the interface here" = "Vorschau – klicken, um die Oberfläche hier zu nutzen";
+"Live preview of the interface shown in another place. Click to use it here." = "Live-Vorschau der Oberfläche, die an anderer Stelle gezeigt wird. Klicken, um sie hier zu nutzen.";

@@ -284,7 +284,7 @@ earlier macOS versions otherwise. The pair colors tint the glass. EQ curves keep
 so they stay readable on any background.
 
 **Reduce graphics load** (same menu) refreshes plugin graphics (at most 15 frames per second),
-level meters and previews less often, to keep the Mac responsive with many plugins on screen. The
+level meters, Audio Unit previews and parameter lists less often, and the rack shows Audio Units as a line instead of their live interface, to keep the Mac responsive with many plugins on screen. The
 audio is not affected.
 
 **Minimal title bars** (same menu) hides the title of FX, EQ and rack windows and makes their

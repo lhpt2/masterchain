@@ -1418,7 +1418,9 @@ final class RouterModel: ObservableObject {
         let key = "\(slotID.uuidString)-\(place)"
         guard let other = auInterfaces.first(where: { $0.value.slot == slotID && $0.key != key }) else { return nil }
         let view = other.value.controller.view
-        guard view.window != nil, view.bounds.width > 1, view.bounds.height > 1,
+        // Only from a window that's actually on screen (no work for hidden or covered ones).
+        guard let window = view.window, window.isVisible, window.occlusionState.contains(.visible),
+              view.bounds.width > 1, view.bounds.height > 1,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         let image = NSImage(size: view.bounds.size)

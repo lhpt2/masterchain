@@ -312,7 +312,7 @@ struct AUWindowPreview: View {
     let onClaim: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 1 : 0.2)) { _ in
             if let image = model.audioUnitInterfaceSnapshot(slotID, place: "window") {
                 Image(nsImage: image)
                     .resizable()

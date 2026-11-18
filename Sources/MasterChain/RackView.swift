@@ -433,7 +433,8 @@ private struct RackSlotView: View {
                     .onTapGesture(count: 2) { model.showEffectsEditor(pair: pair, slot: slot.id) }
                 }
             case .audioUnit:
-                if let unit = model.audioUnit(slot.id) {
+                // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
+                if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                     // The Audio Unit's own interface, scaled to the rack's width.
                     AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
                                      zoom: dragZoom ?? model.rackZoom[slot.id],
@@ -682,10 +683,12 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
+                if !model.reduceGraphics {
                 AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
                                      zoom: dragZoom ?? model.rackZoom[slot.id],
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                     .id(ObjectIdentifier(unit))
+                }
                 DisclosureGroup("Controls", isExpanded: $showControls) {
                     AUParameterList(unit: unit)
                         .padding(.top, 4)

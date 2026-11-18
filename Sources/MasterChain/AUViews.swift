@@ -78,8 +78,9 @@ struct AUParameterList: View {
                 .foregroundStyle(.secondary)
         } else {
             ScrollView {
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    VStack(alignment: .leading, spacing: 6) {
+                TimelineView(.periodic(from: .now, by: GraphicsLoad.reduced ? 2 : 0.5)) { _ in
+                    // Lazy: only the rows on screen ask the plugin for their value texts.
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(parameters, id: \.address) { parameter in
                             row(parameter)
                         }
@@ -175,7 +176,7 @@ struct AUInterfacePanel: View {
     /// A picture of the interface where it is shown, refreshed a few times a second (not
     /// operable); a click brings the real interface here.
     private var livePreview: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 1 : 0.2)) { _ in
             if let image = model.audioUnitInterfaceSnapshot(slotID, place: place) {
                 Image(nsImage: image)
                     .resizable()

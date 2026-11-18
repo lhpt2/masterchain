@@ -329,7 +329,9 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement) }
     }
     /// Open rack windows by key.
+    #if !MINIMAL
     private var rackWindows: [String: RackWindowController] = [:]
+    #endif
 
     /// Placement per JSFX plugin window (by slot), saved.
     @Published private(set) var pluginWindowPlacements: [UUID: RackPlacement] = [:] {
@@ -358,8 +360,10 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(Dictionary(uniqueKeysWithValues: rackZoom.map { ($0.key.uuidString, $0.value) }), forKey: Keys.rackZoom) }
     }
 
+    #if JSFX_GRAPHICS
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
     private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+    #endif
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     private var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
@@ -697,7 +701,7 @@ final class RouterModel: ObservableObject {
             chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
             colorCoding: colorCodePairs, pairColors: pairColors,
-            racks: withWindows ? rackWindows.mapValues(\.rackState) : nil,
+            racks: withWindows ? openRackStates() : nil,
             display: sceneIncludesDisplay
                 ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
                                            reduceGraphics: reduceGraphics, rackCompact: rackCompact,
@@ -776,7 +780,7 @@ final class RouterModel: ObservableObject {
                 }
             }
             // Exactly the scene's rack windows.
-            for key in rackWindows.keys where racks[key] == nil { rackWindows[key]?.close() }
+            closeRacks(except: Set(racks.keys))
             for (key, rack) in racks { restoreRack(key: key, rack) }
         }
         setCurrentScene(url.deletingPathExtension().lastPathComponent)
@@ -848,7 +852,7 @@ final class RouterModel: ObservableObject {
             let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
                                      window: { windows[$0]?.windowState },
                                      rackZoom: { withRack ? zoom[$0] : nil },
-                                     rack: withRack ? rackWindows[Self.rackKey(pair: pair)]?.rackState : nil)
+                                     rack: withRack ? openRackStates()[Self.rackKey(pair: pair)] : nil)
             try preset.encoded().write(to: url, options: .atomic)
             rememberLoadedChain(name, for: pair)
         } catch {
@@ -992,6 +996,7 @@ final class RouterModel: ObservableObject {
         NSWorkspace.shared.open(chainsFolder)
     }
 
+    #if canImport(CYSFX)
     // MARK: JSFX presets (RPL, like REAPER)
 
     /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
@@ -1040,6 +1045,8 @@ final class RouterModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
+
+    #endif
 
     // MARK: EQ presets (same RPL format)
 
@@ -1139,7 +1146,11 @@ final class RouterModel: ObservableObject {
 
     /// Plugin information of a loaded JSFX slot (`nil` if not loaded or failed).
     func jsfxInfo(_ slotID: UUID) -> JSFXInfo? {
-        (effectNodes[slotID] as? JSFXNode)?.info
+        #if canImport(CYSFX)
+        return (effectNodes[slotID] as? JSFXNode)?.info
+        #else
+        return nil
+        #endif
     }
 
     /// Appends a JSFX plugin to the pair's chain. Returns the slot ID.
@@ -1224,6 +1235,7 @@ final class RouterModel: ObservableObject {
 
     /// The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
     /// or `nil` if the slot has no loaded plugin with graphics.
+    #if JSFX_GRAPHICS
     func graphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
         if let renderer = jsfxRenderers[slotID] { return renderer }
         guard let node = effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
@@ -1232,6 +1244,7 @@ final class RouterModel: ObservableObject {
         jsfxRenderers[slotID] = renderer
         return renderer
     }
+    #endif
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
@@ -1256,9 +1269,10 @@ final class RouterModel: ObservableObject {
             // Quitting the app doesn't count as closing: those windows reopen at the next launch.
             if !self.isTerminating { self.forgetOpenWindow(slotID) }
         }
-        let controller: any EffectWindow
+        var made: (any EffectWindow)?
+        #if JSFX_GRAPHICS
         if let renderer = graphicsRenderer(slotID) {
-            controller = JSFXGraphicsWindowController(
+            made = JSFXGraphicsWindowController(
                 title: pluginWindowTitle(slotID), renderer: renderer, slotID: slotID, model: self,
                 placement: pluginWindowPlacement(slotID),
                 showPlacementControls: showPlacementInPluginWindows,
@@ -1269,17 +1283,18 @@ final class RouterModel: ObservableObject {
                     if on { self?.pluginWindowReflow.insert(slotID) } else { self?.pluginWindowReflow.remove(slotID) }
                 },
                 onHidePlacementControls: onHide, onClose: onClose)
-        } else if locateSlot(slotID)?.slot.eqProfileID != nil {
-            controller = EQWindowController(
+        }
+        #endif
+        if made == nil, locateSlot(slotID)?.slot.eqProfileID != nil {
+            made = EQWindowController(
                 title: pluginWindowTitle(slotID), slotID: slotID, model: self,
                 placement: pluginWindowPlacement(slotID),
                 showPlacementControls: showPlacementInPluginWindows,
                 showGainStaging: pluginWindowGainStaging.contains(slotID),
                 onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
                 onHidePlacementControls: onHide, onClose: onClose)
-        } else {
-            return
         }
+        guard let controller = made else { return }
         controller.onChange = { [weak self] in self?.rememberOpenWindow(slotID) }
         jsfxGraphicsWindows[slotID] = controller
         controller.show()
@@ -1304,12 +1319,15 @@ final class RouterModel: ObservableObject {
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
         let key = Self.rackKey(pair: pair)
         rackPlacements[key] = placement
+        #if !MINIMAL
         rackWindows[key]?.apply(placement)
+        #endif
     }
 
     /// Opens a rack window: all chains side by side (`pair == nil`) or one pair's chain.
     /// Open racks reopen at launch (e.g. as desktop widgets).
     func showRack(pair: Int? = nil, activate: Bool = true) {
+        #if !MINIMAL
         if let pair, pair >= pairCount { return }
         let key = Self.rackKey(pair: pair)
         let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair) { [weak self] in
@@ -1320,19 +1338,23 @@ final class RouterModel: ObservableObject {
         rackWindows[key] = rack
         rack.show(placement: rackPlacement(pair: pair), activate: activate)
         saveOpenRacks()
+        #endif
     }
 
     /// Opens a pair's rack window at a saved position, size and placement.
     /// Opens a rack window ("all" or "pair-N") at a saved position, size and placement.
     private func restoreRack(key: String, _ state: ChainPreset.RackWindowState) {
+        #if !MINIMAL
         let pair = Self.rackPair(key: key)
         if let pair, pair >= pairCount { return }
         if let placement = RackPlacement(rawValue: state.placement) { rackPlacements[key] = placement }
         showRack(pair: pair, activate: false)
         rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+        #endif
     }
 
     private func restoreRack(pair: Int, _ state: ChainPreset.RackWindowState) {
+        #if !MINIMAL
         guard pair < pairCount else { return }
         if let placement = RackPlacement(rawValue: state.placement) {
             rackPlacements[Self.rackKey(pair: pair)] = placement
@@ -1340,10 +1362,28 @@ final class RouterModel: ObservableObject {
         showRack(pair: pair, activate: false)
         rackWindows[Self.rackKey(pair: pair)]?.restoreFrame(
             NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+        #endif
     }
 
     private func saveOpenRacks() {
+        #if !MINIMAL
         defaults.set(rackWindows.keys.sorted(), forKey: Keys.rackOpen)
+        #endif
+    }
+
+    /// Position, size and placement of the open rack windows, by rack key (none in Minimal).
+    private func openRackStates() -> [String: ChainPreset.RackWindowState] {
+        #if !MINIMAL
+        return rackWindows.mapValues(\.rackState)
+        #else
+        return [:]
+        #endif
+    }
+
+    private func closeRacks(except keep: Set<String>) {
+        #if !MINIMAL
+        for key in rackWindows.keys where !keep.contains(key) { rackWindows[key]?.close() }
+        #endif
     }
 
     // MARK: Plugin window placement
@@ -1365,9 +1405,13 @@ final class RouterModel: ObservableObject {
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
+            #if JSFX_GRAPHICS
             guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth,
                   jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
             return renderer.size.width * zoom
+            #else
+            return nil
+            #endif
         }
         return widths.max().map { $0 + 24 } ?? 0
     }
@@ -1417,6 +1461,7 @@ final class RouterModel: ObservableObject {
 
     /// Returns a running node for a JSFX slot: the existing one if file and sample rate still
     /// match, otherwise a freshly loaded one. Records load errors.
+    #if canImport(CYSFX)
     private func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
         if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
             node.setSliders(sliders)
@@ -1437,6 +1482,7 @@ final class RouterModel: ObservableObject {
             return nil
         }
     }
+    #endif
 
     var isEffectsEditorVisible: Bool { effectsWindow.isVisible }
 
@@ -1446,11 +1492,17 @@ final class RouterModel: ObservableObject {
 
     /// Whether a rack window is open (`pair == nil`: the rack with all chains).
     func isRackOpen(pair: Int?) -> Bool {
-        rackWindows[Self.rackKey(pair: pair)] != nil
+        #if !MINIMAL
+        return rackWindows[Self.rackKey(pair: pair)] != nil
+        #else
+        return false
+        #endif
     }
 
     func closeRack(pair: Int?) {
+        #if !MINIMAL
         rackWindows[Self.rackKey(pair: pair)]?.close()
+        #endif
     }
 
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {
@@ -1561,7 +1613,14 @@ final class RouterModel: ObservableObject {
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
                     case .jsfx(let path, let sliders):
+                        #if canImport(CYSFX)
                         return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
+                        #else
+                        // No JSFX host in this version: the effect passes audio through.
+                        _ = (path, sliders)
+                        jsfxErrors[slot.id] = String(localized: "This version of MasterChain has no JSFX support.")
+                        return nil
+                        #endif
                     }
                 }()
                 guard let node else { return nil }
@@ -1583,11 +1642,13 @@ final class RouterModel: ObservableObject {
         // Close graphics windows and stop renderers of removed slots (or slots whose plugin
         // no longer has graphics, e.g. after choosing another file).
         for (id, window) in jsfxGraphicsWindows where !slotIDs.contains(id) { window.close() }
+        #if JSFX_GRAPHICS
         for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
             if let window = jsfxGraphicsWindows[id] { window.close() }
             renderer.stop()
             jsfxRenderers[id] = nil
         }
+        #endif
         router.effects.setChains(chains)
     }
 

@@ -434,8 +434,14 @@ struct RoutingView: View {
                 .fixedSize()
             }
 
-            // The first 4 pairs, and the rest on request – instead of a scroll bar in the menu.
-            rows
+            // The first 4 pairs, and the rest on request. All of them: scrollable above 12 channels
+            // (a fixed height – an unbounded ScrollView would collapse in the menu bar window).
+            if showsAll && channelCount > 12 {
+                ScrollView { rows.padding(.trailing, 8) }
+                    .frame(height: 320)
+            } else {
+                rows
+            }
             if channelCount > Self.collapsedChannels {
                 Button {
                     showsAll.toggle()

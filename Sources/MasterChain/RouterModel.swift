@@ -386,6 +386,7 @@ final class RouterModel: ObservableObject {
         static let colorCodePairs = "colorCodePairs"
         static let rackCompact = "rackCompact"
         static let loadedChains = "loadedChains"
+        static let startupStates = "startupStatesByDevice"
         static let pairColors = "pairColors"
         static let restoreWindowsWithChains = "restoreWindowsWithChains"
         static let rackWindowsWithChains = "rackWindowsWithChains"
@@ -475,7 +476,8 @@ final class RouterModel: ObservableObject {
         // keep their last state and reopen their FX windows.
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                self?.applyStartupChains()
+                // A state set for launch sets up everything; otherwise the pairs' launch chains.
+                if self?.applyStartupState() != true { self?.applyStartupChains() }
                 self?.reopenPluginWindows()
             }
         }
@@ -700,6 +702,31 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
+    }
+
+    /// File name of the state the selected interface loads at launch, or `nil` for the last
+    /// state (then the pairs' launch chains apply).
+    var startupState: String? {
+        (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
+    }
+
+    func setStartupState(_ fileName: String?) {
+        var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
+        all[selectedUID] = fileName
+        defaults.set(all, forKey: Keys.startupStates)
+        objectWillChange.send()
+    }
+
+    /// Loads the launch state, if one is set and found. Returns whether it did.
+    private func applyStartupState() -> Bool {
+        guard let fileName = startupState else { return false }
+        let url = statesFolder.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            errorMessage = String(localized: "The state “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
+            return false
+        }
+        loadState(url)
+        return true
     }
 
     func deleteState(_ url: URL) {

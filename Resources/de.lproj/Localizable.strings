@@ -291,3 +291,6 @@
 "More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";
 "Reduce graphics load" = "Grafik schonen";
 "Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected." = "Plugin-Grafiken, Meter und Vorschauen werden seltener aktualisiert – für viele Plugins auf dem Bildschirm. Der Ton bleibt unberührt.";
+"Last state" = "Letzter Zustand";
+"What this audio interface starts with: the last state, or a saved state with everything (it takes precedence over the pairs' launch chains)" = "Womit dieses Audio-Interface startet: mit dem letzten Zustand oder einem gespeicherten State mit allem (er hat Vorrang vor den Start-Ketten der Paare)";
+"The state “%@” set for launch was not found; the last state was kept." = "Der für den Start gewählte State „%@“ wurde nicht gefunden; der letzte Zustand bleibt.";

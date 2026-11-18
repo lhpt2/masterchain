@@ -686,7 +686,7 @@ final class RouterModel: ObservableObject {
         guard let device = selectedDevice else { return }
         guard let name = Self.askForName(title: String(localized: "Save MasterChain scene"),
                                          message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors."),
-                                         defaultName: "") else { return }
+                                         defaultName: currentScene ?? "") else { return }
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }

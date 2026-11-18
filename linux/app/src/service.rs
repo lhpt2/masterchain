@@ -48,6 +48,8 @@ pub struct PluginInfo {
     pub name: String,
     pub author: String,
     pub sliders: Vec<SliderInfo>,
+    /// Size the effect's graphics ask for, if it has graphics.
+    pub gfx: Option<(u32, u32)>,
     pub error: Option<String>,
 }
 
@@ -250,6 +252,7 @@ impl Service {
                 .filter(|s| s.visible)
                 .map(|s| SliderInfo { index: s.index, name: s.name.clone(), default: s.default, min: s.min, max: s.max, step: s.step, choices: s.choices.clone() })
                 .collect(),
+            gfx: fx.info.gfx,
             error: None,
         });
         let failed = self.plugin_errors.iter().map(|(id, e)| PluginInfo { slot: *id, error: Some(e.clone()), ..Default::default() });
@@ -498,6 +501,97 @@ impl Folders {
     }
 }
 
+// --- JSFX graphics ------------------------------------------------------------------------
+//
+// ysfx wants all graphics calls on one dedicated thread, in the process that runs the effect.
+// Windows ask for a frame with their size and input; the thread runs @gfx and writes the
+// pixels (BGRA) to a file in the runtime directory (memory), which the window shows.
+
+struct GfxJob {
+    slot: Uuid,
+    fx: Arc<Jsfx>,
+    input: masterchain_ysfx::GfxInput,
+    reply: std::sync::mpsc::Sender<Result<String, String>>,
+}
+
+static GFX: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<GfxJob>>> = std::sync::OnceLock::new();
+
+pub fn gfx_file(slot: Uuid) -> PathBuf {
+    crate::control::socket_path().with_file_name(format!("masterchain-gfx-{slot}.bgra"))
+}
+
+fn gfx_thread(jobs: std::sync::mpsc::Receiver<GfxJob>) {
+    struct Canvas {
+        canvas: masterchain_ysfx::GfxCanvas,
+        fx: std::sync::Weak<Jsfx>,
+        used: Instant,
+    }
+    let mut canvases: HashMap<Uuid, Canvas> = HashMap::new();
+    while let Ok(job) = jobs.recv() {
+        let entry = canvases.entry(job.slot).or_insert_with(|| Canvas { canvas: Default::default(), fx: Arc::downgrade(&job.fx), used: Instant::now() });
+        if !std::ptr::eq(entry.fx.as_ptr(), Arc::as_ptr(&job.fx)) {
+            // The effect was loaded again: a new canvas has to be set up.
+            *entry = Canvas { canvas: Default::default(), fx: Arc::downgrade(&job.fx), used: Instant::now() };
+        }
+        entry.used = Instant::now();
+        let changed = job.fx.gfx_frame(&mut entry.canvas, &job.input);
+        let path = gfx_file(job.slot);
+        let result = if changed || !path.exists() {
+            std::fs::write(&path, &entry.canvas.pixels).map_err(|e| e.to_string())
+        } else {
+            Ok(())
+        };
+        let (w, h) = (entry.canvas.width, entry.canvas.height);
+        let fps = job.fx.gfx_framerate();
+        drop(job.fx);
+        let _ = job.reply.send(result.map(|_| format!("{w} {h} {} {fps} {}", changed as u8, path.display())));
+        // Canvases of windows that went away.
+        canvases.retain(|slot, c| {
+            let keep = c.used.elapsed() < Duration::from_secs(30) && c.fx.strong_count() > 0;
+            if !keep {
+                let _ = std::fs::remove_file(gfx_file(*slot));
+            }
+            keep
+        });
+    }
+}
+
+/// `gfx <slot> <width> <height> <scale> <x> <y> <buttons> <mods> <wheel> <hwheel> <focused>
+/// <over> [<mods>:<key>:<0|1> …]` → `<width> <height> <changed> <fps> <file>`
+fn gfx_request(args: &str, service: &Mutex<Service>) -> Result<String, String> {
+    let words: Vec<&str> = args.split_whitespace().collect();
+    if words.len() < 12 {
+        return Err("gfx: not enough arguments".into());
+    }
+    let slot: Uuid = words[0].parse().map_err(|_| "gfx: bad slot")?;
+    let num = |i: usize| words[i].parse::<f64>().unwrap_or(0.0);
+    let keys = words[12..]
+        .iter()
+        .filter_map(|k| {
+            let mut parts = k.split(':');
+            Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()? == "1"))
+        })
+        .collect();
+    let input = masterchain_ysfx::GfxInput {
+        width: num(1) as u32,
+        height: num(2) as u32,
+        scale: num(3),
+        mouse_x: num(4) as i32,
+        mouse_y: num(5) as i32,
+        buttons: num(6) as u32,
+        mods: num(7) as u32,
+        wheel: num(8),
+        hwheel: num(9),
+        focused: words[10] == "1",
+        mouse_over: words[11] == "1",
+        keys,
+    };
+    let fx = service.lock().unwrap().jsfx.get(&slot).map(|(_, fx)| fx.clone()).ok_or("gfx: no such effect")?;
+    let (reply, answer) = std::sync::mpsc::channel();
+    GFX.get().ok_or("gfx: not running")?.lock().unwrap().send(GfxJob { slot, fx, input, reply }).map_err(|e| e.to_string())?;
+    answer.recv().map_err(|e| e.to_string())?
+}
+
 fn serve(stream: UnixStream, service: Arc<Mutex<Service>>, quit: Arc<AtomicBool>) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
@@ -505,6 +599,8 @@ fn serve(stream: UnixStream, service: Arc<Mutex<Service>>, quit: Arc<AtomicBool>
         let answer = if line.trim() == "quit" {
             quit.store(true, Ordering::SeqCst);
             Ok(String::new())
+        } else if let Some(args) = line.strip_prefix("gfx ") {
+            gfx_request(args, &service) // without holding the service during the frame
         } else {
             service.lock().unwrap().handle(line.trim())
         };
@@ -532,6 +628,9 @@ pub fn run() -> Result<(), String> {
         let quit = quit.clone();
         ctrlc::set_handler(move || quit.store(true, Ordering::SeqCst)).map_err(|e| e.to_string())?;
     }
+    let (gfx_jobs, gfx_receiver) = std::sync::mpsc::channel();
+    let _ = GFX.set(Mutex::new(gfx_jobs));
+    std::thread::Builder::new().name("jsfx-gfx".into()).spawn(move || gfx_thread(gfx_receiver)).map_err(|e| e.to_string())?;
     let service = Arc::new(Mutex::new(Service::new()));
     {
         let (service, quit) = (service.clone(), quit.clone());
@@ -553,5 +652,11 @@ pub fn run() -> Result<(), String> {
     s.save();
     s.stop();
     let _ = std::fs::remove_file(&path);
+    let prefix = "masterchain-gfx-";
+    for entry in std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(prefix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     Ok(())
 }

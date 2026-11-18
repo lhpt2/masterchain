@@ -27,6 +27,19 @@ mod ffi {
         pub inc: f64,
     }
 
+    #[repr(C)]
+    pub struct ysfx_gfx_config_t {
+        pub user_data: *mut std::ffi::c_void,
+        pub pixel_width: u32,
+        pub pixel_height: u32,
+        pub pixel_stride: u32,
+        pub pixels: *mut u8,
+        pub scale_factor: f64,
+        pub show_menu: extern "C" fn(*mut std::ffi::c_void, *const c_char, i32, i32) -> i32,
+        pub set_cursor: extern "C" fn(*mut std::ffi::c_void, i32),
+        pub get_drop_file: extern "C" fn(*mut std::ffi::c_void, i32) -> *const c_char,
+    }
+
     pub type Reporter = extern "C" fn(userdata: isize, level: u32, message: *const c_char);
 
     extern "C" {
@@ -57,6 +70,14 @@ mod ffi {
         pub fn ysfx_init(fx: *mut ysfx_t);
         pub fn ysfx_fetch_slider_changes(fx: *mut ysfx_t, group: u8) -> u64;
         pub fn ysfx_fetch_slider_automations(fx: *mut ysfx_t, group: u8) -> u64;
+        pub fn ysfx_has_section(fx: *mut ysfx_t, section: u32) -> bool;
+        pub fn ysfx_get_gfx_dim(fx: *mut ysfx_t, dim: *mut u32) -> bool;
+        pub fn ysfx_gfx_setup(fx: *mut ysfx_t, config: *mut ysfx_gfx_config_t);
+        pub fn ysfx_gfx_add_key(fx: *mut ysfx_t, mods: u32, key: u32, press: bool);
+        pub fn ysfx_gfx_update_mouse(fx: *mut ysfx_t, mods: u32, x: i32, y: i32, buttons: u32, wheel: f64, hwheel: f64);
+        pub fn ysfx_gfx_set_window_state(fx: *mut ysfx_t, focused: bool, visible: bool, mouse_over: bool);
+        pub fn ysfx_gfx_run(fx: *mut ysfx_t) -> bool;
+        pub fn ysfx_get_requested_framerate(fx: *mut ysfx_t) -> u32;
         pub fn ysfx_process_float(fx: *mut ysfx_t, ins: *const *const f32, outs: *const *mut f32, num_ins: u32, num_outs: u32, frames: u32);
     }
 }
@@ -80,6 +101,68 @@ pub struct Info {
     pub name: String,
     pub author: String,
     pub sliders: Vec<Slider>,
+    /// The size the effect's graphics ask for (points), if it has graphics.
+    pub gfx: Option<(u32, u32)>,
+}
+
+pub const MOD_SHIFT: u32 = 1;
+pub const MOD_CTRL: u32 = 2;
+pub const MOD_ALT: u32 = 4;
+pub const MOD_SUPER: u32 = 8;
+pub const BUTTON_LEFT: u32 = 1;
+pub const BUTTON_MIDDLE: u32 = 2;
+pub const BUTTON_RIGHT: u32 = 4;
+/// Key codes beyond characters (ysfx's key map).
+pub mod keys {
+    pub const BACKSPACE: u32 = 0x08;
+    pub const ESCAPE: u32 = 0x1b;
+    pub const DELETE: u32 = 0x7f;
+    pub const F1: u32 = 0xe000;
+    pub const LEFT: u32 = 0xe00c;
+    pub const UP: u32 = 0xe00d;
+    pub const RIGHT: u32 = 0xe00e;
+    pub const DOWN: u32 = 0xe00f;
+    pub const PAGE_UP: u32 = 0xe010;
+    pub const PAGE_DOWN: u32 = 0xe011;
+    pub const HOME: u32 = 0xe012;
+    pub const END: u32 = 0xe013;
+    pub const INSERT: u32 = 0xe014;
+}
+
+/// What the window reports for a graphics frame.
+#[derive(Clone, Debug, Default)]
+pub struct GfxInput {
+    /// Size in pixels and the display's scale (pixels per point).
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub mouse_x: i32,
+    pub mouse_y: i32,
+    pub buttons: u32,
+    pub mods: u32,
+    pub wheel: f64,
+    pub hwheel: f64,
+    /// (mods, key, pressed)
+    pub keys: Vec<(u32, u32, bool)>,
+    pub focused: bool,
+    pub mouse_over: bool,
+}
+
+/// The pixels an effect draws into (BGRA). Belongs to the graphics thread.
+#[derive(Default)]
+pub struct GfxCanvas {
+    pub pixels: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    scale: f64,
+}
+
+extern "C" fn no_menu(_: *mut std::ffi::c_void, _: *const c_char, _: i32, _: i32) -> i32 {
+    0
+}
+extern "C" fn no_cursor(_: *mut std::ffi::c_void, _: i32) {}
+extern "C" fn no_drop(_: *mut std::ffi::c_void, _: i32) -> *const c_char {
+    std::ptr::null()
 }
 
 /// A loaded JSFX effect, stereo in and out.
@@ -158,7 +241,12 @@ impl Jsfx {
                     ffi::ysfx_slider_set_value(fx, index, value, true);
                 }
             }
-            let info = Info { name: string(ffi::ysfx_get_name(fx)), author: string(ffi::ysfx_get_author(fx)), sliders: Self::sliders(fx) };
+            let gfx = ffi::ysfx_has_section(fx, 5).then(|| {
+                let mut dim = [0u32; 2];
+                ffi::ysfx_get_gfx_dim(fx, dim.as_mut_ptr());
+                (if dim[0] == 0 { 400 } else { dim[0] }, if dim[1] == 0 { 300 } else { dim[1] })
+            });
+            let info = Info { name: string(ffi::ysfx_get_name(fx)), author: string(ffi::ysfx_get_author(fx)), sliders: Self::sliders(fx), gfx };
             let values = (0..MAX_SLIDERS as u32).map(|i| AtomicU64::new(ffi::ysfx_slider_get_value(fx, i).to_bits())).collect();
             Ok(Self {
                 fx,
@@ -220,6 +308,46 @@ impl Jsfx {
     /// All declared sliders with their current values.
     pub fn slider_values(&self) -> Vec<(u32, f64)> {
         self.info.sliders.iter().map(|s| (s.index, self.slider(s.index))).collect()
+    }
+
+    /// Graphics thread only (always the same one): passes the input on, runs @gfx and
+    /// returns whether the canvas changed. The canvas is (re)set up when the size changes.
+    pub fn gfx_frame(&self, canvas: &mut GfxCanvas, input: &GfxInput) -> bool {
+        if self.info.gfx.is_none() || input.width == 0 || input.height == 0 {
+            return false;
+        }
+        unsafe {
+            let resized = canvas.width != input.width || canvas.height != input.height || canvas.scale != input.scale;
+            if resized {
+                canvas.width = input.width;
+                canvas.height = input.height;
+                canvas.scale = input.scale.max(1.0);
+                canvas.pixels = vec![0; (input.width * input.height * 4) as usize];
+                let mut config = ffi::ysfx_gfx_config_t {
+                    user_data: std::ptr::null_mut(),
+                    pixel_width: canvas.width,
+                    pixel_height: canvas.height,
+                    pixel_stride: canvas.width * 4,
+                    pixels: canvas.pixels.as_mut_ptr(),
+                    scale_factor: canvas.scale,
+                    show_menu: no_menu,
+                    set_cursor: no_cursor,
+                    get_drop_file: no_drop,
+                };
+                ffi::ysfx_gfx_setup(self.fx, &mut config);
+            }
+            ffi::ysfx_gfx_set_window_state(self.fx, input.focused, true, input.mouse_over);
+            ffi::ysfx_gfx_update_mouse(self.fx, input.mods, input.mouse_x, input.mouse_y, input.buttons, input.wheel, input.hwheel);
+            for &(mods, key, press) in &input.keys {
+                ffi::ysfx_gfx_add_key(self.fx, mods, key, press);
+            }
+            ffi::ysfx_gfx_run(self.fx) || resized
+        }
+    }
+
+    /// Frames per second the graphics ask for.
+    pub fn gfx_framerate(&self) -> u32 {
+        unsafe { ffi::ysfx_get_requested_framerate(self.fx) }.clamp(1, 60)
     }
 
     /// Audio thread only (one at a time): processes a stereo block in place (in pieces of the
@@ -319,6 +447,19 @@ mod tests {
         assert!((l[100] + 0.5).abs() < 1e-3, "{}", l[100]);
         assert_eq!(fx.slider(1), 1.0);
         assert!(Jsfx::load("/nonexistent", 48_000.0, 512, &[]).is_err());
+        assert_eq!(fx.info.gfx, None);
+
+        let gfx_path = dir.join("draw.jsfx");
+        std::fs::write(&gfx_path, "desc:Draw\n@gfx 200 100\ngfx_r=1;gfx_g=0;gfx_b=0;gfx_a=1;\ngfx_rect(10,10,50,20);\ngfx_x=10;gfx_y=50;gfx_drawstr(\"Hello\");\n").unwrap();
+        let fx = Jsfx::load(gfx_path.to_str().unwrap(), 48_000.0, 512, &[]).unwrap();
+        assert_eq!(fx.info.gfx, Some((200, 100)));
+        let mut canvas = GfxCanvas::default();
+        let input = GfxInput { width: 200, height: 100, scale: 1.0, ..Default::default() };
+        assert!(fx.gfx_frame(&mut canvas, &input));
+        let px = |x: usize, y: usize| &canvas.pixels[(y * 200 + x) * 4..(y * 200 + x) * 4 + 3];
+        assert_eq!(px(20, 15), &[0, 0, 255]); // BGR: red rectangle
+        let text: usize = (50..60).flat_map(|y| (10..50).map(move |x| (x, y))).filter(|&(x, y)| px(x, y)[2] > 100).count();
+        assert!(text > 10, "text drawn: {text} pixels");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

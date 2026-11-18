@@ -7,7 +7,8 @@ default output, so every application plays to it. Its monitor feeds MasterChain,
 each pair's effect chain and plays to the selected interface's outputs. Quitting gives the
 default output back.
 
-Effects: the built-in 10-band EQ and JSFX (via ysfx, without graphics – sliders instead).
+Effects: the built-in 10-band EQ and JSFX (via ysfx) with their own graphics – drawn by the
+background service and shown in the effect's window or rack – or as sliders.
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.
 
 Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use the same files as
@@ -32,7 +33,7 @@ From the main window, racks and effects open as further windows too.
 
 Needs the ysfx submodule: `git submodule update --init ThirdParty/ysfx`.
 
-    sudo apt install libjack-jackd2-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
+    sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain
 
 Engine test against a running JACK server: `cargo test -p masterchain -- --ignored`.

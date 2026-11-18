@@ -10,6 +10,45 @@ const YSFX_SOURCES: &[&str] = &[
     "ysfx_api_reaper.cpp", "ysfx_api_file.cpp", "ysfx_api_gfx.cpp", "ysfx_eel_utils.cpp",
     "ysfx_preprocess.cpp",
 ];
+/// Graphics: LICE draws, SWELL (headless, fonts through FreeType) provides the GDI calls.
+const GFX_SOURCES: &[&str] = &[
+    "thirdparty/WDL/source/WDL/lice/lice.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_arc.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_colorspace.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_image.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_line.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_palette.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_texgen.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_text.cpp",
+    "thirdparty/WDL/source/WDL/lice/lice_textnew.cpp",
+    "sources/lice_stb/lice_stb_loaders.cpp",
+    "sources/lice_stb/lice_stb_bmp.cpp",
+    "sources/lice_stb/lice_stb_gif.cpp",
+    "sources/lice_stb/lice_stb_jpg.cpp",
+    "sources/lice_stb/lice_stb_png.cpp",
+    "sources/lice_stb/lice_stb_write.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-ini.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-appstub-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-dlg-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-gdi-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-gdi-lice.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-generic-headless.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-kb-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-menu-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-misc-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-miscdlg-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-modstub-generic.cpp",
+    "thirdparty/WDL/source/WDL/swell/swell-wnd-generic.cpp",
+];
+
+/// Include directories of a system library, from pkg-config.
+fn pkg_includes(name: &str) -> Vec<PathBuf> {
+    let output = std::process::Command::new("pkg-config").args(["--cflags-only-I", name]).output();
+    let text = output.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    text.split_whitespace().filter_map(|f| f.strip_prefix("-I")).map(PathBuf::from).collect()
+}
+
 const EEL_SOURCES: &[&str] = &[
     "nseel-caltab.c", "nseel-cfunc.c", "nseel-compiler.c", "nseel-eval.c", "nseel-lextab.c",
     "nseel-ram.c", "nseel-yylex.c",
@@ -31,10 +70,15 @@ fn main() {
             ("WDL_FFT_REALSIZE", Some("8")),
             ("WDL_LINEPARSE_ATOF", Some("ysfx_wdl_atof")),
             ("NSEEL_ATOF", Some("ysfx_wdl_atof")),
-            ("YSFX_NO_GFX", None),
+            ("SWELL_LICE_GDI", None),
+            ("SWELL_FREETYPE", None),
+            ("SWELL_FONTCONFIG", None),
             ("_FILE_OFFSET_BITS", Some("64")),
         ] {
             build.define(name, value);
+        }
+        for dir in pkg_includes("freetype2").into_iter().chain(pkg_includes("fontconfig")) {
+            build.include(dir);
         }
         build.flag_if_supported("-fsigned-char").warnings(false).flag_if_supported("-w");
     };
@@ -56,9 +100,14 @@ fn main() {
     for file in YSFX_SOURCES {
         cpp.file(root.join("sources").join(file));
     }
+    for file in GFX_SOURCES {
+        cpp.file(root.join(file));
+    }
     cpp.compile("ysfx");
 
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rustc-link-lib=freetype");
+    println!("cargo:rustc-link-lib=fontconfig");
     println!("cargo:rustc-link-lib=dl");
     println!("cargo:rustc-link-lib=pthread");
 }

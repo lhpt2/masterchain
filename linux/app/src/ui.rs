@@ -11,6 +11,7 @@ use masterchain_core::effects::{EffectKind, EffectSlot};
 use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
 use masterchain_core::json;
 use masterchain_core::routing::{ChannelSource, RoutingPreset};
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -35,6 +36,11 @@ pub struct App {
     /// Local edits to send to the service.
     edited: bool,
     error: Option<String>,
+    /// JSFX graphics: the last frame per slot, slots shown as sliders instead, the one with
+    /// keyboard focus.
+    textures: HashMap<Uuid, egui::TextureHandle>,
+    show_sliders: HashSet<Uuid>,
+    gfx_focus: Option<Uuid>,
 }
 
 impl App {
@@ -51,6 +57,9 @@ impl App {
             chain_names: Vec::new(),
             edited: false,
             error: None,
+            textures: HashMap::new(),
+            show_sliders: HashSet::new(),
+            gfx_focus: None,
         };
         app.fetch();
         app.scene_name = app.model.scene_name.clone();
@@ -453,7 +462,7 @@ impl App {
                     self.edited |= eq_editor(ui, profile);
                 }
             }
-            EffectKind::Jsfx { .. } => self.jsfx_panel(ui, pair, index),
+            EffectKind::Jsfx { .. } => self.jsfx_panel(ui, pair, index, !in_rack),
             _ => {
                 ui.weak("Not available on Linux –\nkept in the setup,\naudio passes through.");
             }
@@ -462,7 +471,7 @@ impl App {
 }
 
 impl App {
-    fn jsfx_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+    fn jsfx_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, fill: bool) {
         let id = self.model.chains[pair][index].id;
         let Some(plugin) = self.plugin(id).cloned() else {
             ui.weak("Loading…");
@@ -472,6 +481,24 @@ impl App {
             ui.colored_label(ui.visuals().warn_fg_color, error);
             ui.weak("Audio passes through.");
             return;
+        }
+        if let Some(size) = plugin.gfx {
+            let mut sliders = self.show_sliders.contains(&id);
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!sliders, "Graphics").clicked() {
+                    sliders = false;
+                }
+                if ui.selectable_label(sliders, "Sliders").clicked() {
+                    sliders = true;
+                }
+            });
+            if sliders {
+                self.show_sliders.insert(id);
+            } else {
+                self.show_sliders.remove(&id);
+                self.gfx_view(ui, id, size, fill);
+                return;
+            }
         }
         if !plugin.author.is_empty() {
             ui.weak(format!("{} · {}", plugin.name, plugin.author));
@@ -513,6 +540,134 @@ impl App {
         }
         self.edited |= changed;
     }
+}
+
+impl App {
+    /// An effect's own graphics: rendered by the service, shown here, input passed back.
+    fn gfx_view(&mut self, ui: &mut egui::Ui, id: Uuid, requested: (u32, u32), fill: bool) {
+        let size = if fill {
+            ui.available_size().max(egui::vec2(120.0, 80.0))
+        } else {
+            egui::vec2(requested.0 as f32, requested.1 as f32)
+        };
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        if response.clicked() || response.drag_started() || response.secondary_clicked() {
+            self.gfx_focus = Some(id);
+        }
+        let focused = self.gfx_focus == Some(id);
+        let ppp = ui.ctx().pixels_per_point();
+        let (input, keys) = ui.input(|i| {
+            let m = i.modifiers;
+            let mods = (m.shift as u32) * masterchain_ysfx::MOD_SHIFT
+                | (m.ctrl as u32) * masterchain_ysfx::MOD_CTRL
+                | (m.alt as u32) * masterchain_ysfx::MOD_ALT
+                | (m.mac_cmd as u32) * masterchain_ysfx::MOD_SUPER;
+            let pos = i.pointer.latest_pos().map_or(egui::pos2(-1.0, -1.0), |p| ((p - rect.min) * ppp).to_pos2());
+            let buttons = (i.pointer.primary_down() as u32) * masterchain_ysfx::BUTTON_LEFT
+                | (i.pointer.middle_down() as u32) * masterchain_ysfx::BUTTON_MIDDLE
+                | (i.pointer.secondary_down() as u32) * masterchain_ysfx::BUTTON_RIGHT;
+            let over = i.pointer.latest_pos().is_some_and(|p| rect.contains(p));
+            let (wheel, hwheel) = if over { (i.smooth_scroll_delta().y / 50.0, i.smooth_scroll_delta().x / 50.0) } else { (0.0, 0.0) };
+            let mut keys = Vec::new();
+            if focused {
+                for event in &i.events {
+                    match event {
+                        egui::Event::Text(text) => {
+                            for c in text.chars() {
+                                keys.push(format!("{mods}:{}:1", c as u32));
+                                keys.push(format!("{mods}:{}:0", c as u32));
+                            }
+                        }
+                        egui::Event::Key { key, pressed, modifiers, .. } => {
+                            let code = key_code(*key, modifiers.ctrl || modifiers.alt);
+                            if let Some(code) = code {
+                                keys.push(format!("{mods}:{code}:{}", *pressed as u8));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let input = format!(
+                "{} {} {} {:.0} {:.0} {buttons} {mods} {wheel:.3} {hwheel:.3} {} {}",
+                (size.x * ppp) as u32,
+                (size.y * ppp) as u32,
+                ppp,
+                pos.x,
+                pos.y,
+                focused as u8,
+                over as u8
+            );
+            (input, keys)
+        });
+        let answer = self.client.request(&format!("gfx {id} {input} {}", keys.join(" ")));
+        let parts: Vec<String> = answer.as_deref().unwrap_or("").splitn(5, ' ').map(str::to_string).collect();
+        if let [w, h, changed, _fps, path] = parts.as_slice() {
+            let (w, h): (usize, usize) = (w.parse().unwrap_or(0), h.parse().unwrap_or(0));
+            if changed == "1" || !self.textures.contains_key(&id) {
+                if let Ok(mut pixels) = std::fs::read(path) {
+                    if pixels.len() == w * h * 4 && w > 0 {
+                        for px in pixels.chunks_exact_mut(4) {
+                            px.swap(0, 2); // BGRA → RGBA
+                            px[3] = 255;
+                        }
+                        let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+                        match self.textures.get_mut(&id) {
+                            Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
+                            None => {
+                                let texture = ui.ctx().load_texture(format!("gfx-{id}"), image, egui::TextureOptions::LINEAR);
+                                self.textures.insert(id, texture);
+                            }
+                        }
+                    }
+                }
+            }
+        } else if let Err(e) = answer {
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, e, egui::FontId::default(), ui.visuals().warn_fg_color);
+        }
+        if let Some(texture) = self.textures.get(&id) {
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(texture.id(), rect, uv, egui::Color32::WHITE);
+        }
+        if focused {
+            ui.painter().rect_stroke(rect, 2.0, ui.visuals().selection.stroke, egui::StrokeKind::Outside);
+        }
+    }
+}
+
+/// ysfx key code for keys that don't come as text (and letters with Ctrl/Alt).
+fn key_code(key: egui::Key, with_modifier: bool) -> Option<u32> {
+    use egui::Key::*;
+    use masterchain_ysfx::keys;
+    Some(match key {
+        Backspace => keys::BACKSPACE,
+        Escape => keys::ESCAPE,
+        Delete => keys::DELETE,
+        Enter => 13,
+        Tab => 9,
+        ArrowLeft => keys::LEFT,
+        ArrowUp => keys::UP,
+        ArrowRight => keys::RIGHT,
+        ArrowDown => keys::DOWN,
+        PageUp => keys::PAGE_UP,
+        PageDown => keys::PAGE_DOWN,
+        Home => keys::HOME,
+        End => keys::END,
+        Insert => keys::INSERT,
+        F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12 => {
+            keys::F1 + ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"].iter().position(|n| *n == key.name())? as u32
+        }
+        _ if with_modifier => {
+            let name = key.name();
+            let c = name.chars().next()?;
+            if name.len() == 1 && c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase() as u32
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    })
 }
 
 fn slot_title(slot: &EffectSlot) -> String {

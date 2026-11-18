@@ -76,6 +76,18 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     public enum Effect: Codable, Equatable, Sendable {
         case eq(EQProfile)
         case jsfx(path: String, sliders: [Int: Double])
+        case audioUnit(AUComponent, state: Data?)
+    }
+
+    private enum CodingKeys: String, CodingKey { case version, name, slots, rack }
+
+    /// Effects of a kind this version doesn't know are left out (see `LossyArray`).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+        name = try c.decode(String.self, forKey: .name)
+        slots = try c.decode(LossyArray<Slot>.self, forKey: .slots).elements
+        rack = try c.decodeIfPresent(RackWindowState.self, forKey: .rack)
     }
 
     public init(name: String, slots: [Slot], rack: RackWindowState? = nil) {
@@ -101,6 +113,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 effect = .eq(profile)
             case .jsfx(let path, let sliders):
                 effect = .jsfx(path: path, sliders: sliders)
+            case .audioUnit(let component, let state):
+                effect = .audioUnit(component, state: state)
             }
             return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
                         window: window(slot.id), rackZoom: rackZoom(slot.id))
@@ -123,6 +137,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 kind = .eq(profileID: id)
             case .jsfx(let path, let sliders):
                 kind = .jsfx(path: path, sliders: sliders)
+            case .audioUnit(let component, let state):
+                kind = .audioUnit(component, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain)

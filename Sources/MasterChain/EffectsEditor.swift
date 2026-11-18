@@ -89,9 +89,13 @@ final class EffectsSelection: ObservableObject {
 /// Category filter of the plugin browser.
 enum BrowserCategory: Hashable {
     case all
+    case builtIn
+    case jsfxAll
     case tag(String)
     case untagged
     case folder(String)
+    case auAll
+    case auManufacturer(String)
 }
 
 /// What the plugin browser is used for.
@@ -149,10 +153,10 @@ struct EffectsEditorView: View {
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
-        #if canImport(CYSFX)
+        #if !MINIMAL
         .sheet(item: $selection.jsfxBrowser) { mode in
-            JSFXBrowser(mode: mode) { path in
-                pick(path, mode: mode)
+            PluginBrowser(mode: mode) { choice in
+                pick(choice, mode: mode)
             } onCancel: {
                 selection.jsfxBrowser = nil
             }
@@ -161,14 +165,44 @@ struct EffectsEditorView: View {
         #endif
     }
 
-    private func pick(_ path: String, mode: JSFXBrowserMode) {
+    #if !MINIMAL
+    private func pick(_ choice: PluginChoice, mode: JSFXBrowserMode) {
         selection.jsfxBrowser = nil
-        switch mode {
-        case .add:
-            if let id = model.addJSFX(path: path, to: selection.pair) { selection.slotID = id }
-        case .replace(let slotID):
-            model.replaceJSFX(slotID, in: selection.pair, path: path)
+        let pair = selection.pair
+        switch (mode, choice) {
+        case (.add, .eq):
+            if let id = model.addEQ(to: pair) { selection.slotID = id }
+        case (.add, .jsfx(let path)):
+            if let id = model.addJSFX(path: path, to: pair) { selection.slotID = id }
+        case (.add, .audioUnit(let component)):
+            #if AUDIO_UNITS
+            if let id = model.addAudioUnit(component, to: pair) { selection.slotID = id }
+            #else
+            _ = component
+            #endif
+        case (.replace(let slotID), .eq):
+            model.replaceWithEQ(slotID, in: pair)
+        case (.replace(let slotID), .jsfx(let path)):
+            model.replaceJSFX(slotID, in: pair, path: path)
+        case (.replace(let slotID), .audioUnit(let component)):
+            #if AUDIO_UNITS
+            model.replaceWithAudioUnit(slotID, in: pair, component: component)
+            #else
+            _ = (slotID, component)
+            #endif
         }
+    }
+    #endif
+
+    /// Add an effect: the plugin browser, or – in the Minimal version, which has only the EQ –
+    /// a 10-band EQ right away.
+    private func addEffect() {
+        guard chain.count < EffectChain.maxSlotsPerPair else { return }
+        #if MINIMAL
+        if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
+        #else
+        selection.jsfxBrowser = .add
+        #endif
     }
 
     private func fixSelection() {
@@ -225,7 +259,7 @@ struct EffectsEditorView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
-                        if chain.count < EffectChain.maxSlotsPerPair { selection.jsfxBrowser = .add }
+                        addEffect()
                     }
             )
             .help("Double-click the empty space to add an effect")
@@ -238,14 +272,8 @@ struct EffectsEditorView: View {
             Divider()
 
             HStack(spacing: 8) {
-                Menu {
-                    Button("10-band EQ") {
-                        if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
-                    }
-                    if Features.jsfx {
-                        Button("JSFX plugin…") { selection.jsfxBrowser = .add }
-                    }
-                } label: {
+                // Like REAPER: one button, the browser lists every kind of effect.
+                Button { addEffect() } label: {
                     Label("Add", systemImage: "plus")
                 }
                 .fixedSize()
@@ -312,17 +340,18 @@ struct EffectsEditorView: View {
             Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
                 .disabled(index == chain.count - 1)
             Divider()
-            Menu("Replace with") {
-                Button("10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
-                    .disabled(slot.eqProfileID != nil)
-                if Features.jsfx {
-                    Button("JSFX plugin…") {
-                        selection.slotID = slot.id
-                        selection.jsfxBrowser = .replace(slotID: slot.id)
-                    }
-                }
+            #if MINIMAL
+            if slot.eqProfileID == nil {
+                Button("Replace with 10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
+                Divider()
+            }
+            #else
+            Button("Replace…") {
+                selection.slotID = slot.id
+                selection.jsfxBrowser = .replace(slotID: slot.id)
             }
             Divider()
+            #endif
             Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
         }
     }
@@ -358,6 +387,13 @@ struct EffectsEditorView: View {
                 #else
                 let _ = (path, sliders)
                 Text("JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged.")
+                    .foregroundStyle(.secondary)
+                #endif
+            case .audioUnit(let component, _):
+                #if AUDIO_UNITS
+                AUEditor(slotID: slot.id, component: component)
+                #else
+                Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
                     .foregroundStyle(.secondary)
                 #endif
             }

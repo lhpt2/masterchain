@@ -6,18 +6,21 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
-> **Three versions**, one branch each, with the same code (they differ only in what
+> **Four versions**, one branch each, with the same code (they differ only in what
 > `Package.swift` builds in, see `Sources/MasterChain/Features.swift`):
 >
 > | Version | Branch | Effects |
 > |---|---|---|
+> | **Full** | `au_support` | everything: 10-band EQ, JSFX plugins with their graphics, and Audio Units (work in progress) |
+> | **Graphics** | `jsfx-graphics` | 10-band EQ and JSFX plugins with their own graphics (`@gfx`), the rack with plugin graphics and plugin windows |
 > | **Basic** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
-> | **Graphics** | `jsfx-graphics` | like Basic, plus the JSFX plugins' own graphics (`@gfx`), the rack with plugin graphics and plugin windows (experimental) |
-> | **Minimal** | `minimal` | only the built-in 10-band EQ, no third-party code |
+> | **Minimal** | `minimal` | only the built-in 10-band EQ – no plugins, no rack, no third-party code |
 >
-> Everything else (routing, volume, chains, presets, rack, colors, gain staging, …) is the same.
-> Parts of this README about JSFX don't apply to Minimal, and parts about plugin graphics only
-> apply to Graphics.
+> Everything else (routing, volume, chains, scenes, presets, colors, gain staging, …) is the same,
+> and chains and scenes can be loaded in every version: what a smaller version doesn't have (an
+> Audio Unit, a JSFX plugin) stays in its place and passes the audio through. Parts of this README
+> about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
+> Graphics and Full, about the rack not to Minimal.
 
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
@@ -139,7 +142,7 @@ volume stays untouched. If MasterChain is off, or no pair follows the keys, the 
 usual.
 
 **About** (bottom of the menu) shows the version (with the commit and branch it was built from),
-the variant (Graphics, Basic or Minimal), the license and the licenses of the bundled third-party code.
+the variant (Full, Graphics, Basic or Minimal), the license and the licenses of the bundled third-party code.
 
 ## How it works
 
@@ -324,12 +327,28 @@ earlier macOS versions otherwise. The pair colors tint the glass. EQ curves keep
 so they stay readable on any background.
 
 **Reduce graphics load** (same menu) refreshes plugin graphics (at most 15 frames per second),
-level meters and previews less often, to keep the Mac responsive with many plugins on screen. The
+level meters, Audio Unit previews and parameter lists less often, and the rack shows Audio Units as a line instead of their live interface, to keep the Mac responsive with many plugins on screen. The
 audio is not affected.
 
 **Minimal title bars** (same menu) hides the title of FX, EQ and rack windows and makes their
 title bar see-through, so they look more like widgets. The window buttons and the controls on the
 right stay (of the window buttons only close), and you still drag the window by its title bar.
+
+### Audio Units (Full version, work in progress)
+
+**Add** in the effects window (or a double-click on the empty space of the chain list; *Replace…* when you right-click an effect) opens one plugin browser for
+all formats, like REAPER's: the built-in EQ, JSFX plugins and the Audio Unit effects installed on this Mac
+(AUv2 and AUv3), with categories (format, JSFX tags and folders, AU manufacturers) and search. Audio Units are
+the ones macOS has registered (AUv2 in `/Library/Audio/Plug-Ins/Components` or
+`~/Library/Audio/Plug-Ins/Components`, AUv3 with their app); *Show AU folder* (in the row under the search field) opens the latter,
+*Reload* reads them again (the list also updates by itself when plugins are installed), and
+*Hide Apple's effects* leaves out the ones macOS brings along. An Audio Unit runs in the chain like any other effect: bypass, gain staging, Out = In,
+saved chains. *Open in window* shows its own interface (or the generic one macOS provides), which scales with the window (keeping its proportions); the
+effects window shows its interface too (scaled), or with *Controls* its parameters as sliders; the rack shows its interface too (scaled to the rack's width; parameters under *Controls*). Its settings are saved with the
+slot (every 30 seconds, when its window closes, when a chain is saved and when MasterChain quits).
+**Presets** (effects window and rack): the unit's own factory presets, and your presets as
+`.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
+GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
 ### Rack
 

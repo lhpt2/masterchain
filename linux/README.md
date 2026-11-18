@@ -7,9 +7,12 @@ default output, so every application plays to it. Its monitor feeds MasterChain,
 each pair's effect chain and plays to the selected interface's outputs. Quitting gives the
 default output back.
 
-Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/chains`) use the same files as
-the macOS app. Effects that don't exist on Linux (Audio Units, JSFX for now) are kept in the
-files and pass audio through.
+Effects: the built-in 10-band EQ and JSFX (via ysfx, without graphics – sliders instead).
+JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.
+
+Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx chains`) use the same files as
+the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
+Audio Units are kept in the files and pass audio through.
 
 ## Background and windows
 
@@ -26,6 +29,8 @@ can be closed again:
 From the main window, racks and effects open as further windows too.
 
 ## Build
+
+Needs the ysfx submodule: `git submodule update --init ThirdParty/ysfx`.
 
     sudo apt install libjack-jackd2-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain

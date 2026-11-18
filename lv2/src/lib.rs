@@ -527,7 +527,8 @@ impl World {
     }
 }
 
-const ATOM_CAPACITY: usize = 8192;
+/// Room for atom messages (some plugins, e.g. x42 scopes, need more than 8 KiB).
+const ATOM_CAPACITY: usize = 65536;
 
 /// Features handed to plugins: URID map/unmap and the options (block size, sample rate).
 struct Host {

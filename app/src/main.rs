@@ -29,7 +29,9 @@ MasterChain – several outputs, one effect chain each
   masterchain delete-chain <name>                     masterchain list plugins
   masterchain add <output> eq | <JSFX> | lv2:<URI>    masterchain remove <output> <n>
   masterchain bypass <output> [on|off]   masterchain separate <output> <n> on|off   masterchain restart <slot>
-  masterchain device <name>      masterchain default on|off
+  masterchain add-output [<channel> <device>]       masterchain remove-output <output>
+  masterchain output <output> system | <channel> <device>   (channel from 0: 0 → 1/2, 2 → 3/4)
+  masterchain default on|off
   masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
   masterchain start | stop | status | quit
   masterchain list scenes | chains | devices | outputs | jsfx";

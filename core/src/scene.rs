@@ -36,6 +36,32 @@ pub struct Scene {
     pub racks: Option<Opaque>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<Opaque>,
+    /// Linux: where each pair plays (the macOS app ignores this and uses its device).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<OutputTarget>,
+}
+
+/// Where a pair plays: the system output (the device that was the default output before
+/// MasterChain), or a device's channel pair.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputTarget {
+    /// The device (as PipeWire/JACK names it); empty: the system output.
+    #[serde(default)]
+    pub device: String,
+    /// Its first channel (0-based): 0 → 1/2, 2 → 3/4, …
+    #[serde(default)]
+    pub channel: usize,
+}
+
+impl OutputTarget {
+    pub fn system() -> Self {
+        Self::default()
+    }
+
+    pub fn is_system(&self) -> bool {
+        self.device.is_empty()
+    }
 }
 
 fn one() -> i64 {

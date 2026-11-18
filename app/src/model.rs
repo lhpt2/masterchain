@@ -7,7 +7,7 @@ use masterchain_core::effects::{EffectKind, EffectSlot, MAX_SLOTS_PER_PAIR};
 use masterchain_core::eq::{db_to_gain, EqProcessor, EqProfile};
 use masterchain_core::json;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
-use masterchain_core::scene::Scene;
+use masterchain_core::scene::{OutputTarget, Scene};
 use masterchain_core::volume::PairVolume;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -86,7 +86,8 @@ pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), Str
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub scene_name: String,
-    pub device_name: String,
+    /// Where each pair plays.
+    pub outputs: Vec<OutputTarget>,
     pub routes: Vec<i64>,
     pub leaders: Vec<i64>,
     pub volumes: Vec<PairVolume>,
@@ -105,8 +106,10 @@ pub fn parse_pair(text: &str, pair_count: usize, channels: usize) -> Option<usiz
 
 pub struct Model {
     pub scene_name: String,
-    pub device_name: String,
-    /// Source per output channel of the device.
+    /// Where each pair plays (pair 1/2: the system output, unless changed). The number of
+    /// pairs is the number of outputs.
+    pub outputs: Vec<OutputTarget>,
+    /// Source per channel (two per pair).
     pub routes: Vec<ChannelSource>,
     /// Per pair: the pair it follows (aux output), if any.
     pub leaders: Vec<Option<usize>>,
@@ -119,11 +122,12 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn new(channels: usize) -> Self {
+    /// A setup with one pair, playing to the system output.
+    pub fn new() -> Self {
         let mut model = Self {
             scene_name: String::new(),
-            device_name: String::new(),
-            routes: RoutingPreset::StereoAllPairs.routes(channels),
+            outputs: vec![OutputTarget::system()],
+            routes: RoutingPreset::StereoAllPairs.routes(2),
             leaders: Vec::new(),
             volumes: Vec::new(),
             chains: Vec::new(),
@@ -131,7 +135,7 @@ impl Model {
             profiles: HashMap::new(),
             rest: None,
         };
-        model.fit(channels);
+        model.fit();
         model
     }
 
@@ -147,16 +151,52 @@ impl Model {
         routing::pair_label(pair, self.channels())
     }
 
-    /// Adapts to a device with `channels` outputs (new pairs start routed, settings of pairs
-    /// beyond the device are kept).
-    pub fn fit(&mut self, channels: usize) {
+    /// Makes everything per pair match the outputs (new pairs start routed L/R).
+    pub fn fit(&mut self) {
+        if self.outputs.is_empty() {
+            self.outputs.push(OutputTarget::system());
+        }
+        let pairs = self.outputs.len();
         let raw: Vec<i64> = self.routes.iter().map(|r| r.raw() as i64).collect();
-        self.routes = routing::decode_routes(Some(&raw), channels);
-        let pairs = routing::pair_count(channels).max(self.chains.len());
+        self.routes = routing::decode_routes(Some(&raw), 2 * pairs);
         self.leaders.resize(pairs, None);
         self.volumes.resize(pairs, PairVolume::default());
         self.chains.resize(pairs, Vec::new());
         self.chain_bypassed.resize(pairs, false);
+    }
+
+    /// Adds a pair playing to `target`; its index.
+    pub fn add_output(&mut self, target: OutputTarget) -> usize {
+        self.outputs.push(target);
+        self.fit();
+        self.outputs.len() - 1
+    }
+
+    /// Removes a pair (not the first) with its chain and settings.
+    pub fn remove_output(&mut self, pair: usize) -> bool {
+        if pair == 0 || pair >= self.outputs.len() {
+            return false;
+        }
+        self.outputs.remove(pair);
+        self.routes.drain(2 * pair..(2 * pair + 2).min(self.routes.len()));
+        self.volumes.remove(pair);
+        for slot in self.chains.remove(pair) {
+            if let Some(id) = slot.eq_profile_id() {
+                self.profiles.remove(&id);
+            }
+        }
+        self.chain_bypassed.remove(pair);
+        self.leaders.remove(pair);
+        // Pairs that followed it play their own chain again; later ones move up.
+        for leader in self.leaders.iter_mut() {
+            *leader = match *leader {
+                Some(l) if l == pair => None,
+                Some(l) if l > pair => Some(l - 1),
+                other => other,
+            };
+        }
+        self.fit();
+        true
     }
 
     pub fn leader(&self, pair: usize) -> Option<usize> {
@@ -271,7 +311,7 @@ impl Model {
     pub fn state(&self) -> State {
         State {
             scene_name: self.scene_name.clone(),
-            device_name: self.device_name.clone(),
+            outputs: self.outputs.clone(),
             routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
             leaders: self.leaders.iter().map(|l| l.map_or(-1, |l| l as i64)).collect(),
             volumes: self.volumes.clone(),
@@ -281,17 +321,17 @@ impl Model {
         }
     }
 
-    /// Takes over an edited setup (the device stays as it is).
+    /// Takes over an edited setup.
     pub fn apply_state(&mut self, state: State) {
-        let channels = self.channels();
         self.scene_name = state.scene_name;
-        self.routes = routing::decode_routes(Some(&state.routes), channels);
+        self.outputs = state.outputs;
+        self.routes = routing::decode_routes(Some(&state.routes), 2 * self.outputs.len().max(1));
         self.leaders = state.leaders.iter().map(|&l| usize::try_from(l).ok()).collect();
         self.volumes = state.volumes;
         self.chains = state.chains;
         self.chain_bypassed = state.chain_bypassed;
         self.profiles = state.profiles.into_iter().map(|p| (p.id, p)).collect();
-        self.fit(channels);
+        self.fit();
     }
 
     // --- Files ------------------------------------------------------------------------------
@@ -302,7 +342,15 @@ impl Model {
         Scene {
             version: 1,
             name: self.scene_name.clone(),
-            device_name: self.device_name.clone(),
+            // For the macOS app (which plays to one device): the device of the first pair that
+            // has one named.
+            device_name: self
+                .outputs
+                .iter()
+                .find(|o| !o.is_system())
+                .map(|o| o.device.clone())
+                .or_else(|| rest.as_ref().map(|r| r.device_name.clone()))
+                .unwrap_or_default(),
             routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
             follows: (0..pairs).map(|p| self.leaders[p].map_or(-1, |l| l as i64)).collect(),
             volumes: self.volumes.clone(),
@@ -313,15 +361,27 @@ impl Model {
             pair_colors: rest.as_ref().map(|r| r.pair_colors.clone()).unwrap_or_default(),
             racks: rest.as_ref().and_then(|r| r.racks.clone()),
             display: rest.and_then(|r| r.display),
+            outputs: self.outputs.clone(),
         }
     }
 
-    /// Takes over a scene, keeping the current device.
+    /// Takes over a scene. One without Linux outputs (from the Mac, or older): a pair per
+    /// channel pair of its device – the first one plays to the system output.
     pub fn apply_scene(&mut self, scene: Scene) {
-        let channels = self.channels();
         self.scene_name = scene.name.clone();
+        self.outputs = if scene.outputs.is_empty() {
+            let pairs = routing::pair_count(scene.routes.len()).max(scene.chains.len()).max(1);
+            // Without a device name: the further pairs on the system output's next channels.
+            (0..pairs)
+                .map(|p| OutputTarget { device: if p == 0 { String::new() } else { scene.device_name.clone() }, channel: 2 * p })
+                .map(|t| if t.device.is_empty() && t.channel == 0 { OutputTarget::system() } else { t })
+                .collect()
+        } else {
+            scene.outputs.clone()
+        };
+        let channels = 2 * self.outputs.len();
         self.routes = routing::decode_routes(Some(&scene.routes), channels);
-        let pairs = scene.chains.len().max(routing::pair_count(channels));
+        let pairs = self.outputs.len();
         self.leaders = (0..pairs).map(|p| scene.follows.get(p).and_then(|&l| usize::try_from(l).ok())).collect();
         self.volumes = scene.volumes.clone();
         self.profiles.clear();
@@ -336,7 +396,8 @@ impl Model {
             .collect();
         self.chain_bypassed = scene.chain_bypassed.clone();
         self.rest = Some(scene);
-        self.fit(channels);
+        self.chains.truncate(pairs);
+        self.fit();
     }
 
     /// Replaces a pair's chain with a saved one.
@@ -384,7 +445,9 @@ mod tests {
 
     #[test]
     fn scene_round_trip_and_aux_outputs() {
-        let mut model = Model::new(6);
+        let mut model = Model::new();
+        model.add_output(OutputTarget { device: "Card".into(), channel: 2 });
+        model.add_output(OutputTarget { device: "Card".into(), channel: 4 });
         let id = model.add_eq(0).unwrap();
         model.profiles.get_mut(&id).unwrap().gains[3] = 4.0;
         model.set_leader(2, Some(0));
@@ -395,7 +458,7 @@ mod tests {
         model.set_leader(2, Some(0));
 
         let text = json::to_string(&model.scene()).unwrap();
-        let mut other = Model::new(6);
+        let mut other = Model::new();
         other.apply_scene(json::from_str(&text).unwrap());
         assert_eq!(other.leader(2), Some(0));
         let new_id = other.chains[0][0].eq_profile_id().unwrap();
@@ -405,5 +468,22 @@ mod tests {
         assert_eq!(config.chains[0].len(), 1);
         assert!(config.chains[2].is_empty());
         assert_eq!(config.source_pair, vec![0, 1, 0]);
+        assert_eq!(other.outputs[2], OutputTarget { device: "Card".into(), channel: 4 });
+
+        // Removing a pair: what followed it plays its own chain, later pairs move up.
+        other.set_leader(2, Some(1));
+        assert!(other.remove_output(1));
+        assert_eq!(other.outputs.len(), 2);
+        assert_eq!(other.leader(1), None);
+        assert!(!other.remove_output(0)); // the first stays
+    }
+
+    #[test]
+    fn old_scenes_get_outputs() {
+        let scene: Scene = json::from_str(r#"{"name":"Mac","deviceName":"Scarlett","routes":[1,2,1,2,3,3],"volumes":[],"chains":[]}"#).unwrap();
+        let mut model = Model::new();
+        model.apply_scene(scene);
+        assert_eq!(model.outputs, vec![OutputTarget::system(), OutputTarget { device: "Scarlett".into(), channel: 2 }, OutputTarget { device: "Scarlett".into(), channel: 4 }]);
+        assert_eq!(model.routes.len(), 6);
     }
 }

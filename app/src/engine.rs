@@ -206,6 +206,10 @@ pub struct Device {
 /// The running engine.
 pub struct Engine {
     client: jack::AsyncClient<(), Process>,
+    /// Our output ports (two per pair) and what each is connected to.
+    output_names: Vec<String>,
+    connected: Vec<String>,
+    pub channels: usize,
     outgoing: rtrb::Producer<Box<Config>>,
     retired: rtrb::Consumer<Box<Config>>,
     pub meters: Arc<Meters>,
@@ -214,9 +218,10 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Starts the client with one output per channel of `device` and connects it: the inputs to
-    /// the ports named in `input_sources`, the outputs to the device.
-    pub fn start(device: &Device, input_sources: &[String; 2], config: Config) -> Result<Self, String> {
+    /// Starts the client with an output port per channel (two per pair) and connects it: the
+    /// inputs to the ports named in `input_sources`, the outputs to `destinations` (a port
+    /// name per channel; empty: not connected).
+    pub fn start(destinations: &[String], input_sources: &[String; 2], config: Config) -> Result<Self, String> {
         let (client, _) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("Can't connect to PipeWire/JACK: {e}"))?;
         let sample_rate = client.sample_rate() as f64;
@@ -226,7 +231,7 @@ impl Engine {
             client.register_port("in_R", jack::AudioIn::default()).map_err(|e| e.to_string())?,
         ];
         let input_names = [input[0].name().unwrap_or_default(), input[1].name().unwrap_or_default()];
-        let channels = device.ports.len();
+        let channels = destinations.len();
         let mut outputs = Vec::with_capacity(channels);
         for c in 0..channels {
             outputs.push(client.register_port(&format!("out_{}", c + 1), jack::AudioOut::default()).map_err(|e| e.to_string())?);
@@ -253,10 +258,38 @@ impl Engine {
                 let _ = c.connect_ports_by_name(source, input);
             }
         }
-        for (ours, theirs) in output_names.iter().zip(&device.ports) {
-            let _ = c.connect_ports_by_name(ours, theirs);
+        let mut engine = Self {
+            client: active,
+            output_names,
+            connected: vec![String::new(); channels],
+            channels,
+            outgoing,
+            retired,
+            meters,
+            sample_rate,
+            block_size,
+        };
+        engine.connect(destinations);
+        Ok(engine)
+    }
+
+    /// Connects the outputs to other ports (one per channel; empty: none), changing only what
+    /// differs – without interrupting the sound.
+    pub fn connect(&mut self, destinations: &[String]) {
+        let client = self.client.as_client();
+        for (i, ours) in self.output_names.iter().enumerate() {
+            let target = destinations.get(i).cloned().unwrap_or_default();
+            if self.connected[i] == target {
+                continue;
+            }
+            if !self.connected[i].is_empty() {
+                let _ = client.disconnect_ports_by_name(ours, &self.connected[i]);
+            }
+            if !target.is_empty() {
+                let _ = client.connect_ports_by_name(ours, &target);
+            }
+            self.connected[i] = target;
         }
-        Ok(Self { client: active, outgoing, retired, meters, sample_rate, block_size })
     }
 
     /// Hands a new configuration to the audio thread and frees the ones it gave back.
@@ -333,7 +366,7 @@ mod tests {
         let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
         chains[0].push(eq);
         let config = Config::new(routes, (0..pairs).collect(), vec![1.0; pairs], chains);
-        let engine = Engine::start(&device, &names, config).unwrap();
+        let engine = Engine::start(&device.ports, &names, config).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         let _ = engine.meters.take();
         std::thread::sleep(std::time::Duration::from_millis(200));

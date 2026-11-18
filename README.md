@@ -52,6 +52,16 @@ Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use th
 the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
 Audio Units are kept in the files and pass audio through.
 
+## Outputs
+
+Each output is a pair of channels with its own effect chain, routing, volume and meters,
+playing to where you choose: **System output** – the device that was the default output
+before MasterChain (output 1/2 plays there unless changed) – or a device's channel pair (e.g.
+Scarlett 3/4). Add outputs with "＋ Add output" (it takes the next free channel pair) and
+change or remove them from the menu next to their name. Changing where an output plays doesn't
+interrupt the sound. Scenes from the Mac (one device, many channels) become one output per
+channel pair of that device, the first on the system output.
+
 ## Background and windows
 
 MasterChain runs as a background service (`masterchain daemon`, or the systemd user unit in

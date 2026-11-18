@@ -23,6 +23,25 @@ fn pactl(args: &[&str]) -> Result<String, String> {
     }
 }
 
+/// The current default output (sink name).
+pub fn default_sink() -> Option<String> {
+    pactl(&["get-default-sink"]).ok().filter(|s| !s.is_empty())
+}
+
+/// A sink's description (what desktops and pipewire-jack show as its name).
+pub fn sink_description(name: &str) -> Option<String> {
+    let list = pactl(&["list", "sinks"]).ok()?;
+    let mut current = false;
+    for line in list.lines().map(str::trim) {
+        if let Some(n) = line.strip_prefix("Name: ") {
+            current = n == name;
+        } else if let Some(d) = line.strip_prefix("Description: ").filter(|_| current) {
+            return Some(d.to_string());
+        }
+    }
+    None
+}
+
 impl VirtualSink {
     /// Creates the sink (or reuses one left over) and, if asked, makes it the default output.
     pub fn create(make_default: bool) -> Result<Self, String> {

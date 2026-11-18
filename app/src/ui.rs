@@ -18,10 +18,9 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use uuid::Uuid;
 
-const STRIP_WIDTH: f32 = 128.0;
-const STRIP_HEIGHT: f32 = 430.0;
-const FX_LIST_HEIGHT: f32 = 132.0;
-const FADER_HEIGHT: f32 = 140.0;
+/// The fader's length and the room for its dB value (the meters line up under it).
+const FADER_WIDTH: f32 = 240.0;
+const DB_WIDTH: f32 = 78.0;
 
 enum FxAction {
     /// Show the effect (in the FX window of its pair).
@@ -221,7 +220,7 @@ impl App {
             client,
             root,
             windows: Vec::new(),
-            model: Model::new(2),
+            model: Model::new(),
             snapshot: Snapshot::default(),
             revision: 0,
             meters: Vec::new(),
@@ -263,7 +262,6 @@ impl App {
     fn fetch(&mut self) {
         match self.client.request("snapshot").and_then(|t| json::from_str::<Snapshot>(&t).map_err(|e| e.to_string())) {
             Ok(snapshot) => {
-                self.model.fit(snapshot.state.routes.len());
                 self.model.apply_state(snapshot.state.clone());
                 self.revision = snapshot.revision;
                 self.snapshot = snapshot;
@@ -368,7 +366,7 @@ impl App {
         matches!(view, View::Main | View::Chain(_) | View::Browser)
     }
 
-    // --- Main window: toolbar and mixer (one strip per output pair, like REAPER's mixer) ---
+    // --- Main window: toolbar and a row per output (target, routing, FX chain, fader, meters) --
 
     fn main_view(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("toolbar").show(ui, |ui| {
@@ -390,26 +388,22 @@ impl App {
                     None => {
                         let state = if self.snapshot.running { "Running" } else { "Stopped" };
                         let scene = if self.model.scene_name.is_empty() { String::new() } else { format!(" · Scene “{}”", self.model.scene_name) };
-                        ui.weak(format!("{state} · {} outputs{scene}", self.model.channels()));
+                        let n = self.model.pair_count();
+                        ui.weak(format!("{state} · {n} output{}{scene}", if n == 1 { "" } else { "s" }));
                     }
                 }
             });
         });
         egui::CentralPanel::default().show(ui, |ui| {
             theme::backdrop(ui, &self.snapshot.appearance);
-            egui::ScrollArea::both().show(ui, |ui| {
-                // Strips as high as the window (at least STRIP_HEIGHT).
-                let height = (ui.available_height() - 22.0).max(STRIP_HEIGHT);
-                ui.horizontal_top(|ui| {
-                    let active = self.model.active_pairs();
-                    for pair in 0..self.model.pair_count() {
-                        if active.contains(&pair) {
-                            self.strip(ui, pair, height);
-                        } else {
-                            self.off_strip(ui, pair, height);
-                        }
-                    }
-                });
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                for pair in 0..self.model.pair_count() {
+                    self.output_row(ui, pair);
+                    ui.add_space(4.0);
+                }
+                if ui.add(egui::Button::new("＋  Add output").min_size(egui::vec2(170.0, 30.0))).on_hover_text("Another pair of outputs, with its own effect chain").clicked() {
+                    self.command("add-output");
+                }
             });
         });
     }
@@ -420,32 +414,10 @@ impl App {
             if ui.add(egui::Button::new(if running { "⏹" } else { "▶" }).selected(running)).on_hover_text(if running { "Stop" } else { "Start" }).clicked() {
                 self.command(if running { "stop" } else { "start" });
             }
-            ui.separator();
-            let current = self.snapshot.state.device_name.clone();
-            let mut chosen = None;
-            egui::ComboBox::from_id_salt("device")
-                .width(170.0)
-                .selected_text(if current.is_empty() { "Output device…".to_string() } else { current.clone() })
-                .show_ui(ui, |ui| {
-                    for device in &self.snapshot.devices {
-                        if ui.selectable_label(device.name == current, format!("{} ({} ch)", device.name, device.channels)).clicked() {
-                            chosen = Some(device.name.clone());
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Look for devices again").clicked() {
-                        chosen = Some(String::new());
-                    }
-                });
-            match chosen {
-                Some(name) if name.is_empty() => self.command("rescan"),
-                Some(name) => self.command(&format!("device {name}")),
-                None => {}
-            }
             let mut make_default = self.snapshot.make_default;
             if ui
-                .toggle_value(&mut make_default, "System output")
-                .on_hover_text("Make “MasterChain Input” the default output, so every application plays through MasterChain")
+                .toggle_value(&mut make_default, "Default output")
+                .on_hover_text("Make MasterChain the system's default output, so every application plays through it")
                 .changed()
             {
                 self.command(if make_default { "default on" } else { "default off" });
@@ -527,79 +499,135 @@ impl App {
         });
     }
 
-    /// A pair that's off: narrow, with buttons to route it.
-    fn off_strip(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
+    /// An output: where it plays, routing, its chain, fader and meters.
+    fn output_row(&mut self, ui: &mut egui::Ui, pair: usize) {
         theme::card(ui).show(ui, |ui| {
-            ui.set_width(56.0);
-            ui.set_min_height(height);
-            ui.vertical_centered(|ui| {
-                ui.weak("off");
-                ui.add_space(8.0);
-                for channel in [2 * pair, 2 * pair + 1] {
-                    if channel < self.model.channels() && ui.small_button(format!("{}", channel + 1)).on_hover_text("Route this output").clicked() {
-                        self.model.routes[channel] = if channel % 2 == 0 { ChannelSource::Left } else { ChannelSource::Right };
-                        self.edited = true;
-                    }
-                }
-                ui.add_space((height - 110.0).max(0.0));
-                ui.weak(self.model.pair_label(pair));
-            });
-        });
-    }
-
-    /// A channel strip: effect chain, routing, fader with meters, mute, name.
-    fn strip(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
-        theme::card(ui).show(ui, |ui| {
-            ui.set_width(STRIP_WIDTH);
-            ui.set_min_height(height);
-            ui.vertical(|ui| {
-                match self.model.leader(pair) {
-                    None => self.fx_list(ui, pair),
-                    Some(leader) => {
-                        ui.allocate_ui(egui::vec2(STRIP_WIDTH, FX_LIST_HEIGHT + 38.0), |ui| {
-                            ui.set_min_height(FX_LIST_HEIGHT + 38.0);
-                            ui.vertical_centered(|ui| {
-                                ui.add_space(30.0);
-                                ui.weak(format!("Plays the chain\nof {}", self.model.pair_label(leader)));
-                            });
-                        });
-                    }
-                }
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(self.model.pair_label(pair)).size(16.0).strong());
+                self.target_menu(ui, pair);
                 ui.separator();
                 self.routing(ui, pair);
-                ui.separator();
-                self.fader(ui, pair);
-                let label = self.model.pair_label(pair);
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    ui.strong(egui::RichText::new(label).size(15.0));
-                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.fader(ui, pair));
+            });
+            ui.horizontal_wrapped(|ui| match self.model.leader(pair) {
+                None => self.fx_chips(ui, pair),
+                Some(leader) => {
+                    ui.weak(format!("Plays the chain of {}", self.model.pair_label(leader)));
+                }
             });
         });
     }
 
-    fn fx_list(&mut self, ui: &mut egui::Ui, pair: usize) {
-        ui.horizontal(|ui| {
-            let mut on = !self.model.chain_bypassed[pair];
-            if ui.toggle_value(&mut on, "FX").on_hover_text("Effect chain on/off").changed() {
-                self.model.chain_bypassed[pair] = !on;
-                self.edited = true;
+    /// Where a pair plays: the system output or a device's channel pair (menu).
+    fn target_menu(&mut self, ui: &mut egui::Ui, pair: usize) {
+        let target = self.model.outputs.get(pair).cloned().unwrap_or_default();
+        let found = self.snapshot.outputs_found.get(pair).copied().unwrap_or(true);
+        let system = &self.snapshot.system_device;
+        let mut text = if target.is_system() {
+            egui::RichText::new(format!("🔈 System output · {}", if system.is_empty() { "none" } else { system }))
+        } else {
+            egui::RichText::new(format!("🔈 {} · {}/{}", target.device, target.channel + 1, target.channel + 2))
+        };
+        if !found {
+            text = text.color(ui.visuals().warn_fg_color);
+        }
+        let label = self.model.pair_label(pair);
+        let mut command = None;
+        let response = form_menu(ui, text, |ui| {
+            if ui.selectable_label(target.is_system(), format!("System output ({})", if system.is_empty() { "none" } else { system })).clicked() {
+                command = Some(format!("output {label} system"));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("▤").on_hover_text("Rack: all effects in one window").clicked() {
-                    self.open(View::Rack(pair));
-                }
-                self.chain_menu(ui, pair);
-            });
+            ui.separator();
+            ui.weak("Device");
+            for device in &self.snapshot.devices {
+                ui.menu_button(format!("{} ({} ch)", device.name, device.channels), |ui| {
+                    for c in (0..device.channels).step_by(2) {
+                        let ports = match (device.ports.get(c), device.ports.get(c + 1)) {
+                            (Some(l), Some(r)) => format!("{l} · {r}"),
+                            (Some(l), None) => l.clone(),
+                            _ => String::new(),
+                        };
+                        let chosen = !target.is_system() && target.device == device.name && target.channel == c;
+                        let text = if c + 1 < device.channels { format!("{}/{}   {ports}", c + 1, c + 2) } else { format!("{}   {ports}", c + 1) };
+                        if ui.selectable_label(chosen, text).clicked() {
+                            command = Some(format!("output {label} {c} {}", device.name));
+                        }
+                    }
+                });
+            }
+            if self.snapshot.devices.is_empty() {
+                ui.weak("No devices found");
+            }
+            ui.separator();
+            if ui.button("Look for devices again").clicked() {
+                command = Some("rescan".into());
+            }
+            if pair > 0 && ui.button("Remove output").clicked() {
+                command = Some(format!("remove-output {label}"));
+            }
+            if command.is_some() {
+                ui.close();
+            }
         });
-        let action = egui::Frame::new()
-            .fill(ui.visuals().extreme_bg_color)
-            .corner_radius(6)
-            .inner_margin(3)
-            .show(ui, |ui| {
-                ui.set_min_size(egui::vec2(STRIP_WIDTH - 6.0, FX_LIST_HEIGHT));
-                self.slot_list(ui, pair, STRIP_WIDTH - 6.0, None)
-            })
-            .inner;
+        if !found {
+            response.on_hover_text("This device isn't connected – the pair plays nowhere until it is.");
+        }
+        if let Some(command) = command {
+            self.command(&command);
+        }
+    }
+
+    /// The chain as small chips: click opens the effect, right-click more; then add, chain
+    /// presets, rack.
+    fn fx_chips(&mut self, ui: &mut egui::Ui, pair: usize) {
+        let mut on = !self.model.chain_bypassed[pair];
+        if ui.toggle_value(&mut on, "FX").on_hover_text("Effect chain on/off").changed() {
+            self.model.chain_bypassed[pair] = !on;
+            self.edited = true;
+        }
+        let chain_off = self.model.chain_bypassed[pair];
+        let mut action = None;
+        let count = self.model.chains[pair].len();
+        for (index, slot) in self.model.chains[pair].iter().enumerate() {
+            let available = slot_available(slot);
+            let mut text = egui::RichText::new(slot_title(slot)).small();
+            if slot.bypassed || chain_off || !available {
+                text = text.weak();
+            }
+            if slot.bypassed {
+                text = text.strikethrough();
+            }
+            let chip = ui
+                .add(egui::Button::new(text))
+                .on_hover_text(if available { "Click: open · middle-click: bypass · right-click: more" } else { "Not available on Linux – audio passes through" });
+            if chip.clicked() {
+                action = Some(FxAction::Open(slot.id));
+            }
+            if chip.middle_clicked() {
+                action = Some(FxAction::Bypass(index));
+            }
+            chip.context_menu(|ui| {
+                if ui.button(if slot.bypassed { "Turn on" } else { "Bypass" }).clicked() {
+                    action = Some(FxAction::Bypass(index));
+                }
+                if index > 0 && ui.button("Move left").clicked() {
+                    action = Some(FxAction::Swap(index - 1));
+                }
+                if index + 1 < count && ui.button("Move right").clicked() {
+                    action = Some(FxAction::Swap(index));
+                }
+                ui.separator();
+                if ui.button("Remove").clicked() {
+                    action = Some(FxAction::Remove(index));
+                }
+            });
+        }
+        self.add_menu(ui, pair);
+        self.chain_menu(ui, pair);
+        if ui.small_button("▤").on_hover_text("Rack: all effects in one window").clicked() {
+            self.open(View::Rack(pair));
+        }
         self.apply_fx_action(pair, action);
     }
 
@@ -752,31 +780,29 @@ impl App {
     }
 
     fn routing(&mut self, ui: &mut egui::Ui, pair: usize) {
-        ui.horizontal(|ui| {
-            for channel in [2 * pair, 2 * pair + 1] {
-                if channel >= self.model.channels() {
-                    continue;
-                }
-                let current = self.model.routes[channel];
-                egui::ComboBox::from_id_salt(("route", channel))
-                    .width(STRIP_WIDTH / 2.0 - 12.0)
-                    .selected_text(current.label())
-                    .show_ui(ui, |ui| {
-                        for source in ChannelSource::ALL {
-                            if ui.selectable_label(source == current, source.label()).clicked() {
-                                self.model.routes[channel] = source;
-                                self.edited = true;
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_text(format!("Output {}", channel + 1));
+        for channel in [2 * pair, 2 * pair + 1] {
+            if channel >= self.model.channels() {
+                continue;
             }
-        });
+            let current = self.model.routes[channel];
+            egui::ComboBox::from_id_salt(("route", channel))
+                .width(54.0)
+                .selected_text(current.label())
+                .show_ui(ui, |ui| {
+                    for source in ChannelSource::ALL {
+                        if ui.selectable_label(source == current, source.label()).clicked() {
+                            self.model.routes[channel] = source;
+                            self.edited = true;
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(if channel % 2 == 0 { "Left channel of this output" } else { "Right channel of this output" });
+        }
         let leader = self.model.leader(pair);
         let candidates: Vec<usize> = (0..self.model.pair_count()).filter(|&p| p != pair && self.model.leader(p).is_none()).collect();
         egui::ComboBox::from_id_salt(("follows", pair))
-            .width(STRIP_WIDTH - 8.0)
+            .width(110.0)
             .selected_text(leader.map_or("Own chain".to_string(), |l| format!("Follows {}", self.model.pair_label(l))))
             .show_ui(ui, |ui| {
                 if ui.selectable_label(leader.is_none(), "Own chain").clicked() {
@@ -792,34 +818,35 @@ impl App {
             });
     }
 
-    /// Vertical fader with the pair's two meters beside it, the level in dB and mute.
+    /// Horizontal fader with its level in dB and mute (in a right-to-left layout).
     fn fader(&mut self, ui: &mut egui::Ui, pair: usize) {
-        let meters = [self.meters.get(2 * pair).copied(), self.meters.get(2 * pair + 1).copied()];
         let volume = &mut self.model.volumes[pair];
-        ui.horizontal(|ui| {
-            ui.add_space(14.0);
-            let style = ui.style_mut();
-            style.spacing.slider_width = FADER_HEIGHT;
-            let fader = ui.add(egui::Slider::new(&mut volume.level, 0.0..=1.0).vertical().show_value(false));
-            if fader.double_clicked() {
-                volume.level = 1.0;
-            }
-            self.edited |= fader.changed() || fader.double_clicked();
-            ui.add_space(10.0);
-            for level in meters.into_iter().flatten() {
-                meter(ui, level, volume.muted);
-            }
-        });
         let gain = gain_for_level(volume.level);
         let db = if gain <= 0.0 { "-inf".to_string() } else { format!("{:+.1} dB", 20.0 * gain.log10()) };
-        ui.vertical_centered(|ui| {
-            ui.monospace(db);
-            let mute = egui::Button::new(egui::RichText::new("M").strong()).selected(volume.muted).min_size(egui::vec2(36.0, 22.0));
-            if ui.add(mute).on_hover_text("Mute").clicked() {
-                volume.muted = !volume.muted;
-                self.edited = true;
-            }
-        });
+        ui.add_sized([DB_WIDTH, 20.0], egui::Label::new(egui::RichText::new(db).monospace()));
+        // The fader with the pair's two meters right under it.
+        let levels = [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)];
+        let muted = volume.muted;
+        let fader = ui
+            .allocate_ui_with_layout(egui::vec2(FADER_WIDTH + 14.0, 36.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.spacing_mut().slider_width = FADER_WIDTH;
+                ui.spacing_mut().item_spacing.y = 3.0;
+                let fader = ui.add(egui::Slider::new(&mut volume.level, 0.0..=1.0).show_value(false)).on_hover_text("Volume (double-click: 0 dB)");
+                for level in levels {
+                    meter(ui, level, muted);
+                }
+                fader
+            })
+            .inner;
+        if fader.double_clicked() {
+            volume.level = 1.0;
+        }
+        self.edited |= fader.changed() || fader.double_clicked();
+        let mute = egui::Button::new(egui::RichText::new("M").strong()).selected(volume.muted).min_size(egui::vec2(30.0, 22.0));
+        if ui.add(mute).on_hover_text("Mute").clicked() {
+            volume.muted = !volume.muted;
+            self.edited = true;
+        }
     }
 
     fn plugin(&self, slot: Uuid) -> Option<&PluginInfo> {
@@ -1825,11 +1852,12 @@ fn key_code(key: egui::Key, with_modifier: bool) -> Option<u32> {
     })
 }
 
-/// A vertical peak meter (−60 … 0 dB), green, yellow above −12 dB, red above −3 dB.
+/// A horizontal peak meter (−60 … 0 dB) as long as the fader above it: green, yellow above
+/// −12 dB, red above −3 dB.
 fn meter(ui: &mut egui::Ui, level: f32, muted: bool) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, FADER_HEIGHT), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(FADER_WIDTH, 5.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, ui.visuals().extreme_bg_color);
+    painter.rect_filled(rect, 2.5, ui.visuals().extreme_bg_color);
     let db = 20.0 * level.max(1e-6).log10();
     let fill = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
     if fill > 0.0 {
@@ -1842,8 +1870,8 @@ fn meter(ui: &mut egui::Ui, level: f32, muted: bool) {
         } else {
             egui::Color32::from_rgb(48, 209, 88)
         };
-        let top = rect.bottom() - rect.height() * fill;
-        painter.rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.right_bottom()), 3.0, color);
+        let right = rect.left() + rect.width() * fill;
+        painter.rect_filled(egui::Rect::from_min_max(rect.left_top(), egui::pos2(right, rect.bottom())), 2.5, color);
     }
 }
 
@@ -1862,10 +1890,11 @@ fn slot_available(slot: &EffectSlot) -> bool {
 
 /// A menu with fields or sliders: stays open while clicking inside it (closed by
 /// `ui.close()` or a click outside).
-fn form_menu<R>(ui: &mut egui::Ui, text: impl Into<String>, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+fn form_menu<R>(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
     use egui::containers::menu::{MenuButton, MenuConfig};
     let config = MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    MenuButton::new(text.into()).config(config).ui(ui, content).0
+    let text: egui::WidgetText = text.into();
+    MenuButton::new(text).config(config).ui(ui, content).0
 }
 
 /// A table cell: the widget left-aligned in a fixed width.

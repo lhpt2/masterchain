@@ -5,6 +5,7 @@
 use crate::control::{read_message, socket_path, write_message};
 use crate::engine::{Device, Engine};
 use crate::model::{parse_pair, write_file, Folders, Model, State};
+use masterchain_core::scene::OutputTarget;
 use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
 use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
@@ -22,7 +23,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const DEFAULT_CHANNELS: usize = 8;
 /// The setup is kept in memory and written at most this often (and when quitting).
 const AUTOSAVE: Duration = Duration::from_secs(30);
 
@@ -30,6 +30,9 @@ const AUTOSAVE: Duration = Duration::from_secs(30);
 pub struct DeviceInfo {
     pub name: String,
     pub channels: usize,
+    /// Its ports' own names (after "device:"), e.g. playback_FL.
+    #[serde(default)]
+    pub ports: Vec<String>,
 }
 
 /// A plugin control (JSFX slider, LV2 control port), for the windows.
@@ -93,6 +96,12 @@ pub struct Snapshot {
     pub make_default: bool,
     pub message: Option<String>,
     pub devices: Vec<DeviceInfo>,
+    /// The device the system output plays to.
+    #[serde(default)]
+    pub system_device: String,
+    /// Per pair: whether its output is there (device connected).
+    #[serde(default)]
+    pub outputs_found: Vec<bool>,
     pub plugins: Vec<PluginInfo>,
     pub appearance: Appearance,
     /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
@@ -107,6 +116,9 @@ struct Settings {
     make_default: bool,
     #[serde(default)]
     appearance: Appearance,
+    /// The sink that was the default output before MasterChain (the system output).
+    #[serde(default)]
+    system_output: Option<String>,
 }
 
 pub struct Service {
@@ -136,6 +148,9 @@ pub struct Service {
     loaded_chains: HashMap<usize, (String, u64)>,
     /// Effects running in a process of their own, by slot.
     pub(crate) bridges: HashMap<Uuid, Arc<crate::bridge::Bridge>>,
+    /// The sink that was the default output before MasterChain, and the device it is.
+    system_sink: Option<String>,
+    system_device: String,
 }
 
 impl Service {
@@ -143,9 +158,10 @@ impl Service {
         let folders = Folders::new();
         let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
         let make_default = settings.as_ref().is_none_or(|s| s.make_default);
+        let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
-            model: Model::new(DEFAULT_CHANNELS),
+            model: Model::new(),
             folders,
             devices: Engine::devices(),
             engine: None,
@@ -164,37 +180,72 @@ impl Service {
             plugin_errors: HashMap::new(),
             loaded_chains: HashMap::new(),
             bridges: HashMap::new(),
+            system_sink,
+            system_device: String::new(),
         };
         let current = service.folders.current.clone();
-        if let Ok(text) = std::fs::read_to_string(&current) {
-            if let Ok(scene) = json::from_str::<Scene>(&text) {
-                service.model.device_name = scene.device_name;
-            }
-            if let Some(device) = service.device() {
-                service.model.fit(device.ports.len());
-            }
+        if std::fs::metadata(&current).is_ok() {
             match service.model.load_scene_file(&current) {
                 Ok(notice) => service.message = notice,
                 Err(e) => service.message = Some(format!("The last setup couldn't be read: {e}")),
             }
         }
-        if service.device().is_some() {
-            service.start();
-        }
+        service.start();
         service
     }
 
-    fn device(&self) -> Option<Device> {
-        self.devices.iter().find(|d| d.name == self.model.device_name).cloned()
+    /// The system output: the default output before MasterChain took it over (remembered, as
+    /// MasterChain is the default while it runs), and the device that is.
+    fn find_system_output(&mut self) {
+        if let Some(current) = crate::pipewire::default_sink().filter(|s| s != crate::pipewire::SINK_NAME) {
+            if self.system_sink.as_ref() != Some(&current) {
+                self.system_sink = Some(current);
+                self.save_settings();
+            }
+        }
+        let description = self.system_sink.as_deref().and_then(crate::pipewire::sink_description);
+        let matches = |d: &Device| {
+            description.as_deref().is_some_and(|desc| d.name == desc || d.name.contains(desc) || desc.contains(&d.name)) || self.system_sink.as_deref() == Some(d.name.as_str())
+        };
+        self.system_device = self.devices.iter().find(|d| matches(d)).or(self.devices.first()).map(|d| d.name.clone()).unwrap_or_default();
+    }
+
+    /// The port each channel plays to (empty: none – device not there).
+    fn destinations(&self) -> Vec<String> {
+        self.model
+            .outputs
+            .iter()
+            .flat_map(|target| {
+                let name = if target.is_system() { &self.system_device } else { &target.device };
+                let ports = self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default();
+                let left = ports.get(target.channel).cloned().unwrap_or_default();
+                // A device with an odd channel left over: that one on both sides.
+                let right = ports.get(target.channel + 1).cloned().unwrap_or_else(|| left.clone());
+                [left, right]
+            })
+            .collect()
+    }
+
+    /// For a new pair: the next channel pair no pair uses yet (system output first, then the
+    /// other devices).
+    fn next_free_output(&self) -> OutputTarget {
+        let used = |device: &str, channel: usize| {
+            self.model.outputs.iter().any(|t| (if t.is_system() { self.system_device.as_str() } else { t.device.as_str() }) == device && t.channel == channel)
+        };
+        let order = std::iter::once(&self.system_device).chain(self.devices.iter().map(|d| &d.name).filter(|n| **n != self.system_device));
+        for name in order {
+            let channels = self.devices.iter().find(|d| d.name == *name).map_or(0, |d| d.ports.len());
+            if let Some(channel) = (0..channels).step_by(2).find(|&c| !used(name, c)) {
+                return OutputTarget { device: name.clone(), channel };
+            }
+        }
+        OutputTarget { device: self.system_device.clone(), channel: 0 }
     }
 
     fn start(&mut self) {
         self.stop();
-        let Some(device) = self.device() else {
-            self.message = Some("Choose an output device.".into());
-            return;
-        };
-        self.model.fit(device.ports.len());
+        self.devices = Engine::devices();
+        self.find_system_output();
         match VirtualSink::create(self.make_default) {
             Ok(sink) => self.sink = Some(sink),
             Err(e) => self.message = Some(format!("The virtual output couldn't be created: {e}")),
@@ -209,7 +260,7 @@ impl Service {
             std::thread::sleep(Duration::from_millis(100));
         }
         let config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
-        match Engine::start(&device, &inputs, config) {
+        match Engine::start(&self.destinations(), &inputs, config) {
             Ok(engine) => {
                 self.engine = Some(engine);
                 self.sync_plugins(); // at the engine's sample rate and block size
@@ -233,6 +284,16 @@ impl Service {
 
     /// After every change to the setup: to the engine, saved soon, windows notified.
     fn changed(&mut self) {
+        // A pair more or less: the engine with its ports anew; other changes of the outputs:
+        // connected anew, without interruption.
+        if self.engine.as_ref().is_some_and(|e| e.channels != self.model.channels()) {
+            self.start();
+        } else if self.engine.is_some() {
+            let destinations = self.destinations();
+            if let Some(engine) = &mut self.engine {
+                engine.connect(&destinations);
+            }
+        }
         self.sync_plugins();
         self.push_config();
         self.revision += 1;
@@ -535,7 +596,8 @@ impl Service {
     }
 
     fn save_settings(&mut self) {
-        let _ = write_file(&self.folders.settings(), &Settings { make_default: self.make_default, appearance: self.appearance });
+        let settings = Settings { make_default: self.make_default, appearance: self.appearance, system_output: self.system_sink.clone() };
+        let _ = write_file(&self.folders.settings(), &settings);
         self.revision += 1;
     }
 
@@ -571,7 +633,17 @@ impl Service {
             running: self.engine.is_some(),
             make_default: self.make_default,
             message: self.message.clone(),
-            devices: self.devices.iter().map(|d| DeviceInfo { name: d.name.clone(), channels: d.ports.len() }).collect(),
+            devices: self
+                .devices
+                .iter()
+                .map(|d| DeviceInfo {
+                    name: d.name.clone(),
+                    channels: d.ports.len(),
+                    ports: d.ports.iter().map(|p| p.split_once(':').map_or(p.as_str(), |(_, n)| n).to_string()).collect(),
+                })
+                .collect(),
+            system_device: self.system_device.clone(),
+            outputs_found: self.destinations().chunks(2).map(|c| c.iter().any(|p| !p.is_empty())).collect(),
             state: self.model.state(),
         }
     }
@@ -613,28 +685,52 @@ impl Service {
                 Ok(String::new())
             }
             "status" => Ok(format!(
-                "{} · {} · {}",
+                "{} · {} output(s) · {}",
                 if self.engine.is_some() { "running" } else { "stopped" },
-                if self.model.device_name.is_empty() { "no device" } else { &self.model.device_name },
+                self.model.pair_count(),
                 if self.model.scene_name.is_empty() { "no scene" } else { &self.model.scene_name },
             )),
             "rescan" => {
                 self.devices = Engine::devices();
+                self.find_system_output();
+                let destinations = self.destinations();
+                if let Some(engine) = &mut self.engine {
+                    engine.connect(&destinations);
+                }
                 self.browser = None;
                 self.lv2_world = None; // read again (new plugins); loaded ones keep theirs
                 self.clap_host.rescan();
                 self.revision += 1;
                 Ok(String::new())
             }
-            "device" => {
-                if !self.devices.iter().any(|d| d.name == rest) {
-                    self.devices = Engine::devices();
+            "add-output" => {
+                // add-output [<channel> <device>]: a new pair; without: the next free channels.
+                let target = match rest.split_once(' ') {
+                    Some((channel, device)) => OutputTarget { device: device.trim().to_string(), channel: channel.parse().map_err(|_| "add-output [<channel> <device>]")? },
+                    None => self.next_free_output(),
+                };
+                let pair = self.model.add_output(target);
+                self.changed();
+                Ok(self.model.pair_label(pair))
+            }
+            "remove-output" => {
+                let pair = self.pair(rest)?;
+                if !self.model.remove_output(pair) {
+                    return Err("The first output stays.".into());
                 }
-                if !self.devices.iter().any(|d| d.name == rest) {
-                    return Err(format!("There is no device “{rest}”."));
-                }
-                self.model.device_name = rest.to_string();
-                self.start();
+                self.changed();
+                Ok(String::new())
+            }
+            "output" => {
+                // output <pair> system | <channel> <device>
+                let (pair, target) = rest.split_once(' ').ok_or("output <pair> system | <channel> <device>")?;
+                let pair = self.pair(pair)?;
+                let target = match target.trim().split_once(' ') {
+                    _ if target.trim() == "system" => OutputTarget::system(),
+                    Some((channel, device)) => OutputTarget { device: device.trim().to_string(), channel: channel.parse().map_err(|_| "output <pair> system | <channel> <device>")? },
+                    None => return Err("output <pair> system | <channel> <device>".into()),
+                };
+                self.model.outputs[pair] = target;
                 self.changed();
                 Ok(String::new())
             }
@@ -673,7 +769,14 @@ impl Service {
                     json::to_string(&entries).map_err(|e| e.to_string())
                 }
                 "jsfx" => Ok(jsfx_files(&self.folders.jsfx).iter().map(|(name, path)| format!("{name}\t{path}")).collect::<Vec<_>>().join("\n")),
-                "outputs" => Ok(self.model.active_pairs().iter().map(|&p| self.model.pair_label(p)).collect::<Vec<_>>().join("\n")),
+                "outputs" => Ok((0..self.model.pair_count())
+                    .map(|p| {
+                        let t = &self.model.outputs[p];
+                        let target = if t.is_system() { format!("system output ({})", self.system_device) } else { t.device.clone() };
+                        format!("{}\t{target} {}/{}", self.model.pair_label(p), t.channel + 1, t.channel + 2)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")),
                 _ => Err("list scenes | chains | devices | outputs | jsfx".into()),
             },
             "scene" => {

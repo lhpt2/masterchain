@@ -104,6 +104,8 @@ pub struct Snapshot {
     pub outputs_found: Vec<bool>,
     pub plugins: Vec<PluginInfo>,
     pub appearance: Appearance,
+    #[serde(default)]
+    pub output_defaults: OutputDefaults,
     /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
     /// changed since.
     pub chain_presets: Vec<(String, bool)>,
@@ -119,6 +121,19 @@ struct Settings {
     /// The sink that was the default output before MasterChain (the system output).
     #[serde(default)]
     system_output: Option<String>,
+    #[serde(default)]
+    output_defaults: OutputDefaults,
+}
+
+/// How the outputs are set up by default (on the first start, or on request) – always the
+/// same way for the same devices.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OutputDefaults {
+    /// Only the main output (1/2), not every output of the interface.
+    pub only_main: bool,
+    /// The main output (1/2): a device's channel pair; none: the system output.
+    pub main: Option<OutputTarget>,
 }
 
 pub struct Service {
@@ -151,6 +166,14 @@ pub struct Service {
     /// The sink that was the default output before MasterChain, and the device it is.
     system_sink: Option<String>,
     system_device: String,
+    output_defaults: OutputDefaults,
+    /// PipeWire's sinks (for the outputs of the interface).
+    sinks: Vec<crate::pipewire::Sink>,
+    /// No setup saved yet: the outputs are set up from the defaults once devices are known.
+    fresh: bool,
+    last_default_check: Instant,
+    /// Raised when PipeWire announces a change (e.g. of the default output).
+    server_changed: Arc<AtomicBool>,
 }
 
 impl Service {
@@ -159,6 +182,7 @@ impl Service {
         let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
         let make_default = settings.as_ref().is_none_or(|s| s.make_default);
         let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
+        let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(),
@@ -182,13 +206,21 @@ impl Service {
             bridges: HashMap::new(),
             system_sink,
             system_device: String::new(),
+            output_defaults,
+            sinks: Vec::new(),
+            fresh: false,
+            last_default_check: Instant::now(),
+            server_changed: Arc::new(AtomicBool::new(false)),
         };
+        crate::pipewire::watch_server(service.server_changed.clone());
         let current = service.folders.current.clone();
         if std::fs::metadata(&current).is_ok() {
             match service.model.load_scene_file(&current) {
                 Ok(notice) => service.message = notice,
                 Err(e) => service.message = Some(format!("The last setup couldn't be read: {e}")),
             }
+        } else {
+            service.fresh = true;
         }
         service.start();
         service
@@ -208,6 +240,70 @@ impl Service {
             description.as_deref().is_some_and(|desc| d.name == desc || d.name.contains(desc) || desc.contains(&d.name)) || self.system_sink.as_deref() == Some(d.name.as_str())
         };
         self.system_device = self.devices.iter().find(|d| matches(d)).or(self.devices.first()).map(|d| d.name.clone()).unwrap_or_default();
+        self.sinks = crate::pipewire::sinks();
+    }
+
+    /// The JACK device of a PipeWire sink (pipewire-jack names it after the sink's description).
+    fn device_of(&self, sink: &crate::pipewire::Sink) -> Option<String> {
+        let desc = sink.description.as_str();
+        self.devices.iter().find(|d| d.name == desc || d.name == sink.name || d.name.contains(desc) || desc.contains(&d.name)).map(|d| d.name.clone())
+    }
+
+    /// The outputs as set up by default: the main output as 1/2, then – unless only the main
+    /// one – every other channel pair of the same interface: the rest of its device in order,
+    /// then the interface's other sinks by name.
+    fn default_outputs(&self) -> Vec<OutputTarget> {
+        let main = self.output_defaults.main.clone().unwrap_or_else(OutputTarget::system);
+        let mut targets = vec![main.clone()];
+        if self.output_defaults.only_main {
+            return targets;
+        }
+        let main_device = if main.is_system() { self.system_device.clone() } else { main.device.clone() };
+        let card = self.sinks.iter().find(|s| self.device_of(s).as_deref() == Some(main_device.as_str())).and_then(|s| s.card.clone());
+        let mut others: Vec<String> = self
+            .sinks
+            .iter()
+            .filter(|s| card.is_some() && s.card == card)
+            .filter_map(|s| self.device_of(s))
+            .filter(|d| *d != main_device)
+            .collect();
+        others.sort_by_key(|d| d.to_lowercase());
+        others.dedup();
+        let channels = |device: &str| self.devices.iter().find(|d| d.name == device).map_or(0, |d| d.ports.len());
+        // The main device: its other pairs (on the system output, they follow it).
+        for c in (0..channels(&main_device)).step_by(2).filter(|&c| c != main.channel) {
+            targets.push(OutputTarget { device: if main.is_system() { String::new() } else { main_device.clone() }, channel: c });
+        }
+        for device in others {
+            for c in (0..channels(&device)).step_by(2) {
+                targets.push(OutputTarget { device: device.clone(), channel: c });
+            }
+        }
+        targets
+    }
+
+    /// Someone chose another default output (e.g. a sound card in the desktop's settings):
+    /// that becomes the system output, and MasterChain the default again – applications keep
+    /// playing through it.
+    fn watch_default_output(&mut self) {
+        // When PipeWire announces a change; now and then as well, in case the watch failed.
+        let announced = self.server_changed.swap(false, Ordering::Relaxed);
+        if !self.make_default || self.sink.is_none() || !(announced || self.last_default_check.elapsed() >= Duration::from_secs(10)) {
+            return;
+        }
+        self.last_default_check = Instant::now();
+        let Some(current) = crate::pipewire::default_sink().filter(|s| s != crate::pipewire::SINK_NAME) else { return };
+        self.system_sink = Some(current);
+        self.find_system_output();
+        let destinations = self.destinations();
+        if let Some(engine) = &mut self.engine {
+            engine.connect(&destinations);
+        }
+        if let Some(sink) = &mut self.sink {
+            let _ = sink.make_default();
+        }
+        self.message = Some(format!("System output is now {} – applications still play through MasterChain.", self.system_device));
+        self.save_settings();
     }
 
     /// The port each channel plays to (empty: none – device not there).
@@ -246,6 +342,10 @@ impl Service {
         self.stop();
         self.devices = Engine::devices();
         self.find_system_output();
+        if std::mem::take(&mut self.fresh) {
+            let defaults = self.default_outputs();
+            self.model.set_outputs(defaults);
+        }
         match VirtualSink::create(self.make_default) {
             Ok(sink) => self.sink = Some(sink),
             Err(e) => self.message = Some(format!("The virtual output couldn't be created: {e}")),
@@ -596,7 +696,12 @@ impl Service {
     }
 
     fn save_settings(&mut self) {
-        let settings = Settings { make_default: self.make_default, appearance: self.appearance, system_output: self.system_sink.clone() };
+        let settings = Settings {
+            make_default: self.make_default,
+            appearance: self.appearance,
+            system_output: self.system_sink.clone(),
+            output_defaults: self.output_defaults.clone(),
+        };
         let _ = write_file(&self.folders.settings(), &settings);
         self.revision += 1;
     }
@@ -623,6 +728,7 @@ impl Service {
         Snapshot {
             plugins: self.plugin_infos(),
             appearance: self.appearance,
+            output_defaults: self.output_defaults.clone(),
             chain_presets: (0..self.model.chains.len())
                 .map(|pair| match self.loaded_chains.get(&pair) {
                     Some((name, fingerprint)) => (name.clone(), *fingerprint != self.chain_fingerprint(pair)),
@@ -712,6 +818,29 @@ impl Service {
                 let pair = self.model.add_output(target);
                 self.changed();
                 Ok(self.model.pair_label(pair))
+            }
+            "default-outputs" => {
+                // The outputs set up anew from the defaults.
+                let targets = self.default_outputs();
+                self.model.set_outputs(targets);
+                self.changed();
+                Ok(String::new())
+            }
+            "output-defaults" => {
+                // output-defaults all | main-only | main system | main <channel> <device>
+                match rest.split_once(' ').unwrap_or((rest, "")) {
+                    ("all", _) => self.output_defaults.only_main = false,
+                    ("main-only", _) => self.output_defaults.only_main = true,
+                    ("main", "system") => self.output_defaults.main = None,
+                    ("main", target) => {
+                        let (channel, device) = target.split_once(' ').ok_or("output-defaults main system | <channel> <device>")?;
+                        let channel = channel.parse().map_err(|_| "output-defaults main <channel> <device>")?;
+                        self.output_defaults.main = Some(OutputTarget { device: device.trim().to_string(), channel });
+                    }
+                    _ => return Err("output-defaults all | main-only | main system | main <channel> <device>".into()),
+                }
+                self.save_settings();
+                Ok(String::new())
             }
             "remove-output" => {
                 let pair = self.pair(rest)?;
@@ -1347,6 +1476,7 @@ pub fn run() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(200));
         let mut s = service.lock().unwrap();
         s.check_bridges();
+        s.watch_default_output();
         if s.save_due.is_some_and(|t| Instant::now() >= t) {
             s.save();
         }

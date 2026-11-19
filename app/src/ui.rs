@@ -451,6 +451,7 @@ impl App {
                 }
             });
             ui.separator();
+            self.outputs_menu(ui);
             ui.menu_button("Routing", |ui| {
                 for (preset, label) in [
                     (RoutingPreset::StereoAllPairs, "Stereo on all pairs"),
@@ -472,6 +473,58 @@ impl App {
                 }
             });
         });
+    }
+
+    /// Outputs: add one, and how they are set up by default.
+    fn outputs_menu(&mut self, ui: &mut egui::Ui) {
+        let defaults = self.snapshot.output_defaults.clone();
+        let devices = self.snapshot.devices.clone();
+        let mut command = None;
+        form_menu(ui, "Outputs", |ui| {
+            if ui.button("＋ Add output").clicked() {
+                command = Some("add-output".to_string());
+            }
+            ui.separator();
+            ui.weak("Default outputs");
+            if ui.radio(!defaults.only_main, "Every output of the interface").on_hover_text("A pair for each channel pair of the main output's sound card – its sinks in order").clicked() {
+                command = Some("output-defaults all".into());
+            }
+            if ui.radio(defaults.only_main, "Only the main output").clicked() {
+                command = Some("output-defaults main-only".into());
+            }
+            ui.add_space(4.0);
+            ui.weak("Main output (1/2)");
+            if ui.radio(defaults.main.is_none(), "System output").on_hover_text("The default output of the system (where sound plays without MasterChain)").clicked() {
+                command = Some("output-defaults main system".into());
+            }
+            let fixed = defaults.main.as_ref().map(|t| format!("{} · {}/{}", t.device, t.channel + 1, t.channel + 2));
+            ui.menu_button(fixed.clone().map_or("A device…".to_string(), |f| format!("◉ {f}")), |ui| {
+                for device in &devices {
+                    ui.menu_button(&device.name, |ui| {
+                        for c in (0..device.channels).step_by(2) {
+                            let chosen = defaults.main.as_ref().is_some_and(|t| t.device == device.name && t.channel == c);
+                            if ui.selectable_label(chosen, format!("{}/{}", c + 1, c + 2)).clicked() {
+                                command = Some(format!("output-defaults main {c} {}", device.name));
+                            }
+                        }
+                    });
+                }
+            });
+            ui.separator();
+            if ui
+                .button("Set up outputs from defaults")
+                .on_hover_text("Replaces the outputs with the defaults above (outputs beyond them are removed with their chains)")
+                .clicked()
+            {
+                command = Some("default-outputs".into());
+            }
+            if command.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(command) = command {
+            self.command(&command);
+        }
     }
 
     fn view_menu(&mut self, ui: &mut egui::Ui) {
@@ -503,13 +556,32 @@ impl App {
     fn output_row(&mut self, ui: &mut egui::Ui, pair: usize) {
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(self.model.pair_label(pair)).size(16.0).strong());
-                self.target_menu(ui, pair);
-                ui.separator();
-                self.routing(ui, pair);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.fader(ui, pair));
-            });
+            // Left: what and where; right: volume. Short of room, the left side gives way.
+            let mut removed = false;
+            // Both sides change the app; Sides runs them one after the other.
+            let this = std::cell::RefCell::new(&mut *self);
+            egui::Sides::new().shrink_left().show(
+                ui,
+                |ui| {
+                    let mut this = this.borrow_mut();
+                    if pair > 0 {
+                        if ui.small_button("✕").on_hover_text("Remove this output (with its chain)").clicked() {
+                            removed = true;
+                        }
+                    } else {
+                        ui.add_space(22.0);
+                    }
+                    ui.label(egui::RichText::new(this.model.pair_label(pair)).size(16.0).strong());
+                    this.target_menu(ui, pair);
+                    ui.separator();
+                    this.routing(ui, pair);
+                },
+                |ui| this.borrow_mut().fader(ui, pair),
+            );
+            if removed {
+                self.command(&format!("remove-output {}", self.model.pair_label(pair)));
+                return;
+            }
             ui.horizontal_wrapped(|ui| match self.model.leader(pair) {
                 None => self.fx_chips(ui, pair),
                 Some(leader) => {
@@ -525,7 +597,8 @@ impl App {
         let found = self.snapshot.outputs_found.get(pair).copied().unwrap_or(true);
         let system = &self.snapshot.system_device;
         let mut text = if target.is_system() {
-            egui::RichText::new(format!("🔈 System output · {}", if system.is_empty() { "none" } else { system }))
+            let channels = if target.channel > 0 { format!(" · {}/{}", target.channel + 1, target.channel + 2) } else { String::new() };
+            egui::RichText::new(format!("🔈 System output · {}{channels}", if system.is_empty() { "none" } else { system }))
         } else {
             egui::RichText::new(format!("🔈 {} · {}/{}", target.device, target.channel + 1, target.channel + 2))
         };
@@ -2019,7 +2092,7 @@ impl eframe::App for App {
             }
             let id = egui::ViewportId::from_hash_of(format!("{view:?}"));
             let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_transparent(true).with_inner_size(match view {
-                View::Main => [900.0, 600.0],
+                View::Main => [1040.0, 600.0],
                 View::Rack(_) => [900.0, 330.0],
                 View::Chain(_) => [820.0, 440.0],
                 View::Browser => [860.0, 520.0],

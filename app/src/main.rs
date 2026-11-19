@@ -31,6 +31,8 @@ MasterChain – several outputs, one effect chain each
   masterchain bypass <output> [on|off]   masterchain separate <output> <n> on|off   masterchain restart <slot>
   masterchain add-output [<channel> <device>]       masterchain remove-output <output>
   masterchain output <output> system | <channel> <device>   (channel from 0: 0 → 1/2, 2 → 3/4)
+  masterchain default-outputs   (outputs set up anew from the defaults)
+  masterchain output-defaults all | main-only | main system | main <channel> <device>
   masterchain default on|off
   masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
   masterchain start | stop | status | quit
@@ -38,7 +40,7 @@ MasterChain – several outputs, one effect chain each
 
 fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), String> {
     let size = match root {
-        View::Main => [900.0, 600.0],
+        View::Main => [1040.0, 600.0],
         View::Rack(_) => [900.0, 330.0],
         View::Chain(_) => [820.0, 440.0],
         View::Browser => [860.0, 520.0],

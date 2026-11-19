@@ -56,9 +56,21 @@ Audio Units are kept in the files and pass audio through.
 
 Each output is a pair of channels with its own effect chain, routing, volume and meters,
 playing to where you choose: **System output** – the device that was the default output
-before MasterChain (output 1/2 plays there unless changed) – or a device's channel pair (e.g.
-Scarlett 3/4). Add outputs with "＋ Add output" (it takes the next free channel pair) and
-change or remove them from the menu next to their name. Changing where an output plays doesn't
+before MasterChain – or a device's channel pair (e.g. Scarlett 3/4).
+
+By default (first start, or Outputs → "Set up outputs from defaults") there's an output for
+every channel pair of the system's audio interface: 1/2 is the pair the system plays to by
+default, then the rest of that device in order, then the interface's other sinks by name.
+Outputs → Default outputs / Main output change that rule (only the main output; the main
+output on a chosen device pair) – the result is always the same for the same devices.
+"＋ Add output" adds one (the next free channel pair), ✕ removes one; the menu next to an
+output's name changes where it plays.
+
+MasterChain stays the system's default output: applications play into it, not straight to
+the card – including those already playing when it starts. If another output is chosen as
+the default (say, a sound card in the desktop's settings; PipeWire announces that, MasterChain
+listens through `pactl subscribe`), it becomes the system output and MasterChain the default
+again. On quit, applications get the card back. Changing where an output plays doesn't
 interrupt the sound. Scenes from the Mac (one device, many channels) become one output per
 channel pair of that device, the first on the system output.
 

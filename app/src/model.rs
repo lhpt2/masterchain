@@ -157,8 +157,10 @@ impl Model {
             self.outputs.push(OutputTarget::system());
         }
         let pairs = self.outputs.len();
-        let raw: Vec<i64> = self.routes.iter().map(|r| r.raw() as i64).collect();
-        self.routes = routing::decode_routes(Some(&raw), 2 * pairs);
+        // New pairs play stereo: left, right.
+        let old = self.routes.len();
+        self.routes.truncate(2 * pairs);
+        self.routes.extend((old..2 * pairs).map(|c| if c % 2 == 0 { ChannelSource::Left } else { ChannelSource::Right }));
         self.leaders.resize(pairs, None);
         self.volumes.resize(pairs, PairVolume::default());
         self.chains.resize(pairs, Vec::new());
@@ -170,6 +172,23 @@ impl Model {
         self.outputs.push(target);
         self.fit();
         self.outputs.len() - 1
+    }
+
+    /// Sets all outputs at once: pairs beyond the new ones are removed (from the end), missing
+    /// ones added; chains stay with their pair number.
+    pub fn set_outputs(&mut self, targets: Vec<OutputTarget>) {
+        let targets = if targets.is_empty() { vec![OutputTarget::system()] } else { targets };
+        while self.outputs.len() > targets.len() {
+            self.remove_output(self.outputs.len() - 1);
+        }
+        for (pair, target) in targets.into_iter().enumerate() {
+            match self.outputs.get_mut(pair) {
+                Some(current) => *current = target,
+                None => {
+                    self.add_output(target);
+                }
+            }
+        }
     }
 
     /// Removes a pair (not the first) with its chain and settings.

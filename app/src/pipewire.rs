@@ -28,6 +28,93 @@ pub fn default_sink() -> Option<String> {
     pactl(&["get-default-sink"]).ok().filter(|s| !s.is_empty())
 }
 
+/// Watches the server for changes – PipeWire announces a new default output through its
+/// metadata, which pipewire-pulse passes on as a "change on server" event – and raises `flag`
+/// on each. Runs `pactl subscribe` in a thread of its own (started again if it ends).
+pub fn watch_server(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    std::thread::Builder::new()
+        .name("pactl-subscribe".into())
+        .spawn(move || loop {
+            let child = Command::new("pactl").arg("subscribe").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn();
+            if let Ok(mut child) = child {
+                if let Some(out) = child.stdout.take() {
+                    use std::io::BufRead;
+                    for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                        // e.g. "Event 'change' on server #4294967295"
+                        if line.contains("on server") {
+                            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+                let _ = child.wait();
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        })
+        .ok();
+}
+
+/// Moves the applications' playback streams to `sink` (not MasterChain's own).
+pub fn move_streams_to(sink: &str) {
+    let Ok(list) = pactl(&["list", "sink-inputs"]) else { return };
+    let mut streams: Vec<(String, bool)> = Vec::new();
+    for line in list.lines().map(str::trim) {
+        if let Some(id) = line.strip_prefix("Sink Input #") {
+            streams.push((id.to_string(), false));
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            let ours = matches!(key, "application.name" | "node.name" | "client.name") && value.contains("MasterChain");
+            if let (true, Some(stream)) = (ours, streams.last_mut()) {
+                stream.1 = true;
+            }
+        }
+    }
+    for (id, _) in streams.iter().filter(|(_, ours)| !ours) {
+        let _ = pactl(&["move-sink-input", id, sink]);
+    }
+}
+
+/// A sink as PipeWire shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sink {
+    pub name: String,
+    pub description: String,
+    pub channels: usize,
+    /// The sound card it belongs to (several sinks can be outputs of one interface).
+    pub card: Option<String>,
+}
+
+/// All sinks (in PipeWire's order), without MasterChain's own.
+pub fn sinks() -> Vec<Sink> {
+    pactl(&["list", "sinks"]).map(|text| parse_sinks(&text)).unwrap_or_default()
+}
+
+fn parse_sinks(text: &str) -> Vec<Sink> {
+    let mut sinks: Vec<Sink> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with("Sink #") {
+            sinks.push(Sink::default());
+        }
+        let Some(sink) = sinks.last_mut() else { continue };
+        if let Some(name) = line.strip_prefix("Name: ") {
+            sink.name = name.to_string();
+        } else if let Some(description) = line.strip_prefix("Description: ") {
+            sink.description = description.to_string();
+        } else if let Some(spec) = line.strip_prefix("Sample Specification: ") {
+            // e.g. "s32le 18ch 48000Hz"
+            sink.channels = spec.split_whitespace().find_map(|w| w.strip_suffix("ch")?.parse().ok()).unwrap_or(2);
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            let value = value.trim_matches('"').to_string();
+            match key {
+                "alsa.card" | "api.alsa.card" => sink.card = Some(format!("alsa:{value}")),
+                "device.id" if sink.card.is_none() => sink.card = Some(format!("device:{value}")),
+                _ => {}
+            }
+        }
+    }
+    sinks.retain(|s| s.name != SINK_NAME && !s.name.is_empty());
+    sinks
+}
+
 /// A sink's description (what desktops and pipewire-jack show as its name).
 pub fn sink_description(name: &str) -> Option<String> {
     let list = pactl(&["list", "sinks"]).ok()?;
@@ -72,12 +159,15 @@ impl VirtualSink {
         Ok(sink)
     }
 
+    /// Makes the MasterChain sink the system's default output and moves the applications
+    /// already playing to it – they play through MasterChain, not straight to the card.
     pub fn make_default(&mut self) -> Result<(), String> {
         let current = pactl(&["get-default-sink"]).unwrap_or_default();
         if current != SINK_NAME {
             self.previous_default = Some(current).filter(|c| !c.is_empty());
             pactl(&["set-default-sink", SINK_NAME])?;
         }
+        move_streams_to(SINK_NAME);
         Ok(())
     }
 
@@ -97,6 +187,7 @@ impl VirtualSink {
         });
         if let Some(previous) = previous {
             let _ = pactl(&["set-default-sink", &previous]);
+            move_streams_to(&previous);
         }
     }
 
@@ -112,5 +203,17 @@ impl Drop for VirtualSink {
         if let Some(module) = self.module.take() {
             let _ = pactl(&["unload-module", &module]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_sinks_with_their_card() {
+        let text = "Sink #45\n\tState: SUSPENDED\n\tName: alsa_output.usb-Focusrite.pro-output-0\n\tDescription: Scarlett 18i20 Pro\n\tSample Specification: s32le 18ch 48000Hz\n\tProperties:\n\t\talsa.card = \"2\"\n\t\tdevice.id = \"61\"\n\nSink #46\n\tName: masterchain_input\n\tDescription: MasterChain Input\n\tSample Specification: float32le 2ch 48000Hz\n";
+        let sinks = parse_sinks(text);
+        assert_eq!(sinks, vec![Sink { name: "alsa_output.usb-Focusrite.pro-output-0".into(), description: "Scarlett 18i20 Pro".into(), channels: 18, card: Some("alsa:2".into()) }]);
     }
 }

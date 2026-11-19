@@ -229,6 +229,9 @@ pub struct Device {
 /// The running engine.
 pub struct Engine {
     client: jack::AsyncClient<(), Process>,
+    /// The main input's ports and what they're connected to (the virtual output's monitor).
+    pub input_names: [String; 2],
+    input_sources: [String; 2],
     /// Per pair: the ports of its own input.
     pub pair_input_names: Vec<[String; 2]>,
     /// What they're connected to (a pair's own sink's monitor).
@@ -288,15 +291,11 @@ impl Engine {
         };
         debug_assert!(pairs * 2 >= channels);
         let active = client.activate_async((), process).map_err(|e| e.to_string())?;
-        let c = active.as_client();
-        for (source, input) in input_sources.iter().zip(&input_names) {
-            if !source.is_empty() {
-                let _ = c.connect_ports_by_name(source, input);
-            }
-        }
         let pair_input_sources = vec![[String::new(), String::new()]; pair_input_names.len()];
         let mut engine = Self {
             client: active,
+            input_names,
+            input_sources: Default::default(),
             pair_input_names,
             pair_input_sources,
             output_names,
@@ -309,7 +308,31 @@ impl Engine {
             block_size,
         };
         engine.connect(destinations);
+        engine.connect_input(input_sources);
         Ok(engine)
+    }
+
+    /// Connects the main input to the given ports (empty: none), changing only what differs.
+    pub fn connect_input(&mut self, sources: &[String; 2]) {
+        let client = self.client.as_client();
+        for ((current, source), ours) in self.input_sources.iter_mut().zip(sources).zip(&self.input_names) {
+            if current == source {
+                continue;
+            }
+            if !current.is_empty() {
+                let _ = client.disconnect_ports_by_name(current, ours);
+            }
+            if !source.is_empty() {
+                let _ = client.connect_ports_by_name(source, ours);
+            }
+            *current = source.clone();
+        }
+    }
+
+    /// Whether both sides of the main input are connected to something.
+    pub fn input_connected(&self) -> bool {
+        let client = self.client.as_client();
+        self.input_names.iter().all(|n| client.port_by_name(n).is_some_and(|p| p.connected_count().unwrap_or(0) > 0))
     }
 
     /// Connects a pair's own input to the given ports (empty: none), changing only what differs.
@@ -377,7 +400,7 @@ impl Engine {
     }
 
     /// Output ports whose names start with one of `prefixes` (e.g. a sink's monitor).
-    pub fn find_ports(prefixes: &[&str], suffixes: [&str; 2]) -> [String; 2] {
+    pub fn find_ports(prefixes: &[impl AsRef<str>], suffixes: [&str; 2]) -> [String; 2] {
         let Ok((client, _)) = jack::Client::new("MasterChain-scan", jack::ClientOptions::NO_START_SERVER) else {
             return Default::default();
         };
@@ -385,7 +408,7 @@ impl Engine {
         suffixes.map(|suffix| {
             ports
                 .iter()
-                .find(|p| prefixes.iter().any(|pre| p.starts_with(&format!("{pre}:"))) && p.ends_with(suffix))
+                .find(|p| prefixes.iter().any(|pre| p.starts_with(&format!("{}:", pre.as_ref()))) && p.ends_with(suffix))
                 .cloned()
                 .unwrap_or_default()
         })

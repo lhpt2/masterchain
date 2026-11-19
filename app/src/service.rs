@@ -192,6 +192,7 @@ pub struct Service {
     /// Sinks of MasterChain's own for outputs that rules send applications to, by pair.
     pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
     last_rules_check: Instant,
+    last_input_check: Instant,
 }
 
 impl Service {
@@ -233,6 +234,7 @@ impl Service {
             rules,
             pair_sinks: HashMap::new(),
             last_rules_check: Instant::now(),
+            last_input_check: Instant::now(),
         };
         crate::pipewire::watch_server(service.server_changed.clone());
         let current = service.folders.current.clone();
@@ -292,7 +294,7 @@ impl Service {
                     // A new sink's ports take a moment to show up.
                     let mut ports: [String; 2] = Default::default();
                     for _ in 0..if made { 20 } else { 1 } {
-                        ports = Engine::find_ports(&[sink.description.as_str(), sink.name.as_str()], ["monitor_FL", "monitor_FR"]);
+                        ports = Engine::find_ports(&crate::pipewire::sink_port_prefixes(&sink.name, &sink.description), ["monitor_FL", "monitor_FR"]);
                         if ports.iter().all(|p| !p.is_empty()) {
                             break;
                         }
@@ -446,6 +448,7 @@ impl Service {
         match Engine::start(&self.destinations(), &inputs, config) {
             Ok(engine) => {
                 self.engine = Some(engine);
+                self.check_input();
                 self.sync_plugins(); // at the engine's sample rate and block size
                 self.push_config();
                 self.sync_pair_sinks();
@@ -457,6 +460,28 @@ impl Service {
             }
         }
         self.revision += 1;
+    }
+
+    /// Makes sure the virtual output's monitor feeds the engine – found by name in JACK, or
+    /// else linked through PipeWire by the sink's node name. Says so if neither works.
+    fn check_input(&mut self) {
+        self.last_input_check = Instant::now();
+        let Some(engine) = self.engine.as_mut() else { return };
+        if self.sink.is_none() || engine.input_connected() {
+            return;
+        }
+        let ports = Engine::find_ports(&VirtualSink::port_prefixes(), ["monitor_FL", "monitor_FR"]);
+        if ports.iter().all(|p| !p.is_empty()) {
+            engine.connect_input(&[String::new(), String::new()]);
+            engine.connect_input(&ports);
+        }
+        if !engine.input_connected() {
+            crate::pipewire::link_monitor(crate::pipewire::SINK_NAME, &engine.input_names.clone());
+        }
+        if !engine.input_connected() {
+            self.message = Some("MasterChain's input couldn't be connected to the virtual output (MasterChain Input), so applications aren't heard.".into());
+            self.revision += 1;
+        }
     }
 
     fn stop(&mut self) {
@@ -1587,6 +1612,9 @@ pub fn run() -> Result<(), String> {
         s.check_bridges();
         let announced = s.server_changed.swap(false, Ordering::Relaxed);
         s.watch_default_output(announced);
+        if announced || s.last_input_check.elapsed() >= Duration::from_secs(3) {
+            s.check_input();
+        }
         // New applications (PipeWire announces them) go where the rules say.
         if announced || s.last_rules_check.elapsed() >= Duration::from_secs(10) {
             s.apply_rules();

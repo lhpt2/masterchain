@@ -207,6 +207,29 @@ fn parse_sinks(text: &str) -> Vec<Sink> {
 }
 
 /// A sink's description (what desktops and pipewire-jack show as its name).
+/// What a sink's ports may be called in JACK: pipewire-jack names them after the sink's
+/// description as PipeWire has it (which can differ from what was asked for), or its name.
+pub fn sink_port_prefixes(name: &str, description: &str) -> Vec<String> {
+    let mut prefixes: Vec<String> = sink_description(name).into_iter().collect();
+    for p in [description, name] {
+        if !prefixes.iter().any(|q| q == p) {
+            prefixes.push(p.to_string());
+        }
+    }
+    prefixes
+}
+
+/// Links a sink's monitor to two JACK ports with `pw-link`, by the sink's node name – when
+/// its ports can't be found by name in JACK.
+pub fn link_monitor(sink: &str, targets: &[String; 2]) -> bool {
+    ["monitor_FL", "monitor_FR"].iter().zip(targets).all(|(port, target)| {
+        let source = format!("{sink}:{port}");
+        let linked = std::process::Command::new("pw-link").args([&source, target]).output();
+        // "File exists": linked already.
+        linked.is_ok_and(|o| o.status.success() || String::from_utf8_lossy(&o.stderr).contains("exists"))
+    })
+}
+
 pub fn sink_description(name: &str) -> Option<String> {
     let list = pactl(&["list", "sinks"]).ok()?;
     let mut current = false;
@@ -283,8 +306,8 @@ impl VirtualSink {
     }
 
     /// JACK port name prefixes the sink's monitor can have under pipewire-jack.
-    pub fn port_prefixes() -> [&'static str; 2] {
-        [SINK_DESCRIPTION, SINK_NAME]
+    pub fn port_prefixes() -> Vec<String> {
+        sink_port_prefixes(SINK_NAME, SINK_DESCRIPTION)
     }
 }
 

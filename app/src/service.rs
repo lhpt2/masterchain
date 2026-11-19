@@ -4,7 +4,7 @@
 
 use crate::control::{read_message, socket_path, write_message};
 use crate::engine::{Device, Engine};
-use crate::model::{parse_pair, write_file, Folders, Model, State};
+use crate::model::{migrated, parse_pair, write_config, write_file, Folders, Model, State};
 use masterchain_core::scene::OutputTarget;
 use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
@@ -106,6 +106,8 @@ pub struct Snapshot {
     pub appearance: Appearance,
     #[serde(default)]
     pub output_defaults: OutputDefaults,
+    #[serde(default)]
+    pub rules: Vec<crate::rules::Rule>,
     /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
     /// changed since.
     pub chain_presets: Vec<(String, bool)>,
@@ -123,6 +125,18 @@ struct Settings {
     system_output: Option<String>,
     #[serde(default)]
     output_defaults: OutputDefaults,
+    /// Which applications go to which output.
+    #[serde(default)]
+    rules: Vec<crate::rules::Rule>,
+}
+
+/// An application playing now, for the rules window.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct StreamInfo {
+    pub id: u32,
+    pub properties: std::collections::BTreeMap<String, String>,
+    /// The output a rule sends it to; none: the main mix (or not through MasterChain).
+    pub output: Option<usize>,
 }
 
 /// How the outputs are set up by default (on the first start, or on request) – always the
@@ -174,6 +188,10 @@ pub struct Service {
     last_default_check: Instant,
     /// Raised when PipeWire announces a change (e.g. of the default output).
     server_changed: Arc<AtomicBool>,
+    rules: Vec<crate::rules::Rule>,
+    /// Sinks of MasterChain's own for outputs that rules send applications to, by pair.
+    pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
+    last_rules_check: Instant,
 }
 
 impl Service {
@@ -183,6 +201,7 @@ impl Service {
         let make_default = settings.as_ref().is_none_or(|s| s.make_default);
         let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
         let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
+        let rules = settings.as_ref().map(|s| s.rules.clone()).unwrap_or_default();
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(),
@@ -211,6 +230,9 @@ impl Service {
             fresh: false,
             last_default_check: Instant::now(),
             server_changed: Arc::new(AtomicBool::new(false)),
+            rules,
+            pair_sinks: HashMap::new(),
+            last_rules_check: Instant::now(),
         };
         crate::pipewire::watch_server(service.server_changed.clone());
         let current = service.folders.current.clone();
@@ -241,6 +263,68 @@ impl Service {
         };
         self.system_device = self.devices.iter().find(|d| matches(d)).or(self.devices.first()).map(|d| d.name.clone()).unwrap_or_default();
         self.sinks = crate::pipewire::sinks();
+    }
+
+    /// The outputs rules send applications to: a sink of their own each (made or removed as
+    /// needed), its monitor connected to the output's own input.
+    fn sync_pair_sinks(&mut self) {
+        let wanted: std::collections::BTreeSet<usize> = self.rules.iter().filter(|r| r.enabled && r.output < self.model.pair_count()).map(|r| r.output).collect();
+        self.pair_sinks.retain(|pair, _| wanted.contains(pair));
+        let mut made = false;
+        for &pair in &wanted {
+            if self.pair_sinks.contains_key(&pair) {
+                continue;
+            }
+            let name = format!("masterchain_out{}", pair + 1);
+            let description = format!("MasterChain {}", self.model.pair_label(pair));
+            match crate::pipewire::PairSink::create(&name, &description) {
+                Ok(sink) => {
+                    self.pair_sinks.insert(pair, sink);
+                    made = true;
+                }
+                Err(e) => self.message = Some(format!("The sink for {} couldn't be made: {e}", self.model.pair_label(pair))),
+            }
+        }
+        let Some(engine) = self.engine.as_mut() else { return };
+        for pair in 0..engine.pair_input_names.len() {
+            let sources = match self.pair_sinks.get(&pair) {
+                Some(sink) => {
+                    // A new sink's ports take a moment to show up.
+                    let mut ports: [String; 2] = Default::default();
+                    for _ in 0..if made { 20 } else { 1 } {
+                        ports = Engine::find_ports(&[sink.description.as_str(), sink.name.as_str()], ["monitor_FL", "monitor_FR"]);
+                        if ports.iter().all(|p| !p.is_empty()) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    ports
+                }
+                None => Default::default(),
+            };
+            engine.connect_pair_input(pair, &sources);
+        }
+    }
+
+    /// Sends each application where the rules say: to an output's own sink, or (no rule
+    /// matches) back to the main input if it was on one of those.
+    fn apply_rules(&mut self) {
+        self.last_rules_check = Instant::now();
+        if self.sink.is_none() {
+            return;
+        }
+        let sinks = crate::pipewire::sink_names();
+        for stream in crate::pipewire::streams().into_iter().filter(|s| !s.is_ours()) {
+            let current = sinks.get(&stream.sink).cloned().unwrap_or_default();
+            let wanted = match crate::rules::target(&self.rules, &stream.properties, self.model.pair_count()) {
+                Some(pair) => self.pair_sinks.get(&pair).map(|s| s.name.clone()),
+                None if current.starts_with("masterchain_out") => Some(crate::pipewire::SINK_NAME.to_string()),
+                None => None,
+            };
+            if let Some(wanted) = wanted.filter(|w| *w != current) {
+                crate::pipewire::move_stream(stream.id, &wanted);
+            }
+        }
     }
 
     /// The JACK device of a PipeWire sink (pipewire-jack names it after the sink's description).
@@ -285,9 +369,8 @@ impl Service {
     /// Someone chose another default output (e.g. a sound card in the desktop's settings):
     /// that becomes the system output, and MasterChain the default again – applications keep
     /// playing through it.
-    fn watch_default_output(&mut self) {
+    fn watch_default_output(&mut self, announced: bool) {
         // When PipeWire announces a change; now and then as well, in case the watch failed.
-        let announced = self.server_changed.swap(false, Ordering::Relaxed);
         if !self.make_default || self.sink.is_none() || !(announced || self.last_default_check.elapsed() >= Duration::from_secs(10)) {
             return;
         }
@@ -365,6 +448,8 @@ impl Service {
                 self.engine = Some(engine);
                 self.sync_plugins(); // at the engine's sample rate and block size
                 self.push_config();
+                self.sync_pair_sinks();
+                self.apply_rules();
             }
             Err(e) => {
                 self.message = Some(e);
@@ -689,7 +774,7 @@ impl Service {
         self.pull_plugin_values();
         self.pull_plugin_states();
         self.save_due = None;
-        if let Err(e) = write_file(&self.folders.current, &self.model.scene()) {
+        if let Err(e) = write_config(&self.folders.current, &self.model.scene()) {
             self.message = Some(format!("The setup couldn't be saved: {e}"));
             self.revision += 1;
         }
@@ -701,8 +786,9 @@ impl Service {
             appearance: self.appearance,
             system_output: self.system_sink.clone(),
             output_defaults: self.output_defaults.clone(),
+            rules: self.rules.clone(),
         };
-        let _ = write_file(&self.folders.settings(), &settings);
+        let _ = write_config(&self.folders.settings(), &settings);
         self.revision += 1;
     }
 
@@ -729,6 +815,7 @@ impl Service {
             plugins: self.plugin_infos(),
             appearance: self.appearance,
             output_defaults: self.output_defaults.clone(),
+            rules: self.rules.clone(),
             chain_presets: (0..self.model.chains.len())
                 .map(|pair| match self.loaded_chains.get(&pair) {
                     Some((name, fingerprint)) => (name.clone(), *fingerprint != self.chain_fingerprint(pair)),
@@ -819,6 +906,23 @@ impl Service {
                 self.changed();
                 Ok(self.model.pair_label(pair))
             }
+            "rules" => json::to_string(&self.rules).map_err(|e| e.to_string()),
+            "set-rules" => {
+                self.rules = json::from_str(rest).map_err(|e| e.to_string())?;
+                self.save_settings();
+                self.sync_pair_sinks();
+                self.apply_rules();
+                Ok(String::new())
+            }
+            "streams" => {
+                let outputs = self.model.pair_count();
+                let streams: Vec<StreamInfo> = crate::pipewire::streams()
+                    .into_iter()
+                    .filter(|s| !s.is_ours())
+                    .map(|s| StreamInfo { id: s.id, output: crate::rules::target(&self.rules, &s.properties, outputs), properties: s.properties })
+                    .collect();
+                json::to_string(&streams).map_err(|e| e.to_string())
+            }
             "default-outputs" => {
                 // The outputs set up anew from the defaults.
                 let targets = self.default_outputs();
@@ -847,7 +951,12 @@ impl Service {
                 if !self.model.remove_output(pair) {
                     return Err("The first output stays.".into());
                 }
+                crate::rules::output_removed(&mut self.rules, pair);
+                self.save_settings();
+                self.pair_sinks.clear(); // numbered by pair: made anew
                 self.changed();
+                self.sync_pair_sinks();
+                self.apply_rules();
                 Ok(String::new())
             }
             "output" => {
@@ -1270,7 +1379,7 @@ pub fn resolve_jsfx(path: &str, folders: &[PathBuf]) -> String {
 
 impl Folders {
     pub fn settings(&self) -> std::path::PathBuf {
-        self.current.with_file_name("settings.json")
+        migrated(self.current.with_file_name("settings.cson"), &self.current.with_file_name("settings.json"))
     }
 }
 
@@ -1476,13 +1585,20 @@ pub fn run() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(200));
         let mut s = service.lock().unwrap();
         s.check_bridges();
-        s.watch_default_output();
+        let announced = s.server_changed.swap(false, Ordering::Relaxed);
+        s.watch_default_output(announced);
+        // New applications (PipeWire announces them) go where the rules say.
+        if announced || s.last_rules_check.elapsed() >= Duration::from_secs(10) {
+            s.apply_rules();
+        }
         if s.save_due.is_some_and(|t| Instant::now() >= t) {
             s.save();
         }
     }
     let mut s = service.lock().unwrap();
     s.save();
+    // Applications routed by rules back to the main input first, then all to the card.
+    s.pair_sinks.clear();
     s.stop();
     let _ = std::fs::remove_file(&path);
     let prefix = "masterchain-gfx-";

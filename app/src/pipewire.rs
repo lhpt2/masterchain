@@ -53,6 +53,97 @@ pub fn watch_server(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         .ok();
 }
 
+/// An application's playback stream.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stream {
+    pub id: u32,
+    /// The sink (index) it plays to.
+    pub sink: u32,
+    pub properties: std::collections::BTreeMap<String, String>,
+}
+
+impl Stream {
+    /// MasterChain's own (never moved).
+    pub fn is_ours(&self) -> bool {
+        ["application.name", "node.name", "client.name"].iter().any(|k| self.properties.get(*k).is_some_and(|v| v.contains("MasterChain")))
+    }
+}
+
+/// The applications' playback streams with their properties.
+pub fn streams() -> Vec<Stream> {
+    pactl(&["list", "sink-inputs"]).map(|text| parse_streams(&text)).unwrap_or_default()
+}
+
+fn parse_streams(text: &str) -> Vec<Stream> {
+    let mut streams: Vec<Stream> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(id) = line.strip_prefix("Sink Input #") {
+            streams.push(Stream { id: id.parse().unwrap_or(0), ..Default::default() });
+            continue;
+        }
+        let Some(stream) = streams.last_mut() else { continue };
+        if let Some(sink) = line.strip_prefix("Sink: ") {
+            stream.sink = sink.trim().parse().unwrap_or(u32::MAX);
+        } else if let Some((key, value)) = line.split_once(" = ") {
+            stream.properties.insert(key.to_string(), value.trim_matches('"').to_string());
+        }
+    }
+    streams
+}
+
+/// Sinks by index (name), for where streams play.
+pub fn sink_names() -> std::collections::HashMap<u32, String> {
+    pactl(&["list", "short", "sinks"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let mut fields = l.split('\t');
+            Some((fields.next()?.parse().ok()?, fields.next()?.to_string()))
+        })
+        .collect()
+}
+
+pub fn move_stream(id: u32, sink: &str) {
+    let _ = pactl(&["move-sink-input", &id.to_string(), sink]);
+}
+
+/// A sink of MasterChain's own for one output (applications routed to just that output by a
+/// rule play into it). Removed again when dropped.
+pub struct PairSink {
+    pub name: String,
+    pub description: String,
+    module: Option<String>,
+}
+
+impl PairSink {
+    pub fn create(name: &str, description: &str) -> Result<Self, String> {
+        let module = pactl(&[
+            "load-module",
+            "module-null-sink",
+            &format!("sink_name={name}"),
+            "channels=2",
+            "channel_map=front-left,front-right",
+            &format!("sink_properties='device.description=\"{description}\"'"),
+        ])?;
+        Ok(Self { name: name.to_string(), description: description.to_string(), module: Some(module) })
+    }
+}
+
+impl Drop for PairSink {
+    fn drop(&mut self) {
+        // What still plays into it goes back to the main input.
+        let index = sink_names().into_iter().find(|(_, n)| *n == self.name).map(|(i, _)| i);
+        if let Some(index) = index {
+            for stream in streams().into_iter().filter(|s| s.sink == index) {
+                move_stream(stream.id, SINK_NAME);
+            }
+        }
+        if let Some(module) = self.module.take() {
+            let _ = pactl(&["unload-module", &module]);
+        }
+    }
+}
+
 /// Moves the applications' playback streams to `sink` (not MasterChain's own).
 pub fn move_streams_to(sink: &str) {
     let Ok(list) = pactl(&["list", "sink-inputs"]) else { return };
@@ -148,7 +239,7 @@ impl VirtualSink {
                 &format!("sink_name={SINK_NAME}"),
                 "channels=2",
                 "channel_map=front-left,front-right",
-                &format!("sink_properties=device.description=\"{SINK_DESCRIPTION}\""),
+                &format!("sink_properties='device.description=\"{SINK_DESCRIPTION}\"'"),
             ])?;
             Some(id)
         };
@@ -209,6 +300,16 @@ impl Drop for VirtualSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_streams() {
+        let text = "Sink Input #71\n\tDriver: PipeWire\n\tSink: 45\n\tProperties:\n\t\tapplication.name = \"Firefox\"\n\t\tapplication.process.binary = \"firefox\"\n\t\tmedia.name = \"YouTube\"\n";
+        let streams = parse_streams(text);
+        assert_eq!(streams.len(), 1);
+        assert_eq!((streams[0].id, streams[0].sink), (71, 45));
+        assert_eq!(streams[0].properties["application.process.binary"], "firefox");
+        assert!(!streams[0].is_ours());
+    }
 
     #[test]
     fn reads_sinks_with_their_card() {

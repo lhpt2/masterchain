@@ -1,7 +1,8 @@
-//! Reading and writing the JSON files (chains, scenes, settings) with `cson_edit`.
+//! Reading and writing the files with `cson_edit`.
 //!
-//! Files are written as plain JSON (quoted keys, commas), so the macOS app reads them.
-//! Reading accepts CSON as well. `update` writes a value back into an existing file and keeps
+//! Scenes and chains are written as plain JSON (quoted keys, commas), so the macOS app reads
+//! them; MasterChain's own configuration (settings, the current setup) as CSON. Reading
+//! accepts both. `update` writes a value back into an existing file and keeps
 //! its comments, layout and everything this version doesn't know.
 
 use cson_edit::{KeyStyle, Node, ParseError, Quote, Separator, Style, Value};
@@ -26,6 +27,33 @@ pub fn json_style() -> Style {
 
 pub fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
     cson_edit::from_str(text)
+}
+
+/// Style for MasterChain's own configuration files on Linux: CSON – bare keys, no commas,
+/// no braces around the whole file.
+pub fn cson_style() -> Style {
+    Style {
+        separator: Some(Separator::Colon),
+        value_quote: Some(Quote::Double),
+        key_style: Some(KeyStyle::Bare),
+        commas: Some(false),
+        trailing_comma: Some(false),
+        ..Style::default()
+    }
+}
+
+/// A value as a new CSON file (without braces around it: the fields at the top level).
+pub fn to_cson<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
+    // An empty document has a brace-less root; the value's fields go into it.
+    let mut doc = cson_edit::parse("")?;
+    doc.merge_from(value)?;
+    doc.set_style(cson_style());
+    Ok(doc.to_cson_string())
+}
+
+/// A JSON (or CSON) file's text as a new CSON file, with everything in it.
+pub fn convert_to_cson(text: &str) -> Result<String, Error> {
+    to_cson(&from_str::<Opaque>(text)?)
 }
 
 /// A value as a new JSON file.
@@ -194,6 +222,23 @@ mod tests {
         let text = to_string(&value).unwrap();
         assert!(text.contains(r#""a": ["#) && text.contains(r#""c": -3"#), "{text}");
         assert_eq!(from_str::<Opaque>(&text).unwrap(), value);
+    }
+
+    #[test]
+    fn cson_files_and_their_formatting() {
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        struct Config {
+            name: String,
+            level: f64,
+            list: Vec<u32>,
+        }
+        let text = to_cson(&Config { name: "Live".into(), level: 0.5, list: vec![1, 2] }).unwrap();
+        assert!(!text.trim_start().starts_with('{') && text.contains("name: \"Live\"") && !text.contains(','), "{text}");
+        assert_eq!(from_str::<Config>(&text).unwrap(), Config { name: "Live".into(), level: 0.5, list: vec![1, 2] });
+        // Edited by hand (comment, own layout): an update changes only the value.
+        let hand = "# my setup\nname: 'Live'   # the scene\nlevel: 0.50\nlist: [1, 2]\n";
+        let updated = update(hand, &Config { name: "Live".into(), level: 0.75, list: vec![1, 2] }).unwrap();
+        assert!(updated.contains("# my setup") && updated.contains("# the scene") && updated.contains("0.75"), "{updated}");
     }
 
     #[test]

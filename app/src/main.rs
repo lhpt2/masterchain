@@ -9,6 +9,7 @@ mod engine;
 mod lv2_helper;
 mod model;
 mod pipewire;
+mod rules;
 mod service;
 mod theme;
 mod ui;
@@ -23,6 +24,7 @@ MasterChain – several outputs, one effect chain each
   masterchain daemon             run the background service without windows
   masterchain rack <output>      open the rack of an output, e.g. masterchain rack 3/4
   masterchain browser            browse JSFX, LV2 effects and FX chains
+  masterchain rules-window       rules: which applications play on which output
   masterchain fx <output> [<n>]  open the FX window of an output (with its n-th effect)
   masterchain scene <name>       load a scene         masterchain save-scene <name>
   masterchain chain <output> <name>                   masterchain save-chain <output> <name>
@@ -44,6 +46,7 @@ fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), 
         View::Rack(_) => [900.0, 330.0],
         View::Chain(_) => [820.0, 440.0],
         View::Browser => [860.0, 520.0],
+        View::Rules => [820.0, 560.0],
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_title("MasterChain").with_app_id("masterchain").with_inner_size(size).with_transparent(true),
@@ -90,6 +93,7 @@ fn run(args: &[String]) -> Result<(), String> {
             bridge::host(socket, shm, rate.parse().map_err(|_| "rate")?, block.parse().map_err(|_| "block")?)
         }
         ["browser"] => window(View::Browser, Client::connect_or_start()?, None),
+        ["rules-window"] => window(View::Rules, Client::connect_or_start()?, None),
         ["quit"] => match Client::connect() {
             Ok(mut client) => client.request("quit").map(|_| ()),
             Err(_) => Ok(()), // not running

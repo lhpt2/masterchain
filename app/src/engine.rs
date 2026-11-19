@@ -125,6 +125,8 @@ impl Meters {
 
 struct Process {
     input: [jack::Port<jack::AudioIn>; 2],
+    /// Per pair: its own input (applications routed to just this output by a rule).
+    pair_inputs: Vec<[jack::Port<jack::AudioIn>; 2]>,
     outputs: Vec<jack::Port<jack::AudioOut>>,
     config: Box<Config>,
     incoming: rtrb::Consumer<Box<Config>>,
@@ -156,6 +158,15 @@ impl jack::ProcessHandler for Process {
             let [l, r] = &mut config.buffers[pair];
             l[..frames].copy_from_slice(left);
             r[..frames].copy_from_slice(right);
+            // Applications routed to just this output: through its chain as well.
+            if let Some([pl, pr]) = self.pair_inputs.get(pair) {
+                for (s, x) in l[..frames].iter_mut().zip(&pl.as_slice(ps)[..frames]) {
+                    *s += x;
+                }
+                for (s, x) in r[..frames].iter_mut().zip(&pr.as_slice(ps)[..frames]) {
+                    *s += x;
+                }
+            }
             for effect in chain.iter_mut() {
                 effect.process(&mut l[..frames], &mut r[..frames]);
             }
@@ -176,6 +187,18 @@ impl jack::ProcessHandler for Process {
                 std::slice::from_ref(config.routes.get(channel).unwrap_or(&ChannelSource::Off)),
                 &mut [out],
             );
+            // An aux output (playing its leader's chain): its own applications added after it.
+            if source != pair {
+                if let Some([pl, pr]) = self.pair_inputs.get(pair) {
+                    let (dl, dr) = (&pl.as_slice(ps)[..frames], &pr.as_slice(ps)[..frames]);
+                    match config.routes.get(channel).copied().unwrap_or(ChannelSource::Off) {
+                        ChannelSource::Left => out.iter_mut().zip(dl).for_each(|(o, x)| *o += x),
+                        ChannelSource::Right => out.iter_mut().zip(dr).for_each(|(o, x)| *o += x),
+                        ChannelSource::Mono => out.iter_mut().zip(dl.iter().zip(dr)).for_each(|(o, (a, b))| *o += 0.5 * (a + b)),
+                        ChannelSource::Off => {}
+                    }
+                }
+            }
             // Gain ramp over the block; both channels of a pair start from the same value.
             let target = config.gains.get(pair).copied().unwrap_or(0.0);
             let start = self.current_gains.get(pair).copied().unwrap_or(target);
@@ -206,6 +229,10 @@ pub struct Device {
 /// The running engine.
 pub struct Engine {
     client: jack::AsyncClient<(), Process>,
+    /// Per pair: the ports of its own input.
+    pub pair_input_names: Vec<[String; 2]>,
+    /// What they're connected to (a pair's own sink's monitor).
+    pair_input_sources: Vec<[String; 2]>,
     /// Our output ports (two per pair) and what each is connected to.
     output_names: Vec<String>,
     connected: Vec<String>,
@@ -231,6 +258,14 @@ impl Engine {
             client.register_port("in_R", jack::AudioIn::default()).map_err(|e| e.to_string())?,
         ];
         let input_names = [input[0].name().unwrap_or_default(), input[1].name().unwrap_or_default()];
+        let mut pair_inputs = Vec::new();
+        for pair in 0..destinations.len().div_ceil(2) {
+            pair_inputs.push([
+                client.register_port(&format!("out{}_in_L", pair + 1), jack::AudioIn::default()).map_err(|e| e.to_string())?,
+                client.register_port(&format!("out{}_in_R", pair + 1), jack::AudioIn::default()).map_err(|e| e.to_string())?,
+            ]);
+        }
+        let pair_input_names: Vec<[String; 2]> = pair_inputs.iter().map(|[l, r]| [l.name().unwrap_or_default(), r.name().unwrap_or_default()]).collect();
         let channels = destinations.len();
         let mut outputs = Vec::with_capacity(channels);
         for c in 0..channels {
@@ -243,6 +278,7 @@ impl Engine {
         let pairs = config.chains.len();
         let process = Process {
             input,
+            pair_inputs,
             outputs,
             current_gains: config.gains.clone(),
             config: Box::new(config),
@@ -258,8 +294,11 @@ impl Engine {
                 let _ = c.connect_ports_by_name(source, input);
             }
         }
+        let pair_input_sources = vec![[String::new(), String::new()]; pair_input_names.len()];
         let mut engine = Self {
             client: active,
+            pair_input_names,
+            pair_input_sources,
             output_names,
             connected: vec![String::new(); channels],
             channels,
@@ -271,6 +310,24 @@ impl Engine {
         };
         engine.connect(destinations);
         Ok(engine)
+    }
+
+    /// Connects a pair's own input to the given ports (empty: none), changing only what differs.
+    pub fn connect_pair_input(&mut self, pair: usize, sources: &[String; 2]) {
+        let client = self.client.as_client();
+        let (Some(ours), Some(current)) = (self.pair_input_names.get(pair), self.pair_input_sources.get_mut(pair)) else { return };
+        for c in 0..2 {
+            if current[c] == sources[c] {
+                continue;
+            }
+            if !current[c].is_empty() {
+                let _ = client.disconnect_ports_by_name(&current[c], &ours[c]);
+            }
+            if !sources[c].is_empty() {
+                let _ = client.connect_ports_by_name(&sources[c], &ours[c]);
+            }
+            current[c] = sources[c].clone();
+        }
     }
 
     /// Connects the outputs to other ports (one per channel; empty: none), changing only what

@@ -52,6 +52,11 @@ Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use th
 the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
 Audio Units are kept in the files and pass audio through.
 
+MasterChain's own configuration – `~/.config/masterchain/settings.cson` (settings, outputs,
+rules) and `current.cson` (the current setup) – is written as CSON (bare keys, no commas) with
+[cson_edit](https://github.com/lhpt2/cson_edit): edits by hand, comments and layout are kept when
+MasterChain writes the files again. JSON files of earlier versions are converted once.
+
 ## Outputs
 
 Each output is a pair of channels with its own effect chain, routing, volume and meters,

@@ -41,7 +41,7 @@ impl Folders {
         Self {
             scenes: data.join("scenes"),
             chains: renamed(data.join("fx_chains"), &[data.join("fx chains")]),
-            current: config.join("current.mcscene"),
+            current: migrated(config.join("current.cson"), &config.join("current.mcscene")),
             jsfx: vec![data.join("jsfx"), reaper],
             presets: renamed(data.join("jsfx_presets"), &[data.join("jsfx presets")]),
         }
@@ -66,15 +66,37 @@ impl Folders {
     }
 }
 
+/// `path`, after converting the JSON file `old` (an earlier version's) to CSON there.
+pub fn migrated(path: PathBuf, old: &Path) -> PathBuf {
+    if !path.exists() {
+        if let Some(text) = std::fs::read_to_string(old).ok().and_then(|t| json::convert_to_cson(&t).ok()) {
+            if std::fs::write(&path, text).is_ok() {
+                let _ = std::fs::remove_file(old);
+            }
+        }
+    }
+    path
+}
+
+/// Writes a configuration file: as CSON when new, otherwise into the existing file (keeping
+/// its layout, comments and whatever this version doesn't know).
+pub fn write_config<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    write_with(path, value, json::to_cson)
+}
+
 /// Writes `value` to `path`, into the existing file if there is one (keeping its comments and
 /// whatever this version doesn't know).
 pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    write_with(path, value, json::to_string)
+}
+
+fn write_with<T: serde::Serialize>(path: &Path, value: &T, new: fn(&T) -> Result<String, json::Error>) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = match std::fs::read_to_string(path) {
         Ok(original) => json::update(&original, value),
-        Err(_) => json::to_string(value),
+        Err(_) => new(value),
     }
     .map_err(|e| e.to_string())?;
     std::fs::write(path, text).map_err(|e| e.to_string())
@@ -504,5 +526,35 @@ mod tests {
         model.apply_scene(scene);
         assert_eq!(model.outputs, vec![OutputTarget::system(), OutputTarget { device: "Scarlett".into(), channel: 2 }, OutputTarget { device: "Scarlett".into(), channel: 4 }]);
         assert_eq!(model.routes.len(), 6);
+    }
+}
+
+#[cfg(test)]
+mod config_file_tests {
+    use super::*;
+
+    #[test]
+    fn config_files_become_cson_and_keep_their_layout() {
+        let dir = std::env::temp_dir().join(format!("mc-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("settings.json");
+        std::fs::write(&old, "{\n  \"makeDefault\": true,\n  \"later\": [1, 2]\n}\n").unwrap();
+        let path = migrated(dir.join("settings.cson"), &old);
+        assert!(!old.exists());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("makeDefault: true\n"), "{text}");
+        assert!(text.contains("later"), "unknown keys kept: {text}");
+
+        // A hand edit survives the next write.
+        std::fs::write(&path, format!("# mine\n{text}")).unwrap();
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct S {
+            make_default: bool,
+        }
+        write_config(&path, &S { make_default: false }).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# mine\nmakeDefault: false\n"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

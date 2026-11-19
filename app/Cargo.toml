@@ -10,12 +10,13 @@ masterchain-core = { path = "../core" }
 masterchain-ysfx = { path = "../ysfx" }
 masterchain-lv2 = { path = "../lv2" }
 masterchain-clap = { path = "../clap" }
-cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+cson_edit = { git = "https://github.com/lhpt2/cson_edit", branch = "claude/dazzling-wright-e6pycf" }
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11", "accesskit", "clipboard"] }
 serde = "1"
 jack = "0.14"
 rtrb = "0.4"
 libc = "0.2"
+regex = "1"
 base64 = "0.22"
 dirs = "7"
 ctrlc = { version = "3", features = ["termination"] }

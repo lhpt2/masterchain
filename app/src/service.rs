@@ -431,7 +431,9 @@ impl Service {
             let defaults = self.default_outputs();
             self.model.set_outputs(defaults);
         }
-        match VirtualSink::create(self.make_default) {
+        // Made the default only once the outputs play to the system output (below): before,
+        // the system output would already be MasterChain itself.
+        match VirtualSink::create(false) {
             Ok(sink) => self.sink = Some(sink),
             Err(e) => self.message = Some(format!("The virtual output couldn't be created: {e}")),
         }
@@ -452,6 +454,13 @@ impl Service {
                 self.sync_plugins(); // at the engine's sample rate and block size
                 self.push_config();
                 self.sync_pair_sinks();
+                if self.make_default {
+                    if let Some(sink) = &mut self.sink {
+                        if let Err(e) = sink.make_default() {
+                            self.message = Some(format!("MasterChain couldn't become the default output: {e}"));
+                        }
+                    }
+                }
                 self.apply_rules();
             }
             Err(e) => {

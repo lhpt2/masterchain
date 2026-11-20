@@ -47,6 +47,7 @@ final class ChainPresetTests: XCTestCase {
 
     func testWindowStatesAreSavedAndOptional() throws {
         let window = ChainPreset.WindowState(x: 100, y: 200, width: 640, height: 400, placement: "floating", showsGainStaging: true)
+        let chain = self.chain // one set of slots: each access makes new slot IDs
         let jsfxID = chain[1].id
         let preset = ChainPreset(name: "w", chain: chain, profiles: [sub]) { $0 == jsfxID ? window : nil }
         XCTAssertNil(preset.slots[0].window)
@@ -62,6 +63,7 @@ final class ChainPresetTests: XCTestCase {
 
     func testRackWindowAndRackZoomAreSavedAndOptional() throws {
         let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
+        let chain = self.chain // one set of slots: each access makes new slot IDs
         let eqID = chain[0].id
         let preset = ChainPreset(name: "r", chain: chain, profiles: [sub],
                                  rackZoom: { $0 == eqID ? 2.5 : nil }, rack: rack)

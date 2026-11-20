@@ -487,11 +487,24 @@ final class RouterModel: ObservableObject {
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
+        router.onRestartNeeded = { [weak self] reason in
+            MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
+        }
         observeDeviceList()
         updateMediaKeyTap(prompt: false)
         rescanJSFX()
 
-        if self.defaults.bool(forKey: Keys.running) { start() }
+        if self.defaults.bool(forKey: Keys.running) {
+            start()
+            // Started with the Mac (launch at login): Core Audio and the interface often still
+            // settle in the first moments (sample rate, clock). Set up once more a little later,
+            // on the device as it is then.
+            if ProcessInfo.processInfo.systemUptime < 180 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                    MainActor.assumeIsolated { self?.scheduleRestart(reason: "launched at login") }
+                }
+            }
+        }
         #if AUDIO_UNITS
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -2186,7 +2199,33 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// A restart asked for by the router or at login, a moment later (changes often come in a
+    /// row), and only while running.
+    private var pendingRestart: DispatchWorkItem?
+    /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
+    private var overloadRestarts: [Date] = []
+
+    private func scheduleRestart(reason: String) {
+        if reason == "overloads" {
+            let now = Date()
+            overloadRestarts = overloadRestarts.filter { now.timeIntervalSince($0) < 300 }
+            guard overloadRestarts.count < 2 else { return }
+            overloadRestarts.append(now)
+        }
+        pendingRestart?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isRunning else { return }
+                NSLog("MasterChain: restarting audio (%@)", reason)
+                self.start()
+            }
+        }
+        pendingRestart = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
     func stop() {
+        pendingRestart?.cancel()
         router.stop()
         isRunning = false
         defaults.set(false, forKey: Keys.running)

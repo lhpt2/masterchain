@@ -367,8 +367,8 @@ final class StereoRouter {
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
         let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
-        let left = indices.flatMap { channel(input, $0.left) }
-        let right = indices.flatMap { channel(input, $0.right) }
+        let left = indices.flatMap { Self.channel(input, $0.left) }
+        let right = indices.flatMap { Self.channel(input, $0.right) }
 
         // 1. Routing (at unity gain).
         var outputChannels = 0

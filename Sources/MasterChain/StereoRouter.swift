@@ -17,7 +17,6 @@ final class StereoRouter {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
-    private let ioQueue = DispatchQueue(label: "de.masterchain.io", qos: .userInteractive)
 
     // Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
@@ -39,6 +38,11 @@ final class StereoRouter {
     private(set) var sampleRate: Double = 48_000
     /// Called on the main thread when the device's sample rate changes while running.
     var onSampleRateChange: ((Double) -> Void)?
+    /// Called on the main thread when the tap and aggregate device should be built anew: the
+    /// interface's or the tap's format changed (e.g. the sample rate macOS sets shortly after
+    /// login), or the audio thread keeps missing its deadlines right after starting. The
+    /// device as it was set up then no longer matches; a restart sets it up as it is now.
+    var onRestartNeeded: ((String) -> Void)?
 
     private(set) var isRunning = false
 
@@ -96,6 +100,7 @@ final class StereoRouter {
             effects.setSampleRate(sampleRate)
             observeSampleRate()
             try startIO()
+            observeFormatChanges(outputDeviceUID: outputDeviceUID)
             isRunning = true
         } catch {
             stop()
@@ -107,6 +112,7 @@ final class StereoRouter {
     private var lastStop: Date?
 
     func stop() {
+        removeListeners()
         if aggregateID != kAudioObjectUnknown {
             lastStop = Date()
             if let ioProcID {
@@ -200,7 +206,10 @@ final class StereoRouter {
         let tapChannelsPtr = self.tapChannelsPtr
 
         var procID: AudioDeviceIOProcID?
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, ioQueue) { _, inInput, _, outOutput, _ in
+        // No dispatch queue: the block then runs on Core Audio's own real-time I/O thread. On a
+        // queue it would wait for an ordinary thread, which misses deadlines when the Mac is
+        // busy (e.g. right after login).
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
             Self.render(input: input, output: output, tapChannels: tapChannelsPtr.pointee, routes: routesPtr, follows: followsPtr,
@@ -227,6 +236,76 @@ final class StereoRouter {
             self.readSampleRate()
             self.effects.setSampleRate(self.sampleRate)
             self.onSampleRateChange?(self.sampleRate)
+        }
+    }
+
+    // MARK: - Format changes and overloads
+
+    /// Property listeners added by `observeFormatChanges`, removed again in `stop()`. The ones
+    /// on the interface must be: unlike the tap and aggregate, it outlives a stop.
+    private var listeners: [(object: AudioObjectID, address: AudioObjectPropertyAddress, block: AudioObjectPropertyListenerBlock)] = []
+    /// When the audio thread missed its deadline, during the first minute after a start.
+    private var overloads: [Date] = []
+    private var startedAt = Date()
+
+    private func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                        _ handler: @escaping () -> Void) {
+        var address = CA.address(selector, scope: scope)
+        guard object != kAudioObjectUnknown, AudioObjectHasProperty(object, &address) else { return }
+        let block: AudioObjectPropertyListenerBlock = { _, _ in handler() }
+        if AudioObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr {
+            listeners.append((object, address, block))
+        }
+    }
+
+    private func removeListeners() {
+        for listener in listeners {
+            var address = listener.address
+            AudioObjectRemovePropertyListenerBlock(listener.object, &address, .main, listener.block)
+        }
+        listeners.removeAll()
+    }
+
+    /// Watches what the tap and aggregate device were built for: the interfaces' sample rate
+    /// and channels, and the tap's format. Also watches for overloads right after starting.
+    private func observeFormatChanges(outputDeviceUID: String) {
+        startedAt = Date()
+        overloads.removeAll()
+        let aggregate = aggregateID
+        let restart: (String) -> Void = { [weak self] reason in
+            guard let self, self.aggregateID == aggregate else { return }
+            self.onRestartNeeded?(reason)
+        }
+        let interfaces = CA.aggregateSubDevices(ofUID: outputDeviceUID)?.uids ?? [outputDeviceUID]
+        var watched = Set(interfaces)
+        if let system = CA.defaultOutputDeviceUID() { watched.insert(system) } // the tapped one
+        for uid in watched {
+            guard let device = CA.deviceID(forUID: uid) else { continue }
+            let rate = CA.double(device, kAudioDevicePropertyNominalSampleRate)
+            listen(device, kAudioDevicePropertyNominalSampleRate) {
+                if CA.double(device, kAudioDevicePropertyNominalSampleRate) != rate { restart("sample rate of \(uid)") }
+            }
+            let channels = CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput)
+            listen(device, kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeOutput) {
+                if CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput) != channels { restart("channels of \(uid)") }
+            }
+        }
+        let tap = tapID
+        let tapChannels = tapChannelsPtr.pointee
+        listen(tap, kAudioTapPropertyFormat) {
+            if (CA.tapChannelCount(tap) ?? tapChannels) != tapChannels { restart("tap format") }
+        }
+        // Repeated overloads in the first minute: the device wasn't settled yet when it was set
+        // up (typically at login). Later ones are left alone (a busy Mac, not a setup problem).
+        listen(aggregate, kAudioDeviceProcessorOverload) { [weak self] in
+            guard let self, Date().timeIntervalSince(self.startedAt) < 60 else { return }
+            let now = Date()
+            self.overloads = self.overloads.filter { now.timeIntervalSince($0) < 10 } + [now]
+            if self.overloads.count >= 3 {
+                self.overloads.removeAll()
+                restart("overloads")
+            }
         }
     }
 
@@ -288,8 +367,8 @@ final class StereoRouter {
         for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
 
         let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
-        let left = indices.flatMap { channel(input, $0.left) }
-        let right = indices.flatMap { channel(input, $0.right) }
+        let left = indices.flatMap { Self.channel(input, $0.left) }
+        let right = indices.flatMap { Self.channel(input, $0.right) }
 
         // 1. Routing (at unity gain).
         var outputChannels = 0

@@ -72,7 +72,7 @@ extension RouterModel {
             default: setChainBypassed(!isChainBypassed(pair), for: pair)
             }
         case "effects":
-            let pair = value("output").flatMap { pair(for: $0) }
+            let pair = value("output").flatMap { self.pair(for: $0) }
             if value("output") != nil, pair == nil {
                 errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
@@ -93,7 +93,7 @@ extension RouterModel {
             }
         #if !MINIMAL
         case "rack":
-            let pair = value("output").flatMap { pair(for: $0) }
+            let pair = value("output").flatMap { self.pair(for: $0) }
             if value("output") != nil, pair == nil {
                 errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return

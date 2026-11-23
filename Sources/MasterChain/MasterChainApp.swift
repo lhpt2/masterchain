@@ -35,6 +35,19 @@ struct ContentView: View {
 
             ScenesMenu()
 
+            Picker("Capture", selection: $model.captureUID) {
+                Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
+                    .tag("")
+                if !model.captureUID.isEmpty, model.captureDevice == nil {
+                    Text("– device not connected –").tag(model.captureUID)
+                }
+                Divider()
+                ForEach(model.devices) { device in
+                    Text(device.name).tag(device.uid)
+                }
+            }
+            .help("Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain")
+
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
                     Text("– no device –").tag(model.selectedUID)
@@ -52,7 +65,7 @@ struct ContentView: View {
                 EffectsSummaryView()
             }
 
-            if model.systemOutputIsAggregate {
+            if model.systemOutputIsAggregate, model.captureDevice == nil {
                 Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -477,6 +490,43 @@ struct RoutingView: View {
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
     /// Lets a pair follow another one (aux output after that pair's effect chain).
+    /// Plays one of the device's inputs (mono) on this output instead of the Mac's mix.
+    @ViewBuilder
+    private func inputMenu(channel: Int) -> some View {
+        let names = model.inputNames
+        let current = model.source(for: channel).inputIndex
+        if names.isEmpty && current == nil {
+            Color.clear.frame(width: 44)
+        } else {
+            Menu {
+                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                    Button {
+                        model.setSource(.input(index), for: channel)
+                    } label: {
+                        if current == index { Label(name, systemImage: "checkmark") } else { Text(name) }
+                    }
+                }
+                if let current, current >= names.count {
+                    // Saved for an input this device doesn't have (plays silence).
+                    Label(String(localized: "Input \(current + 1)"), systemImage: "checkmark")
+                }
+            } label: {
+                if let current {
+                    Text("In \(current + 1)").monospacedDigit()
+                } else {
+                    Image(systemName: "mic")
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .frame(width: 44)
+            .foregroundStyle(current == nil ? .secondary : .primary)
+            .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the Mac's mix again") }
+                  ?? Text("Play one of the device's inputs (mono) on this output instead of the Mac's mix"))
+        }
+    }
+
     private func followMenu(pair: Int) -> some View {
         let leader = model.leader(of: pair)
         return Menu {
@@ -549,6 +599,7 @@ struct RoutingView: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                             .frame(width: 170)
+                            inputMenu(channel: channel)
                         }
                         if channel % 2 == 0, channel / 2 < model.pairCount {
                             followMenu(pair: channel / 2)

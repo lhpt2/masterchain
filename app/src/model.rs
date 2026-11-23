@@ -401,7 +401,8 @@ impl Model {
             color_coding: rest.as_ref().is_some_and(|r| r.color_coding),
             pair_colors: rest.as_ref().map(|r| r.pair_colors.clone()).unwrap_or_default(),
             racks: rest.as_ref().and_then(|r| r.racks.clone()),
-            display: rest.and_then(|r| r.display),
+            display: rest.as_ref().and_then(|r| r.display.clone()),
+            capture: rest.and_then(|r| r.capture),
             outputs: self.outputs.clone(),
         }
     }

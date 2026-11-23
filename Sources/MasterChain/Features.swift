@@ -3,12 +3,12 @@
 /// - `jsfx-graphics` (Graphics): everything, with the JSFX plugins' graphics (`JSFX_GRAPHICS`).
 /// - `main` (Basic): JSFX plugins without graphics – `JSFXGraphicsView.swift` isn't built, and
 ///   code marked `#if JSFX_GRAPHICS` neither.
-/// - `minimal` (Minimal): only the 10-band EQ – no ysfx (`CYSFX`), the JSFX files and the rack
-///   aren't built (`#if canImport(CYSFX)`, `#if !MINIMAL`).
+/// - `minimal` (Minimal): only the 10-band EQ – no ysfx, the JSFX files and the rack aren't built
+///   (`#if JSFX`, `#if !MINIMAL`). ysfx comes with the Rust foundation (`MasterChainRust`).
 /// - `au_support` (Full): Graphics plus Audio Units (`AUDIO_UNITS`; the AU files are left out
 ///   of the other versions).
 enum Features {
-    #if canImport(CYSFX)
+    #if JSFX
     static let jsfx = true
     #else
     static let jsfx = false
@@ -20,7 +20,7 @@ enum Features {
     static let audioUnits = false
     #endif
 
-    #if JSFX_GRAPHICS && canImport(CYSFX)
+    #if JSFX_GRAPHICS && JSFX
     static let jsfxGraphics = true
     #else
     static let jsfxGraphics = false

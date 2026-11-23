@@ -380,7 +380,7 @@ struct EffectsEditorView: View {
                     EQProfileEditor(profileID: profileID)
                 }
             case .jsfx(let path, let sliders):
-                #if canImport(CYSFX)
+                #if JSFX
                 JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
                     selection.jsfxBrowser = .replace(slotID: slot.id)
                 }

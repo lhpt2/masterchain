@@ -9,6 +9,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+/* ysfx's own C API (ThirdParty/ysfx/include, copied next to this file): the app uses it on
+ * the instances mc_jsfx_handle returns. */
+#include "ysfx.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -76,6 +79,27 @@ void mc_engine_process(McEngine *engine, McInput left, McInput right,
                        const McOutput *outputs, size_t output_count, size_t frames);
 
 void mc_engine_free(McEngine *engine);
+
+/* --- JSFX ---------------------------------------------------------------------------------
+ * Loading, sliders and audio as on Linux. Plugin info, presets, state and graphics through
+ * ysfx's C API on mc_jsfx_handle (main thread); the audio thread only runs mc_jsfx_process. */
+
+typedef struct McJsfx McJsfx;
+
+/* Loads and compiles a JSFX. NULL on failure, with the plugin's messages in `error`
+ * (`error_size` bytes, NUL-terminated; may be NULL). Free with mc_jsfx_free. */
+McJsfx *mc_jsfx_load(const char *path, double sample_rate, size_t block_size, char *error, size_t error_size);
+
+/* The ysfx instance, valid until mc_jsfx_free. */
+ysfx_t *mc_jsfx_handle(McJsfx *jsfx);
+
+/* Sets a slider (any thread); takes effect at the next processed block. */
+void mc_jsfx_set_slider(McJsfx *jsfx, uint32_t index, double value);
+
+/* Processes `frames` samples of each channel in place (audio thread). */
+void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
+
+void mc_jsfx_free(McJsfx *jsfx);
 
 #ifdef __cplusplus
 }

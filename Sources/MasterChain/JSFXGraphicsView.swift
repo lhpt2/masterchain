@@ -1,7 +1,7 @@
 import AppKit
 import Combine
-#if canImport(CYSFX)
-import CYSFX
+#if JSFX
+import MasterChainRust
 #else
 // Mouse buttons as ysfx numbers them; without the JSFX host (minimal version) the graphics
 // code is compiled but never runs.
@@ -165,7 +165,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             mustRedraw = true
         }
 
-        #if canImport(CYSFX)
+        #if JSFX
         var config = ysfx_gfx_config_t()
         config.user_data = Unmanaged.passUnretained(self).toOpaque()
         config.pixel_width = UInt32(pixelWidth)
@@ -257,7 +257,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     /// Same mapping as ysfx's own plugin (JUCE): Control → ctrl, Command → super.
     static func translate(_ flags: NSEvent.ModifierFlags) -> UInt32 {
         var m: UInt32 = 0
-        #if canImport(CYSFX)
+        #if JSFX
         if flags.contains(.shift) { m |= UInt32(ysfx_mod_shift) }
         if flags.contains(.control) { m |= UInt32(ysfx_mod_ctrl) }
         if flags.contains(.option) { m |= UInt32(ysfx_mod_alt) }
@@ -267,7 +267,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     }
 
     static func translateKey(_ event: NSEvent) -> UInt32? {
-        #if canImport(CYSFX)
+        #if JSFX
         if let special = event.specialKey {
             switch special {
             case .leftArrow: return UInt32(ysfx_key_left)
@@ -308,7 +308,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     // MARK: Menu (called from inside @gfx)
 
     private func showMenu(spec: UnsafePointer<CChar>, x: Int32, y: Int32) -> Int32 {
-        #if canImport(CYSFX)
+        #if JSFX
         guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
         defer { ysfx_menu_free(parsed) }
 

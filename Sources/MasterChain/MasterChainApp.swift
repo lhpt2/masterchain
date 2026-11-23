@@ -90,7 +90,7 @@ struct ContentView: View {
                 .toggleStyle(.checkbox)
             Toggle("Shared engine (Rust)", isOn: $model.useRustFoundation)
                 .toggleStyle(.checkbox)
-                .help("The engine parts macOS and Linux share (so far: routing, aux outputs, volume and the EQ). Switch off to use the previous implementation if something sounds wrong.")
+                .help("The engine parts macOS and Linux share (so far: routing, aux outputs, volume, the EQ and JSFX plugins). Switch off to use the previous implementation if something sounds wrong.")
 
             HStack {
                 Button("Refresh devices") { model.refreshDevices() }

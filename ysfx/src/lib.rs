@@ -387,6 +387,12 @@ impl Jsfx {
     }
 
     /// Frames per second the graphics ask for.
+    /// The ysfx instance itself (`ysfx_t *`), for code that calls ysfx's C API directly – the
+    /// macOS app draws plugin windows with it. Valid as long as this effect lives.
+    pub fn raw(&self) -> *mut std::ffi::c_void {
+        self.fx as *mut std::ffi::c_void
+    }
+
     pub fn gfx_framerate(&self) -> u32 {
         unsafe { ffi::ysfx_get_requested_framerate(self.fx) }.clamp(1, 60)
     }

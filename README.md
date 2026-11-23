@@ -448,8 +448,9 @@ Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned i
 The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
 and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
 doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Basic builds
-ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
-`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if canImport(CYSFX)`, for plugin
+ysfx with `YSFX_NO_GFX`, Minimal has no ysfx. `Features.swift` turns that into
+`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if JSFX` (on the branch with the
+Rust foundation ysfx comes with it, see below; before, `#if canImport(CYSFX)`), for plugin
 graphics `#if JSFX_GRAPHICS`, for the rack `#if !MINIMAL`; the smaller versions also leave whole files
 out of the build (`exclude:` in `Package.swift`): Basic `JSFXGraphicsView.swift`, Minimal additionally
 `JSFXNode.swift`, `JSFXPresets.swift`, `JSFXViews.swift` and `RackView.swift`.
@@ -481,7 +482,11 @@ Before `swift build` or `swift test` by hand:
 make rust
 ```
 
-So far the EQ runs there. *Shared engine (Rust)* in the menu switches back to the previous Swift
+Shared so far: routing (including the inputs), aux outputs and volume (crate `engine`, the same
+as on Linux), the EQ, and JSFX plugins – ysfx is built by Cargo into the library, on macOS with
+SWELL for Cocoa, so loading, sliders and audio run in Rust (crate `ysfx`), while the app still
+draws the plugins' windows itself through ysfx's C API on the same instance (native fonts and
+menus as before). The effect chains themselves and Audio Units stay in Swift. *Shared engine (Rust)* in the menu switches back to the previous Swift
 implementation during the transition. The tests in `Tests/RustFoundationTests` feed the same
 signals through both and compare the output.
 

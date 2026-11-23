@@ -445,7 +445,7 @@ private struct RackSlotView: View {
                     .truncationMode(.middle)
                     .foregroundStyle(slot.bypassed ? .secondary : .primary)
                 Spacer()
-                #if canImport(CYSFX)
+                #if JSFX
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
                         .menuStyle(.borderlessButton)
@@ -696,7 +696,7 @@ private struct RackSlotView: View {
                 .foregroundStyle(.secondary)
             #endif
         case .jsfx(_, let values):
-            #if canImport(CYSFX)
+            #if JSFX
             if let error = model.jsfxErrors[slot.id] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -734,7 +734,7 @@ private struct RackSlotView: View {
         }
     }
 
-    #if canImport(CYSFX)
+    #if JSFX
     /// Plugins without (shown) graphics: their controls right here.
     @ViewBuilder
     private func jsfxControls(sliders: [JSFXSlider], values: [Int: Double]) -> some View {

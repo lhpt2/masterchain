@@ -105,7 +105,8 @@ all: app ## Build the app (default target)
 
 rust: $(RUST_STAMP) ## Build only the Rust foundation (build/MasterChainRust.xcframework)
 
-$(RUST_STAMP): $(RUST_SRC)
+# The ysfx sources (a submodule) must be there: the library contains ysfx.
+$(RUST_STAMP): $(RUST_SRC) | submodules
 	@command -v $(CARGO) >/dev/null 2>&1 || { \
 		printf "$(RED)==>$(RESET) Rust is missing: install it from https://rustup.rs, then run make again\n"; exit 1; }
 	@printf "$(BLUE)==>$(RESET) building the Rust foundation ($(MODE), $(RUST_TARGETS))\n"
@@ -116,8 +117,8 @@ $(RUST_STAMP): $(RUST_SRC)
 	@rm -rf $(RUST_OUT) $(XCFRAMEWORK)
 	@mkdir -p $(RUST_OUT)/include
 	lipo -create $(RUST_LIBS) -output $(RUST_OUT)/lib$(RUST_LIB).a
-	@cp ffi/include/masterchain.h $(RUST_OUT)/include/
-	@printf 'module MasterChainRust {\n    header "masterchain.h"\n    export *\n}\n' > $(RUST_OUT)/include/module.modulemap
+	@cp ffi/include/masterchain.h ThirdParty/ysfx/include/ysfx.h $(RUST_OUT)/include/
+	@printf 'module MasterChainRust {\n    header "masterchain.h"\n    header "ysfx.h"\n    export *\n}\n' > $(RUST_OUT)/include/module.modulemap
 	xcodebuild -create-xcframework -library $(RUST_OUT)/lib$(RUST_LIB).a -headers $(RUST_OUT)/include \
 		-output $(XCFRAMEWORK) >/dev/null
 	@touch $@

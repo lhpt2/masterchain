@@ -8,9 +8,11 @@
 
 mod engine;
 mod eq;
+mod jsfx;
 
 pub use engine::*;
 pub use eq::*;
+pub use jsfx::*;
 
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};

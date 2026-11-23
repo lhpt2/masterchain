@@ -39,7 +39,7 @@ RUST_CRATE  = masterchain-ffi
 RUST_LIB    = masterchain
 RUST_TESTS  = masterchain-core masterchain-engine masterchain-ffi
 # Sources the library is built from: a change here rebuilds it.
-RUST_DIRS   = core engine ffi
+RUST_DIRS   = core engine ysfx ffi
 
 # --- signing -------------------------------------------------------------------------------
 # "-": ad-hoc (enough for running it on this Mac; macOS ties the audio permission to it).

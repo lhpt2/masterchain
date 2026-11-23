@@ -1,6 +1,6 @@
 [package]
 name = "masterchain-ysfx"
-description = "JSFX effects for MasterChain on Linux: ysfx (ThirdParty/ysfx) built without graphics, with a safe wrapper"
+description = "JSFX effects for MasterChain: ysfx (ThirdParty/ysfx) with its graphics, and a safe wrapper"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

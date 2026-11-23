@@ -187,11 +187,21 @@ final class RouterModel: ObservableObject {
         didSet {
             guard useRustFoundation != oldValue else { return }
             defaults.set(useRustFoundation, forKey: RustFoundation.defaultsKey)
-            effectNodes = effectNodes.filter { !($0.value is EQNode) }
+            // EQs and JSFX plugins are made anew by the other implementation (sliders from
+            // the slots; a JSFX plugin's internal state starts over).
+            effectNodes = effectNodes.filter { !($0.value is EQNode) && !Self.isJSFX($0.value) }
             pushEffects()
             // The engine itself switches with the next start.
             if isRunning { start() }
         }
+    }
+
+    private static func isJSFX(_ node: EffectNode) -> Bool {
+        #if JSFX
+        return node is JSFXNode
+        #else
+        return false
+        #endif
     }
 
     private let router = StereoRouter()
@@ -1138,7 +1148,7 @@ final class RouterModel: ObservableObject {
         NSWorkspace.shared.open(chainsFolder)
     }
 
-    #if canImport(CYSFX)
+    #if JSFX
     // MARK: JSFX presets (RPL, like REAPER)
 
     /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
@@ -1289,7 +1299,7 @@ final class RouterModel: ObservableObject {
 
     /// Plugin information of a loaded JSFX slot (`nil` if not loaded or failed).
     func jsfxInfo(_ slotID: UUID) -> JSFXInfo? {
-        #if canImport(CYSFX)
+        #if JSFX
         return (effectNodes[slotID] as? JSFXNode)?.info
         #else
         return nil
@@ -1620,7 +1630,7 @@ final class RouterModel: ObservableObject {
 
     /// Returns a running node for a JSFX slot: the existing one if file and sample rate still
     /// match, otherwise a freshly loaded one. Records load errors.
-    #if canImport(CYSFX)
+    #if JSFX
     private func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
         if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
             // Audio stopped: nothing would take the queued values, so set them right away.
@@ -2046,7 +2056,7 @@ final class RouterModel: ObservableObject {
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
                     case .jsfx(let path, let sliders):
-                        #if canImport(CYSFX)
+                        #if JSFX
                         return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
                         #else
                         // No JSFX host in this version: the effect passes audio through.

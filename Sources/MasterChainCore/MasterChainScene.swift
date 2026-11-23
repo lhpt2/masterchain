@@ -30,6 +30,23 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var racks: [String: ChainPreset.RackWindowState]?
     /// Display settings, if saved with the scene.
     public var display: Display?
+    /// Whose output is captured as the stereo mix. Missing in scenes of earlier versions: then
+    /// loading leaves the current choice.
+    public var capture: Capture?
+
+    /// The captured device: `uid` empty for the system output (System Settings → Sound).
+    public struct Capture: Codable, Equatable, Sendable {
+        public var uid: String
+        /// Its name when saved (for information).
+        public var name: String
+
+        public init(uid: String, name: String) {
+            self.uid = uid
+            self.name = name
+        }
+
+        public static let systemOutput = Capture(uid: "", name: "")
+    }
 
     /// How MasterChain looks: window style, rack and menu views.
     public struct Display: Codable, Equatable, Sendable {
@@ -55,7 +72,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public init(name: String, deviceName: String, routes: [Int], follows: [Int], volumes: [PairVolume],
                 chains: [ChainPreset], chainBypassed: [Bool], autoGain: [Bool],
                 colorCoding: Bool, pairColors: [String: String],
-                racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil) {
+                racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil,
+                capture: Capture? = nil) {
         version = Self.currentVersion
         self.name = name
         self.deviceName = deviceName
@@ -69,6 +87,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         self.pairColors = pairColors
         self.racks = racks
         self.display = display
+        self.capture = capture
     }
 
     public func encoded() throws -> Data {

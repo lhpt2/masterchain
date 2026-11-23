@@ -62,12 +62,20 @@ final class MixerRenderTests: XCTestCase {
                         inputFrames: Int? = nil,
                         outputFrames: Int? = nil,
                         firstChannel: Int = 0,
+                        deviceInputs: [[Float]] = [],
                         prefill: Float = 99) -> [Float] {
         let outFrames = outputFrames ?? frames
         var output = [Float](repeating: prefill, count: outFrames * channels)
         let raw = routes.map(\.rawValue)
         let channelGains = gains ?? Array(repeating: gain, count: raw.count)
         let input = stereoInput
+        // The device's input channels, at fixed addresses while rendering.
+        let pinned = deviceInputs.map { values -> UnsafeMutablePointer<Float> in
+            let pointer = UnsafeMutablePointer<Float>.allocate(capacity: max(values.count, 1))
+            pointer.initialize(from: values, count: values.count)
+            return pointer
+        }
+        defer { pinned.forEach { $0.deallocate() } }
         input.withUnsafeBufferPointer { inBuf in
             let base = inBuf.baseAddress!
             let left = SourceChannel(data: base, stride: 2, frames: inputFrames ?? frames)
@@ -78,7 +86,11 @@ final class MixerRenderTests: XCTestCase {
                         Mixer.render(output: outBuf.baseAddress!, channels: channels, frames: outFrames,
                                      firstChannel: firstChannel, left: left, right: right,
                                      routes: routeBuf.baseAddress!, gains: gainBuf.baseAddress!,
-                                     routeCount: raw.count)
+                                     routeCount: raw.count,
+                                     input: { index in
+                                         guard index < deviceInputs.count else { return nil }
+                                         return SourceChannel(data: pinned[index], stride: 1, frames: deviceInputs[index].count)
+                                     })
                     }
                 }
             }
@@ -89,6 +101,26 @@ final class MixerRenderTests: XCTestCase {
     /// Channel `c` of an interleaved buffer.
     private func channel(_ buffer: [Float], _ c: Int, of channels: Int) -> [Float] {
         stride(from: c, to: buffer.count, by: channels).map { buffer[$0] }
+    }
+
+    func testInputChannelsPlayMono() {
+        let mic: [Float] = [0.5, 0.25, 0, -0.5]
+        let out = render(channels: 4, routes: [.left, .right, .input(0), .input(0)], gain: 2, deviceInputs: [mic])
+        XCTAssertEqual(channel(out, 0, of: 4), [2, 4, 6, 8])
+        XCTAssertEqual(channel(out, 2, of: 4), [1, 0.5, 0, -1])
+        XCTAssertEqual(channel(out, 3, of: 4), [1, 0.5, 0, -1])
+    }
+
+    func testMissingInputGivesSilence() {
+        let out = render(channels: 2, routes: [.input(5), .left])
+        XCTAssertEqual(channel(out, 0, of: 2), [0, 0, 0, 0])
+        XCTAssertEqual(channel(out, 1, of: 2), [1, 2, 3, 4])
+    }
+
+    func testDeviceInputsComeBeforeTheTap() {
+        XCTAssertEqual(Mixer.deviceInputCount(totalInputChannels: 6, tapChannels: 2), 4)
+        XCTAssertEqual(Mixer.deviceInputCount(totalInputChannels: 2, tapChannels: 2), 0)
+        XCTAssertEqual(Mixer.deviceInputCount(totalInputChannels: 0, tapChannels: 2), 0)
     }
 
     func testStereoDuplicatedOnFourChannels() {

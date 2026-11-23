@@ -45,6 +45,15 @@ final class RoutingStorageTests: XCTestCase {
         XCTAssertEqual(RoutingStorage.decode([1, 2, 1, 2], channelCount: 2), [.left, .right])
     }
 
+    func testInputsAreKept() {
+        XCTAssertEqual(RoutingStorage.decode([64, 65, 1], channelCount: 3), [.input(0), .input(1), .left])
+        XCTAssertEqual(RoutingStorage.encode([.input(3), .mono]), [67, 3])
+        XCTAssertEqual(ChannelSource.input(2).inputIndex, 2)
+        XCTAssertNil(ChannelSource.mono.inputIndex)
+        XCTAssertEqual(ChannelSource.input(0).label, "In 1")
+        XCTAssertNil(ChannelSource(rawValue: 10))
+    }
+
     func testInvalidValuesBecomeOff() {
         XCTAssertEqual(RoutingStorage.decode([7, -1, 300, 3], channelCount: 4), [.off, .off, .off, .mono])
     }

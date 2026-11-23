@@ -222,12 +222,6 @@ struct EffectsEditorView: View {
             }
             .pickerStyle(.segmented)
             PairColorDot(pair: selection.pair)
-            Toggle("Bypass chain", isOn: Binding(
-                get: { model.isChainBypassed(selection.pair) },
-                set: { model.setChainBypassed($0, for: selection.pair) }
-            ))
-            .toggleStyle(.checkbox)
-            .fixedSize()
             AutoGainToggle(pair: selection.pair)
         }
     }
@@ -235,7 +229,8 @@ struct EffectsEditorView: View {
     /// The chain, top to bottom, with buttons to add, remove and reorder effects.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
+                ChainBypassToggle(pair: selection.pair)
                 Text("Chain").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 ChainsMenu(pair: selection.pair)

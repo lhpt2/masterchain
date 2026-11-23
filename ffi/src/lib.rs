@@ -6,8 +6,10 @@
 //!   value (a panic unwinding into Swift would be undefined behavior).
 //! - Functions marked "audio thread" don't allocate, block or call into the system.
 
+mod engine;
 mod eq;
 
+pub use engine::*;
 pub use eq::*;
 
 use std::ffi::c_char;

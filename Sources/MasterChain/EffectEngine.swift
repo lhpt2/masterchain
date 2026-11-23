@@ -309,6 +309,22 @@ final class EffectEngine {
         pair < Self.maxPairs && activeCounts[pair] > 0
     }
 
+    /// Audio thread: runs the pair's chain in place on two channels (contiguous samples) – the
+    /// shared engine calls this for every pair with its own chain.
+    func processPair(pair: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
+        guard hasChain(pair: pair) else { return }
+        var start = 0
+        while start < frames {
+            let n = min(Self.maxFrames, frames - start)
+            scratchL.update(from: left + start, count: n)
+            scratchR.update(from: right + start, count: n)
+            processScratch(pair: pair, frames: n)
+            (left + start).update(from: scratchL, count: n)
+            (right + start).update(from: scratchR, count: n)
+            start += n
+        }
+    }
+
     /// Audio thread: runs the pair's chain on the scratch buffers (`frames` ≤ `maxFrames`).
     @inline(__always)
     func processScratch(pair: Int, frames: Int) {

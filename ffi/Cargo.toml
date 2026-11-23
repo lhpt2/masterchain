@@ -11,4 +11,5 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 masterchain-core = { path = "../core" }
+masterchain-engine = { path = "../engine" }
 uuid = { version = "1", features = ["v4"] }

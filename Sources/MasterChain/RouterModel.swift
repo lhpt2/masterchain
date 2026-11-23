@@ -189,6 +189,8 @@ final class RouterModel: ObservableObject {
             defaults.set(useRustFoundation, forKey: RustFoundation.defaultsKey)
             effectNodes = effectNodes.filter { !($0.value is EQNode) }
             pushEffects()
+            // The engine itself switches with the next start.
+            if isRunning { start() }
         }
     }
 

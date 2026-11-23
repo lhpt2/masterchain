@@ -1,0 +1,281 @@
+//! The shared engine (crate masterchain-engine) for the macOS app: routing, aux outputs and
+//! volume in Rust; each pair's effect chain is the app's own, called back per pair.
+//!
+//! Core Audio hands over channels inside (possibly interleaved) buffers, so a channel is a
+//! pointer with a stride. Inputs are copied into contiguous blocks first, the result is written
+//! back with the outputs' strides.
+
+use crate::guarded;
+use masterchain_core::routing::ChannelSource;
+use masterchain_engine::{self as shared, Inputs, MAX_FRAMES};
+use std::cell::UnsafeCell;
+use std::ffi::c_void;
+
+/// A channel inside a buffer: `frames` samples, `stride` floats apart. `data` may be null (none).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct McInput {
+    pub data: *const f32,
+    pub stride: usize,
+    pub frames: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct McOutput {
+    pub data: *mut f32,
+    pub stride: usize,
+    pub frames: usize,
+}
+
+/// Runs a pair's effect chain in place on its two channels (audio thread).
+pub type McPairChain = Option<unsafe extern "C" fn(context: *mut c_void, pair: usize, left: *mut f32, right: *mut f32, frames: usize)>;
+
+/// Most device inputs that can be routed.
+const MAX_INPUTS: usize = 64;
+
+struct Blocks {
+    left: Vec<f32>,
+    right: Vec<f32>,
+    device: Vec<Vec<f32>>,
+    /// How many of `device` hold this block's inputs, and their lengths.
+    device_count: usize,
+    lengths: [usize; MAX_INPUTS + 2],
+}
+
+impl Inputs for Blocks {
+    fn left(&self) -> &[f32] {
+        &self.left[..self.lengths[0]]
+    }
+    fn right(&self) -> &[f32] {
+        &self.right[..self.lengths[1]]
+    }
+    fn device(&self, index: usize) -> Option<&[f32]> {
+        (index < self.device_count).then(|| &self.device[index][..self.lengths[index + 2]])
+    }
+}
+
+struct AudioSide {
+    core: shared::Core,
+    blocks: Blocks,
+}
+
+pub struct McEngine {
+    handle: shared::Handle,
+    /// Only used by `mc_engine_process`, on the audio thread.
+    audio: UnsafeCell<AudioSide>,
+}
+
+// The audio side is used by one thread at a time (the audio thread); the rest are atomics.
+unsafe impl Sync for McEngine {}
+
+struct ContextPtr(*mut c_void);
+// The app guarantees the context outlives the engine and may be used from the audio thread.
+unsafe impl Send for ContextPtr {}
+
+impl ContextPtr {
+    /// (A method, so closures capture the whole wrapper, not its raw pointer field.)
+    fn get(&self) -> *mut c_void {
+        self.0
+    }
+}
+
+/// Copies up to `n` samples of a strided channel from `offset` into `out`; returns how many.
+unsafe fn gather(input: &McInput, offset: usize, n: usize, out: &mut [f32]) -> usize {
+    if input.data.is_null() || offset >= input.frames {
+        return 0;
+    }
+    let m = n.min(input.frames - offset).min(out.len());
+    let stride = input.stride.max(1);
+    for (i, sample) in out[..m].iter_mut().enumerate() {
+        *sample = *input.data.add((offset + i) * stride);
+    }
+    m
+}
+
+/// An engine for `channels` output channels. `chain(context, pair, left, right, frames)` runs
+/// each pair's effects (null: none); `context` must stay valid until `mc_engine_free`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_new(channels: usize, chain: McPairChain, context: *mut c_void) -> *mut McEngine {
+    guarded(std::ptr::null_mut(), || {
+        let hook: Option<shared::PairHook> = chain.map(|f| {
+            let context = ContextPtr(context);
+            Box::new(move |pair: usize, left: &mut [f32], right: &mut [f32]| {
+                let frames = left.len().min(right.len());
+                // SAFETY: see above; the slices are valid for `frames` samples.
+                unsafe { f(context.get(), pair, left.as_mut_ptr(), right.as_mut_ptr(), frames) };
+            }) as shared::PairHook
+        });
+        let (handle, core) = shared::new(channels, hook);
+        let blocks = Blocks {
+            left: vec![0.0; MAX_FRAMES],
+            right: vec![0.0; MAX_FRAMES],
+            device: (0..MAX_INPUTS).map(|_| vec![0.0; MAX_FRAMES]).collect(),
+            device_count: 0,
+            lengths: [0; MAX_INPUTS + 2],
+        };
+        Box::into_raw(Box::new(McEngine { handle, audio: UnsafeCell::new(AudioSide { core, blocks }) }))
+    })
+}
+
+/// Source per output channel, as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n input n); live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_routes(engine: *mut McEngine, routes: *const u8, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let raw: &[u8] = if routes.is_null() { &[] } else { std::slice::from_raw_parts(routes, count) };
+        let routes: Vec<ChannelSource> = raw.iter().map(|&r| ChannelSource::from_raw(r as i64)).collect();
+        engine.handle.params().set_routes(&routes);
+    })
+}
+
+/// Per pair: the pair it follows (an aux output after that pair's chain), or -1; live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_follows(engine: *mut McEngine, follows: *const i16, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let raw: &[i16] = if follows.is_null() { &[] } else { std::slice::from_raw_parts(follows, count) };
+        let follows: Vec<Option<usize>> = raw.iter().map(|&f| usize::try_from(f).ok()).collect();
+        engine.handle.params().set_follows(&follows);
+    })
+}
+
+/// Linear gain per output channel (volume, mute); channels without an entry play at 1. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_gains(engine: *mut McEngine, gains: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let gains: &[f32] = if gains.is_null() { &[] } else { std::slice::from_raw_parts(gains, count) };
+        engine.handle.params().set_gains(gains);
+    })
+}
+
+/// Processes one I/O cycle (audio thread): the stereo mix `left`/`right` and the device's
+/// inputs in, every output channel out (channels beyond the engine's are silenced).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mc_engine_process(
+    engine: *mut McEngine,
+    left: McInput,
+    right: McInput,
+    device: *const McInput,
+    device_count: usize,
+    outputs: *const McOutput,
+    output_count: usize,
+    frames: usize,
+) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let audio = &mut *engine.audio.get();
+        let device: &[McInput] = if device.is_null() { &[] } else { std::slice::from_raw_parts(device, device_count.min(MAX_INPUTS)) };
+        let outputs: &[McOutput] = if outputs.is_null() { &[] } else { std::slice::from_raw_parts(outputs, output_count) };
+        let mut offset = 0;
+        while offset < frames {
+            let n = (frames - offset).min(MAX_FRAMES);
+            let blocks = &mut audio.blocks;
+            blocks.lengths[0] = gather(&left, offset, n, &mut blocks.left);
+            blocks.lengths[1] = gather(&right, offset, n, &mut blocks.right);
+            blocks.device_count = device.len();
+            for (i, input) in device.iter().enumerate() {
+                blocks.lengths[i + 2] = gather(input, offset, n, &mut blocks.device[i]);
+            }
+            let mut written = [false; 256];
+            audio.core.process(&audio.blocks, n, |channel, block_offset, samples| {
+                let Some(out) = outputs.get(channel) else { return };
+                if out.data.is_null() {
+                    return;
+                }
+                let stride = out.stride.max(1);
+                let start = offset + block_offset;
+                for (i, s) in samples.iter().enumerate() {
+                    if start + i < out.frames {
+                        *out.data.add((start + i) * stride) = *s;
+                    }
+                }
+                if let Some(w) = written.get_mut(channel) {
+                    *w = true;
+                }
+            });
+            // Channels the engine doesn't have: silence.
+            for (channel, out) in outputs.iter().enumerate() {
+                if out.data.is_null() || written.get(channel).copied().unwrap_or(false) {
+                    continue;
+                }
+                let stride = out.stride.max(1);
+                for i in offset..(offset + n).min(out.frames) {
+                    *out.data.add(i * stride) = 0.0;
+                }
+            }
+            offset += n;
+        }
+    })
+}
+
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_free(engine: *mut McEngine) {
+    guarded((), || {
+        if !engine.is_null() {
+            drop(Box::from_raw(engine));
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" fn double_left(context: *mut c_void, pair: usize, left: *mut f32, _right: *mut f32, frames: usize) {
+        *(context as *mut usize) += 1;
+        if pair == 0 {
+            for i in 0..frames {
+                *left.add(i) *= 2.0;
+            }
+        }
+    }
+
+    #[test]
+    fn interleaved_buffers_routes_chain_and_aux() {
+        unsafe {
+            let mut calls = 0usize;
+            let engine = mc_engine_new(4, Some(double_left), &mut calls as *mut usize as *mut c_void);
+            // Tap: interleaved stereo L = 1,2,3 R = -1,-2,-3; one device input (mono) 0.5.
+            let tap = [1.0f32, -1.0, 2.0, -2.0, 3.0, -3.0];
+            let mic = [0.5f32; 3];
+            let left = McInput { data: tap.as_ptr(), stride: 2, frames: 3 };
+            let right = McInput { data: tap.as_ptr().add(1), stride: 2, frames: 3 };
+            let device = [McInput { data: mic.as_ptr(), stride: 1, frames: 3 }];
+            mc_engine_set_routes(engine, [1u8, 2, 64, 0].as_ptr(), 4);
+            mc_engine_set_follows(engine, [-1i16, 0].as_ptr(), 2);
+            mc_engine_set_gains(engine, [1.0f32, 1.0, 0.5, 0.5].as_ptr(), 4);
+            // Output: one interleaved buffer with 5 channels (the 5th isn't the engine's).
+            let mut out = [9.0f32; 15];
+            let outputs: Vec<McOutput> = (0..5).map(|c| McOutput { data: out.as_mut_ptr().add(c), stride: 5, frames: 3 }).collect();
+            mc_engine_process(engine, left, right, device.as_ptr(), 1, outputs.as_ptr(), 5, 3);
+            let channel = |c: usize| (0..3).map(|f| out[f * 5 + c]).collect::<Vec<_>>();
+            assert_eq!(channel(0), [2.0, 4.0, 6.0]); // L through the chain
+            assert_eq!(channel(1), [-1.0, -2.0, -3.0]);
+            assert_eq!(channel(2), [1.0, 2.0, 3.0]); // aux of 1/2 (after its chain) at 0.5
+            assert_eq!(channel(3), [-0.5, -1.0, -1.5]);
+            assert_eq!(channel(4), [0.0, 0.0, 0.0]);
+            assert_eq!(calls, 1); // only the pair with its own chain
+            mc_engine_free(engine);
+        }
+    }
+}

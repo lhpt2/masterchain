@@ -390,4 +390,4 @@
 
 /* Rust foundation */
 "Shared engine (Rust)" = "Gemeinsame Engine (Rust)";
-"The engine parts macOS and Linux share (so far: the EQ). Switch off to use the previous implementation if something sounds wrong." = "Die Teile der Engine, die macOS und Linux gemeinsam nutzen (bisher: der EQ). Ausschalten, um die bisherige Umsetzung zu verwenden, falls etwas falsch klingt.";
+"The engine parts macOS and Linux share (so far: routing, aux outputs, volume and the EQ). Switch off to use the previous implementation if something sounds wrong." = "Die Teile der Engine, die macOS und Linux gemeinsam nutzen (bisher: Routing, Aux-Ausgänge, Lautstärke und der EQ). Ausschalten, um die bisherige Umsetzung zu verwenden, falls etwas falsch klingt.";

@@ -1702,6 +1702,7 @@ name = "masterchain-ffi"
 version = "0.1.0"
 dependencies = [
  "masterchain-core",
+ "masterchain-engine",
  "uuid",
 ]
 

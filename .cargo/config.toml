@@ -1,4 +1,0 @@
-# Git dependencies (cson_edit is a private repository) are fetched with the git command, so
-# its credentials apply (keychain, SSH, credential helper) – Cargo's built-in git doesn't use them.
-[net]
-git-fetch-with-cli = true

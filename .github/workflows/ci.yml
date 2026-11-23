@@ -26,15 +26,6 @@ jobs:
             ~/.cargo/git
             target
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - name: Access to cson_edit (private repository)
-        # A token with read access to lhpt2/cson_edit, stored as the secret CSON_EDIT_TOKEN.
-        # Not needed once the repository is public.
-        env:
-          TOKEN: ${{ secrets.CSON_EDIT_TOKEN }}
-        run: |
-          if [ -n "$TOKEN" ]; then
-            git config --global url."https://x-access-token:${TOKEN}@github.com/lhpt2/cson_edit".insteadOf "https://github.com/lhpt2/cson_edit"
-          fi
       - name: Rust tests (shared core and the app's C interface)
         run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi
       - name: Rust foundation for the app

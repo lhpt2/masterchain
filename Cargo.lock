@@ -677,7 +677,6 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 [[package]]
 name = "cson_edit"
 version = "0.1.0"
-source = "git+https://github.com/lhpt2/cson_edit#6ef3161033ce2e04293a2db33764927662a3303a"
 dependencies = [
  "serde",
 ]

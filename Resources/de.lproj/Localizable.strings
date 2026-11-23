@@ -373,3 +373,17 @@
 "%lld effect(s) of a kind this version doesn't know were left out." = "%lld Effekt(e) einer Art, die diese Version nicht kennt, wurden ausgelassen.";
 "scene" = "Szene";
 "chain" = "Kette";
+
+/* Inputs as sources */
+"Input %lld" = "Eingang %lld";
+"In %lld" = "In %lld";
+"MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone." = "MasterChain darf die Audio-Eingänge nicht verwenden, deshalb bleiben sie stumm. Erlaube es in den Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.";
+"Plays input %lld (mono) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder die Summe des Macs";
+"Play one of the device's inputs (mono) on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt der Summe des Macs";
+
+/* Capture source */
+"Capture" = "Abgreifen";
+"System output (%@)" = "Systemausgabe (%@)";
+"System output" = "Systemausgabe";
+"– device not connected –" = "– Gerät nicht verbunden –";
+"Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain" = "Wessen Ausgabe MasterChain über seine Ausgänge spielt: die Systemausgabe (folgt Systemeinstellungen → Ton) oder ein anderes Gerät – z. B. BlackHole, damit nur die Apps, die dort spielen, durch MasterChain laufen";

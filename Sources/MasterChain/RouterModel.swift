@@ -53,6 +53,31 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Whose output MasterChain captures as the stereo mix: empty for the system output (it
+    /// follows System Settings → Sound), or a device's UID – e.g. BlackHole, so only the apps
+    /// playing there go through MasterChain. A device that isn't there: the system output.
+    @Published var captureUID: String = "" {
+        didSet {
+            guard captureUID != oldValue else { return }
+            defaults.set(captureUID, forKey: Keys.capture)
+            if isRunning { start() }
+        }
+    }
+
+    /// What the running audio captures (`nil`: the system output), to notice when a chosen
+    /// device comes or goes.
+    private var capturing: String?
+
+    /// The device being captured, if one is chosen and present.
+    var captureDevice: OutputDevice? {
+        captureUID.isEmpty ? nil : devices.first { $0.uid == captureUID }
+    }
+
+    /// Name of the system output (System Settings → Sound), for menus.
+    var systemOutputName: String? {
+        CA.defaultOutputDeviceUID().flatMap { uid in devices.first { $0.uid == uid }?.name }
+    }
+
     /// Source per output channel of the selected device (index 0 = output 1).
     /// Saved per device, so every audio interface keeps its own routing.
     @Published var routes: [ChannelSource] = [] {
@@ -400,6 +425,7 @@ final class RouterModel: ObservableObject {
         static let chainBypass = "chainBypassByDevice"
         static let chainAutoGain = "chainAutoGainByDevice"
         static let running = "wasRunning"
+        static let capture = "captureDevice"
         static let jsfxFolders = "jsfxFolders"
         /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
         static let showGraphicsInMenu = "showGraphicsInMenu"
@@ -433,6 +459,7 @@ final class RouterModel: ObservableObject {
         LegacyMigration.runOnce()
         let defaults = UserDefaults.standard
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
+        captureUID = defaults.string(forKey: Keys.capture) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
@@ -551,6 +578,28 @@ final class RouterModel: ObservableObject {
         ensureRoutes()
         guard channel < routes.count else { return }
         routes[channel] = source
+        if source.inputIndex != nil { checkInputAccess() }
+    }
+
+    /// Names of the selected device's input channels (routes can play one of them, mono).
+    var inputNames: [String] { selectedDevice?.inputNames ?? [] }
+
+    /// Routes to an input need the microphone permission: asks for it (then sets up the audio
+    /// again, so the inputs come through), or says how to allow it.
+    private func checkInputAccess() {
+        guard routes.contains(where: { $0.inputIndex != nil }), !InputAccess.isGranted else { return }
+        if InputAccess.isDenied {
+            errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+            return
+        }
+        InputAccess.request { [weak self] granted in
+            guard let self else { return }
+            if granted {
+                if self.isRunning { self.start() }
+            } else {
+                self.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+            }
+        }
     }
 
     /// Makes sure there is a routing and a volume entry for every output of the device.
@@ -746,7 +795,9 @@ final class RouterModel: ObservableObject {
                 ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
                                            reduceGraphics: reduceGraphics, rackCompact: rackCompact,
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
-                : nil)
+                : nil,
+            capture: MasterChainScene.Capture(uid: captureUID,
+                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")))
     }
 
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
@@ -833,6 +884,7 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
+        if let capture = state.capture { captureUID = capture.uid }
         if sceneIncludesDisplay, let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
@@ -2188,11 +2240,13 @@ final class RouterModel: ObservableObject {
             return
         }
         do {
-            try router.start(outputDeviceUID: device.uid)
+            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid)
+            capturing = captureDevice?.uid
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
             checkSystemOutput()
+            checkInputAccess()
         } catch {
             isRunning = false
             errorMessage = error.localizedDescription
@@ -2252,7 +2306,8 @@ final class RouterModel: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.checkSystemOutput()
-                if self.isRunning { self.start() }
+                // Only while following the system output; a chosen device stays.
+                if self.isRunning, self.captureDevice == nil { self.start() }
             }
         }
         checkSystemOutput()
@@ -2294,6 +2349,9 @@ final class RouterModel: ObservableObject {
             isRunning = false
             errorMessage = String(localized: "Output device was disconnected.")
         } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
+            start()
+        } else if isRunning, capturing != captureDevice?.uid {
+            // The chosen capture device was unplugged (system output now) or is back.
             start()
         }
     }

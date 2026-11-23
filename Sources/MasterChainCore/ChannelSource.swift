@@ -1,17 +1,51 @@
 import Foundation
 
-/// What gets played on an output channel.
-public enum ChannelSource: UInt8, CaseIterable, Identifiable, Sendable {
-    case off = 0, left = 1, right = 2, mono = 3
+/// What gets played on an output channel: a side of the Mac's stereo mix (or both), or one
+/// input channel of the audio device (mono).
+///
+/// Stored as a number (in settings and scenes): 0 off, 1 L, 2 R, 3 L+R, and from 64 on the
+/// device's inputs (64 = input 1). Versions that don't know a number play nothing there.
+public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable {
+    public let rawValue: UInt8
+
+    public init?(rawValue: UInt8) {
+        guard rawValue <= 3 || rawValue >= Self.firstInput else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(raw: UInt8) { rawValue = raw }
+
+    public static let off = ChannelSource(raw: 0)
+    public static let left = ChannelSource(raw: 1)
+    public static let right = ChannelSource(raw: 2)
+    public static let mono = ChannelSource(raw: 3)
+
+    /// The sources from the Mac's stereo mix (the segmented choice in the routing).
+    public static let allCases: [ChannelSource] = [.off, .left, .right, .mono]
+
+    static let firstInput: UInt8 = 64
+    /// How many input channels can be chosen.
+    public static let maxInputs = Int(UInt8.max - firstInput) + 1
+
+    /// Input channel `index` of the audio device (0-based), as a mono source.
+    public static func input(_ index: Int) -> ChannelSource {
+        ChannelSource(raw: firstInput + UInt8(clamping: max(0, min(index, maxInputs - 1))))
+    }
+
+    /// The input channel (0-based), if this is one.
+    public var inputIndex: Int? {
+        rawValue >= Self.firstInput ? Int(rawValue - Self.firstInput) : nil
+    }
 
     public var id: UInt8 { rawValue }
 
     public var label: String {
-        switch self {
-        case .off: "Off"
-        case .left: "L"
-        case .right: "R"
-        case .mono: "L+R"
+        if let inputIndex { return "In \(inputIndex + 1)" }
+        switch rawValue {
+        case 1: return "L"
+        case 2: return "R"
+        case 3: return "L+R"
+        default: return "Off"
         }
     }
 }

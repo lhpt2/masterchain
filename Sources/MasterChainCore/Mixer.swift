@@ -26,6 +26,12 @@ public enum Mixer {
         return (first, count >= 2 ? first + 1 : first)
     }
 
+    /// How many of the input channels are the audio device's own (they come before the tap's).
+    public static func deviceInputCount(totalInputChannels n: Int, tapChannels: Int = 2) -> Int {
+        guard n >= 1 else { return 0 }
+        return n - min(max(tapChannels, 1), n)
+    }
+
     /// Renders one output buffer.
     ///
     /// - Parameters:
@@ -34,6 +40,8 @@ public enum Mixer {
     ///   - routes: raw `ChannelSource` values, index = global output channel.
     ///   - gains: linear gain per global output channel, same length as `routes`.
     ///   - routeCount: number of valid entries in `routes`/`gains`; channels beyond it stay silent.
+    ///   - input: the audio device's input channel with this index (0-based), for routes to an
+    ///     input; `nil` (silence) if there is none.
     public static func render(output: UnsafeMutablePointer<Float>,
                               channels: Int,
                               frames: Int,
@@ -42,7 +50,8 @@ public enum Mixer {
                               right: SourceChannel?,
                               routes: UnsafePointer<UInt8>,
                               gains: UnsafePointer<Float>,
-                              routeCount: Int) {
+                              routeCount: Int,
+                              input: (Int) -> SourceChannel? = { _ in nil }) {
         guard channels > 0, frames > 0 else { return }
         for c in 0..<channels {
             let outIndex = firstChannel + c
@@ -56,7 +65,8 @@ public enum Mixer {
             case ChannelSource.left.rawValue: a = left
             case ChannelSource.right.rawValue: a = right
             case ChannelSource.mono.rawValue: a = left; b = right; g *= 0.5
-            default: break
+            default:
+                if let index = ChannelSource(rawValue: route)?.inputIndex { a = input(index) }
             }
 
             var n = 0

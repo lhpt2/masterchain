@@ -5,8 +5,19 @@
 use crate::guarded;
 use masterchain_ysfx::Jsfx;
 use std::ffi::{c_char, c_void, CStr};
+use std::sync::Arc;
 
-pub struct McJsfx(Jsfx);
+/// The app's handle; chains handed to the engine (`mc_chains_add_jsfx`) share the effect.
+pub struct McJsfx(pub(crate) Arc<Jsfx>);
+
+/// The engine's view of a JSFX effect.
+pub(crate) struct JsfxPlugin(pub(crate) Arc<Jsfx>);
+
+impl masterchain_engine::Plugin for JsfxPlugin {
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.0.process(left, right);
+    }
+}
 
 /// Loads and compiles the JSFX at `path`. On failure returns null and writes the plugin's error
 /// messages to `error` (`error_size` bytes, NUL-terminated; may be null). Free with
@@ -31,7 +42,7 @@ pub unsafe extern "C" fn mc_jsfx_load(path: *const c_char, sample_rate: f64, blo
         }
         let path = CStr::from_ptr(path).to_string_lossy();
         match Jsfx::load(&path, sample_rate, block_size.max(1), &[]) {
-            Ok(fx) => Box::into_raw(Box::new(McJsfx(fx))),
+            Ok(fx) => Box::into_raw(Box::new(McJsfx(Arc::new(fx)))),
             Err(message) => {
                 write_error(&message);
                 std::ptr::null_mut()
@@ -78,6 +89,9 @@ pub unsafe extern "C" fn mc_jsfx_process(jsfx: *mut McJsfx, left: *mut f32, righ
     })
 }
 
+/// Releases the app's handle; chains that still use the effect keep it until they are replaced
+/// (the ysfx instance stays valid until then).
+///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
 #[no_mangle]

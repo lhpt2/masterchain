@@ -10,6 +10,7 @@ use masterchain_core::routing::ChannelSource;
 use masterchain_engine::{self as shared, Inputs, MAX_FRAMES};
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
+use std::sync::{Arc, Mutex};
 
 /// A channel inside a buffer: `frames` samples, `stride` floats apart. `data` may be null (none).
 #[repr(C)]
@@ -61,7 +62,9 @@ struct AudioSide {
 }
 
 pub struct McEngine {
-    handle: shared::Handle,
+    /// Main thread: hands over chains.
+    handle: Mutex<shared::Handle>,
+    params: Arc<shared::Params>,
     /// Only used by `mc_engine_process`, on the audio thread.
     audio: UnsafeCell<AudioSide>,
 }
@@ -117,7 +120,8 @@ pub unsafe extern "C" fn mc_engine_new(channels: usize, chain: McPairChain, cont
             device_count: 0,
             lengths: [0; MAX_INPUTS + 2],
         };
-        Box::into_raw(Box::new(McEngine { handle, audio: UnsafeCell::new(AudioSide { core, blocks }) }))
+        let params = handle.params().clone();
+        Box::into_raw(Box::new(McEngine { handle: Mutex::new(handle), params, audio: UnsafeCell::new(AudioSide { core, blocks }) }))
     })
 }
 
@@ -131,7 +135,7 @@ pub unsafe extern "C" fn mc_engine_set_routes(engine: *mut McEngine, routes: *co
         let Some(engine) = engine.as_ref() else { return };
         let raw: &[u8] = if routes.is_null() { &[] } else { std::slice::from_raw_parts(routes, count) };
         let routes: Vec<ChannelSource> = raw.iter().map(|&r| ChannelSource::from_raw(r as i64)).collect();
-        engine.handle.params().set_routes(&routes);
+        engine.params.set_routes(&routes);
     })
 }
 
@@ -145,7 +149,7 @@ pub unsafe extern "C" fn mc_engine_set_follows(engine: *mut McEngine, follows: *
         let Some(engine) = engine.as_ref() else { return };
         let raw: &[i16] = if follows.is_null() { &[] } else { std::slice::from_raw_parts(follows, count) };
         let follows: Vec<Option<usize>> = raw.iter().map(|&f| usize::try_from(f).ok()).collect();
-        engine.handle.params().set_follows(&follows);
+        engine.params.set_follows(&follows);
     })
 }
 
@@ -158,7 +162,61 @@ pub unsafe extern "C" fn mc_engine_set_gains(engine: *mut McEngine, gains: *cons
     guarded((), || {
         let Some(engine) = engine.as_ref() else { return };
         let gains: &[f32] = if gains.is_null() { &[] } else { std::slice::from_raw_parts(gains, count) };
-        engine.handle.params().set_gains(gains);
+        engine.params.set_gains(gains);
+    })
+}
+
+/// The device's sample rate (the meters' and loudness' timing). Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_sample_rate(engine: *mut McEngine, rate: f64) {
+    guarded((), || {
+        if let Some(engine) = engine.as_ref() {
+            engine.params.set_sample_rate(rate);
+        }
+    })
+}
+
+/// Per pair: automatic gain compensation for its whole chain. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_auto_gain(engine: *mut McEngine, enabled: *const bool, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let enabled: &[bool] = if enabled.is_null() { &[] } else { std::slice::from_raw_parts(enabled, count) };
+        engine.params.set_auto_gain(enabled);
+    })
+}
+
+/// The correction the automatic gain applies to a pair right now, in dB.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_auto_gain_db(engine: *mut McEngine, pair: usize) -> f64 {
+    guarded(0.0, || engine.as_ref().map_or(0.0, |e| e.params.auto_gain_db(pair)))
+}
+
+/// Hands new chains to the audio thread (main thread); takes `chains` over (also on failure).
+/// The chains they replace are freed here, later (releasing the app's effects in them).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_chains(engine: *mut McEngine, chains: *mut crate::McChains) {
+    guarded((), || {
+        if chains.is_null() {
+            return;
+        }
+        let chains = Box::from_raw(chains);
+        let Some(engine) = engine.as_ref() else { return };
+        if let Ok(mut handle) = engine.handle.lock() {
+            let _ = handle.set_chains(shared::Chains(chains.0));
+        }
     })
 }
 

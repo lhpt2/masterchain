@@ -181,29 +181,6 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Whether the shared Rust implementation runs (see `RustFoundation`); switching rebuilds
-    /// the effects that have one.
-    @Published var useRustFoundation: Bool = RustFoundation.isEnabled {
-        didSet {
-            guard useRustFoundation != oldValue else { return }
-            defaults.set(useRustFoundation, forKey: RustFoundation.defaultsKey)
-            // EQs and JSFX plugins are made anew by the other implementation (sliders from
-            // the slots; a JSFX plugin's internal state starts over).
-            effectNodes = effectNodes.filter { !($0.value is EQNode) && !Self.isJSFX($0.value) }
-            pushEffects()
-            // The engine itself switches with the next start.
-            if isRunning { start() }
-        }
-    }
-
-    private static func isJSFX(_ node: EffectNode) -> Bool {
-        #if JSFX
-        return node is JSFXNode
-        #else
-        return false
-        #endif
-    }
-
     private let router = StereoRouter()
     private let hud = VolumeHUD()
     private var mediaKeyTap: MediaKeyTap?

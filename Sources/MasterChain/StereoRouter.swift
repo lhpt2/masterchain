@@ -11,7 +11,8 @@ import MasterChainRust
 ///  1. Global stereo tap over all processes (except ourselves). The original output is muted
 ///     (`mutedWhenTapped`) so nothing plays twice or delayed on 1/2.
 ///  2. Private aggregate device = target audio interface + tap. The tap shows up as its input.
-///  3. An IOProc on the aggregate copies L/R from the tap to every routed output channel.
+///  3. An IOProc on the aggregate hands the tap (and the device's inputs) to the shared engine
+///     (Rust), which routes, runs the effect chains and writes every output channel.
 final class StereoRouter {
     static let aggregateUIDPrefix = "de.masterchain.aggregate."
 
@@ -32,8 +33,6 @@ final class StereoRouter {
 
     /// Effect chain per output pair (runs after routing, before volume).
     let effects = EffectEngine()
-    /// Unity gains for the mixer; volume is applied after the effect chains.
-    private let unityGains = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
 
     /// Sample rate of the running device (48 kHz until started).
     private(set) var sampleRate: Double = 48_000
@@ -47,25 +46,16 @@ final class StereoRouter {
 
     private(set) var isRunning = false
 
-    /// The shared engine (Rust), if the Rust foundation is on: routing, aux outputs and volume;
-    /// it calls the pairs' Swift effect chains. Made and freed only while no I/O runs.
+    /// The shared engine (Rust, as on Linux): routing, effect chains, aux outputs, volume.
+    /// Made and freed only while no I/O runs.
     private var rustEngine: OpaquePointer?
     // Its channel descriptions per I/O cycle, allocated once (nothing is allocated on the
     // audio thread).
     private let rustInputs = UnsafeMutablePointer<McInput>.allocate(capacity: StereoRouter.maxChannels)
     private let rustOutputs = UnsafeMutablePointer<McOutput>.allocate(capacity: StereoRouter.maxChannels)
 
-    /// The shared engine's callback into a pair's effect chain (context: the EffectEngine).
-    private static let rustChain: McPairChain = { context, pair, left, right, frames in
-        guard let context, let left, let right else { return }
-        Unmanaged<EffectEngine>.fromOpaque(context)._withUnsafeGuaranteedRef {
-            $0.processPair(pair: pair, left: left, right: right, frames: frames)
-        }
-    }
-
     init() {
         gainsPtr.initialize(repeating: 1, count: Self.maxChannels)
-        unityGains.initialize(repeating: 1, count: Self.maxChannels)
         tapChannelsPtr.initialize(to: 2)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
         followsPtr.initialize(repeating: -1, count: Self.maxChannels / 2)
@@ -74,7 +64,6 @@ final class StereoRouter {
     deinit {
         stop()
         gainsPtr.deallocate()
-        unityGains.deallocate()
         tapChannelsPtr.deallocate()
         routesPtr.deallocate()
         followsPtr.deallocate()
@@ -131,11 +120,10 @@ final class StereoRouter {
             readSampleRate()
             effects.setSampleRate(sampleRate)
             observeSampleRate()
-            if RustFoundation.isEnabled {
-                let channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
-                rustEngine = mc_engine_new(channels, Self.rustChain, Unmanaged.passUnretained(effects).toOpaque())
-                pushToRustEngine()
-            }
+            let channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
+            rustEngine = mc_engine_new(channels, nil, nil)
+            pushToRustEngine()
+            effects.attach(rustEngine)
             try startIO()
             observeFormatChanges(outputDeviceUID: outputDeviceUID)
             isRunning = true
@@ -161,6 +149,7 @@ final class StereoRouter {
         ioProcID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         // The I/O has stopped: nothing uses the shared engine any more.
+        effects.attach(nil)
         if let rustEngine { mc_engine_free(rustEngine) }
         rustEngine = nil
 
@@ -241,13 +230,10 @@ final class StereoRouter {
     }
 
     private func startIO() throws {
-        let gainsPtr = self.gainsPtr
-        let routesPtr = self.routesPtr
-        let followsPtr = self.followsPtr
-        let effects = self.effects
-        let unityGains = self.unityGains
         let tapChannelsPtr = self.tapChannelsPtr
-        let rustEngine = self.rustEngine
+        guard let rustEngine = self.rustEngine else {
+            throw CoreAudioError(operation: String(localized: "Start audio"), status: -1)
+        }
         let rustInputs = self.rustInputs
         let rustOutputs = self.rustOutputs
 
@@ -258,13 +244,8 @@ final class StereoRouter {
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
-            if let rustEngine {
-                Self.renderShared(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
-                                  effects: effects, inputs: rustInputs, outputs: rustOutputs)
-            } else {
-                Self.render(input: input, output: output, tapChannels: tapChannelsPtr.pointee, routes: routesPtr, follows: followsPtr,
-                            gains: gainsPtr, unityGains: unityGains, effects: effects)
-            }
+            Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
+                        inputs: rustInputs, outputs: rustOutputs)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
@@ -379,14 +360,6 @@ final class StereoRouter {
         return nil
     }
 
-    /// Copies one channel's samples into another (aux outputs).
-    @inline(__always)
-    private static func copy(_ source: (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int),
-                             to target: (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)) {
-        let frames = min(source.frames, target.frames)
-        for f in 0..<frames { target.data[f * target.stride] = source.data[f * source.stride] }
-    }
-
     /// Mutable pointer + stride for an output channel, counted across all buffers.
     @inline(__always)
     private static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
@@ -405,15 +378,12 @@ final class StereoRouter {
     }
 
     /// One I/O cycle through the shared engine: it gets the channels where Core Audio has them.
-    private static func renderShared(engine: OpaquePointer,
-                                     input: UnsafeMutableAudioBufferListPointer,
-                                     output: UnsafeMutableAudioBufferListPointer,
-                                     tapChannels: Int,
-                                     effects: EffectEngine,
-                                     inputs: UnsafeMutablePointer<McInput>,
-                                     outputs: UnsafeMutablePointer<McOutput>) {
-        effects.sync()
-
+    private static func render(engine: OpaquePointer,
+                               input: UnsafeMutableAudioBufferListPointer,
+                               output: UnsafeMutableAudioBufferListPointer,
+                               tapChannels: Int,
+                               inputs: UnsafeMutablePointer<McInput>,
+                               outputs: UnsafeMutablePointer<McOutput>) {
         func described(_ channel: SourceChannel?) -> McInput {
             guard let channel else { return McInput(data: nil, stride: 1, frames: 0) }
             return McInput(data: channel.data, stride: channel.stride, frames: channel.frames)
@@ -440,93 +410,5 @@ final class StereoRouter {
             }
         }
         mc_engine_process(engine, left, right, inputs, deviceInputs, outputs, count, frames)
-    }
-
-    private static func render(input: UnsafeMutableAudioBufferListPointer,
-                               output: UnsafeMutableAudioBufferListPointer,
-                               tapChannels: Int,
-                               routes: UnsafeMutablePointer<UInt8>,
-                               follows: UnsafeMutablePointer<Int16>,
-                               gains: UnsafeMutablePointer<Float>,
-                               unityGains: UnsafeMutablePointer<Float>,
-                               effects: EffectEngine) {
-        effects.sync()
-
-        var inputChannels = 0
-        for buffer in input { inputChannels += Int(buffer.mNumberChannels) }
-
-        let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
-        let left = indices.flatMap { Self.channel(input, $0.left) }
-        let right = indices.flatMap { Self.channel(input, $0.right) }
-        // The interface's own inputs (before the tap's channels), for routes to an input.
-        let deviceInputs = Mixer.deviceInputCount(totalInputChannels: inputChannels, tapChannels: tapChannels)
-
-        // 1. Routing (at unity gain).
-        var outputChannels = 0
-        for buffer in output {
-            let channels = Int(buffer.mNumberChannels)
-            defer { outputChannels += channels }
-            guard let raw = buffer.mData, channels > 0 else { continue }
-            let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
-            Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
-                         channels: channels, frames: frames, firstChannel: outputChannels,
-                         left: left, right: right,
-                         routes: routes, gains: unityGains, routeCount: maxChannels,
-                         input: { $0 < deviceInputs ? Self.channel(input, $0) : nil })
-        }
-
-        // 2. Effect chain per pair (pairs that follow another have none).
-        let channelLimit = min(outputChannels, maxChannels)
-        let pairLimit = (channelLimit + 1) / 2
-        var pair = 0
-        while pair < pairLimit {
-            defer { pair += 1 }
-            guard follows[pair] < 0, effects.hasChain(pair: pair) else { continue }
-            let lIndex = pair * 2
-            let rIndex = lIndex + 1
-            guard let l = outputChannel(output, lIndex) else { continue }
-            let r = rIndex < channelLimit ? outputChannel(output, rIndex) : nil
-            let frames = min(l.frames, r?.frames ?? l.frames)
-            let scratchL = effects.scratchL
-            let scratchR = effects.scratchR
-            var start = 0
-            while start < frames {
-                let n = min(EffectEngine.maxFrames, frames - start)
-                for f in 0..<n {
-                    scratchL[f] = l.data[(start + f) * l.stride]
-                    scratchR[f] = r.map { $0.data[(start + f) * $0.stride] } ?? 0
-                }
-                effects.processScratch(pair: pair, frames: n)
-                for f in 0..<n { l.data[(start + f) * l.stride] = scratchL[f] }
-                if let r {
-                    for f in 0..<n { r.data[(start + f) * r.stride] = scratchR[f] }
-                }
-                start += n
-            }
-        }
-
-        // 3. Aux outputs: a pair that follows another gets that pair's signal after its chain
-        //    (before its volume).
-        pair = 0
-        while pair < pairLimit {
-            defer { pair += 1 }
-            let leader = Int(follows[pair])
-            guard leader >= 0, leader < pairLimit, leader != pair, follows[leader] < 0,
-                  let sourceL = outputChannel(output, leader * 2) else { continue }
-            let sourceR = leader * 2 + 1 < channelLimit ? outputChannel(output, leader * 2 + 1) : nil
-            if let target = outputChannel(output, pair * 2) { copy(sourceL, to: target) }
-            if pair * 2 + 1 < channelLimit, let target = outputChannel(output, pair * 2 + 1) {
-                copy(sourceR ?? sourceL, to: target)
-            }
-        }
-
-        // 4. Volume.
-        var channel = 0
-        while channel < channelLimit {
-            defer { channel += 1 }
-            let gain = gains[channel]
-            guard gain != 1, let c = outputChannel(output, channel) else { continue }
-            for f in 0..<c.frames { c.data[f * c.stride] *= gain }
-        }
     }
 }

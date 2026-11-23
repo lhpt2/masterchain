@@ -432,7 +432,8 @@ Sources/
   MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MasterChainCoreTests/
-  RustFoundationTests/ the Rust foundation against the Swift code (same input, same output)
+  RustFoundationTests/ the Rust foundation as the app uses it (engine, EQ, JSFX host)
+  Fixtures/          files both the Swift and the Rust tests read (scene, chain, presets)
 core/, ffi/          Rust foundation: shared logic, and its C interface for the app
 Makefile, config.mk  the build: app, Rust foundation, tests, install (settings in config.mk)
 ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
@@ -482,13 +483,19 @@ Before `swift build` or `swift test` by hand:
 make rust
 ```
 
-Shared so far: routing (including the inputs), aux outputs and volume (crate `engine`, the same
-as on Linux), the EQ, and JSFX plugins – ysfx is built by Cargo into the library, on macOS with
-SWELL for Cocoa, so loading, sliders and audio run in Rust (crate `ysfx`), while the app still
-draws the plugins' windows itself through ysfx's C API on the same instance (native fonts and
-menus as before). The effect chains themselves and Audio Units stay in Swift. *Shared engine (Rust)* in the menu switches back to the previous Swift
-implementation during the transition. The tests in `Tests/RustFoundationTests` feed the same
-signals through both and compare the output.
+The whole audio path runs there, the same as on Linux (crate `engine`): routing (including the
+inputs), each pair's effect chain with its gain staging, meters and automatic gain, aux outputs
+and volume. The EQ and JSFX plugins are the shared ones – ysfx is built by Cargo into the
+library, on macOS with SWELL for Cocoa, so loading, sliders and audio run in Rust (crate `ysfx`),
+while the app still draws the plugins' windows itself through ysfx's C API on the same instance
+(native fonts and menus). Audio Units are the app's own: the chain calls them back. The Swift
+code is the macOS side around it – Core Audio (tap, aggregate device), the windows and menus,
+settings and files. The last version with the previous Swift implementation as a fallback is
+tagged `v1.1-swift-fallback`.
+
+`Tests/Fixtures` holds a scene, a chain and a REAPER preset library as the macOS app writes
+them; the Swift tests (`FixtureTests`) and the Rust tests (`core/tests/fixtures.rs`) both read
+them and write them back, so the two versions can't drift apart in their files.
 
 Run the tests (Rust and Swift):
 

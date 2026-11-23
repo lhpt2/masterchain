@@ -5,7 +5,9 @@
 //!    of the device's inputs (mono). Applications routed to just one pair (Linux rules) are
 //!    added to that pair's mix.
 //! 2. **Effect chain** per pair, on the pair's two routed channels (pairs that follow another
-//!    have none), then the pair hook (macOS: its Swift effect chain).
+//!    have none): per effect its input gain, the effect, its output gain, with meters and
+//!    loudness before and after it ([`Stage`]); for the whole chain optionally an automatic
+//!    gain that keeps it as loud as its input. Then the pair hook, if any.
 //! 3. **Aux outputs**: a pair that follows another gets that pair's signal after its chain.
 //! 4. **Volume** per channel (ramped over the block, no zipper noise), and the meters.
 //!
@@ -15,8 +17,9 @@
 //! thread.
 
 use masterchain_core::eq::EqProcessor;
+use masterchain_core::gain;
 use masterchain_core::routing::ChannelSource;
-use std::sync::atomic::{AtomicI16, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI16, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -35,30 +38,114 @@ pub enum Processor {
     Plugin(Box<dyn Plugin>),
 }
 
+/// An effect's gain staging and meters, shared live with the app: the gains before and after
+/// it (set any time), the peaks after the input gain and after the output gain (falling by
+/// 20 dB/s), and the loudness right before and right after the effect itself.
+pub struct Stage {
+    input_gain: AtomicU32,
+    output_gain: AtomicU32,
+    input_peak: AtomicU32,
+    output_peak: AtomicU32,
+    loudness_in: AtomicU64,
+    loudness_out: AtomicU64,
+}
+
+impl Stage {
+    /// Linear gains.
+    pub fn new(input_gain: f32, output_gain: f32) -> Self {
+        Self {
+            input_gain: AtomicU32::new(input_gain.to_bits()),
+            output_gain: AtomicU32::new(output_gain.to_bits()),
+            input_peak: AtomicU32::new(0),
+            output_peak: AtomicU32::new(0),
+            loudness_in: AtomicU64::new(0),
+            loudness_out: AtomicU64::new(0),
+        }
+    }
+
+    /// Linear gains before and after the effect (any thread).
+    pub fn set_gains(&self, input_gain: f32, output_gain: f32) {
+        self.input_gain.store(input_gain.to_bits(), Ordering::Relaxed);
+        self.output_gain.store(output_gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Peak after the input gain (linear, falling smoothly).
+    pub fn input_peak(&self) -> f32 {
+        f32::from_bits(self.input_peak.load(Ordering::Relaxed))
+    }
+
+    /// Peak after the output gain.
+    pub fn output_peak(&self) -> f32 {
+        f32::from_bits(self.output_peak.load(Ordering::Relaxed))
+    }
+
+    /// The output gain in dB that makes the effect as loud as its input (over the last few
+    /// seconds); `None` while it got no signal.
+    pub fn matching_output_gain_db(&self) -> Option<f64> {
+        gain::correction_db(f64::from_bits(self.loudness_in.load(Ordering::Relaxed)), f64::from_bits(self.loudness_out.load(Ordering::Relaxed)))
+    }
+
+    fn gain(cell: &AtomicU32) -> f32 {
+        f32::from_bits(cell.load(Ordering::Relaxed))
+    }
+
+    fn average(cell: &AtomicU64, left: &[f32], right: &[f32], smoothing: f64) {
+        let previous = f64::from_bits(cell.load(Ordering::Relaxed));
+        cell.store(gain::average(previous, gain::mean_square(left, right), smoothing).to_bits(), Ordering::Relaxed);
+    }
+
+    fn meter(cell: &AtomicU32, left: &[f32], right: &[f32], seconds: f64) {
+        let peak = left.iter().chain(right).fold(0f32, |p, s| p.max(s.abs()));
+        let fall = 10f64.powf(-20.0 * seconds / 20.0) as f32; // -20 dB per second
+        let previous = f32::from_bits(cell.load(Ordering::Relaxed));
+        cell.store(peak.max(previous * fall).to_bits(), Ordering::Relaxed);
+    }
+}
+
+impl Default for Stage {
+    fn default() -> Self {
+        Self::new(1.0, 1.0)
+    }
+}
+
 pub struct Effect {
     /// The slot's ID: an effect that stays across new chains keeps its filter memory.
     pub id: Uuid,
     pub processor: Processor,
-    pub input_gain: f32,
-    pub output_gain: f32,
+    pub stage: Arc<Stage>,
+}
+
+fn scale(left: &mut [f32], right: &mut [f32], gain: f32) {
+    if gain != 1.0 {
+        left.iter_mut().chain(right.iter_mut()).for_each(|s| *s *= gain);
+    }
 }
 
 impl Effect {
-    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        if self.input_gain != 1.0 {
-            left.iter_mut()
-                .chain(right.iter_mut())
-                .for_each(|s| *s *= self.input_gain);
-        }
+    /// An effect with its own gain staging (linear gains).
+    pub fn new(id: Uuid, processor: Processor, input_gain: f32, output_gain: f32) -> Self {
+        Self::with_stage(id, processor, Arc::new(Stage::new(input_gain, output_gain)))
+    }
+
+    /// An effect whose gain staging and meters the caller shares (and sets live).
+    pub fn with_stage(id: Uuid, processor: Processor, stage: Arc<Stage>) -> Self {
+        Self { id, processor, stage }
+    }
+
+    /// Input gain → meter → effect → output gain → meter; loudness around the effect.
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], seconds: f64) {
+        let stage = &*self.stage;
+        scale(left, right, Stage::gain(&stage.input_gain));
+        Stage::meter(&stage.input_peak, left, right, seconds);
+        let smoothing = gain::smoothing(seconds);
+        Stage::average(&stage.loudness_in, left, right, smoothing);
         match &mut self.processor {
             Processor::Eq(eq) => eq.process(left, right),
             Processor::Plugin(plugin) => plugin.process(left, right),
         }
-        if self.output_gain != 1.0 {
-            left.iter_mut()
-                .chain(right.iter_mut())
-                .for_each(|s| *s *= self.output_gain);
-        }
+        Stage::average(&stage.loudness_out, left, right, smoothing);
+        scale(left, right, Stage::gain(&stage.output_gain));
+        Stage::meter(&stage.output_peak, left, right, seconds);
     }
 
     fn continue_from(&mut self, previous: &Effect) {
@@ -94,6 +181,12 @@ pub struct Params {
     gains: Vec<AtomicU32>,
     /// Per channel: peak since the last read, as f32 bits.
     meters: Vec<AtomicU32>,
+    /// Per pair: whether the chain keeps itself as loud as its input, and the gain it applies
+    /// for that right now (f32 bits, for display).
+    auto_gain: Vec<AtomicBool>,
+    auto_gain_current: Vec<AtomicU32>,
+    /// The device's sample rate (f64 bits): the meters' and loudness' timing.
+    sample_rate: AtomicU64,
 }
 
 impl Params {
@@ -107,7 +200,29 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            auto_gain: (0..channels.div_ceil(2)).map(|_| AtomicBool::new(false)).collect(),
+            auto_gain_current: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
+            sample_rate: AtomicU64::new(48_000f64.to_bits()),
         }
+    }
+
+    pub fn set_sample_rate(&self, rate: f64) {
+        if rate > 0.0 {
+            self.sample_rate.store(rate.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Per pair: automatic gain compensation for its whole chain.
+    pub fn set_auto_gain(&self, enabled: &[bool]) {
+        for (p, on) in self.auto_gain.iter().enumerate() {
+            on.store(enabled.get(p).copied().unwrap_or(false), Ordering::Relaxed);
+        }
+    }
+
+    /// The correction the automatic gain applies to a pair right now, in dB.
+    pub fn auto_gain_db(&self, pair: usize) -> f64 {
+        let gain = self.auto_gain_current.get(pair).map_or(1.0, |g| f32::from_bits(g.load(Ordering::Relaxed)));
+        20.0 * (gain.max(1e-6) as f64).log10()
     }
 
     /// How many channels the engine was made for.
@@ -239,6 +354,8 @@ pub struct Core {
     spare: Vec<f32>,
     /// Gains reached at the end of the last block (NaN: none yet, start at the target).
     current_gains: Vec<f32>,
+    /// Per pair: loudness before and after the chain (automatic gain).
+    chain_power: Vec<(f64, f64)>,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -260,6 +377,7 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         buffers: (0..channels).map(|_| vec![0.0; MAX_FRAMES]).collect(),
         spare: vec![0.0; MAX_FRAMES],
         current_gains: vec![f32::NAN; channels],
+        chain_power: vec![(0.0, 0.0); channels.div_ceil(2)],
     };
     (handle, core)
 }
@@ -348,6 +466,7 @@ impl Core {
         }
 
         // 2. Effect chain per pair (pairs that follow another have none).
+        let seconds = n as f64 / f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
         for pair in 0..pairs {
             if params.follow(pair).is_some() {
                 continue;
@@ -363,13 +482,41 @@ impl Core {
                 self.spare[..n].fill(0.0);
                 (&mut self.buffers[2 * pair][..n], &mut self.spare[..n])
             };
+            let compensate = params.auto_gain[pair].load(Ordering::Relaxed);
+            let smoothing = gain::smoothing(seconds);
+            let power = &mut self.chain_power[pair];
+            if compensate {
+                power.0 = gain::average(power.0, gain::mean_square(l, r), smoothing);
+            }
             for effect in effects.into_iter().flatten() {
-                effect.process(l, r);
+                effect.process(l, r, seconds);
             }
             if let Some(hook) = &mut self.hook {
                 hook(pair, l, r);
             }
+            let current = &params.auto_gain_current[pair];
+            if !compensate {
+                // Off: start from scratch the next time it is switched on.
+                current.store(1f32.to_bits(), Ordering::Relaxed);
+                *power = (0.0, 0.0);
+                continue;
+            }
+            power.1 = gain::average(power.1, gain::mean_square(l, r), smoothing);
+            // Follow the target slowly (≈ 1 s) and ramp within the block, so the gain never jumps.
+            let start = f32::from_bits(current.load(Ordering::Relaxed));
+            let target = match gain::correction(power.0, power.1) {
+                Some(correction) => start + (correction as f32 - start) * (1.0 - (-seconds).exp()) as f32,
+                None => start,
+            };
+            let step = (target - start) / n.max(1) as f32;
+            for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+                let g = start + step * (i + 1) as f32;
+                *a *= g;
+                *b *= g;
+            }
+            current.store(target.to_bits(), Ordering::Relaxed);
         }
+
 
         // 3. Aux outputs: a pair that follows another gets that pair's signal after its chain
         //    (before its volume), and its own applications on top.

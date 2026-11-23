@@ -34,12 +34,51 @@ void mc_eq_update(McEq *eq, const double *gains, const double *qs, double preamp
 /* Filters `frames` samples of each channel in place (audio thread). */
 void mc_eq_process(McEq *eq, float *left, float *right, size_t frames);
 
+/* Releases the app's handle; chains that still use the EQ keep it until they are replaced. */
 void mc_eq_free(McEq *eq);
+
+/* --- Effect chains ------------------------------------------------------------------------
+ * Per effect: its gain staging and meters (a stage the app keeps and reads), and what it is –
+ * an EQ or JSFX effect of this library, or the app's own processing (Audio Units). */
+
+typedef struct McStage McStage;
+
+/* A stage with these gains (dB). Free with mc_stage_free. */
+McStage *mc_stage_new(double input_db, double output_db);
+/* The gains before and after the effect, in dB (any thread, live). */
+void mc_stage_set_gains(McStage *stage, double input_db, double output_db);
+/* Peaks after the input gain and after the output gain (linear, falling 20 dB/s). */
+float mc_stage_input_peak(McStage *stage);
+float mc_stage_output_peak(McStage *stage);
+/* The output gain (dB) that makes the effect as loud as its input; false while no signal. */
+bool mc_stage_matching_output_gain_db(McStage *stage, double *db);
+void mc_stage_free(McStage *stage);
+
+/* The app's own processing: a stereo block in place (audio thread). */
+typedef void (*McProcess)(void *context, float *left, float *right, size_t frames);
+/* Called once no chain uses `context` any more (main thread). */
+typedef void (*McRelease)(void *context);
+
+typedef struct McChains McChains;
+
+/* Empty chains for `pairs` pairs (main thread), handed over with mc_engine_set_chains. */
+McChains *mc_chains_new(size_t pairs);
+/* Append an effect to a pair's chain; stage NULL: unity gains, no meters to read. */
+void mc_chains_add_eq(McChains *chains, size_t pair, McEq *eq, McStage *stage);
+/* (McJsfx: see JSFX below.) */
+struct McJsfx;
+void mc_chains_add_jsfx(McChains *chains, size_t pair, struct McJsfx *jsfx, McStage *stage);
+/* `release(context)` runs once the chains no longer use it (also right away if it can't be
+ * added). */
+void mc_chains_add_external(McChains *chains, size_t pair, McProcess process, McRelease release,
+                            void *context, McStage *stage);
+/* Chains that weren't handed over. */
+void mc_chains_free(McChains *chains);
 
 /* --- Shared engine ------------------------------------------------------------------------
  * Per I/O cycle: routing per output channel (L, R, L+R of the stereo mix, or a device input),
- * each pair's effect chain (the app's, called back), aux outputs (a pair following another
- * gets its signal after the chain), volume (ramped) – the same as on Linux. */
+ * each pair's effect chain (with optional automatic gain), aux outputs (a pair following
+ * another gets its signal after the chain), volume (ramped) – the same as on Linux. */
 
 typedef struct McEngine McEngine;
 
@@ -57,12 +96,25 @@ typedef struct {
     size_t frames;
 } McOutput;
 
-/* Runs a pair's effect chain in place on its two channels (audio thread). */
+/* Called per pair after its chain, on its two channels (audio thread); usually NULL. */
 typedef void (*McPairChain)(void *context, size_t pair, float *left, float *right, size_t frames);
 
-/* An engine for `channels` output channels; `chain` (NULL: none) is called for every pair
- * with its own chain. `context` must stay valid until mc_engine_free. */
+/* An engine for `channels` output channels. `chain` (NULL: none) is called for every pair
+ * with its own chain; `context` must stay valid until mc_engine_free. */
 McEngine *mc_engine_new(size_t channels, McPairChain chain, void *context);
+
+/* The effect chains (main thread); takes `chains` over. The chains they replace are freed on
+ * a later call or with the engine (releasing the app's effects in them). */
+void mc_engine_set_chains(McEngine *engine, McChains *chains);
+
+/* The device's sample rate (meters' and loudness' timing). Live. */
+void mc_engine_set_sample_rate(McEngine *engine, double rate);
+
+/* Per pair: automatic gain compensation for its whole chain. Live. */
+void mc_engine_set_auto_gain(McEngine *engine, const bool *enabled, size_t count);
+
+/* The correction the automatic gain applies to a pair right now, in dB. */
+double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
 
 /* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n). Live. */
 void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count);
@@ -99,6 +151,7 @@ void mc_jsfx_set_slider(McJsfx *jsfx, uint32_t index, double value);
 /* Processes `frames` samples of each channel in place (audio thread). */
 void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
 
+/* Releases the app's handle; chains that still use the effect keep it until replaced. */
 void mc_jsfx_free(McJsfx *jsfx);
 
 #ifdef __cplusplus

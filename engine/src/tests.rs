@@ -54,12 +54,7 @@ impl Plugin for Scale {
 
 fn scale_chain(pairs: usize, pair: usize, factor: f32) -> Chains {
     let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
-    chains[pair].push(Effect {
-        id: Uuid::new_v4(),
-        processor: Processor::Plugin(Box::new(Scale(factor))),
-        input_gain: 1.0,
-        output_gain: 1.0,
-    });
+    chains[pair].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(factor))), 1.0, 1.0));
     Chains(chains)
 }
 
@@ -149,12 +144,7 @@ fn long_blocks_are_processed_in_pieces_and_eq_memory_survives_new_chains() {
     profile.gains[0] = 6.0;
     let id = Uuid::new_v4();
     let eq = |p: &EqProfile| {
-        Chains(vec![vec![Effect {
-            id,
-            processor: Processor::Eq(Box::new(EqProcessor::new(p, 48_000.0))),
-            input_gain: 1.0,
-            output_gain: 1.0,
-        }]])
+        Chains(vec![vec![Effect::new(id, Processor::Eq(Box::new(EqProcessor::new(p, 48_000.0))), 1.0, 1.0)]])
     };
     handle.set_chains(eq(&profile)).ok().unwrap();
     let frames = MAX_FRAMES * 2 + 100;
@@ -198,4 +188,46 @@ fn the_pair_hook_runs_after_the_effects() {
         .set_routes(&[ChannelSource::Left, ChannelSource::Right]);
     let out = run(&mut core, &signal(2), 2, 2);
     assert_eq!(out[0], [101.0, 102.0]);
+}
+
+#[test]
+fn effects_have_gain_staging_and_meters() {
+    let (mut handle, mut core) = new(2, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
+    let effect = Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(0.5))), 2.0, 1.0);
+    let stage = effect.stage.clone();
+    handle.set_chains(Chains(vec![vec![effect]])).ok().unwrap();
+    let ones = Signal { left: vec![1.0; 480], right: vec![1.0; 480], device: vec![], pairs: vec![] };
+    let out = run(&mut core, &ones, 480, 2);
+    assert_eq!(out[0][0], 1.0); // ×2 in, ×0.5 by the effect
+    assert_eq!(stage.input_peak(), 2.0);
+    assert_eq!(stage.output_peak(), 1.0);
+    // The effect halves the level: +6 dB after it would match.
+    assert!((stage.matching_output_gain_db().unwrap() - 6.02).abs() < 0.01);
+    stage.set_gains(1.0, 2.0); // live
+    let out = run(&mut core, &ones, 480, 2);
+    assert_eq!(out[0][0], 1.0);
+    // Without signal the peaks fall by 20 dB per second (here 10 ms).
+    let silence = Signal { left: vec![0.0; 480], right: vec![0.0; 480], device: vec![], pairs: vec![] };
+    run(&mut core, &silence, 480, 2);
+    let expected = 10f32.powf(-0.01);
+    assert!((stage.output_peak() - expected).abs() < 1e-4, "{}", stage.output_peak());
+}
+
+#[test]
+fn auto_gain_keeps_the_chain_as_loud_as_its_input() {
+    let (mut handle, mut core) = new(2, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
+    handle.params().set_auto_gain(&[true]);
+    handle.set_chains(scale_chain(1, 0, 0.25)).ok().unwrap();
+    let ones = Signal { left: vec![0.5; 4800], right: vec![0.5; 4800], device: vec![], pairs: vec![] };
+    for _ in 0..200 {
+        run(&mut core, &ones, 4800, 2); // 20 s
+    }
+    assert!((handle.params().auto_gain_db(0) - 12.04).abs() < 0.1, "{}", handle.params().auto_gain_db(0));
+    let out = run(&mut core, &ones, 4800, 2);
+    assert!((out[0][4799] - 0.5).abs() < 0.01, "{}", out[0][4799]);
+    handle.params().set_auto_gain(&[false]);
+    run(&mut core, &ones, 4800, 2);
+    assert_eq!(handle.params().auto_gain_db(0), 0.0);
 }

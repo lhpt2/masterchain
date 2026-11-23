@@ -36,54 +36,6 @@ final class GraphicEQTests: XCTestCase {
         XCTAssertLessThan(abs(filter.a1), 1 + filter.a2)
     }
 
-    func testOverallResponseOfFlatAndBoostedCurves() {
-        let flat = GraphicEQ.sections(gains: EQCurve.flat.gains, sampleRate: sampleRate)
-        XCTAssertEqual(GraphicEQ.magnitudeDB(flat, at: 1000, sampleRate: sampleRate), 0, accuracy: 1e-9)
-
-        let bass = GraphicEQ.sections(gains: EQCurve.bassBoost.gains, sampleRate: sampleRate)
-        XCTAssertGreaterThan(GraphicEQ.magnitudeDB(bass, at: 40, sampleRate: sampleRate), 5)
-        XCTAssertEqual(GraphicEQ.magnitudeDB(bass, at: 8000, sampleRate: sampleRate), 0, accuracy: 0.3)
-    }
-
-    /// Filters a sine wave and returns its amplitude after the filter has settled.
-    private func filteredAmplitude(frequency: Double, gains: [Double], preamp: Float = 1, stride: Int = 1) -> Double {
-        let frames = 9600
-        var buffer = [Float](repeating: 0, count: frames * stride)
-        for f in 0..<frames {
-            buffer[f * stride] = Float(sin(2 * Double.pi * frequency * Double(f) / sampleRate))
-        }
-        let sections = GraphicEQ.sections(gains: gains, sampleRate: sampleRate)
-        var state = [BiquadState](repeating: BiquadState(), count: sections.count)
-        buffer.withUnsafeMutableBufferPointer { b in
-            sections.withUnsafeBufferPointer { s in
-                state.withUnsafeMutableBufferPointer { st in
-                    GraphicEQ.process(b.baseAddress!, stride: stride, frames: frames,
-                                      sections: s.baseAddress!, state: st.baseAddress!,
-                                      count: s.count, preamp: preamp)
-                }
-            }
-        }
-        // Peak of the second half (filter settled).
-        return (frames / 2..<frames).map { Double(abs(buffer[$0 * stride])) }.max() ?? 0
-    }
-
-    func testProcessingBoostsTheBand() {
-        var gains = EQCurve.flat.gains
-        gains[5] = 6 // 1 kHz
-        XCTAssertEqual(filteredAmplitude(frequency: 1000, gains: gains), pow(10, 6.0 / 20), accuracy: 0.02)
-        XCTAssertEqual(filteredAmplitude(frequency: 100, gains: gains), 1, accuracy: 0.03)
-    }
-
-    func testFlatProcessingOnlyAppliesPreamp() {
-        XCTAssertEqual(filteredAmplitude(frequency: 440, gains: EQCurve.flat.gains, preamp: 0.5), 0.5, accuracy: 0.001)
-    }
-
-    func testProcessingRespectsStride() {
-        var gains = EQCurve.flat.gains
-        gains[5] = -6
-        XCTAssertEqual(filteredAmplitude(frequency: 1000, gains: gains, stride: 4), pow(10, -6.0 / 20), accuracy: 0.02)
-    }
-
     func testHigherQIsNarrower() {
         // Half an octave above 1 kHz, a narrow filter has much less effect than a wide one.
         let wide = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 0.5, sampleRate: sampleRate)

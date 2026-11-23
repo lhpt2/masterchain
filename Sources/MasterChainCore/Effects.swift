@@ -198,19 +198,6 @@ public enum EffectStorage {
 
 /// Level meter math (peak meters with a smooth fall).
 public enum LevelMeter {
-    /// Peak of a block of samples.
-    public static func peak(_ samples: UnsafePointer<Float>, count: Int) -> Float {
-        var p: Float = 0
-        for i in 0..<count { p = Swift.max(p, abs(samples[i])) }
-        return p
-    }
-
-    /// Holds the new peak, or lets the old one fall by 20 dB per second (`seconds` = block length).
-    public static func decayed(previous: Float, newPeak: Float, seconds: Double) -> Float {
-        let fall = Float(pow(10, -20 * seconds / 20)) // -20 dB/s
-        return Swift.max(newPeak, previous * fall)
-    }
-
     /// dBFS of a linear level, limited to `floor`.
     public static func decibels(_ level: Float, floor: Double = -60) -> Double {
         level > 0 ? Swift.max(20 * log10(Double(level)), floor) : floor

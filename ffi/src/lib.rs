@@ -6,10 +6,12 @@
 //!   value (a panic unwinding into Swift would be undefined behavior).
 //! - Functions marked "audio thread" don't allocate, block or call into the system.
 
+mod chains;
 mod engine;
 mod eq;
 mod jsfx;
 
+pub use chains::*;
 pub use engine::*;
 pub use eq::*;
 pub use jsfx::*;

@@ -1,21 +1,52 @@
 //! The 10-band EQ (`masterchain_core::eq`), with settings handed from the main thread to the
 //! audio thread without blocking it: new settings wait in `pending`, and the audio thread takes
 //! them only if the lock is free (otherwise it keeps the old ones for this block).
+//!
+//! The app holds one handle per EQ; chains handed to the engine (`mc_chains_add_eq`) share it,
+//! so settings and filter memory carry over when the chains change.
 
 use crate::guarded;
 use masterchain_core::eq::{EqProcessor, EqProfile, BAND_COUNT};
 use std::cell::UnsafeCell;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-pub struct McEq {
-    /// Owned by the audio thread (only `mc_eq_process` touches it).
+pub(crate) struct EqShared {
+    /// Owned by the audio thread (only `process` touches it).
     processor: UnsafeCell<EqProcessor>,
     pending: Mutex<Option<EqProcessor>>,
 }
 
 // The processor is only used by one thread at a time (the audio thread); settings go through
 // the mutex.
-unsafe impl Sync for McEq {}
+unsafe impl Sync for EqShared {}
+unsafe impl Send for EqShared {}
+
+impl EqShared {
+    /// Audio thread (one at a time).
+    pub(crate) fn process(&self, left: &mut [f32], right: &mut [f32]) {
+        // SAFETY: only the audio thread processes, one block at a time.
+        let processor = unsafe { &mut *self.processor.get() };
+        if let Ok(mut pending) = self.pending.try_lock() {
+            if let Some(mut next) = pending.take() {
+                next.continue_from(processor);
+                // EqProcessor owns no heap memory: replacing (dropping) it here frees nothing.
+                *processor = next;
+            }
+        }
+        processor.process(left, right);
+    }
+}
+
+/// The engine's view of an EQ.
+pub(crate) struct EqPlugin(pub(crate) Arc<EqShared>);
+
+impl masterchain_engine::Plugin for EqPlugin {
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.0.process(left, right);
+    }
+}
+
+pub struct McEq(pub(crate) Arc<EqShared>);
 
 fn profile(gains: *const f64, qs: *const f64, preamp_db: f64) -> EqProfile {
     let read = |p: *const f64| -> Option<Vec<f64>> {
@@ -33,88 +64,58 @@ fn profile(gains: *const f64, qs: *const f64, preamp_db: f64) -> EqProfile {
 }
 
 /// A new EQ. `gains`/`qs`: 10 values each (null: 0 dB / the default Q). Free with `mc_eq_free`.
-#[no_mangle]
+///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
-pub unsafe extern "C" fn mc_eq_new(
-    gains: *const f64,
-    qs: *const f64,
-    preamp_db: f64,
-    sample_rate: f64,
-) -> *mut McEq {
+#[no_mangle]
+pub unsafe extern "C" fn mc_eq_new(gains: *const f64, qs: *const f64, preamp_db: f64, sample_rate: f64) -> *mut McEq {
     guarded(std::ptr::null_mut(), || {
         let processor = EqProcessor::new(&profile(gains, qs, preamp_db), sample_rate);
-        Box::into_raw(Box::new(McEq {
-            processor: UnsafeCell::new(processor),
-            pending: Mutex::new(None),
-        }))
+        let shared = EqShared { processor: UnsafeCell::new(processor), pending: Mutex::new(None) };
+        Box::into_raw(Box::new(McEq(Arc::new(shared))))
     })
 }
 
 /// New settings (main thread); the audio thread picks them up, keeping the filter memory.
-#[no_mangle]
+///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
-pub unsafe extern "C" fn mc_eq_update(
-    eq: *mut McEq,
-    gains: *const f64,
-    qs: *const f64,
-    preamp_db: f64,
-    sample_rate: f64,
-) {
+#[no_mangle]
+pub unsafe extern "C" fn mc_eq_update(eq: *mut McEq, gains: *const f64, qs: *const f64, preamp_db: f64, sample_rate: f64) {
     guarded((), || {
-        let Some(eq) = (unsafe { eq.as_ref() }) else {
-            return;
-        };
+        let Some(eq) = eq.as_ref() else { return };
         let next = EqProcessor::new(&profile(gains, qs, preamp_db), sample_rate);
-        if let Ok(mut pending) = eq.pending.lock() {
+        if let Ok(mut pending) = eq.0.pending.lock() {
             *pending = Some(next);
         }
     })
 }
 
-/// Filters `frames` samples of each channel in place (audio thread).
-#[no_mangle]
+/// Filters `frames` samples of each channel in place (audio thread) – for an EQ outside the
+/// engine's chains.
+///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
-pub unsafe extern "C" fn mc_eq_process(
-    eq: *mut McEq,
-    left: *mut f32,
-    right: *mut f32,
-    frames: usize,
-) {
+#[no_mangle]
+pub unsafe extern "C" fn mc_eq_process(eq: *mut McEq, left: *mut f32, right: *mut f32, frames: usize) {
     guarded((), || {
-        let Some(eq) = (unsafe { eq.as_ref() }) else {
-            return;
-        };
+        let Some(eq) = eq.as_ref() else { return };
         if left.is_null() || right.is_null() {
             return;
         }
-        let processor = unsafe { &mut *eq.processor.get() };
-        if let Ok(mut pending) = eq.pending.try_lock() {
-            if let Some(mut next) = pending.take() {
-                next.continue_from(processor);
-                // EqProcessor owns no heap memory: replacing (dropping) it here frees nothing.
-                *processor = next;
-            }
-        }
-        let (l, r) = unsafe {
-            (
-                std::slice::from_raw_parts_mut(left, frames),
-                std::slice::from_raw_parts_mut(right, frames),
-            )
-        };
-        processor.process(l, r);
+        eq.0.process(std::slice::from_raw_parts_mut(left, frames), std::slice::from_raw_parts_mut(right, frames));
     })
 }
 
-#[no_mangle]
+/// Releases the app's handle; chains that still use the EQ keep it until they are replaced.
+///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
+#[no_mangle]
 pub unsafe extern "C" fn mc_eq_free(eq: *mut McEq) {
     guarded((), || {
         if !eq.is_null() {
-            drop(unsafe { Box::from_raw(eq) });
+            drop(Box::from_raw(eq));
         }
     })
 }
@@ -153,19 +154,8 @@ mod tests {
     #[test]
     fn null_pointers_do_nothing() {
         unsafe {
-            mc_eq_process(
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                10,
-            );
-            mc_eq_update(
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null(),
-                0.0,
-                48_000.0,
-            );
+            mc_eq_process(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 10);
+            mc_eq_update(std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), 0.0, 48_000.0);
             mc_eq_free(std::ptr::null_mut());
         }
     }

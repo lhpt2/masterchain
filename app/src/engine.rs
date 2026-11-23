@@ -62,7 +62,7 @@ impl Effect {
             Processor::Eq(eq) => shared::Processor::Eq(eq),
             other => shared::Processor::Plugin(Box::new(SharedPlugin(other))),
         };
-        shared::Effect { id: self.id, processor, input_gain: self.input_gain, output_gain: self.output_gain }
+        shared::Effect::new(self.id, processor, self.input_gain, self.output_gain)
     }
 }
 

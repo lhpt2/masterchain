@@ -551,6 +551,28 @@ final class RouterModel: ObservableObject {
         ensureRoutes()
         guard channel < routes.count else { return }
         routes[channel] = source
+        if source.inputIndex != nil { checkInputAccess() }
+    }
+
+    /// Names of the selected device's input channels (routes can play one of them, mono).
+    var inputNames: [String] { selectedDevice?.inputNames ?? [] }
+
+    /// Routes to an input need the microphone permission: asks for it (then sets up the audio
+    /// again, so the inputs come through), or says how to allow it.
+    private func checkInputAccess() {
+        guard routes.contains(where: { $0.inputIndex != nil }), !InputAccess.isGranted else { return }
+        if InputAccess.isDenied {
+            errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+            return
+        }
+        InputAccess.request { [weak self] granted in
+            guard let self else { return }
+            if granted {
+                if self.isRunning { self.start() }
+            } else {
+                self.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+            }
+        }
     }
 
     /// Makes sure there is a routing and a volume entry for every output of the device.
@@ -2193,6 +2215,7 @@ final class RouterModel: ObservableObject {
             isRunning = true
             defaults.set(true, forKey: Keys.running)
             checkSystemOutput()
+            checkInputAccess()
         } catch {
             isRunning = false
             errorMessage = error.localizedDescription

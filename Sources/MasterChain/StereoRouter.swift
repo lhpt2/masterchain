@@ -369,6 +369,8 @@ final class StereoRouter {
         let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
         let left = indices.flatMap { Self.channel(input, $0.left) }
         let right = indices.flatMap { Self.channel(input, $0.right) }
+        // The interface's own inputs (before the tap's channels), for routes to an input.
+        let deviceInputs = Mixer.deviceInputCount(totalInputChannels: inputChannels, tapChannels: tapChannels)
 
         // 1. Routing (at unity gain).
         var outputChannels = 0
@@ -380,7 +382,8 @@ final class StereoRouter {
             Mixer.render(output: raw.assumingMemoryBound(to: Float.self),
                          channels: channels, frames: frames, firstChannel: outputChannels,
                          left: left, right: right,
-                         routes: routes, gains: unityGains, routeCount: maxChannels)
+                         routes: routes, gains: unityGains, routeCount: maxChannels,
+                         input: { $0 < deviceInputs ? Self.channel(input, $0) : nil })
         }
 
         // 2. Effect chain per pair (pairs that follow another have none).

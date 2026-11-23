@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "MasterChain greift die Stereosumme des Macs ab, um sie gleichzeitig auf mehrere Ausgänge deiner Soundkarte auszugeben.";
+"NSMicrophoneUsageDescription" = "MasterChain spielt Eingänge deiner Soundkarte (z. B. ein Mikrofon) auf ihren Ausgängen, wenn du sie dorthin leitest.";

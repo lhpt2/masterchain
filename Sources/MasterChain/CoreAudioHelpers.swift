@@ -24,6 +24,8 @@ struct OutputDevice: Identifiable, Hashable {
     let name: String
     /// Display name per output channel (driver name or "Output N").
     let channelNames: [String]
+    /// Display name per input channel (driver name or "Input N"); routes can play one of them.
+    var inputNames: [String] = []
 
     var outputChannels: Int { channelNames.count }
 }
@@ -113,7 +115,13 @@ enum CA {
                                    driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput),
                                    fallback: { String(localized: "Output \($0)") })
             }
-            return OutputDevice(id: id, uid: uid, name: name, channelNames: names)
+            let inputs = channelCount(id, scope: kAudioObjectPropertyScopeInput)
+            let inputNames = inputs > 0 ? (1...inputs).map { channel in
+                channelDisplayName(channel: channel,
+                                   driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeInput),
+                                   fallback: { String(localized: "Input \($0)") })
+            } : []
+            return OutputDevice(id: id, uid: uid, name: name, channelNames: names, inputNames: inputNames)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

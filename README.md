@@ -37,6 +37,10 @@ The app is available in English and German. It follows the system language.
 
 - For **every output** of the interface, you choose what plays there: **Off**, **L**, **R** or
   **L+R** (mono sum)
+- …or one of the interface's **inputs** (mono, the microphone button next to it): e.g. a
+  microphone on outputs 3 and 4, or on free channels of BlackHole for other apps (choose an
+  aggregate device of interface + BlackHole as output). The input then goes through that pair's
+  effect chain and volume like the mix. Needs the microphone permission (asked the first time).
 - Interfaces with many outputs show the first 4 pairs; *Show all outputs* unfolds the rest
   (scrollable above 12 channels)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off

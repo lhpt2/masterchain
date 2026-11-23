@@ -795,7 +795,9 @@ final class RouterModel: ObservableObject {
                 ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
                                            reduceGraphics: reduceGraphics, rackCompact: rackCompact,
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
-                : nil)
+                : nil,
+            capture: MasterChainScene.Capture(uid: captureUID,
+                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")))
     }
 
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
@@ -882,6 +884,7 @@ final class RouterModel: ObservableObject {
         chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
+        if let capture = state.capture { captureUID = capture.uid }
         if sceneIncludesDisplay, let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars

@@ -33,6 +33,14 @@ final class AUNode: EffectNode {
     /// Result of the last render (audio thread writes, main thread reads; for diagnostics).
     private let lastStatus: UnsafeMutablePointer<OSStatus>
 
+    /// Whether the unit's settings changed since its state was last read (`stateData`):
+    /// reading the full state makes many plugins wait for their audio processing (or the
+    /// other way round), so it is only read again after a change.
+    private final class ChangeFlag: @unchecked Sendable { var changed = true }
+    private let changeFlag = ChangeFlag()
+    private var parameterObserver: AUParameterObserverToken?
+    var hasUnsavedChanges: Bool { changeFlag.changed }
+
     init(unit avUnit: AVAudioUnit, component: AUComponent, sampleRate: Double, maxFrames: Int) throws {
         let au = avUnit.audioUnit
         let input = UnsafeMutablePointer<UnsafeMutablePointer<Float>?>.allocate(capacity: 2)
@@ -99,10 +107,15 @@ final class AUNode: EffectNode {
         lastStatus = .allocate(capacity: 1)
         lastStatus.initialize(to: noErr)
         super.init()
+        // Parameter changes (from its own window, our sliders, presets) mark the state as
+        // changed; the observer may be called on any thread.
+        let flag = changeFlag
+        parameterObserver = unit.parameterTree?.token(byAddingParameterObserver: { _, _ in flag.changed = true })
     }
 
     deinit {
         // Main thread: the engine keeps nodes alive until the audio thread no longer uses them.
+        if let parameterObserver { unit.parameterTree?.removeParameterObserver(parameterObserver) }
         AudioUnitUninitialize(audioUnit)
         outL.deallocate()
         outR.deallocate()
@@ -149,6 +162,7 @@ final class AUNode: EffectNode {
 
     /// Main thread: the unit's full state as a property list, to save with the slot.
     var stateData: Data? {
+        changeFlag.changed = false
         guard let state = unit.fullState else { return nil }
         return try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
     }

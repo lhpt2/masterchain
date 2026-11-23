@@ -44,6 +44,7 @@ final class RouterModel: ObservableObject {
     @Published var errorMessage: String?
 
     @Published var selectedUID: String {
+        willSet { saveEffectsNow() } // the old device's chains, before the new device's load
         didSet {
             defaults.set(selectedUID, forKey: Keys.device)
             loadRoutes()
@@ -151,12 +152,36 @@ final class RouterModel: ObservableObject {
     /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
-            pushEffects()
-            guard !selectedUID.isEmpty, selectedDevice != nil, let data = EffectStorage.encode(pairEffects) else { return }
-            var all = defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]
-            all[selectedUID] = data
-            defaults.set(all, forKey: Keys.effects)
+            // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
+            if !capturingStates { pushEffects() }
+            scheduleEffectsSave()
         }
+    }
+
+    /// True while Audio Units' states are copied into their slots.
+    private var capturingStates = false
+    private var pendingEffectsSave: DispatchWorkItem?
+
+    /// Saves the chains a moment later, once for a run of changes (a gain slider being dragged,
+    /// several states captured): with Audio Units' states the data can be large.
+    private func scheduleEffectsSave() {
+        pendingEffectsSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.saveEffectsNow() }
+        }
+        pendingEffectsSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    /// Writes the chains now (before they are read back, the device changes, or the app quits).
+    private func saveEffectsNow() {
+        guard let pending = pendingEffectsSave else { return }
+        pending.cancel()
+        pendingEffectsSave = nil
+        guard !selectedUID.isEmpty, selectedDevice != nil, let data = EffectStorage.encode(pairEffects) else { return }
+        var all = defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]
+        all[selectedUID] = data
+        defaults.set(all, forKey: Keys.effects)
     }
 
     /// Whether the keyboard volume keys control MasterChain instead of the system volume.
@@ -535,7 +560,7 @@ final class RouterModel: ObservableObject {
         #if AUDIO_UNITS
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.captureAudioUnitStates() }
+            MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
         }
         #endif
         urlCommands = URLCommandHandler(model: self)
@@ -545,6 +570,7 @@ final class RouterModel: ObservableObject {
             MainActor.assumeIsolated {
                 self?.isTerminating = true
                 self?.captureAudioUnitStates()
+                self?.saveEffectsNow()
             }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
@@ -1641,11 +1667,15 @@ final class RouterModel: ObservableObject {
     }
 
     /// Copies the Audio Units' current settings into their slots, so they are saved (with the
-    /// chains and between launches).
-    func captureAudioUnitStates() {
+    /// chains and between launches). `onlyChanged`: only units whose parameters changed since
+    /// (the periodic copy – reading a state can make a plugin's audio wait).
+    func captureAudioUnitStates(onlyChanged: Bool = false) {
         #if AUDIO_UNITS
+        capturingStates = true
+        defer { capturingStates = false }
         for (id, node) in effectNodes {
-            guard let au = node as? AUNode, let data = au.stateData, let found = locateSlot(id),
+            guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges,
+                  let data = au.stateData, let found = locateSlot(id),
                   case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
             updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
         }
@@ -1997,6 +2027,7 @@ final class RouterModel: ObservableObject {
     }
 
     private func loadEffects() {
+        saveEffectsNow()
         let savedAutoGain = (defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]])?[selectedUID] ?? []
         chainAutoGain = (0..<pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
         let savedBypass = (defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]])?[selectedUID] ?? []

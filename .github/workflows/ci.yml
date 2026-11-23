@@ -36,12 +36,12 @@ jobs:
             git config --global url."https://x-access-token:${TOKEN}@github.com/lhpt2/cson_edit".insteadOf "https://github.com/lhpt2/cson_edit"
           fi
       - name: Rust tests (shared core and the app's C interface)
-        run: cargo test -p masterchain-core -p masterchain-ffi
+        run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi
       - name: Rust foundation for the app
-        run: ./build-rust.sh
+        run: make rust
       - name: Lint Info.plist and localizations
         run: plutil -lint Resources/Info.plist Resources/*.lproj/*.strings
       - name: Tests
         run: swift test
       - name: Build app
-        run: ./build-app.sh
+        run: make app

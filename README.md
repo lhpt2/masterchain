@@ -105,11 +105,23 @@ For another version, add `--variant graphics` or `--variant minimal` (default: `
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- --variant graphics
 ```
 
-In a checkout, `./install.sh` installs the checked-out branch. `--user` installs to
-`~/Applications` (no administrator password), `--no-open` doesn't start the app.
+In a checkout, `make install` builds and installs the checked-out branch (`./install.sh` does
+the same). `make install PREFIX=~/Applications` installs for this user only (no administrator
+password), `OPEN=0` doesn't start the app. The app belongs in an Applications folder for
+"Launch at login" to work reliably.
 
-By hand: `./build-app.sh` builds `build/MasterChain.app`; copy it to `/Applications` (needed for
-"Launch at login" to work reliably).
+| Command | What it does |
+|---|---|
+| `make` | builds `build/MasterChain.app` (`DEBUG=1`: debug build, `UNIVERSAL=1`: Apple silicon and Intel) |
+| `make install` / `make uninstall` | installs to `/Applications` (quitting the running app) with the `masterchain` command in `/usr/local/bin`, or removes both |
+| `make run` | builds and opens the app |
+| `make test` | Rust and Swift tests |
+| `make rust` | only the Rust foundation |
+| `make clean` / `make wipe` | removes the app and the Rust library / everything built |
+| `make help` / `make options` | all targets / the settings in effect |
+
+Name, version, paths, architectures and signing are set in `config.mk`. `make` comes with the
+Command Line Tools; the build also needs [Rust](https://rustup.rs).
 
 On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
 Without it, the app only receives silence. You can change it later under
@@ -256,7 +268,7 @@ rack scroll sideways.
 ### Command line, Shortcuts and hotkeys
 
 MasterChain takes commands as `masterchain://` URLs, so scenes and chains can be loaded without
-the menu. `install.sh` installs the `masterchain` command-line tool for them:
+the menu. `make install` installs the `masterchain` command-line tool for them:
 
 ```bash
 masterchain scene "Live"
@@ -422,15 +434,15 @@ Tests/
   MasterChainCoreTests/
   RustFoundationTests/ the Rust foundation against the Swift code (same input, same output)
 core/, ffi/          Rust foundation: shared logic, and its C interface for the app
-build-rust.sh        builds build/MasterChainRust.xcframework (run before swift build)
+Makefile, config.mk  the build: app, Rust foundation, tests, install (settings in config.mk)
 ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
-build-app.sh         builds build/MasterChain.app
-install.sh           builds and installs it (also without a checkout)
+build-app.sh         = make app; build-rust.sh = make rust (kept for older habits)
+install.sh           downloads, builds and installs it without a checkout (then make install)
 Tools/masterchain    command-line tool (masterchain:// commands)
-Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by build-app.sh
+Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by make
 ```
 
 The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
@@ -443,7 +455,7 @@ out of the build (`exclude:` in `Package.swift`): Basic `JSFXGraphicsView.swift`
 `JSFXNode.swift`, `JSFXPresets.swift`, `JSFXViews.swift` and `RackView.swift`.
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx` (Basic and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
+`ThirdParty/ysfx` (Basic and Graphics). `make` fetches it automatically. Before running `swift build` or
 `swift test` yourself, fetch it once:
 
 ```bash
@@ -461,26 +473,22 @@ extra setup. If you sign the app with the hardened runtime, add the
 
 Parts of the engine are shared with the Linux version, in Rust (the Cargo workspace in this
 repository; the Linux app is described in `README.linux.md`). The crate `ffi` makes them a C
-library for the app (`ffi/include/masterchain.h`). `build-rust.sh` builds it as
-`build/MasterChainRust.xcframework`, which `Package.swift` links; `build-app.sh` runs it first.
+library for the app (`ffi/include/masterchain.h`). `make rust` builds it as
+`build/MasterChainRust.xcframework`, which `Package.swift` links; `make` builds it first.
 Before `swift build` or `swift test` by hand:
 
 ```bash
-./build-rust.sh
+make rust
 ```
 
 So far the EQ runs there. *Shared engine (Rust)* in the menu switches back to the previous Swift
 implementation during the transition. The tests in `Tests/RustFoundationTests` feed the same
 signals through both and compare the output.
 
-Run the tests:
+Run the tests (Rust and Swift):
 
 ```bash
-swift test
-```
-
-```bash
-cargo test -p masterchain-core -p masterchain-ffi
+make test
 ```
 
 The tests cover the real-time mixer: duplicating to several pairs, mono sum, per-channel gain,

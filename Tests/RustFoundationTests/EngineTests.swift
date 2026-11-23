@@ -86,9 +86,11 @@ final class EQTests: XCTestCase {
             var left = (0..<n).map { Float(sin(2 * Double.pi * frequency * Double($0) / sampleRate)) }
             var right = left
             mc_eq_process(eq, &left, &right, n)
-            let peak = left[(n / 2)...].map { abs($0) }.max() ?? 0
+            // The amplitude from the RMS (sampled peaks miss the crest at high frequencies).
+            let settled = left[(n / 2)...]
+            let rms = sqrt(settled.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(settled.count))
             let expected = GraphicEQ.magnitudeDB(sections, at: frequency, sampleRate: sampleRate)
-            XCTAssertEqual(20 * log10(Double(peak)), expected, accuracy: 0.1, "\(frequency) Hz")
+            XCTAssertEqual(20 * log10(rms * 2.0.squareRoot()), expected, accuracy: 0.05, "\(frequency) Hz")
         }
     }
 

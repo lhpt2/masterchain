@@ -53,6 +53,31 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Whose output MasterChain captures as the stereo mix: empty for the system output (it
+    /// follows System Settings → Sound), or a device's UID – e.g. BlackHole, so only the apps
+    /// playing there go through MasterChain. A device that isn't there: the system output.
+    @Published var captureUID: String = "" {
+        didSet {
+            guard captureUID != oldValue else { return }
+            defaults.set(captureUID, forKey: Keys.capture)
+            if isRunning { start() }
+        }
+    }
+
+    /// What the running audio captures (`nil`: the system output), to notice when a chosen
+    /// device comes or goes.
+    private var capturing: String?
+
+    /// The device being captured, if one is chosen and present.
+    var captureDevice: OutputDevice? {
+        captureUID.isEmpty ? nil : devices.first { $0.uid == captureUID }
+    }
+
+    /// Name of the system output (System Settings → Sound), for menus.
+    var systemOutputName: String? {
+        CA.defaultOutputDeviceUID().flatMap { uid in devices.first { $0.uid == uid }?.name }
+    }
+
     /// Source per output channel of the selected device (index 0 = output 1).
     /// Saved per device, so every audio interface keeps its own routing.
     @Published var routes: [ChannelSource] = [] {
@@ -400,6 +425,7 @@ final class RouterModel: ObservableObject {
         static let chainBypass = "chainBypassByDevice"
         static let chainAutoGain = "chainAutoGainByDevice"
         static let running = "wasRunning"
+        static let capture = "captureDevice"
         static let jsfxFolders = "jsfxFolders"
         /// Older setting (graphics on/off), migrated into `menuEffectsMode`.
         static let showGraphicsInMenu = "showGraphicsInMenu"
@@ -433,6 +459,7 @@ final class RouterModel: ObservableObject {
         LegacyMigration.runOnce()
         let defaults = UserDefaults.standard
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
+        captureUID = defaults.string(forKey: Keys.capture) ?? ""
         volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
@@ -2210,7 +2237,8 @@ final class RouterModel: ObservableObject {
             return
         }
         do {
-            try router.start(outputDeviceUID: device.uid)
+            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid)
+            capturing = captureDevice?.uid
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
@@ -2275,7 +2303,8 @@ final class RouterModel: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.checkSystemOutput()
-                if self.isRunning { self.start() }
+                // Only while following the system output; a chosen device stays.
+                if self.isRunning, self.captureDevice == nil { self.start() }
             }
         }
         checkSystemOutput()
@@ -2317,6 +2346,9 @@ final class RouterModel: ObservableObject {
             isRunning = false
             errorMessage = String(localized: "Output device was disconnected.")
         } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
+            start()
+        } else if isRunning, capturing != captureDevice?.uid {
+            // The chosen capture device was unplugged (system output now) or is back.
             start()
         }
     }

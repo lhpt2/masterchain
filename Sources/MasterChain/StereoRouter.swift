@@ -84,7 +84,8 @@ final class StereoRouter {
         }
     }
 
-    func start(outputDeviceUID: String) throws {
+    /// `captureUID`: the device whose output is captured; `nil` for the system output.
+    func start(outputDeviceUID: String, captureUID: String? = nil) throws {
         stop()
         // Core Audio tears a destroyed aggregate device down in the background; one created
         // right after it with the same sub-devices (e.g. interface + BlackHole) can stay
@@ -94,7 +95,8 @@ final class StereoRouter {
             if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
         }
         do {
-            try createTap()
+            try createTap(deviceUID: captureUID ?? CA.defaultOutputDeviceUID())
+            capturedUID = captureUID ?? CA.defaultOutputDeviceUID()
             try createAggregate(outputDeviceUID: outputDeviceUID)
             readSampleRate()
             effects.setSampleRate(sampleRate)
@@ -135,10 +137,13 @@ final class StereoRouter {
 
     private var tapUUID = UUID()
 
-    private func createTap() throws {
+    /// The device whose output is captured (for watching its format).
+    private var capturedUID: String?
+
+    private func createTap(deviceUID: String?) throws {
         let exclude = CA.processObject(for: getpid()).map { [$0] } ?? []
         let description: CATapDescription
-        if let outputUID = CA.defaultOutputDeviceUID() {
+        if let outputUID = deviceUID {
             // Tap the system output device's first stream as it is. A stereo mixdown would
             // average a multichannel device's channels – on a 4-channel interface (apps playing
             // on 1/2, 3/4 empty) that halves the level (-6 dB).
@@ -279,7 +284,7 @@ final class StereoRouter {
         }
         let interfaces = CA.aggregateSubDevices(ofUID: outputDeviceUID)?.uids ?? [outputDeviceUID]
         var watched = Set(interfaces)
-        if let system = CA.defaultOutputDeviceUID() { watched.insert(system) } // the tapped one
+        if let captured = capturedUID { watched.insert(captured) } // the tapped one
         for uid in watched {
             guard let device = CA.deviceID(forUID: uid) else { continue }
             let rate = CA.double(device, kAudioDevicePropertyNominalSampleRate)

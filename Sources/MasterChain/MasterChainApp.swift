@@ -35,6 +35,19 @@ struct ContentView: View {
 
             ScenesMenu()
 
+            Picker("Capture", selection: $model.captureUID) {
+                Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
+                    .tag("")
+                if !model.captureUID.isEmpty, model.captureDevice == nil {
+                    Text("– device not connected –").tag(model.captureUID)
+                }
+                Divider()
+                ForEach(model.devices) { device in
+                    Text(device.name).tag(device.uid)
+                }
+            }
+            .help("Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain")
+
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
                     Text("– no device –").tag(model.selectedUID)
@@ -52,7 +65,7 @@ struct ContentView: View {
                 EffectsSummaryView()
             }
 
-            if model.systemOutputIsAggregate {
+            if model.systemOutputIsAggregate, model.captureDevice == nil {
                 Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)

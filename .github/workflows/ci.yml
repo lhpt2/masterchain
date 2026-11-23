@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, minimal, jsfx-graphics, rust-foundation]
+    branches: [main, minimal, jsfx-graphics, au_support, rust-foundation]
   pull_request:
 
 jobs:

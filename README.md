@@ -86,7 +86,8 @@ The app is available in English and German. It follows the system language.
 ## Requirements
 
 - macOS **14.2 (Sonoma)** or later
-- To build: Xcode 15.2 or later, or the Command Line Tools (`xcode-select --install`)
+- To build: Xcode 15.2 or later, or the Command Line Tools (`xcode-select --install`), and
+  [Rust](https://rustup.rs) for the shared engine (see *Rust foundation* below)
 
 ## Installation
 
@@ -419,6 +420,9 @@ Sources/
   MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MasterChainCoreTests/
+  RustFoundationTests/ the Rust foundation against the Swift code (same input, same output)
+core/, ffi/          Rust foundation: shared logic, and its C interface for the app
+build-rust.sh        builds build/MasterChainRust.xcframework (run before swift build)
 ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
@@ -453,10 +457,30 @@ EEL2 compiles JSFX code to machine code at runtime (JIT). The ad-hoc signed buil
 extra setup. If you sign the app with the hardened runtime, add the
 `com.apple.security.cs.allow-jit` entitlement.
 
+### Rust foundation
+
+Parts of the engine are shared with the Linux version, in Rust (the Cargo workspace in this
+repository; the Linux app is described in `README.linux.md`). The crate `ffi` makes them a C
+library for the app (`ffi/include/masterchain.h`). `build-rust.sh` builds it as
+`build/MasterChainRust.xcframework`, which `Package.swift` links; `build-app.sh` runs it first.
+Before `swift build` or `swift test` by hand:
+
+```bash
+./build-rust.sh
+```
+
+So far the EQ runs there. *Shared engine (Rust)* in the menu switches back to the previous Swift
+implementation during the transition. The tests in `Tests/RustFoundationTests` feed the same
+signals through both and compare the output.
+
 Run the tests:
 
 ```bash
 swift test
+```
+
+```bash
+cargo test -p masterchain-core -p masterchain-ffi
 ```
 
 The tests cover the real-time mixer: duplicating to several pairs, mono sum, per-channel gain,

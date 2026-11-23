@@ -1,5 +1,6 @@
 import Foundation
 import MasterChainCore
+import MasterChainRust
 import os
 
 /// An effect in a pair's chain.
@@ -79,6 +80,9 @@ class EffectNode {
 /// The built-in 10-band graphic EQ as a chain effect.
 final class EQNode: EffectNode {
     private let bands = GraphicEQ.bandCount
+    /// The shared Rust EQ, if the Rust foundation is on (it then does all the work; the Swift
+    /// filters below stay unused).
+    private let rust: OpaquePointer? = RustFoundation.isEnabled ? mc_eq_new(nil, nil, 0, 48_000) : nil
 
     // Owned by the audio thread.
     private let active: UnsafeMutablePointer<Biquad>
@@ -118,10 +122,17 @@ final class EQNode: EffectNode {
         [activePreamp, pendingPreamp].forEach { $0.deallocate() }
         dirty.deallocate()
         lock.deallocate()
+        if let rust { mc_eq_free(rust) }
     }
 
     /// Main thread.
     func update(profile: EQProfile, sampleRate: Double) {
+        if let rust {
+            let gains = (0..<bands).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
+            let qs = (0..<bands).map { $0 < profile.qs.count ? profile.qs[$0] : GraphicEQ.q }
+            mc_eq_update(rust, gains, qs, profile.preamp, sampleRate)
+            return
+        }
         let sections = GraphicEQ.sections(gains: profile.gains, qs: profile.qs, sampleRate: sampleRate)
         let preamp = GraphicEQ.decibelsToGain(profile.preamp)
         os_unfair_lock_lock(lock)
@@ -132,6 +143,10 @@ final class EQNode: EffectNode {
     }
 
     override func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
+        if let rust {
+            mc_eq_process(rust, left, right, frames)
+            return
+        }
         // Pick up new settings only if the lock is free; otherwise keep the old ones for this block.
         if os_unfair_lock_trylock(lock) {
             if dirty.pointee {

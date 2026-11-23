@@ -181,6 +181,17 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Whether the shared Rust implementation runs (see `RustFoundation`); switching rebuilds
+    /// the effects that have one.
+    @Published var useRustFoundation: Bool = RustFoundation.isEnabled {
+        didSet {
+            guard useRustFoundation != oldValue else { return }
+            defaults.set(useRustFoundation, forKey: RustFoundation.defaultsKey)
+            effectNodes = effectNodes.filter { !($0.value is EQNode) }
+            pushEffects()
+        }
+    }
+
     private let router = StereoRouter()
     private let hud = VolumeHUD()
     private var mediaKeyTap: MediaKeyTap?

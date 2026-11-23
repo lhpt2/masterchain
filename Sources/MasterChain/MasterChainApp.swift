@@ -88,6 +88,9 @@ struct ContentView: View {
 
             Toggle("Launch at login", isOn: $model.launchAtLogin)
                 .toggleStyle(.checkbox)
+            Toggle("Shared engine (Rust)", isOn: $model.useRustFoundation)
+                .toggleStyle(.checkbox)
+                .help("The engine parts macOS and Linux share (so far: the EQ). Switch off to use the previous implementation if something sounds wrong.")
 
             HStack {
                 Button("Refresh devices") { model.refreshDevices() }

@@ -11,6 +11,8 @@ if [ -f .gitmodules ] && { [ ! -f ThirdParty/ysfx/include/ysfx.h ] || [ ! -f Thi
     git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
 fi
 
+# The Rust foundation (build/MasterChainRust.xcframework), which the app links.
+./build-rust.sh
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/MasterChain"
 

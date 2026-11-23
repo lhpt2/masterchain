@@ -38,6 +38,12 @@ let package = Package(
         .macOS("14.2")
     ],
     targets: [
+        // The Rust foundation (crate masterchain-ffi, ffi/include/masterchain.h), built by
+        // build-rust.sh – run it before `swift build`.
+        .binaryTarget(
+            name: "MasterChainRust",
+            path: "build/MasterChainRust.xcframework"
+        ),
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(
             name: "MasterChainCore",
@@ -115,7 +121,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "MasterChain",
-            dependencies: ["MasterChainCore", "CYSFX"],
+            dependencies: ["MasterChainCore", "CYSFX", "MasterChainRust"],
             path: "Sources/MasterChain",
             // This branch's variant (Full): JSFX plugins with graphics and Audio Units
             // (see Features.swift).
@@ -130,6 +136,12 @@ let package = Package(
             name: "MasterChainCoreTests",
             dependencies: ["MasterChainCore"],
             path: "Tests/MasterChainCoreTests"
+        ),
+        // The Rust foundation against the Swift code it replaces: same input, same output.
+        .testTarget(
+            name: "RustFoundationTests",
+            dependencies: ["MasterChainCore", "MasterChainRust"],
+            path: "Tests/RustFoundationTests"
         ),
     ],
     cxxLanguageStandard: .cxx17

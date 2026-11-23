@@ -222,12 +222,6 @@ struct EffectsEditorView: View {
             }
             .pickerStyle(.segmented)
             PairColorDot(pair: selection.pair)
-            Toggle("Bypass chain", isOn: Binding(
-                get: { model.isChainBypassed(selection.pair) },
-                set: { model.setChainBypassed($0, for: selection.pair) }
-            ))
-            .toggleStyle(.checkbox)
-            .fixedSize()
             AutoGainToggle(pair: selection.pair)
         }
     }

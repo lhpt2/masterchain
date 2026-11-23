@@ -235,7 +235,8 @@ struct EffectsEditorView: View {
     /// The chain, top to bottom, with buttons to add, remove and reorder effects.
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
+                ChainBypassToggle(pair: selection.pair)
                 Text("Chain").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 ChainsMenu(pair: selection.pair)

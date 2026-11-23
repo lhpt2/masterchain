@@ -1660,10 +1660,10 @@ dependencies = [
  "libc",
  "masterchain-clap",
  "masterchain-core",
+ "masterchain-engine",
  "masterchain-lv2",
  "masterchain-ysfx",
  "regex",
- "rtrb",
  "serde",
  "uuid",
 ]
@@ -1685,6 +1685,15 @@ dependencies = [
  "base64",
  "cson_edit",
  "serde",
+ "uuid",
+]
+
+[[package]]
+name = "masterchain-engine"
+version = "0.1.0"
+dependencies = [
+ "masterchain-core",
+ "rtrb",
  "uuid",
 ]
 

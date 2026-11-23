@@ -2,19 +2,28 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What gets played on an output channel.
+/// What gets played on an output channel: a side of the stereo mix (or both), or one input
+/// channel of the audio device (mono).
+///
+/// Stored as a number, as in the macOS app: 0 off, 1 L, 2 R, 3 L+R, from 64 on the inputs
+/// (64 = input 1). Unknown numbers play nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[repr(u8)]
 pub enum ChannelSource {
     #[default]
-    Off = 0,
-    Left = 1,
-    Right = 2,
+    Off,
+    Left,
+    Right,
     /// L+R (mono sum).
-    Mono = 3,
+    Mono,
+    /// An input channel of the device (0-based), mono.
+    Input(u8),
 }
 
+/// Raw value of the first input (input 1).
+pub const FIRST_INPUT: u8 = 64;
+
 impl ChannelSource {
+    /// The sources from the stereo mix.
     pub const ALL: [ChannelSource; 4] = [Self::Off, Self::Left, Self::Right, Self::Mono];
 
     pub fn from_raw(value: i64) -> Self {
@@ -22,20 +31,28 @@ impl ChannelSource {
             1 => Self::Left,
             2 => Self::Right,
             3 => Self::Mono,
+            v if (FIRST_INPUT as i64..=u8::MAX as i64).contains(&v) => Self::Input(v as u8 - FIRST_INPUT),
             _ => Self::Off,
         }
     }
 
     pub fn raw(self) -> u8 {
-        self as u8
+        match self {
+            Self::Off => 0,
+            Self::Left => 1,
+            Self::Right => 2,
+            Self::Mono => 3,
+            Self::Input(n) => FIRST_INPUT.saturating_add(n),
+        }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Off => "Off",
-            Self::Left => "L",
-            Self::Right => "R",
-            Self::Mono => "L+R",
+            Self::Off => "Off".into(),
+            Self::Left => "L".into(),
+            Self::Right => "R".into(),
+            Self::Mono => "L+R".into(),
+            Self::Input(n) => format!("In {}", n as usize + 1),
         }
     }
 }

@@ -347,6 +347,8 @@
 "Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app." = "Öffnet ~/Library/Audio/Plug-Ins/Components – dort AUv2-Plugins (.component) ablegen. AUv3-Plugins kommen mit ihrer App.";
 "About" = "Über";
 "About MasterChain" = "Über MasterChain";
+"Changelog" = "Änderungen";
+"No changelog found in the app." = "Kein Changelog in der App gefunden.";
 "Version %@" = "Version %@";
 "Graphics – 10-band EQ and JSFX plugins with their graphics" = "Graphics – 10-Band-EQ und JSFX-Plugins mit ihrer Grafik";
 "Basic – 10-band EQ and JSFX plugins (without their graphics)" = "Basic – 10-Band-EQ und JSFX-Plugins (ohne ihre Grafik)";

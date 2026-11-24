@@ -102,7 +102,7 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app rust swift submodules test run install uninstall clean wipe help options
+.PHONY: all app rust swift submodules test run install uninstall clean wipe help options firefox
 
 all: app ## Build the app (default target)
 
@@ -275,6 +275,12 @@ help: ## Show this help
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"
 	@printf "  %-14s %s\n" "NO_COLOR=1"   "no colored output"
+
+firefox: ## Build the Firefox extension (build/masterchain-tabs.xpi)
+	@mkdir -p $(BUILD)
+	@rm -f $(BUILD)/masterchain-tabs.xpi
+	@cd Extensions/firefox && zip -qr $(abspath $(BUILD))/masterchain-tabs.xpi . -x README.md
+	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(BUILD)/masterchain-tabs.xpi
 
 options: ## Print the resolved build configuration
 	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (mode: %s, architectures: %s)\n\n" "$(MODE)" "$(ARCH_NAME)"

@@ -22,6 +22,9 @@ version uses too.
 - Mixer: drag sources between mixes, or onto the stereo mix to take them out; the stereo mix
   lists the applications playing in it (drag them into a mix); the add-source menu opens at
   the mouse.
+- MasterChain devices (MasterChain Tab 1–4) as mixer sources: whatever plays to one is
+  captured on its own; a Firefox extension (`Extensions/firefox`, `make firefox`) sends a tab
+  there.
 - Stereo mix (formerly the Mac's mix): a strip per application playing in it, with its own
   chain and fader like a mix's sources (captured on its own once it has settings of its own).
 - Pan: a double-click or a middle-click sets it to the middle.

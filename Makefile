@@ -276,7 +276,7 @@ help: ## Show this help
 firefox: ## Build the Firefox extension (build/masterchain-tabs.xpi)
 	@mkdir -p $(BUILD)
 	@rm -f $(BUILD)/masterchain-tabs.xpi
-	@cd Extensions/firefox && zip -qr $(abspath $(BUILD))/masterchain-tabs.xpi . -x README.md
+	@cd Extensions/firefox && zip -qr $(abspath $(BUILD))/masterchain-tabs.xpi . -x README.md CHANGELOG.md
 	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(BUILD)/masterchain-tabs.xpi
 
 options: ## Print the resolved build configuration

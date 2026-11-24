@@ -1,0 +1,33 @@
+# Changelog – MasterChain Tabs (Firefox extension)
+
+## 0.4.0 – 2026-11-24 (with MasterChain 1.3, `v1.3-firefox-tabs`)
+
+- The release for MasterChain 1.3 on `feature-firefox-tabs`: everything below.
+
+## 0.3.1
+
+- The popup shows what the page plays and how much of it goes to the device (media elements,
+  script-played media, Web Audio, frames).
+
+## 0.3.0
+
+- A script in the page itself (Manifest V3, `world: MAIN`, from the page's start) also sends
+  media played by scripts (`new Audio()`, shadow DOM) and Web Audio to the device.
+- Embedded frames follow the page where Firefox lets them.
+- Needs Firefox 128 and the permission for all sites.
+
+## 0.2.1
+
+- A tab sent back to a device it played to before opens a fresh stream (through the default
+  output first).
+
+## 0.2.0
+
+- Devices are known by their number (MasterChain Tab 1–4), so they can be renamed in
+  MasterChain; the popup shows the names the site knows them by.
+
+## 0.1.0
+
+- Sends a tab's `<audio>` and `<video>` elements to a MasterChain device (`setSinkId`), also
+  ones that appear later; the device per tab on the toolbar button; Firefox's chooser once per
+  site.

@@ -27,6 +27,7 @@ BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 mkdir -p "$APP/Contents/Resources"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
+cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 # Command-line tool (install.sh links it to /usr/local/bin/masterchain).
 cp Tools/masterchain "$APP/Contents/Resources/masterchain"
 chmod +x "$APP/Contents/Resources/masterchain"

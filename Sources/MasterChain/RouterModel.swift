@@ -173,8 +173,9 @@ final class RouterModel: ObservableObject {
     /// The stereo mix's own sources as the engine runs them: applications in no input mix.
     var effectiveStereoMix: InputMix {
         var mix = stereoMix
-        let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
-        mix.sources.removeAll { source in source.bundleID.map { inMixes.contains($0) } ?? true }
+        // What an input mix takes plays there, not here.
+        let inMixes = Set(inputMixes.flatMap(\.sources).map(\.kind.key))
+        mix.sources.removeAll { inMixes.contains($0.kind.key) }
         return mix
     }
 
@@ -184,7 +185,21 @@ final class RouterModel: ObservableObject {
     /// The sources whose chains run, as last handed to the engine.
     private var pushedSources: [InputMixStorage.Source] = []
 
+    /// While the mixes and the stereo mix change together (a source moving between them): one
+    /// update afterwards, not one per step – a step in between (the source in neither) would
+    /// set audio up anew, which other apps playing to a MasterChain device (browser tabs) don't
+    /// survive.
+    private var changingMixes = false
+
+    private func changeMixes(_ change: () -> Void) {
+        changingMixes = true
+        change()
+        changingMixes = false
+        mixesChanged()
+    }
+
     private func mixesChanged() {
+        guard !changingMixes else { return }
         if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
@@ -1074,6 +1089,8 @@ final class RouterModel: ObservableObject {
             stereoMix.sources.first { $0.bundleID == app.bundleID }
                 ?? MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name))
         }
+        // Devices and inputs moved into the stereo mix (they play there while in no mix).
+        + effectiveStereoMix.sources.filter { $0.bundleID == nil }
     }
 
     /// An ID derived from a text (the same every time).
@@ -1115,16 +1132,18 @@ final class RouterModel: ObservableObject {
             mixes[from].sources.removeAll { $0.id == source }
         }
         if target == stereo.id {
-            if let bundleID = moved.bundleID {
-                stereo.sources.removeAll { $0.bundleID == bundleID }
-                stereo.sources.append(moved)
-            }
+            // Into the stereo mix: an application with its settings, a device or input too
+            // (it then plays in the stereo mix).
+            stereo.sources.removeAll { $0.kind.key == moved.kind.key }
+            stereo.sources.append(moved)
         } else if let to = mixes.firstIndex(where: { $0.id == target }),
                   !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
             mixes[to].sources.append(moved)
         }
-        stereoMix = stereo
-        inputMixes = mixes
+        changeMixes {
+            stereoMix = stereo
+            inputMixes = mixes
+        }
     }
 
     /// What is dragged in the mixer: a mix's source, or an application.

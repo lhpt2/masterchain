@@ -211,7 +211,9 @@ final class StereoRouter {
     /// running and they changed).
     func setCapturedApps(_ apps: [String]) -> Bool {
         let apps = Array(apps.prefix(Self.maxApps))
-        guard apps != capturedApps else { return false }
+        // The same ones in another order (a source moved to another mix): the taps stay as
+        // they are (the engine finds each by its key).
+        guard Set(apps) != Set(capturedApps) else { return false }
         capturedApps = apps
         pushMixes()
         return isRunning

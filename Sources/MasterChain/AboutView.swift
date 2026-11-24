@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// "About MasterChain": version, variant, license and the licenses of bundled third-party code.
+/// "About MasterChain": version, variant, license and the licenses of bundled third-party code;
+/// the changelog in a tab of its own.
 @MainActor
 enum AboutWindow {
     private static var window: NSWindow?
@@ -12,7 +13,7 @@ enum AboutWindow {
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "About MasterChain")
             window.styleMask = [.titled, .closable, .resizable]
-            window.setContentSize(NSSize(width: 520, height: 560))
+            window.setContentSize(NSSize(width: 560, height: 600))
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -70,6 +71,15 @@ struct AboutView: View {
     }
 
     var body: some View {
+        TabView {
+            about.tabItem { Text("About") }
+            ChangelogView().tabItem { Text("Changelog") }
+        }
+        .padding(12)
+        .frame(minWidth: 460, minHeight: 480)
+    }
+
+    private var about: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -117,7 +127,84 @@ struct AboutView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
             }
         }
-        .padding(20)
-        .frame(minWidth: 440, minHeight: 460)
+        .padding(8)
+    }
+}
+
+/// The changelog (CHANGELOG.md in the app bundle), newest version first.
+struct ChangelogView: View {
+    enum Line: Hashable {
+        case version(String), section(String), item(String, level: Int), text(String)
+    }
+
+    private let lines: [Line] = {
+        guard let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return ChangelogView.parse(text)
+    }()
+
+    /// Headings (`##`, `###`), list items (`- `, nested by indentation, continued on indented
+    /// lines) and paragraphs; the title (`#`) is left out.
+    static func parse(_ text: String) -> [Line] {
+        var result: [Line] = []
+        var open = false // the last item or paragraph goes on in the next line
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("# ") {
+                open = false
+            } else if line.hasPrefix("### ") {
+                result.append(.section(String(line.dropFirst(4)))); open = false
+            } else if line.hasPrefix("## ") {
+                result.append(.version(String(line.dropFirst(3)))); open = false
+            } else if line.hasPrefix("- ") {
+                result.append(.item(String(line.dropFirst(2)), level: raw.prefix { $0 == " " }.count / 2)); open = true
+            } else if open, let last = result.popLast() {
+                switch last {
+                case .item(let text, let level): result.append(.item(text + " " + line, level: level))
+                case .text(let text): result.append(.text(text + " " + line))
+                default: result.append(last)
+                }
+            } else {
+                result.append(.text(line)); open = true
+            }
+        }
+        return result
+    }
+
+    private func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text)) ?? AttributedString(text)
+    }
+
+    var body: some View {
+        if lines.isEmpty {
+            Text("No changelog found in the app.").foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                        switch line {
+                        case .version(let title):
+                            if index > 0 { Divider().padding(.vertical, 6) }
+                            Text(markdown(title)).font(.title3.weight(.semibold))
+                        case .section(let title):
+                            Text(markdown(title)).font(.headline).padding(.top, 4)
+                        case .item(let text, let level):
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
+                                Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.leading, CGFloat(level) * 16)
+                        case .text(let text):
+                            Text(markdown(text)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            }
+        }
     }
 }

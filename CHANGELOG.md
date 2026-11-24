@@ -6,6 +6,33 @@ MasterChain for macOS comes in four editions built from the same code (see
 (`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
 (and the larger ones) only.
 
+From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
+version uses too.
+
+## 1.2 – 2026-11-24
+
+- Effect chains run entirely in the shared engine (Rust): gain staging, meters, loudness and the
+  automatic gain compensation per chain; Audio Units are called from there.
+- The Swift fallback is removed: the Swift mixer, EQ, gain compensation and meters are gone, the
+  shared engine is the only audio path. The last version with the fallback is 1.1
+  (`v1.1-swift-fallback`).
+- Shared test files (`Tests/Fixtures`: a scene, a chain, a REAPER preset library) that the Swift
+  and the Rust tests both read, so both versions keep reading each other's files.
+- Includes everything from 1.0.1.
+
+## 1.1 – 2026-11-23
+
+- The shared Rust foundation (`MasterChainRust`, built with cargo):
+  - the 10-band EQ from the shared core,
+  - the shared engine for routing (with inputs), aux outputs and volume, also used by the Linux
+    app,
+  - JSFX plugins through the shared host, with ysfx built by cargo; the Mac draws the plugins'
+    graphics through ysfx's API.
+- The Swift implementation stays as a fallback.
+- Build with `make` (`Makefile`, `config.mk`): `make`, `make test`, `make run`, `make install`;
+  `install.sh` downloads and runs `make install`.
+- cson_edit vendored (`ThirdParty/cson_edit`), so the build needs no access to its repository.
+
 ## 1.0.1 – 2026-11-24
 
 - Effects window: a power button next to "Chain" bypasses the whole chain (replaces the

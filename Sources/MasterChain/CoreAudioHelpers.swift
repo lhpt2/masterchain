@@ -194,4 +194,47 @@ enum CA {
                                in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID] {
         processes.filter { InputMixStorage.process($0.bundleID, belongsTo: bundleID) }.map(\.object).sorted()
     }
+
+    /// A process Core Audio knows (diagnosis): what it is and whether it plays or records now.
+    struct AudioProcessInfo: Identifiable {
+        let object: AudioObjectID
+        let pid: pid_t
+        let bundleID: String
+        /// The executable's name (e.g. "plugin-container" for a Firefox content process).
+        let executable: String
+        let playing: Bool
+        let recording: Bool
+        var id: AudioObjectID { object }
+    }
+
+    static func audioProcessInfos() -> [AudioProcessInfo] {
+        var addr = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.map { id in
+            var pidAddr = address(kAudioProcessPropertyPID)
+            var pid: pid_t = 0
+            var pidSize = UInt32(MemoryLayout<pid_t>.size)
+            _ = AudioObjectGetPropertyData(id, &pidAddr, 0, nil, &pidSize, &pid)
+            var path = [CChar](repeating: 0, count: 4096)
+            let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0
+                ? URL(fileURLWithPath: String(cString: path)).lastPathComponent : "?"
+            return AudioProcessInfo(object: id, pid: pid, bundleID: string(id, kAudioProcessPropertyBundleID) ?? "",
+                                    executable: executable,
+                                    playing: uint32(id, kAudioProcessPropertyIsRunningOutput) != 0,
+                                    recording: uint32(id, kAudioProcessPropertyIsRunningInput) != 0)
+        }
+        .sorted { ($0.bundleID, $0.pid) < ($1.bundleID, $1.pid) }
+    }
+
+    static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+        var addr = address(selector)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectHasProperty(object, &addr),
+              AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &value) == noErr else { return 0 }
+        return value
+    }
 }

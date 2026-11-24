@@ -445,3 +445,11 @@
 "No applications" = "Keine Apps";
 "Applications" = "Apps";
 "Drag onto a mix to take it out of the Mac's mix" = "Auf einen Mix ziehen, um sie aus der Summe des Macs zu nehmen";
+"Audio processes…" = "Audio-Prozesse …";
+"Diagnosis: every process that uses audio, and whether it plays now" = "Diagnose: alle Prozesse, die Audio nutzen, und ob sie gerade spielen";
+"Audio processes" = "Audio-Prozesse";
+"Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes." = "Alle Prozesse, die Audio nutzen. ▶ spielt gerade, ● nimmt gerade auf. Vergleiche die PIDs mit about:processes in Firefox.";
+"Only processes that play or record" = "Nur Prozesse, die spielen oder aufnehmen";
+"Copy as text" = "Als Text kopieren";
+"Close" = "Schließen";
+"Executable" = "Programm";

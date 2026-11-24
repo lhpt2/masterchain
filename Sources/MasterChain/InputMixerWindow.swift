@@ -54,6 +54,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
+    @State private var showsProcesses = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -69,6 +70,12 @@ struct InputMixerView: View {
                         .font(.callout)
                         .foregroundStyle(.orange)
                 }
+                Button {
+                    showsProcesses = true
+                } label: {
+                    Label("Audio processes…", systemImage: "list.bullet.rectangle")
+                }
+                .help("Diagnosis: every process that uses audio, and whether it plays now")
                 Spacer()
                 Text("Applications in a mix play only through it (taken out of the Mac's mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
                     .font(.caption)
@@ -107,6 +114,58 @@ struct InputMixerView: View {
         }
         .padding(14)
         .frame(minWidth: 520, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showsProcesses) {
+            AudioProcessesView { showsProcesses = false }
+        }
+    }
+}
+
+/// Diagnosis: the processes Core Audio knows, with PID, bundle ID, executable and whether they
+/// play or record right now (e.g. to see whether a browser plays each site in a process of its
+/// own). Updated every second; can be copied as text.
+private struct AudioProcessesView: View {
+    let onClose: () -> Void
+    @State private var onlyActive = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Audio processes").font(.title3.weight(.semibold))
+            Text("Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Only processes that play or record", isOn: $onlyActive)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let all = CA.audioProcessInfos()
+                let processes = onlyActive ? all.filter { $0.playing || $0.recording } : all
+                VStack(alignment: .leading, spacing: 6) {
+                    Table(processes) {
+                        TableColumn("") { p in
+                            Text((p.playing ? "▶" : "") + (p.recording ? "●" : ""))
+                                .foregroundStyle(p.playing ? Color.green : Color.red)
+                        }
+                        .width(28)
+                        TableColumn("PID") { p in Text(String(p.pid)).monospacedDigit() }
+                            .width(60)
+                        TableColumn("Bundle ID") { p in Text(p.bundleID).textSelection(.enabled) }
+                        TableColumn("Executable") { p in Text(p.executable).textSelection(.enabled) }
+                    }
+                    HStack {
+                        Button("Copy as text") {
+                            let text = processes.map {
+                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)"
+                            }.joined(separator: "\n")
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(text, forType: .string)
+                        }
+                        Spacer()
+                        Button("Close", action: onClose).keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 720, height: 520)
     }
 }
 

@@ -58,6 +58,12 @@ struct InputMixerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let error = model.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(alignment: .firstTextBaseline) {
                 Button {
                     model.addMix()
@@ -69,6 +75,20 @@ struct InputMixerView: View {
                     Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
                         .font(.callout)
                         .foregroundStyle(.orange)
+                }
+                // MasterChain's own devices (for browser tabs, apps' output settings): whether
+                // they are there.
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    let count = MasterChainDevices.existing().count
+                    HStack(spacing: 4) {
+                        Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
+                            .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
+                        if count < MasterChainDevices.count {
+                            Button("Create") { model.createMasterChainDevices() }
+                        }
+                    }
+                    .font(.callout)
+                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
                 }
                 Button {
                     showsProcesses = true

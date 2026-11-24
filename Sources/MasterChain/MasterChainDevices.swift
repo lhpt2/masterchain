@@ -42,6 +42,7 @@ enum MasterChainDevices {
             ]
             var id = AudioObjectID(kAudioObjectUnknown)
             let status = AudioHardwareCreateAggregateDevice(description as CFDictionary, &id)
+            NSLog("MasterChain: creating %@ on %@: %d (device %u)", name(number), interfaceUID, status, id)
             if status != noErr {
                 return String(localized: "\(name(number)) could not be created (\(describeOSStatus(status))).")
             }

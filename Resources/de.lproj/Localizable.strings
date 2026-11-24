@@ -458,3 +458,6 @@
 "%@ could not be created (%@)." = "%@ konnte nicht angelegt werden (%@).";
 "Audio device – not there" = "Audiogerät – nicht vorhanden";
 "Whatever plays to this audio device" = "Alles, was auf dieses Audiogerät spielt";
+"MasterChain devices: %lld of %lld" = "MasterChain-Geräte: %lld von %lld";
+"Create" = "Anlegen";
+"Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)" = "Audiogeräte, auf die andere Apps und Browser-Tabs spielen können (MasterChain Tab 1–4)";

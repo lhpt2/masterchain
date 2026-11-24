@@ -76,11 +76,17 @@ enum MasterChainDevices {
     static func create(on chosenUID: String) -> String? {
         // An aggregate device (e.g. interface + BlackHole) can't be part of another one: use
         // its main device, the interface.
-        let interfaceUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
+        let outputUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
+        // Not on the interface MasterChain plays to (and captures the system output of): what a
+        // tab plays to a MasterChain device would reach the interface too and be captured a
+        // second time with the browser's own audio.
+        let interfaceUID = baseDevice(avoiding: outputUID)
         for device in existing() {
-            guard let id = CA.deviceID(forUID: device.uid),
-                  CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) == 0 else { continue }
-            NSLog("MasterChain: %@ has no outputs, making it anew", device.name)
+            guard let id = CA.deviceID(forUID: device.uid) else { continue }
+            let noOutputs = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) == 0
+            let onInterface = CA.aggregateSubDevices(ofUID: device.uid)?.main == outputUID && interfaceUID != outputUID
+            guard noOutputs || onInterface else { continue }
+            NSLog("MasterChain: %@ %@, making it anew", device.name, noOutputs ? "has no outputs" : "is on the interface")
             AudioHardwareDestroyAggregateDevice(id)
         }
         let there = Set(existing().map(\.uid))
@@ -122,6 +128,24 @@ enum MasterChainDevices {
         }
         NSLog("MasterChain: sub-device %@ set: %d, clock: %d, outputs now %ld", uid, listStatus, mainStatus,
               CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
+    }
+
+    /// The device MasterChain's devices are made on: one that isn't the interface – the Mac's
+    /// own output, else BlackHole, else any other; the interface only if there is nothing else.
+    /// MasterChain mutes what plays to its devices anyway; without it running, that's where a
+    /// tab plays (BlackHole would pass it on to whatever records from it).
+    static func baseDevice(avoiding interfaceUID: String) -> String {
+        let candidates = CA.allDeviceIDs().compactMap { id -> (uid: String, name: String, builtIn: Bool)? in
+            guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
+                  !uid.hasPrefix(uidPrefix), !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
+                  CA.aggregateSubDevices(ofUID: uid) == nil,
+                  CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) >= 2 else { return nil }
+            let name = CA.string(id, kAudioObjectPropertyName) ?? uid
+            return (uid, name, CA.uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn)
+        }
+        return (candidates.first { $0.builtIn }
+            ?? candidates.first { $0.name.localizedCaseInsensitiveContains("BlackHole") }
+            ?? candidates.first)?.uid ?? interfaceUID
     }
 
     /// Removes all MasterChain devices.

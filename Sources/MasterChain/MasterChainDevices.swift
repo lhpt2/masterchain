@@ -63,8 +63,23 @@ enum MasterChainDevices {
             if status != noErr {
                 return String(localized: "\(name(number)) could not be created (\(describeOSStatus(status))).")
             }
+            // Some systems leave a new aggregate without its sub-device (no channels): set it
+            // once more on the device itself.
+            setSubDevice(interfaceUID, on: id)
         }
         return nil
+    }
+
+    /// Sets an aggregate device's sub-device and clock device.
+    private static func setSubDevice(_ uid: String, on device: AudioObjectID) {
+        var list = [uid] as CFArray
+        var address = CA.address(kAudioAggregateDevicePropertyFullSubDeviceList)
+        let listStatus = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFArray>.size), &list)
+        var main = uid as CFString
+        address = CA.address(kAudioAggregateDevicePropertyMainSubDevice)
+        let mainStatus = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), &main)
+        NSLog("MasterChain: sub-device %@ set: %d, clock: %d, outputs now %d", uid, listStatus, mainStatus,
+              CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }
 
     /// Removes all MasterChain devices.

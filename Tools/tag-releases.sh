@@ -14,7 +14,7 @@ tags=(
   "v0.1.1-linux bc1c925 MasterChain for Linux 0.1.1"
   "v1.2 2b8c769 MasterChain 1.2: Rust foundation without the Swift fallback"
   "v1.3 db17f51 MasterChain 1.3: input mixer"
-  "v1.3-firefox-tabs 457a403 MasterChain 1.3 with MasterChain devices and Firefox tabs (extension 0.4.0)"
+  "v1.3-firefox-tabs 8f4b9da MasterChain 1.3 with MasterChain devices and Firefox tabs"
 )
 
 names=()

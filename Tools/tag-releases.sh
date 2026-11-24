@@ -13,7 +13,7 @@ tags=(
   "v1.0.2-au_support ceb8edb MasterChain 1.0.2 (Full)"
   "v0.1.1-linux bc1c925 MasterChain for Linux 0.1.1"
   "v1.2 2b8c769 MasterChain 1.2: Rust foundation without the Swift fallback"
-  "v1.3 db17f51 MasterChain 1.3: input mixer"
+  "v1.3 bad18b8 MasterChain 1.3: input mixer"
   "v1.3.1-firefox-tabs 82ae405 MasterChain 1.3.1: 1.3 with MasterChain devices and Firefox tabs"
 )
 

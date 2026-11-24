@@ -38,20 +38,27 @@ final class StereoRouter {
     /// Most applications captured on their own (the engine's limit).
     static let maxApps = Int(MC_MAX_APPS)
 
-    /// Audio thread: how many applications the engine knows (`capturedApps`), how many app
-    /// taps the aggregate has (their stereo channels come after the main tap's), and per
-    /// application the place of its tap among them (-1: none).
+    /// Audio thread: how many captures the engine knows (`capturedApps`), how many channels
+    /// their taps have in the aggregate (after the main tap's), and per capture the first of
+    /// its channels among them (-1: no tap) and how many it has (1: mono, both sides).
     private let appCountPtr = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     private let appTapCountPtr = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     private let appTapSlotsPtr = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxApps)
+    private let appTapWidthsPtr = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxApps)
     private let rustApps = UnsafeMutablePointer<McInput>.allocate(capacity: 2 * StereoRouter.maxApps)
 
-    /// Applications (bundle IDs) the input mixes take, captured on their own; their index is the
-    /// engine's application index. Changing them takes a restart (`setCapturedApps`).
+    /// What the input mixes capture on their own, by `MixSource.Kind.key`: applications
+    /// ("app:…") and what plays to a device ("device:…", e.g. a browser tab sent to a
+    /// MasterChain device); their index is the engine's application index. Changing them takes
+    /// a restart (`setCapturedApps`).
     private(set) var capturedApps: [String] = []
-    /// Per captured application: its tap (unknown: none could be made, e.g. not running when
-    /// started) and the process objects it taps.
-    private var appTaps: [(id: AudioObjectID, uuid: UUID, processes: [AudioObjectID])] = []
+    /// Per capture: its tap (unknown: none could be made, e.g. not running when started), the
+    /// process objects it taps (applications) and its channels.
+    private var appTaps: [(id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int)] = []
+
+    /// The bundle ID of an application capture ("app:…"), the UID of a device capture.
+    private static func captureApp(_ key: String) -> String? { key.hasPrefix("app:") ? String(key.dropFirst(4)) : nil }
+    private static func captureDevice(_ key: String) -> String? { key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil }
     /// The processes the main tap leaves out (ourselves and the captured applications).
     private var mainTapExcluded: [AudioObjectID] = []
     /// The input mixes, for the engine (index = mix), and the stereo mix's own sources.
@@ -89,6 +96,7 @@ final class StereoRouter {
         appCountPtr.initialize(to: 0)
         appTapCountPtr.initialize(to: 0)
         appTapSlotsPtr.initialize(repeating: -1, count: Self.maxApps)
+        appTapWidthsPtr.initialize(repeating: 0, count: Self.maxApps)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
         followsPtr.initialize(repeating: -1, count: Self.maxChannels / 2)
     }
@@ -104,6 +112,7 @@ final class StereoRouter {
         appCountPtr.deallocate()
         appTapCountPtr.deallocate()
         appTapSlotsPtr.deallocate()
+        appTapWidthsPtr.deallocate()
         rustApps.deallocate()
     }
 
@@ -122,8 +131,8 @@ final class StereoRouter {
         let sources = InputMixStorage.sources(mixes + [mainMix])
         let inputs: [McSourceInput] = sources.map { source -> McSourceInput in
             switch source.kind {
-            case .app(let bundleID, _):
-                guard let app = capturedApps.firstIndex(of: bundleID) else { return McSourceInput(kind: 0, index: 0) }
+            case .app, .device:
+                guard let app = capturedApps.firstIndex(of: source.kind.key) else { return McSourceInput(kind: 0, index: 0) }
                 return McSourceInput(kind: 1, index: UInt32(app))
             case .input(let channel):
                 return McSourceInput(kind: 2, index: UInt32(max(0, channel)))
@@ -197,8 +206,9 @@ final class StereoRouter {
         return (left, right)
     }
 
-    /// The applications the input mixes take (bundle IDs). Returns whether audio must be
-    /// started anew for them to be captured (it is running and they changed).
+    /// What the input mixes capture on their own (`MixSource.Kind.key`s of applications and
+    /// devices). Returns whether audio must be started anew for them to be captured (it is
+    /// running and they changed).
     func setCapturedApps(_ apps: [String]) -> Bool {
         let apps = Array(apps.prefix(Self.maxApps))
         guard apps != capturedApps else { return false }
@@ -346,32 +356,49 @@ final class StereoRouter {
         tapChannelsPtr.pointee = CA.tapChannelCount(id) ?? 2
     }
 
-    /// One tap per captured application (those that can't be tapped now get none: audio is
-    /// set up anew once they play, see `followAppProcesses`).
+    /// One tap per capture: an application's processes (those that can't be tapped now get
+    /// none: audio is set up anew once they play, see `followAppProcesses`), or whatever plays
+    /// to a device (muted there: it plays through its mixes only).
     private func createAppTaps() {
         let processes = CA.audioProcesses()
-        appTaps = capturedApps.map { bundleID -> (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID]) in
-            let objects = CA.processObjects(ofApp: bundleID, in: processes)
+        let own = CA.processObject(for: getpid()).map { [$0] } ?? []
+        appTaps = capturedApps.map { key -> (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int) in
             let uuid = UUID()
             var id = AudioObjectID(kAudioObjectUnknown)
+            if let deviceUID = Self.captureDevice(key) {
+                if CA.deviceID(forUID: deviceUID) != nil {
+                    let description = CATapDescription(excludingProcesses: own, deviceUID: deviceUID, stream: 0)
+                    description.uuid = uuid
+                    description.name = "MasterChain Tap (\(deviceUID))"
+                    description.isPrivate = true
+                    description.muteBehavior = .mutedWhenTapped
+                    if AudioHardwareCreateProcessTap(description, &id) != noErr { id = AudioObjectID(kAudioObjectUnknown) }
+                }
+                let channels = id == kAudioObjectUnknown ? 0 : (CA.tapChannelCount(id) ?? 2)
+                return (id: id, uuid: uuid, processes: [], channels: channels)
+            }
+            let bundleID = Self.captureApp(key) ?? key
+            let objects = CA.processObjects(ofApp: bundleID, in: processes)
             if !objects.isEmpty {
                 let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID)
                 if AudioHardwareCreateProcessTap(description, &id) != noErr { id = AudioObjectID(kAudioObjectUnknown) }
             }
-            return (id: id, uuid: uuid, processes: id == kAudioObjectUnknown ? [] : objects)
+            return (id: id, uuid: uuid, processes: id == kAudioObjectUnknown ? [] : objects, channels: id == kAudioObjectUnknown ? 0 : 2)
         }
-        // Where each application's stereo channels are among the app taps (in the aggregate's
-        // tap list, after the main tap).
-        var slot = 0
+        // Where each capture's channels are among the taps' (in the aggregate's tap list,
+        // after the main tap).
+        var offset = 0
         for app in 0..<Self.maxApps {
-            if app < appTaps.count, appTaps[app].id != kAudioObjectUnknown {
-                appTapSlotsPtr[app] = slot
-                slot += 1
+            if app < appTaps.count, appTaps[app].id != kAudioObjectUnknown, appTaps[app].channels > 0 {
+                appTapSlotsPtr[app] = offset
+                appTapWidthsPtr[app] = appTaps[app].channels
+                offset += appTaps[app].channels
             } else {
                 appTapSlotsPtr[app] = -1
+                appTapWidthsPtr[app] = 0
             }
         }
-        appTapCountPtr.pointee = slot
+        appTapCountPtr.pointee = offset
         appCountPtr.pointee = appTaps.count
     }
 
@@ -397,7 +424,9 @@ final class StereoRouter {
         guard isRunning, !appTaps.isEmpty else { return }
         let processes = CA.audioProcesses()
         var restart = false
-        for (index, bundleID) in capturedApps.enumerated() where index < appTaps.count {
+        for (index, key) in capturedApps.enumerated() where index < appTaps.count {
+            // Device captures don't follow processes.
+            guard let bundleID = Self.captureApp(key) else { continue }
             let objects = CA.processObjects(ofApp: bundleID, in: processes)
             let tap = appTaps[index]
             if tap.id == kAudioObjectUnknown {
@@ -448,7 +477,7 @@ final class StereoRouter {
             kAudioAggregateDeviceSubDeviceListKey: subDevices,
             // The main tap first, then the applications' (the IOProc finds their channels in
             // this order, after the device's inputs).
-            kAudioAggregateDeviceTapListKey: ([tapUUID] + appTaps.filter { $0.id != kAudioObjectUnknown }.map(\.uuid)).map {
+            kAudioAggregateDeviceTapListKey: ([tapUUID] + appTaps.filter { $0.id != kAudioObjectUnknown && $0.channels > 0 }.map(\.uuid)).map {
                 [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: $0.uuidString] as [String: Any]
             },
         ]
@@ -465,7 +494,7 @@ final class StereoRouter {
         }
         let rustInputs = self.rustInputs
         let rustOutputs = self.rustOutputs
-        let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, inputs: rustApps)
+        let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr, inputs: rustApps)
 
         var procID: AudioDeviceIOProcID?
         // No dispatch queue: the block then runs on Core Audio's own real-time I/O thread. On a
@@ -619,13 +648,14 @@ final class StereoRouter {
         let count: UnsafeMutablePointer<Int>
         let taps: UnsafeMutablePointer<Int>
         let slots: UnsafeMutablePointer<Int>
+        let widths: UnsafeMutablePointer<Int>
         /// Their channel descriptions for the engine (left and right each).
         let inputs: UnsafeMutablePointer<McInput>
     }
 
     /// One I/O cycle through the shared engine: it gets the channels where Core Audio has them.
-    /// The aggregate's input channels: the device's inputs, the main tap's channels, two per
-    /// application tap.
+    /// The aggregate's input channels: the device's inputs, the main tap's channels, then the
+    /// captures' taps (two channels per application, a device stream's channels).
     private static func render(engine: OpaquePointer,
                                input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
@@ -641,14 +671,16 @@ final class StereoRouter {
         var allInputChannels = 0
         for buffer in input { allInputChannels += Int(buffer.mNumberChannels) }
         // The applications' taps come last.
-        let appChannels = min(2 * apps.taps.pointee, allInputChannels)
+        let appChannels = min(apps.taps.pointee, allInputChannels)
         let inputChannels = allInputChannels - appChannels
         let appCount = min(apps.count.pointee, maxApps)
         for app in 0..<appCount {
-            let slot = apps.slots[app]
-            if slot >= 0, 2 * slot + 1 < appChannels {
-                apps.inputs[2 * app] = described(Self.channel(input, inputChannels + 2 * slot))
-                apps.inputs[2 * app + 1] = described(Self.channel(input, inputChannels + 2 * slot + 1))
+            let first = apps.slots[app]
+            let width = apps.widths[app]
+            if first >= 0, width > 0, first + width <= appChannels {
+                // Left and right: its first two channels (a mono one for both).
+                apps.inputs[2 * app] = described(Self.channel(input, inputChannels + first))
+                apps.inputs[2 * app + 1] = described(Self.channel(input, inputChannels + first + min(width - 1, 1)))
             } else {
                 apps.inputs[2 * app] = McInput(data: nil, stride: 1, frames: 0)
                 apps.inputs[2 * app + 1] = McInput(data: nil, stride: 1, frames: 0)

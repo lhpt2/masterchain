@@ -363,6 +363,9 @@ private struct SourceStrip: View {
             return model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
         case .input: return String(localized: "Input of the interface (mono)")
         case .inputPair: return String(localized: "Inputs of the interface (stereo)")
+        case .device(let uid, _):
+            return CA.deviceID(forUID: uid) == nil ? String(localized: "Audio device – not there")
+                                                    : String(localized: "Whatever plays to this audio device")
         }
     }
 }
@@ -669,6 +672,18 @@ private struct AddSourceStrip: View {
                 add(kind, model.sourceName(kind))
             }
         }
+        // MasterChain's own devices: whatever other applications (or browser tabs) play to one.
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: String(localized: "MasterChain devices (for browser tabs, apps' output settings)")))
+        let devices = MasterChainDevices.existing()
+        for device in devices {
+            add(.device(uid: device.uid, name: device.name), device.name)
+        }
+        if devices.count < MasterChainDevices.count {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Create MasterChain devices (Tab 1–\(MasterChainDevices.count))")) {
+                model.createMasterChainDevices()
+            })
+        }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }
@@ -927,6 +942,8 @@ private struct SourceIcon: View {
             Image(systemName: "mic").resizable().scaledToFit()
         case .inputPair:
             Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
+        case .device:
+            Image(systemName: "hifispeaker.and.appletv").resizable().scaledToFit()
         }
     }
 }

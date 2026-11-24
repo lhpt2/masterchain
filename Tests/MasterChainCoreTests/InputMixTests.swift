@@ -69,4 +69,14 @@ final class InputMixTests: XCTestCase {
         XCTAssertEqual(ChannelSource.input(63).rawValue, 127)
         XCTAssertNil(ChannelSource.input(1).mixSide)
     }
+
+    func testDevicesAreCapturedLikeApplications() {
+        let tab = MixSource.Kind.device(uid: "de.masterchain.device.tab1", name: "MasterChain Tab 1")
+        let mixes = [InputMix(name: "A", sources: [MixSource(kind: .input(channel: 0)), MixSource(kind: tab),
+                                                   MixSource(kind: .app(bundleID: "org.mozilla.firefox", name: "Firefox"))])]
+        XCTAssertEqual(tab.key, "device:de.masterchain.device.tab1")
+        XCTAssertEqual(InputMixStorage.captures(mixes), ["device:de.masterchain.device.tab1", "app:org.mozilla.firefox"])
+        XCTAssertEqual(InputMixStorage.capturedApps(mixes), ["org.mozilla.firefox"])
+        XCTAssertTrue(tab.isStereo)
+    }
 }

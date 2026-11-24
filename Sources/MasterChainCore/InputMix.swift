@@ -72,6 +72,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         case input(channel: Int)
         /// Two input channels of the interface, from `firstChannel` on (0-based), stereo.
         case inputPair(firstChannel: Int)
+        /// Whatever plays to an audio device (by UID), e.g. a MasterChain device a browser tab
+        /// or an app's output setting is sent to; muted there, it plays through its mixes.
+        case device(uid: String, name: String)
 
         /// What identifies the source across mixes (its effect chain is stored under it).
         public var key: String {
@@ -79,6 +82,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
             case .app(let bundleID, _): return "app:\(bundleID)"
             case .input(let channel): return "input:\(channel)"
             case .inputPair(let first): return "inputs:\(first)"
+            case .device(let uid, _): return "device:\(uid)"
             }
         }
 
@@ -234,8 +238,21 @@ public enum InputMixStorage {
         return Array(all.prefix(maxSources))
     }
 
+    /// What all mixes capture on their own (each once, in order of first use): applications and
+    /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
+    public static func captures(_ mixes: [InputMix]) -> [String] {
+        var seen = Set<String>()
+        return sources(mixes).compactMap { source -> String? in
+            switch source.kind {
+            case .app, .device: return source.kind.key
+            case .input, .inputPair: return nil
+            }
+        }
+        .filter { seen.insert($0).inserted }
+    }
+
     /// The applications all mixes take (each once, in order of first use): the ones captured
-    /// on their own. Their index here is the engine's application index.
+    /// on their own.
     public static func capturedApps(_ mixes: [InputMix]) -> [String] {
         var seen = Set<String>()
         return sources(mixes).compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }

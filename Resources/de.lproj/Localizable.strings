@@ -453,3 +453,8 @@
 "Balance (double-click or middle-click: middle)" = "Balance (Doppelklick oder Mittelklick: Mitte)";
 "Pan (double-click or middle-click: middle)" = "Panorama (Doppelklick oder Mittelklick: Mitte)";
 "Balance" = "Balance";
+"MasterChain devices (for browser tabs, apps' output settings)" = "MasterChain-Geräte (für Browser-Tabs, Ausgabeeinstellungen von Apps)";
+"Create MasterChain devices (Tab 1–%lld)" = "MasterChain-Geräte anlegen (Tab 1–%lld)";
+"%@ could not be created (%@)." = "%@ konnte nicht angelegt werden (%@).";
+"Audio device – not there" = "Audiogerät – nicht vorhanden";
+"Whatever plays to this audio device" = "Alles, was auf dieses Audiogerät spielt";

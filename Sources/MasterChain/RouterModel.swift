@@ -185,7 +185,7 @@ final class RouterModel: ObservableObject {
     private var pushedSources: [InputMixStorage.Source] = []
 
     private func mixesChanged() {
-        if router.setCapturedApps(InputMixStorage.capturedApps(engineMixes)) {
+        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
         router.setMixes(inputMixes, main: effectiveStereoMix)
@@ -733,7 +733,12 @@ final class RouterModel: ObservableObject {
     /// Routes and input mixes that take an input need the microphone permission: asks for it
     /// (then sets up the audio again, so the inputs come through), or says how to allow it.
     private func checkInputAccess() {
-        let mixesUseInputs = mixSources.contains { if case .app = $0.kind { return false } else { return true } }
+        let mixesUseInputs = mixSources.contains { source in
+            switch source.kind {
+            case .input, .inputPair: return true
+            case .app, .device: return false
+            }
+        }
         guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
         if InputAccess.isDenied {
             errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
@@ -944,6 +949,7 @@ final class RouterModel: ObservableObject {
         case .app(_, let name): return name
         case .input(let channel): return input(channel)
         case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
+        case .device(_, let name): return name
         }
     }
 
@@ -1225,6 +1231,17 @@ final class RouterModel: ObservableObject {
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// Makes the MasterChain devices other applications (browser tabs) can play to, on the
+    /// selected interface.
+    func createMasterChainDevices() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.create(on: interface) { errorMessage = error }
+        refreshDevices()
     }
 
     let mixerWindow = InputMixerWindow()

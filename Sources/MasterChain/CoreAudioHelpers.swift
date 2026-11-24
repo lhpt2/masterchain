@@ -108,7 +108,8 @@ enum CA {
             let channels = channelCount(id, scope: kAudioObjectPropertyScopeOutput)
             guard channels >= 2,
                   let uid = string(id, kAudioDevicePropertyDeviceUID),
-                  !uid.hasPrefix(StereoRouter.aggregateUIDPrefix) else { return nil }
+                  !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
+                  !uid.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
             let name = string(id, kAudioObjectPropertyName) ?? uid
             let names = (1...channels).map { channel in
                 channelDisplayName(channel: channel,

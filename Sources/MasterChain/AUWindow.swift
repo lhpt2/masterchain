@@ -173,6 +173,8 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     func show() {
+        // Shown on purpose (again): the interface comes here from wherever it is shown.
+        model?.claimAudioUnitInterface(slotID, place: "window")
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }

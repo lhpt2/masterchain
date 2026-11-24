@@ -28,6 +28,8 @@ enum FxAction {
     Bypass(usize),
     Swap(usize),
     Remove(usize),
+    /// Another effect in its place (chosen in the browser).
+    Replace(usize),
 }
 
 /// Lists for the menus, fetched when the setup changes (JSFX when the menu opens), not on
@@ -74,6 +76,8 @@ struct Browser {
     selected: Option<(String, String)>,
     /// The pair effects are added to.
     target: usize,
+    /// Replacing this effect (pair, slot) instead of adding one.
+    replace: Option<(usize, Uuid)>,
 }
 
 pub struct App {
@@ -706,6 +710,9 @@ impl App {
                     action = Some(FxAction::Swap(index));
                 }
                 ui.separator();
+                if ui.button("Replace…").clicked() {
+                    action = Some(FxAction::Replace(index));
+                }
                 if ui.button("Remove").clicked() {
                     action = Some(FxAction::Remove(index));
                 }
@@ -755,6 +762,9 @@ impl App {
                     action = Some(FxAction::Swap(index));
                 }
                 ui.separator();
+                if ui.button("Replace…").clicked() {
+                    action = Some(FxAction::Replace(index));
+                }
                 if ui.button("Remove").clicked() {
                     action = Some(FxAction::Remove(index));
                 }
@@ -779,6 +789,13 @@ impl App {
             Some(FxAction::Remove(i)) => {
                 self.model.remove_slot(pair, i);
                 self.edited = true;
+            }
+            Some(FxAction::Replace(i)) => {
+                if let Some(slot) = self.model.chains[pair].get(i) {
+                    self.browser.target = pair;
+                    self.browser.replace = Some((pair, slot.id));
+                    self.open(View::Browser);
+                }
             }
             None => {}
         }
@@ -1107,6 +1124,7 @@ impl App {
 
     fn open_browser(&mut self, pair: usize) {
         self.browser.target = pair;
+        self.browser.replace = None;
         self.open(View::Browser);
     }
 
@@ -1141,18 +1159,46 @@ impl App {
         items
     }
 
-    /// Adds the effect (or loads the chain) to the target pair.
+    /// Adds the effect (or loads the chain) to the target pair – or puts it in the place of
+    /// the effect being replaced, with that one's gain staging and bypass.
     fn browser_use(&mut self, item: &BrowserEntry) {
         let pair = self.browser.target;
         if pair >= self.model.chains.len() {
             return;
         }
+        let replace = self.browser.replace.take().filter(|(p, _)| *p == pair && item.kind != "chain");
+        let before: Vec<Uuid> = self.model.chains[pair].iter().map(|s| s.id).collect();
+        self.browser_add(item, pair, replace.is_none());
+        let Some((_, old)) = replace else { return };
+        // The new one is the slot that wasn't there before; it goes in the old one's place.
+        let chain = &self.model.chains[pair];
+        let (Some(new_index), Some(old_index)) =
+            (chain.iter().position(|s| !before.contains(&s.id)), chain.iter().position(|s| s.id == old))
+        else {
+            return;
+        };
+        let mut slot = self.model.chains[pair].remove(new_index);
+        let previous = &self.model.chains[pair][old_index];
+        slot.bypassed = previous.bypassed;
+        slot.input_gain = previous.input_gain;
+        slot.output_gain = previous.output_gain;
+        let id = slot.id;
+        self.model.chains[pair].insert(old_index, slot);
+        self.model.remove_slot(pair, old_index + 1);
+        self.edited = true;
+        self.open_effect(pair, id);
+    }
+
+    /// Adds the effect (or loads the chain) to the end of the pair's chain; `open`: shows it.
+    fn browser_add(&mut self, item: &BrowserEntry, pair: usize, open: bool) {
         let label = self.model.pair_label(pair);
         match item.kind.as_str() {
             "eq" => {
                 if let Some(id) = self.model.add_eq(pair) {
                     self.edited = true;
-                    self.open_effect(pair, id);
+                    if open {
+                        self.open_effect(pair, id);
+                    }
                 }
             }
             "chain" => {
@@ -1167,7 +1213,7 @@ impl App {
                 };
                 self.command(&format!("add {label} {what}"));
                 self.fetch();
-                if let Some(id) = self.model.chains[pair].last().filter(|_| self.error.is_none()).map(|s| s.id) {
+                if let Some(id) = self.model.chains[pair].last().filter(|_| open && self.error.is_none()).map(|s| s.id) {
                     self.open_effect(pair, id);
                 }
             }
@@ -1218,6 +1264,9 @@ impl App {
                             _ => item.category.clone(),
                         });
                     }
+                    None if self.browser.replace.is_some() => {
+                        ui.weak(format!("{} effects · double-click replaces the effect on {}", items.len(), self.model.pair_label(self.browser.target)));
+                    }
                     None => {
                         ui.weak(format!("{} effects · double-click adds to {}", items.len(), self.model.pair_label(self.browser.target)));
                     }
@@ -1232,7 +1281,7 @@ impl App {
                         if ui.add(egui::Button::new("Load").selected(true)).clicked() {
                             self.browser_use(&item);
                         }
-                    } else if ui.add(egui::Button::new("Add").selected(true)).clicked() {
+                    } else if ui.add(egui::Button::new(if self.browser.replace.is_some() { "Replace" } else { "Add" }).selected(true)).clicked() {
                         self.browser_use(&item);
                     }
                 });

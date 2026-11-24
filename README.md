@@ -392,6 +392,10 @@ By default a source has one chain for all mixes it is in, and it runs only once.
 source a chain of its own (the link button in its strip, or its context menu), or use the chain
 another mix gave it – mixes that use the same chain share it, so it runs once for all of them.
 
+**Drag** a source by its head onto another mix to move it there, or onto the Mac's mix to take
+it out of its mix. The Mac's mix strip lists the applications playing in it; drag one onto a mix
+to add it there.
+
 An application in a mix is taken out of the Mac's mix and plays only through its mixes. It gets a
 tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
 follow. Mixes are saved for all interfaces (not yet in scenes) and play on the interface

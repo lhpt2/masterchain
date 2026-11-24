@@ -19,6 +19,11 @@ version uses too.
   Mac's mix; the Mac's mix strip shows and sets the pairs that play it. Applications in a mix are taken out of the Mac's mix (each gets a
   tap of its own, helpers included; the taps follow when apps start or quit). Runs in the
   shared engine.
+- Mixer: drag sources between mixes, or onto the Mac's mix to take them out; the Mac's mix
+  lists the applications playing in it (drag them into a mix); the add-source menu opens at
+  the mouse.
+- Effects window: a context menu on the effect list's empty space to add effects, and a hint
+  below the last effect that a double-click adds one.
 - Effect chains per mix source: by default one per application or input, shared by all its
   mixes and run once; a mix can give a source a chain of its own, or use another mix's. They
   work like the pairs' chains, automatic gain compensation included.

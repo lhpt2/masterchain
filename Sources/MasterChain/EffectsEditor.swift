@@ -210,6 +210,19 @@ struct EffectsEditorView: View {
     }
     #endif
 
+    /// The effect list's context menu (on its empty space): add an effect.
+    @ViewBuilder
+    private var addEffectMenu: some View {
+        Button("Add effect…") { addEffect() }
+            .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #if !MINIMAL
+        Button("Add 10-band EQ") {
+            if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
+        }
+        .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #endif
+    }
+
     /// Add an effect: the plugin browser, or – in the Minimal version, which has only the EQ –
     /// a 10-band EQ right away.
     private func addEffect() {
@@ -291,16 +304,26 @@ struct EffectsEditorView: View {
                             .frame(maxWidth: .infinity, minHeight: 60)
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { addEffect() }
+                            .contextMenu { addEffectMenu }
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
                         slotRow(slot, index: index)
                     }
                     // The empty space below the effects (inside the scroll view, which takes
                     // the clicks): a double-click adds an effect.
-                    Color.clear
-                        .frame(maxWidth: .infinity, minHeight: 240)
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { addEffect() }
+                    VStack {
+                        if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
+                            Label("Double-click to add an effect", systemImage: "plus.circle")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 6)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 240)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { addEffect() }
+                    .contextMenu { addEffectMenu }
                 }
                 .padding(.trailing, 4)
             }

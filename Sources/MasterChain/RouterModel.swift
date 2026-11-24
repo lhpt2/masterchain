@@ -1013,6 +1013,80 @@ final class RouterModel: ObservableObject {
         updateMix(mix) { $0.sources.removeAll { $0.id == source } }
     }
 
+    /// Moves a source from one mix to another (with its level, pan and chain), or – `to` nil –
+    /// out of the mix (an application then plays in the Mac's mix again, unless another mix
+    /// takes it). Into a mix that has it already: only taken out of the first.
+    func moveSource(_ source: UUID, from mix: UUID, to target: UUID?) {
+        guard target != mix,
+              let moved = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) else { return }
+        var mixes = inputMixes
+        if let from = mixes.firstIndex(where: { $0.id == mix }) { mixes[from].sources.removeAll { $0.id == source } }
+        if let target, let to = mixes.firstIndex(where: { $0.id == target }),
+           !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
+            mixes[to].sources.append(moved)
+        }
+        inputMixes = mixes
+    }
+
+    /// Applications that play in the Mac's mix now: running ones that use audio (they or their
+    /// helpers) and are in no input mix.
+    func mainMixApps() -> [(bundleID: String, name: String)] {
+        let processes = CA.audioProcesses().map(\.bundleID)
+        let captured = Set(InputMixStorage.capturedApps(inputMixes))
+        return runningApps().filter { app in
+            !captured.contains(app.bundleID) && processes.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+        }
+    }
+
+    /// What is dragged in the mixer: a mix's source, or an application of the Mac's mix.
+    enum MixerDrag {
+        case source(mix: UUID, source: UUID)
+        case app(bundleID: String, name: String)
+
+        var text: String {
+            switch self {
+            case .source(let mix, let source): return "masterchain-source:\(mix.uuidString):\(source.uuidString)"
+            case .app(let bundleID, let name): return "masterchain-app:\(bundleID):\(name)"
+            }
+        }
+
+        init?(_ text: String) {
+            let parts = text.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { return nil }
+            switch parts[0] {
+            case "masterchain-source":
+                guard let mix = UUID(uuidString: parts[1]), let source = UUID(uuidString: parts[2]) else { return nil }
+                self = .source(mix: mix, source: source)
+            case "masterchain-app":
+                self = .app(bundleID: parts[1], name: parts[2])
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// A drop in the mixer: on a mix (`target`), or on the Mac's mix (nil). Returns whether it
+    /// did something.
+    @discardableResult
+    func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        var done = false
+        for item in items {
+            switch MixerDrag(item) {
+            case .source(let mix, let source):
+                guard mix != target else { continue }
+                moveSource(source, from: mix, to: target)
+                done = true
+            case .app(let bundleID, let name):
+                guard let target else { continue }
+                addSource(.app(bundleID: bundleID, name: name), to: target)
+                done = true
+            case nil:
+                continue
+            }
+        }
+        return done
+    }
+
     /// Meter levels of the input mixes as shown: peaks falling by 20 dB/s.
     private var mixMeterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
 

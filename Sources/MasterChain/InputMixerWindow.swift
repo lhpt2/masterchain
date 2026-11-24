@@ -115,6 +115,7 @@ private struct MixGroup: View {
     @EnvironmentObject private var model: RouterModel
     let index: Int
     let mix: InputMix
+    @State private var targeted = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
@@ -126,8 +127,62 @@ private struct MixGroup: View {
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.2)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        // Sources dragged from other mixes, applications from the Mac's mix.
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: mix.id)
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+/// What a dragged source looks like.
+private struct SourceDragPreview: View {
+    @EnvironmentObject private var model: RouterModel
+    let kind: MixSource.Kind
+
+    var body: some View {
+        HStack(spacing: 6) {
+            SourceIcon(kind: kind).frame(width: 24, height: 24)
+            Text(model.sourceName(kind)).font(.callout.weight(.semibold))
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.regularMaterial))
+    }
+}
+
+/// The applications playing in the Mac's mix (in no input mix), to drag into a mix.
+private struct MainMixApps: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            let apps = model.mainMixApps()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    if apps.isEmpty {
+                        Text("No applications").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    ForEach(apps, id: \.bundleID) { app in
+                        let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
+                        HStack(spacing: 4) {
+                            SourceIcon(kind: kind).frame(width: 16, height: 16)
+                            Text(app.name).font(.caption).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+                        .contentShape(Rectangle())
+                        .draggable(RouterModel.MixerDrag.app(bundleID: app.bundleID, name: app.name).text) {
+                            SourceDragPreview(kind: kind)
+                        }
+                        .help("Drag onto a mix to take it out of the Mac's mix")
+                    }
+                }
+            }
+        }
+        .frame(height: 110)
     }
 }
 
@@ -175,11 +230,12 @@ private struct FaderArea<Content: View>: View {
 /// A channel strip's frame.
 private struct StripBackground: ViewModifier {
     var highlighted = false
+    var width: CGFloat?
 
     func body(content: Content) -> some View {
         content
             .padding(6)
-            .frame(width: highlighted ? 124 : 108)
+            .frame(width: width ?? (highlighted ? 124 : 108))
             .frame(maxHeight: .infinity, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
@@ -199,6 +255,11 @@ private struct SourceStrip: View {
                 SourceIcon(kind: source.kind)
             } title: {
                 Text(model.sourceName(source.kind))
+            }
+            .contentShape(Rectangle())
+            // Drag it by its head onto another mix, or onto the Mac's mix to take it out.
+            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
+                SourceDragPreview(kind: source.kind)
             }
             .help(subtitle)
 
@@ -379,6 +440,7 @@ private struct MixStrip: View {
 /// mute apply before the routing, wherever the outputs play it.
 private struct MainMixStrip: View {
     @EnvironmentObject private var model: RouterModel
+    @State private var targeted = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -392,9 +454,11 @@ private struct MainMixStrip: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 MainOutputsMenu()
+                Text("Applications").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                MainMixApps()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 96, alignment: .top)
 
             Color.clear.frame(height: 22)
 
@@ -418,7 +482,12 @@ private struct MainMixStrip: View {
             DecibelText(db: model.mainMixVolumeDB)
             Spacer(minLength: 0)
         }
-        .modifier(StripBackground(highlighted: true))
+        .modifier(StripBackground(highlighted: true, width: 150))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: targeted ? 2 : 0))
+        // A source dragged here leaves its mix (an application plays in the Mac's mix again).
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: nil)
+        } isTargeted: { targeted = $0 }
     }
 }
 
@@ -490,35 +559,8 @@ private struct AddSourceStrip: View {
     let mix: InputMix
 
     var body: some View {
-        Menu {
-            Section("Running applications") {
-                let apps = model.runningApps()
-                if apps.isEmpty { Text("None") }
-                ForEach(apps, id: \.bundleID) { app in
-                    let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
-                    Button(app.name) { model.addSource(kind, to: mix.id) }
-                        .disabled(contains(kind))
-                }
-            }
-            let names = model.inputNames
-            if !names.isEmpty {
-                Section("Inputs of the interface (mono)") {
-                    ForEach(Array(names.enumerated()), id: \.offset) { channel, name in
-                        let kind = MixSource.Kind.input(channel: channel)
-                        Button(name) { model.addSource(kind, to: mix.id) }
-                            .disabled(contains(kind))
-                    }
-                }
-            }
-            if names.count >= 2 {
-                Section("Input pairs (stereo)") {
-                    ForEach(Array(stride(from: 0, to: names.count - 1, by: 2)), id: \.self) { first in
-                        let kind = MixSource.Kind.inputPair(firstChannel: first)
-                        Button(model.sourceName(kind)) { model.addSource(kind, to: mix.id) }
-                            .disabled(contains(kind))
-                    }
-                }
-            }
+        Button {
+            showMenu()
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: "plus.circle").font(.title2)
@@ -530,9 +572,7 @@ private struct AddSourceStrip: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
         .frame(width: 64)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4])))
@@ -540,8 +580,63 @@ private struct AddSourceStrip: View {
         .help("Add a running application or inputs of the interface")
     }
 
-    private func contains(_ kind: MixSource.Kind) -> Bool {
-        mix.sources.contains { $0.kind.key == kind.key }
+    /// The menu right where the mouse is (a SwiftUI menu would open at the strip's edge).
+    private func showMenu() {
+        let menu = NSMenu()
+        func add(_ kind: MixSource.Kind, _ title: String) {
+            let item = ClosureMenuItem(title: title) { model.addSource(kind, to: mix.id) }
+            item.isEnabled = !mix.sources.contains { $0.kind.key == kind.key }
+            menu.addItem(item)
+        }
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: String(localized: "Running applications")))
+        let apps = model.runningApps()
+        if apps.isEmpty {
+            let none = NSMenuItem(title: String(localized: "None"), action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+        }
+        for app in apps {
+            add(.app(bundleID: app.bundleID, name: app.name), app.name)
+            if let icon = model.appIcon(app.bundleID)?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                menu.items.last?.image = icon
+            }
+        }
+        let names = model.inputNames
+        if !names.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: String(localized: "Inputs of the interface (mono)")))
+            for (channel, name) in names.enumerated() { add(.input(channel: channel), name) }
+        }
+        if names.count >= 2 {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: String(localized: "Input pairs (stereo)")))
+            for first in stride(from: 0, to: names.count - 1, by: 2) {
+                let kind = MixSource.Kind.inputPair(firstChannel: first)
+                add(kind, model.sourceName(kind))
+            }
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
+/// A menu item that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    @objc private func run() {
+        handler()
     }
 }
 

@@ -4,8 +4,10 @@ import MasterChainCore
 import SwiftUI
 
 /// Opens the effects editor in a regular window (the menu bar popover is too small for it).
+/// While it is open, MasterChain shows its icon in the Dock (and in the app switcher), like a
+/// regular app; otherwise it lives in the menu bar only.
 @MainActor
-final class EffectsWindowController {
+final class EffectsWindowController: NSObject, NSWindowDelegate {
     private unowned let model: RouterModel
     private var window: NSWindow?
     private let selection = EffectsSelection()
@@ -13,12 +15,23 @@ final class EffectsWindowController {
 
     init(model: RouterModel) {
         self.model = model
+        super.init()
+    }
+
+    /// The Dock icon while the window is open.
+    private func showInDock(_ shown: Bool) {
+        NSApp.setActivationPolicy(shown ? .regular : .accessory)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        showInDock(false)
     }
 
     var isVisible: Bool { window?.isVisible ?? false }
 
     func hide() {
         window?.orderOut(nil)
+        showInDock(false)
     }
 
     func show(pair: Int?, slot: UUID?) {
@@ -34,6 +47,7 @@ final class EffectsWindowController {
             window.setContentSize(NSSize(width: 960, height: 680))
             window.setFrameAutosaveName("MasterChainEffects")
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.center()
             // Gain staging in the title bar, like the rack and plugin windows.
             let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environmentObject(model))
@@ -51,6 +65,7 @@ final class EffectsWindowController {
             }
             updateTint()
         }
+        showInDock(true)
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -238,6 +253,13 @@ struct EffectsEditorView: View {
                     Text("Chain").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
+                // The same toggle as in the title bar, next to the chain's menu.
+                Toggle(isOn: $model.showGainStaging) {
+                    Image(systemName: "gauge.with.needle")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Show input/output gain and level meters for each effect")
                 ChainsMenu(pair: selection.pair)
             }
 

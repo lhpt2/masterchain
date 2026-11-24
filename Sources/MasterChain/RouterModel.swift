@@ -431,9 +431,19 @@ final class RouterModel: ObservableObject {
     /// Why an Audio Unit slot isn't running, by slot.
     @Published private(set) var auErrors: [UUID: String] = [:]
     private var auStateTimer: Timer?
-    /// The Audio Unit interface shown in the effects window, per slot (with the unit it belongs
-    /// to). Kept and reused: many units hand out their interface only once.
-    private var auInterfaces: [String: (slot: UUID, unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// Each Audio Unit's interface, per slot (with the unit it belongs to): asked for once and
+    /// then moved between the places that show it. Many plugins have only one interface – asking
+    /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
+    private var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// Which place shows a slot's interface ("window", "effects", "rack", "menu").
+    private var auInterfaceOwners: [UUID: String] = [:]
+    /// Places waiting while a unit is asked for its interface (it's asked only once).
+    private var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
+    /// Units that gave no interface when asked.
+    private var auWithoutInterface: Set<ObjectIdentifier> = []
+    /// The last picture of each interface, for the previews (taken at most once a second: drawing
+    /// a plugin's interface off-screen can be slow).
+    private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
     #endif
     private let defaults = UserDefaults.standard
 
@@ -1748,64 +1758,73 @@ final class RouterModel: ObservableObject {
     /// A picture of the slot's interface where another place shows it (for a live preview);
     /// `nil` if none is on screen. Interfaces from another process (AUv3) may come out empty.
     func audioUnitInterfaceSnapshot(_ slotID: UUID, place: String) -> NSImage? {
-        let key = "\(slotID.uuidString)-\(place)"
-        guard let other = auInterfaces.first(where: { $0.value.slot == slotID && $0.key != key }) else { return nil }
-        let view = other.value.controller.view
+        guard audioUnitInterfaceShownElsewhere(slotID, place: place), let kept = auControllers[slotID] else { return nil }
+        if let last = auSnapshots[slotID], Date().timeIntervalSince(last.time) < 1 { return last.image }
+        let view = kept.controller.view
         // Only from a window that's actually on screen (no work for hidden or covered ones).
         guard let window = view.window, window.isVisible, window.occlusionState.contains(.visible),
               view.bounds.width > 1, view.bounds.height > 1,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return auSnapshots[slotID]?.image }
         view.cacheDisplay(in: view.bounds, to: rep)
         let image = NSImage(size: view.bounds.size)
         image.addRepresentation(rep)
+        auSnapshots[slotID] = (Date(), image)
         return image
     }
 
     /// Whether another place than `place` shows the slot's interface right now.
     func audioUnitInterfaceShownElsewhere(_ slotID: UUID, place: String) -> Bool {
-        let key = "\(slotID.uuidString)-\(place)"
-        return auInterfaces.contains { $0.value.slot == slotID && $0.key != key }
+        guard auControllers[slotID] != nil, let owner = auInterfaceOwners[slotID] else { return false }
+        return owner != place
     }
 
-    /// Moves a slot's interface from the place showing it to `place` (for units that hand out
-    /// only one interface): the other place then offers to take it back.
+    /// Brings a slot's interface to `place` (asked for there: opening its window, choosing
+    /// "Interface", clicking a preview); the place that showed it then shows a preview.
     func claimAudioUnitInterface(_ slotID: UUID, place: String) {
-        let key = "\(slotID.uuidString)-\(place)"
-        guard auInterfaces[key] == nil,
-              let other = auInterfaces.first(where: { $0.value.slot == slotID && $0.key != key }) else { return }
-        auInterfaces[key] = other.value
-        auInterfaces[other.key] = nil
+        guard auInterfaceOwners[slotID] != place else { return }
+        auInterfaceOwners[slotID] = place
         auInterfaceRevision += 1
     }
 
     /// Gives up a place's interface (its window closed): another place can show it then.
     func releaseAudioUnitInterface(_ slotID: UUID, place: String) {
-        let key = "\(slotID.uuidString)-\(place)"
-        guard auInterfaces.removeValue(forKey: key) != nil else { return }
+        guard auInterfaceOwners[slotID] == place else { return }
+        auInterfaceOwners[slotID] = nil
         auInterfaceRevision += 1
     }
 
-    /// The slot's interface for `place`. One place at a time shows it: many plugins (JUCE ones,
-    /// for example) have only one interface and hand it to whoever asks last, leaving the place
-    /// that showed it empty without saying so. The other places show a preview of it and can
-    /// bring it to them (`claimAudioUnitInterface`); `completion` gets `nil` for them.
+    /// The slot's interface for `place`, if it is shown there: the place that asks first (or
+    /// claims it) shows it; the others get `nil` and show a preview with a click to bring it.
     func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String,
                             completion: @escaping (NSViewController?) -> Void) {
-        let key = "\(slotID.uuidString)-\(place)"
-        if let kept = auInterfaces[key], kept.unit == ObjectIdentifier(unit) {
-            completion(kept.controller)
+        let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
+        if let kept = auControllers[slotID], kept.unit == unitID {
+            if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = place }
+            completion(auInterfaceOwners[slotID] == place ? kept.controller : nil)
             return
         }
-        if auInterfaces.contains(where: { $0.value.slot == slotID && $0.key != key && $0.value.unit == ObjectIdentifier(unit) }) {
+        if auWithoutInterface.contains(unitID) {
             completion(nil)
             return
         }
-        let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
+        if auInterfaceRequests[slotID] != nil {
+            auInterfaceRequests[slotID]?.append((place, completion))
+            return
+        }
+        auInterfaceRequests[slotID] = [(place, completion)]
         unit.requestViewController { [weak self] controller in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if let controller { self?.auInterfaces[key] = (slotID, unitID, controller) }
-                    completion(controller)
+                    guard let self else { return }
+                    let waiting = self.auInterfaceRequests.removeValue(forKey: slotID) ?? []
+                    if let controller {
+                        self.auControllers[slotID] = (unitID, controller)
+                        if self.auInterfaceOwners[slotID] == nil { self.auInterfaceOwners[slotID] = waiting.first?.place }
+                    } else {
+                        self.auWithoutInterface.insert(unitID)
+                    }
+                    let owner = self.auInterfaceOwners[slotID]
+                    for request in waiting { request.completion(request.place == owner ? controller : nil) }
                 }
             }
         }
@@ -2115,9 +2134,13 @@ final class RouterModel: ObservableObject {
         #if AUDIO_UNITS
         loadedAUs = loadedAUs.filter { slotIDs.contains($0.key) }
         // Kept interfaces of removed slots or replaced units go.
-        auInterfaces = auInterfaces.filter { _, kept in
-            (nodes[kept.slot] as? AUNode).map { ObjectIdentifier($0.unit) == kept.unit } ?? false
-        }
+        let liveUnits = Dictionary(uniqueKeysWithValues: nodes.compactMap { id, node in
+            (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
+        })
+        auControllers = auControllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }
+        auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
+        auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

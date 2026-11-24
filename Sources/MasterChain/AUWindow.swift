@@ -321,31 +321,27 @@ struct AUWindowPreview: View {
     let onClaim: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 1 : 0.2)) { _ in
-            if let image = model.audioUnitInterfaceSnapshot(slotID, place: "window") {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .overlay(alignment: .bottom) {
-                        Text("Preview – click to use the interface here")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(.regularMaterial))
-                            .padding(6)
+        // A click anywhere on it brings the interface here.
+        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 2 : 1)) { _ in
+            Group {
+                if let image = model.audioUnitInterfaceSnapshot(slotID, place: "window") {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .overlay(alignment: .bottom) { AUPreviewNotice() }
+                } else {
+                    VStack(spacing: 6) {
+                        Text("The interface is shown in another place.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Show interface here", action: onClaim)
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onClaim)
-                    .help("Live preview of the interface shown in another place. Click to use it here.")
-            } else {
-                VStack(spacing: 6) {
-                    Text("The interface is shown in another place.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button("Show interface here", action: onClaim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onClaim)
+            .help("Live preview of the interface shown in another place. Click to use it here.")
         }
     }
 }

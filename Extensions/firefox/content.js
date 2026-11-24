@@ -17,6 +17,15 @@
   let chooser = null;
 
   const supported = typeof HTMLMediaElement.prototype.setSinkId === "function";
+  // Embedded frames follow the page quietly (Firefox lets a frame of another site choose a
+  // device only if the page allows it): no box, no answer to the popup.
+  const isTop = window === window.top;
+
+  /// The page script (page.js) routes what this script can't reach: elements played without
+  /// being in the page, Web Audio.
+  function tellPage(renew) {
+    document.dispatchEvent(new CustomEvent("masterchain-sink", { detail: JSON.stringify({ id: deviceId, renew }) }));
+  }
 
   async function stored() {
     const all = (await browser.storage.local.get(STORAGE))[STORAGE] || {};
@@ -76,16 +85,18 @@
     removeChooser();
     if (!number) {
       deviceId = "";
+      tellPage(false);
       await applyAll();
       return { ok: true };
     }
     const id = await idFor(number);
     if (id) {
       deviceId = id;
+      tellPage(true);
       if (await applyAll(true)) return { ok: true };
     }
     // Firefox wants the site allowed first: through its chooser, after a click in the page.
-    showChooser(number);
+    if (isTop) showChooser(number);
     return { ok: false, error: "needsClick" };
   }
 
@@ -116,6 +127,7 @@
         const device = await navigator.mediaDevices.selectAudioOutput();
         deviceId = device.deviceId;
         await store(number, device.deviceId, device.label);
+        tellPage(true);
         await applyAll();
         browser.runtime.sendMessage({ type: "chosen", slot: number, label: device.label });
         removeChooser();
@@ -137,7 +149,7 @@
         node.querySelectorAll && node.querySelectorAll("audio, video").forEach(apply);
       }
     }
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  }).observe(document, { childList: true, subtree: true });
 
   // Elements outside the document (new Audio()) can't be found; when one in it starts
   // playing, make sure it plays to the device (e.g. after a player reset it).
@@ -146,7 +158,14 @@
   }, true);
 
   browser.runtime.onMessage.addListener(message => {
-    if (message.type === "route") return route(message.slot);
+    if (message.type === "route") {
+      if (!isTop) {
+        route(message.slot);
+        return;
+      }
+      return route(message.slot);
+    }
+    if (!isTop) return;
     // The popup: the names this site knows the devices by.
     if (message.type === "names") {
       return Promise.all([stored(), listed()]).then(([known, devices]) => {

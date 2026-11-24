@@ -17,10 +17,12 @@ function save() {
 }
 
 /// The device's number on the toolbar button.
+const button = browser.action || browser.browserAction;
+
 function badge(tabId) {
   const slot = routes.get(tabId);
-  browser.browserAction.setBadgeText({ tabId, text: slot ? String(slot) : "" }).catch(() => {});
-  browser.browserAction.setBadgeBackgroundColor({ tabId, color: "#2f6fd6" }).catch(() => {});
+  button.setBadgeText({ tabId, text: slot ? String(slot) : "" }).catch(() => {});
+  button.setBadgeBackgroundColor({ tabId, color: "#2f6fd6" }).catch(() => {});
 }
 
 function set(tabId, slot) {
@@ -44,6 +46,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
       return Promise.resolve({ slot: routes.get(message.tabId) || null });
     case "set":
       set(message.tabId, message.slot);
+      // All frames get it; the page itself (frame 0) answers.
       return browser.tabs
         .sendMessage(message.tabId, { type: "route", slot: message.slot })
         .catch(() => ({ ok: false, error: "noPage" }));

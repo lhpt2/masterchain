@@ -20,13 +20,16 @@ MasterChain (input mixer → *MasterChain devices* → *Rename…*); the popup s
 current site knows them by. A device that is renamed in place keeps working; if macOS makes it
 anew under the new name, tabs playing to it stop and choose it again.
 
-Not covered: sounds that play only through Web Audio (`AudioContext`, e.g. some games and
-players – Firefox can't send those to another device yet) and audio elements that are never
-added to the page (`new Audio()` without inserting it).
+A script in the page itself (`page.js`) also sends what isn't an element in the page: media
+elements played by scripts without being added to it (`new Audio()`) or inside components
+(shadow DOM), and Web Audio (players, games) – what a page connects to an `AudioContext`'s
+output goes to the device through a hidden media element while the tab is routed (with a
+little more latency). Embedded frames of other sites follow only if Firefox lets them use the
+device (the embedding page decides).
 
 ## Setup
 
-1. In Firefox, `about:config`: set `media.setsinkid.enabled` to `true` (Firefox 116 or newer).
+1. Firefox 128 or newer. In `about:config`: set `media.setsinkid.enabled` to `true`.
 2. In MasterChain's input mixer: *Add source* → *Create MasterChain devices*, then add
    "MasterChain Tab 1" (…) to a mix. Check in Audio MIDI Setup that the devices are there.
 3. Load the extension:
@@ -35,4 +38,7 @@ added to the page (`new Audio()` without inserting it).
    - for keeping it: Firefox only installs signed extensions (except Developer Edition,
      Nightly and ESR with `xpinstall.signatures.required` set to `false`); `make firefox`
      builds `build/masterchain-tabs.xpi`.
-4. On a page with audio: click the extension's button, choose "MasterChain Tab 1".
+4. Allow it on all sites: `about:addons` → MasterChain Tabs → *Permissions* → *Access your data
+   for all websites* (Firefox asks for it with Manifest V3 extensions; without it the extension
+   does nothing on the pages).
+5. On a page with audio: click the extension's button, choose "MasterChain Tab 1".

@@ -149,8 +149,9 @@ struct InputMixerView: View {
                 StereoMixGroup()
                     .padding(.bottom, 8)
             }
-            // Faders take at most about half of a strip's height (the effects above get room).
-            .environment(\.stripFaderHeight, max(100, (geo.size.height - 28) * 0.45))
+            // The effects (and their views) take the top part of the strips, the faders the
+            // rest, down to the bottom.
+            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 0.4))
             }
         }
         .padding(14)
@@ -345,8 +346,8 @@ private struct StripFaderHeightKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The most height a strip's fader takes (3/4 of the strip).
-    var stripFaderHeight: CGFloat {
+    /// The height of a strip's top part: its effects (and their views), outputs.
+    var stripTopHeight: CGFloat {
         get { self[StripFaderHeightKey.self] }
         set { self[StripFaderHeightKey.self] = newValue }
     }
@@ -370,14 +371,22 @@ private struct StripHeader<Icon: View, Title: View>: View {
     }
 }
 
-/// A strip's fader and meters, at most `stripFaderHeight` high.
+/// A strip's fader and meters: the rest of the strip, down to the bottom.
 private struct FaderArea<Content: View>: View {
-    @Environment(\.stripFaderHeight) private var height
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) { content }
-            .frame(maxHeight: height)
+            .frame(maxHeight: .infinity)
+    }
+}
+
+/// A strip's top part (effects, outputs): the same height in all strips, so the faders line up.
+private struct StripTop: ViewModifier {
+    @Environment(\.stripTopHeight) private var height
+
+    func body(content: Content) -> some View {
+        content.frame(height: height, alignment: .top)
     }
 }
 
@@ -441,7 +450,6 @@ private struct SourceStrip: View {
             }
 
             DecibelText(db: source.gainDB)
-            Spacer(minLength: 0)
         }
         .modifier(StripBackground())
         .contextMenu {
@@ -537,7 +545,7 @@ private struct SourceFXList: View {
                 Text("No effects").font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .frame(height: 180, alignment: .top)
+        .modifier(StripTop())
     }
 }
 
@@ -618,7 +626,7 @@ private struct MixStrip: View {
                 OutputPairsMenu(mix: mix)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 180, alignment: .top)
+            .modifier(StripTop())
 
             // (Where the sources have their pan.)
             Color.clear.frame(height: 22)
@@ -641,7 +649,6 @@ private struct MixStrip: View {
             }
 
             DecibelText(db: mix.volumeDB)
-            Spacer(minLength: 0)
         }
         .modifier(StripBackground(highlighted: true))
         .contextMenu {
@@ -669,7 +676,7 @@ private struct MainMixStrip: View {
                 MainOutputsMenu()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 180, alignment: .top)
+            .modifier(StripTop())
 
             Color.clear.frame(height: 22)
 
@@ -691,7 +698,6 @@ private struct MainMixStrip: View {
             }
 
             DecibelText(db: model.mainMixVolumeDB)
-            Spacer(minLength: 0)
         }
         .modifier(StripBackground(highlighted: true))
     }

@@ -79,4 +79,17 @@ final class InputMixTests: XCTestCase {
         XCTAssertEqual(InputMixStorage.capturedApps(mixes), ["org.mozilla.firefox"])
         XCTAssertTrue(tab.isStereo)
     }
+
+    func testSolo() {
+        var mix = InputMix(name: "A", sources: [MixSource(kind: .input(channel: 0)), MixSource(kind: .input(channel: 1), solo: true)])
+        XCTAssertTrue(mix.hasSoloedSource)
+        XCTAssertEqual(mix.sources[0].channelGains(soloInMix: true).left, 0)
+        XCTAssertEqual(mix.sources[1].channelGains(soloInMix: true).left, 1)
+        XCTAssertEqual(mix.gain(soloAmongMixes: true), 0)
+        mix.solo = true
+        XCTAssertEqual(mix.gain(soloAmongMixes: true), 1)
+        // Saved before solo existed.
+        let old = try? JSONDecoder().decode(MixSource.self, from: Data(#"{"id":"\#(UUID().uuidString)","kind":{"input":{"channel":0}},"gainDB":0,"pan":0,"muted":false}"#.utf8))
+        XCTAssertEqual(old?.solo, false)
+    }
 }

@@ -155,16 +155,18 @@ final class StereoRouter {
                 continue
             }
             let mix = isMain ? mainMix : mixes[mixIndex]
+            let soloInMix = mix.hasSoloedSource
             let entries: [McMixSource] = mix.sources.prefix(InputMix.maxSources).compactMap { source -> McMixSource? in
                 guard let k = index[source.chainKey] else { return nil }
-                let gains = source.channelGains
+                let gains = source.channelGains(soloInMix: soloInMix)
                 return McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right)
             }
             if isMain {
                 // Its gain is the stereo mix's own (set with setMainGain); never on pairs itself.
                 mc_engine_set_mix(rustEngine, mixIndex, !entries.isEmpty, 1, 0, entries, entries.count)
             } else {
-                mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain, mix.outputPairMask, entries, entries.count)
+                mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain(soloAmongMixes: mixes.contains(where: \.solo)),
+                                  mix.outputPairMask, entries, entries.count)
             }
         }
     }

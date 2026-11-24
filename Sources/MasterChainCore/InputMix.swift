@@ -13,6 +13,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Volume after the chain, in dB.
     public var volumeDB: Double
     public var muted: Bool
+    /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
+    public var solo: Bool
     /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
     /// (like the Mac's mix).
     public var outputPairs: [Int]
@@ -23,13 +25,22 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public static let maxMixes = 16
 
     public init(id: UUID = UUID(), name: String, sources: [MixSource] = [], volumeDB: Double = 0, muted: Bool = false,
-                outputPairs: [Int] = []) {
+                solo: Bool = false, outputPairs: [Int] = []) {
         self.id = id
         self.name = name
         self.sources = sources
         self.volumeDB = volumeDB
         self.muted = muted
+        self.solo = solo
         self.outputPairs = outputPairs
+    }
+
+    /// Whether one of its sources is soloed (the mix then plays only those).
+    public var hasSoloedSource: Bool { sources.contains(where: \.solo) }
+
+    /// Its gain among mixes where some are soloed (`soloAmongMixes`): silent unless it is one.
+    public func gain(soloAmongMixes: Bool) -> Float {
+        soloAmongMixes && !solo ? 0 : gain
     }
 
     /// Linear gain of the whole mix.
@@ -49,7 +60,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, outputPairs
+        case id, name, sources, volumeDB, muted, solo, outputPairs
     }
 
     public init(from decoder: Decoder) throws {
@@ -59,6 +70,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         sources = try c.decodeIfPresent([MixSource].self, forKey: .sources) ?? []
         volumeDB = try c.decodeIfPresent(Double.self, forKey: .volumeDB) ?? 0
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
     }
 }
@@ -99,6 +111,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// -1 (left) … 1 (right); for stereo sources the balance.
     public var pan: Double
     public var muted: Bool
+    /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
+    public var solo: Bool
     /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
     /// another chain of the same source (`Kind.key` + "#" + an ID) – of this mix alone, or
     /// shared with other mixes that chose it. Each chain runs once.
@@ -106,13 +120,36 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     public static let gainRange: ClosedRange<Double> = -60...12
 
-    public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false, chain: String? = nil) {
+    public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false,
+                solo: Bool = false, chain: String? = nil) {
         self.id = id
         self.kind = kind
         self.gainDB = gainDB
         self.pan = pan
         self.muted = muted
+        self.solo = solo
         self.chain = chain
+    }
+
+    // Fields added later are optional when decoding.
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, gainDB, pan, muted, solo, chain
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decode(Kind.self, forKey: .kind)
+        gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        chain = try c.decodeIfPresent(String.self, forKey: .chain)
+    }
+
+    /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
+    public func channelGains(soloInMix: Bool) -> (left: Float, right: Float) {
+        soloInMix && !solo ? (0, 0) : channelGains
     }
 
     /// The key of the effect chain it runs through (`SourceChain.key`).

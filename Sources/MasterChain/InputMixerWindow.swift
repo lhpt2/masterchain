@@ -145,8 +145,8 @@ struct InputMixerView: View {
                 StereoMixGroup()
                     .padding(.bottom, 8)
             }
-            // Faders take at most 3/4 of a strip's height.
-            .environment(\.stripFaderHeight, max(120, (geo.size.height - 28) * 0.75))
+            // Faders take at most about half of a strip's height (the effects above get room).
+            .environment(\.stripFaderHeight, max(100, (geo.size.height - 28) * 0.45))
             }
         }
         .padding(14)
@@ -419,8 +419,13 @@ private struct SourceStrip: View {
                 model.updateSource(source.id, in: mix.id) { $0.pan = pan }
             }
 
-            MuteButton(muted: source.muted) {
-                model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
+            HStack(spacing: 4) {
+                MuteButton(muted: source.muted) {
+                    model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
+                }
+                SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
+                    model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
+                }
             }
 
             FaderArea {
@@ -496,28 +501,29 @@ private struct SourceFXList: View {
                 .buttonStyle(.borderless)
                 .help("The source's effect chain, in the effects window")
             }
-            ForEach(effects.prefix(5)) { slot in
+            ForEach(effects.prefix(6)) { slot in
                 Button {
                     if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
                 } label: {
                     Text(model.slotName(slot))
-                        .font(.caption2)
+                        .font(.callout)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
                         .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                        .strikethrough(slot.bypassed)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 3)
-                .background(RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.15)))
+                .padding(.horizontal, 5)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
             }
-            if effects.count > 5 {
-                Text("+\(effects.count - 5)").font(.caption2).foregroundStyle(.secondary)
+            if effects.count > 6 {
+                Text("+\(effects.count - 6)").font(.caption).foregroundStyle(.secondary)
             }
             if effects.isEmpty {
                 Text("No effects").font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .frame(height: 96, alignment: .top)
+        .frame(height: 180, alignment: .top)
     }
 }
 
@@ -562,13 +568,18 @@ private struct MixStrip: View {
                 OutputPairsMenu(mix: mix)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 96, alignment: .top)
+            .frame(height: 180, alignment: .top)
 
             // (Where the sources have their pan.)
             Color.clear.frame(height: 22)
 
-            MuteButton(muted: mix.muted) {
-                model.updateMix(mix.id) { $0.muted.toggle() }
+            HStack(spacing: 4) {
+                MuteButton(muted: mix.muted) {
+                    model.updateMix(mix.id) { $0.muted.toggle() }
+                }
+                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play (the stereo mix plays on)")) {
+                    model.updateMix(mix.id) { $0.solo.toggle() }
+                }
             }
 
             FaderArea {
@@ -608,7 +619,7 @@ private struct MainMixStrip: View {
                 MainOutputsMenu()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 96, alignment: .top)
+            .frame(height: 180, alignment: .top)
 
             Color.clear.frame(height: 22)
 
@@ -871,6 +882,24 @@ private struct DecibelText: View {
         Text(db <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", db))
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
+    }
+}
+
+private struct SoloButton: View {
+    let solo: Bool
+    let help: Text
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("S")
+                .font(.caption.weight(.bold))
+                .frame(width: 30, height: 18)
+                .foregroundStyle(solo ? Color.black : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 3).fill(solo ? Color.yellow : Color.secondary.opacity(0.2)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }
 

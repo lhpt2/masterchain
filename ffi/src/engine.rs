@@ -69,14 +69,22 @@ impl Inputs for Blocks {
     }
 }
 
-/// A source of an input mix: `kind` 0 none, 1 a captured application (`index` among the
-/// applications handed to `mc_engine_process`), 2 a device input (mono), 3 two device inputs
-/// from `index` on (stereo); its linear gains to the mix's left and right.
+/// A mix source: `kind` 0 none, 1 a captured application (`index` among the applications
+/// handed to `mc_engine_process`), 2 a device input (mono), 3 two device inputs from `index` on
+/// (stereo).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct McSourceInput {
+    pub kind: u8,
+    pub index: u32,
+}
+
+/// A source in an input mix: the mix source (index in `mc_engine_set_sources`) and its linear
+/// gains to the mix's left and right.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct McMixSource {
-    pub kind: u8,
-    pub index: u32,
+    pub source: u32,
     pub gain_left: f32,
     pub gain_right: f32,
 }
@@ -241,18 +249,52 @@ pub unsafe extern "C" fn mc_engine_set_mix(engine: *mut McEngine, mix: usize, ac
         let raw: &[McMixSource] = if sources.is_null() { &[] } else { std::slice::from_raw_parts(sources, count) };
         let sources: Vec<shared::MixSource> = raw
             .iter()
+            .map(|s| shared::MixSource { source: s.source as usize, gain_left: s.gain_left, gain_right: s.gain_right })
+            .collect();
+        engine.params.set_mix(mix, active, gain, output_pairs, &sources);
+    })
+}
+
+/// The mix sources (at most MC_MAX_SOURCES): each runs once per block through its own chain
+/// (index MC_SOURCE_CHAIN_BASE + its index in the chains); mixes take them by index. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *const McSourceInput, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let raw: &[McSourceInput] = if sources.is_null() { &[] } else { std::slice::from_raw_parts(sources, count) };
+        let inputs: Vec<shared::MixInput> = raw
+            .iter()
             .map(|s| {
                 let index = s.index as usize;
-                let input = match s.kind {
+                match s.kind {
                     1 => shared::MixInput::App(index),
                     2 => shared::MixInput::Device(index),
                     3 => shared::MixInput::DevicePair(index),
                     _ => shared::MixInput::None,
-                };
-                shared::MixSource { input, gain_left: s.gain_left, gain_right: s.gain_right }
+                }
             })
             .collect();
-        engine.params.set_mix(mix, active, gain, output_pairs, &sources);
+        engine.params.set_sources(&inputs);
+    })
+}
+
+/// A mix source's peaks after its chain since the last call (linear), into `left` and `right`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_source_meters(engine: *mut McEngine, source: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.take_source_meters(source));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
     })
 }
 
@@ -434,9 +476,10 @@ mod tests {
                 McInput { data: second.as_ptr(), stride: 2, frames: 4 },
                 McInput { data: second.as_ptr().add(1), stride: 2, frames: 4 },
             ];
+            mc_engine_set_sources(engine, [McSourceInput { kind: 1, index: 0 }, McSourceInput { kind: 1, index: 1 }].as_ptr(), 2);
             let sources = [
-                McMixSource { kind: 1, index: 1, gain_left: 1.0, gain_right: 0.0 },
-                McMixSource { kind: 1, index: 0, gain_left: 1.0, gain_right: 1.0 },
+                McMixSource { source: 1, gain_left: 1.0, gain_right: 0.0 },
+                McMixSource { source: 0, gain_left: 1.0, gain_right: 1.0 },
             ];
             mc_engine_set_mix(engine, 3, true, 1.0, 0, sources.as_ptr(), 2);
             mc_engine_set_routes(engine, [134u8, 135].as_ptr(), 2); // mix 4 L, R

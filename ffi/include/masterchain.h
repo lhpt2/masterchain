@@ -126,20 +126,32 @@ void mc_engine_set_follows(McEngine *engine, const int16_t *follows, size_t coun
 /* Linear gain per output channel; channels without an entry play at 1. Live. */
 void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 
-/* --- Input mixes: applications captured on their own and device inputs, each mix with its
- * own effect chain (index MC_MIX_CHAIN_BASE + mix in the chains) and gain; played where the
- * routing takes them (sources 128 + 2m / 129 + 2m) and added to the output pairs chosen. */
+/* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
+ * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
+ * the chains) – a source in several mixes isn't run twice; each mix adds up its sources with
+ * their gains and applies its own. Mixes play where the routing takes them (sources 128 + 2m /
+ * 129 + 2m) and on the output pairs chosen. */
 
 #define MC_MAX_MIXES 16
 #define MC_MAX_MIX_SOURCES 32
-#define MC_MIX_CHAIN_BASE 64
+#define MC_MAX_SOURCES 32
+#define MC_SOURCE_CHAIN_BASE 64
 #define MC_MAX_APPS 32
 
 /* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
- * inputs `index` and `index` + 1 (stereo). Gains are linear, to the mix's left and right. */
+ * inputs `index` and `index` + 1 (stereo). */
 typedef struct {
     uint8_t kind;
     uint32_t index;
+} McSourceInput;
+
+/* The mix sources (at most MC_MAX_SOURCES). Live. */
+void mc_engine_set_sources(McEngine *engine, const McSourceInput *sources, size_t count);
+
+/* A source in a mix: its index in mc_engine_set_sources, linear gains to the mix's left and
+ * right. */
+typedef struct {
+    uint32_t source;
     float gain_left;
     float gain_right;
 } McMixSource;
@@ -147,6 +159,9 @@ typedef struct {
 /* output_pairs: bit n adds the mix to pair n (after its chain, before its volume). Live. */
 void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
+
+/* A mix source's peaks after its chain since the last call (linear). */
+void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, float *right);
 
 /* The mix's peaks since the last call (linear). */
 void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);

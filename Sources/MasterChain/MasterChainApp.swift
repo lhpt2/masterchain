@@ -524,7 +524,7 @@ struct RoutingView: View {
                     Section("Input mixes") {
                         ForEach(model.inputMixes.indices, id: \.self) { index in
                             ForEach([false, true], id: \.self) { right in
-                                let title = "\(model.pairLabel(model.mixChain(index))) \(right ? "R" : "L")"
+                                let title = "\(model.mixName(index)) \(right ? "R" : "L")"
                                 Button {
                                     model.setSource(.mix(index, right: right), for: channel)
                                 } label: {

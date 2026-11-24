@@ -113,28 +113,35 @@ final class StereoRouter {
         pushMixes()
     }
 
-    /// The input mixes to the engine (all its places: unused ones off).
+    /// The input mixes and their sources to the engine (all its places: unused ones off).
     private func pushMixes() {
         guard let rustEngine else { return }
-        for index in 0..<Int(MC_MAX_MIXES) {
-            guard index < mixes.count else {
-                mc_engine_set_mix(rustEngine, index, false, 0, 0, nil, 0)
+        let sources = InputMixStorage.sources(mixes)
+        let inputs: [McSourceInput] = sources.map { source -> McSourceInput in
+            switch source.kind {
+            case .app(let bundleID, _):
+                guard let app = capturedApps.firstIndex(of: bundleID) else { return McSourceInput(kind: 0, index: 0) }
+                return McSourceInput(kind: 1, index: UInt32(app))
+            case .input(let channel):
+                return McSourceInput(kind: 2, index: UInt32(max(0, channel)))
+            case .inputPair(let first):
+                return McSourceInput(kind: 3, index: UInt32(max(0, first)))
+            }
+        }
+        mc_engine_set_sources(rustEngine, inputs, inputs.count)
+        let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
+        for mixIndex in 0..<Int(MC_MAX_MIXES) {
+            guard mixIndex < mixes.count else {
+                mc_engine_set_mix(rustEngine, mixIndex, false, 0, 0, nil, 0)
                 continue
             }
-            let mix = mixes[index]
-            let sources: [McMixSource] = mix.sources.prefix(InputMix.maxSources).compactMap { source -> McMixSource? in
+            let mix = mixes[mixIndex]
+            let entries: [McMixSource] = mix.sources.prefix(InputMix.maxSources).compactMap { source -> McMixSource? in
+                guard let k = index[source.chainKey] else { return nil }
                 let gains = source.channelGains
-                switch source.kind {
-                case .app(let bundleID, _):
-                    guard let app = capturedApps.firstIndex(of: bundleID) else { return nil }
-                    return McMixSource(kind: 1, index: UInt32(app), gain_left: gains.left, gain_right: gains.right)
-                case .input(let channel):
-                    return McMixSource(kind: 2, index: UInt32(max(0, channel)), gain_left: gains.left, gain_right: gains.right)
-                case .inputPair(let first):
-                    return McMixSource(kind: 3, index: UInt32(max(0, first)), gain_left: gains.left, gain_right: gains.right)
-                }
+                return McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right)
             }
-            mc_engine_set_mix(rustEngine, index, true, mix.gain, mix.outputPairMask, sources, sources.count)
+            mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain, mix.outputPairMask, entries, entries.count)
         }
     }
 
@@ -143,6 +150,16 @@ final class StereoRouter {
     func setMixes(_ mixes: [InputMix]) {
         self.mixes = Array(mixes.prefix(Int(MC_MAX_MIXES)))
         pushMixes()
+    }
+
+    /// Main thread: a mix source's peaks after its chain (left, right, linear) since the last
+    /// call (index in `InputMixStorage.sources`).
+    func takeSourceMeters(_ index: Int) -> (left: Float, right: Float) {
+        guard let rustEngine else { return (0, 0) }
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_take_source_meters(rustEngine, index, &left, &right)
+        return (left, right)
     }
 
     /// Main thread: an input mix's peaks (left, right, linear) since the last call.

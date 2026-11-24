@@ -15,7 +15,8 @@ enum DockIcon {
 }
 
 /// The input mixer: mixes of running applications and the interface's inputs, each with its
-/// own levels, effect chain and volume, played on output pairs or as a routing source.
+/// own levels and volume (each source with its own effect chain), in the style of REAPER's
+/// mixer: vertical channel strips, a mix's sources followed by its own strip.
 @MainActor
 final class InputMixerWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
@@ -27,7 +28,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Input Mixer")
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 760, height: 560))
+            window.setContentSize(NSSize(width: 900, height: 520))
             window.setFrameAutosaveName("MasterChainInputMixer")
             window.isReleasedWhenClosed = false
             window.delegate = self
@@ -55,25 +56,25 @@ struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Input mixes").font(.title3.weight(.semibold))
-                Spacer()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
                 Button {
                     model.addMix()
                 } label: {
                     Label("New mix", systemImage: "plus")
                 }
                 .disabled(model.inputMixes.count >= InputMix.maxMixes)
-            }
-            Text("Applications in a mix play only through it (taken out of the Mac's mix). A mix plays on the output pairs you choose, or as a source in the outputs' routing (the input menu next to each output).")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if !model.isRunning {
-                Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
+                if !model.isRunning {
+                    Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+                Spacer()
+                Text("Applications in a mix play only through it (taken out of the Mac's mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 420, alignment: .trailing)
             }
             if model.inputMixes.isEmpty {
                 VStack(spacing: 8) {
@@ -83,106 +84,248 @@ struct InputMixerView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(spacing: 12) {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                            InputMixCard(index: index, mix: mix)
+                            MixGroup(index: index, mix: mix)
                         }
                     }
                     .padding(.bottom, 8)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
         }
-        .padding(16)
-        .frame(minWidth: 640, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .topLeading)
+        .padding(14)
+        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
-/// One mix: name, effect chain, outputs, volume and meters, and its sources.
-private struct InputMixCard: View {
+/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
+private struct MixGroup: View {
     @EnvironmentObject private var model: RouterModel
     let index: Int
     let mix: InputMix
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            Divider()
-            if mix.sources.isEmpty {
-                Text("No sources yet: add running applications or inputs of the interface.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(mix.sources) { source in
-                        MixSourceRow(mixID: mix.id, source: source)
-                    }
-                }
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(mix.sources) { source in
+                SourceStrip(mix: mix, source: source)
             }
-            HStack {
-                AddSourceMenu(mix: mix)
-                Spacer()
-                Text("Routing source: \(model.pairLabel(model.mixChain(index))) L / R")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            AddSourceStrip(mix: mix)
+            MixStrip(index: index, mix: mix)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2)))
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.2)))
+    }
+}
+
+/// A channel strip's frame.
+private struct StripBackground: ViewModifier {
+    var highlighted = false
+
+    func body(content: Content) -> some View {
+        content
+            .padding(6)
+            .frame(width: highlighted ? 112 : 96)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+    }
+}
+
+/// A source: its effect chain (shared by all its mixes), pan, mute, level fader with meter,
+/// name.
+private struct SourceStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        VStack(spacing: 6) {
+            SourceFXList(mix: mix, source: source)
+
+            PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
+                model.updateSource(source.id, in: mix.id) { $0.pan = pan }
+            }
+
+            MuteButton(muted: source.muted) {
+                model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
+            }
+
+            HStack(alignment: .bottom, spacing: 4) {
+                VerticalFader(db: source.gainDB, range: MixSource.gainRange) { db in
+                    model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
+                }
+                .help("Level in the mix (double-click: 0 dB)")
+                SourceMeters(mixID: mix.id, source: source)
+            }
+            .frame(maxHeight: .infinity)
+
+            DecibelText(db: source.gainDB)
+
+            HStack(spacing: 3) {
+                SourceIcon(kind: source.kind).frame(width: 14, height: 14)
+                Text(model.sourceName(source.kind))
+                    .font(.caption)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(height: 30)
+            .help(subtitle)
+        }
+        .modifier(StripBackground())
+        .contextMenu {
+            Button("Effects…") { openChain() }
+            ChainChoiceMenu(mix: mix, source: source)
+            Divider()
+            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
+        }
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            TextField("Name", text: Binding(get: { mix.name }, set: { name in model.updateMix(mix.id) { $0.name = name } }))
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 180)
+    private func openChain() {
+        if let chain = model.sourceChain(of: source) { model.showEffectsEditor(pair: chain) }
+    }
 
-            // The mix's effect chain, in the effects window.
-            HStack(spacing: 4) {
-                ChainBypassToggle(pair: model.mixChain(index))
-                Button {
-                    model.showEffectsEditor(pair: model.mixChain(index))
+    private var subtitle: String {
+        switch source.kind {
+        case .app(let bundleID, _):
+            return model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
+        case .input: return String(localized: "Input of the interface (mono)")
+        case .inputPair: return String(localized: "Inputs of the interface (stereo)")
+        }
+    }
+}
+
+/// A source's effect chain as in REAPER's mixer: the effects' names (click opens one), a
+/// button for the effects window, the chain's power button.
+private struct SourceFXList: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        let chainIndex = model.sourceChain(of: source)
+        let effects = model.sourceChainEntry(source.chainKey).effects
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) {
+                if let chainIndex { ChainBypassToggle(pair: chainIndex) }
+                Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                // Which chain: shared, or one of its own.
+                Menu {
+                    ChainChoiceMenu(mix: mix, source: source)
                 } label: {
-                    Label(mix.effects.isEmpty ? String(localized: "Effects…")
-                                              : String(localized: "Effects (\(mix.effects.count))…"),
-                          systemImage: "slider.horizontal.3")
+                    Image(systemName: source.chain == nil ? "link" : "link.badge.plus")
+                        .font(.caption2)
                 }
-                .help("The mix's effect chain, in the effects window")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(source.chain == nil
+                      ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
+                      : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
+                Spacer(minLength: 0)
+                Button {
+                    if let chainIndex { model.showEffectsEditor(pair: chainIndex) }
+                } label: {
+                    Image(systemName: "plus").font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help("The source's effect chain, in the effects window")
             }
+            ForEach(effects.prefix(5)) { slot in
+                Button {
+                    if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                } label: {
+                    Text(model.slotName(slot))
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 3)
+                .background(RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.15)))
+            }
+            if effects.count > 5 {
+                Text("+\(effects.count - 5)").font(.caption2).foregroundStyle(.secondary)
+            }
+            if effects.isEmpty {
+                Text("No effects").font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .frame(height: 96, alignment: .top)
+    }
+}
 
-            OutputPairsMenu(mix: mix)
+/// The chain a source runs through in this mix: the shared one, another one of the same source
+/// (used by other mixes – it then runs once for all of them), or a new one of its own.
+private struct ChainChoiceMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
 
-            Spacer()
+    var body: some View {
+        Section("Effect chain") {
+            ForEach(model.chainChoices(for: source), id: \.key) { choice in
+                Button {
+                    model.setChain(choice.key, for: source.id, in: mix.id)
+                } label: {
+                    if choice.key == source.chain { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                }
+            }
+            Button("New chain for this mix") { model.setChain(nil, newOwn: true, for: source.id, in: mix.id) }
+        }
+    }
+}
 
-            Button {
+/// The mix's own strip: outputs, mute, volume fader with meters, name; where it can be routed.
+private struct MixStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let index: Int
+    let mix: InputMix
+
+    var body: some View {
+        VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Outputs").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                OutputPairsMenu(mix: mix)
+                Text("Routing: \(model.mixName(index)) L/R")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .help("The mix is also a source in the outputs' routing (the input menu next to each output)")
+            }
+            .frame(height: 96, alignment: .top)
+
+            // (Where the sources have their pan.)
+            Color.clear.frame(height: 22)
+
+            MuteButton(muted: mix.muted) {
                 model.updateMix(mix.id) { $0.muted.toggle() }
-            } label: {
-                Image(systemName: mix.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .foregroundStyle(mix.muted ? Color.red : Color.primary)
-                    .frame(width: 18)
             }
-            .buttonStyle(.borderless)
-            .help(mix.muted ? Text("Muted – click to play the mix") : Text("Mute the mix"))
 
-            Slider(value: Binding(get: { mix.volumeDB }, set: { db in model.updateMix(mix.id) { $0.volumeDB = (db * 2).rounded() / 2 } }),
-                   in: InputMix.volumeRange)
-                .frame(width: 140)
-                .help("Volume of the mix, after its effects")
-            Text(String(format: "%+.1f dB", mix.volumeDB))
-                .font(.caption.monospacedDigit())
-                .frame(width: 58, alignment: .trailing)
-                .onTapGesture(count: 2) { model.updateMix(mix.id) { $0.volumeDB = 0 } }
-
-            MixMeters(index: index)
-
-            Button(role: .destructive) {
-                model.removeMix(mix.id)
-            } label: {
-                Image(systemName: "trash")
+            HStack(alignment: .bottom, spacing: 4) {
+                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange) { db in
+                    model.updateMix(mix.id) { $0.volumeDB = db }
+                }
+                .help("Volume of the mix (double-click: 0 dB)")
+                MixMeters(index: index)
             }
-            .buttonStyle(.borderless)
-            .help("Delete the mix")
+            .frame(maxHeight: .infinity)
+
+            DecibelText(db: mix.volumeDB)
+
+            TextField("Name", text: Binding(get: { mix.name }, set: { name in model.updateMix(mix.id) { $0.name = name } }))
+                .textFieldStyle(.plain)
+                .font(.caption.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .frame(height: 30)
+        }
+        .modifier(StripBackground(highlighted: true))
+        .contextMenu {
+            Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
     }
 }
@@ -206,9 +349,10 @@ private struct OutputPairsMenu: View {
                 }
             }
         } label: {
-            Label(outputsTitle, systemImage: "hifispeaker.2")
+            Text(outputsTitle).font(.caption)
         }
-        .fixedSize()
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
         .help("Output pairs of the interface the mix is added to (after their effects, before their volume)")
     }
 
@@ -216,6 +360,203 @@ private struct OutputPairsMenu: View {
         let pairs = mix.outputPairs.filter { $0 < model.pairCount }
         if pairs.isEmpty { return String(localized: "No outputs") }
         return pairs.map { model.pairLabel($0) }.joined(separator: ", ")
+    }
+}
+
+/// An empty strip with the menu to add running applications or the interface's inputs.
+private struct AddSourceStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+
+    var body: some View {
+        Menu {
+            Section("Running applications") {
+                let apps = model.runningApps()
+                if apps.isEmpty { Text("None") }
+                ForEach(apps, id: \.bundleID) { app in
+                    let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
+                    Button(app.name) { model.addSource(kind, to: mix.id) }
+                        .disabled(contains(kind))
+                }
+            }
+            let names = model.inputNames
+            if !names.isEmpty {
+                Section("Inputs of the interface (mono)") {
+                    ForEach(Array(names.enumerated()), id: \.offset) { channel, name in
+                        let kind = MixSource.Kind.input(channel: channel)
+                        Button(name) { model.addSource(kind, to: mix.id) }
+                            .disabled(contains(kind))
+                    }
+                }
+            }
+            if names.count >= 2 {
+                Section("Input pairs (stereo)") {
+                    ForEach(Array(stride(from: 0, to: names.count - 1, by: 2)), id: \.self) { first in
+                        let kind = MixSource.Kind.inputPair(firstChannel: first)
+                        Button(model.sourceName(kind)) { model.addSource(kind, to: mix.id) }
+                            .disabled(contains(kind))
+                    }
+                }
+            }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "plus.circle").font(.title2)
+                Text("Add source").font(.caption)
+            }
+            .foregroundStyle(.secondary)
+            .frame(width: 60)
+            .frame(maxHeight: .infinity)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 64)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4])))
+        .disabled(mix.sources.count >= InputMix.maxSources)
+        .help("Add a running application or inputs of the interface")
+    }
+
+    private func contains(_ kind: MixSource.Kind) -> Bool {
+        mix.sources.contains { $0.kind.key == kind.key }
+    }
+}
+
+// MARK: Strip parts
+
+/// A vertical fader in dB, like a mixing desk's: finer around 0 dB, coarser down low.
+/// Drag to change; double-click for 0 dB.
+private struct VerticalFader: View {
+    let db: Double
+    let range: ClosedRange<Double>
+    let onChange: (Double) -> Void
+
+    private let thumbHeight: CGFloat = 14
+
+    var body: some View {
+        GeometryReader { geo in
+            let travel = max(geo.size.height - thumbHeight, 1)
+            let position = Self.position(db, range: range)
+            ZStack(alignment: .bottom) {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.3))
+                    .frame(width: 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 0 dB mark.
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.6))
+                    .frame(width: 16, height: 1)
+                    .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color(nsColor: .controlColor))
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
+                    .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
+                    .frame(width: 24, height: thumbHeight)
+                    .shadow(radius: 1, y: 1)
+                    .offset(y: -travel * position)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let fraction = 1 - (drag.location.y - thumbHeight / 2) / travel
+                onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+            })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+        }
+        .frame(width: 26)
+        .frame(minHeight: 120)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", db)))
+        .accessibilityAdjustableAction { direction in
+            onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
+        }
+    }
+
+    /// 0…1 on the fader: the gain's fourth root (as faders go), relative to the top.
+    static func position(_ db: Double, range: ClosedRange<Double>) -> Double {
+        let top = pow(10, range.upperBound / 20)
+        let gain = pow(10, min(max(db, range.lowerBound), range.upperBound) / 20)
+        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
+        return max(0, (pow(gain / top, 0.25) - bottom) / (1 - bottom))
+    }
+
+    static func decibels(at position: Double, range: ClosedRange<Double>) -> Double {
+        let top = pow(10, range.upperBound / 20)
+        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
+        let root = bottom + position * (1 - bottom)
+        let db = 20 * log10(max(pow(root, 4) * top, 1e-9))
+        return (min(max(db, range.lowerBound), range.upperBound) * 10).rounded() / 10
+    }
+}
+
+private struct DecibelText: View {
+    let db: Double
+
+    var body: some View {
+        Text(db <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", db))
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+}
+
+private struct MuteButton: View {
+    let muted: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("M")
+                .font(.caption.weight(.bold))
+                .frame(width: 30, height: 18)
+                .foregroundStyle(muted ? Color.white : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 3).fill(muted ? Color.red : Color.secondary.opacity(0.2)))
+        }
+        .buttonStyle(.plain)
+        .help(muted ? Text("Muted – click to hear it") : Text("Mute"))
+    }
+}
+
+/// Pan (mono) or balance (stereo): a small slider, double-click the value for the middle.
+private struct PanControl: View {
+    let pan: Double
+    let stereo: Bool
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Slider(value: Binding(get: { pan }, set: { onChange(abs($0) < 0.04 ? 0 : $0) }), in: -1...1)
+                .controlSize(.mini)
+            Text(text)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .onTapGesture(count: 2) { onChange(0) }
+        }
+        .frame(height: 22)
+        .help(stereo ? Text("Balance (double-click the value for the middle)") : Text("Pan (double-click the value for the middle)"))
+    }
+
+    private var text: String {
+        let percent = Int((pan * 100).rounded())
+        if percent == 0 { return "C" }
+        return percent < 0 ? "\(-percent)L" : "\(percent)R"
+    }
+}
+
+/// A source's level in the mix: after its chain, times its level and pan here.
+private struct SourceMeters: View {
+    @EnvironmentObject private var model: RouterModel
+    let mixID: UUID
+    let source: MixSource
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+            let levels = model.sourceMeters(source, in: mixID)
+            let gains = source.channelGains
+            HStack(spacing: 2) {
+                VerticalLevelMeter(level: levels.left * gains.left, width: 5)
+                VerticalLevelMeter(level: levels.right * gains.right, width: 5)
+            }
+        }
+        .frame(minHeight: 120)
     }
 }
 
@@ -228,105 +569,20 @@ private struct MixMeters: View {
         TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
             let levels = model.mixMeters(index)
             HStack(spacing: 2) {
-                VerticalLevelMeter(level: levels.left, width: 5)
-                VerticalLevelMeter(level: levels.right, width: 5)
+                VerticalLevelMeter(level: levels.left, width: 6)
+                VerticalLevelMeter(level: levels.right, width: 6)
             }
-            .frame(height: 26)
         }
+        .frame(minHeight: 120)
     }
 }
 
-/// A source: what it is, level, pan, mute, remove.
-private struct MixSourceRow: View {
+private struct SourceIcon: View {
     @EnvironmentObject private var model: RouterModel
-    let mixID: UUID
-    let source: MixSource
+    let kind: MixSource.Kind
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon.frame(width: 20, height: 20)
-            Text(title)
-                .lineLimit(1)
-                .frame(width: 180, alignment: .leading)
-                .help(subtitle)
-
-            Button {
-                model.updateSource(source.id, in: mixID) { $0.muted.toggle() }
-            } label: {
-                Image(systemName: source.muted ? "speaker.slash.fill" : "speaker.wave.2")
-                    .foregroundStyle(source.muted ? Color.red : Color.secondary)
-                    .frame(width: 18)
-            }
-            .buttonStyle(.borderless)
-            .help(source.muted ? Text("Muted – click to hear it in the mix") : Text("Mute in this mix"))
-
-            Slider(value: Binding(get: { source.gainDB },
-                                  set: { db in model.updateSource(source.id, in: mixID) { $0.gainDB = (db * 2).rounded() / 2 } }),
-                   in: MixSource.gainRange)
-                .frame(minWidth: 120)
-                .help("Level in the mix")
-            Text(String(format: "%+.1f dB", source.gainDB))
-                .font(.caption.monospacedDigit())
-                .frame(width: 58, alignment: .trailing)
-                .onTapGesture(count: 2) { model.updateSource(source.id, in: mixID) { $0.gainDB = 0 } }
-
-            Text("Pan").font(.caption).foregroundStyle(.secondary)
-            Slider(value: Binding(get: { source.pan },
-                                  set: { pan in model.updateSource(source.id, in: mixID) { $0.pan = abs(pan) < 0.04 ? 0 : pan } }),
-                   in: -1...1)
-                .frame(width: 90)
-                .help(isStereo ? Text("Balance (double-click the value for the middle)") : Text("Pan (double-click the value for the middle)"))
-            Text(panText)
-                .font(.caption.monospacedDigit())
-                .frame(width: 34, alignment: .trailing)
-                .onTapGesture(count: 2) { model.updateSource(source.id, in: mixID) { $0.pan = 0 } }
-
-            Button {
-                model.removeSource(source.id, from: mixID)
-            } label: {
-                Image(systemName: "minus.circle")
-            }
-            .buttonStyle(.borderless)
-            .help("Remove from the mix")
-        }
-    }
-
-    private var isStereo: Bool {
-        if case .input = source.kind { return false }
-        return true
-    }
-
-    private var panText: String {
-        let percent = Int((source.pan * 100).rounded())
-        if percent == 0 { return "C" }
-        return percent < 0 ? "L\(-percent)" : "R\(percent)"
-    }
-
-    private var title: String {
-        switch source.kind {
-        case .app(_, let name): return name
-        case .input(let channel): return inputName(channel)
-        case .inputPair(let first): return "\(inputName(first)) + \(inputName(first + 1))"
-        }
-    }
-
-    private var subtitle: String {
-        switch source.kind {
-        case .app(let bundleID, _):
-            return model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
-        case .input: return String(localized: "Input of the interface (mono)")
-        case .inputPair: return String(localized: "Inputs of the interface (stereo)")
-        }
-    }
-
-    private func inputName(_ channel: Int) -> String {
-        let names = model.inputNames
-        return channel < names.count ? names[channel] : String(localized: "Input \(channel + 1)")
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        switch source.kind {
+        switch kind {
         case .app(let bundleID, _):
             if let image = model.appIcon(bundleID) {
                 Image(nsImage: image).resizable().opacity(model.isAppRunning(bundleID) ? 1 : 0.4)
@@ -338,48 +594,5 @@ private struct MixSourceRow: View {
         case .inputPair:
             Image(systemName: "mic.and.signal.meter")
         }
-    }
-}
-
-/// Adds running applications or the interface's inputs to a mix.
-private struct AddSourceMenu: View {
-    @EnvironmentObject private var model: RouterModel
-    let mix: InputMix
-
-    var body: some View {
-        Menu {
-            Section("Running applications") {
-                let apps = model.runningApps()
-                if apps.isEmpty { Text("None") }
-                ForEach(apps, id: \.bundleID) { app in
-                    let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
-                    Button(app.name) { model.addSource(kind, to: mix.id) }
-                        .disabled(mix.sources.contains { $0.kind == kind })
-                }
-            }
-            let names = model.inputNames
-            if !names.isEmpty {
-                Section("Inputs of the interface (mono)") {
-                    ForEach(Array(names.enumerated()), id: \.offset) { channel, name in
-                        let kind = MixSource.Kind.input(channel: channel)
-                        Button(name) { model.addSource(kind, to: mix.id) }
-                            .disabled(mix.sources.contains { $0.kind == kind })
-                    }
-                }
-            }
-            if names.count >= 2 {
-                Section("Input pairs (stereo)") {
-                    ForEach(Array(stride(from: 0, to: names.count - 1, by: 2)), id: \.self) { first in
-                        let kind = MixSource.Kind.inputPair(firstChannel: first)
-                        Button("\(names[first]) + \(names[first + 1])") { model.addSource(kind, to: mix.id) }
-                            .disabled(mix.sources.contains { $0.kind == kind })
-                    }
-                }
-            }
-        } label: {
-            Label("Add source", systemImage: "plus.circle")
-        }
-        .fixedSize()
-        .disabled(mix.sources.count >= InputMix.maxSources)
     }
 }

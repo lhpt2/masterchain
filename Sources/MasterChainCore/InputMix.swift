@@ -1,9 +1,11 @@
 import Foundation
 
 /// An input mix: running applications (captured on their own, taken out of the Mac's normal
-/// output) and inputs of the interface, mixed with their own levels, through the mix's own
-/// effect chain. A mix plays on output pairs of the interface directly, or as a source in the
-/// routing ("Mix 1 L/R"), through a pair's chain like the Mac's stereo mix.
+/// output) and inputs of the interface, mixed with their own levels. Each source has an
+/// effect chain (`SourceChain`): by default one shared by all mixes it is in – it runs once –
+/// or one of its own in a mix (`MixSource.chain`). A mix plays on
+/// output pairs of the interface directly, or as a source in the routing ("Mix 1 L/R"),
+/// through a pair's chain like the Mac's stereo mix.
 public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
@@ -13,10 +15,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var muted: Bool
     /// Output pairs (0 = 1/2) the mix is added to, after their chains.
     public var outputPairs: [Int]
-    /// The mix's effect chain (EQ settings by `eqProfileID`, like a pair's chain).
-    public var effects: [EffectSlot]
-    /// The whole chain bypassed (its effects stay loaded).
-    public var bypassed: Bool
 
     public static let volumeRange: ClosedRange<Double> = -60...12
     /// The most sources per mix and mixes (as the engine runs them).
@@ -24,15 +22,13 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public static let maxMixes = 16
 
     public init(id: UUID = UUID(), name: String, sources: [MixSource] = [], volumeDB: Double = 0, muted: Bool = false,
-                outputPairs: [Int] = [], effects: [EffectSlot] = [], bypassed: Bool = false) {
+                outputPairs: [Int] = []) {
         self.id = id
         self.name = name
         self.sources = sources
         self.volumeDB = volumeDB
         self.muted = muted
         self.outputPairs = outputPairs
-        self.effects = effects
-        self.bypassed = bypassed
     }
 
     /// Linear gain of the whole mix.
@@ -52,7 +48,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, outputPairs, effects, bypassed
+        case id, name, sources, volumeDB, muted, outputPairs
     }
 
     public init(from decoder: Decoder) throws {
@@ -63,8 +59,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         volumeDB = try c.decodeIfPresent(Double.self, forKey: .volumeDB) ?? 0
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
-        effects = try c.decodeIfPresent([EffectSlot].self, forKey: .effects) ?? []
-        bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
     }
 }
 
@@ -77,6 +71,20 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         case input(channel: Int)
         /// Two input channels of the interface, from `firstChannel` on (0-based), stereo.
         case inputPair(firstChannel: Int)
+
+        /// What identifies the source across mixes (its effect chain is stored under it).
+        public var key: String {
+            switch self {
+            case .app(let bundleID, _): return "app:\(bundleID)"
+            case .input(let channel): return "input:\(channel)"
+            case .inputPair(let first): return "inputs:\(first)"
+            }
+        }
+
+        public var isStereo: Bool {
+            if case .input = self { return false }
+            return true
+        }
     }
 
     public var id: UUID
@@ -86,16 +94,27 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// -1 (left) … 1 (right); for stereo sources the balance.
     public var pan: Double
     public var muted: Bool
+    /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
+    /// another chain of the same source (`Kind.key` + "#" + an ID) – of this mix alone, or
+    /// shared with other mixes that chose it. Each chain runs once.
+    public var chain: String?
 
     public static let gainRange: ClosedRange<Double> = -60...12
 
-    public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false) {
+    public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false, chain: String? = nil) {
         self.id = id
         self.kind = kind
         self.gainDB = gainDB
         self.pan = pan
         self.muted = muted
+        self.chain = chain
     }
+
+    /// The key of the effect chain it runs through (`SourceChain.key`).
+    public var chainKey: String { chain ?? kind.key }
+
+    /// A new key for another chain of this source.
+    public static func newChainKey(for kind: Kind) -> String { "\(kind.key)#\(UUID().uuidString)" }
 
     /// Linear gains to the mix's left and right: the level, and the pan as a balance (the
     /// middle leaves both sides at the level, turning to one side lowers the other).
@@ -113,21 +132,70 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// The effect chain of a mix source (an application, an input), whichever mixes it is in.
+public struct SourceChain: Codable, Equatable, Sendable {
+    /// `MixSource.Kind.key`.
+    public var key: String
+    /// EQ settings by `eqProfileID`, like a pair's chain.
+    public var effects: [EffectSlot]
+    /// The whole chain bypassed (its effects stay loaded).
+    public var bypassed: Bool
+
+    public init(key: String, effects: [EffectSlot] = [], bypassed: Bool = false) {
+        self.key = key
+        self.effects = effects
+        self.bypassed = bypassed
+    }
+}
+
+/// Mixes and their sources' chains, as saved.
+public struct InputMixSetup: Codable, Equatable, Sendable {
+    public var mixes: [InputMix]
+    /// Also of sources no mix takes right now (they get their chain back when added again).
+    public var chains: [SourceChain]
+
+    public init(mixes: [InputMix] = [], chains: [SourceChain] = []) {
+        self.mixes = mixes
+        self.chains = chains
+    }
+}
+
 public enum InputMixStorage {
-    public static func encode(_ mixes: [InputMix]) -> Data? {
-        try? JSONEncoder().encode(mixes)
+    public static func encode(_ setup: InputMixSetup) -> Data? {
+        try? JSONEncoder().encode(setup)
     }
 
-    public static func decode(_ data: Data?) -> [InputMix] {
-        guard let data, let mixes = try? JSONDecoder().decode([InputMix].self, from: data) else { return [] }
-        return Array(mixes.prefix(InputMix.maxMixes))
+    public static func decode(_ data: Data?) -> InputMixSetup {
+        guard let data else { return InputMixSetup() }
+        var setup = (try? JSONDecoder().decode(InputMixSetup.self, from: data))
+            ?? InputMixSetup(mixes: (try? JSONDecoder().decode([InputMix].self, from: data)) ?? [])
+        setup.mixes = Array(setup.mixes.prefix(InputMix.maxMixes))
+        return setup
+    }
+
+    /// The most mix sources (all mixes together; the engine's limit).
+    public static let maxSources = 32
+
+    /// A source as the engine runs it: one source through one chain.
+    public struct Source: Equatable, Sendable {
+        public var kind: MixSource.Kind
+        public var chainKey: String
+    }
+
+    /// The sources of all mixes with their chains, each chain once, in order of first use:
+    /// the engine runs each once; its index here is its index in the engine.
+    public static func sources(_ mixes: [InputMix]) -> [Source] {
+        var seen = Set<String>()
+        let all = mixes.flatMap(\.sources).filter { seen.insert($0.chainKey).inserted }.map { Source(kind: $0.kind, chainKey: $0.chainKey) }
+        return Array(all.prefix(maxSources))
     }
 
     /// The applications all mixes take (each once, in order of first use): the ones captured
     /// on their own. Their index here is the engine's application index.
     public static func capturedApps(_ mixes: [InputMix]) -> [String] {
         var seen = Set<String>()
-        return mixes.flatMap(\.appBundleIDs).filter { seen.insert($0).inserted }
+        return sources(mixes).compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }
+            .filter { seen.insert($0).inserted }
     }
 
     /// Whether a process (its bundle ID) belongs to an application: the app itself or one of

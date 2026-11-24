@@ -167,7 +167,7 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
-        .onChange(of: model.inputMixes) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.sources)) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
         #if !MINIMAL
         .sheet(item: $selection.jsfxBrowser) { mode in
@@ -235,15 +235,29 @@ struct EffectsEditorView: View {
                 ForEach(model.chainPairs, id: \.self) { pair in
                     Text(model.pairLabel(pair)).tag(pair)
                 }
-                // The input mixes' chains (Mixer window).
-                ForEach(model.inputMixes.indices, id: \.self) { index in
-                    Label(model.pairLabel(model.mixChain(index)), systemImage: "slider.vertical.3")
-                        .tag(model.mixChain(index))
-                }
             }
             .pickerStyle(.segmented)
+            // The input mixer's sources (applications, inputs) with their chains.
+            if !model.mixSources.isEmpty {
+                let current = model.sourceIndex(ofChain: selection.pair)
+                Menu {
+                    ForEach(model.mixSources.indices, id: \.self) { index in
+                        Button {
+                            selection.pair = model.sourceChain(index)
+                        } label: {
+                            let title = model.pairLabel(model.sourceChain(index))
+                            if current == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                    }
+                } label: {
+                    Label(current.map { model.pairLabel(model.sourceChain($0)) } ?? String(localized: "Mixer sources"),
+                          systemImage: "slider.vertical.3")
+                }
+                .fixedSize()
+                .help("Effect chains of the input mixer's sources")
+            }
             PairColorDot(pair: selection.pair)
-            if model.mixIndex(ofChain: selection.pair) == nil {
+            if model.sourceIndex(ofChain: selection.pair) == nil {
                 AutoGainToggle(pair: selection.pair)
             }
         }

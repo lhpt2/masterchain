@@ -56,9 +56,11 @@ final class EngineTests: XCTestCase {
         defer { mc_engine_free(engine) }
         // Mix 1: input 1 (0.2), panned fully left, at 0.5; also added to pair 3/4.
         let mix = InputMix(name: "Talk", sources: [MixSource(kind: .input(channel: 0), pan: -1)], volumeDB: -6.0206, outputPairs: [1])
+        let inputs = [McSourceInput(kind: 2, index: 0)]
+        mc_engine_set_sources(engine, inputs, inputs.count)
         let sources = mix.sources.map { source -> McMixSource in
             let gains = source.channelGains
-            return McMixSource(kind: 2, index: 0, gain_left: gains.left, gain_right: gains.right)
+            return McMixSource(source: 0, gain_left: gains.left, gain_right: gains.right)
         }
         mc_engine_set_mix(engine, 0, true, mix.gain, mix.outputPairMask, sources, sources.count)
         let routes: [ChannelSource] = [.mix(0, right: false), .mix(0, right: true), .off, .off]

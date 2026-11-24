@@ -376,18 +376,23 @@ GarageBand use, so presets are shared with them. Not yet: reopening their window
 ### Input mixer
 
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the
-interface's **inputs** (mono, or two as a stereo pair). Each mix has its own level, pan and mute per
-source, its own **effect chain** (in the effects window, next to the pairs' chains) and volume, with
-meters. A mix plays
+interface's **inputs** (mono, or two as a stereo pair). It looks like REAPER's mixer: a vertical
+channel strip per source – its effects, pan, mute, fader with meter, name – and after a mix's
+sources the mix's own strip (outputs, mute, fader, meters, name). A mix plays
 
 - on the **output pairs** you choose (added after their effect chains, before their volume), and/or
 - as a **source in the routing**: the input menu next to each output offers *Mix L* and *Mix R*,
   so the mix runs through that pair's chain like the Mac's mix.
 
-An application in a mix is taken out of the Mac's mix and plays only through its mixes (it can be
-in several). It gets a tap of its own (with its helper processes, e.g. a browser's); when it starts
-or quits, the taps follow. Mixes are saved for all interfaces (not yet in scenes) and play on the
-interface MasterChain plays to.
+Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*).
+By default a source has one chain for all mixes it is in, and it runs only once. A mix can give a
+source a chain of its own (the link button in its strip, or its context menu), or use the chain
+another mix gave it – mixes that use the same chain share it, so it runs once for all of them.
+
+An application in a mix is taken out of the Mac's mix and plays only through its mixes. It gets a
+tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
+follow. Mixes are saved for all interfaces (not yet in scenes) and play on the interface
+MasterChain plays to.
 
 ### Rack
 

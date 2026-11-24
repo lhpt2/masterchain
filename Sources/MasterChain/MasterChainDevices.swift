@@ -53,6 +53,11 @@ enum MasterChainDevices {
         return create(on: interface)
     }
 
+    /// A device's name by its UID (the UID if it isn't there).
+    static func displayName(ofUID uid: String) -> String {
+        CA.deviceID(forUID: uid).flatMap { CA.string($0, kAudioObjectPropertyName) } ?? uid
+    }
+
     /// The MasterChain devices there are now (UID, name), in order.
     static func existing() -> [(uid: String, name: String)] {
         CA.allDeviceIDs().compactMap { id -> (uid: String, name: String)? in

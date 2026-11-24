@@ -216,6 +216,10 @@ private struct AudioProcessesView: View {
                             .width(60)
                         TableColumn("Bundle ID") { p in Text(p.bundleID).textSelection(.enabled) }
                         TableColumn("Executable") { p in Text(p.executable).textSelection(.enabled) }
+                        TableColumn("Plays to") { p in
+                            Text(p.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))
+                                .textSelection(.enabled)
+                        }
                     }
                     HStack {
                         Button("Copy as text") {
@@ -226,7 +230,7 @@ private struct AudioProcessesView: View {
                                     return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
                                 }.joined(separator: "\n")
                             let text = head + "\n\n" + processes.map {
-                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)"
+                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)\t\($0.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))"
                             }.joined(separator: "\n")
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(text, forType: .string)

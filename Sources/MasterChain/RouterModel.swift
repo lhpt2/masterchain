@@ -1080,7 +1080,12 @@ final class RouterModel: ObservableObject {
     /// The applications playing in the stereo mix now (in no input mix), with their settings:
     /// the stereo mix's own ones, or new ones (an ID that stays the same per application).
     func stereoMixApps() -> [MixSource] {
-        let playing = CA.audioProcessInfos().filter(\.playing).map(\.bundleID)
+        // Playing to the output the stereo mix captures (not only to a MasterChain device, as
+        // a browser whose tabs all play there).
+        let captured = captureDevice?.uid ?? CA.defaultOutputDeviceUID()
+        let playing = CA.audioProcessInfos().filter { process in
+            process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
+        }.map(\.bundleID)
         let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
         return runningApps().filter { app in
             !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }

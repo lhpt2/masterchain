@@ -205,7 +205,20 @@ enum CA {
         let executable: String
         let playing: Bool
         let recording: Bool
+        /// The devices it plays to now (UIDs).
+        let outputDevices: [String]
         var id: AudioObjectID { object }
+    }
+
+    /// The devices a process does output on now (UIDs).
+    static func outputDevices(ofProcess process: AudioObjectID) -> [String] {
+        var addr = address(kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
+        var size: UInt32 = 0
+        guard AudioObjectHasProperty(process, &addr),
+              AudioObjectGetPropertyDataSize(process, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(process, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { string($0, kAudioDevicePropertyDeviceUID) }
     }
 
     static func audioProcessInfos() -> [AudioProcessInfo] {
@@ -225,7 +238,8 @@ enum CA {
             return AudioProcessInfo(object: id, pid: pid, bundleID: string(id, kAudioProcessPropertyBundleID) ?? "",
                                     executable: executable,
                                     playing: uint32(id, kAudioProcessPropertyIsRunningOutput) != 0,
-                                    recording: uint32(id, kAudioProcessPropertyIsRunningInput) != 0)
+                                    recording: uint32(id, kAudioProcessPropertyIsRunningInput) != 0,
+                                    outputDevices: outputDevices(ofProcess: id))
         }
         .sorted { ($0.bundleID, $0.pid) < ($1.bundleID, $1.pid) }
     }

@@ -1,0 +1,36 @@
+# Changelog
+
+MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWire. Its scenes,
+chains and presets are compatible with the macOS version's files.
+
+## 0.1.0 – 2026-11-19
+
+### Audio and outputs
+
+- JACK engine with an effect chain per output pair; MasterChain becomes PipeWire's default
+  output, but only once its outputs play to the system output.
+- Outputs as pairs with their own destination: 1/2 on the system output, more pairs on any
+  device's channel pairs, reconnected without interruption. By default a pair for every channel
+  pair of the system's interface; options for only the main output or a fixed main output.
+- MasterChain stays the default output, moves playing applications to it and follows a newly
+  chosen default card.
+- Rules that route applications to outputs.
+- The shared core in Rust: routing, mixer, volume, EQ, chains, scenes.
+
+### Effects
+
+- The 10-band EQ, JSFX (ysfx, with graphics and `gfx_showmenu` menus), LV2 (lilv, presets,
+  plugin windows for X11, external and GTK 2/3 UIs) and CLAP (with their state and plugin
+  windows).
+- Presets in REAPER's RPL format for JSFX and the EQ, like on the Mac.
+- Effects can run in their own process: a crashing effect passes its audio through and can be
+  restarted.
+- Effect browser like REAPER's Add FX; FX window per pair like REAPER's; chain presets.
+
+### Application
+
+- Background service with a control socket; main, rack and effect windows as clients; command
+  line; systemd user unit.
+- Mixer layout like REAPER (channel strips with FX list, routing, fader, meters, mute, name).
+- Glass appearance or classic look, adjustable window opacity; Inter as the interface font.
+- Configuration as CSON (via cson_edit); the setup is saved every 30 s at most and on quit.

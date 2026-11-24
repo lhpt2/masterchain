@@ -245,7 +245,6 @@ private struct StereoMixGroup: View {
         } isTargeted: { targeted = $0 }
     }
 }
-}
 
 private struct StripFaderHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat = 240

@@ -405,7 +405,7 @@ Zoom, …) can be set to one directly.
 
 An application in a mix is taken out of the stereo mix and plays only through its mixes. It gets a
 tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
-follow. Mixes are saved for all interfaces (not yet in scenes) and play on the interface
+follow. Mixes are saved for all interfaces and with scenes (mixes, the stereo mix and the sources' chains) and play on the interface
 MasterChain plays to.
 
 ### Rack

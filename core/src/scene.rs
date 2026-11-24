@@ -39,6 +39,9 @@ pub struct Scene {
     /// The macOS app's choice of whose output it captures; kept as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<Opaque>,
+    /// The macOS app's input mixer (mixes, stereo mix, sources' chains); kept as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mixer: Option<Opaque>,
     /// Linux: where each pair plays (the macOS app ignores this and uses its device).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<OutputTarget>,

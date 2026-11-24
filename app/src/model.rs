@@ -402,7 +402,8 @@ impl Model {
             pair_colors: rest.as_ref().map(|r| r.pair_colors.clone()).unwrap_or_default(),
             racks: rest.as_ref().and_then(|r| r.racks.clone()),
             display: rest.as_ref().and_then(|r| r.display.clone()),
-            capture: rest.and_then(|r| r.capture),
+            capture: rest.as_ref().and_then(|r| r.capture.clone()),
+            mixer: rest.and_then(|r| r.mixer),
             outputs: self.outputs.clone(),
         }
     }

@@ -1434,7 +1434,48 @@ final class RouterModel: ObservableObject {
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
-                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")))
+                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")),
+            mixer: mixerSnapshot(windows: windows, zoom: zoom))
+    }
+
+    /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
+    private func mixerSnapshot(windows: [UUID: any EffectWindow], zoom: [UUID: Double]) -> MasterChainScene.Mixer {
+        let keys = Set((inputMixes + [stereoMix]).flatMap(\.sources).map(\.chainKey))
+        let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
+            MasterChainScene.SourceChainPreset(
+                key: chain.key,
+                chain: ChainPreset(name: chain.key, chain: chain.effects, profiles: eqProfiles,
+                                   window: { windows[$0]?.windowState }, rackZoom: { zoom[$0] }),
+                bypassed: chain.bypassed, autoGain: chain.autoGain)
+        }
+        return MasterChainScene.Mixer(mixes: inputMixes, stereoMix: stereoMix, stereoVolumeDB: mainMixVolumeDB,
+                                      stereoMuted: mainMixMuted, chains: chains)
+    }
+
+    /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
+    /// slots; the chains it doesn't have stay for sources added later). Returns the new slots.
+    private func applyMixer(_ mixer: MasterChainScene.Mixer) -> [EffectSlot] {
+        for source in mixSources { for slot in sourceChainEntry(source.chainKey).effects { forgetOpenWindow(slot.id) } }
+        var chains = sourceChains
+        var slots: [EffectSlot] = []
+        for saved in mixer.chains {
+            let result = saved.chain.instantiate()
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            for (preset, slot) in zip(saved.chain.slots, result.slots) {
+                if let zoom = preset.rackZoom { rackZoom[slot.id] = zoom }
+            }
+            slots += result.slots
+            chains.removeAll { $0.key == saved.key }
+            chains.append(SourceChain(key: saved.key, effects: result.slots, bypassed: saved.bypassed, autoGain: saved.autoGain))
+        }
+        changeMixes {
+            sourceChains = chains
+            inputMixes = Array(mixer.mixes.prefix(InputMix.maxMixes))
+            stereoMix = mixer.stereoMix
+        }
+        mainMixVolumeDB = mixer.stereoVolumeDB
+        mainMixMuted = mixer.stereoMuted
+        return slots
     }
 
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
@@ -1443,7 +1484,7 @@ final class RouterModel: ObservableObject {
         var scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
         // Without Audio Units' internal state: it is copied in now and then and may differ in
         // its bytes without a change.
-        scene.chains = scene.chains.map { chain in
+        func withoutUnitStates(_ chain: ChainPreset) -> ChainPreset {
             var chain = chain
             chain.slots = chain.slots.map { slot in
                 var slot = slot
@@ -1451,6 +1492,11 @@ final class RouterModel: ObservableObject {
                 return slot
             }
             return chain
+        }
+        scene.chains = scene.chains.map(withoutUnitStates)
+        if var mixer = scene.mixer {
+            mixer.chains = mixer.chains.map { var c = $0; c.chain = withoutUnitStates(c.chain); return c }
+            scene.mixer = mixer
         }
         guard let data = try? scene.encoded() else { return "" }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -1522,6 +1568,7 @@ final class RouterModel: ObservableObject {
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
         if let capture = state.capture { captureUID = capture.uid }
+        let mixerSlots = state.mixer.map(applyMixer) ?? []
         if sceneIncludesDisplay, let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
@@ -1542,8 +1589,9 @@ final class RouterModel: ObservableObject {
             for (key, rack) in racks { restoreRack(key: key, rack) }
         }
         setCurrentScene(url.deletingPathExtension().lastPathComponent)
-        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 },
-                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }) {
+        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
+                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }
+                                          + (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0)) {
             errorMessage = notice
         }
     }

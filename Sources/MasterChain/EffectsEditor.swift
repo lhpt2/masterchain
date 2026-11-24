@@ -289,10 +289,18 @@ struct EffectsEditorView: View {
                         Text("No effects on this pair.")
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 60)
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { addEffect() }
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
                         slotRow(slot, index: index)
                     }
+                    // The empty space below the effects (inside the scroll view, which takes
+                    // the clicks): a double-click adds an effect.
+                    Color.clear
+                        .frame(maxWidth: .infinity, minHeight: 240)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { addEffect() }
                 }
                 .padding(.trailing, 4)
             }

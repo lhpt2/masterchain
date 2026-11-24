@@ -525,10 +525,13 @@ private struct AddSourceStrip: View {
                 Text("Add source").font(.caption)
             }
             .foregroundStyle(.secondary)
-            .frame(width: 60)
+            // The whole strip opens the menu, not only its text.
+            .frame(width: 64)
             .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .frame(width: 64)
         .frame(maxHeight: .infinity)

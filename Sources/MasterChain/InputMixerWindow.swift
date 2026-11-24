@@ -54,6 +54,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
 
     var body: some View {
@@ -102,6 +103,9 @@ struct InputMixerView: View {
                     .font(.callout)
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
                 }
+                Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+                    .toggleStyle(.checkbox)
+                    .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
                 Button {
                     showsProcesses = true
                 } label: {
@@ -253,10 +257,19 @@ private struct MixGroup: View {
     let mix: InputMix
     @State private var targeted = false
 
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
-            ForEach(mix.sources) { source in
-                SourceStrip(mix: mix, source: source)
+            // MasterChain devices nothing plays to are hidden (unless asked for); checked every
+            // two seconds.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let shown = showsIdleDevices ? mix.sources : mix.sources.filter { !model.isIdleDevice($0.kind) }
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(shown) { source in
+                        SourceStrip(mix: mix, source: source)
+                    }
+                }
             }
             AddSourceStrip(mix: mix)
             MixStrip(index: index, mix: mix)
@@ -292,6 +305,7 @@ private struct SourceDragPreview: View {
 private struct StereoMixGroup: View {
     @EnvironmentObject private var model: RouterModel
     @State private var targeted = false
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
@@ -301,7 +315,7 @@ private struct StereoMixGroup: View {
                 if !apps.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 4) {
-                            ForEach(apps) { source in
+                            ForEach(apps.filter { showsIdleDevices || !model.isIdleDevice($0.kind) }) { source in
                                 SourceStrip(mix: model.stereoMix, source: source)
                             }
                         }

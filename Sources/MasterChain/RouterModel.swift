@@ -1098,6 +1098,21 @@ final class RouterModel: ObservableObject {
         + effectiveStereoMix.sources.filter { $0.bundleID == nil }
     }
 
+    /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
+    /// application does output on it (the mixer hides its strip then).
+    func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case .device(let uid, _) = kind else { return false }
+        let now = Date()
+        if now.timeIntervalSince(processesRead.time) > 1 {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+        }
+        let own = getpid()
+        return !processesRead.processes.contains { $0.pid != own && $0.outputDevices.contains(uid) }
+    }
+
+    /// The processes that play, read at most once a second (for all strips together).
+    private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+
     /// An ID derived from a text (the same every time).
     private static func stableID(_ text: String) -> UUID {
         let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))

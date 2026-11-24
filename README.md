@@ -379,10 +379,10 @@ The **Input mixer** (the mixer button in the menu) makes mixes of **running appl
 interface's **inputs** (mono, or two as a stereo pair). It looks like REAPER's mixer: a vertical
 channel strip per source – icon and name on top, its effects, pan, mute, fader with meter – and
 after a mix's sources the mix's own strip (name, outputs, mute, fader, meters). On the right,
-always, the **Mac's mix** strip: all applications that are in no mix (volume and mute before the
+always, the **Stereo mix**: all applications that are in no mix (volume and mute before the
 routing, and the output pairs that play it).
 
-A mix never goes to an output directly; like the Mac's mix it always runs through the output
+A mix never goes to an output directly; like the stereo mix it always runs through the output
 pair's effect chain. Any combination of mixes can play on a pair: choose them with the mixes
 button next to each pair in the menu, or with *Outputs* in a mix's strip – both show the same.
 
@@ -392,11 +392,12 @@ By default a source has one chain for all mixes it is in, and it runs only once.
 source a chain of its own (the link button in its strip, or its context menu), or use the chain
 another mix gave it – mixes that use the same chain share it, so it runs once for all of them.
 
-**Drag** a source by its head onto another mix to move it there, or onto the Mac's mix to take
-it out of its mix. The Mac's mix strip lists the applications playing in it; drag one onto a mix
-to add it there.
+**Drag** a source by its head onto another mix to move it there, or onto the stereo mix to take
+it out of its mix. The stereo mix shows a strip for every application playing in it, with its own chain and
+fader like a mix's sources (it is captured on its own once you change something); drag one
+onto a mix to move it there.
 
-An application in a mix is taken out of the Mac's mix and plays only through its mixes. It gets a
+An application in a mix is taken out of the stereo mix and plays only through its mixes. It gets a
 tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
 follow. Mixes are saved for all interfaces (not yet in scenes) and play on the interface
 MasterChain plays to.

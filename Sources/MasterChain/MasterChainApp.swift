@@ -498,7 +498,7 @@ struct RoutingView: View {
 
     /// Lets a pair follow another one (aux output after that pair's effect chain).
     /// Plays one of the device's inputs (mono) or a side of an input mix on this output
-    /// instead of the Mac's mix.
+    /// instead of the stereo mix.
     @ViewBuilder
     private func inputMenu(channel: Int) -> some View {
         let names = model.inputNames
@@ -538,9 +538,9 @@ struct RoutingView: View {
             .fixedSize()
             .frame(width: 44)
             .foregroundStyle(current == nil && mixSide == nil ? .secondary : .primary)
-            .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the Mac's mix again") }
-                  ?? mixSide.map { Text("Plays input mix \($0.index + 1) (\($0.right ? "R" : "L")) – choose L, R or L+R for the Mac's mix again") }
-                  ?? Text("Play one of the device's inputs (mono) on this output instead of the Mac's mix"))
+            .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the stereo mix again") }
+                  ?? mixSide.map { Text("Plays input mix \($0.index + 1) (\($0.right ? "R" : "L")) – choose L, R or L+R for the stereo mix again") }
+                  ?? Text("Play one of the device's inputs (mono) on this output instead of the stereo mix"))
         }
     }
 

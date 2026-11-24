@@ -13,15 +13,18 @@ version uses too.
 
 - Input mixer (new window, like REAPER's mixer: vertical channel strips): mixes of running
   applications and the interface's inputs, with level, pan, mute and meters per source and
-  volume and meters per mix, and a fixed strip for the Mac's mix (all applications in no mix).
+  volume and meters per mix, and a fixed strip for the stereo mix (all applications in no mix).
   Any combination of mixes plays on a pair (the mixes button next to each pair in the menu, or
   *Outputs* in the mixer – the same setting), always through the pair's effect chain, like the
-  Mac's mix; the Mac's mix strip shows and sets the pairs that play it. Applications in a mix are taken out of the Mac's mix (each gets a
+  stereo mix; the stereo mix strip shows and sets the pairs that play it. Applications in a mix are taken out of the stereo mix (each gets a
   tap of its own, helpers included; the taps follow when apps start or quit). Runs in the
   shared engine.
-- Mixer: drag sources between mixes, or onto the Mac's mix to take them out; the Mac's mix
+- Mixer: drag sources between mixes, or onto the stereo mix to take them out; the stereo mix
   lists the applications playing in it (drag them into a mix); the add-source menu opens at
   the mouse.
+- Stereo mix (formerly the Mac's mix): a strip per application playing in it, with its own
+  chain and fader like a mix's sources (captured on its own once it has settings of its own).
+- Pan: a double-click or a middle-click sets it to the middle.
 - Effects window: a context menu on the effect list's empty space to add effects, and a hint
   below the last effect that a double-click adds one.
 - Effect chains per mix source: by default one per application or input, shared by all its

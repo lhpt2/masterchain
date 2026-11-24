@@ -161,19 +161,43 @@ final class RouterModel: ObservableObject {
     /// The input mixes (Mixer window): applications and inputs, on output pairs or as a
     /// routing source. Saved for all interfaces.
     @Published var inputMixes: [InputMix] = [] {
-        didSet {
-            if router.setCapturedApps(InputMixStorage.capturedApps(inputMixes)) {
-                scheduleRestart(reason: "applications of the input mixes")
-            }
-            router.setMixes(inputMixes)
-            // Only a change of the sources (whose chains run) rebuilds the chains, not every
-            // volume step.
-            if InputMixStorage.sources(oldValue) != mixSources {
-                pushAutoGain()
-                if !capturingStates { pushEffects() }
-            }
-            scheduleMixesSave()
+        didSet { mixesChanged() }
+    }
+
+    /// The stereo mix's applications with settings of their own (level, pan, chain), captured
+    /// on their own like a mix's; the others play in it as captured.
+    @Published var stereoMix = InputMix(name: "Stereo mix") {
+        didSet { mixesChanged() }
+    }
+
+    /// The stereo mix's own sources as the engine runs them: applications in no input mix.
+    var effectiveStereoMix: InputMix {
+        var mix = stereoMix
+        let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
+        mix.sources.removeAll { source in source.bundleID.map { inMixes.contains($0) } ?? true }
+        return mix
+    }
+
+    /// The input mixes and (last) the stereo mix's own sources.
+    var engineMixes: [InputMix] { inputMixes + [effectiveStereoMix] }
+
+    /// The sources whose chains run, as last handed to the engine.
+    private var pushedSources: [InputMixStorage.Source] = []
+
+    private func mixesChanged() {
+        if router.setCapturedApps(InputMixStorage.capturedApps(engineMixes)) {
+            scheduleRestart(reason: "applications of the input mixes")
         }
+        router.setMixes(inputMixes, main: effectiveStereoMix)
+        // Only a change of the sources (whose chains run) rebuilds the chains, not every
+        // volume step.
+        let sources = mixSources
+        if sources != pushedSources {
+            pushedSources = sources
+            pushAutoGain()
+            if !capturingStates { pushEffects() }
+        }
+        scheduleMixesSave()
     }
 
     /// Per mix source (application, input): its effect chain, the same in every mix it is in
@@ -207,7 +231,7 @@ final class RouterModel: ObservableObject {
 
     /// The sources of all mixes with their chains, each chain once (the engine's order; their
     /// chains are `sourceChain(index)`).
-    var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(inputMixes) }
+    var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
 
     private var pendingMixesSave: DispatchWorkItem?
 
@@ -216,6 +240,7 @@ final class RouterModel: ObservableObject {
         let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
         sourceChains = setup.chains
         inputMixes = setup.mixes
+        stereoMix = setup.main
         mainMixVolumeDB = setup.mainVolumeDB
         mainMixMuted = setup.mainMuted
     }
@@ -233,7 +258,8 @@ final class RouterModel: ObservableObject {
         guard let pending = pendingMixesSave else { return }
         pending.cancel()
         pendingMixesSave = nil
-        let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains, mainVolumeDB: mainMixVolumeDB, mainMuted: mainMixMuted)
+        let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains, mainVolumeDB: mainMixVolumeDB, mainMuted: mainMixMuted,
+                                  main: stereoMix)
         if let data = InputMixStorage.encode(setup) {
             defaults.set(data, forKey: Keys.inputMixes)
         }
@@ -860,7 +886,7 @@ final class RouterModel: ObservableObject {
     /// The chains a source in a mix can run through: its shared one, the other chains of the
     /// same source (by the mixes that use them), and a new one of its own.
     func chainChoices(for source: MixSource) -> [(key: String?, title: String)] {
-        let own = Set(inputMixes.flatMap(\.sources).filter { $0.kind.key == source.kind.key && $0.chain != nil }.compactMap(\.chain))
+        let own = Set(engineMixes.flatMap(\.sources).filter { $0.kind.key == source.kind.key && $0.chain != nil }.compactMap(\.chain))
         let others = own.sorted().map { key -> (key: String?, title: String) in
             (key, String(localized: "Chain of \(mixNames(using: key))"))
         }
@@ -869,8 +895,10 @@ final class RouterModel: ObservableObject {
 
     /// The mixes whose sources run through a chain, by name.
     func mixNames(using chainKey: String) -> String {
-        inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
-            .map { mixName($0.offset) }.joined(separator: ", ")
+        var names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
+            .map { mixName($0.offset) }
+        if effectiveStereoMix.sources.contains(where: { $0.chainKey == chainKey }) { names.append(String(localized: "Stereo mix")) }
+        return names.joined(separator: ", ")
     }
 
     /// Lets a source in a mix run through another chain (`nil`: the shared one; `newOwn`: a
@@ -965,6 +993,12 @@ final class RouterModel: ObservableObject {
     }
 
     func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
+        if id == stereoMix.id {
+            var mix = stereoMix
+            change(&mix)
+            stereoMix = mix
+            return
+        }
         guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
         var mix = inputMixes[index]
         change(&mix)
@@ -1003,42 +1037,84 @@ final class RouterModel: ObservableObject {
     }
 
     func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
+        // A stereo mix application without settings yet: it gets them now (and is captured on
+        // its own from now on).
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source }),
+           let shown = stereoMixApps().first(where: { $0.id == source }) {
+            stereoMix.sources.append(shown)
+        }
         updateMix(mix) { mix in
             guard let index = mix.sources.firstIndex(where: { $0.id == source }) else { return }
             change(&mix.sources[index])
         }
     }
 
+    /// The applications playing in the stereo mix now (in no input mix), with their settings:
+    /// the stereo mix's own ones, or new ones (an ID that stays the same per application).
+    func stereoMixApps() -> [MixSource] {
+        let playing = CA.audioProcessInfos().filter(\.playing).map(\.bundleID)
+        let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
+        return runningApps().filter { app in
+            !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+        }
+        .map { app in
+            stereoMix.sources.first { $0.bundleID == app.bundleID }
+                ?? MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name))
+        }
+    }
+
+    /// An ID derived from a text (the same every time).
+    private static func stableID(_ text: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    /// Opens the effect chain of a mix's source in the effects window (a stereo mix
+    /// application gets its settings for that first).
+    func openSourceChain(_ source: MixSource, in mix: UUID) {
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source.id }) {
+            stereoMix.sources.append(source)
+        }
+        if let chain = sourceChain(of: source) { showEffectsEditor(pair: chain) }
+    }
+
     func removeSource(_ source: UUID, from mix: UUID) {
         updateMix(mix) { $0.sources.removeAll { $0.id == source } }
     }
 
-    /// Moves a source from one mix to another (with its level, pan and chain), or – `to` nil –
-    /// out of the mix (an application then plays in the Mac's mix again, unless another mix
-    /// takes it). Into a mix that has it already: only taken out of the first.
-    func moveSource(_ source: UUID, from mix: UUID, to target: UUID?) {
-        guard target != mix,
-              let moved = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) else { return }
+    /// Moves a source from one mix to another (with its level, pan and chain); into the
+    /// stereo mix (`stereoMix.id`): out of the mix – an application then plays in the stereo mix
+    /// again (with these settings), an input no more. Into a mix that has it already: only taken
+    /// out of the first.
+    func moveSource(_ source: UUID, from mix: UUID, to target: UUID) {
+        guard target != mix else { return }
+        let fromStereo = mix == stereoMix.id
+        let moved = fromStereo
+            ? (stereoMix.sources.first { $0.id == source } ?? stereoMixApps().first { $0.id == source })
+            : inputMixes.first { $0.id == mix }?.sources.first { $0.id == source }
+        guard let moved else { return }
         var mixes = inputMixes
-        if let from = mixes.firstIndex(where: { $0.id == mix }) { mixes[from].sources.removeAll { $0.id == source } }
-        if let target, let to = mixes.firstIndex(where: { $0.id == target }),
-           !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
+        var stereo = stereoMix
+        if fromStereo {
+            stereo.sources.removeAll { $0.id == source }
+        } else if let from = mixes.firstIndex(where: { $0.id == mix }) {
+            mixes[from].sources.removeAll { $0.id == source }
+        }
+        if target == stereo.id {
+            if let bundleID = moved.bundleID {
+                stereo.sources.removeAll { $0.bundleID == bundleID }
+                stereo.sources.append(moved)
+            }
+        } else if let to = mixes.firstIndex(where: { $0.id == target }),
+                  !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
             mixes[to].sources.append(moved)
         }
+        stereoMix = stereo
         inputMixes = mixes
     }
 
-    /// Applications that play in the Mac's mix now: running ones that use audio (they or their
-    /// helpers) and are in no input mix.
-    func mainMixApps() -> [(bundleID: String, name: String)] {
-        let processes = CA.audioProcesses().map(\.bundleID)
-        let captured = Set(InputMixStorage.capturedApps(inputMixes))
-        return runningApps().filter { app in
-            !captured.contains(app.bundleID) && processes.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
-        }
-    }
-
-    /// What is dragged in the mixer: a mix's source, or an application of the Mac's mix.
+    /// What is dragged in the mixer: a mix's source, or an application.
     enum MixerDrag {
         case source(mix: UUID, source: UUID)
         case app(bundleID: String, name: String)
@@ -1065,10 +1141,11 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// A drop in the mixer: on a mix (`target`), or on the Mac's mix (nil). Returns whether it
+    /// A drop in the mixer: on a mix (`target`), or on the stereo mix (nil). Returns whether it
     /// did something.
     @discardableResult
     func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        let target = target ?? stereoMix.id
         var done = false
         for item in items {
             switch MixerDrag(item) {
@@ -1077,7 +1154,7 @@ final class RouterModel: ObservableObject {
                 moveSource(source, from: mix, to: target)
                 done = true
             case .app(let bundleID, let name):
-                guard let target else { continue }
+                guard target != stereoMix.id else { continue }
                 addSource(.app(bundleID: bundleID, name: name), to: target)
                 done = true
             case nil:

@@ -378,7 +378,7 @@
 "Input %lld" = "Eingang %lld";
 "In %lld" = "In %lld";
 "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone." = "MasterChain darf die Audio-Eingänge nicht verwenden, deshalb bleiben sie stumm. Erlaube es in den Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.";
-"Plays input %lld (mono) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder die Summe des Macs";
+"Plays input %lld (mono) – choose L, R or L+R for the stereo mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder den Stereomix";
 
 /* Capture source */
 "Capture" = "Abgreifen";
@@ -400,8 +400,6 @@
 "Effects…" = "Effekte …";
 "Delete the mix" = "Mix löschen";
 "No outputs" = "Keine Ausgänge";
-"Balance (double-click the value for the middle)" = "Balance (Doppelklick auf den Wert für die Mitte)";
-"Pan (double-click the value for the middle)" = "Panorama (Doppelklick auf den Wert für die Mitte)";
 "Remove from the mix" = "Aus dem Mix entfernen";
 "%@ – not running" = "%@ – läuft nicht";
 "Input of the interface (mono)" = "Eingang des Interfaces (mono)";
@@ -411,9 +409,9 @@
 "Inputs of the interface (mono)" = "Eingänge des Interfaces (mono)";
 "Input pairs (stereo)" = "Eingangspaare (stereo)";
 "Add source" = "Quelle hinzufügen";
-"Plays input mix %lld (%@) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingangsmix %lld (%@) – L, R oder L+R wählen für wieder die Summe des Macs";
+"Plays input mix %lld (%@) – choose L, R or L+R for the stereo mix again" = "Spielt Eingangsmix %lld (%@) – L, R oder L+R wählen für wieder den Stereomix";
 "Input mixer: mixes of applications and inputs, each with its own effect chain" = "Eingangsmixer: Mixe aus Apps und Eingängen, jeder mit eigener Effektkette";
-"Applications in a mix play only through it (taken out of the Mac's mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own." = "Apps in einem Mix spielen nur noch über ihn (sie werden aus der Summe des Macs herausgenommen). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene.";
+"Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own." = "Apps in einem Mix spielen nur noch über ihn (sie werden aus dem Stereomix herausgenommen). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene.";
 "The source's effect chain, in the effects window" = "Die Effektkette der Quelle, im Effektfenster";
 "No effects" = "Keine Effekte";
 "Shared chain: the same effects in every mix this source is in (they run once)" = "Gemeinsame Kette: dieselben Effekte in jedem Mix mit dieser Quelle (sie laufen einmal)";
@@ -430,21 +428,20 @@
 "Add a running application or inputs of the interface" = "Eine laufende App oder Eingänge des Interfaces hinzufügen";
 "Mixer sources" = "Mixer-Quellen";
 "Effect chains of the input mixer's sources" = "Effektketten der Quellen des Eingangsmixers";
-"Output pairs the mix plays on – through their effect chains, like the Mac's mix" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten, wie die Summe des Macs";
-"Mac's mix" = "Summe des Macs";
+"Output pairs the mix plays on – through their effect chains, like the stereo mix" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten, wie der Stereomix";
+"Stereo mix" = "Stereomix";
 "All applications that are in no mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem Mix sind – dort, wo das Routing der Ausgänge L, R oder L+R spielt";
-"Volume of the Mac's mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke der Summe des Macs, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";
-"Play one of the device's inputs (mono) on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt der Summe des Macs";
+"Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke des Stereomixes, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";
+"Play one of the device's inputs (mono) on this output instead of the stereo mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt des Stereomixes";
 "Input mixer…" = "Eingangsmixer …";
 "Input mixes on %@: none – choose any of them" = "Eingangsmixe auf %@: keine – beliebige wählen";
 "Input mixes on %@: %@" = "Eingangsmixe auf %@: %@";
-"Output pairs that play the Mac's mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die die Summe des Macs spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";
+"Output pairs that play the stereo mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die den Stereomix spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";
 "Add an effect (or double-click here)" = "Effekt hinzufügen (oder hier doppelklicken)";
 "Add effect…" = "Effekt hinzufügen …";
 "Add 10-band EQ" = "10-Band-EQ hinzufügen";
 "No applications" = "Keine Apps";
 "Applications" = "Apps";
-"Drag onto a mix to take it out of the Mac's mix" = "Auf einen Mix ziehen, um sie aus der Summe des Macs zu nehmen";
 "Audio processes…" = "Audio-Prozesse …";
 "Diagnosis: every process that uses audio, and whether it plays now" = "Diagnose: alle Prozesse, die Audio nutzen, und ob sie gerade spielen";
 "Audio processes" = "Audio-Prozesse";
@@ -453,3 +450,6 @@
 "Copy as text" = "Als Text kopieren";
 "Close" = "Schließen";
 "Executable" = "Programm";
+"Balance (double-click or middle-click: middle)" = "Balance (Doppelklick oder Mittelklick: Mitte)";
+"Pan (double-click or middle-click: middle)" = "Panorama (Doppelklick oder Mittelklick: Mitte)";
+"Balance" = "Balance";

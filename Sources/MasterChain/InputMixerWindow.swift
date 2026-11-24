@@ -77,7 +77,7 @@ struct InputMixerView: View {
                 }
                 .help("Diagnosis: every process that uses audio, and whether it plays now")
                 Spacer()
-                Text("Applications in a mix play only through it (taken out of the Mac's mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                Text("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
@@ -104,8 +104,9 @@ struct InputMixerView: View {
                     }
                 }
                 Divider()
-                // Always on the right, like a master strip: the Mac's mix.
-                MainMixStrip()
+                // Always on the right, like a master section: the stereo mix with its
+                // applications.
+                StereoMixGroup()
                     .padding(.bottom, 8)
             }
             // Faders take at most 3/4 of a strip's height.
@@ -188,7 +189,7 @@ private struct MixGroup: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
-        // Sources dragged from other mixes, applications from the Mac's mix.
+        // Sources dragged from other mixes, applications from the stereo mix.
         .dropDestination(for: String.self) { items, _ in
             model.dropInMixer(items, on: mix.id)
         } isTargeted: { targeted = $0 }
@@ -210,39 +211,40 @@ private struct SourceDragPreview: View {
     }
 }
 
-/// The applications playing in the Mac's mix (in no input mix), to drag into a mix.
-private struct MainMixApps: View {
+/// The stereo mix: a strip per application playing in it (in no input mix) – with its chain
+/// and fader like a mix's sources – and its own strip. Sources dropped here leave their mix.
+private struct StereoMixGroup: View {
     @EnvironmentObject private var model: RouterModel
+    @State private var targeted = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 2)) { _ in
-            let apps = model.mainMixApps()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    if apps.isEmpty {
-                        Text("No applications").font(.caption).foregroundStyle(.tertiary)
-                    }
-                    ForEach(apps, id: \.bundleID) { app in
-                        let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
-                        HStack(spacing: 4) {
-                            SourceIcon(kind: kind).frame(width: 16, height: 16)
-                            Text(app.name).font(.caption).lineLimit(1)
-                            Spacer(minLength: 0)
+        HStack(alignment: .top, spacing: 4) {
+            // Which applications play is checked every two seconds.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let apps = model.stereoMixApps()
+                if !apps.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 4) {
+                            ForEach(apps) { source in
+                                SourceStrip(mix: model.stereoMix, source: source)
+                            }
                         }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
-                        .contentShape(Rectangle())
-                        .draggable(RouterModel.MixerDrag.app(bundleID: app.bundleID, name: app.name).text) {
-                            SourceDragPreview(kind: kind)
-                        }
-                        .help("Drag onto a mix to take it out of the Mac's mix")
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
+                    .frame(maxWidth: CGFloat(min(apps.count, 3)) * 112)
                 }
             }
+            MainMixStrip()
         }
-        .frame(height: 110)
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: nil)
+        } isTargeted: { targeted = $0 }
     }
+}
 }
 
 private struct StripFaderHeightKey: EnvironmentKey {
@@ -316,7 +318,7 @@ private struct SourceStrip: View {
                 Text(model.sourceName(source.kind))
             }
             .contentShape(Rectangle())
-            // Drag it by its head onto another mix, or onto the Mac's mix to take it out.
+            // Drag it by its head onto another mix, or onto the stereo mix to take it out.
             .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
                 SourceDragPreview(kind: source.kind)
             }
@@ -353,7 +355,7 @@ private struct SourceStrip: View {
     }
 
     private func openChain() {
-        if let chain = model.sourceChain(of: source) { model.showEffectsEditor(pair: chain) }
+        model.openSourceChain(source, in: mix.id)
     }
 
     private var subtitle: String {
@@ -395,7 +397,7 @@ private struct SourceFXList: View {
                       : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
                 Spacer(minLength: 0)
                 Button {
-                    if let chainIndex { model.showEffectsEditor(pair: chainIndex) }
+                    model.openSourceChain(source, in: mix.id)
                 } label: {
                     Image(systemName: "plus").font(.caption2)
                 }
@@ -495,29 +497,26 @@ private struct MixStrip: View {
     }
 }
 
-/// The Mac's mix (the stereo sum): every application that is in no input mix. Its volume and
+/// The stereo mix (the captured sum): every application that is in no input mix. Its volume and
 /// mute apply before the routing, wherever the outputs play it.
 private struct MainMixStrip: View {
     @EnvironmentObject private var model: RouterModel
-    @State private var targeted = false
 
     var body: some View {
         VStack(spacing: 6) {
             StripHeader {
                 Image(systemName: "desktopcomputer").resizable().scaledToFit()
             } title: {
-                Text("Mac's mix")
+                Text("Stereo mix")
             }
             .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 MainOutputsMenu()
-                Text("Applications").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.top, 4)
-                MainMixApps()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 96, alignment: .top)
 
             Color.clear.frame(height: 22)
 
@@ -527,7 +526,7 @@ private struct MainMixStrip: View {
                 VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange) { db in
                     model.mainMixVolumeDB = db
                 }
-                .help("Volume of the Mac's mix, before the outputs' effects (double-click: 0 dB)")
+                .help("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)")
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                     let levels = model.mainMixMeters()
                     HStack(spacing: 2) {
@@ -541,16 +540,11 @@ private struct MainMixStrip: View {
             DecibelText(db: model.mainMixVolumeDB)
             Spacer(minLength: 0)
         }
-        .modifier(StripBackground(highlighted: true, width: 150))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor, lineWidth: targeted ? 2 : 0))
-        // A source dragged here leaves its mix (an application plays in the Mac's mix again).
-        .dropDestination(for: String.self) { items, _ in
-            model.dropInMixer(items, on: nil)
-        } isTargeted: { targeted = $0 }
+        .modifier(StripBackground(highlighted: true))
     }
 }
 
-/// The output pairs that play the Mac's mix (L/R on both channels; the menu bar sets each
+/// The output pairs that play the stereo mix (L/R on both channels; the menu bar sets each
 /// channel on its own) – the same as in the menu bar.
 private struct MainOutputsMenu: View {
     @EnvironmentObject private var model: RouterModel
@@ -574,7 +568,7 @@ private struct MainOutputsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs that play the Mac's mix – through their effect chains (L, R or L+R per channel in the menu bar)")
+        .help("Output pairs that play the stereo mix – through their effect chains (L, R or L+R per channel in the menu bar)")
     }
 }
 
@@ -602,7 +596,7 @@ private struct OutputPairsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs the mix plays on – through their effect chains, like the Mac's mix")
+        .help("Output pairs the mix plays on – through their effect chains, like the stereo mix")
     }
 
     private var outputsTitle: String {
@@ -793,29 +787,92 @@ private struct MuteButton: View {
     }
 }
 
-/// Pan (mono) or balance (stereo): a small slider, double-click the value for the middle.
+/// Pan (mono) or balance (stereo): a small horizontal slider. Drag to change; a double-click
+/// or a click with the middle mouse button (wheel) sets it to the middle.
 private struct PanControl: View {
     let pan: Double
     let stereo: Bool
     let onChange: (Double) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Slider(value: Binding(get: { pan }, set: { onChange(abs($0) < 0.04 ? 0 : $0) }), in: -1...1)
-                .controlSize(.mini)
+        VStack(spacing: 1) {
+            GeometryReader { geo in
+                let width = max(geo.size.width - 10, 1)
+                let x = 5 + width * (min(max(pan, -1), 1) + 1) / 2
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.3)).frame(height: 3)
+                    // From the middle to the value.
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: abs(x - geo.size.width / 2), height: 3)
+                        .offset(x: min(x, geo.size.width / 2))
+                    Rectangle().fill(Color.secondary.opacity(0.7)).frame(width: 1, height: 7)
+                        .offset(x: geo.size.width / 2)
+                    Circle().fill(Color(nsColor: .controlColor))
+                        .overlay(Circle().stroke(Color.secondary.opacity(0.7)))
+                        .frame(width: 10, height: 10)
+                        .offset(x: x - 5)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    let value = (drag.location.x - 5) / width * 2 - 1
+                    let clamped = Double(min(max(value, -1), 1))
+                    onChange(abs(clamped) < 0.04 ? 0 : clamped)
+                })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+                .overlay(MiddleClick { onChange(0) })
+            }
+            .frame(height: 12)
             Text(text)
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .onTapGesture(count: 2) { onChange(0) }
         }
-        .frame(height: 22)
-        .help(stereo ? Text("Balance (double-click the value for the middle)") : Text("Pan (double-click the value for the middle)"))
+        .frame(height: 24)
+        .help(stereo ? Text("Balance (double-click or middle-click: middle)") : Text("Pan (double-click or middle-click: middle)"))
+        .accessibilityElement()
+        .accessibilityLabel(stereo ? Text("Balance") : Text("Pan"))
+        .accessibilityValue(Text(text))
+        .accessibilityAdjustableAction { direction in
+            onChange(min(max(pan + (direction == .increment ? 0.1 : -0.1), -1), 1))
+        }
     }
 
     private var text: String {
         let percent = Int((pan * 100).rounded())
         if percent == 0 { return "C" }
         return percent < 0 ? "\(-percent)L" : "\(percent)R"
+    }
+}
+
+/// Catches clicks with the middle mouse button (SwiftUI has no gesture for them); other clicks
+/// go through to the views below.
+private struct MiddleClick: NSViewRepresentable {
+    let action: () -> Void
+
+    final class CatcherView: NSView {
+        var action: () -> Void = {}
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // Only take the event while it is a middle click.
+            guard let event = NSApp.currentEvent,
+                  [.otherMouseDown, .otherMouseUp, .otherMouseDragged].contains(event.type) else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func otherMouseDown(with event: NSEvent) {
+            if event.buttonNumber == 2 { action() } else { super.otherMouseDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.action = action
     }
 }
 

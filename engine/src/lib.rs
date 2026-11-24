@@ -32,6 +32,10 @@ use uuid::Uuid;
 pub const MAX_FRAMES: usize = 4096;
 /// How many input mixes there can be, sources per mix, and mix sources in all.
 pub const MAX_MIXES: usize = 16;
+/// The stereo mix's own sources (applications in no input mix that have settings of their own:
+/// a chain, a level): a mix like the others, added to the captured stereo mix before its gain.
+/// Not a routing source of its own.
+pub const MAIN_MIX: usize = MAX_MIXES;
 pub const MAX_MIX_SOURCES: usize = 32;
 pub const MAX_SOURCES: usize = 32;
 /// Index of mix source 0's effect chain in [`Chains`]: the sources' chains come after the
@@ -300,7 +304,7 @@ impl Params {
             auto_gain: (0..CHAINS).map(|_| AtomicBool::new(false)).collect(),
             auto_gain_current: (0..CHAINS).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             sample_rate: AtomicU64::new(48_000f64.to_bits()),
-            mixes: (0..MAX_MIXES).map(|_| MixParams::new()).collect(),
+            mixes: (0..=MAX_MIXES).map(|_| MixParams::new()).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
@@ -551,9 +555,9 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         chain_power: vec![(0.0, 0.0); CHAINS],
         source_buffers: (0..MAX_SOURCES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
         source_ready: vec![false; MAX_SOURCES],
-        mix_buffers: (0..MAX_MIXES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
-        mix_ready: vec![false; MAX_MIXES],
-        mix_gains: vec![f32::NAN; MAX_MIXES],
+        mix_buffers: (0..=MAX_MIXES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
+        mix_ready: vec![false; MAX_MIXES + 1],
+        mix_gains: vec![f32::NAN; MAX_MIXES + 1],
         main: [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]],
         main_current: f32::NAN,
     };
@@ -623,14 +627,18 @@ impl Core {
         let step = (target - start) / n.max(1) as f32;
         let [main_l, main_r] = &mut self.main;
         let mut lengths = [0usize; 2];
+        // Its own sources (the stereo mix's mix), if any, added to what was captured.
+        let own = self.mix_ready[MAIN_MIX].then_some(&self.mix_buffers[MAIN_MIX]);
         for (side, (source, out)) in [inputs.left(), inputs.right()].into_iter().zip([&mut *main_l, &mut *main_r]).enumerate() {
             let source = slice(source, offset, n);
             let mut peak = 0f32;
-            for (i, (o, x)) in out.iter_mut().zip(source).enumerate() {
+            let length = if own.is_some() { n } else { source.len() };
+            for (i, o) in out[..length].iter_mut().enumerate() {
+                let x = source.get(i).copied().unwrap_or(0.0) + own.map_or(0.0, |m| m[side][i]);
                 *o = x * (start + step * i as f32);
                 peak = peak.max(o.abs());
             }
-            lengths[side] = source.len();
+            lengths[side] = length;
             let cell = &params.main_peaks[side];
             if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                 cell.store(peak.to_bits(), Ordering::Relaxed);
@@ -820,7 +828,7 @@ impl Core {
             }
             self.source_ready[k] = true;
         }
-        for mix in 0..MAX_MIXES {
+        for mix in 0..=MAX_MIXES {
             let settings = &params.mixes[mix];
             if !settings.active.load(Ordering::Relaxed) {
                 self.mix_ready[mix] = false;

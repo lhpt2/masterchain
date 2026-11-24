@@ -376,3 +376,20 @@ fn a_mix_sources_chain_has_its_automatic_gain_like_a_pairs() {
     assert!((out[0][4799] - 0.5).abs() < 0.02, "{}", out[0][4799]);
     assert!((params.auto_gain_db(SOURCE_CHAIN_BASE) - 6.02).abs() < 0.2);
 }
+
+#[test]
+fn the_stereo_mixs_own_sources_are_added_to_it_before_its_gain() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(2, None);
+    let params = handle.params().clone();
+    let mut inputs = signal(3);
+    inputs.apps = vec![(vec![0.5; 3], vec![0.25; 3])];
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(MAIN_MIX, true, 1.0, 0, &[source(0, 2.0, 2.0)]);
+    params.set_routes(&[Left, Right]);
+    params.set_main_gain(0.5);
+    let out = run(&mut core, &inputs, 3, 2);
+    // (tap + app × 2) × 0.5
+    assert_eq!(out[0], [1.0, 1.5, 2.0]);
+    assert_eq!(out[1], [-0.25, -0.75, -1.25]);
+}

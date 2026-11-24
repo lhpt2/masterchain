@@ -142,6 +142,10 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 #define MC_MAX_SOURCES 32
 #define MC_SOURCE_CHAIN_BASE 64
 #define MC_MAX_APPS 32
+/* The stereo mix's own sources (applications in no input mix with settings of their own): a
+ * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix
+ * before its gain. */
+#define MC_MAIN_MIX 16
 
 /* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
  * inputs `index` and `index` + 1 (stereo). */

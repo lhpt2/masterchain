@@ -169,19 +169,24 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
     public var mixes: [InputMix]
     /// Also of sources no mix takes right now (they get their chain back when added again).
     public var chains: [SourceChain]
-    /// The Mac's mix (applications in no mix): volume in dB, muted.
+    /// The stereo mix (applications in no mix): volume in dB, muted.
     public var mainVolumeDB: Double
     public var mainMuted: Bool
+    /// The stereo mix's applications with settings of their own (level, pan, chain): captured
+    /// on their own like a mix's. The others play in it as captured.
+    public var main: InputMix
 
-    public init(mixes: [InputMix] = [], chains: [SourceChain] = [], mainVolumeDB: Double = 0, mainMuted: Bool = false) {
+    public init(mixes: [InputMix] = [], chains: [SourceChain] = [], mainVolumeDB: Double = 0, mainMuted: Bool = false,
+                main: InputMix = InputMix(name: "Stereo mix")) {
         self.mixes = mixes
         self.chains = chains
         self.mainVolumeDB = mainVolumeDB
         self.mainMuted = mainMuted
+        self.main = main
     }
 
     private enum CodingKeys: String, CodingKey {
-        case mixes, chains, mainVolumeDB, mainMuted
+        case mixes, chains, mainVolumeDB, mainMuted, main
     }
 
     public init(from decoder: Decoder) throws {
@@ -190,6 +195,7 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
         chains = try c.decodeIfPresent([SourceChain].self, forKey: .chains) ?? []
         mainVolumeDB = try c.decodeIfPresent(Double.self, forKey: .mainVolumeDB) ?? 0
         mainMuted = try c.decodeIfPresent(Bool.self, forKey: .mainMuted) ?? false
+        main = try c.decodeIfPresent(InputMix.self, forKey: .main) ?? InputMix(name: "Stereo mix")
     }
 
     /// The Mac's mix's linear gain.

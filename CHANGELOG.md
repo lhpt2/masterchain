@@ -18,6 +18,8 @@ version uses too.
   (`v1.1-swift-fallback`).
 - Shared test files (`Tests/Fixtures`: a scene, a chain, a REAPER preset library) that the Swift
   and the Rust tests both read, so both versions keep reading each other's files.
+- About window: the changelog in a tab of its own (also for the Linux version's changelog,
+  `CHANGELOG.linux.md`).
 - Includes everything from 1.0.1.
 
 ## 1.1 – 2026-11-23

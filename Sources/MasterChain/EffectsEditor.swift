@@ -296,21 +296,17 @@ struct EffectsEditorView: View {
                 ChainsMenu(pair: selection.pair)
             }
 
+            GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 3) {
                     if chain.isEmpty {
                         Text("No effects on this pair.")
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 60)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { addEffect() }
-                            .contextMenu { addEffectMenu }
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
                         slotRow(slot, index: index)
                     }
-                    // The empty space below the effects (inside the scroll view, which takes
-                    // the clicks): a double-click adds an effect.
                     VStack {
                         if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
                             // One click on it opens the browser (a double-click anywhere around).
@@ -328,25 +324,25 @@ struct EffectsEditorView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 240)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { addEffect() }
-                    .contextMenu { addEffectMenu }
+                    .frame(maxWidth: .infinity)
                 }
                 .padding(.trailing, 4)
+                // At least as high as the list, so all of its empty space – below, between and
+                // beside the effects – takes a double-click (the effects' rows take their own
+                // clicks, so this background only gets what falls next to them).
+                .frame(minHeight: geo.size.height, alignment: .top)
+                .background(
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { addEffect() }
+                        .contextMenu { addEffectMenu }
+                )
+            }
             }
             // A bypassed chain: the whole list tinted red (the effects keep their own settings).
             .padding(bypassed ? 4 : 0)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(bypassed ? 0.10 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red.opacity(bypassed ? 0.7 : 0), lineWidth: 1.5))
-            // Double-click the empty space (below the effects) to add one.
-            .background(
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        addEffect()
-                    }
-            )
             .help("Double-click the empty space to add an effect")
 
             Text("Signal flow: routing → effects (top to bottom) → volume")

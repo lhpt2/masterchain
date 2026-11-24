@@ -294,6 +294,23 @@ pub unsafe extern "C" fn mc_engine_set_main_gain(engine: *mut McEngine, gain: f3
     })
 }
 
+/// A captured application's peaks (as captured) since the last call, into `left` and `right`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_app_meters(engine: *mut McEngine, app: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.take_app_meters(app));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
 /// Balance (linear gains of the left and right side) of an input mix, or with `mix` =
 /// `usize::MAX` of the Mac's mix. Live.
 ///

@@ -38,6 +38,8 @@ pub const MAX_MIXES: usize = 16;
 pub const MAIN_MIX: usize = MAX_MIXES;
 pub const MAX_MIX_SOURCES: usize = 32;
 pub const MAX_SOURCES: usize = 32;
+/// Most applications captured on their own (`Inputs::app`).
+pub const MAX_APPS: usize = 32;
 /// Index of mix source 0's effect chain in [`Chains`]: the sources' chains come after the
 /// pairs' (at most 64 pairs).
 pub const SOURCE_CHAIN_BASE: usize = 64;
@@ -293,6 +295,8 @@ pub struct Params {
     main_peaks: [AtomicU32; 2],
     /// The Mac's mix's balance (linear gains of its left and right).
     main_balance: [AtomicU32; 2],
+    /// Per captured application (`Inputs::app`): peaks since the last read, as captured.
+    app_peaks: Vec<[AtomicU32; 2]>,
 }
 
 impl Params {
@@ -315,6 +319,7 @@ impl Params {
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
+            app_peaks: (0..MAX_APPS).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
         }
     }
 
@@ -348,6 +353,14 @@ impl Params {
     /// The Mac's mix: linear gain before the routing (volume, mute). Live.
     pub fn set_main_gain(&self, gain: f32) {
         self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// A captured application's peaks (left, right; as captured) since the last call.
+    pub fn take_app_meters(&self, app: usize) -> (f32, f32) {
+        self.app_peaks.get(app).map_or((0.0, 0.0), |p| {
+            let take = |c: &AtomicU32| f32::from_bits(c.swap(0, Ordering::Relaxed));
+            (take(&p[0]), take(&p[1]))
+        })
     }
 
     /// The Mac's mix's balance: linear gains of its left and right side. Live.
@@ -633,6 +646,17 @@ impl Core {
 
     fn block(&mut self, inputs: &impl Inputs, offset: usize, n: usize) {
         let seconds = n as f64 / f64::from_bits(self.params.sample_rate.load(Ordering::Relaxed));
+
+        // The captured applications' levels (also of ones only listened to, for meters).
+        for (app, cells) in self.params.app_peaks.iter().enumerate() {
+            let Some((l, r)) = inputs.app(app) else { continue };
+            for (cell, side) in cells.iter().zip([slice(l, offset, n), slice(r, offset, n)]) {
+                let peak = side.iter().fold(0f32, |p, s| p.max(s.abs()));
+                if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
+                    cell.store(peak.to_bits(), Ordering::Relaxed);
+                }
+            }
+        }
 
         // 0. Input mixes: sources, chain, gain.
         self.mixes(inputs, offset, n, seconds);

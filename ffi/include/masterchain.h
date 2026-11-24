@@ -123,6 +123,9 @@ void mc_engine_take_main_meters(McEngine *engine, float *left, float *right);
 /* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
  * mix. Live. */
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
+/* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
+ * call. */
+void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);
 
 /* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n (n < 64),
  * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */

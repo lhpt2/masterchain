@@ -60,7 +60,20 @@ final class StereoRouter {
     private var appTaps: [(id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int)] = []
 
     /// The bundle ID of an application capture ("app:…"), the UID of a device capture.
-    private static func captureApp(_ key: String) -> String? { key.hasPrefix("app:") ? String(key.dropFirst(4)) : nil }
+    /// The bundle ID of an application capture: "app:…" (muted elsewhere, plays through its
+    /// mixes), or "listen:…" (only listened to, for its meter: it plays on as before).
+    private static func captureApp(_ key: String) -> String? {
+        if key.hasPrefix("app:") { return String(key.dropFirst(4)) }
+        if key.hasPrefix("listen:") { return String(key.dropFirst(7)) }
+        return nil
+    }
+
+    private static func isListening(_ key: String) -> Bool { key.hasPrefix("listen:") }
+
+    /// The processes the captures take away from the stereo mix (not the ones only listened to).
+    private var mutedCaptureProcesses: [[AudioObjectID]] {
+        zip(capturedApps, appTaps).filter { !Self.isListening($0.0) }.map(\.1.processes)
+    }
     private static func captureDevice(_ key: String) -> String? { key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil }
     /// The processes the main tap leaves out (ourselves and the captured applications).
     private var mainTapExcluded: [AudioObjectID] = []
@@ -206,6 +219,15 @@ final class StereoRouter {
         return (left, right)
     }
 
+    /// Main thread: a capture's peaks as captured (by its key) since the last call.
+    func takeCaptureMeters(_ key: String) -> (left: Float, right: Float) {
+        guard let rustEngine, let index = capturedApps.firstIndex(of: key) else { return (0, 0) }
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_take_app_meters(rustEngine, index, &left, &right)
+        return (left, right)
+    }
+
     /// Main thread: a mix source's peaks after its chain (left, right, linear) since the last
     /// call (index in `InputMixStorage.sources`).
     func takeSourceMeters(_ index: Int) -> (left: Float, right: Float) {
@@ -237,6 +259,10 @@ final class StereoRouter {
             pushMixes()
             return false
         }
+        // Only applications listened to for their meters changed, and Core Audio didn't take it
+        // live: no meters for them rather than setting audio up anew.
+        let real = { (keys: [String]) in Set(keys.filter { !$0.isEmpty && !Self.isListening($0) }) }
+        if isRunning, real(apps) == real(capturedApps) { return false }
         capturedApps = apps
         pushMixes()
         return isRunning
@@ -281,7 +307,7 @@ final class StereoRouter {
         appTaps = taps
         layoutTaps()
         for id in removed { AudioHardwareDestroyProcessTap(id) }
-        let excluded = excludedProcesses(appTaps.map(\.processes))
+        let excluded = excludedProcesses(mutedCaptureProcesses)
         if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
             mainTapExcluded = excluded
         }
@@ -420,14 +446,15 @@ final class StereoRouter {
     /// A captured application's tap: a stereo mixdown of its processes, muted elsewhere.
     /// Only what it plays to the captured output (`deviceUID`, the system output): what it sends
     /// elsewhere – e.g. browser tabs sent to a MasterChain device – isn't taken (or muted) here.
+    /// `listening`: not muted (only for its meter).
     private static func appTapDescription(_ processes: [AudioObjectID], uuid: UUID, bundleID: String,
-                                          deviceUID: String?) -> CATapDescription {
+                                          deviceUID: String?, listening: Bool = false) -> CATapDescription {
         let description = deviceUID.map { CATapDescription(processes: processes, deviceUID: $0, stream: 0) }
             ?? CATapDescription(stereoMixdownOfProcesses: processes)
         description.uuid = uuid
         description.name = "MasterChain Tap (\(bundleID))"
         description.isPrivate = true
-        description.muteBehavior = .mutedWhenTapped
+        description.muteBehavior = listening ? .unmuted : .mutedWhenTapped
         return description
     }
 
@@ -441,7 +468,7 @@ final class StereoRouter {
         tappedDeviceUID = deviceUID
         createAppTaps()
         tapUUID = UUID()
-        mainTapExcluded = excludedProcesses(appTaps.map(\.processes))
+        mainTapExcluded = excludedProcesses(mutedCaptureProcesses)
         let description = mainTapDescription(excluding: mainTapExcluded)
         var id = AudioObjectID(kAudioObjectUnknown)
         try check(AudioHardwareCreateProcessTap(description, &id), String(localized: "Create process tap"))
@@ -485,7 +512,8 @@ final class StereoRouter {
         let bundleID = Self.captureApp(key) ?? key
         let objects = CA.processObjects(ofApp: bundleID, in: processes)
         if !objects.isEmpty {
-            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)
+            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: tappedDeviceUID,
+                                                     listening: Self.isListening(key))
             if AudioHardwareCreateProcessTap(description, &id) != noErr { id = AudioObjectID(kAudioObjectUnknown) }
         }
         // A device's stream may have more channels than two (its first two are left/right).
@@ -582,7 +610,8 @@ final class StereoRouter {
                 continue
             }
             guard objects != tap.processes else { continue }
-            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)) {
+            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID,
+                                                               listening: Self.isListening(key))) {
                 NSLog("MasterChain: %@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {
@@ -590,7 +619,7 @@ final class StereoRouter {
                 restart = true
             }
         }
-        let excluded = excludedProcesses(appTaps.map(\.processes))
+        let excluded = excludedProcesses(mutedCaptureProcesses)
         if excluded != mainTapExcluded {
             if Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
                 mainTapExcluded = excluded

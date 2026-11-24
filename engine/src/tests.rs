@@ -412,3 +412,14 @@ fn balance_of_mixes_and_the_macs_mix() {
     assert_eq!(out[2], [0.0; 2]);
     assert_eq!(out[3], [-1.0, -2.0]);
 }
+
+#[test]
+fn captured_applications_have_meters_also_when_no_mix_takes_them() {
+    let (handle, mut core) = new(2, None);
+    let params = handle.params().clone();
+    let mut inputs = signal(2);
+    inputs.apps = vec![(vec![0.3; 2], vec![-0.6; 2])];
+    run(&mut core, &inputs, 2, 2);
+    assert_eq!(params.take_app_meters(0), (0.3, 0.6));
+    assert_eq!(params.take_app_meters(0), (0.0, 0.0));
+}

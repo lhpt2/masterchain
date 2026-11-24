@@ -198,9 +198,38 @@ final class RouterModel: ObservableObject {
         mixesChanged()
     }
 
+    /// Applications in the stereo mix without settings of their own, only listened to (not
+    /// muted, nothing changes for them) for their meters – while the mixer is open.
+    private var listenedApps: [String] = []
+    private var listenTimer: Timer?
+
+    /// The mixer opened or closed: while it's open, the stereo mix's applications get meters.
+    func setMixerVisible(_ visible: Bool) {
+        listenTimer?.invalidate()
+        listenTimer = nil
+        if visible {
+            updateListenedApps()
+            listenTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateListenedApps() }
+            }
+        } else if !listenedApps.isEmpty {
+            listenedApps = []
+            mixesChanged()
+        }
+    }
+
+    private func updateListenedApps() {
+        let own = Set(stereoMix.sources.compactMap(\.bundleID))
+        let apps = stereoMixApps().compactMap(\.bundleID).filter { !own.contains($0) }.sorted()
+        guard apps != listenedApps else { return }
+        listenedApps = apps
+        mixesChanged()
+    }
+
     private func mixesChanged() {
         guard !changingMixes else { return }
-        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
+        let listening = listenedApps.filter { app in !InputMixStorage.capturedApps(engineMixes).contains(app) }.map { "listen:\($0)" }
+        if router.setCapturedApps(InputMixStorage.captures(engineMixes) + listening) {
             scheduleRestart(reason: "applications of the input mixes")
         }
         router.setMixes(inputMixes, main: effectiveStereoMix)
@@ -1234,7 +1263,11 @@ final class RouterModel: ObservableObject {
     /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
     /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
     func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
-        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else { return (0, 0) }
+        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else {
+            // A stereo mix application without settings of its own: as listened to.
+            guard let bundleID = source.bundleID else { return (0, 0) }
+            return falling(router.takeCaptureMeters("listen:\(bundleID)"), key: "listen-\(bundleID)")
+        }
         // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
         let key = source.chainKey
         let now = Date()

@@ -1373,7 +1373,8 @@ final class RouterModel: ObservableObject {
     private static let diagnosisMix = UUID()
 
     /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
-    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo]) {
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
+                                layoutVerified: Bool?) {
         router.captureDiagnosis()
     }
 

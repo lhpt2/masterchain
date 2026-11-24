@@ -252,4 +252,20 @@ enum CA {
               AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &value) == noErr else { return 0 }
         return value
     }
+
+    /// The channels of each of a device's streams in a scope, in order.
+    static func streamChannelCounts(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> [Int] {
+        var addr = address(kAudioDevicePropertyStreams, scope: scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
+        guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &streams) == noErr else { return [] }
+        return streams.map { stream in
+            var formatAddress = address(kAudioStreamPropertyVirtualFormat)
+            var format = AudioStreamBasicDescription()
+            var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+            guard AudioObjectGetPropertyData(stream, &formatAddress, 0, nil, &formatSize, &format) == noErr else { return 0 }
+            return Int(format.mChannelsPerFrame)
+        }
+    }
 }

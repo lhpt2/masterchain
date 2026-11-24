@@ -205,7 +205,8 @@ private struct AudioProcessesView: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let diagnosis = model.captureDiagnosis()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MasterChain: \(diagnosis.inputChannels) input channels – stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)")
+                    let layout = diagnosis.layoutVerified.map { $0 ? " – channel order as expected" : " – channel order DIFFERENT (see Console)" } ?? ""
+                    Text("MasterChain: \(diagnosis.inputChannels) input channels – stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\(layout)")
                         .font(.callout.monospacedDigit())
                     ForEach(diagnosis.captures) { capture in
                         let levels = model.captureLevel(capture.key)

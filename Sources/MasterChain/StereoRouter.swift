@@ -312,6 +312,11 @@ final class StereoRouter {
             mainTapExcluded = excluded
         }
         NSLog("MasterChain: captures changed live (%ld added, %ld removed)", added.count, removed.count)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.isRunning else { return }
+            self.layoutTaps()
+            self.verifyTapLayout()
+        }
         return true
     }
 
@@ -378,6 +383,12 @@ final class StereoRouter {
             pushToRustEngine()
             effects.attach(rustEngine)
             try startIO()
+            // The taps' channels arrive once audio runs: check them a moment later.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.isRunning else { return }
+                self.layoutTaps()
+                self.verifyTapLayout()
+            }
             observeFormatChanges(outputDeviceUID: outputDeviceUID)
             isRunning = true
         } catch {
@@ -523,21 +534,68 @@ final class StereoRouter {
 
     /// Where each capture's channels are among the taps' (in the aggregate's tap list, after
     /// the main tap), for the audio thread.
+    /// In the order the aggregate reports its taps (read back when it is running): their
+    /// channels come in that order after the main tap's.
     private func layoutTaps() {
-        var offset = 0
+        let active = (0..<appTaps.count).filter { appTaps[$0].id != kAudioObjectUnknown && appTaps[$0].channels > 0 }
+        let reported = aggregateTapOrder()
+        // The captures by the aggregate's order; ones it doesn't report (yet) in ours, after them.
+        let ordered = active.sorted { a, b in
+            let ia = reported.firstIndex(of: appTaps[a].uuid.uuidString) ?? Int.max
+            let ib = reported.firstIndex(of: appTaps[b].uuid.uuidString) ?? Int.max
+            return ia != ib ? ia < ib : a < b
+        }
+        if !reported.isEmpty, ordered != active {
+            NSLog("MasterChain: the aggregate lists the taps in another order than they were given; following it")
+        }
         for app in 0..<Self.maxApps {
-            if app < appTaps.count, appTaps[app].id != kAudioObjectUnknown, appTaps[app].channels > 0 {
-                appTapSlotsPtr[app] = offset
-                appTapWidthsPtr[app] = appTaps[app].channels
-                offset += appTaps[app].channels
-            } else {
-                appTapSlotsPtr[app] = -1
-                appTapWidthsPtr[app] = 0
-            }
+            appTapSlotsPtr[app] = -1
+            appTapWidthsPtr[app] = 0
+        }
+        var offset = 0
+        for app in ordered where app < Self.maxApps {
+            appTapSlotsPtr[app] = offset
+            appTapWidthsPtr[app] = appTaps[app].channels
+            offset += appTaps[app].channels
         }
         appTapCountPtr.pointee = offset
         appCountPtr.pointee = appTaps.count
     }
+
+    /// The UIDs of the aggregate's taps in its own order (empty if it can't tell), the main
+    /// tap's included.
+    private func aggregateTapOrder() -> [String] {
+        guard aggregateID != kAudioObjectUnknown else { return [] }
+        var address = CA.address(kAudioAggregateDevicePropertyTapList)
+        var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
+        var value: Unmanaged<CFArray>?
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(aggregateID, &address, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value, let uids = value.takeRetainedValue() as? [String] else { return [] }
+        return uids
+    }
+
+    /// Checks what the aggregate delivers against what the IOProc expects: its input streams'
+    /// channels end with the main tap's, then the captures' in their order. Logged (the
+    /// diagnosis shows it too).
+    @discardableResult
+    func verifyTapLayout() -> Bool {
+        guard aggregateID != kAudioObjectUnknown else { return false }
+        let streams = CA.streamChannelCounts(aggregateID, scope: kAudioObjectPropertyScopeInput)
+        var expected = [tapChannelsPtr.pointee]
+        let order = (0..<min(appTaps.count, Self.maxApps)).filter { appTapSlotsPtr[$0] >= 0 }.sorted { appTapSlotsPtr[$0] < appTapSlotsPtr[$1] }
+        expected += order.map { appTaps[$0].channels }
+        let fits = streams.count >= expected.count && Array(streams.suffix(expected.count)) == expected
+            && streams.dropLast(expected.count).reduce(0, +) == deviceInputsPtr.pointee
+        NSLog("MasterChain: input streams %@, expected the interface's %ld channels then %@: %@",
+              streams.description, deviceInputsPtr.pointee, expected.description, fits ? "as expected" : "DIFFERENT")
+        tapLayoutVerified = fits
+        return fits
+    }
+
+    /// The result of the last check (`verifyTapLayout`); nil before one.
+    private(set) var tapLayoutVerified: Bool?
 
     /// Diagnosis: the aggregate's input channels (the device's, the main tap's, the captures'),
     /// and per capture whether it has a tap, its channels and where they are.
@@ -552,7 +610,8 @@ final class StereoRouter {
         var id: String { key }
     }
 
-    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo]) {
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo],
+                                layoutVerified: Bool?) {
         let inputs = aggregateID == kAudioObjectUnknown ? 0 : CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeInput)
         let captures = zip(capturedApps, appTaps).enumerated().map { index, pair in
             CaptureInfo(key: pair.0, tapped: pair.1.id != kAudioObjectUnknown,
@@ -561,7 +620,7 @@ final class StereoRouter {
                         channels: pair.1.channels,
                         first: index < Self.maxApps ? appTapSlotsPtr[index] : -1)
         }
-        return (inputs, tapChannelsPtr.pointee, appTapCountPtr.pointee, captures)
+        return (inputs, tapChannelsPtr.pointee, appTapCountPtr.pointee, captures, tapLayoutVerified)
     }
 
     private func destroyAppTaps() {

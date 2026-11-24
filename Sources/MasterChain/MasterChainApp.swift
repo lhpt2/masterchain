@@ -100,7 +100,8 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .frame(width: 380)
+        // Wide enough for the outputs' names next to their routing (source, input, mixes, aux link).
+        .frame(width: 470)
         .fitsWindowToContent()
     }
 }

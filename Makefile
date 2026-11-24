@@ -81,7 +81,12 @@ endif
 
 export MACOSX_DEPLOYMENT_TARGET
 
-SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFTFLAGS)
+# --build-system only where SwiftPM knows it (Swift 6 on).
+ifneq ($(SWIFT_BUILD_SYSTEM),)
+  SWIFT_SYSTEM := $(shell $(SWIFT) build --help 2>/dev/null | grep -q -- '--build-system' && echo --build-system $(SWIFT_BUILD_SYSTEM))
+endif
+
+SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
 XCFRAMEWORK := $(BUILD)/MasterChainRust.xcframework
@@ -205,7 +210,7 @@ test: rust submodules ## Run the Rust and the Swift tests
 	@printf "$(BLUE)==>$(RESET) Rust tests\n"
 	$(CARGO) test $(foreach c,$(RUST_TESTS),-p $(c)) $(CARGOFLAGS)
 	@printf "$(BLUE)==>$(RESET) Swift tests\n"
-	$(SWIFT) test $(SWIFTFLAGS)
+	$(SWIFT) test $(SWIFT_SYSTEM) $(SWIFTFLAGS)
 
 run: app ## Build and open the app
 	@printf "$(BLUE)==>$(RESET) opening $(BOLD)%s$(RESET)\n" $(APP)

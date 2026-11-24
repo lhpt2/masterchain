@@ -28,6 +28,10 @@ UNIVERSAL ?=
 # --- toolchain -----------------------------------------------------------------------------
 SWIFT ?= swift
 CARGO ?= cargo
+# SwiftPM's build system: "native" finds the Rust library's module (a static library in an
+# xcframework); the newer "swiftbuild" (the default from Xcode 27 on) doesn't. Empty: SwiftPM's
+# default. Only passed to SwiftPM versions that have the option.
+SWIFT_BUILD_SYSTEM ?= native
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
 CARGOFLAGS ?=

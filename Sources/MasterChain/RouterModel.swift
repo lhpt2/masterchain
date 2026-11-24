@@ -1778,11 +1778,26 @@ final class RouterModel: ObservableObject {
         auInterfaceRevision += 1
     }
 
+    /// Gives up a place's interface (its window closed): another place can show it then.
+    func releaseAudioUnitInterface(_ slotID: UUID, place: String) {
+        let key = "\(slotID.uuidString)-\(place)"
+        guard auInterfaces.removeValue(forKey: key) != nil else { return }
+        auInterfaceRevision += 1
+    }
+
+    /// The slot's interface for `place`. One place at a time shows it: many plugins (JUCE ones,
+    /// for example) have only one interface and hand it to whoever asks last, leaving the place
+    /// that showed it empty without saying so. The other places show a preview of it and can
+    /// bring it to them (`claimAudioUnitInterface`); `completion` gets `nil` for them.
     func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String,
                             completion: @escaping (NSViewController?) -> Void) {
         let key = "\(slotID.uuidString)-\(place)"
         if let kept = auInterfaces[key], kept.unit == ObjectIdentifier(unit) {
             completion(kept.controller)
+            return
+        }
+        if auInterfaces.contains(where: { $0.value.slot == slotID && $0.key != key && $0.value.unit == ObjectIdentifier(unit) }) {
+            completion(nil)
             return
         }
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable

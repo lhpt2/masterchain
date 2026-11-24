@@ -87,7 +87,10 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
 
         self.model = model
         self.slotID = slotID
-        // The plugin's view arrives asynchronously (AUv3 views may come from another process).
+        // Opened on purpose: the window takes the interface over from where it is shown (the
+        // effects window, the rack), which then shows a preview. The plugin's view arrives
+        // asynchronously (AUv3 views may come from another process).
+        model.claimAudioUnitInterface(slotID, place: "window")
         requestInterface()
         // An interface moved between places (effects window, rack, this window): ask again.
         observers.append(model.$auInterfaceRevision.dropFirst().sink { [weak self] _ in
@@ -192,7 +195,11 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         }
     }
 
-    func windowWillClose(_ notification: Notification) { onClose() }
+    func windowWillClose(_ notification: Notification) {
+        // The interface is free again for the other places.
+        model?.releaseAudioUnitInterface(slotID, place: "window")
+        onClose()
+    }
     func windowDidMove(_ notification: Notification) { onChange?() }
     func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
 }

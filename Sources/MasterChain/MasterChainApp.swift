@@ -116,7 +116,8 @@ struct ChainBypassToggle: View {
             model.setChainBypassed(!bypassed, for: pair)
         } label: {
             Image(systemName: "power")
-                .foregroundStyle(bypassed ? Color.secondary : Color.green)
+                // Red while bypassed: the pair plays without its effects.
+                .foregroundStyle(model.chain(for: pair).isEmpty ? Color.secondary : (bypassed ? Color.red : Color.green))
                 .frame(width: 16)
         }
         .buttonStyle(.borderless)

@@ -228,10 +228,15 @@ struct EffectsEditorView: View {
 
     /// The chain, top to bottom, with buttons to add, remove and reorder effects.
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let bypassed = model.isChainBypassed(selection.pair) && !chain.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ChainBypassToggle(pair: selection.pair)
-                Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                if bypassed {
+                    Text("Chain – bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                } else {
+                    Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                }
                 Spacer()
                 ChainsMenu(pair: selection.pair)
             }
@@ -249,6 +254,10 @@ struct EffectsEditorView: View {
                 }
                 .padding(.trailing, 4)
             }
+            // A bypassed chain: the whole list tinted red (the effects keep their own settings).
+            .padding(bypassed ? 4 : 0)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(bypassed ? 0.10 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red.opacity(bypassed ? 0.7 : 0), lineWidth: 1.5))
             // Double-click the empty space (below the effects) to add one.
             .background(
                 Color.clear

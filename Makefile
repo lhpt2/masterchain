@@ -7,7 +7,7 @@
 #   make              release build -> build/MasterChain.app
 #   make DEBUG=1      debug build (Swift and Rust unoptimized, with debug info)
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
-#   make rust         only the Rust foundation (build/MasterChainRust.xcframework)
+#   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
 #   make install      install it to PREFIX (/Applications by default), quitting the running
@@ -89,9 +89,9 @@ endif
 SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
-XCFRAMEWORK := $(BUILD)/MasterChainRust.xcframework
+RUST_LIBRARY := $(BUILD)/rust/libmasterchain.a
 RUST_OUT    := $(BUILD)/rust
-# Which mode and architectures the xcframework was last built for: another combination
+# Which mode and architectures the library was last built for: another combination
 # rebuilds it, the same one only when a Rust source changed.
 RUST_STAMP  := $(RUST_OUT)/.built-$(MODE)-$(ARCH_NAME)
 RUST_SRC    := $(shell find $(RUST_DIRS) \( -name '*.rs' -o -name Cargo.toml -o -name '*.h' \) 2>/dev/null) \
@@ -108,7 +108,7 @@ all: app ## Build the app (default target)
 
 # --- Rust foundation -----------------------------------------------------------------------
 
-rust: $(RUST_STAMP) ## Build only the Rust foundation (build/MasterChainRust.xcframework)
+rust: $(RUST_STAMP) ## Build only the Rust foundation (build/rust/libmasterchain.a)
 
 # The ysfx sources (a submodule) must be there: the library contains ysfx.
 $(RUST_STAMP): $(RUST_SRC) | submodules
@@ -119,15 +119,12 @@ $(RUST_STAMP): $(RUST_SRC) | submodules
 		rustup target add $$target >/dev/null 2>&1 || true; \
 		$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) --target $$target $(CARGOFLAGS) || exit 1; \
 	done
-	@rm -rf $(RUST_OUT) $(XCFRAMEWORK)
-	@mkdir -p $(RUST_OUT)/include
+	@rm -rf $(RUST_OUT) $(BUILD)/MasterChainRust.xcframework
+	@mkdir -p $(RUST_OUT)
+	@# The Swift package's C module MasterChainRust (Sources/MasterChainRust) links it from here.
 	lipo -create $(RUST_LIBS) -output $(RUST_OUT)/lib$(RUST_LIB).a
-	@cp ffi/include/masterchain.h ThirdParty/ysfx/include/ysfx.h $(RUST_OUT)/include/
-	@printf 'module MasterChainRust {\n    header "masterchain.h"\n    header "ysfx.h"\n    export *\n}\n' > $(RUST_OUT)/include/module.modulemap
-	xcodebuild -create-xcframework -library $(RUST_OUT)/lib$(RUST_LIB).a -headers $(RUST_OUT)/include \
-		-output $(XCFRAMEWORK) >/dev/null
 	@touch $@
-	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(XCFRAMEWORK)
+	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(RUST_OUT)/lib$(RUST_LIB).a
 
 # --- Swift ---------------------------------------------------------------------------------
 
@@ -255,8 +252,8 @@ uninstall: ## Remove what `install` installed
 # --- housekeeping --------------------------------------------------------------------------
 
 clean: ## Remove the app and the Rust library (the compilers' caches stay)
-	@printf "$(RED)==>$(RESET) clean $(BOLD)%s$(RESET)\n" "$(APP) $(XCFRAMEWORK)"
-	@rm -rf $(APP) $(XCFRAMEWORK) $(RUST_OUT)
+	@printf "$(RED)==>$(RESET) clean $(BOLD)%s$(RESET)\n" "$(APP) $(RUST_OUT)"
+	@rm -rf $(APP) $(BUILD)/MasterChainRust.xcframework $(RUST_OUT)
 
 wipe: ## Remove everything built: build/, .build/ (Swift) and target/ (Rust)
 	@printf "$(RED)==>$(RESET) wipe $(BOLD)$(BUILD)/ .build/ target/$(RESET)\n"
@@ -289,6 +286,6 @@ options: ## Print the resolved build configuration
 	@printf "  %-16s %s\n" "RUST_TARGETS"  "$(RUST_TARGETS)"
 	@printf "  %-16s %s\n" "MACOSX_DEPLOYMENT_TARGET" "$(MACOSX_DEPLOYMENT_TARGET)"
 	@printf "  %-16s %s\n" "APP"           "$(APP)"
-	@printf "  %-16s %s\n" "XCFRAMEWORK"   "$(XCFRAMEWORK)"
+	@printf "  %-16s %s\n" "RUST_LIBRARY"  "$(RUST_LIBRARY)"
 	@printf "  %-16s %s\n" "SIGN_IDENTITY" "$(SIGN_IDENTITY)"
 	@printf "  %-16s %s\n" "PREFIX"        "$(PREFIX)  (install destination)"

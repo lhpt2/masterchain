@@ -1,0 +1,5 @@
+module MasterChainRust {
+    header "masterchain.h"
+    header "ysfx.h"
+    export *
+}

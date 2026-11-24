@@ -513,7 +513,8 @@ extra setup. If you sign the app with the hardened runtime, add the
 Parts of the engine are shared with the Linux version, in Rust (the Cargo workspace in this
 repository; the Linux app is described in `README.linux.md`). The crate `ffi` makes them a C
 library for the app (`ffi/include/masterchain.h`). `make rust` builds it as
-`build/MasterChainRust.xcframework`, which `Package.swift` links; `make` builds it first.
+`build/rust/libmasterchain.a`; the package's C module `MasterChainRust` (`Sources/MasterChainRust`,
+its headers linked from `ffi/include` and ysfx) links it; `make` builds it first.
 Before `swift build` or `swift test` by hand:
 
 ```bash

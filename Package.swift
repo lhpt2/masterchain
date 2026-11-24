@@ -4,6 +4,9 @@ import PackageDescription
 /// What the Rust foundation's static library needs at link time (a static library carries no
 /// link flags): ysfx is C++, and its SWELL draws with Cocoa.
 let rustLinking: [LinkerSetting] = [
+    // build/rust/libmasterchain.a, made by `make rust`.
+    .unsafeFlags(["-L", Context.packageDirectory + "/build/rust"]),
+    .linkedLibrary("masterchain"),
     .linkedLibrary("c++"),
     .linkedFramework("Cocoa"),
     .linkedFramework("Carbon"),
@@ -18,10 +21,13 @@ let package = Package(
     ],
     targets: [
         // The Rust foundation (crate masterchain-ffi, ffi/include/masterchain.h) with the JSFX
-        // host ysfx, built by `make rust` – run it before `swift build`.
-        .binaryTarget(
+        // host ysfx: a C module whose library `make rust` builds (build/rust/libmasterchain.a) –
+        // run it before `swift build`. (A C target rather than an xcframework: SwiftPM's build
+        // systems all find its module.)
+        .target(
             name: "MasterChainRust",
-            path: "build/MasterChainRust.xcframework"
+            path: "Sources/MasterChainRust",
+            linkerSettings: rustLinking
         ),
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(

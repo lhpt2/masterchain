@@ -18,13 +18,9 @@
 - **Mixes on other devices than the interface** (with drift compensation).
 - **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
   GPU and web content processes) – find them through the responsible process.
-- **Verify the tap channel order** – the IOProc assumes the captures' taps come after the main
-  tap, in the order of the tap list.
 
 ## macOS app
 
-- **SwiftPM's new build system** – the Rust library (a static library in an xcframework) isn't
-  found by it, so the build uses `--build-system native`, which SwiftPM has deprecated.
 - **Audio Units: reopen their windows at launch.**
 - **Discord dropouts** – check for sample-rate changes and audio restarts in Console
   ("MasterChain: restarting audio").

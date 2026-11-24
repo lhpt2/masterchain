@@ -542,6 +542,8 @@ final class RouterModel: ObservableObject {
     /// then moved between the places that show it. Many plugins have only one interface – asking
     /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
     private var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// Slots whose kept interface was handed to a place already (it is never handed out twice).
+    private var auHandedOut = Set<UUID>()
     /// Which place shows a slot's interface ("window", "effects", "rack", "menu").
     private var auInterfaceOwners: [UUID: String] = [:]
     /// Places waiting while a unit is asked for its interface (it's asked only once).
@@ -2373,8 +2375,21 @@ final class RouterModel: ObservableObject {
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
         if let kept = auControllers[slotID], kept.unit == unitID {
             if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = place }
-            completion(auInterfaceOwners[slotID] == place ? kept.controller : nil)
-            return
+            guard auInterfaceOwners[slotID] == place else {
+                completion(nil)
+                return
+            }
+            if !auHandedOut.contains(slotID) {
+                auHandedOut.insert(slotID)
+                completion(kept.controller)
+                return
+            }
+            // Shown somewhere already: an interface never moves to another view – plugins
+            // made with iPlug2 (e.g. Analog Obsession's) free their graphics when their view
+            // leaves a window and crash when it's shown again. Close it, ask for a new one.
+            kept.controller.view.removeFromSuperview()
+            auControllers[slotID] = nil
+            auHandedOut.remove(slotID)
         }
         if auWithoutInterface.contains(unitID) {
             completion(nil)
@@ -2397,7 +2412,11 @@ final class RouterModel: ObservableObject {
                         self.auWithoutInterface.insert(unitID)
                     }
                     let owner = self.auInterfaceOwners[slotID]
-                    for request in waiting { request.completion(request.place == owner ? controller : nil) }
+                    for request in waiting {
+                        let given = request.place == owner ? controller : nil
+                        if given != nil { self.auHandedOut.insert(slotID) }
+                        request.completion(given)
+                    }
                 }
             }
         }
@@ -2734,6 +2753,7 @@ final class RouterModel: ObservableObject {
             (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
         })
         auControllers = auControllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auHandedOut = auHandedOut.filter { auControllers[$0] != nil }
         auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }

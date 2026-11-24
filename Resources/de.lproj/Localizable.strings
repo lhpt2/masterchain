@@ -467,3 +467,4 @@
 "Applications and browser tabs see the device under this name. Empty: its default name." = "Apps und Browser-Tabs sehen das Gerät unter diesem Namen. Leer: der Standardname.";
 "Rename" = "Umbenennen";
 "The device could not be renamed (%@)." = "Das Gerät konnte nicht umbenannt werden (%@).";
+"Make all MasterChain devices anew" = "Alle MasterChain-Geräte neu anlegen";

@@ -1270,6 +1270,16 @@ final class RouterModel: ObservableObject {
         refreshDevices()
     }
 
+    /// Removes the MasterChain devices and makes them anew on the selected interface (same
+    /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
+    func recreateMasterChainDevices() {
+        MasterChainDevices.remove()
+        createMasterChainDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
+            scheduleRestart(reason: "MasterChain devices made anew")
+        }
+    }
+
     /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
     func renameMasterChainDevice(_ uid: String, to name: String) {
         if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }

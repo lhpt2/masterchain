@@ -88,6 +88,8 @@ struct InputMixerView: View {
                                 Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
                             }
                             if devices.isEmpty { Text("No MasterChain devices yet") }
+                            Divider()
+                            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
                         } label: {
                             Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
                         }

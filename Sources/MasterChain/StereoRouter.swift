@@ -412,6 +412,8 @@ final class StereoRouter {
     struct CaptureInfo: Identifiable {
         let key: String
         let tapped: Bool
+        /// For a device capture: whether an application plays to the device now.
+        let deviceRunning: Bool?
         let channels: Int
         /// Its first channel among the captures' (-1: none).
         let first: Int
@@ -421,7 +423,10 @@ final class StereoRouter {
     func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo]) {
         let inputs = aggregateID == kAudioObjectUnknown ? 0 : CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeInput)
         let captures = zip(capturedApps, appTaps).enumerated().map { index, pair in
-            CaptureInfo(key: pair.0, tapped: pair.1.id != kAudioObjectUnknown, channels: pair.1.channels,
+            CaptureInfo(key: pair.0, tapped: pair.1.id != kAudioObjectUnknown,
+                        deviceRunning: Self.captureDevice(pair.0).flatMap { CA.deviceID(forUID: $0) }
+                            .map { CA.uint32($0, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0 },
+                        channels: pair.1.channels,
                         first: index < Self.maxApps ? appTapSlotsPtr[index] : -1)
         }
         return (inputs, tapChannelsPtr.pointee, appTapCountPtr.pointee, captures)

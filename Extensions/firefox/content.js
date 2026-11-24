@@ -49,9 +49,13 @@
     return known ? known.id : null;
   }
 
-  async function apply(element) {
-    if (!supported || element.sinkId === deviceId) return true;
+  async function apply(element, renew = false) {
+    if (!supported || (element.sinkId === deviceId && !renew)) return true;
     try {
+      // Changing the device of an element that played somewhere before: through the default
+      // output first, so Firefox opens a fresh stream on the device (going back to a device it
+      // used before often stayed silent).
+      if (renew && element.sinkId !== "") await element.setSinkId("");
       await element.setSinkId(deviceId);
       return true;
     } catch (error) {
@@ -60,8 +64,8 @@
     }
   }
 
-  async function applyAll() {
-    const results = await Promise.all([...document.querySelectorAll("audio, video")].map(apply));
+  async function applyAll(renew = false) {
+    const results = await Promise.all([...document.querySelectorAll("audio, video")].map(e => apply(e, renew)));
     return results.every(Boolean);
   }
 
@@ -78,7 +82,7 @@
     const id = await idFor(number);
     if (id) {
       deviceId = id;
-      if (await applyAll()) return { ok: true };
+      if (await applyAll(true)) return { ok: true };
     }
     // Firefox wants the site allowed first: through its chooser, after a click in the page.
     showChooser(number);

@@ -192,7 +192,8 @@ private struct AudioProcessesView: View {
                         .font(.callout.monospacedDigit())
                     ForEach(diagnosis.captures) { capture in
                         let levels = model.captureLevel(capture.key)
-                        Text("\(capture.tapped ? "✓" : "✗") \(capture.key): \(capture.channels) ch from \(capture.first) – level \(String(format: "%.3f / %.3f", levels.0, levels.1))")
+                        let running = capture.deviceRunning.map { $0 ? " – device plays" : " – device idle" } ?? ""
+                        Text("\(capture.tapped ? "✓" : "✗") \(capture.key): \(capture.channels) ch from \(capture.first)\(running) – level \(String(format: "%.3f / %.3f", levels.0, levels.1))")
                             .font(.caption.monospacedDigit())
                             .textSelection(.enabled)
                     }
@@ -218,7 +219,10 @@ private struct AudioProcessesView: View {
                         Button("Copy as text") {
                             let diagnosis = model.captureDiagnosis()
                             let head = "MasterChain: \(diagnosis.inputChannels) input channels, stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
-                                + diagnosis.captures.map { "\($0.tapped ? "tap" : "no tap")\t\($0.key)\t\($0.channels) ch from \($0.first)" }.joined(separator: "\n")
+                                + diagnosis.captures.map { capture in
+                                    let running = capture.deviceRunning.map { $0 ? "\tdevice plays" : "\tdevice idle" } ?? ""
+                                    return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
+                                }.joined(separator: "\n")
                             let text = head + "\n\n" + processes.map {
                                 "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)"
                             }.joined(separator: "\n")

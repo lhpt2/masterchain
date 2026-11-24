@@ -60,7 +60,6 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
     @AppStorage("mixerMiniViews") private var showsMiniViews = true
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
 
     var body: some View {
@@ -83,38 +82,9 @@ struct InputMixerView: View {
                         .font(.callout)
                         .foregroundStyle(.orange)
                 }
-                // MasterChain's own devices (for browser tabs, apps' output settings): whether
-                // they are there.
-                TimelineView(.periodic(from: .now, by: 2)) { _ in
-                    // Only the ones that work (with outputs) count.
-                    let devices = MasterChainDevices.usable()
-                    let count = devices.count
-                    HStack(spacing: 4) {
-                        Menu {
-                            ForEach(devices, id: \.uid) { device in
-                                Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
-                            }
-                            if devices.isEmpty { Text("No MasterChain devices yet") }
-                            Divider()
-                            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
-                        } label: {
-                            Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
-                        }
-                        .fixedSize()
-                        .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
-                        if count < MasterChainDevices.count {
-                            Button("Create") { model.createMasterChainDevices() }
-                        }
-                    }
-                    .font(.callout)
-                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
-                }
                 Toggle("Plugin views", isOn: $showsMiniViews)
                     .toggleStyle(.checkbox)
                     .help("Small views of the effects in the strips (EQ curves, JSFX graphics, Audio Unit interfaces)")
-                Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
-                    .toggleStyle(.checkbox)
-                    .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
                 Button {
                     showsProcesses = true
                 } label: {
@@ -169,23 +139,6 @@ struct InputMixerView: View {
     }
 }
 
-extension InputMixerView {
-    /// Asks for a MasterChain device's new name (empty: its default name).
-    fileprivate func rename(_ device: (uid: String, name: String)) {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Rename “\(device.name)”")
-        alert.informativeText = String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")
-        let field = NSTextField(string: device.name)
-        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-        alert.accessoryView = field
-        alert.addButton(withTitle: String(localized: "Rename"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        model.renameMasterChainDevice(device.uid, to: field.stringValue)
-    }
-}
-
 /// Diagnosis: the processes Core Audio knows, with PID, bundle ID, executable and whether they
 /// play or record right now (e.g. to see whether a browser plays each site in a process of its
 /// own). Updated every second; can be copied as text.
@@ -233,7 +186,7 @@ private struct AudioProcessesView: View {
                         TableColumn("Bundle ID") { p in Text(p.bundleID).textSelection(.enabled) }
                         TableColumn("Executable") { p in Text(p.executable).textSelection(.enabled) }
                         TableColumn("Plays to") { p in
-                            Text(p.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))
+                            Text(p.outputDevices.map { CA.deviceName(ofUID: $0) }.joined(separator: ", "))
                                 .textSelection(.enabled)
                         }
                     }
@@ -246,7 +199,7 @@ private struct AudioProcessesView: View {
                                     return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
                                 }.joined(separator: "\n")
                             let text = head + "\n\n" + processes.map {
-                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)\t\($0.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))"
+                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)\t\($0.outputDevices.map { CA.deviceName(ofUID: $0) }.joined(separator: ", "))"
                             }.joined(separator: "\n")
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(text, forType: .string)
@@ -269,14 +222,13 @@ private struct MixGroup: View {
     let mix: InputMix
     @State private var targeted = false
 
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
             // MasterChain devices nothing plays to are hidden (unless asked for); checked every
             // two seconds.
             TimelineView(.periodic(from: .now, by: 2)) { _ in
-                let shown = showsIdleDevices ? mix.sources : mix.sources.filter { !model.isIdleDevice($0.kind) }
+                let shown = mix.sources
                 HStack(alignment: .top, spacing: 4) {
                     ForEach(shown) { source in
                         SourceStrip(mix: mix, source: source)
@@ -317,7 +269,6 @@ private struct SourceDragPreview: View {
 private struct StereoMixGroup: View {
     @EnvironmentObject private var model: RouterModel
     @State private var targeted = false
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
@@ -327,7 +278,7 @@ private struct StereoMixGroup: View {
                 if !apps.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 4) {
-                            ForEach(apps.filter { showsIdleDevices || !model.isIdleDevice($0.kind) }) { source in
+                            ForEach(apps) { source in
                                 SourceStrip(mix: model.stereoMix, source: source)
                             }
                         }
@@ -838,18 +789,6 @@ private struct AddSourceStrip: View {
                 let kind = MixSource.Kind.inputPair(firstChannel: first)
                 add(kind, model.sourceName(kind))
             }
-        }
-        // MasterChain's own devices: whatever other applications (or browser tabs) play to one.
-        menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: String(localized: "MasterChain devices (for browser tabs, apps' output settings)")))
-        let devices = MasterChainDevices.usable()
-        for device in devices {
-            add(.device(uid: device.uid, name: device.name), device.name)
-        }
-        if devices.count < MasterChainDevices.count {
-            menu.addItem(ClosureMenuItem(title: String(localized: "Create MasterChain devices (Tab 1–\(MasterChainDevices.count))")) {
-                model.createMasterChainDevices()
-            })
         }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }

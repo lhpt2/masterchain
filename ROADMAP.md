@@ -2,7 +2,7 @@
 
 ## Input mixer (macOS)
 
-- **Firefox extension: what's left** – the extension (`Extensions/firefox`) sends tabs to the
+- **Firefox tabs (branch `feature-firefox-tabs`): what's left** – the extension (`Extensions/firefox`) sends tabs to the
   MasterChain devices, also script-made media and Web Audio. Open: signing it (Firefox installs
   unsigned extensions only temporarily), frames of other sites (they may choose a device only if
   the embedding page allows it), and making sure no part of a tab still reaches the stereo mix.

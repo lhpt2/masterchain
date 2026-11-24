@@ -34,11 +34,9 @@ version uses too.
 
 ### MasterChain devices and Firefox tabs
 
-- MasterChain devices ("MasterChain Tab 1–4", made in the mixer, renamable): whatever an
-  application plays to one is captured on its own – a browser tab, an app's output setting.
-  Strips of devices nothing plays to are hidden.
-- A Firefox extension (`Extensions/firefox`, `make firefox`) sends a tab to a MasterChain device,
-  also script-made media and Web Audio.
+- On the branch `feature-firefox-tabs` (tag `v1.3-firefox-tabs`): audio devices other
+  applications and browser tabs can play to, captured as mixer sources, and a Firefox extension
+  that sends a tab to one.
 
 ### Other
 

@@ -166,6 +166,21 @@
       return route(message.slot);
     }
     if (!isTop) return;
+    // The popup: what this page plays and where (to find what isn't routed).
+    if (message.type === "status") {
+      document.dispatchEvent(new CustomEvent("masterchain-status"));
+      let page = {};
+      try {
+        page = JSON.parse(document.documentElement.dataset.masterchainStatus || "{}");
+      } catch {}
+      const elements = [...document.querySelectorAll("audio, video")];
+      return Promise.resolve({
+        elements: elements.length,
+        elementsRouted: elements.filter(e => e.sinkId === deviceId).length,
+        frames: document.querySelectorAll("iframe, frame").length,
+        ...page,
+      });
+    }
     // The popup: the names this site knows the devices by.
     if (message.type === "names") {
       return Promise.all([stored(), listed()]).then(([known, devices]) => {

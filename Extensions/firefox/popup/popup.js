@@ -32,4 +32,17 @@ async function main() {
   }
 }
 
-main();
+/// What the page plays and how much of it goes to the device (to find what isn't routed).
+async function details(tabId) {
+  const s = await browser.tabs.sendMessage(tabId, { type: "status" }, { frameId: 0 }).catch(() => null);
+  if (!s) return;
+  document.getElementById("details").textContent =
+    `In the page: ${s.elementsRouted}/${s.elements} media elements on the device; played by scripts: ` +
+    `${s.playedRouted ?? "?"}/${s.played ?? "?"}; Web Audio: ${s.audioContexts ?? "?"}; frames: ${s.frames}` +
+    (s.frames ? " (frames of other sites may still play to the default output)" : "");
+}
+
+main().then(async () => {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  details(tab.id);
+});

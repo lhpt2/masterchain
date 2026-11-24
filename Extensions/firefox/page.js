@@ -96,6 +96,27 @@
     return disconnect.apply(this, arguments);
   };
 
+  // --- Status for the popup (through the page's DOM, which both worlds see) -------------------
+
+  function report() {
+    let elements = 0;
+    let routed = 0;
+    for (const ref of played) {
+      const element = ref.deref();
+      if (!element) continue;
+      elements += 1;
+      if (element.sinkId === sinkId) routed += 1;
+    }
+    let audio = 0;
+    for (const ref of contexts) {
+      const context = ref.deref();
+      if (context && context.state !== "closed") audio += 1;
+    }
+    document.documentElement.dataset.masterchainStatus = JSON.stringify({ played: elements, playedRouted: routed, audioContexts: audio });
+  }
+
+  document.addEventListener("masterchain-status", report);
+
   // --- From the content script ------------------------------------------------------------
 
   document.addEventListener("masterchain-sink", event => {

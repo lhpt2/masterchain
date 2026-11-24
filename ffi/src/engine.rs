@@ -281,6 +281,36 @@ pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *
     })
 }
 
+/// The Mac's mix (the captured stereo sum): its linear gain before the routing. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_main_gain(engine: *mut McEngine, gain: f32) {
+    guarded((), || {
+        if let Some(engine) = engine.as_ref() {
+            engine.params.set_main_gain(gain);
+        }
+    })
+}
+
+/// The Mac's mix's peaks (after its gain) since the last call, into `left` and `right`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_main_meters(engine: *mut McEngine, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.take_main_meters());
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
 /// A mix source's peaks after its chain since the last call (linear), into `left` and `right`.
 ///
 /// # Safety

@@ -13,7 +13,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Volume after the chain, in dB.
     public var volumeDB: Double
     public var muted: Bool
-    /// Output pairs (0 = 1/2) the mix is added to, after their chains.
+    /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
+    /// (like the Mac's mix).
     public var outputPairs: [Int]
 
     public static let volumeRange: ClosedRange<Double> = -60...12
@@ -153,10 +154,32 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
     public var mixes: [InputMix]
     /// Also of sources no mix takes right now (they get their chain back when added again).
     public var chains: [SourceChain]
+    /// The Mac's mix (applications in no mix): volume in dB, muted.
+    public var mainVolumeDB: Double
+    public var mainMuted: Bool
 
-    public init(mixes: [InputMix] = [], chains: [SourceChain] = []) {
+    public init(mixes: [InputMix] = [], chains: [SourceChain] = [], mainVolumeDB: Double = 0, mainMuted: Bool = false) {
         self.mixes = mixes
         self.chains = chains
+        self.mainVolumeDB = mainVolumeDB
+        self.mainMuted = mainMuted
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case mixes, chains, mainVolumeDB, mainMuted
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mixes = try c.decode([InputMix].self, forKey: .mixes)
+        chains = try c.decodeIfPresent([SourceChain].self, forKey: .chains) ?? []
+        mainVolumeDB = try c.decodeIfPresent(Double.self, forKey: .mainVolumeDB) ?? 0
+        mainMuted = try c.decodeIfPresent(Bool.self, forKey: .mainMuted) ?? false
+    }
+
+    /// The Mac's mix's linear gain.
+    public static func gain(volumeDB: Double, muted: Bool) -> Float {
+        muted ? 0 : GraphicEQ.decibelsToGain(min(max(volumeDB, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound))
     }
 }
 

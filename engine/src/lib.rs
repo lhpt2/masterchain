@@ -5,15 +5,15 @@
 //!    input) once through its own effect chain – a source in several mixes runs its chain only
 //!    once; then each mix adds up its sources with their gains, and applies its volume. A mix
 //!    plays as a source in the routing, or is added to output pairs (step 3).
-//! 1. **Routing**: each output channel gets its source – L, R or L+R of the stereo mix, or one
+//! 1. **Routing** (the Mac's mix at its own volume, see [`Params::set_main_gain`]): each output channel gets its source – L, R or L+R of the stereo mix, or one
 //!    of the device's inputs (mono). Applications routed to just one pair (Linux rules) are
 //!    added to that pair's mix.
 //! 2. **Effect chain** per pair, on the pair's two routed channels (pairs that follow another
 //!    have none): per effect its input gain, the effect, its output gain, with meters and
 //!    loudness before and after it ([`Stage`]); for the whole chain optionally an automatic
 //!    gain that keeps it as loud as its input. Then the pair hook, if any.
+//!    The input mixes sent to output pairs are added to them here, before their chains.
 //! 3. **Aux outputs**: a pair that follows another gets that pair's signal after its chain.
-//!    Then the input mixes sent to output pairs are added to them.
 //! 4. **Volume** per channel (ramped over the block, no zipper noise), and the meters.
 //!
 //! The main thread changes routing, links and volume live through [`Params`] (atomics), and
@@ -278,6 +278,10 @@ pub struct Params {
     sources: Vec<AtomicU32>,
     /// Per mix source: peaks (left, right) after its chain since the last read.
     source_peaks: Vec<[AtomicU32; 2]>,
+    /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
+    /// gain before the routing, and its peaks since the last read.
+    main_gain: AtomicU32,
+    main_peaks: [AtomicU32; 2],
 }
 
 impl Params {
@@ -297,6 +301,8 @@ impl Params {
             mixes: (0..MAX_MIXES).map(|_| MixParams::new()).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            main_gain: AtomicU32::new(1f32.to_bits()),
+            main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
         }
     }
 
@@ -325,6 +331,17 @@ impl Params {
         m.gain.store(gain.to_bits(), Ordering::Relaxed);
         m.outputs.store(output_pairs, Ordering::Relaxed);
         m.active.store(active, Ordering::Relaxed);
+    }
+
+    /// The Mac's mix: linear gain before the routing (volume, mute). Live.
+    pub fn set_main_gain(&self, gain: f32) {
+        self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The Mac's mix's peaks (left, right; after its gain) since the last call, resetting them.
+    pub fn take_main_meters(&self) -> (f32, f32) {
+        let take = |c: &AtomicU32| f32::from_bits(c.swap(0, Ordering::Relaxed));
+        (take(&self.main_peaks[0]), take(&self.main_peaks[1]))
     }
 
     /// A mix source's peaks (left, right) after its chain since the last call, resetting them.
@@ -504,6 +521,9 @@ pub struct Core {
     mix_buffers: Vec<[Vec<f32>; 2]>,
     mix_ready: Vec<bool>,
     mix_gains: Vec<f32>,
+    /// The Mac's mix at its gain (left, right), and the gain reached.
+    main: [Vec<f32>; 2],
+    main_current: f32,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -531,6 +551,8 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         mix_buffers: (0..MAX_MIXES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
         mix_ready: vec![false; MAX_MIXES],
         mix_gains: vec![f32::NAN; MAX_MIXES],
+        main: [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]],
+        main_current: f32::NAN,
     };
     (handle, core)
 }
@@ -591,10 +613,28 @@ impl Core {
         let params = &*self.params;
         let channels = self.buffers.len();
         let pairs = channels.div_ceil(2);
-        let (left, right) = (
-            slice(inputs.left(), offset, n),
-            slice(inputs.right(), offset, n),
-        );
+
+        // The Mac's mix at its gain (ramped over the block), and its meters.
+        let target = Stage::gain(&params.main_gain);
+        let start = if self.main_current.is_nan() { target } else { self.main_current };
+        let step = (target - start) / n.max(1) as f32;
+        let [main_l, main_r] = &mut self.main;
+        let mut lengths = [0usize; 2];
+        for (side, (source, out)) in [inputs.left(), inputs.right()].into_iter().zip([&mut *main_l, &mut *main_r]).enumerate() {
+            let source = slice(source, offset, n);
+            let mut peak = 0f32;
+            for (i, (o, x)) in out.iter_mut().zip(source).enumerate() {
+                *o = x * (start + step * i as f32);
+                peak = peak.max(o.abs());
+            }
+            lengths[side] = source.len();
+            let cell = &params.main_peaks[side];
+            if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
+                cell.store(peak.to_bits(), Ordering::Relaxed);
+            }
+        }
+        self.main_current = target;
+        let (left, right) = (&self.main[0][..lengths[0]], &self.main[1][..lengths[1]]);
 
         // 1. Routing (at unity gain).
         for (c, buffer) in self.buffers.iter_mut().enumerate() {
@@ -630,6 +670,32 @@ impl Core {
                 }
             }
         }
+
+        //    Input mixes sent to output pairs: added to what the pair plays, before its chain
+        //    (like the Mac's mix). Pairs that follow another get them through their leader.
+        for mix in 0..MAX_MIXES {
+            if !self.mix_ready[mix] {
+                continue;
+            }
+            let mask = params.mixes[mix].outputs.load(Ordering::Relaxed);
+            for pair in 0..pairs.min(MAX_MIX_OUTPUT_PAIRS) {
+                if mask & (1u64 << pair) == 0 || params.follow(pair).is_some() {
+                    continue;
+                }
+                let [ml, mr] = &self.mix_buffers[mix];
+                if 2 * pair + 1 < channels {
+                    self.buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
+                    self.buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);
+                } else {
+                    // A mono "pair" (odd last channel): both sides.
+                    self.buffers[2 * pair][..n]
+                        .iter_mut()
+                        .zip(ml[..n].iter().zip(&mr[..n]))
+                        .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
+                }
+            }
+        }
+
 
         // 2. Effect chain per pair (pairs that follow another have none).
         for pair in 0..pairs {
@@ -716,30 +782,6 @@ impl Core {
                         slice(pr, offset, n),
                         dst,
                     );
-                }
-            }
-        }
-
-        //    Input mixes sent to output pairs.
-        for mix in 0..MAX_MIXES {
-            if !self.mix_ready[mix] {
-                continue;
-            }
-            let mask = params.mixes[mix].outputs.load(Ordering::Relaxed);
-            for pair in 0..pairs.min(MAX_MIX_OUTPUT_PAIRS) {
-                if mask & (1u64 << pair) == 0 {
-                    continue;
-                }
-                let [ml, mr] = &self.mix_buffers[mix];
-                if 2 * pair + 1 < channels {
-                    self.buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
-                    self.buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);
-                } else {
-                    // A mono "pair" (odd last channel): both sides.
-                    self.buffers[2 * pair][..n]
-                        .iter_mut()
-                        .zip(ml[..n].iter().zip(&mr[..n]))
-                        .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
                 }
             }
         }

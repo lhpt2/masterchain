@@ -76,23 +76,29 @@ struct InputMixerView: View {
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 420, alignment: .trailing)
             }
-            if model.inputMixes.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
-                    Text("No input mixes yet.").foregroundStyle(.secondary)
-                    Button("Create a mix") { model.addMix() }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                            MixGroup(index: index, mix: mix)
-                        }
+            HStack(alignment: .top, spacing: 10) {
+                if model.inputMixes.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("No input mixes yet.").foregroundStyle(.secondary)
+                        Button("Create a mix") { model.addMix() }
                     }
-                    .padding(.bottom, 8)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                                MixGroup(index: index, mix: mix)
+                            }
+                        }
+                        .padding(.bottom, 8)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    }
                 }
+                Divider()
+                // Always on the right, like a master strip: the Mac's mix.
+                MainMixStrip()
+                    .padding(.bottom, 8)
             }
         }
         .padding(14)
@@ -330,6 +336,54 @@ private struct MixStrip: View {
     }
 }
 
+/// The Mac's mix (the stereo sum): every application that is in no input mix. Its volume and
+/// mute apply before the routing, wherever the outputs play it.
+private struct MainMixStrip: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mac's mix").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(height: 96, alignment: .top)
+
+            Color.clear.frame(height: 22)
+
+            MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
+
+            HStack(alignment: .bottom, spacing: 4) {
+                VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange) { db in
+                    model.mainMixVolumeDB = db
+                }
+                .help("Volume of the Mac's mix, before the outputs' effects (double-click: 0 dB)")
+                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+                    let levels = model.mainMixMeters()
+                    HStack(spacing: 2) {
+                        VerticalLevelMeter(level: levels.left, width: 6)
+                        VerticalLevelMeter(level: levels.right, width: 6)
+                    }
+                }
+                .frame(minHeight: 120)
+            }
+            .frame(maxHeight: .infinity)
+
+            DecibelText(db: model.mainMixVolumeDB)
+
+            HStack(spacing: 3) {
+                Image(systemName: "desktopcomputer").font(.caption)
+                Text("Mac's mix").font(.caption.weight(.semibold))
+            }
+            .frame(height: 30)
+        }
+        .modifier(StripBackground(highlighted: true))
+    }
+}
+
 /// The output pairs a mix plays on (it can also play as a routing source only).
 private struct OutputPairsMenu: View {
     @EnvironmentObject private var model: RouterModel
@@ -337,7 +391,8 @@ private struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(0..<model.pairCount, id: \.self) { pair in
+            // Pairs with a chain of their own (those that follow another get it through it).
+            ForEach((0..<model.pairCount).filter { model.leader(of: $0) == nil }, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
@@ -353,7 +408,7 @@ private struct OutputPairsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs of the interface the mix is added to (after their effects, before their volume)")
+        .help("Output pairs the mix plays on – through their effect chains, like the Mac's mix")
     }
 
     private var outputsTitle: String {

@@ -301,7 +301,7 @@ fn a_source_in_two_mixes_runs_its_chain_once() {
 }
 
 #[test]
-fn input_mixes_added_to_output_pairs_after_their_chains() {
+fn input_mixes_added_to_output_pairs_before_their_chains() {
     use ChannelSource::*;
     let (mut handle, mut core) = new(5, None);
     let params = handle.params().clone();
@@ -313,9 +313,9 @@ fn input_mixes_added_to_output_pairs_after_their_chains() {
     params.set_mix(0, true, 1.0, 0b101, &[source(0, 1.0, 1.0)]);
     assert!(handle.set_chains(scale_chain(3, 0, 10.0)).is_ok());
     let out = run(&mut core, &inputs, 2, 5);
-    // The pair's own signal through its chain (× 10), the mix added after it.
-    assert!((out[0][0] - 10.1).abs() < 1e-5, "{}", out[0][0]);
-    assert!((out[1][0] - (-9.8)).abs() < 1e-5, "{}", out[1][0]);
+    // The mix added to the pair's own signal, both through its chain (× 10), like the Mac's mix.
+    assert!((out[0][0] - 11.0).abs() < 1e-4, "{}", out[0][0]);
+    assert!((out[1][0] - (-8.0)).abs() < 1e-4, "{}", out[1][0]);
     assert_eq!(out[2], [0.0; 2]);
     assert!((out[4][0] - 1.15).abs() < 1e-5, "{}", out[4][0]); // 1 + (0.1 + 0.2) / 2
     // Switched off: gone at once.
@@ -333,4 +333,20 @@ fn mix_sources_round_trip_and_mix_routes_are_stored_from_128() {
     assert_eq!(source.raw(), 133);
     assert_eq!(ChannelSource::from_raw(133), source);
     assert_eq!(ChannelSource::from_raw(127), ChannelSource::Input(63));
+}
+
+#[test]
+fn the_macs_mix_at_its_own_gain_with_meters() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(2, None);
+    let params = handle.params().clone();
+    params.set_routes(&[Left, Right]);
+    params.set_main_gain(0.5);
+    let out = run(&mut core, &signal(3), 3, 2);
+    assert_eq!(out[0], [0.5, 1.0, 1.5]);
+    assert_eq!(params.take_main_meters(), (1.5, 1.5));
+    params.set_main_gain(0.0);
+    run(&mut core, &signal(3), 3, 2); // ramps down
+    let out = run(&mut core, &signal(3), 3, 2);
+    assert_eq!(out[1], [0.0; 3]);
 }

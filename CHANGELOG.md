@@ -13,8 +13,9 @@ version uses too.
 
 - Input mixer (new window, like REAPER's mixer: vertical channel strips): mixes of running
   applications and the interface's inputs, with level, pan, mute and meters per source and
-  volume and meters per mix. A mix plays on chosen output pairs (after their chains) and as a
-  routing source (*Mix L/R*). Applications in a mix are taken out of the Mac's mix (each gets a
+  volume and meters per mix, and a fixed strip for the Mac's mix (all applications in no mix).
+  A mix plays on chosen output pairs and as a routing source (*Mix L/R*) – always through the
+  pairs' effect chains, like the Mac's mix. Applications in a mix are taken out of the Mac's mix (each gets a
   tap of its own, helpers included; the taps follow when apps start or quit). Runs in the
   shared engine.
 - Effect chains per mix source: by default one per application or input, shared by all its

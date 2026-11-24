@@ -182,6 +182,25 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// The Mac's mix (the stereo sum: all applications in no input mix) in the mixer: its
+    /// volume and mute, before the routing.
+    @Published var mainMixVolumeDB: Double = 0 {
+        didSet { pushMainGain() }
+    }
+    @Published var mainMixMuted = false {
+        didSet { pushMainGain() }
+    }
+
+    private func pushMainGain() {
+        router.setMainGain(InputMixSetup.gain(volumeDB: mainMixVolumeDB, muted: mainMixMuted))
+        scheduleMixesSave()
+    }
+
+    /// The Mac's mix's meter levels (left, right; linear).
+    func mainMixMeters() -> (left: Float, right: Float) {
+        falling(router.takeMainMeters(), key: "main")
+    }
+
     /// The sources of all mixes with their chains, each chain once (the engine's order; their
     /// chains are `sourceChain(index)`).
     var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(inputMixes) }
@@ -193,6 +212,8 @@ final class RouterModel: ObservableObject {
         let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
         sourceChains = setup.chains
         inputMixes = setup.mixes
+        mainMixVolumeDB = setup.mainVolumeDB
+        mainMixMuted = setup.mainMuted
     }
 
     private func scheduleMixesSave() {
@@ -208,7 +229,8 @@ final class RouterModel: ObservableObject {
         guard let pending = pendingMixesSave else { return }
         pending.cancel()
         pendingMixesSave = nil
-        if let data = InputMixStorage.encode(InputMixSetup(mixes: inputMixes, chains: sourceChains)) {
+        let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains, mainVolumeDB: mainMixVolumeDB, mainMuted: mainMixMuted)
+        if let data = InputMixStorage.encode(setup) {
             defaults.set(data, forKey: Keys.inputMixes)
         }
     }

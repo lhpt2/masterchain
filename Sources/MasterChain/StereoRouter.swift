@@ -56,6 +56,8 @@ final class StereoRouter {
     private var mainTapExcluded: [AudioObjectID] = []
     /// The input mixes, for the engine (index = mix).
     private var mixes: [InputMix] = []
+    /// The Mac's mix (applications in no input mix): linear gain before the routing.
+    private var mainGain: Float = 1
 
     /// Effect chain per output pair (runs after routing, before volume).
     let effects = EffectEngine()
@@ -129,6 +131,7 @@ final class StereoRouter {
             }
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
+        mc_engine_set_main_gain(rustEngine, mainGain)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
         for mixIndex in 0..<Int(MC_MAX_MIXES) {
             guard mixIndex < mixes.count else {
@@ -150,6 +153,21 @@ final class StereoRouter {
     func setMixes(_ mixes: [InputMix]) {
         self.mixes = Array(mixes.prefix(Int(MC_MAX_MIXES)))
         pushMixes()
+    }
+
+    /// The Mac's mix's gain (volume, mute), live.
+    func setMainGain(_ gain: Float) {
+        mainGain = max(0, gain)
+        if let rustEngine { mc_engine_set_main_gain(rustEngine, mainGain) }
+    }
+
+    /// Main thread: the Mac's mix's peaks (left, right, linear) since the last call.
+    func takeMainMeters() -> (left: Float, right: Float) {
+        guard let rustEngine else { return (0, 0) }
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_take_main_meters(rustEngine, &left, &right)
+        return (left, right)
     }
 
     /// Main thread: a mix source's peaks after its chain (left, right, linear) since the last

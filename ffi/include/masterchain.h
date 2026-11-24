@@ -116,6 +116,11 @@ void mc_engine_set_auto_gain(McEngine *engine, const bool *enabled, size_t count
 /* The correction the automatic gain applies to a pair right now, in dB. */
 double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
 
+/* The Mac's mix (the captured stereo sum: applications in no input mix): linear gain before
+ * the routing (volume, mute), live; its peaks after that gain since the last call. */
+void mc_engine_set_main_gain(McEngine *engine, float gain);
+void mc_engine_take_main_meters(McEngine *engine, float *left, float *right);
+
 /* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n (n < 64),
  * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */
 void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count);
@@ -130,7 +135,7 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
  * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
  * the chains) – a source in several mixes isn't run twice; each mix adds up its sources with
  * their gains and applies its own. Mixes play where the routing takes them (sources 128 + 2m /
- * 129 + 2m) and on the output pairs chosen. */
+ * 129 + 2m) and on the output pairs chosen – always through the pairs' chains. */
 
 #define MC_MAX_MIXES 16
 #define MC_MAX_MIX_SOURCES 32
@@ -156,7 +161,8 @@ typedef struct {
     float gain_right;
 } McMixSource;
 
-/* output_pairs: bit n adds the mix to pair n (after its chain, before its volume). Live. */
+/* output_pairs: bit n adds the mix to pair n, before its chain (like the Mac's mix; pairs
+ * that follow another get it through their leader). Live. */
 void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
 

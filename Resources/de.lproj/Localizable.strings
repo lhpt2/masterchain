@@ -401,7 +401,6 @@
 "Effects…" = "Effekte …";
 "Delete the mix" = "Mix löschen";
 "No outputs" = "Keine Ausgänge";
-"Output pairs of the interface the mix is added to (after their effects, before their volume)" = "Ausgangspaare des Interfaces, auf die der Mix gegeben wird (nach ihren Effekten, vor ihrer Lautstärke)";
 "Balance (double-click the value for the middle)" = "Balance (Doppelklick auf den Wert für die Mitte)";
 "Pan (double-click the value for the middle)" = "Panorama (Doppelklick auf den Wert für die Mitte)";
 "Remove from the mix" = "Aus dem Mix entfernen";
@@ -432,3 +431,7 @@
 "Add a running application or inputs of the interface" = "Eine laufende App oder Eingänge des Interfaces hinzufügen";
 "Mixer sources" = "Mixer-Quellen";
 "Effect chains of the input mixer's sources" = "Effektketten der Quellen des Eingangsmixers";
+"Output pairs the mix plays on – through their effect chains, like the Mac's mix" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten, wie die Summe des Macs";
+"Mac's mix" = "Summe des Macs";
+"All applications that are in no mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem Mix sind – dort, wo das Routing der Ausgänge L, R oder L+R spielt";
+"Volume of the Mac's mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke der Summe des Macs, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";

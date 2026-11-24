@@ -400,6 +400,29 @@ final class StereoRouter {
         }
         appTapCountPtr.pointee = offset
         appCountPtr.pointee = appTaps.count
+        for (key, tap) in zip(capturedApps, appTaps) {
+            NSLog("MasterChain: capture %@: tap %u, %ld channels", key, tap.id, tap.channels)
+        }
+    }
+
+    /// Diagnosis: the aggregate's input channels (the device's, the main tap's, the captures'),
+    /// and per capture whether it has a tap, its channels and where they are.
+    struct CaptureInfo: Identifiable {
+        let key: String
+        let tapped: Bool
+        let channels: Int
+        /// Its first channel among the captures' (-1: none).
+        let first: Int
+        var id: String { key }
+    }
+
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo]) {
+        let inputs = aggregateID == kAudioObjectUnknown ? 0 : CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeInput)
+        let captures = zip(capturedApps, appTaps).enumerated().map { index, pair in
+            CaptureInfo(key: pair.0, tapped: pair.1.id != kAudioObjectUnknown, channels: pair.1.channels,
+                        first: index < Self.maxApps ? appTapSlotsPtr[index] : -1)
+        }
+        return (inputs, tapChannelsPtr.pointee, appTapCountPtr.pointee, captures)
     }
 
     private func destroyAppTaps() {

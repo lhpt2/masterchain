@@ -138,6 +138,7 @@ struct InputMixerView: View {
         .frame(minWidth: 520, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $showsProcesses) {
             AudioProcessesView { showsProcesses = false }
+                .environmentObject(model)
         }
     }
 }
@@ -146,6 +147,7 @@ struct InputMixerView: View {
 /// play or record right now (e.g. to see whether a browser plays each site in a process of its
 /// own). Updated every second; can be copied as text.
 private struct AudioProcessesView: View {
+    @EnvironmentObject private var model: RouterModel
     let onClose: () -> Void
     @State private var onlyActive = false
 
@@ -156,6 +158,20 @@ private struct AudioProcessesView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // What MasterChain captures on its own (applications, MasterChain devices).
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let diagnosis = model.captureDiagnosis()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MasterChain: \(diagnosis.inputChannels) input channels – stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)")
+                        .font(.callout.monospacedDigit())
+                    ForEach(diagnosis.captures) { capture in
+                        let levels = model.captureLevel(capture.key)
+                        Text("\(capture.tapped ? "✓" : "✗") \(capture.key): \(capture.channels) ch from \(capture.first) – level \(String(format: "%.3f / %.3f", levels.0, levels.1))")
+                            .font(.caption.monospacedDigit())
+                            .textSelection(.enabled)
+                    }
+                }
+            }
             Toggle("Only processes that play or record", isOn: $onlyActive)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let all = CA.audioProcessInfos()
@@ -174,7 +190,10 @@ private struct AudioProcessesView: View {
                     }
                     HStack {
                         Button("Copy as text") {
-                            let text = processes.map {
+                            let diagnosis = model.captureDiagnosis()
+                            let head = "MasterChain: \(diagnosis.inputChannels) input channels, stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
+                                + diagnosis.captures.map { "\($0.tapped ? "tap" : "no tap")\t\($0.key)\t\($0.channels) ch from \($0.first)" }.joined(separator: "\n")
+                            let text = head + "\n\n" + processes.map {
                                 "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)"
                             }.joined(separator: "\n")
                             NSPasteboard.general.clearContents()

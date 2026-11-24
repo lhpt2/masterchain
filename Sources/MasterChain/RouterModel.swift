@@ -1244,6 +1244,21 @@ final class RouterModel: ObservableObject {
         refreshDevices()
     }
 
+    /// Diagnosis: a capture's level after its chain (left, right; linear).
+    func captureLevel(_ key: String) -> (Float, Float) {
+        guard let source = mixSources.first(where: { $0.kind.key == key }) else { return (0, 0) }
+        let probe = MixSource(kind: source.kind, chain: source.chainKey == source.kind.key ? nil : source.chainKey)
+        let levels = sourceMeters(probe, in: Self.diagnosisMix)
+        return (levels.left, levels.right)
+    }
+
+    private static let diagnosisMix = UUID()
+
+    /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo]) {
+        router.captureDiagnosis()
+    }
+
     let mixerWindow = InputMixerWindow()
 
     func showMixer() {

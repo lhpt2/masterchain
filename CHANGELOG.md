@@ -13,6 +13,7 @@ MasterChain for macOS comes in four editions built from the same code (see
   the effect list framed and tinted.
 - Effects window: the meters toggle (gain staging) also sits next to the chain menu.
 - Effects window: MasterChain shows its icon in the Dock while the window is open.
+- About window: the changelog in a tab of its own, newest version first.
 - Audio Units (Full):
   - Each unit is asked for its interface only once. The interface moves between the places
     (plugin window, effects window, rack, menu). Asking plugins again left places empty or

@@ -79,7 +79,8 @@ struct InputMixerView: View {
                 // MasterChain's own devices (for browser tabs, apps' output settings): whether
                 // they are there.
                 TimelineView(.periodic(from: .now, by: 2)) { _ in
-                    let count = MasterChainDevices.existing().count
+                    // Only the ones that work (with outputs) count.
+                    let count = MasterChainDevices.usable().count
                     HStack(spacing: 4) {
                         Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
                             .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
@@ -695,7 +696,7 @@ private struct AddSourceStrip: View {
         // MasterChain's own devices: whatever other applications (or browser tabs) play to one.
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: String(localized: "MasterChain devices (for browser tabs, apps' output settings)")))
-        let devices = MasterChainDevices.existing()
+        let devices = MasterChainDevices.usable()
         for device in devices {
             add(.device(uid: device.uid, name: device.name), device.name)
         }

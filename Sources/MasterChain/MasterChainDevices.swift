@@ -25,10 +25,27 @@ enum MasterChainDevices {
         .sorted { $0.uid < $1.uid }
     }
 
+    /// The MasterChain devices other applications can play to (with output channels).
+    static func usable() -> [(uid: String, name: String)] {
+        existing().filter { device in
+            CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
+        }
+    }
+
     /// Makes the devices that aren't there yet, on the interface with this UID (their clock).
-    /// Returns an error text if one couldn't be made.
+    /// One without output channels (made on an aggregate device, which can't be inside another)
+    /// is made anew. Returns an error text if one couldn't be made.
     @discardableResult
-    static func create(on interfaceUID: String) -> String? {
+    static func create(on chosenUID: String) -> String? {
+        // An aggregate device (e.g. interface + BlackHole) can't be part of another one: use
+        // its main device, the interface.
+        let interfaceUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
+        for device in existing() {
+            guard let id = CA.deviceID(forUID: device.uid),
+                  CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) == 0 else { continue }
+            NSLog("MasterChain: %@ has no outputs, making it anew", device.name)
+            AudioHardwareDestroyAggregateDevice(id)
+        }
         let there = Set(existing().map(\.uid))
         for number in 1...count where !there.contains(uid(number)) {
             let description: [String: Any] = [

@@ -34,7 +34,7 @@ version uses too.
 
 ### MasterChain devices and Firefox tabs
 
-- On the branch `feature-firefox-tabs` (tag `v1.3-firefox-tabs`): audio devices other
+- On the branch `feature-firefox-tabs` (version 1.3.1, tag `v1.3.1-firefox-tabs`): audio devices other
   applications and browser tabs can play to, captured as mixer sources, and a Firefox extension
   that sends a tab to one.
 

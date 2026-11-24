@@ -453,13 +453,18 @@ final class StereoRouter {
             let objects = CA.processObjects(ofApp: bundleID, in: processes)
             let tap = appTaps[index]
             if tap.id == kAudioObjectUnknown {
-                if !objects.isEmpty { restart = true }
+                if !objects.isEmpty {
+                    NSLog("MasterChain: %@ plays now (it had no tap)", bundleID)
+                    restart = true
+                }
                 continue
             }
             guard objects != tap.processes else { continue }
             if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID)) {
+                NSLog("MasterChain: %@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {
+                NSLog("MasterChain: the tap of %@ could not follow its processes", bundleID)
                 restart = true
             }
         }
@@ -468,6 +473,7 @@ final class StereoRouter {
             if Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
                 mainTapExcluded = excluded
             } else {
+                NSLog("MasterChain: the stereo mix tap could not follow the captured processes")
                 restart = true
             }
         }

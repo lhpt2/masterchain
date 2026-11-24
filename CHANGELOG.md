@@ -1,0 +1,81 @@
+# Changelog
+
+MasterChain for macOS comes in four editions built from the same code (see
+`Sources/MasterChain/Features.swift`): **Minimal** (`minimal`, only the 10-band EQ), **Basic**
+(`main`, JSFX without graphics), **Graphics** (`jsfx-graphics`, JSFX with graphics) and **Full**
+(`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
+(and the larger ones) only.
+
+## 1.0.1 – 2026-11-24
+
+- Effects window: a power button next to "Chain" bypasses the whole chain (replaces the
+  "Bypass chain" checkbox). A bypassed chain is shown in red: power button, "Chain – bypassed",
+  the effect list framed and tinted.
+- Effects window: the meters toggle (gain staging) also sits next to the chain menu.
+- Effects window: MasterChain shows its icon in the Dock while the window is open.
+- Audio Units (Full):
+  - Each unit is asked for its interface only once. The interface moves between the places
+    (plugin window, effects window, rack, menu). Asking plugins again left places empty or
+    crashed some plugins (e.g. Analog Obsession's BritChannel).
+  - The place that asked for the interface last on purpose shows it: opening its plugin window
+    (also from the rack), "Interface" in the effects window, or a click anywhere on a preview.
+    The other places show a live preview with a clearly visible notice.
+  - Previews are taken at most once a second for all places together. Drawing a plugin's
+    interface off-screen several times a second froze the app (e.g. TDR Kotelnikov).
+  - A unit's state is read only after it changed, without rebuilding the chains (fewer
+    dropouts). Effect chains are saved with a short delay instead of on every change.
+- CI builds the Full edition too.
+
+## 1.0 – 2026-11-23
+
+Tags: `v1.0-minimal`, `v1.0-jsfx-graphics`, `v1.0-au_support`; Basic 1.0 is `v1.0-basic_jsfx`
+(an earlier state, on the old `basic_jsfx` branch).
+
+### Output routing
+
+- Menu bar app that plays the Mac's output (a process tap) on any number of output pairs of an
+  interface. Per channel: left, right, L+R, off, or one of the interface's inputs (mono).
+- Choose whose output is captured as the stereo mix (all apps or one device); saved with scenes.
+- Aux outputs: a pair can follow another pair, after its effect chain.
+- Volume per pair, optional control with the volume keys.
+- Aggregate devices as output use their sub-devices directly. A warning and a button help when
+  the system output is an aggregate device.
+- Output pairs that are completely off are hidden. The menu shows the first 4 pairs, the rest on
+  request. Custom colors per pair.
+- Smooth sound right after login.
+
+### Effects
+
+- A stereo effect chain per output pair: the built-in 10-band graphic EQ (vertical faders,
+  adjustable Q per band, presets in REAPER's RPL format), and JSFX plugins via ysfx (Basic).
+- JSFX: plugin browser with search folders and categories, presets in RPL format (factory
+  library and your own).
+- JSFX graphics (Graphics): `@gfx` in plugin windows, the effects window, the menu and racks;
+  switchable to the sliders; "Reduce graphics load" option.
+- Audio Units (Full): factory presets and `.aupreset` files, the plugin's own interface in plugin
+  windows, the effects window, racks and the menu, with live previews elsewhere.
+- One plugin browser for all formats, REAPER style, for adding and replacing effects.
+- Gain staging per effect (input and output gain, meters), "Out = In" level match, automatic gain
+  compensation per chain.
+- Bypass single effects (power buttons) or the whole chain.
+- Effects window in REAPER style: chain list on the left, selected effect on the right.
+- Racks (Basic): all plugins of a chain in one window, compact or with controls, zoom per plugin,
+  side by side or one per chain.
+- Plugin windows: zoom, gain staging strips, minimal title bars, optional glass backgrounds.
+
+### Chains and scenes
+
+- Save and load effect chains (`.msfxchain`), with their windows and rack sizes. Per pair, start
+  with the last state or a saved chain.
+- Scenes (`.mcscene`): the whole setup (outputs, aux links, volumes, chains, bypass, auto gain,
+  colors, capture choice), optionally with window layout and display settings. Launch with a
+  scene per interface. ✱ marks changes since a scene or chain was loaded or saved.
+- A note when a scene or chain comes from a larger edition (effects not available here).
+- Command line and hotkeys: `masterchain://` commands and the `masterchain` tool (load scenes and
+  chains, bypass, start and stop, show and hide windows).
+
+### Other
+
+- About window: version, commit, edition, license and third-party licenses.
+- English and German interface.
+- Install script; CI on all branches.

@@ -78,7 +78,7 @@ enum MasterChainDevices {
         var main = uid as CFString
         address = CA.address(kAudioAggregateDevicePropertyMainSubDevice)
         let mainStatus = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), &main)
-        NSLog("MasterChain: sub-device %@ set: %d, clock: %d, outputs now %d", uid, listStatus, mainStatus,
+        NSLog("MasterChain: sub-device %@ set: %d, clock: %d, outputs now %ld", uid, listStatus, mainStatus,
               CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }
 

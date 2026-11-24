@@ -24,7 +24,7 @@ version uses too.
   the mouse.
 - MasterChain devices (MasterChain Tab 1–4) as mixer sources: whatever plays to one is
   captured on its own; a Firefox extension (`Extensions/firefox`, `make firefox`) sends a tab
-  there.
+  there. The devices can be renamed in the mixer.
 - Stereo mix (formerly the Mac's mix): a strip per application playing in it, with its own
   chain and fader like a mix's sources (captured on its own once it has settings of its own).
 - Pan: a double-click or a middle-click sets it to the middle.

@@ -80,10 +80,19 @@ struct InputMixerView: View {
                 // they are there.
                 TimelineView(.periodic(from: .now, by: 2)) { _ in
                     // Only the ones that work (with outputs) count.
-                    let count = MasterChainDevices.usable().count
+                    let devices = MasterChainDevices.usable()
+                    let count = devices.count
                     HStack(spacing: 4) {
-                        Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
-                            .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
+                        Menu {
+                            ForEach(devices, id: \.uid) { device in
+                                Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
+                            }
+                            if devices.isEmpty { Text("No MasterChain devices yet") }
+                        } label: {
+                            Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
+                        }
+                        .fixedSize()
+                        .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
                         if count < MasterChainDevices.count {
                             Button("Create") { model.createMasterChainDevices() }
                         }
@@ -140,6 +149,23 @@ struct InputMixerView: View {
             AudioProcessesView { showsProcesses = false }
                 .environmentObject(model)
         }
+    }
+}
+
+extension InputMixerView {
+    /// Asks for a MasterChain device's new name (empty: its default name).
+    fileprivate func rename(_ device: (uid: String, name: String)) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename “\(device.name)”")
+        alert.informativeText = String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")
+        let field = NSTextField(string: device.name)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.renameMasterChainDevice(device.uid, to: field.stringValue)
     }
 }
 

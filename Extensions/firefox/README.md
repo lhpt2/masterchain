@@ -15,6 +15,11 @@ the first time per site, a blue box in the page asks for a click, then Firefox s
 chooser – pick the same device. After that the extension sets it by itself (also after
 reloading).
 
+The devices are known by their number (MasterChain Tab 1–4), so they can be renamed in
+MasterChain (input mixer → *MasterChain devices* → *Rename…*); the popup shows the names the
+current site knows them by. A device that is renamed in place keeps working; if macOS makes it
+anew under the new name, tabs playing to it stop and choose it again.
+
 Not covered: sounds that play only through Web Audio (`AudioContext`, e.g. some games and
 players – Firefox can't send those to another device yet) and audio elements that are never
 added to the page (`new Audio()` without inserting it).

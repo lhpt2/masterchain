@@ -461,3 +461,9 @@
 "MasterChain devices: %lld of %lld" = "MasterChain-Geräte: %lld von %lld";
 "Create" = "Anlegen";
 "Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)" = "Audiogeräte, auf die andere Apps und Browser-Tabs spielen können (MasterChain Tab 1–4)";
+"Rename “%@”…" = "„%@“ umbenennen …";
+"Rename “%@”" = "„%@“ umbenennen";
+"No MasterChain devices yet" = "Noch keine MasterChain-Geräte";
+"Applications and browser tabs see the device under this name. Empty: its default name." = "Apps und Browser-Tabs sehen das Gerät unter diesem Namen. Leer: der Standardname.";
+"Rename" = "Umbenennen";
+"The device could not be renamed (%@)." = "Das Gerät konnte nicht umbenannt werden (%@).";

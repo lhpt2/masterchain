@@ -14,7 +14,44 @@ enum MasterChainDevices {
     static let count = 4
 
     static func uid(_ number: Int) -> String { uidPrefix + "tab\(number)" }
-    static func name(_ number: Int) -> String { "MasterChain Tab \(number)" }
+
+    /// The device's name: the one given to it (kept, so a device made anew gets it again), or
+    /// "MasterChain Tab n".
+    static func name(_ number: Int) -> String {
+        customNames[uid(number)] ?? "MasterChain Tab \(number)"
+    }
+
+    private static let namesKey = "masterChainDeviceNames"
+
+    private static var customNames: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: namesKey) }
+    }
+
+    /// Renames a device (empty: its default name). Returns an error text if macOS refused.
+    @discardableResult
+    static func rename(_ deviceUID: String, to newName: String) -> String? {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var names = customNames
+        names[deviceUID] = trimmed.isEmpty ? nil : trimmed
+        customNames = names
+        guard let number = Int(deviceUID.dropFirst((uidPrefix + "tab").count)),
+              let id = CA.deviceID(forUID: deviceUID) else { return nil }
+        var value = name(number) as CFString
+        var address = CA.address(kAudioObjectPropertyName)
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
+        }
+        NSLog("MasterChain: renaming %@ to %@: %d", deviceUID, name(number), status)
+        if status == noErr, CA.string(id, kAudioObjectPropertyName) == name(number) { return nil }
+        // macOS doesn't rename it in place: make it anew under the new name (same UID, so
+        // applications find it again; ones playing to it now stop).
+        guard let interface = CA.aggregateSubDevices(ofUID: deviceUID)?.main else {
+            return String(localized: "The device could not be renamed (\(describeOSStatus(status))).")
+        }
+        AudioHardwareDestroyAggregateDevice(id)
+        return create(on: interface)
+    }
 
     /// The MasterChain devices there are now (UID, name), in order.
     static func existing() -> [(uid: String, name: String)] {

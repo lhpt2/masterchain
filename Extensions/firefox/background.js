@@ -1,5 +1,5 @@
-// Which MasterChain device each tab plays to (by its name, e.g. "MasterChain Tab 1"); null:
-// the default output. Kept while Firefox runs (in session storage where Firefox has it).
+// Which MasterChain device each tab plays to, by its number (1–4; null: the default output).
+// Kept while Firefox runs (in session storage where Firefox has it).
 "use strict";
 
 const routes = new Map();
@@ -8,7 +8,7 @@ const store = browser.storage.session || null;
 async function restore() {
   if (!store) return;
   const saved = (await store.get("routes")).routes || {};
-  for (const [tab, label] of Object.entries(saved)) routes.set(Number(tab), label);
+  for (const [tab, slot] of Object.entries(saved)) routes.set(Number(tab), slot);
   for (const tab of routes.keys()) badge(tab);
 }
 
@@ -16,16 +16,15 @@ function save() {
   if (store) store.set({ routes: Object.fromEntries(routes) });
 }
 
-/// The device's number on the toolbar button ("1" for MasterChain Tab 1).
+/// The device's number on the toolbar button.
 function badge(tabId) {
-  const label = routes.get(tabId);
-  const text = label ? (label.match(/\d+$/) || ["•"])[0] : "";
-  browser.browserAction.setBadgeText({ tabId, text }).catch(() => {});
+  const slot = routes.get(tabId);
+  browser.browserAction.setBadgeText({ tabId, text: slot ? String(slot) : "" }).catch(() => {});
   browser.browserAction.setBadgeBackgroundColor({ tabId, color: "#2f6fd6" }).catch(() => {});
 }
 
-function set(tabId, label) {
-  if (label) routes.set(tabId, label);
+function set(tabId, slot) {
+  if (slot) routes.set(tabId, slot);
   else routes.delete(tabId);
   badge(tabId);
   save();
@@ -35,18 +34,18 @@ browser.runtime.onMessage.addListener((message, sender) => {
   switch (message.type) {
     // A page (re)loaded: where its tab plays to.
     case "hello":
-      return Promise.resolve({ label: routes.get(sender.tab.id) || null });
-    // The page confirmed a device (Firefox's chooser): remember what was chosen.
+      return Promise.resolve({ slot: routes.get(sender.tab.id) || null });
+    // The page confirmed a device (Firefox's chooser).
     case "chosen":
-      set(sender.tab.id, message.label);
+      set(sender.tab.id, message.slot);
       return;
     // The popup.
     case "get":
-      return Promise.resolve({ label: routes.get(message.tabId) || null });
+      return Promise.resolve({ slot: routes.get(message.tabId) || null });
     case "set":
-      set(message.tabId, message.label);
+      set(message.tabId, message.slot);
       return browser.tabs
-        .sendMessage(message.tabId, { type: "route", label: message.label })
+        .sendMessage(message.tabId, { type: "route", slot: message.slot })
         .catch(() => ({ ok: false, error: "noPage" }));
   }
 });

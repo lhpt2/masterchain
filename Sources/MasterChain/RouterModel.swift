@@ -1244,6 +1244,28 @@ final class RouterModel: ObservableObject {
         refreshDevices()
     }
 
+    /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
+    func renameMasterChainDevice(_ uid: String, to name: String) {
+        if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }
+        let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
+        func renamed(_ mix: InputMix) -> InputMix {
+            var mix = mix
+            for index in mix.sources.indices {
+                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
+                    mix.sources[index].kind = .device(uid: uid, name: newName)
+                }
+            }
+            return mix
+        }
+        inputMixes = inputMixes.map(renamed)
+        stereoMix = renamed(stereoMix)
+        refreshDevices()
+        // A device made anew is another device for Core Audio: tap it anew.
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device renamed")
+        }
+    }
+
     /// Diagnosis: a capture's level after its chain (left, right; linear).
     func captureLevel(_ key: String) -> (Float, Float) {
         guard let source = mixSources.first(where: { $0.kind.key == key }) else { return (0, 0) }

@@ -2,39 +2,51 @@
 // (HTMLMediaElement.setSinkId), also the ones that appear later. Firefox shows the device only
 // after the site was allowed to use it (its chooser, once per site): until then a small box in
 // the page asks for the click Firefox needs.
+//
+// Devices are known by their number (MasterChain Tab 1–4): their names can be changed in
+// MasterChain. Per site, the device chosen in Firefox's chooser for a number is kept.
 "use strict";
 
 (() => {
   if (window.__masterchainTabs) return;
   window.__masterchainTabs = true;
 
-  const STORAGE = "masterchainDevices"; // origin → device name → deviceId
-  let label = null; // the device chosen for this tab (null: default output)
+  const STORAGE = "masterchainSlots"; // origin → number → { id, label }
+  let slot = null; // the device chosen for this tab (its number; null: default output)
   let deviceId = ""; // its ID for this site ("" : default)
   let chooser = null;
 
   const supported = typeof HTMLMediaElement.prototype.setSinkId === "function";
 
-  async function storedId(name) {
+  async function stored() {
     const all = (await browser.storage.local.get(STORAGE))[STORAGE] || {};
-    return (all[location.origin] || {})[name] || null;
+    return all[location.origin] || {};
   }
 
-  async function storeId(name, id) {
+  async function store(number, id, label) {
     const all = (await browser.storage.local.get(STORAGE))[STORAGE] || {};
-    all[location.origin] = Object.assign(all[location.origin] || {}, { [name]: id });
+    all[location.origin] = Object.assign(all[location.origin] || {}, { [number]: { id, label } });
     await browser.storage.local.set({ [STORAGE]: all });
   }
 
-  /// The device's ID, if this site may use it already (Firefox lists it then).
-  async function listedId(name) {
+  /// The devices this site may use (Firefox lists them by name then).
+  async function listed() {
     try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const device = devices.find(d => d.kind === "audiooutput" && d.label === name);
-      return device ? device.deviceId : null;
+      return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput");
     } catch {
-      return null;
+      return [];
     }
+  }
+
+  /// The ID of device `number` for this site: the one chosen for it before, if Firefox still
+  /// lists it; otherwise one named "MasterChain Tab n" (its default name).
+  async function idFor(number) {
+    const devices = await listed();
+    const known = (await stored())[number];
+    if (known && devices.some(d => d.deviceId === known.id)) return known.id;
+    const byName = devices.find(d => d.label === `MasterChain Tab ${number}`);
+    if (byName) return byName.deviceId;
+    return known ? known.id : null;
   }
 
   async function apply(element) {
@@ -53,23 +65,23 @@
     return results.every(Boolean);
   }
 
-  /// Sends the tab to a device (null: the default output). Returns what happened.
-  async function route(name) {
+  /// Sends the tab to device `number` (null: the default output). Returns what happened.
+  async function route(number) {
     if (!supported) return { ok: false, error: "setSinkId" };
-    label = name;
+    slot = number;
     removeChooser();
-    if (!name) {
+    if (!number) {
       deviceId = "";
       await applyAll();
       return { ok: true };
     }
-    const id = (await listedId(name)) || (await storedId(name));
+    const id = await idFor(number);
     if (id) {
       deviceId = id;
       if (await applyAll()) return { ok: true };
     }
     // Firefox wants the site allowed first: through its chooser, after a click in the page.
-    showChooser(name);
+    showChooser(number);
     return { ok: false, error: "needsClick" };
   }
 
@@ -78,7 +90,7 @@
     chooser = null;
   }
 
-  function showChooser(name) {
+  function showChooser(number) {
     removeChooser();
     const box = document.createElement("div");
     box.style.cssText = [
@@ -86,7 +98,7 @@
       "padding:10px 12px", "border-radius:10px", "background:#2f6fd6", "color:#fff",
       "font:13px/1.4 system-ui,sans-serif", "box-shadow:0 4px 16px rgba(0,0,0,.3)", "cursor:pointer",
     ].join(";");
-    box.textContent = `MasterChain: click here, then choose “${name}” – Firefox asks once for this site.`;
+    box.textContent = `MasterChain: click here, then choose MasterChain device ${number} (“MasterChain Tab ${number}” unless renamed) – Firefox asks once for this site.`;
     const close = document.createElement("span");
     close.textContent = " ✕";
     close.style.cssText = "margin-left:6px;opacity:.8";
@@ -99,10 +111,9 @@
       try {
         const device = await navigator.mediaDevices.selectAudioOutput();
         deviceId = device.deviceId;
-        label = device.label;
-        await storeId(device.label, device.deviceId);
+        await store(number, device.deviceId, device.label);
         await applyAll();
-        browser.runtime.sendMessage({ type: "chosen", label: device.label });
+        browser.runtime.sendMessage({ type: "chosen", slot: number, label: device.label });
         removeChooser();
       } catch (error) {
         box.firstChild.textContent = `MasterChain: ${error.name} – ${error.message}`;
@@ -114,7 +125,7 @@
 
   // Elements that appear later (the next video, a player built afterwards).
   new MutationObserver(records => {
-    if (!label) return;
+    if (!slot) return;
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
@@ -127,15 +138,27 @@
   // Elements outside the document (new Audio()) can't be found; when one in it starts
   // playing, make sure it plays to the device (e.g. after a player reset it).
   document.addEventListener("play", event => {
-    if (label && event.target instanceof HTMLMediaElement) apply(event.target);
+    if (slot && event.target instanceof HTMLMediaElement) apply(event.target);
   }, true);
 
   browser.runtime.onMessage.addListener(message => {
-    if (message.type === "route") return route(message.label);
+    if (message.type === "route") return route(message.slot);
+    // The popup: the names this site knows the devices by.
+    if (message.type === "names") {
+      return Promise.all([stored(), listed()]).then(([known, devices]) => {
+        const names = {};
+        for (let n = 1; n <= 4; n++) {
+          const id = known[n] && known[n].id;
+          const device = devices.find(d => d.deviceId === id) || devices.find(d => d.label === `MasterChain Tab ${n}`);
+          names[n] = device ? device.label : known[n] ? known[n].label : null;
+        }
+        return names;
+      });
+    }
   });
 
   // Reloaded, or a new page in the tab: where it plays to.
   browser.runtime.sendMessage({ type: "hello" }).then(answer => {
-    if (answer && answer.label) route(answer.label);
+    if (answer && answer.slot) route(answer.slot);
   }).catch(() => {});
 })();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "MasterChain Tabs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sends a tab's audio to a MasterChain device (MasterChain Tab 1–4), so MasterChain's input mixer gets it as a source of its own.",
   "homepage_url": "https://github.com/lhpt2/masterchain",
   "icons": {

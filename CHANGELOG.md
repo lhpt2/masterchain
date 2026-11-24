@@ -3,6 +3,11 @@
 MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWire. Its scenes,
 chains and presets are compatible with the macOS version's files.
 
+## 0.1.1 – 2026-11-24
+
+- Effects window: *Replace…* in the effects' context menus – the effect browser puts the new
+  effect in the old one's place, with its gain staging and bypass.
+
 ## 0.1.0 – 2026-11-19
 
 ### Audio and outputs

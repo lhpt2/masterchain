@@ -30,7 +30,8 @@ version uses too.
 - Pan: a double-click or a middle-click sets it to the middle.
 - Scenes include the input mixer (mixes, stereo mix, the sources' chains); solo per source and
   per mix; captures are added and removed live (fewer audio restarts); small plugin views in
-  the strips (EQ curves, JSFX graphics, Audio Unit interfaces), the other effects as entries.
+  the strips (EQ curves, JSFX graphics, Audio Unit interfaces), the other effects as entries;
+  pan (balance) for mixes and the stereo mix.
 - Effects window: a context menu on the effect list's empty space to add effects, and a hint
   below the last effect that a double-click adds one.
 - Effect chains per mix source: by default one per application or input, shared by all its

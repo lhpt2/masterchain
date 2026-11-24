@@ -393,3 +393,22 @@ fn the_stereo_mixs_own_sources_are_added_to_it_before_its_gain() {
     assert_eq!(out[0], [1.0, 1.5, 2.0]);
     assert_eq!(out[1], [-0.25, -0.75, -1.25]);
 }
+
+#[test]
+fn balance_of_mixes_and_the_macs_mix() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(4, None);
+    let params = handle.params().clone();
+    let mut inputs = signal(2);
+    inputs.device = vec![vec![0.5; 2]];
+    params.set_sources(&[MixInput::Device(0)]);
+    params.set_mix(0, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix_balance(0, 1.0, 0.5);
+    params.set_main_balance(0.0, 1.0);
+    params.set_routes(&[Mix { mix: 0, right: false }, Mix { mix: 0, right: true }, Left, Right]);
+    let out = run(&mut core, &inputs, 2, 4);
+    assert_eq!(out[0], [0.5; 2]);
+    assert_eq!(out[1], [0.25; 2]);
+    assert_eq!(out[2], [0.0; 2]);
+    assert_eq!(out[3], [-1.0, -2.0]);
+}

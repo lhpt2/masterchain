@@ -44,15 +44,18 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var stereoMix: InputMix
         public var stereoVolumeDB: Double
         public var stereoMuted: Bool
+        /// Its balance (missing in scenes of earlier versions: the middle).
+        public var stereoPan: Double?
         /// The chains the sources run through (self-contained, like a saved chain).
         public var chains: [SourceChainPreset]
 
         public init(mixes: [InputMix], stereoMix: InputMix, stereoVolumeDB: Double, stereoMuted: Bool,
-                    chains: [SourceChainPreset]) {
+                    stereoPan: Double? = nil, chains: [SourceChainPreset]) {
             self.mixes = mixes
             self.stereoMix = stereoMix
             self.stereoVolumeDB = stereoVolumeDB
             self.stereoMuted = stereoMuted
+            self.stereoPan = stereoPan
             self.chains = chains
         }
     }

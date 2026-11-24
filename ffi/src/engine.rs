@@ -294,6 +294,23 @@ pub unsafe extern "C" fn mc_engine_set_main_gain(engine: *mut McEngine, gain: f3
     })
 }
 
+/// Balance (linear gains of the left and right side) of an input mix, or with `mix` =
+/// `usize::MAX` of the Mac's mix. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize, left: f32, right: f32) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        if mix == usize::MAX {
+            engine.params.set_main_balance(left, right);
+        } else {
+            engine.params.set_mix_balance(mix, left, right);
+        }
+    })
+}
+
 /// The Mac's mix's peaks (after its gain) since the last call, into `left` and `right`.
 ///
 /// # Safety

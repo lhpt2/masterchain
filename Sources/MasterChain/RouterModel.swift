@@ -233,6 +233,12 @@ final class RouterModel: ObservableObject {
     @Published var mainMixMuted = false {
         didSet { pushMainGain() }
     }
+    @Published var mainMixPan = 0.0 {
+        didSet {
+            router.setMainPan(mainMixPan)
+            scheduleMixesSave()
+        }
+    }
 
     private func pushMainGain() {
         router.setMainGain(InputMixSetup.gain(volumeDB: mainMixVolumeDB, muted: mainMixMuted))
@@ -258,6 +264,7 @@ final class RouterModel: ObservableObject {
         stereoMix = setup.main
         mainMixVolumeDB = setup.mainVolumeDB
         mainMixMuted = setup.mainMuted
+        mainMixPan = setup.mainPan
     }
 
     private func scheduleMixesSave() {
@@ -274,7 +281,7 @@ final class RouterModel: ObservableObject {
         pending.cancel()
         pendingMixesSave = nil
         let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains, mainVolumeDB: mainMixVolumeDB, mainMuted: mainMixMuted,
-                                  main: stereoMix)
+                                  mainPan: mainMixPan, main: stereoMix)
         if let data = InputMixStorage.encode(setup) {
             defaults.set(data, forKey: Keys.inputMixes)
         }
@@ -1449,7 +1456,7 @@ final class RouterModel: ObservableObject {
                 bypassed: chain.bypassed, autoGain: chain.autoGain)
         }
         return MasterChainScene.Mixer(mixes: inputMixes, stereoMix: stereoMix, stereoVolumeDB: mainMixVolumeDB,
-                                      stereoMuted: mainMixMuted, chains: chains)
+                                      stereoMuted: mainMixMuted, stereoPan: mainMixPan, chains: chains)
     }
 
     /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
@@ -1475,6 +1482,7 @@ final class RouterModel: ObservableObject {
         }
         mainMixVolumeDB = mixer.stereoVolumeDB
         mainMixMuted = mixer.stereoMuted
+        mainMixPan = mixer.stereoPan ?? 0
         return slots
     }
 

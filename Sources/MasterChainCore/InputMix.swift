@@ -15,6 +15,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var muted: Bool
     /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
     public var solo: Bool
+    /// Balance of the whole mix, -1 (left) … 1 (right).
+    public var pan: Double
     /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
     /// (like the Mac's mix).
     public var outputPairs: [Int]
@@ -25,14 +27,22 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public static let maxMixes = 16
 
     public init(id: UUID = UUID(), name: String, sources: [MixSource] = [], volumeDB: Double = 0, muted: Bool = false,
-                solo: Bool = false, outputPairs: [Int] = []) {
+                solo: Bool = false, pan: Double = 0, outputPairs: [Int] = []) {
         self.id = id
         self.name = name
         self.sources = sources
         self.volumeDB = volumeDB
         self.muted = muted
         self.solo = solo
+        self.pan = pan
         self.outputPairs = outputPairs
+    }
+
+    /// Linear gains of a balance (-1 … 1) for left and right: the middle leaves both at 1,
+    /// turning to one side lowers the other.
+    public static func balanceGains(_ pan: Double) -> (left: Float, right: Float) {
+        let pan = Float(min(max(pan, -1), 1))
+        return (min(1, 1 - pan), min(1, 1 + pan))
     }
 
     /// Whether one of its sources is soloed (the mix then plays only those).
@@ -60,7 +70,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, outputPairs
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs
     }
 
     public init(from decoder: Decoder) throws {
@@ -71,6 +81,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         volumeDB = try c.decodeIfPresent(Double.self, forKey: .volumeDB) ?? 0
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
     }
 }
@@ -213,21 +224,24 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
     /// The stereo mix (applications in no mix): volume in dB, muted.
     public var mainVolumeDB: Double
     public var mainMuted: Bool
+    /// Its balance, -1 … 1.
+    public var mainPan: Double
     /// The stereo mix's applications with settings of their own (level, pan, chain): captured
     /// on their own like a mix's. The others play in it as captured.
     public var main: InputMix
 
     public init(mixes: [InputMix] = [], chains: [SourceChain] = [], mainVolumeDB: Double = 0, mainMuted: Bool = false,
-                main: InputMix = InputMix(name: "Stereo mix")) {
+                mainPan: Double = 0, main: InputMix = InputMix(name: "Stereo mix")) {
         self.mixes = mixes
         self.chains = chains
         self.mainVolumeDB = mainVolumeDB
         self.mainMuted = mainMuted
+        self.mainPan = mainPan
         self.main = main
     }
 
     private enum CodingKeys: String, CodingKey {
-        case mixes, chains, mainVolumeDB, mainMuted, main
+        case mixes, chains, mainVolumeDB, mainMuted, mainPan, main
     }
 
     public init(from decoder: Decoder) throws {
@@ -236,6 +250,7 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
         chains = try c.decodeIfPresent([SourceChain].self, forKey: .chains) ?? []
         mainVolumeDB = try c.decodeIfPresent(Double.self, forKey: .mainVolumeDB) ?? 0
         mainMuted = try c.decodeIfPresent(Bool.self, forKey: .mainMuted) ?? false
+        mainPan = try c.decodeIfPresent(Double.self, forKey: .mainPan) ?? 0
         main = try c.decodeIfPresent(InputMix.self, forKey: .main) ?? InputMix(name: "Stereo mix")
     }
 

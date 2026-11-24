@@ -102,6 +102,8 @@ struct MixParams {
     sources: Vec<(AtomicU32, AtomicU32, AtomicU32)>,
     /// Peaks since the last read (after the gain).
     peaks: [AtomicU32; 2],
+    /// Balance: linear gains of its left and right side.
+    balance: [AtomicU32; 2],
 }
 
 impl MixParams {
@@ -114,6 +116,7 @@ impl MixParams {
                 .map(|_| (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)))
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
+            balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
         }
     }
 }
@@ -288,6 +291,8 @@ pub struct Params {
     /// gain before the routing, and its peaks since the last read.
     main_gain: AtomicU32,
     main_peaks: [AtomicU32; 2],
+    /// The Mac's mix's balance (linear gains of its left and right).
+    main_balance: [AtomicU32; 2],
 }
 
 impl Params {
@@ -309,6 +314,7 @@ impl Params {
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
+            main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
         }
     }
 
@@ -342,6 +348,20 @@ impl Params {
     /// The Mac's mix: linear gain before the routing (volume, mute). Live.
     pub fn set_main_gain(&self, gain: f32) {
         self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The Mac's mix's balance: linear gains of its left and right side. Live.
+    pub fn set_main_balance(&self, left: f32, right: f32) {
+        self.main_balance[0].store(left.to_bits(), Ordering::Relaxed);
+        self.main_balance[1].store(right.to_bits(), Ordering::Relaxed);
+    }
+
+    /// An input mix's balance: linear gains of its left and right side. Live.
+    pub fn set_mix_balance(&self, mix: usize, left: f32, right: f32) {
+        if let Some(m) = self.mixes.get(mix) {
+            m.balance[0].store(left.to_bits(), Ordering::Relaxed);
+            m.balance[1].store(right.to_bits(), Ordering::Relaxed);
+        }
     }
 
     /// The Mac's mix's peaks (left, right; after its gain) since the last call, resetting them.
@@ -633,9 +653,10 @@ impl Core {
             let source = slice(source, offset, n);
             let mut peak = 0f32;
             let length = if own.is_some() { n } else { source.len() };
+            let balance = Stage::gain(&params.main_balance[side]);
             for (i, o) in out[..length].iter_mut().enumerate() {
                 let x = source.get(i).copied().unwrap_or(0.0) + own.map_or(0.0, |m| m[side][i]);
-                *o = x * (start + step * i as f32);
+                *o = x * (start + step * i as f32) * balance;
                 peak = peak.max(o.abs());
             }
             lengths[side] = length;
@@ -853,10 +874,11 @@ impl Core {
             let start = if self.mix_gains[mix].is_nan() { target } else { self.mix_gains[mix] };
             let step = (target - start) / n.max(1) as f32;
             let (mut peak_l, mut peak_r) = (0f32, 0f32);
+            let (bl, br) = (Stage::gain(&settings.balance[0]), Stage::gain(&settings.balance[1]));
             for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
                 let g = start + step * i as f32;
-                *a *= g;
-                *b *= g;
+                *a *= g * bl;
+                *b *= g * br;
                 peak_l = peak_l.max(a.abs());
                 peak_r = peak_r.max(b.abs());
             }

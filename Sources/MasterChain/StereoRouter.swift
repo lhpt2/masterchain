@@ -67,8 +67,15 @@ final class StereoRouter {
     /// The input mixes, for the engine (index = mix), and the stereo mix's own sources.
     private var mixes: [InputMix] = []
     private var mainMix = InputMix(name: "")
-    /// The Mac's mix (applications in no input mix): linear gain before the routing.
+    /// The Mac's mix (applications in no input mix): linear gain before the routing, balance.
     private var mainGain: Float = 1
+    private var mainBalance: (left: Float, right: Float) = (1, 1)
+
+    /// The stereo mix's balance (-1 … 1), live.
+    func setMainPan(_ pan: Double) {
+        mainBalance = InputMix.balanceGains(pan)
+        if let rustEngine { mc_engine_set_balance(rustEngine, -1 /* SIZE_MAX: the stereo mix */, mainBalance.left, mainBalance.right) }
+    }
 
     /// Effect chain per output pair (runs after routing, before volume).
     let effects = EffectEngine()
@@ -147,6 +154,7 @@ final class StereoRouter {
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
         mc_engine_set_main_gain(rustEngine, mainGain)
+        mc_engine_set_balance(rustEngine, -1 /* SIZE_MAX: the stereo mix */, mainBalance.left, mainBalance.right)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
         for mixIndex in 0...Int(MC_MAX_MIXES) {
             let isMain = mixIndex == Int(MC_MAIN_MIX)
@@ -160,6 +168,10 @@ final class StereoRouter {
                 guard let k = index[source.chainKey] else { return nil }
                 let gains = source.channelGains(soloInMix: soloInMix)
                 return McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right)
+            }
+            if !isMain {
+                let balance = InputMix.balanceGains(mix.pan)
+                mc_engine_set_balance(rustEngine, mixIndex, balance.left, balance.right)
             }
             if isMain {
                 // Its gain is the stereo mix's own (set with setMainGain); never on pairs itself.

@@ -149,9 +149,10 @@ struct InputMixerView: View {
                 StereoMixGroup()
                     .padding(.bottom, 8)
             }
-            // The effects (and their views) take the top part of the strips, the faders the
-            // rest, down to the bottom.
-            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 0.4))
+            // The faders as long as they may be (2/3 of the panel), the effects (and their views)
+            // above them the rest.
+            // The faders (with pan, mute/solo and the value) at most 2/3 of the panel's height.
+            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 2 / 3 - 80))
             }
         }
         .padding(14)
@@ -346,7 +347,7 @@ private struct StripFaderHeightKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The height of a strip's top part: its effects (and their views), outputs.
+    /// The height of a strip's fader (its meters beside it).
     var stripTopHeight: CGFloat {
         get { self[StripFaderHeightKey.self] }
         set { self[StripFaderHeightKey.self] = newValue }
@@ -371,22 +372,22 @@ private struct StripHeader<Icon: View, Title: View>: View {
     }
 }
 
-/// A strip's fader and meters: the rest of the strip, down to the bottom.
+/// A strip's fader and meters: the same height in all strips (about 2/3 of the panel with the
+/// controls around it).
 private struct FaderArea<Content: View>: View {
+    @Environment(\.stripTopHeight) private var height
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) { content }
-            .frame(maxHeight: .infinity)
+            .frame(height: height)
     }
 }
 
-/// A strip's top part (effects, outputs): the same height in all strips, so the faders line up.
+/// A strip's top part (effects and their views, outputs): what the fader leaves.
 private struct StripTop: ViewModifier {
-    @Environment(\.stripTopHeight) private var height
-
     func body(content: Content) -> some View {
-        content.frame(height: height, alignment: .top)
+        content.frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -628,8 +629,9 @@ private struct MixStrip: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(StripTop())
 
-            // (Where the sources have their pan.)
-            Color.clear.frame(height: 22)
+            PanControl(pan: mix.pan, stereo: true) { pan in
+                model.updateMix(mix.id) { $0.pan = pan }
+            }
 
             HStack(spacing: 4) {
                 MuteButton(muted: mix.muted) {
@@ -678,7 +680,7 @@ private struct MainMixStrip: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(StripTop())
 
-            Color.clear.frame(height: 22)
+            PanControl(pan: model.mainMixPan, stereo: true) { model.mainMixPan = $0 }
 
             MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
 

@@ -120,6 +120,9 @@ double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
  * the routing (volume, mute), live; its peaks after that gain since the last call. */
 void mc_engine_set_main_gain(McEngine *engine, float gain);
 void mc_engine_take_main_meters(McEngine *engine, float *left, float *right);
+/* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
+ * mix. Live. */
+void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
 
 /* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n (n < 64),
  * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */

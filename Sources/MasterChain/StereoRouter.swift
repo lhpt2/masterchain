@@ -331,8 +331,12 @@ final class StereoRouter {
     }
 
     /// A captured application's tap: a stereo mixdown of its processes, muted elsewhere.
-    private static func appTapDescription(_ processes: [AudioObjectID], uuid: UUID, bundleID: String) -> CATapDescription {
-        let description = CATapDescription(stereoMixdownOfProcesses: processes)
+    /// Only what it plays to the captured output (`deviceUID`, the system output): what it sends
+    /// elsewhere – e.g. browser tabs sent to a MasterChain device – isn't taken (or muted) here.
+    private static func appTapDescription(_ processes: [AudioObjectID], uuid: UUID, bundleID: String,
+                                          deviceUID: String?) -> CATapDescription {
+        let description = deviceUID.map { CATapDescription(processes: processes, deviceUID: $0, stream: 0) }
+            ?? CATapDescription(stereoMixdownOfProcesses: processes)
         description.uuid = uuid
         description.name = "MasterChain Tap (\(bundleID))"
         description.isPrivate = true
@@ -382,10 +386,12 @@ final class StereoRouter {
             let bundleID = Self.captureApp(key) ?? key
             let objects = CA.processObjects(ofApp: bundleID, in: processes)
             if !objects.isEmpty {
-                let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID)
+                let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)
                 if AudioHardwareCreateProcessTap(description, &id) != noErr { id = AudioObjectID(kAudioObjectUnknown) }
             }
-            return (id: id, uuid: uuid, processes: id == kAudioObjectUnknown ? [] : objects, channels: id == kAudioObjectUnknown ? 0 : 2)
+            // A device's stream may have more channels than two (its first two are left/right).
+            let channels = id == kAudioObjectUnknown ? 0 : (CA.tapChannelCount(id) ?? 2)
+            return (id: id, uuid: uuid, processes: id == kAudioObjectUnknown ? [] : objects, channels: channels)
         }
         // Where each capture's channels are among the taps' (in the aggregate's tap list,
         // after the main tap).
@@ -467,7 +473,7 @@ final class StereoRouter {
                 continue
             }
             guard objects != tap.processes else { continue }
-            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID)) {
+            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)) {
                 NSLog("MasterChain: %@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {

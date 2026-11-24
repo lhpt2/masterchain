@@ -9,6 +9,17 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## 1.3.1 – 2026-11-24 (`feature-firefox-tabs`)
+
+1.3 plus:
+
+- MasterChain devices ("MasterChain Tab 1–4", made in the mixer, renamable): whatever an
+  application plays to one is captured on its own – a browser tab, an app's output setting.
+  Strips of devices nothing plays to are hidden.
+- The Firefox extension MasterChain Tabs 1.3.1 (`Extensions/firefox`, `make firefox`; its own
+  changelog there; from now on with MasterChain's version) sends a tab to a MasterChain device,
+  also script-made media and Web Audio.
+
 ## 1.3 – 2026-11-24
 
 ### Input mixer (new window, like REAPER's mixer)
@@ -31,14 +42,6 @@ version uses too.
 - Drag sources between mixes, or onto the stereo mix to take them out.
 - Scenes include the input mixer (mixes, stereo mix, the sources' chains).
 - Diagnosis: the audio processes (where each plays), the captures and their channel order.
-
-### MasterChain devices and Firefox tabs
-
-- MasterChain devices ("MasterChain Tab 1–4", made in the mixer, renamable): whatever an
-  application plays to one is captured on its own – a browser tab, an app's output setting.
-  Strips of devices nothing plays to are hidden.
-- The Firefox extension MasterChain Tabs 1.3.0 (from now on with MasterChain's version) (`Extensions/firefox`, `make firefox`; its own
-  changelog there) sends a tab to a MasterChain device, also script-made media and Web Audio.
 
 ### Other
 

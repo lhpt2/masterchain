@@ -90,6 +90,10 @@ final class EQNode: EffectNode {
 /// alive as long as a chain uses them.
 final class EffectEngine {
     static let maxPairs = StereoRouter.maxChannels / 2
+    /// The input mixes' chains come after the pairs' (from this index on).
+    static let mixChainBase = Int(MC_MIX_CHAIN_BASE)
+    /// How many chains there can be: the pairs', then the input mixes'.
+    static let maxChains = mixChainBase + Int(MC_MAX_MIXES)
     static let maxSlots = EffectChain.maxSlotsPerPair
     /// Block size for chain processing; longer device buffers are processed in pieces (the
     /// shared engine's block size).
@@ -127,7 +131,8 @@ final class EffectEngine {
         return mc_engine_auto_gain_db(engine, pair)
     }
 
-    /// Main thread: the (non-bypassed) effects per pair, in processing order.
+    /// Main thread: the (non-bypassed) effects per pair, in processing order; from
+    /// `mixChainBase` on the input mixes'.
     func setChains(_ chains: [[EffectNode]]) {
         self.chains = chains
         pushChains()
@@ -144,8 +149,8 @@ final class EffectEngine {
     }
 
     private func pushChains() {
-        guard let engine, let built = mc_chains_new(Self.maxPairs) else { return }
-        for (pair, chain) in chains.prefix(Self.maxPairs).enumerated() {
+        guard let engine, let built = mc_chains_new(Self.maxChains) else { return }
+        for (pair, chain) in chains.prefix(Self.maxChains).enumerated() {
             for node in chain.prefix(Self.maxSlots) {
                 node.addToChain(built, pair: pair)
             }

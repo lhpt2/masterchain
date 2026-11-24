@@ -373,6 +373,22 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
+### Input mixer
+
+The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the
+interface's **inputs** (mono, or two as a stereo pair). Each mix has its own level, pan and mute per
+source, its own **effect chain** (in the effects window, next to the pairs' chains) and volume, with
+meters. A mix plays
+
+- on the **output pairs** you choose (added after their effect chains, before their volume), and/or
+- as a **source in the routing**: the input menu next to each output offers *Mix L* and *Mix R*,
+  so the mix runs through that pair's chain like the Mac's mix.
+
+An application in a mix is taken out of the Mac's mix and plays only through its mixes (it can be
+in several). It gets a tap of its own (with its helper processes, e.g. a browser's); when it starts
+or quits, the taps follow. Mixes are saved for all interfaces (not yet in scenes) and play on the
+interface MasterChain plays to.
+
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
@@ -419,8 +435,10 @@ anywhere, but the effects that ship with REAPER are licensed for use with REAPER
 
 - If the interface also has inputs, the app assumes the last two input channels of the
   aggregate are the tap. This is how Core Audio orders them.
-- The app always captures the **whole** system mix. Routing individual apps separately is not
-  supported (yet).
+- Applications are captured on their own only for the input mixes. An app whose audio comes
+  from a process with another bundle ID (e.g. Safari's web content) isn't found by its bundle ID.
+- With input mixes, the app assumes the applications' taps come after the main tap among the
+  aggregate's inputs, in the order it lists them.
 - The volume keys are intercepted with an event tap. Keyboards or remotes that send volume
   commands in a different way (e.g. some Bluetooth headsets) are not covered.
 

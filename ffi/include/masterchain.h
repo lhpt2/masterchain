@@ -116,7 +116,8 @@ void mc_engine_set_auto_gain(McEngine *engine, const bool *enabled, size_t count
 /* The correction the automatic gain applies to a pair right now, in dB. */
 double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
 
-/* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n). Live. */
+/* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n (n < 64),
+ * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */
 void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count);
 
 /* Per pair: the pair it follows, or -1. Live. */
@@ -125,9 +126,37 @@ void mc_engine_set_follows(McEngine *engine, const int16_t *follows, size_t coun
 /* Linear gain per output channel; channels without an entry play at 1. Live. */
 void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 
-/* One I/O cycle (audio thread). Output channels beyond the engine's are silenced. */
+/* --- Input mixes: applications captured on their own and device inputs, each mix with its
+ * own effect chain (index MC_MIX_CHAIN_BASE + mix in the chains) and gain; played where the
+ * routing takes them (sources 128 + 2m / 129 + 2m) and added to the output pairs chosen. */
+
+#define MC_MAX_MIXES 16
+#define MC_MAX_MIX_SOURCES 32
+#define MC_MIX_CHAIN_BASE 64
+#define MC_MAX_APPS 32
+
+/* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
+ * inputs `index` and `index` + 1 (stereo). Gains are linear, to the mix's left and right. */
+typedef struct {
+    uint8_t kind;
+    uint32_t index;
+    float gain_left;
+    float gain_right;
+} McMixSource;
+
+/* output_pairs: bit n adds the mix to pair n (after its chain, before its volume). Live. */
+void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
+                       const McMixSource *sources, size_t count);
+
+/* The mix's peaks since the last call (linear). */
+void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
+
+/* One I/O cycle (audio thread). `apps`: the captured applications, left and right of each
+ * (2 × app_count entries, app_count ≤ MC_MAX_APPS). Output channels beyond the engine's are
+ * silenced. */
 void mc_engine_process(McEngine *engine, McInput left, McInput right,
                        const McInput *device, size_t device_count,
+                       const McInput *apps, size_t app_count,
                        const McOutput *outputs, size_t output_count, size_t frames);
 
 void mc_engine_free(McEngine *engine);

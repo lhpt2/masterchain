@@ -6,6 +6,7 @@ struct Signal {
     right: Vec<f32>,
     device: Vec<Vec<f32>>,
     pairs: Vec<(Vec<f32>, Vec<f32>)>,
+    apps: Vec<(Vec<f32>, Vec<f32>)>,
 }
 
 impl Inputs for Signal {
@@ -23,6 +24,9 @@ impl Inputs for Signal {
             .get(pair)
             .map(|(l, r)| (l.as_slice(), r.as_slice()))
     }
+    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
+        self.apps.get(index).map(|(l, r)| (l.as_slice(), r.as_slice()))
+    }
 }
 
 fn signal(frames: usize) -> Signal {
@@ -31,6 +35,7 @@ fn signal(frames: usize) -> Signal {
         right: (0..frames).map(|i| -((i + 1) as f32)).collect(),
         device: vec![vec![0.5; frames]],
         pairs: vec![],
+        apps: vec![],
     }
 }
 
@@ -103,6 +108,7 @@ fn volume_ramps_and_meters_report_peaks() {
         right: vec![1.0; 4],
         device: vec![],
         pairs: vec![],
+    apps: vec![],
     };
     handle.params().set_gains(&[1.0, 1.0]);
     run(&mut core, &ones, 4, 2);
@@ -126,6 +132,7 @@ fn pair_inputs_are_mixed_before_the_chain_and_after_an_aux_copy() {
         right: vec![2.0; 2],
         device: vec![],
         pairs: vec![(vec![0.1; 2], vec![0.2; 2]), (vec![0.01; 2], vec![0.02; 2])],
+    apps: vec![],
     };
     let out = run(&mut core, &inputs, 2, 4);
     assert!((out[0][0] - 11.0).abs() < 1e-5);
@@ -153,6 +160,7 @@ fn long_blocks_are_processed_in_pieces_and_eq_memory_survives_new_chains() {
         right: vec![0.0; frames],
         device: vec![],
         pairs: vec![],
+    apps: vec![],
     };
     let out = run(&mut core, &inputs, frames, 2);
     let (mut l, mut r) = (inputs.left.clone(), inputs.right.clone());
@@ -168,6 +176,7 @@ fn long_blocks_are_processed_in_pieces_and_eq_memory_survives_new_chains() {
             right: vec![0.0; 8],
             device: vec![],
             pairs: vec![],
+        apps: vec![],
         },
         8,
         2,
@@ -197,7 +206,7 @@ fn effects_have_gain_staging_and_meters() {
     let effect = Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(0.5))), 2.0, 1.0);
     let stage = effect.stage.clone();
     handle.set_chains(Chains(vec![vec![effect]])).ok().unwrap();
-    let ones = Signal { left: vec![1.0; 480], right: vec![1.0; 480], device: vec![], pairs: vec![] };
+    let ones = Signal { left: vec![1.0; 480], right: vec![1.0; 480], device: vec![], pairs: vec![], apps: vec![] };
     let out = run(&mut core, &ones, 480, 2);
     assert_eq!(out[0][0], 1.0); // ×2 in, ×0.5 by the effect
     assert_eq!(stage.input_peak(), 2.0);
@@ -208,7 +217,7 @@ fn effects_have_gain_staging_and_meters() {
     let out = run(&mut core, &ones, 480, 2);
     assert_eq!(out[0][0], 1.0);
     // Without signal the peaks fall by 20 dB per second (here 10 ms).
-    let silence = Signal { left: vec![0.0; 480], right: vec![0.0; 480], device: vec![], pairs: vec![] };
+    let silence = Signal { left: vec![0.0; 480], right: vec![0.0; 480], device: vec![], pairs: vec![], apps: vec![] };
     run(&mut core, &silence, 480, 2);
     let expected = 10f32.powf(-0.01);
     assert!((stage.output_peak() - expected).abs() < 1e-4, "{}", stage.output_peak());
@@ -220,7 +229,7 @@ fn auto_gain_keeps_the_chain_as_loud_as_its_input() {
     handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
     handle.params().set_auto_gain(&[true]);
     handle.set_chains(scale_chain(1, 0, 0.25)).ok().unwrap();
-    let ones = Signal { left: vec![0.5; 4800], right: vec![0.5; 4800], device: vec![], pairs: vec![] };
+    let ones = Signal { left: vec![0.5; 4800], right: vec![0.5; 4800], device: vec![], pairs: vec![], apps: vec![] };
     for _ in 0..200 {
         run(&mut core, &ones, 4800, 2); // 20 s
     }
@@ -230,4 +239,66 @@ fn auto_gain_keeps_the_chain_as_loud_as_its_input() {
     handle.params().set_auto_gain(&[false]);
     run(&mut core, &ones, 4800, 2);
     assert_eq!(handle.params().auto_gain_db(0), 0.0);
+}
+
+fn source(input: MixInput, gain_left: f32, gain_right: f32) -> MixSource {
+    MixSource { input, gain_left, gain_right }
+}
+
+#[test]
+fn input_mixes_as_routing_sources_with_their_chain_and_gain() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(4, None);
+    let mut inputs = signal(3);
+    inputs.apps = vec![(vec![0.25; 3], vec![-0.25; 3])];
+    let params = handle.params().clone();
+    // Mix 1: the app (left side at 2×) and device input 1 (mono, only to the right), at 0.5.
+    params.set_mix(1, true, 0.5, 0, &[source(MixInput::App(0), 2.0, 1.0), source(MixInput::Device(0), 0.0, 1.0)]);
+    params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }, Mix { mix: 0, right: false }, Left]);
+    // The mix's chain doubles it.
+    let mut chains: Vec<Vec<Effect>> = (0..MIX_CHAIN_BASE + 2).map(|_| Vec::new()).collect();
+    chains[MIX_CHAIN_BASE + 1].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(2.0))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 3, 4);
+    assert_eq!(out[0], [0.5; 3]); // 0.25 × 2 × 2 × 0.5
+    assert_eq!(out[1], [0.25; 3]); // (-0.25 + 0.5) × 2 × 0.5
+    assert_eq!(out[2], [0.0; 3]); // mix 0 doesn't run
+    assert_eq!(out[3], [1.0, 2.0, 3.0]);
+    let (l, r) = params.take_mix_meters(1);
+    assert_eq!((l, r), (0.5, 0.25));
+    assert_eq!(params.take_mix_meters(1), (0.0, 0.0));
+}
+
+#[test]
+fn input_mixes_added_to_output_pairs_after_their_chains() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(5, None);
+    let params = handle.params().clone();
+    params.set_routes(&[Left, Right, Off, Off, Left]);
+    let mut inputs = signal(2);
+    inputs.device = vec![vec![0.1; 2], vec![0.2; 2]];
+    // Device inputs 1/2 as a stereo source, to pairs 1/2 and 5 (mono, odd last channel).
+    params.set_mix(0, true, 1.0, 0b101, &[source(MixInput::DevicePair(0), 1.0, 1.0)]);
+    assert!(handle.set_chains(scale_chain(3, 0, 10.0)).is_ok());
+    let out = run(&mut core, &inputs, 2, 5);
+    // The pair's own signal through its chain (× 10), the mix added after it.
+    assert!((out[0][0] - 10.1).abs() < 1e-5, "{}", out[0][0]);
+    assert!((out[1][0] - (-9.8)).abs() < 1e-5, "{}", out[1][0]);
+    assert_eq!(out[2], [0.0; 2]);
+    assert!((out[4][0] - 1.15).abs() < 1e-5, "{}", out[4][0]); // 1 + (0.1 + 0.2) / 2
+    // Switched off: gone at once.
+    params.set_mix(0, false, 1.0, 0b101, &[]);
+    let out = run(&mut core, &inputs, 2, 5);
+    assert_eq!(out[4], [1.0, 2.0]);
+}
+
+#[test]
+fn mix_sources_round_trip_and_mix_routes_are_stored_from_128() {
+    for input in [MixInput::None, MixInput::App(3), MixInput::Device(7), MixInput::DevicePair(2)] {
+        assert_eq!(MixInput::decode(input.encode()), input);
+    }
+    let source = ChannelSource::Mix { mix: 2, right: true };
+    assert_eq!(source.raw(), 133);
+    assert_eq!(ChannelSource::from_raw(133), source);
+    assert_eq!(ChannelSource::from_raw(127), ChannelSource::Input(63));
 }

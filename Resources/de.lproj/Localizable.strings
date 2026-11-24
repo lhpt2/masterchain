@@ -380,7 +380,7 @@
 "In %lld" = "In %lld";
 "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone." = "MasterChain darf die Audio-Eingänge nicht verwenden, deshalb bleiben sie stumm. Erlaube es in den Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.";
 "Plays input %lld (mono) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder die Summe des Macs";
-"Play one of the device's inputs (mono) on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt der Summe des Macs";
+"Play one of the device's inputs (mono) or an input mix on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) oder einen Eingangsmix auf diesem Ausgang spielen statt der Summe des Macs";
 
 /* Capture source */
 "Capture" = "Abgreifen";
@@ -390,3 +390,41 @@
 "Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain" = "Wessen Ausgabe MasterChain über seine Ausgänge spielt: die Systemausgabe (folgt Systemeinstellungen → Ton) oder ein anderes Gerät – z. B. BlackHole, damit nur die Apps, die dort spielen, durch MasterChain laufen";
 
 "Chain – bypassed" = "Kette – überbrückt";
+
+/* Input mixer */
+"Input Mixer" = "Eingangsmixer";
+"Input mixes" = "Eingangsmixe";
+"New mix" = "Neuer Mix";
+"Mix %lld" = "Mix %lld";
+"Applications in a mix play only through it (taken out of the Mac's mix). A mix plays on the output pairs you choose, or as a source in the outputs' routing (the input menu next to each output)." = "Apps in einem Mix spielen nur noch über ihn (sie werden aus der Summe des Macs herausgenommen). Ein Mix spielt auf den gewählten Ausgangspaaren oder als Quelle im Routing der Ausgänge (das Eingangsmenü neben jedem Ausgang).";
+"MasterChain is stopped: the mixes play once it runs." = "MasterChain ist gestoppt: Die Mixe spielen, sobald es läuft.";
+"No input mixes yet." = "Noch keine Eingangsmixe.";
+"Create a mix" = "Mix anlegen";
+"No sources yet: add running applications or inputs of the interface." = "Noch keine Quellen: Füge laufende Apps oder Eingänge des Interfaces hinzu.";
+"Routing source: %@ L / R" = "Quelle im Routing: %@ L / R";
+"Effects…" = "Effekte …";
+"Effects (%lld)…" = "Effekte (%lld) …";
+"The mix's effect chain, in the effects window" = "Die Effektkette des Mixes, im Effektfenster";
+"Muted – click to play the mix" = "Stumm – klicken, um den Mix zu spielen";
+"Mute the mix" = "Mix stummschalten";
+"Volume of the mix, after its effects" = "Lautstärke des Mixes, nach seinen Effekten";
+"Delete the mix" = "Mix löschen";
+"No outputs" = "Keine Ausgänge";
+"Output pairs of the interface the mix is added to (after their effects, before their volume)" = "Ausgangspaare des Interfaces, auf die der Mix gegeben wird (nach ihren Effekten, vor ihrer Lautstärke)";
+"Muted – click to hear it in the mix" = "Stumm – klicken, um es im Mix zu hören";
+"Mute in this mix" = "In diesem Mix stummschalten";
+"Level in the mix" = "Pegel im Mix";
+"Pan" = "Pan";
+"Balance (double-click the value for the middle)" = "Balance (Doppelklick auf den Wert für die Mitte)";
+"Pan (double-click the value for the middle)" = "Panorama (Doppelklick auf den Wert für die Mitte)";
+"Remove from the mix" = "Aus dem Mix entfernen";
+"%@ – not running" = "%@ – läuft nicht";
+"Input of the interface (mono)" = "Eingang des Interfaces (mono)";
+"Inputs of the interface (stereo)" = "Eingänge des Interfaces (stereo)";
+"Running applications" = "Laufende Apps";
+"None" = "Keine";
+"Inputs of the interface (mono)" = "Eingänge des Interfaces (mono)";
+"Input pairs (stereo)" = "Eingangspaare (stereo)";
+"Add source" = "Quelle hinzufügen";
+"Plays input mix %lld (%@) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingangsmix %lld (%@) – L, R oder L+R wählen für wieder die Summe des Macs";
+"Input mixer: mixes of applications and inputs, each with its own effect chain" = "Eingangsmixer: Mixe aus Apps und Eingängen, jeder mit eigener Effektkette";

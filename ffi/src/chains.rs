@@ -205,7 +205,7 @@ mod tests {
         let (mut l, mut r) = (vec![0.0f32; frames], vec![0.0f32; frames]);
         let input = McInput { data: tap.as_ptr(), stride: 1, frames };
         let outputs = [McOutput { data: l.as_mut_ptr(), stride: 1, frames }, McOutput { data: r.as_mut_ptr(), stride: 1, frames }];
-        mc_engine_process(engine, input, input, std::ptr::null(), 0, outputs.as_ptr(), 2, frames);
+        mc_engine_process(engine, input, input, std::ptr::null(), 0, std::ptr::null(), 0, outputs.as_ptr(), 2, frames);
         (l, r)
     }
 

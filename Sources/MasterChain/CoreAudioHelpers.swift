@@ -175,4 +175,23 @@ enum CA {
         guard status == noErr, object != kAudioObjectUnknown else { return nil }
         return object
     }
+
+    /// Core Audio's process objects (every process that uses audio), with their bundle IDs.
+    static func audioProcesses() -> [(object: AudioObjectID, bundleID: String)] {
+        var addr = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            guard let bundleID = string(id, kAudioProcessPropertyBundleID), !bundleID.isEmpty else { return nil }
+            return (id, bundleID)
+        }
+    }
+
+    /// The process objects of an application: the app and its helpers.
+    static func processObjects(ofApp bundleID: String,
+                               in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID] {
+        processes.filter { InputMixStorage.process($0.bundleID, belongsTo: bundleID) }.map(\.object).sorted()
+    }
 }

@@ -192,6 +192,12 @@ struct EffectsSummaryView: View {
             .buttonStyle(.borderless)
             .help("Effects window")
 
+            Button { model.showMixer() } label: {
+                Image(systemName: "slider.vertical.3")
+            }
+            .buttonStyle(.borderless)
+            .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
+
             Menu {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Button("Reset colors") { model.resetPairColors() }
@@ -491,12 +497,14 @@ struct RoutingView: View {
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
     /// Lets a pair follow another one (aux output after that pair's effect chain).
-    /// Plays one of the device's inputs (mono) on this output instead of the Mac's mix.
+    /// Plays one of the device's inputs (mono) or a side of an input mix on this output
+    /// instead of the Mac's mix.
     @ViewBuilder
     private func inputMenu(channel: Int) -> some View {
         let names = model.inputNames
         let current = model.source(for: channel).inputIndex
-        if names.isEmpty && current == nil {
+        let mixSide = model.source(for: channel).mixSide
+        if names.isEmpty && current == nil && model.inputMixes.isEmpty && mixSide == nil {
             Color.clear.frame(width: 44)
         } else {
             Menu {
@@ -511,9 +519,30 @@ struct RoutingView: View {
                     // Saved for an input this device doesn't have (plays silence).
                     Label(String(localized: "Input \(current + 1)"), systemImage: "checkmark")
                 }
+                if !model.inputMixes.isEmpty {
+                    Divider()
+                    Section("Input mixes") {
+                        ForEach(model.inputMixes.indices, id: \.self) { index in
+                            ForEach([false, true], id: \.self) { right in
+                                let title = "\(model.pairLabel(model.mixChain(index))) \(right ? "R" : "L")"
+                                Button {
+                                    model.setSource(.mix(index, right: right), for: channel)
+                                } label: {
+                                    if mixSide?.index == index && mixSide?.right == right {
+                                        Label(title, systemImage: "checkmark")
+                                    } else {
+                                        Text(title)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             } label: {
                 if let current {
                     Text("In \(current + 1)").monospacedDigit()
+                } else if let mixSide {
+                    Text("M\(mixSide.index + 1)\(mixSide.right ? "R" : "L")").monospacedDigit()
                 } else {
                     Image(systemName: "mic")
                 }
@@ -522,9 +551,10 @@ struct RoutingView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .frame(width: 44)
-            .foregroundStyle(current == nil ? .secondary : .primary)
+            .foregroundStyle(current == nil && mixSide == nil ? .secondary : .primary)
             .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the Mac's mix again") }
-                  ?? Text("Play one of the device's inputs (mono) on this output instead of the Mac's mix"))
+                  ?? mixSide.map { Text("Plays input mix \($0.index + 1) (\($0.right ? "R" : "L")) – choose L, R or L+R for the Mac's mix again") }
+                  ?? Text("Play one of the device's inputs (mono) or an input mix on this output instead of the Mac's mix"))
         }
     }
 

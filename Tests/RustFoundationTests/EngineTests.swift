@@ -22,7 +22,7 @@ final class EngineTests: XCTestCase {
                     let right = McInput(data: t.baseAddress! + 1, stride: 2, frames: frames)
                     var device = [McInput(data: m.baseAddress!, stride: 1, frames: frames)]
                     var outputs = (0..<count).map { McOutput(data: o.baseAddress! + $0, stride: count, frames: frames) }
-                    mc_engine_process(engine, left, right, &device, device.count, &outputs, outputs.count, frames)
+                    mc_engine_process(engine, left, right, &device, device.count, nil, 0, &outputs, outputs.count, frames)
                 }
             }
         }
@@ -49,6 +49,29 @@ final class EngineTests: XCTestCase {
         let out = run(engine)
         XCTAssertEqual(out[1][0], 0.5, accuracy: 1e-6)
         XCTAssertEqual(out[3], [Float](repeating: 0, count: frames))
+    }
+
+    func testInputMixOfTheDeviceInputAsRoutingSourceAndOnAPair() throws {
+        let engine = try XCTUnwrap(mc_engine_new(channels, nil, nil))
+        defer { mc_engine_free(engine) }
+        // Mix 1: input 1 (0.2), panned fully left, at 0.5; also added to pair 3/4.
+        let mix = InputMix(name: "Talk", sources: [MixSource(kind: .input(channel: 0), pan: -1)], volumeDB: -6.0206, outputPairs: [1])
+        let sources = mix.sources.map { source -> McMixSource in
+            let gains = source.channelGains
+            return McMixSource(kind: 2, index: 0, gain_left: gains.left, gain_right: gains.right)
+        }
+        mc_engine_set_mix(engine, 0, true, mix.gain, mix.outputPairMask, sources, sources.count)
+        let routes: [ChannelSource] = [.mix(0, right: false), .mix(0, right: true), .off, .off]
+        mc_engine_set_routes(engine, routes.map(\.rawValue), routes.count)
+        let out = run(engine)
+        XCTAssertEqual(out[0][0], 0.1, accuracy: 1e-4)
+        XCTAssertEqual(out[1][0], 0, accuracy: 1e-6)
+        XCTAssertEqual(out[2][0], 0.1, accuracy: 1e-4) // added to 3/4
+        XCTAssertEqual(out[3][0], 0, accuracy: 1e-6)
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_take_mix_meters(engine, 0, &left, &right)
+        XCTAssertEqual(left, 0.1, accuracy: 1e-4)
     }
 
     func testChainWithEQStageAndAuxOutput() throws {

@@ -16,7 +16,8 @@ pub fn render_channel(source: ChannelSource, left: &[f32], right: &[f32], inputs
             n
         }
         ChannelSource::Input(index) => inputs.get(index as usize).map_or(0, |input| copy(input, out)),
-        ChannelSource::Off => 0,
+        // Input mixes are the engine's (see masterchain-engine).
+        ChannelSource::Off | ChannelSource::Mix { .. } => 0,
     };
     out[n..].fill(0.0);
 }

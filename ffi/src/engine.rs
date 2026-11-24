@@ -34,6 +34,8 @@ pub type McPairChain = Option<unsafe extern "C" fn(context: *mut c_void, pair: u
 
 /// Most device inputs that can be routed.
 const MAX_INPUTS: usize = 64;
+/// Most applications captured on their own (input mixes' sources).
+const MAX_APPS: usize = 32;
 
 struct Blocks {
     left: Vec<f32>,
@@ -42,6 +44,10 @@ struct Blocks {
     /// How many of `device` hold this block's inputs, and their lengths.
     device_count: usize,
     lengths: [usize; MAX_INPUTS + 2],
+    /// Captured applications (left, right) and their lengths.
+    apps: Vec<[Vec<f32>; 2]>,
+    app_count: usize,
+    app_lengths: [[usize; 2]; MAX_APPS],
 }
 
 impl Inputs for Blocks {
@@ -54,6 +60,25 @@ impl Inputs for Blocks {
     fn device(&self, index: usize) -> Option<&[f32]> {
         (index < self.device_count).then(|| &self.device[index][..self.lengths[index + 2]])
     }
+    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
+        (index < self.app_count).then(|| {
+            let [l, r] = &self.apps[index];
+            let [nl, nr] = self.app_lengths[index];
+            (&l[..nl], &r[..nr])
+        })
+    }
+}
+
+/// A source of an input mix: `kind` 0 none, 1 a captured application (`index` among the
+/// applications handed to `mc_engine_process`), 2 a device input (mono), 3 two device inputs
+/// from `index` on (stereo); its linear gains to the mix's left and right.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct McMixSource {
+    pub kind: u8,
+    pub index: u32,
+    pub gain_left: f32,
+    pub gain_right: f32,
 }
 
 struct AudioSide {
@@ -119,6 +144,9 @@ pub unsafe extern "C" fn mc_engine_new(channels: usize, chain: McPairChain, cont
             device: (0..MAX_INPUTS).map(|_| vec![0.0; MAX_FRAMES]).collect(),
             device_count: 0,
             lengths: [0; MAX_INPUTS + 2],
+            apps: (0..MAX_APPS).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
+            app_count: 0,
+            app_lengths: [[0; 2]; MAX_APPS],
         };
         let params = handle.params().clone();
         Box::into_raw(Box::new(McEngine { handle: Mutex::new(handle), params, audio: UnsafeCell::new(AudioSide { core, blocks }) }))
@@ -201,6 +229,50 @@ pub unsafe extern "C" fn mc_engine_auto_gain_db(engine: *mut McEngine, pair: usi
     guarded(0.0, || engine.as_ref().map_or(0.0, |e| e.params.auto_gain_db(pair)))
 }
 
+/// An input mix (`mix` < MC_MAX_MIXES): whether it runs, its linear gain, the output pairs it
+/// is added to (bit n: pair n; 0: only where the routing takes it), its sources. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix(engine: *mut McEngine, mix: usize, active: bool, gain: f32, output_pairs: u64, sources: *const McMixSource, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let raw: &[McMixSource] = if sources.is_null() { &[] } else { std::slice::from_raw_parts(sources, count) };
+        let sources: Vec<shared::MixSource> = raw
+            .iter()
+            .map(|s| {
+                let index = s.index as usize;
+                let input = match s.kind {
+                    1 => shared::MixInput::App(index),
+                    2 => shared::MixInput::Device(index),
+                    3 => shared::MixInput::DevicePair(index),
+                    _ => shared::MixInput::None,
+                };
+                shared::MixSource { input, gain_left: s.gain_left, gain_right: s.gain_right }
+            })
+            .collect();
+        engine.params.set_mix(mix, active, gain, output_pairs, &sources);
+    })
+}
+
+/// An input mix's peaks since the last call (linear), into `left` and `right`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_mix_meters(engine: *mut McEngine, mix: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.take_mix_meters(mix));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
 /// Hands new chains to the audio thread (main thread); takes `chains` over (also on failure).
 /// The chains they replace are freed here, later (releasing the app's effects in them).
 ///
@@ -220,8 +292,10 @@ pub unsafe extern "C" fn mc_engine_set_chains(engine: *mut McEngine, chains: *mu
     })
 }
 
-/// Processes one I/O cycle (audio thread): the stereo mix `left`/`right` and the device's
-/// inputs in, every output channel out (channels beyond the engine's are silenced).
+/// Processes one I/O cycle (audio thread): the stereo mix `left`/`right`, the device's inputs
+/// and the applications captured on their own (`apps`: left and right of each, so
+/// `2 × app_count` entries) in, every output channel out (channels beyond the engine's are
+/// silenced).
 ///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
@@ -233,6 +307,8 @@ pub unsafe extern "C" fn mc_engine_process(
     right: McInput,
     device: *const McInput,
     device_count: usize,
+    apps: *const McInput,
+    app_count: usize,
     outputs: *const McOutput,
     output_count: usize,
     frames: usize,
@@ -241,6 +317,7 @@ pub unsafe extern "C" fn mc_engine_process(
         let Some(engine) = engine.as_ref() else { return };
         let audio = &mut *engine.audio.get();
         let device: &[McInput] = if device.is_null() { &[] } else { std::slice::from_raw_parts(device, device_count.min(MAX_INPUTS)) };
+        let apps: &[McInput] = if apps.is_null() { &[] } else { std::slice::from_raw_parts(apps, 2 * app_count.min(MAX_APPS)) };
         let outputs: &[McOutput] = if outputs.is_null() { &[] } else { std::slice::from_raw_parts(outputs, output_count) };
         let mut offset = 0;
         while offset < frames {
@@ -251,6 +328,11 @@ pub unsafe extern "C" fn mc_engine_process(
             blocks.device_count = device.len();
             for (i, input) in device.iter().enumerate() {
                 blocks.lengths[i + 2] = gather(input, offset, n, &mut blocks.device[i]);
+            }
+            blocks.app_count = apps.len() / 2;
+            for (i, side) in apps.chunks_exact(2).enumerate() {
+                let [l, r] = &mut blocks.apps[i];
+                blocks.app_lengths[i] = [gather(&side[0], offset, n, l), gather(&side[1], offset, n, r)];
             }
             let mut written = [false; 256];
             audio.core.process(&audio.blocks, n, |channel, block_offset, samples| {
@@ -325,7 +407,7 @@ mod tests {
             // Output: one interleaved buffer with 5 channels (the 5th isn't the engine's).
             let mut out = [9.0f32; 15];
             let outputs: Vec<McOutput> = (0..5).map(|c| McOutput { data: out.as_mut_ptr().add(c), stride: 5, frames: 3 }).collect();
-            mc_engine_process(engine, left, right, device.as_ptr(), 1, outputs.as_ptr(), 5, 3);
+            mc_engine_process(engine, left, right, device.as_ptr(), 1, std::ptr::null(), 0, outputs.as_ptr(), 5, 3);
             let channel = |c: usize| (0..3).map(|f| out[f * 5 + c]).collect::<Vec<_>>();
             assert_eq!(channel(0), [2.0, 4.0, 6.0]); // L through the chain
             assert_eq!(channel(1), [-1.0, -2.0, -3.0]);
@@ -333,6 +415,38 @@ mod tests {
             assert_eq!(channel(3), [-0.5, -1.0, -1.5]);
             assert_eq!(channel(4), [0.0, 0.0, 0.0]);
             assert_eq!(calls, 1); // only the pair with its own chain
+            mc_engine_free(engine);
+        }
+    }
+
+    #[test]
+    fn captured_applications_through_an_input_mix() {
+        unsafe {
+            let engine = mc_engine_new(2, None, std::ptr::null_mut());
+            let silence = [0.0f32; 4];
+            let none = McInput { data: silence.as_ptr(), stride: 1, frames: 4 };
+            // Two apps, interleaved stereo each.
+            let first = [0.1f32, 0.2, 0.1, 0.2, 0.1, 0.2, 0.1, 0.2];
+            let second = [0.3f32; 8];
+            let apps = [
+                McInput { data: first.as_ptr(), stride: 2, frames: 4 },
+                McInput { data: first.as_ptr().add(1), stride: 2, frames: 4 },
+                McInput { data: second.as_ptr(), stride: 2, frames: 4 },
+                McInput { data: second.as_ptr().add(1), stride: 2, frames: 4 },
+            ];
+            let sources = [
+                McMixSource { kind: 1, index: 1, gain_left: 1.0, gain_right: 0.0 },
+                McMixSource { kind: 1, index: 0, gain_left: 1.0, gain_right: 1.0 },
+            ];
+            mc_engine_set_mix(engine, 3, true, 1.0, 0, sources.as_ptr(), 2);
+            mc_engine_set_routes(engine, [134u8, 135].as_ptr(), 2); // mix 4 L, R
+            let (mut l, mut r) = ([0.0f32; 4], [0.0f32; 4]);
+            let outputs = [McOutput { data: l.as_mut_ptr(), stride: 1, frames: 4 }, McOutput { data: r.as_mut_ptr(), stride: 1, frames: 4 }];
+            mc_engine_process(engine, none, none, std::ptr::null(), 0, apps.as_ptr(), 2, outputs.as_ptr(), 2, 4);
+            assert!((l[0] - 0.4).abs() < 1e-6 && (r[0] - 0.2).abs() < 1e-6, "{l:?} {r:?}");
+            let (mut ml, mut mr) = (0.0f32, 0.0f32);
+            mc_engine_take_mix_meters(engine, 3, &mut ml, &mut mr);
+            assert!((ml - 0.4).abs() < 1e-6 && (mr - 0.2).abs() < 1e-6);
             mc_engine_free(engine);
         }
     }

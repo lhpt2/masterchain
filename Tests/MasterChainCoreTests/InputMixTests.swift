@@ -1,0 +1,54 @@
+import XCTest
+@testable import MasterChainCore
+
+final class InputMixTests: XCTestCase {
+    func testSourceGainsAndPanAsBalance() {
+        XCTAssertEqual(MixSource(kind: .input(channel: 0)).channelGains.left, 1)
+        let left = MixSource(kind: .input(channel: 0), gainDB: -6.0206, pan: -0.5).channelGains
+        XCTAssertEqual(left.left, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(left.right, 0.25, accuracy: 1e-4)
+        let muted = MixSource(kind: .app(bundleID: "a", name: "A"), muted: true).channelGains
+        XCTAssertEqual(muted.left, 0)
+        XCTAssertEqual(muted.right, 0)
+    }
+
+    func testMixGainOutputsAndApps() {
+        var mix = InputMix(name: "Stream", sources: [
+            MixSource(kind: .app(bundleID: "com.spotify.client", name: "Spotify")),
+            MixSource(kind: .input(channel: 1)),
+            MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord")),
+        ], outputPairs: [0, 2, 99])
+        XCTAssertEqual(mix.outputPairMask, 0b101)
+        XCTAssertEqual(mix.appBundleIDs, ["com.spotify.client", "com.hnc.Discord"])
+        XCTAssertEqual(mix.gain, 1)
+        mix.muted = true
+        XCTAssertEqual(mix.gain, 0)
+        let other = InputMix(name: "Phones", sources: [MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord"))])
+        // An application in several mixes is captured once.
+        XCTAssertEqual(InputMixStorage.capturedApps([mix, other]), ["com.spotify.client", "com.hnc.Discord"])
+    }
+
+    func testHelpersBelongToTheirApplication() {
+        XCTAssertTrue(InputMixStorage.process("com.google.Chrome", belongsTo: "com.google.Chrome"))
+        XCTAssertTrue(InputMixStorage.process("com.google.Chrome.helper.renderer", belongsTo: "com.google.Chrome"))
+        XCTAssertFalse(InputMixStorage.process("com.google.Chromecast", belongsTo: "com.google.Chrome"))
+    }
+
+    func testStorageRoundTripAndMissingFields() throws {
+        let mixes = [InputMix(name: "A", sources: [MixSource(kind: .inputPair(firstChannel: 2), gainDB: -3, pan: 0.2)],
+                              volumeDB: -1, outputPairs: [1], bypassed: true)]
+        XCTAssertEqual(InputMixStorage.decode(InputMixStorage.encode(mixes)), mixes)
+        let old = try XCTUnwrap(#"[{"name": "B"}]"#.data(using: .utf8))
+        XCTAssertEqual(InputMixStorage.decode(old).first?.name, "B")
+        XCTAssertEqual(InputMixStorage.decode(nil), [])
+    }
+
+    func testMixesAsRoutingSources() {
+        XCTAssertEqual(ChannelSource.mix(2, right: true).rawValue, 133)
+        XCTAssertEqual(ChannelSource(rawValue: 133)?.mixSide?.index, 2)
+        XCTAssertEqual(ChannelSource.mix(0, right: false).label, "Mix 1 L")
+        XCTAssertNil(ChannelSource.mix(0, right: false).inputIndex)
+        XCTAssertEqual(ChannelSource.input(63).rawValue, 127)
+        XCTAssertNil(ChannelSource.input(1).mixSide)
+    }
+}

@@ -9,6 +9,15 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Input mixer (new window): mixes of running applications and the interface's inputs, with
+  level, pan and mute per source, an effect chain and volume per mix, and meters. A mix plays
+  on chosen output pairs (after their chains) and as a routing source (*Mix L/R*). Applications
+  in a mix are taken out of the Mac's mix (each gets a tap of its own, helpers included; the
+  taps follow when apps start or quit). Runs in the shared engine.
+- The Dock icon stays while the effects window or the mixer is open.
+
 ## 1.2 – 2026-11-24
 
 - Effect chains run entirely in the shared engine (Rust): gain staging, meters, loudness and the

@@ -20,7 +20,7 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
 
     /// The Dock icon while the window is open.
     private func showInDock(_ shown: Bool) {
-        NSApp.setActivationPolicy(shown ? .regular : .accessory)
+        DockIcon.set(shown, for: "effects")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -167,6 +167,7 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
+        .onChange(of: model.inputMixes) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
         #if !MINIMAL
         .sheet(item: $selection.jsfxBrowser) { mode in
@@ -221,7 +222,7 @@ struct EffectsEditorView: View {
     }
 
     private func fixSelection() {
-        let active = model.chainPairs
+        let active = model.editorPairs
         if !active.contains(selection.pair), let first = active.first { selection.pair = first }
         if selectedSlot == nil { selection.slotID = chain.first?.id }
     }
@@ -234,10 +235,17 @@ struct EffectsEditorView: View {
                 ForEach(model.chainPairs, id: \.self) { pair in
                     Text(model.pairLabel(pair)).tag(pair)
                 }
+                // The input mixes' chains (Mixer window).
+                ForEach(model.inputMixes.indices, id: \.self) { index in
+                    Label(model.pairLabel(model.mixChain(index)), systemImage: "slider.vertical.3")
+                        .tag(model.mixChain(index))
+                }
             }
             .pickerStyle(.segmented)
             PairColorDot(pair: selection.pair)
-            AutoGainToggle(pair: selection.pair)
+            if model.mixIndex(ofChain: selection.pair) == nil {
+                AutoGainToggle(pair: selection.pair)
+            }
         }
     }
 

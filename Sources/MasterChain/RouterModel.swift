@@ -158,6 +158,46 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// The input mixes (Mixer window): applications and inputs, each mix with its own effect
+    /// chain, on output pairs or as a routing source. Saved for all interfaces.
+    @Published var inputMixes: [InputMix] = [] {
+        didSet {
+            router.setMixes(inputMixes)
+            if router.setCapturedApps(InputMixStorage.capturedApps(inputMixes)) {
+                scheduleRestart(reason: "applications of the input mixes")
+            }
+            // Only changes of the chains rebuild them (not every volume step).
+            if oldValue.map(\.effects) != inputMixes.map(\.effects) || oldValue.map(\.bypassed) != inputMixes.map(\.bypassed)
+                || oldValue.count != inputMixes.count {
+                if !capturingStates { pushEffects() }
+            }
+            scheduleMixesSave()
+        }
+    }
+
+    private var pendingMixesSave: DispatchWorkItem?
+
+    /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
+    private func loadMixes() {
+        inputMixes = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+    }
+
+    private func scheduleMixesSave() {
+        pendingMixesSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.saveMixesNow() }
+        }
+        pendingMixesSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private func saveMixesNow() {
+        guard let pending = pendingMixesSave else { return }
+        pending.cancel()
+        pendingMixesSave = nil
+        if let data = InputMixStorage.encode(inputMixes) { defaults.set(data, forKey: Keys.inputMixes) }
+    }
+
     /// True while Audio Units' states are copied into their slots.
     private var capturingStates = false
     private var pendingEffectsSave: DispatchWorkItem?
@@ -448,6 +488,7 @@ final class RouterModel: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private enum Keys {
+        static let inputMixes = "inputMixes"
         static let device = "outputDeviceUID"
         static let routes = "routesByDevice"
         static let follows = "pairFollowsByDevice"
@@ -546,6 +587,7 @@ final class RouterModel: ObservableObject {
         loadRoutes()
         loadVolumes()
         loadEffects()
+        loadMixes()
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
@@ -581,6 +623,7 @@ final class RouterModel: ObservableObject {
                 self?.isTerminating = true
                 self?.captureAudioUnitStates()
                 self?.saveEffectsNow()
+                self?.saveMixesNow()
             }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
@@ -620,10 +663,11 @@ final class RouterModel: ObservableObject {
     /// Names of the selected device's input channels (routes can play one of them, mono).
     var inputNames: [String] { selectedDevice?.inputNames ?? [] }
 
-    /// Routes to an input need the microphone permission: asks for it (then sets up the audio
-    /// again, so the inputs come through), or says how to allow it.
+    /// Routes and input mixes that take an input need the microphone permission: asks for it
+    /// (then sets up the audio again, so the inputs come through), or says how to allow it.
     private func checkInputAccess() {
-        guard routes.contains(where: { $0.inputIndex != nil }), !InputAccess.isGranted else { return }
+        let mixesUseInputs = inputMixes.contains { $0.sources.contains { $0.bundleID == nil } }
+        guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
         if InputAccess.isDenied {
             errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             return
@@ -648,18 +692,30 @@ final class RouterModel: ObservableObject {
     // MARK: Effects
 
     func chain(for pair: Int) -> [EffectSlot] {
-        pair < pairEffects.count ? pairEffects[pair] : []
+        if let mix = mixIndex(ofChain: pair) { return inputMixes[mix].effects }
+        return pair < pairEffects.count ? pairEffects[pair] : []
     }
 
     func updateChain(for pair: Int, _ change: (inout [EffectSlot]) -> Void) {
-        ensureRoutes()
-        guard pair < pairEffects.count else { return }
-        var chain = pairEffects[pair]
-        let before = pairEffects[pair]
-        change(&chain)
-        pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+        let before: [EffectSlot]
+        let after: [EffectSlot]
+        if let mix = mixIndex(ofChain: pair) {
+            before = inputMixes[mix].effects
+            var chain = before
+            change(&chain)
+            after = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+            inputMixes[mix].effects = after
+        } else {
+            ensureRoutes()
+            guard pair < pairEffects.count else { return }
+            var chain = pairEffects[pair]
+            before = pairEffects[pair]
+            change(&chain)
+            pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+            after = pairEffects[pair]
+        }
         // A removed EQ takes its settings with it.
-        let kept = Set(pairEffects[pair].map(\.id))
+        let kept = Set(after.map(\.id))
         let removed = Set(before.filter { !kept.contains($0.id) && $0.eqProfileID == $0.id }.map(\.id))
         if !removed.isEmpty { eqProfiles.removeAll { removed.contains($0.id) } }
     }
@@ -734,12 +790,130 @@ final class RouterModel: ObservableObject {
         return String(localized: "\(name) — Outputs \(pairLabel(found.pair)) · Plugin \(index + 1) of \(count)")
     }
 
-    /// The pair and the slot with this ID on the selected device.
+    /// The pair (or an input mix's chain, see `mixChain`) and the slot with this ID on the
+    /// selected device.
     func locateSlot(_ slotID: UUID) -> (pair: Int, slot: EffectSlot)? {
         for pair in pairEffects.indices {
             if let slot = pairEffects[pair].first(where: { $0.id == slotID }) { return (pair, slot) }
         }
+        for (index, mix) in inputMixes.enumerated() {
+            if let slot = mix.effects.first(where: { $0.id == slotID }) { return (mixChain(index), slot) }
+        }
         return nil
+    }
+
+    // MARK: Input mixes
+
+    /// The input mixes' chains are addressed like pairs, from here on (the engine's index).
+    static let mixChainBase = EffectEngine.mixChainBase
+
+    /// The chain index ("pair") of input mix `index`.
+    func mixChain(_ index: Int) -> Int { Self.mixChainBase + index }
+
+    /// The input mix whose chain this is, if it is one.
+    func mixIndex(ofChain pair: Int) -> Int? {
+        let index = pair - Self.mixChainBase
+        return index >= 0 && index < inputMixes.count ? index : nil
+    }
+
+    /// The chains the effects window offers: the pairs', then the input mixes'.
+    var editorPairs: [Int] {
+        chainPairs + inputMixes.indices.map(mixChain)
+    }
+
+    func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        var mix = inputMixes[index]
+        change(&mix)
+        mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
+        inputMixes[index] = mix
+    }
+
+    @discardableResult
+    func addMix() -> UUID? {
+        guard inputMixes.count < InputMix.maxMixes else { return nil }
+        let mix = InputMix(name: String(localized: "Mix \(inputMixes.count + 1)"))
+        inputMixes.append(mix)
+        return mix.id
+    }
+
+    func removeMix(_ id: UUID) {
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        // Routes that played this mix go off; later mixes move up one place.
+        let shifted = routes.map { source -> ChannelSource in
+            guard let side = source.mixSide else { return source }
+            if side.index == index { return .off }
+            return side.index > index ? .mix(side.index - 1, right: side.right) : source
+        }
+        if shifted != routes { routes = shifted }
+        let removedEQs = Set(inputMixes[index].effects.compactMap { $0.eqProfileID == $0.id ? $0.id : nil })
+        inputMixes.remove(at: index)
+        if !removedEQs.isEmpty { eqProfiles.removeAll { removedEQs.contains($0.id) } }
+    }
+
+    func addSource(_ kind: MixSource.Kind, to mix: UUID) {
+        updateMix(mix) { mix in
+            guard !mix.sources.contains(where: { $0.kind == kind }) else { return }
+            mix.sources.append(MixSource(kind: kind))
+        }
+        if case .app = kind { return }
+        checkInputAccess()
+    }
+
+    func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
+        updateMix(mix) { mix in
+            guard let index = mix.sources.firstIndex(where: { $0.id == source }) else { return }
+            change(&mix.sources[index])
+        }
+    }
+
+    func removeSource(_ source: UUID, from mix: UUID) {
+        updateMix(mix) { $0.sources.removeAll { $0.id == source } }
+    }
+
+    /// Meter levels of the input mixes as shown: peaks falling by 20 dB/s.
+    private var mixMeterLevels: [Int: (left: Float, right: Float, time: Date)] = [:]
+
+    /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
+    func mixMeters(_ index: Int) -> (left: Float, right: Float) {
+        let peaks = router.takeMixMeters(index)
+        let now = Date()
+        let last = mixMeterLevels[index] ?? (0, 0, now)
+        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
+        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
+        mixMeterLevels[index] = (levels.left, levels.right, now)
+        return levels
+    }
+
+    /// Applications that are running now and can be added to a mix (regular apps, not
+    /// MasterChain), by name.
+    func runningApps() -> [(bundleID: String, name: String)] {
+        let own = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (bundleID: String, name: String)? in
+                guard let id = app.bundleIdentifier, id != own, seen.insert(id).inserted else { return nil }
+                return (id, app.localizedName ?? id)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func isAppRunning(_ bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
+    /// The application's icon (also when it isn't running).
+    func appIcon(_ bundleID: String) -> NSImage? {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    let mixerWindow = InputMixerWindow()
+
+    func showMixer() {
+        mixerWindow.show(model: self)
     }
 
     /// Current input and output peak levels (linear) of a running effect.
@@ -2008,7 +2182,7 @@ final class RouterModel: ObservableObject {
     /// every EQ got its own copy).
     private func pruneUnusedEQSettings() {
         let all = Set(eqProfiles.map(\.id))
-        var used = Set(pairEffects.flatMap { $0.compactMap(\.eqProfileID) })
+        var used = Set((pairEffects + inputMixes.map(\.effects)).flatMap { $0.compactMap(\.eqProfileID) })
         for data in (defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]).values {
             let chains = EffectStorage.decode(data, pairCount: 64, validProfileIDs: all) ?? []
             used.formUnion(chains.flatMap { $0.compactMap(\.eqProfileID) })
@@ -2017,10 +2191,15 @@ final class RouterModel: ObservableObject {
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
-        pair < chainBypassed.count && chainBypassed[pair]
+        if let mix = mixIndex(ofChain: pair) { return inputMixes[mix].bypassed }
+        return pair < chainBypassed.count && chainBypassed[pair]
     }
 
     func setChainBypassed(_ bypassed: Bool, for pair: Int) {
+        if let mix = mixIndex(ofChain: pair) {
+            inputMixes[mix].bypassed = bypassed
+            return
+        }
         var all = (0..<pairCount).map { isChainBypassed($0) }
         guard pair < all.count else { return }
         all[pair] = bypassed
@@ -2086,10 +2265,12 @@ final class RouterModel: ObservableObject {
     private func pushEffects() {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
-        let chains: [[EffectNode]] = (0..<pairCount).map { pair in
+        // The pairs' chains, then (from `mixChainBase` on) the input mixes'.
+        let chainIndices = Array(0..<pairCount) + inputMixes.indices.map(mixChain)
+        let built: [(Int, [EffectNode])] = chainIndices.map { pair -> (Int, [EffectNode]) in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
             // Aux outputs (following another pair) run no chain of their own.
-            (leader(of: pair) == nil ? chain(for: pair) : []).compactMap { slot -> (EffectNode, Bool)? in
+            let list: [EffectNode] = (leader(of: pair) == nil ? chain(for: pair) : []).compactMap { slot -> (EffectNode, Bool)? in
                 let node: EffectNode? = {
                     switch slot.kind {
                     case .eq(let id):
@@ -2125,10 +2306,13 @@ final class RouterModel: ObservableObject {
             // A bypassed chain keeps its effects loaded but processes none of them.
             .filter { !$0.1 && !isChainBypassed(pair) }
             .map { $0.0 }
+            return (pair, list)
         }
+        var chains = [[EffectNode]](repeating: [], count: (chainIndices.max() ?? -1) + 1)
+        for (pair, nodes) in built { chains[pair] = nodes }
         effectNodes = nodes
         // Forget errors of slots that were removed.
-        let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
+        let slotIDs = Set((pairEffects + inputMixes.map(\.effects)).flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
         #if AUDIO_UNITS
@@ -2183,7 +2367,14 @@ final class RouterModel: ObservableObject {
         activePairs.filter { leader(of: $0) == nil }
     }
 
-    func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
+    /// "1/2", "3/4", …; an input mix's chain by the mix's name.
+    func pairLabel(_ pair: Int) -> String {
+        if let mix = mixIndex(ofChain: pair) {
+            let name = inputMixes[mix].name
+            return name.isEmpty ? String(localized: "Mix \(mix + 1)") : name
+        }
+        return Volume.pairLabel(pair: pair, channelCount: channelCount)
+    }
 
     func volume(for pair: Int) -> PairVolume {
         pair < pairVolumes.count ? pairVolumes[pair] : PairVolume()

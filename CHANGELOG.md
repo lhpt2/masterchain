@@ -6,6 +6,16 @@ MasterChain for macOS comes in four editions built from the same code (see
 (`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
 (and the larger ones) only.
 
+## 1.0.2 – 2026-11-24 (Full)
+
+- Audio Units: an interface is never moved to another view any more – it is closed and a new
+  one asked for. Plugins made with iPlug2 (e.g. Analog Obsession's BritChannel) crashed the app
+  when their view was shown again.
+- Audio Units at quit: audio stops before their states are read; a unit that crashed the app
+  then (e.g. Native Instruments' Raum) is left out at quit from the next launch on (its state is
+  kept every 30 seconds while running).
+- Audio Units: their windows reopen at launch, once the unit is loaded.
+
 ## 1.0.1 – 2026-11-24
 
 - Effects window: a power button next to "Chain" bypasses the whole chain (replaces the

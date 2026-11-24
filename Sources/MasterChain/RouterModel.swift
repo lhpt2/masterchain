@@ -556,6 +556,8 @@ final class RouterModel: ObservableObject {
 
     private enum Keys {
         static let inputMixes = "inputMixes"
+        static let auReadingStateAtQuit = "auReadingStateAtQuit"
+        static let auCrashedAtQuit = "auCrashedAtQuit"
         static let device = "outputDeviceUID"
         static let routes = "routesByDevice"
         static let follows = "pairFollowsByDevice"
@@ -677,6 +679,7 @@ final class RouterModel: ObservableObject {
             }
         }
         #if AUDIO_UNITS
+        noteAudioUnitCrashedAtQuit()
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
@@ -688,7 +691,9 @@ final class RouterModel: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.isTerminating = true
-                self?.captureAudioUnitStates()
+                // Plugins aren't processing audio while their state is read.
+                self?.router.stop()
+                self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
                 self?.saveMixesNow()
             }
@@ -2224,17 +2229,40 @@ final class RouterModel: ObservableObject {
     /// Copies the Audio Units' current settings into their slots, so they are saved (with the
     /// chains and between launches). `onlyChanged`: only units whose parameters changed since
     /// (the periodic copy – reading a state can make a plugin's audio wait).
-    func captureAudioUnitStates(onlyChanged: Bool = false) {
+    /// `quitting`: while the app quits – units that crashed then before are left out (their
+    /// state was copied while running, every 30 seconds).
+    func captureAudioUnitStates(onlyChanged: Bool = false, quitting: Bool = false) {
         #if AUDIO_UNITS
         capturingStates = true
         defer { capturingStates = false }
+        let skipped = Set(defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? [])
         for (id, node) in effectNodes {
-            guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges,
-                  let data = au.stateData, let found = locateSlot(id),
+            guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges else { continue }
+            let name = "\(au.component.manufacturerName) \(au.component.name)"
+            if quitting {
+                if skipped.contains(name) { continue }
+                // If reading the state crashes the app (some plugins, e.g. Native Instruments'
+                // Raum, while quitting), the next launch knows which one it was.
+                defaults.set(name, forKey: Keys.auReadingStateAtQuit)
+                defaults.synchronize()
+            }
+            let data = au.stateData
+            if quitting { defaults.removeObject(forKey: Keys.auReadingStateAtQuit) }
+            guard let data, let found = locateSlot(id),
                   case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
             updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
         }
         #endif
+    }
+
+    /// A unit whose state was being read when the app last quit crashed it: leave it out then.
+    private func noteAudioUnitCrashedAtQuit() {
+        guard let name = defaults.string(forKey: Keys.auReadingStateAtQuit) else { return }
+        defaults.removeObject(forKey: Keys.auReadingStateAtQuit)
+        var crashed = defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? []
+        if !crashed.contains(name) { crashed.append(name) }
+        defaults.set(crashed, forKey: Keys.auCrashedAtQuit)
+        NSLog("MasterChain: %@ crashed while its state was read at quit; it is left out at quit from now on", name)
     }
 
     #if AUDIO_UNITS

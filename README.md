@@ -377,16 +377,17 @@ GarageBand use, so presets are shared with them. Not yet: reopening their window
 
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the
 interface's **inputs** (mono, or two as a stereo pair). It looks like REAPER's mixer: a vertical
-channel strip per source – its effects, pan, mute, fader with meter, name – and after a mix's
-sources the mix's own strip (outputs, mute, fader, meters, name). On the right, always, the
-**Mac's mix** strip: all applications that are in no mix (volume and mute before the routing).
+channel strip per source – icon and name on top, its effects, pan, mute, fader with meter – and
+after a mix's sources the mix's own strip (name, outputs, mute, fader, meters). On the right,
+always, the **Mac's mix** strip: all applications that are in no mix (volume and mute before the
+routing, and the output pairs that play it).
+
 A mix never goes to an output directly; like the Mac's mix it always runs through the output
-pair's effect chain. It plays
+pair's effect chain. Any combination of mixes can play on a pair: choose them with the mixes
+button next to each pair in the menu, or with *Outputs* in a mix's strip – both show the same.
 
-- on the **output pairs** you choose (added to what the pair plays, before its chain), and/or
-- as a **source in the routing**: the input menu next to each output offers *Mix L* and *Mix R*.
-
-Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*).
+Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*);
+these chains work like the pairs' ones, automatic gain compensation included.
 By default a source has one chain for all mixes it is in, and it runs only once. A mix can give a
 source a chain of its own (the link button in its strip, or its context menu), or use the chain
 another mix gave it – mixes that use the same chain share it, so it runs once for all of them.

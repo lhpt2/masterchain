@@ -141,11 +141,26 @@ public struct SourceChain: Codable, Equatable, Sendable {
     public var effects: [EffectSlot]
     /// The whole chain bypassed (its effects stay loaded).
     public var bypassed: Bool
+    /// Automatic gain compensation for the whole chain (as for an output pair's chain).
+    public var autoGain: Bool
 
-    public init(key: String, effects: [EffectSlot] = [], bypassed: Bool = false) {
+    public init(key: String, effects: [EffectSlot] = [], bypassed: Bool = false, autoGain: Bool = false) {
         self.key = key
         self.effects = effects
         self.bypassed = bypassed
+        self.autoGain = autoGain
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key, effects, bypassed, autoGain
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        effects = try c.decodeIfPresent([EffectSlot].self, forKey: .effects) ?? []
+        bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
+        autoGain = try c.decodeIfPresent(Bool.self, forKey: .autoGain) ?? false
     }
 }
 

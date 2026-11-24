@@ -379,7 +379,6 @@
 "In %lld" = "In %lld";
 "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone." = "MasterChain darf die Audio-Eingänge nicht verwenden, deshalb bleiben sie stumm. Erlaube es in den Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.";
 "Plays input %lld (mono) – choose L, R or L+R for the Mac's mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder die Summe des Macs";
-"Play one of the device's inputs (mono) or an input mix on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) oder einen Eingangsmix auf diesem Ausgang spielen statt der Summe des Macs";
 
 /* Capture source */
 "Capture" = "Abgreifen";
@@ -435,3 +434,8 @@
 "Mac's mix" = "Summe des Macs";
 "All applications that are in no mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem Mix sind – dort, wo das Routing der Ausgänge L, R oder L+R spielt";
 "Volume of the Mac's mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke der Summe des Macs, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";
+"Play one of the device's inputs (mono) on this output instead of the Mac's mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt der Summe des Macs";
+"Input mixer…" = "Eingangsmixer …";
+"Input mixes on %@: none – choose any of them" = "Eingangsmixe auf %@: keine – beliebige wählen";
+"Input mixes on %@: %@" = "Eingangsmixe auf %@: %@";
+"Output pairs that play the Mac's mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die die Summe des Macs spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";

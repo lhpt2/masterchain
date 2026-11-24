@@ -504,7 +504,7 @@ struct RoutingView: View {
         let names = model.inputNames
         let current = model.source(for: channel).inputIndex
         let mixSide = model.source(for: channel).mixSide
-        if names.isEmpty && current == nil && model.inputMixes.isEmpty && mixSide == nil {
+        if names.isEmpty && current == nil && mixSide == nil {
             Color.clear.frame(width: 44)
         } else {
             Menu {
@@ -519,24 +519,10 @@ struct RoutingView: View {
                     // Saved for an input this device doesn't have (plays silence).
                     Label(String(localized: "Input \(current + 1)"), systemImage: "checkmark")
                 }
-                if !model.inputMixes.isEmpty {
-                    Divider()
-                    Section("Input mixes") {
-                        ForEach(model.inputMixes.indices, id: \.self) { index in
-                            ForEach([false, true], id: \.self) { right in
-                                let title = "\(model.mixName(index)) \(right ? "R" : "L")"
-                                Button {
-                                    model.setSource(.mix(index, right: right), for: channel)
-                                } label: {
-                                    if mixSide?.index == index && mixSide?.right == right {
-                                        Label(title, systemImage: "checkmark")
-                                    } else {
-                                        Text(title)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                if let mixSide {
+                    // Set by an earlier version: a mix as the channel's source (mixes are chosen
+                    // per pair now, with the mixes button).
+                    Label("\(model.mixName(mixSide.index)) \(mixSide.right ? "R" : "L")", systemImage: "checkmark")
                 }
             } label: {
                 if let current {
@@ -554,8 +540,37 @@ struct RoutingView: View {
             .foregroundStyle(current == nil && mixSide == nil ? .secondary : .primary)
             .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the Mac's mix again") }
                   ?? mixSide.map { Text("Plays input mix \($0.index + 1) (\($0.right ? "R" : "L")) – choose L, R or L+R for the Mac's mix again") }
-                  ?? Text("Play one of the device's inputs (mono) or an input mix on this output instead of the Mac's mix"))
+                  ?? Text("Play one of the device's inputs (mono) on this output instead of the Mac's mix"))
         }
+    }
+
+    /// The input mixes a pair plays, any combination (each through the pair's chain, with
+    /// what its channels play) – the same as the mixes' Outputs in the mixer.
+    private func mixesMenu(pair: Int) -> some View {
+        let on = model.mixes(onPair: pair)
+        return Menu {
+            ForEach(model.inputMixes.indices, id: \.self) { index in
+                Button {
+                    model.setMix(index, onPair: pair, !on.contains(index))
+                } label: {
+                    if on.contains(index) { Label(model.mixName(index), systemImage: "checkmark") } else { Text(model.mixName(index)) }
+                }
+            }
+            Divider()
+            Button("Input mixer…") { model.showMixer() }
+        } label: {
+            HStack(spacing: 1) {
+                Image(systemName: "slider.vertical.3")
+                if !on.isEmpty { Text("\(on.count)").font(.caption2.monospacedDigit()) }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 30)
+        .foregroundStyle(on.isEmpty ? .secondary : .primary)
+        .help(on.isEmpty ? Text("Input mixes on \(model.pairLabel(pair)): none – choose any of them")
+                         : Text("Input mixes on \(model.pairLabel(pair)): \(on.map { model.mixName($0) }.joined(separator: ", "))"))
     }
 
     private func followMenu(pair: Int) -> some View {
@@ -631,6 +646,13 @@ struct RoutingView: View {
                             .labelsHidden()
                             .frame(width: 170)
                             inputMenu(channel: channel)
+                        }
+                        if !model.inputMixes.isEmpty {
+                            if channel % 2 == 0, channel / 2 < model.pairCount, leader == nil {
+                                mixesMenu(pair: channel / 2)
+                            } else {
+                                Color.clear.frame(width: 30)
+                            }
                         }
                         if channel % 2 == 0, channel / 2 < model.pairCount {
                             followMenu(pair: channel / 2)

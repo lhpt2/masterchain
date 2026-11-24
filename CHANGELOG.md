@@ -14,12 +14,14 @@ version uses too.
 - Input mixer (new window, like REAPER's mixer: vertical channel strips): mixes of running
   applications and the interface's inputs, with level, pan, mute and meters per source and
   volume and meters per mix, and a fixed strip for the Mac's mix (all applications in no mix).
-  A mix plays on chosen output pairs and as a routing source (*Mix L/R*) – always through the
-  pairs' effect chains, like the Mac's mix. Applications in a mix are taken out of the Mac's mix (each gets a
+  Any combination of mixes plays on a pair (the mixes button next to each pair in the menu, or
+  *Outputs* in the mixer – the same setting), always through the pair's effect chain, like the
+  Mac's mix; the Mac's mix strip shows and sets the pairs that play it. Applications in a mix are taken out of the Mac's mix (each gets a
   tap of its own, helpers included; the taps follow when apps start or quit). Runs in the
   shared engine.
 - Effect chains per mix source: by default one per application or input, shared by all its
-  mixes and run once; a mix can give a source a chain of its own, or use another mix's.
+  mixes and run once; a mix can give a source a chain of its own, or use another mix's. They
+  work like the pairs' chains, automatic gain compensation included.
 - The Dock icon stays while the effects window or the mixer is open.
 
 ## 1.2 – 2026-11-24

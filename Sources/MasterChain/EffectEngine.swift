@@ -119,7 +119,8 @@ final class EffectEngine {
         pushSampleRate()
     }
 
-    /// Main thread: automatic gain compensation for the whole chain of each pair.
+    /// Main thread: automatic gain compensation for the whole chain, per chain (the pairs',
+    /// then from `sourceChainBase` the mix sources').
     func setAutoGain(_ enabled: [Bool]) {
         autoGain = enabled
         pushAutoGain()
@@ -144,7 +145,7 @@ final class EffectEngine {
 
     private func pushAutoGain() {
         guard let engine else { return }
-        let enabled = (0..<Self.maxPairs).map { $0 < autoGain.count && autoGain[$0] }
+        let enabled = (0..<Self.maxChains).map { $0 < autoGain.count && autoGain[$0] }
         mc_engine_set_auto_gain(engine, enabled, enabled.count)
     }
 

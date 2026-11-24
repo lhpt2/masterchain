@@ -350,3 +350,29 @@ fn the_macs_mix_at_its_own_gain_with_meters() {
     let out = run(&mut core, &signal(3), 3, 2);
     assert_eq!(out[1], [0.0; 3]);
 }
+
+#[test]
+fn a_mix_sources_chain_has_its_automatic_gain_like_a_pairs() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let params = handle.params().clone();
+    let mut inputs = Signal { left: vec![], right: vec![], device: vec![], pairs: vec![], apps: vec![(vec![0.5; 4800], vec![0.5; 4800])] };
+    inputs.left = vec![0.0; 4800];
+    inputs.right = vec![0.0; 4800];
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_routes(&[Mix { mix: 0, right: false }, Mix { mix: 0, right: true }]);
+    let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 1).map(|_| Vec::new()).collect();
+    chains[SOURCE_CHAIN_BASE].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(0.5))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let mut enabled = vec![false; CHAINS];
+    enabled[SOURCE_CHAIN_BASE] = true;
+    params.set_auto_gain(&enabled);
+    for _ in 0..100 {
+        run(&mut core, &inputs, 4800, 2);
+    }
+    let out = run(&mut core, &inputs, 4800, 2);
+    // The chain halves it; its automatic gain brings it back to its input's level.
+    assert!((out[0][4799] - 0.5).abs() < 0.02, "{}", out[0][4799]);
+    assert!((params.auto_gain_db(SOURCE_CHAIN_BASE) - 6.02).abs() < 0.2);
+}

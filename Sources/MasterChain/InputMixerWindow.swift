@@ -76,6 +76,7 @@ struct InputMixerView: View {
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 420, alignment: .trailing)
             }
+            GeometryReader { geo in
             HStack(alignment: .top, spacing: 10) {
                 if model.inputMixes.isEmpty {
                     VStack(spacing: 8) {
@@ -99,6 +100,9 @@ struct InputMixerView: View {
                 // Always on the right, like a master strip: the Mac's mix.
                 MainMixStrip()
                     .padding(.bottom, 8)
+            }
+            // Faders take at most 3/4 of a strip's height.
+            .environment(\.stripFaderHeight, max(120, (geo.size.height - 28) * 0.75))
             }
         }
         .padding(14)
@@ -127,6 +131,47 @@ private struct MixGroup: View {
     }
 }
 
+private struct StripFaderHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 240
+}
+
+extension EnvironmentValues {
+    /// The most height a strip's fader takes (3/4 of the strip).
+    var stripFaderHeight: CGFloat {
+        get { self[StripFaderHeightKey.self] }
+        set { self[StripFaderHeightKey.self] = newValue }
+    }
+}
+
+/// The top of a strip: a large icon and the name.
+private struct StripHeader<Icon: View, Title: View>: View {
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        VStack(spacing: 4) {
+            icon.frame(width: 30, height: 30)
+            title
+                .font(.callout.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(height: 70, alignment: .top)
+    }
+}
+
+/// A strip's fader and meters, at most `stripFaderHeight` high.
+private struct FaderArea<Content: View>: View {
+    @Environment(\.stripFaderHeight) private var height
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) { content }
+            .frame(maxHeight: height)
+    }
+}
+
 /// A channel strip's frame.
 private struct StripBackground: ViewModifier {
     var highlighted = false
@@ -134,7 +179,7 @@ private struct StripBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(6)
-            .frame(width: highlighted ? 112 : 96)
+            .frame(width: highlighted ? 124 : 108)
             .frame(maxHeight: .infinity, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
@@ -150,6 +195,13 @@ private struct SourceStrip: View {
 
     var body: some View {
         VStack(spacing: 6) {
+            StripHeader {
+                SourceIcon(kind: source.kind)
+            } title: {
+                Text(model.sourceName(source.kind))
+            }
+            .help(subtitle)
+
             SourceFXList(mix: mix, source: source)
 
             PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
@@ -160,26 +212,16 @@ private struct SourceStrip: View {
                 model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
             }
 
-            HStack(alignment: .bottom, spacing: 4) {
+            FaderArea {
                 VerticalFader(db: source.gainDB, range: MixSource.gainRange) { db in
                     model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
                 }
                 .help("Level in the mix (double-click: 0 dB)")
                 SourceMeters(mixID: mix.id, source: source)
             }
-            .frame(maxHeight: .infinity)
 
             DecibelText(db: source.gainDB)
-
-            HStack(spacing: 3) {
-                SourceIcon(kind: source.kind).frame(width: 14, height: 14)
-                Text(model.sourceName(source.kind))
-                    .font(.caption)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(height: 30)
-            .help(subtitle)
+            Spacer(minLength: 0)
         }
         .modifier(StripBackground())
         .contextMenu {
@@ -294,15 +336,18 @@ private struct MixStrip: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Outputs").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                OutputPairsMenu(mix: mix)
-                Text("Routing: \(model.mixName(index)) L/R")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .help("The mix is also a source in the outputs' routing (the input menu next to each output)")
+            StripHeader {
+                Image(systemName: "slider.vertical.3").resizable().scaledToFit()
+            } title: {
+                TextField("Name", text: Binding(get: { mix.name }, set: { name in model.updateMix(mix.id) { $0.name = name } }))
+                    .textFieldStyle(.plain)
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                OutputPairsMenu(mix: mix)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 96, alignment: .top)
 
             // (Where the sources have their pan.)
@@ -312,22 +357,16 @@ private struct MixStrip: View {
                 model.updateMix(mix.id) { $0.muted.toggle() }
             }
 
-            HStack(alignment: .bottom, spacing: 4) {
+            FaderArea {
                 VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
                 .help("Volume of the mix (double-click: 0 dB)")
                 MixMeters(index: index)
             }
-            .frame(maxHeight: .infinity)
 
             DecibelText(db: mix.volumeDB)
-
-            TextField("Name", text: Binding(get: { mix.name }, set: { name in model.updateMix(mix.id) { $0.name = name } }))
-                .textFieldStyle(.plain)
-                .font(.caption.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .frame(height: 30)
+            Spacer(minLength: 0)
         }
         .modifier(StripBackground(highlighted: true))
         .contextMenu {
@@ -343,20 +382,25 @@ private struct MainMixStrip: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Mac's mix").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Text("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            StripHeader {
+                Image(systemName: "desktopcomputer").resizable().scaledToFit()
+            } title: {
+                Text("Mac's mix")
             }
+            .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                MainOutputsMenu()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 96, alignment: .top)
 
             Color.clear.frame(height: 22)
 
             MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
 
-            HStack(alignment: .bottom, spacing: 4) {
+            FaderArea {
                 VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange) { db in
                     model.mainMixVolumeDB = db
                 }
@@ -370,21 +414,43 @@ private struct MainMixStrip: View {
                 }
                 .frame(minHeight: 120)
             }
-            .frame(maxHeight: .infinity)
 
             DecibelText(db: model.mainMixVolumeDB)
-
-            HStack(spacing: 3) {
-                Image(systemName: "desktopcomputer").font(.caption)
-                Text("Mac's mix").font(.caption.weight(.semibold))
-            }
-            .frame(height: 30)
+            Spacer(minLength: 0)
         }
         .modifier(StripBackground(highlighted: true))
     }
 }
 
-/// The output pairs a mix plays on (it can also play as a routing source only).
+/// The output pairs that play the Mac's mix (L/R on both channels; the menu bar sets each
+/// channel on its own) – the same as in the menu bar.
+private struct MainOutputsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        let pairs = (0..<model.pairCount).filter { model.leader(of: $0) == nil }
+        Menu {
+            ForEach(pairs, id: \.self) { pair in
+                let on = model.playsMainMix(onPair: pair)
+                Button {
+                    model.setMainMix(onPair: pair, !on)
+                } label: {
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            let on = pairs.filter { model.playsMainMix(onPair: $0) }
+            Text(on.isEmpty ? String(localized: "No outputs") : on.map { model.pairLabel($0) }.joined(separator: ", "))
+                .font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Output pairs that play the Mac's mix – through their effect chains (L, R or L+R per channel in the menu bar)")
+    }
+}
+
+/// The output pairs a mix plays on – the same as the mixes button in the menu bar.
 private struct OutputPairsMenu: View {
     @EnvironmentObject private var model: RouterModel
     let mix: InputMix
@@ -404,7 +470,7 @@ private struct OutputPairsMenu: View {
                 }
             }
         } label: {
-            Text(outputsTitle).font(.caption)
+            Text(outputsTitle).font(.callout)
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
@@ -642,12 +708,12 @@ private struct SourceIcon: View {
             if let image = model.appIcon(bundleID) {
                 Image(nsImage: image).resizable().opacity(model.isAppRunning(bundleID) ? 1 : 0.4)
             } else {
-                Image(systemName: "app.dashed")
+                Image(systemName: "app.dashed").resizable().scaledToFit()
             }
         case .input:
-            Image(systemName: "mic")
+            Image(systemName: "mic").resizable().scaledToFit()
         case .inputPair:
-            Image(systemName: "mic.and.signal.meter")
+            Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
         }
     }
 }

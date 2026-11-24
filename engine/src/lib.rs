@@ -37,6 +37,8 @@ pub const MAX_SOURCES: usize = 32;
 /// Index of mix source 0's effect chain in [`Chains`]: the sources' chains come after the
 /// pairs' (at most 64 pairs).
 pub const SOURCE_CHAIN_BASE: usize = 64;
+/// All chains (the pairs', then the mix sources'): each can have its automatic gain.
+pub const CHAINS: usize = SOURCE_CHAIN_BASE + MAX_SOURCES;
 /// Most output pairs a mix can be sent to (a bit each).
 pub const MAX_MIX_OUTPUT_PAIRS: usize = 64;
 
@@ -267,8 +269,8 @@ pub struct Params {
     gains: Vec<AtomicU32>,
     /// Per channel: peak since the last read, as f32 bits.
     meters: Vec<AtomicU32>,
-    /// Per pair: whether the chain keeps itself as loud as its input, and the gain it applies
-    /// for that right now (f32 bits, for display).
+    /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
+    /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
     auto_gain_current: Vec<AtomicU32>,
     /// The device's sample rate (f64 bits): the meters' and loudness' timing.
@@ -295,8 +297,8 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
-            auto_gain: (0..channels.div_ceil(2)).map(|_| AtomicBool::new(false)).collect(),
-            auto_gain_current: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
+            auto_gain: (0..CHAINS).map(|_| AtomicBool::new(false)).collect(),
+            auto_gain_current: (0..CHAINS).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             sample_rate: AtomicU64::new(48_000f64.to_bits()),
             mixes: (0..MAX_MIXES).map(|_| MixParams::new()).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
@@ -366,14 +368,15 @@ impl Params {
         }
     }
 
-    /// Per pair: automatic gain compensation for its whole chain.
+    /// Per chain (pairs', then from [`SOURCE_CHAIN_BASE`] the mix sources'): automatic gain
+    /// compensation for the whole chain.
     pub fn set_auto_gain(&self, enabled: &[bool]) {
         for (p, on) in self.auto_gain.iter().enumerate() {
             on.store(enabled.get(p).copied().unwrap_or(false), Ordering::Relaxed);
         }
     }
 
-    /// The correction the automatic gain applies to a pair right now, in dB.
+    /// The correction the automatic gain applies to a chain right now, in dB.
     pub fn auto_gain_db(&self, pair: usize) -> f64 {
         let gain = self.auto_gain_current.get(pair).map_or(1.0, |g| f32::from_bits(g.load(Ordering::Relaxed)));
         20.0 * (gain.max(1e-6) as f64).log10()
@@ -545,7 +548,7 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         buffers: (0..channels).map(|_| vec![0.0; MAX_FRAMES]).collect(),
         spare: vec![0.0; MAX_FRAMES],
         current_gains: vec![f32::NAN; channels],
-        chain_power: vec![(0.0, 0.0); channels.div_ceil(2)],
+        chain_power: vec![(0.0, 0.0); CHAINS],
         source_buffers: (0..MAX_SOURCES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
         source_ready: vec![false; MAX_SOURCES],
         mix_buffers: (0..MAX_MIXES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
@@ -713,41 +716,9 @@ impl Core {
                 self.spare[..n].fill(0.0);
                 (&mut self.buffers[2 * pair][..n], &mut self.spare[..n])
             };
-            let compensate = params.auto_gain[pair].load(Ordering::Relaxed);
-            let smoothing = gain::smoothing(seconds);
-            let power = &mut self.chain_power[pair];
-            if compensate {
-                power.0 = gain::average(power.0, gain::mean_square(l, r), smoothing);
-            }
-            for effect in effects.into_iter().flatten() {
-                effect.process(l, r, seconds);
-            }
-            if let Some(hook) = &mut self.hook {
-                hook(pair, l, r);
-            }
-            let current = &params.auto_gain_current[pair];
-            if !compensate {
-                // Off: start from scratch the next time it is switched on.
-                current.store(1f32.to_bits(), Ordering::Relaxed);
-                *power = (0.0, 0.0);
-                continue;
-            }
-            power.1 = gain::average(power.1, gain::mean_square(l, r), smoothing);
-            // Follow the target slowly (≈ 1 s) and ramp within the block, so the gain never jumps.
-            let start = f32::from_bits(current.load(Ordering::Relaxed));
-            let target = match gain::correction(power.0, power.1) {
-                Some(correction) => start + (correction as f32 - start) * (1.0 - (-seconds).exp()) as f32,
-                None => start,
-            };
-            let step = (target - start) / n.max(1) as f32;
-            for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
-                let g = start + step * (i + 1) as f32;
-                *a *= g;
-                *b *= g;
-            }
-            current.store(target.to_bits(), Ordering::Relaxed);
+            let hook = self.hook.as_mut().map(|h| (h, pair));
+            run_chain(params, pair, effects, l, r, seconds, &mut self.chain_power[pair], hook);
         }
-
 
         // 3. Aux outputs: a pair that follows another gets that pair's signal after its chain
         //    (before its volume), and its own applications on top.
@@ -839,11 +810,8 @@ impl Core {
             l[filled..].fill(0.0);
             let filled = copy(b, r);
             r[filled..].fill(0.0);
-            if let Some(effects) = self.chains.0.get_mut(SOURCE_CHAIN_BASE + k) {
-                for effect in effects {
-                    effect.process(l, r, seconds);
-                }
-            }
+            let index = SOURCE_CHAIN_BASE + k;
+            run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
             for (cell, side) in params.source_peaks[k].iter().zip([&*l, &*r]) {
                 let peak = side.iter().fold(0f32, |p, s| p.max(s.abs()));
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
@@ -893,6 +861,55 @@ impl Core {
             self.mix_ready[mix] = true;
         }
     }
+}
+
+/// Runs chain `index` (a pair's, or a mix source's) on a stereo block: its effects, the pair
+/// hook (pairs only), and the automatic gain that keeps the chain as loud as its input, if on.
+/// The same for every chain.
+#[allow(clippy::too_many_arguments)]
+fn run_chain(
+    params: &Params,
+    index: usize,
+    effects: Option<&mut Vec<Effect>>,
+    l: &mut [f32],
+    r: &mut [f32],
+    seconds: f64,
+    power: &mut (f64, f64),
+    hook: Option<(&mut PairHook, usize)>,
+) {
+    let n = l.len().min(r.len());
+    let compensate = params.auto_gain.get(index).is_some_and(|a| a.load(Ordering::Relaxed));
+    let smoothing = gain::smoothing(seconds);
+    if compensate {
+        power.0 = gain::average(power.0, gain::mean_square(l, r), smoothing);
+    }
+    for effect in effects.into_iter().flatten() {
+        effect.process(l, r, seconds);
+    }
+    if let Some((hook, pair)) = hook {
+        hook(pair, l, r);
+    }
+    let Some(current) = params.auto_gain_current.get(index) else { return };
+    if !compensate {
+        // Off: start from scratch the next time it is switched on.
+        current.store(1f32.to_bits(), Ordering::Relaxed);
+        *power = (0.0, 0.0);
+        return;
+    }
+    power.1 = gain::average(power.1, gain::mean_square(l, r), smoothing);
+    // Follow the target slowly (≈ 1 s) and ramp within the block, so the gain never jumps.
+    let start = f32::from_bits(current.load(Ordering::Relaxed));
+    let target = match gain::correction(power.0, power.1) {
+        Some(correction) => start + (correction as f32 - start) * (1.0 - (-seconds).exp()) as f32,
+        None => start,
+    };
+    let step = (target - start) / n.max(1) as f32;
+    for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+        let g = start + step * (i + 1) as f32;
+        *a *= g;
+        *b *= g;
+    }
+    current.store(target.to_bits(), Ordering::Relaxed);
 }
 
 fn copy(source: &[f32], out: &mut [f32]) -> usize {

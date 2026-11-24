@@ -141,7 +141,7 @@ final class RouterModel: ObservableObject {
     /// Automatic gain compensation for the whole chain, per output pair. Saved per device.
     @Published var chainAutoGain: [Bool] = [] {
         didSet {
-            router.effects.setAutoGain(chainAutoGain)
+            pushAutoGain()
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
             var all = defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]] ?? [:]
             all[selectedUID] = chainAutoGain
@@ -168,7 +168,10 @@ final class RouterModel: ObservableObject {
             router.setMixes(inputMixes)
             // Only a change of the sources (whose chains run) rebuilds the chains, not every
             // volume step.
-            if InputMixStorage.sources(oldValue) != mixSources, !capturingStates { pushEffects() }
+            if InputMixStorage.sources(oldValue) != mixSources {
+                pushAutoGain()
+                if !capturingStates { pushEffects() }
+            }
             scheduleMixesSave()
         }
     }
@@ -177,6 +180,7 @@ final class RouterModel: ObservableObject {
     /// (it runs once). Kept for sources no mix takes right now, too.
     @Published var sourceChains: [SourceChain] = [] {
         didSet {
+            pushAutoGain()
             if !capturingStates { pushEffects() }
             scheduleMixesSave()
         }
@@ -912,6 +916,45 @@ final class RouterModel: ObservableObject {
         case .app(_, let name): return name
         case .input(let channel): return input(channel)
         case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
+        }
+    }
+
+    // MARK: Routing of the mixes (menu bar and mixer show the same)
+
+    /// The input mixes (indices) that play on a pair.
+    func mixes(onPair pair: Int) -> [Int] {
+        inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
+    }
+
+    /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
+    func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { mix in
+            if on {
+                if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
+            } else {
+                mix.outputPairs.removeAll { $0 == pair }
+            }
+        }
+    }
+
+    /// Whether a pair plays the Mac's mix (L, R or L+R on one of its channels).
+    func playsMainMix(onPair pair: Int) -> Bool {
+        [2 * pair, 2 * pair + 1].contains { channel in
+            channel < channelCount && [ChannelSource.left, .right, .mono].contains(source(for: channel))
+        }
+    }
+
+    /// The Mac's mix on a pair (L/R; L+R on a single last channel) or off it.
+    func setMainMix(onPair pair: Int, _ on: Bool) {
+        let left = 2 * pair
+        let right = left + 1
+        guard left < channelCount else { return }
+        if right < channelCount {
+            setSource(on ? .left : .off, for: left)
+            setSource(on ? .right : .off, for: right)
+        } else {
+            setSource(on ? .mono : .off, for: left)
         }
     }
 
@@ -2329,11 +2372,23 @@ final class RouterModel: ObservableObject {
         chainBypassed = all
     }
 
+    /// Automatic gain per chain for the engine: the pairs', then the mix sources'.
+    private func pushAutoGain() {
+        var all = (0..<Self.sourceChainBase).map { $0 < chainAutoGain.count && chainAutoGain[$0] }
+        all += mixSources.map { sourceChainEntry($0.chainKey).autoGain }
+        router.effects.setAutoGain(all)
+    }
+
     func isAutoGainOn(_ pair: Int) -> Bool {
-        pair < chainAutoGain.count && chainAutoGain[pair]
+        if let source = sourceIndex(ofChain: pair) { return sourceChainEntry(mixSources[source].chainKey).autoGain }
+        return pair < chainAutoGain.count && chainAutoGain[pair]
     }
 
     func setAutoGain(_ on: Bool, for pair: Int) {
+        if let source = sourceIndex(ofChain: pair) {
+            updateSourceChain(mixSources[source].chainKey) { $0.autoGain = on }
+            return
+        }
         var all = (0..<pairCount).map { isAutoGainOn($0) }
         guard pair < all.count else { return }
         all[pair] = on
@@ -2479,7 +2534,10 @@ final class RouterModel: ObservableObject {
     /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
     /// in the menu, the effects window and the rack (their settings are kept).
     var activePairs: [Int] {
-        let routed = (0..<pairCount).map { source(for: 2 * $0) != .off || source(for: 2 * $0 + 1) != .off }
+        // Routed, or an input mix plays on it.
+        let routed = (0..<pairCount).map { pair in
+            source(for: 2 * pair) != .off || source(for: 2 * pair + 1) != .off || !mixes(onPair: pair).isEmpty
+        }
         return (0..<pairCount).filter { pair in
             let decisive = leader(of: pair) ?? pair
             return decisive < routed.count && routed[decisive]

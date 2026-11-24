@@ -257,9 +257,7 @@ struct EffectsEditorView: View {
                 .help("Effect chains of the input mixer's sources")
             }
             PairColorDot(pair: selection.pair)
-            if model.sourceIndex(ofChain: selection.pair) == nil {
-                AutoGainToggle(pair: selection.pair)
-            }
+            AutoGainToggle(pair: selection.pair)
         }
     }
 

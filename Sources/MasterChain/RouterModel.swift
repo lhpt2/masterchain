@@ -1828,9 +1828,33 @@ final class RouterModel: ObservableObject {
 
     /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
     private func reopenPluginWindows() {
-        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && canOpenWindow(slotID) {
-            restorePluginWindow(slotID, state)
+        for (slotID, state) in openWindowStates {
+            guard let found = locateSlot(slotID) else { continue }
+            if canOpenWindow(slotID) {
+                restorePluginWindow(slotID, state)
+            } else if found.slot.audioUnit != nil {
+                // Audio Units load in the background: their window opens once the unit runs.
+                pendingAUWindows[slotID] = state
+            }
         }
+    }
+
+    /// Audio Unit windows to reopen once their units are loaded (see `reopenPluginWindows`).
+    private var pendingAUWindows: [UUID: ChainPreset.WindowState] = [:]
+
+    /// Opens the waiting Audio Unit windows whose units run now (after new chains are built).
+    private func openPendingAUWindows() {
+        #if AUDIO_UNITS
+        guard !pendingAUWindows.isEmpty else { return }
+        for (slotID, state) in pendingAUWindows {
+            if locateSlot(slotID) == nil || failedAUs[slotID] != nil {
+                pendingAUWindows[slotID] = nil
+            } else if isRunningAudioUnit(slotID) {
+                pendingAUWindows[slotID] = nil
+                restorePluginWindow(slotID, state)
+            }
+        }
+        #endif
     }
 
     /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
@@ -2917,6 +2941,12 @@ final class RouterModel: ObservableObject {
         }
         #endif
         router.effects.setChains(chains)
+        #if AUDIO_UNITS
+        // Windows of units that weren't loaded yet when the app started.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.openPendingAUWindows() }
+        }
+        #endif
     }
 
     // MARK: Volume

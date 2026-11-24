@@ -74,10 +74,15 @@ enum MasterChainDevices {
     private static func setSubDevice(_ uid: String, on device: AudioObjectID) {
         var list = [uid] as CFArray
         var address = CA.address(kAudioAggregateDevicePropertyFullSubDeviceList)
-        let listStatus = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFArray>.size), &list)
+        // Core Audio takes a pointer to the reference (a CFArrayRef, a CFStringRef).
+        let listStatus = withUnsafeMutablePointer(to: &list) {
+            AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFArray>.size), $0)
+        }
         var main = uid as CFString
         address = CA.address(kAudioAggregateDevicePropertyMainSubDevice)
-        let mainStatus = AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), &main)
+        let mainStatus = withUnsafeMutablePointer(to: &main) {
+            AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
+        }
         NSLog("MasterChain: sub-device %@ set: %d, clock: %d, outputs now %ld", uid, listStatus, mainStatus,
               CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }

@@ -9,35 +9,46 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.3 – 2026-11-24
 
-- Input mixer (new window, like REAPER's mixer: vertical channel strips): mixes of running
-  applications and the interface's inputs, with level, pan, mute and meters per source and
-  volume and meters per mix, and a fixed strip for the stereo mix (all applications in no mix).
-  Any combination of mixes plays on a pair (the mixes button next to each pair in the menu, or
-  *Outputs* in the mixer – the same setting), always through the pair's effect chain, like the
-  stereo mix; the stereo mix strip shows and sets the pairs that play it. Applications in a mix are taken out of the stereo mix (each gets a
-  tap of its own, helpers included; the taps follow when apps start or quit). Runs in the
-  shared engine.
-- Mixer: drag sources between mixes, or onto the stereo mix to take them out; the stereo mix
-  lists the applications playing in it (drag them into a mix); the add-source menu opens at
-  the mouse.
-- MasterChain devices (MasterChain Tab 1–4) as mixer sources: whatever plays to one is
-  captured on its own; a Firefox extension (`Extensions/firefox`, `make firefox`) sends a tab
-  there. The devices can be renamed in the mixer.
-- Stereo mix (formerly the Mac's mix): a strip per application playing in it, with its own
-  chain and fader like a mix's sources (captured on its own once it has settings of its own).
-- Pan: a double-click or a middle-click sets it to the middle.
-- Scenes include the input mixer (mixes, stereo mix, the sources' chains); solo per source and
-  per mix; captures are added and removed live (fewer audio restarts); small plugin views in
-  the strips (EQ curves, JSFX graphics, Audio Unit interfaces), the other effects as entries;
-  pan (balance) for mixes and the stereo mix.
-- Effects window: a context menu on the effect list's empty space to add effects, and a hint
-  below the last effect that a double-click adds one.
-- Effect chains per mix source: by default one per application or input, shared by all its
-  mixes and run once; a mix can give a source a chain of its own, or use another mix's. They
-  work like the pairs' chains, automatic gain compensation included.
+### Input mixer (new window, like REAPER's mixer)
+
+- Mixes of running applications and the interface's inputs: a vertical strip per source (icon
+  and name, its effects with small plugin views, pan, mute, solo, fader with meter), then the
+  mix's own strip (name, outputs, pan, mute, solo, fader, meters).
+- Applications in a mix are taken out of the stereo mix: each gets a tap of its own (helpers
+  included), following live when apps start or quit; captures are added and removed while
+  audio runs (no audio restart).
+- Effect chains per source: by default one per application or input, shared by all its mixes
+  and run once; a mix can give a source a chain of its own, or use another mix's. They work
+  like the pairs' chains (in the effects window, automatic gain compensation included).
+- A mix never goes to an output directly: any combination of mixes plays on a pair (the mixes
+  button next to each pair in the menu, or *Outputs* in the mixer – the same setting), through
+  the pair's effect chain like the stereo mix; also on pairs that follow another.
+- The stereo mix (formerly "the Mac's mix") as a fixed strip on the right: volume, pan, mute,
+  the pairs that play it, and a strip per application playing in it – with meters, and a chain
+  and fader of its own once it has settings.
+- Drag sources between mixes, or onto the stereo mix to take them out.
+- Scenes include the input mixer (mixes, stereo mix, the sources' chains).
+- Diagnosis: the audio processes (where each plays), the captures and their channel order.
+
+### MasterChain devices and Firefox tabs
+
+- MasterChain devices ("MasterChain Tab 1–4", made in the mixer, renamable): whatever an
+  application plays to one is captured on its own – a browser tab, an app's output setting.
+  Strips of devices nothing plays to are hidden.
+- A Firefox extension (`Extensions/firefox`, `make firefox`) sends a tab to a MasterChain device,
+  also script-made media and Web Audio.
+
+### Other
+
+- Effects window: a double-click anywhere in the effect list's empty space, a button below the
+  last effect, or the context menu adds an effect.
+- Menu: wider, so the outputs' names stay readable next to their routing.
+- Build: the Rust library is a C module of the Swift package (`Sources/MasterChainRust`), so
+  SwiftPM's default build system builds it.
 - The Dock icon stays while the effects window or the mixer is open.
+- Includes everything from 1.0.2.
 
 ## 1.2 – 2026-11-24
 
@@ -48,6 +59,7 @@ version uses too.
   (`v1.1-swift-fallback`).
 - Shared test files (`Tests/Fixtures`: a scene, a chain, a REAPER preset library) that the Swift
   and the Rust tests both read, so both versions keep reading each other's files.
+- About window: the changelog in a tab of its own, newest version first.
 - Includes everything from 1.0.1.
 
 ## 1.1 – 2026-11-23
@@ -63,6 +75,16 @@ version uses too.
   `install.sh` downloads and runs `make install`.
 - cson_edit vendored (`ThirdParty/cson_edit`), so the build needs no access to its repository.
 
+## 1.0.2 – 2026-11-24 (Full)
+
+- Audio Units: an interface is never moved to another view any more – it is closed and a new
+  one asked for. Plugins made with iPlug2 (e.g. Analog Obsession's BritChannel) crashed the app
+  when their view was shown again.
+- Audio Units at quit: audio stops before their states are read; a unit that crashed the app
+  then (e.g. Native Instruments' Raum) is left out at quit from the next launch on (its state is
+  kept every 30 seconds while running).
+- Audio Units: their windows reopen at launch, once the unit is loaded.
+
 ## 1.0.1 – 2026-11-24
 
 - Effects window: a power button next to "Chain" bypasses the whole chain (replaces the
@@ -70,6 +92,7 @@ version uses too.
   the effect list framed and tinted.
 - Effects window: the meters toggle (gain staging) also sits next to the chain menu.
 - Effects window: MasterChain shows its icon in the Dock while the window is open.
+- About window: the changelog in a tab of its own, newest version first.
 - Audio Units (Full):
   - Each unit is asked for its interface only once. The interface moves between the places
     (plugin window, effects window, rack, menu). Asking plugins again left places empty or

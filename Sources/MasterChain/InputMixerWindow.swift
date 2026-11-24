@@ -745,15 +745,17 @@ private struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            // Pairs with a chain of their own (those that follow another get it through it).
-            ForEach((0..<model.pairCount).filter { model.leader(of: $0) == nil }, id: \.self) { pair in
+            // All pairs; one that follows another (an aux output, without a chain of its own)
+            // gets the mix on top of what it takes over.
+            ForEach(0..<model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
                         if on { mix.outputPairs.removeAll { $0 == pair } } else { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
                     }
                 } label: {
-                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    let title = model.leader(of: pair).map { String(localized: "Outputs \(model.pairLabel(pair)) (aux of \(model.pairLabel($0)))") }
+                        ?? String(localized: "Outputs \(model.pairLabel(pair))")
                     if on { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
             }

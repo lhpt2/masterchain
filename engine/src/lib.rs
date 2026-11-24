@@ -728,30 +728,12 @@ impl Core {
         }
 
         //    Input mixes sent to output pairs: added to what the pair plays, before its chain
-        //    (like the Mac's mix). Pairs that follow another get them through their leader.
-        for mix in 0..MAX_MIXES {
-            if !self.mix_ready[mix] {
-                continue;
-            }
-            let mask = params.mixes[mix].outputs.load(Ordering::Relaxed);
-            for pair in 0..pairs.min(MAX_MIX_OUTPUT_PAIRS) {
-                if mask & (1u64 << pair) == 0 || params.follow(pair).is_some() {
-                    continue;
-                }
-                let [ml, mr] = &self.mix_buffers[mix];
-                if 2 * pair + 1 < channels {
-                    self.buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
-                    self.buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);
-                } else {
-                    // A mono "pair" (odd last channel): both sides.
-                    self.buffers[2 * pair][..n]
-                        .iter_mut()
-                        .zip(ml[..n].iter().zip(&mr[..n]))
-                        .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
-                }
+        //    (like the Mac's mix). Pairs that follow another get them after it (step 3).
+        for pair in 0..pairs {
+            if params.follow(pair).is_none() {
+                add_mixes(params, &mut self.buffers, &self.mix_buffers, &self.mix_ready, pair, n);
             }
         }
-
 
         // 2. Effect chain per pair (pairs that follow another have none).
         for pair in 0..pairs {
@@ -807,6 +789,13 @@ impl Core {
                         dst,
                     );
                 }
+            }
+        }
+        //    Input mixes on pairs that follow another: on top of what they take over (they have
+        //    no chain of their own; the leader's signal is after its chain already).
+        for pair in 0..pairs {
+            if params.follow(pair).is_some() {
+                add_mixes(params, &mut self.buffers, &self.mix_buffers, &self.mix_ready, pair, n);
             }
         }
 
@@ -913,6 +902,30 @@ impl Core {
                 }
             }
             self.mix_ready[mix] = true;
+        }
+    }
+}
+
+/// Adds the input mixes sent to a pair to its two channels (a mono "pair", the odd last
+/// channel: both sides).
+fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>; 2]], mix_ready: &[bool], pair: usize, n: usize) {
+    let channels = buffers.len();
+    if pair >= MAX_MIX_OUTPUT_PAIRS || 2 * pair >= channels {
+        return;
+    }
+    for mix in 0..MAX_MIXES {
+        if !mix_ready[mix] || params.mixes[mix].outputs.load(Ordering::Relaxed) & (1u64 << pair) == 0 {
+            continue;
+        }
+        let [ml, mr] = &mix_buffers[mix];
+        if 2 * pair + 1 < channels {
+            buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
+            buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);
+        } else {
+            buffers[2 * pair][..n]
+                .iter_mut()
+                .zip(ml[..n].iter().zip(&mr[..n]))
+                .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
         }
     }
 }

@@ -649,7 +649,7 @@ struct RoutingView: View {
                             inputMenu(channel: channel)
                         }
                         if !model.inputMixes.isEmpty {
-                            if channel % 2 == 0, channel / 2 < model.pairCount, leader == nil {
+                            if channel % 2 == 0, channel / 2 < model.pairCount {
                                 mixesMenu(pair: channel / 2)
                             } else {
                                 Color.clear.frame(width: 30)

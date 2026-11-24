@@ -475,3 +475,4 @@
 "Solo: only the soloed mixes play (the stereo mix plays on)" = "Solo: Nur die Solo-Mixe spielen (der Stereomix spielt weiter)";
 "Plugin views" = "Plugin-Ansichten";
 "Small views of the effects in the strips (EQ curves, JSFX graphics, Audio Unit interfaces)" = "Kleine Ansichten der Effekte in den Strips (EQ-Kurven, JSFX-Grafik, Audio-Unit-Oberflächen)";
+"Outputs %@ (aux of %@)" = "Ausgänge %@ (Aux von %@)";

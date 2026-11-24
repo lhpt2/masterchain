@@ -423,3 +423,20 @@ fn captured_applications_have_meters_also_when_no_mix_takes_them() {
     assert_eq!(params.take_app_meters(0), (0.3, 0.6));
     assert_eq!(params.take_app_meters(0), (0.0, 0.0));
 }
+
+#[test]
+fn input_mixes_on_a_pair_that_follows_another() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(4, None);
+    let params = handle.params().clone();
+    let mut inputs = signal(2);
+    inputs.device = vec![vec![0.1; 2]];
+    params.set_routes(&[Left, Right, Off, Off]);
+    params.set_follows(&[None, Some(0)]);
+    params.set_sources(&[MixInput::Device(0)]);
+    params.set_mix(0, true, 1.0, 0b10, &[source(0, 1.0, 1.0)]); // on 3/4 only
+    assert!(handle.set_chains(scale_chain(2, 0, 2.0)).is_ok());
+    let out = run(&mut core, &inputs, 2, 4);
+    assert_eq!(out[0], [2.0, 4.0]); // 1/2 through its chain, no mix
+    assert!((out[2][0] - 2.1).abs() < 1e-5, "{}", out[2][0]); // its signal after the chain + the mix
+}

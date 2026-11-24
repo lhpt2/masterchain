@@ -15,14 +15,11 @@
 - **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
   same `setSinkId` route as for Firefox).
 - **Sources' chains in the rack** – like the pairs' chains.
-- **Meters for stereo-mix applications without settings of their own** – they aren't captured
-  on their own until they have settings; a meter would need a tap (or the process's own level).
 - **Mixes on other devices than the interface** (with drift compensation).
 - **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
   GPU and web content processes) – find them through the responsible process.
 - **Verify the tap channel order** – the IOProc assumes the captures' taps come after the main
   tap, in the order of the tap list.
-- **Mixes on pairs that follow another pair** – today they get them through their leader only.
 
 ## macOS app
 

@@ -54,6 +54,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
+    @AppStorage("mixerMiniViews") private var showsMiniViews = true
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
 
@@ -103,6 +104,9 @@ struct InputMixerView: View {
                     .font(.callout)
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
                 }
+                Toggle("Plugin views", isOn: $showsMiniViews)
+                    .toggleStyle(.checkbox)
+                    .help("Small views of the effects in the strips (EQ curves, JSFX graphics, Audio Unit interfaces)")
                 Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     .toggleStyle(.checkbox)
                     .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
@@ -469,6 +473,7 @@ private struct SourceStrip: View {
 /// button for the effects window, the chain's power button.
 private struct SourceFXList: View {
     @EnvironmentObject private var model: RouterModel
+    @AppStorage("mixerMiniViews") private var showsMiniViews = true
     let mix: InputMix
     let source: MixSource
 
@@ -501,29 +506,74 @@ private struct SourceFXList: View {
                 .buttonStyle(.borderless)
                 .help("The source's effect chain, in the effects window")
             }
-            ForEach(effects.prefix(6)) { slot in
-                Button {
-                    if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
-                } label: {
-                    Text(model.slotName(slot))
-                        .font(.callout)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                        .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
-                        .strikethrough(slot.bypassed)
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(effects) { slot in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Button {
+                                if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                            } label: {
+                                Text(model.slotName(slot))
+                                    .font(.callout)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                    .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                                    .strikethrough(slot.bypassed)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 5)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+                            // Like the menu's one-plugin view, small: its curve, graphics or
+                            // interface – the others just as an entry.
+                            if showsMiniViews {
+                                StripMiniView(slot: slot, place: "mixer-\(mix.id.uuidString)")
+                                    .opacity(slot.bypassed ? 0.5 : 1)
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 5)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
-            }
-            if effects.count > 6 {
-                Text("+\(effects.count - 6)").font(.caption).foregroundStyle(.secondary)
             }
             if effects.isEmpty {
                 Text("No effects").font(.caption2).foregroundStyle(.tertiary)
             }
         }
         .frame(height: 180, alignment: .top)
+    }
+}
+
+/// A small view of an effect in a strip, like the menu's one-plugin view: the EQ's curve, a
+/// JSFX plugin's graphics, an Audio Unit's interface (a preview where another place shows it).
+/// Nothing for effects without one (they are shown as their entry only).
+private struct StripMiniView: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    /// Where it is shown (one place per mix: a shared chain is in several strips).
+    let place: String
+
+    var body: some View {
+        switch slot.kind {
+        case .eq(let profileID):
+            if let profile = model.eqProfile(profileID) {
+                EQCurveView(profile: profile).frame(height: 36)
+            }
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            if let renderer = model.graphicsRenderer(slot.id) {
+                JSFXGraphicsPanel(renderer: renderer, maxHeight: 90)
+            }
+            #else
+            EmptyView()
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: 90)
+                    .id(ObjectIdentifier(unit))
+            }
+            #else
+            EmptyView()
+            #endif
+        }
     }
 }
 

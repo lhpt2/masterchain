@@ -14,8 +14,6 @@
   per running application, kept in the aggregate from the start, would make new captures live.
 - **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
   same `setSinkId` route as for Firefox).
-- **Plugin mini views in the strips** – like REAPER's embedded FX UIs: a small live view of a
-  source's plugins (JSFX graphics, Audio Unit interfaces) in its strip.
 - **Sources' chains in the rack** – like the pairs' chains.
 - **Meters for stereo-mix applications without settings of their own** – they aren't captured
   on their own until they have settings; a meter would need a tap (or the process's own level).

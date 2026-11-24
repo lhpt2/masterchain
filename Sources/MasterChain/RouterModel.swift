@@ -1143,8 +1143,16 @@ final class RouterModel: ObservableObject {
             processesRead = (now, CA.audioProcessInfos().filter(\.playing))
         }
         let own = getpid()
-        return !processesRead.processes.contains { $0.pid != own && $0.outputDevices.contains(uid) }
+        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) { return false }
+        // Core Audio doesn't always name the device a process plays to (an aggregate's sub-device
+        // instead): what MasterChain hears on it counts too, for a few seconds.
+        let peaks = router.takeCaptureMeters("device:\(uid)")
+        if max(peaks.left, peaks.right) > 0.0001 { deviceLastHeard[uid] = now }
+        return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
     }
+
+    /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
+    private var deviceLastHeard: [String: Date] = [:]
 
     /// The processes that play, read at most once a second (for all strips together).
     private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])

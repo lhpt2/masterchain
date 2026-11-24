@@ -1,8 +1,11 @@
 # Changelog – MasterChain Tabs (Firefox extension)
 
-## 0.4.0 – 2026-11-24 (with MasterChain 1.3, `v1.3-firefox-tabs`)
+From 1.3.0 on, the extension has the version of the MasterChain it comes with (its devices and
+mixer); the versions before it (0.x) were made while the feature was developed.
 
-- The release for MasterChain 1.3 on `feature-firefox-tabs`: everything below.
+## 1.3.0 – 2026-11-24 (with MasterChain 1.3, `v1.3-firefox-tabs`)
+
+- The release with MasterChain 1.3 on `feature-firefox-tabs`: everything below.
 
 ## 0.3.1
 

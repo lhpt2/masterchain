@@ -439,7 +439,7 @@
 "Input mixes on %@: none – choose any of them" = "Eingangsmixe auf %@: keine – beliebige wählen";
 "Input mixes on %@: %@" = "Eingangsmixe auf %@: %@";
 "Output pairs that play the Mac's mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die die Summe des Macs spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";
-"Double-click to add an effect" = "Doppelklick fügt einen Effekt hinzu";
+"Add an effect (or double-click here)" = "Effekt hinzufügen (oder hier doppelklicken)";
 "Add effect…" = "Effekt hinzufügen …";
 "Add 10-band EQ" = "10-Band-EQ hinzufügen";
 "No applications" = "Keine Apps";

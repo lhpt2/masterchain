@@ -313,10 +313,18 @@ struct EffectsEditorView: View {
                     // the clicks): a double-click adds an effect.
                     VStack {
                         if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
-                            Label("Double-click to add an effect", systemImage: "plus.circle")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .padding(.top, 6)
+                            // One click on it opens the browser (a double-click anywhere around).
+                            Button { addEffect() } label: {
+                                Label("Add an effect (or double-click here)", systemImage: "plus.circle.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(Color.accentColor)
+                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, 8)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 6)
                         }
                         Spacer(minLength: 0)
                     }

@@ -20,7 +20,14 @@ struct AUEditor: View {
                 Text(component.manufacturerName).foregroundStyle(.secondary)
                 Spacer()
                 AUPresetsMenu(slotID: slotID)
-                Picker("", selection: $showsInterface) {
+                // Switching to the interface brings it here (from a plugin window or the rack).
+                Picker("", selection: Binding(
+                    get: { showsInterface },
+                    set: { show in
+                        showsInterface = show
+                        if show { model.claimAudioUnitInterface(slotID, place: "effects") }
+                    }
+                )) {
                     Text("Interface").tag(true)
                     Text("Controls").tag(false)
                 }

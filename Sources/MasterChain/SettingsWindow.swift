@@ -175,7 +175,7 @@ private struct GeneralSettings: View {
                 }
             }
         }
-        Section("At launch") {
+        Section {
             Picker("This interface starts with", selection: Binding(
                 get: { model.startupScene ?? "" },
                 set: { model.setStartupScene($0.isEmpty ? nil : $0) }
@@ -185,6 +185,8 @@ private struct GeneralSettings: View {
                     Text(scene.name).tag(scene.url.lastPathComponent)
                 }
             }
+        } header: {
+            InterfaceHeader(title: Text("At launch"))
         }
         Section("Language") {
             Picker("Language", selection: Binding(get: { language }, set: { language = $0; $0.choose() })) {
@@ -210,7 +212,10 @@ private struct AudioSettings: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        Section("Interface") {
+        Section {
+            Text("Kept per interface: the outputs' routing, volumes and chains, what each interface starts with (marked with the interface's name). Everything else applies to all interfaces.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Picker("Output interface", selection: $model.selectedUID) {
                 ForEach(model.devices) { device in
                     Text(device.name).tag(device.uid)
@@ -223,6 +228,8 @@ private struct AudioSettings: View {
                 Spacer()
                 Button(model.isRunning ? "Stop" : "Start") { model.toggleRunning() }
             }
+        } header: {
+            Text("Interface")
         }
         Section("MasterChain devices") {
             let devices = MasterChainDevices.usable()
@@ -355,7 +362,7 @@ private struct ChainSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        Section("At launch (this interface)") {
+        Section {
             ForEach(model.chainPairs, id: \.self) { pair in
                 Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
                     get: { model.startupChain(for: pair) ?? "" },
@@ -370,6 +377,8 @@ private struct ChainSettings: View {
             Text("A scene chosen for launch (General) takes precedence.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        } header: {
+            InterfaceHeader(title: Text("At launch"))
         }
         Section("Folders") {
             Button("Show chains folder") { model.revealChainsFolder() }
@@ -574,6 +583,23 @@ extension RouterModel {
             sceneIncludesDisplay = true
         case .advanced:
             break
+        }
+    }
+}
+
+/// A section's header for settings that belong to the selected interface: its name.
+private struct InterfaceHeader: View {
+    @EnvironmentObject private var model: RouterModel
+    let title: Text
+
+    var body: some View {
+        HStack(spacing: 6) {
+            title
+            Spacer()
+            Label(model.selectedDevice?.name ?? String(localized: "no interface"), systemImage: "hifispeaker")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("These settings belong to this interface; every interface has its own")
         }
     }
 }

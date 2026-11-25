@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Settings window: what belongs to the selected interface is marked – the sections with its
+  name in the header (what it starts with, its chains at launch), and a note in Audio on what is
+  kept per interface (the outputs' routing, volumes and chains) and what applies to all.
 - Fewer audio dropouts: when audio is set up, every running application that uses audio and
   every MasterChain device gets a dormant tap right away (six places stay free). Capturing one
   of them later takes that tap over – the aggregate device isn't reconfigured, also the first

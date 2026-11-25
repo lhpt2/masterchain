@@ -625,3 +625,6 @@
 "MasterChain settings" = "MasterChain-Einstellungen";
 "The settings could not be imported: %@" = "Die Einstellungen konnten nicht importiert werden: %@";
 "%@ (settings only)" = "%@ (nur Einstellungen)";
+"Kept per interface: the outputs' routing, volumes and chains, what each interface starts with (marked with the interface's name). Everything else applies to all interfaces." = "Pro Interface gespeichert: Routing, Lautstärken und Ketten der Ausgänge, womit jedes Interface startet (mit dem Namen des Interfaces markiert). Alles andere gilt für alle Interfaces.";
+"no interface" = "kein Interface";
+"These settings belong to this interface; every interface has its own" = "Diese Einstellungen gehören zu diesem Interface; jedes Interface hat seine eigenen";

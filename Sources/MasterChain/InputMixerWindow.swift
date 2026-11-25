@@ -350,16 +350,56 @@ private struct StripTop: ViewModifier {
 
 /// A channel strip's frame.
 private struct StripBackground: ViewModifier {
+    @EnvironmentObject private var model: RouterModel
     var highlighted = false
-    var width: CGFloat?
+    /// Its width is kept under this key (resizable by dragging its right edge); nil: fixed.
+    var key: String?
+    /// The width while its edge is dragged.
+    @State private var dragWidth: CGFloat?
+
+    private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
+
+    private var width: CGFloat {
+        dragWidth ?? key.flatMap { model.mixerStripWidths[$0] }.map { CGFloat($0) } ?? defaultWidth
+    }
 
     func body(content: Content) -> some View {
         content
             .padding(6)
-            .frame(width: width ?? (highlighted ? 124 : 108))
+            .frame(width: width)
             .frame(maxHeight: .infinity, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+            .overlay(alignment: .trailing) {
+                if let key { resizeHandle(key) }
+            }
+    }
+
+    /// The right edge: drag to change the width, double-click (or its menu) for the default.
+    private func resizeHandle(_ key: String) -> some View {
+        Color.clear
+            .frame(width: 6)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { drag in
+                    let start = model.mixerStripWidths[key].map { CGFloat($0) } ?? defaultWidth
+                    dragWidth = min(max(start + drag.translation.width, RouterModel.stripWidthRange.lowerBound),
+                                    RouterModel.stripWidthRange.upperBound)
+                }
+                .onEnded { _ in
+                    if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
+                    dragWidth = nil
+                })
+            .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
+            .contextMenu {
+                Button("Reset width") { model.setMixerStripWidth(nil, for: key) }
+                Button("Reset all strip widths") { model.resetMixerStripWidths() }
+            }
+            .help("Drag to change the strip's width; double-click for its usual width")
     }
 }
 
@@ -409,7 +449,7 @@ private struct SourceStrip: View {
 
             DecibelText(db: source.gainDB)
         }
-        .modifier(StripBackground())
+        .modifier(StripBackground(key: "source-\(source.id.uuidString)"))
         .contextMenu {
             Button("Effects…") { openChain() }
             ChainChoiceMenu(mix: mix, source: source)
@@ -476,18 +516,22 @@ private struct SourceFXList: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(effects) { slot in
                         VStack(alignment: .leading, spacing: 2) {
-                            Button {
-                                if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
-                            } label: {
-                                Text(model.slotName(slot))
-                                    .font(.callout)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                    .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
-                                    .strikethrough(slot.bypassed)
+                            HStack(spacing: 2) {
+                                // Bypass, like in the effects window.
+                                if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
+                                Button {
+                                    if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                                } label: {
+                                    Text(model.slotName(slot))
+                                        .font(.callout)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                        .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                                        .strikethrough(slot.bypassed)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 3)
                             .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
                             // Like the menu's one-plugin view, small: its curve, graphics or
                             // interface – the others just as an entry.
@@ -609,7 +653,7 @@ private struct MixStrip: View {
 
             DecibelText(db: mix.volumeDB)
         }
-        .modifier(StripBackground(highlighted: true))
+        .modifier(StripBackground(highlighted: true, key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
@@ -658,7 +702,7 @@ private struct MainMixStrip: View {
 
             DecibelText(db: model.mainMixVolumeDB)
         }
-        .modifier(StripBackground(highlighted: true))
+        .modifier(StripBackground(highlighted: true, key: "stereo"))
     }
 }
 

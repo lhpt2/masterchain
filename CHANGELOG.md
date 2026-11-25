@@ -9,6 +9,11 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
+  changed by dragging their right edge (double-click or its menu: back to the usual width).
+
 ## 1.3 – 2026-11-24
 
 ### Input mixer (new window, like REAPER's mixer)

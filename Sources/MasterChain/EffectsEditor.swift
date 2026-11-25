@@ -305,7 +305,10 @@ struct EffectsEditorView: View {
                             .frame(maxWidth: .infinity, minHeight: 60)
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
+                        // Their own height: the list's extra space (it fills the window) goes
+                        // below them, never into the rows.
                         slotRow(slot, index: index)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     VStack {
                         if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {

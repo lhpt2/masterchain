@@ -1386,6 +1386,24 @@ final class RouterModel: ObservableObject {
         router.captureDiagnosis()
     }
 
+    /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
+    /// "stereo"), kept across launches.
+    @Published private(set) var mixerStripWidths: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "mixerStripWidths") as? [String: Double] ?? [:] {
+        didSet { defaults.set(mixerStripWidths, forKey: "mixerStripWidths") }
+    }
+
+    static let stripWidthRange: ClosedRange<CGFloat> = 80...420
+
+    /// A strip's width (nil: its usual one).
+    func setMixerStripWidth(_ width: Double?, for key: String) {
+        mixerStripWidths[key] = width
+    }
+
+    func resetMixerStripWidths() {
+        mixerStripWidths = [:]
+    }
+
     let mixerWindow = InputMixerWindow()
 
     func showMixer() {

@@ -8,15 +8,18 @@
 #   masterchain effects [show|hide|toggle] [output]
 #                                            effects window (with an output: that pair)
 #   masterchain rack [show|hide|toggle] [output]
-#                                            rack window (without an output: all chains)
+#                                            rack window of a pair's chain (without an output: 1/2)
 #   masterchain menu [show|hide|toggle]      the menu bar menu
 #   masterchain start | stop | toggle        audio on/off
+#   masterchain restart-audio                set audio up anew
+#   masterchain quit                         quit MasterChain
+#   masterchain restart                      quit MasterChain and launch it again
 #   masterchain list scenes | chains         list saved scenes or chains
 set -euo pipefail
 
 SUPPORT="$HOME/Library/Application Support/MasterChain"
 
-usage() { sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 enc() { printf '%s' "$1" | perl -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord($1))/ge'; }
 send() { open -g "masterchain://$1"; }   # -g: MasterChain stays in the background
 
@@ -44,8 +47,13 @@ case "$1" in
         case "${1:-}" in show|hide|toggle) action="$1"; shift ;; esac
         output=""; [ -n "${1:-}" ] && output="&output=$(enc "$1")"
         send "$what?action=$action$output" ;;
-    start|stop|toggle)
+    start|stop|toggle|restart-audio|quit)
         send "$1" ;;
+    restart)
+        send quit
+        # Until it has quit (at most 10 s), then launch it again in the background.
+        for _ in $(seq 1 50); do pgrep -xq MasterChain || break; sleep 0.2; done
+        open -g -a MasterChain ;;
     list)
         case "${2:-}" in
             scenes) find "$SUPPORT/scenes" "$SUPPORT/Scenes" "$SUPPORT/States" -maxdepth 1 \( -name '*.mcscene' -o -name '*.mcstate' \) 2>/dev/null \

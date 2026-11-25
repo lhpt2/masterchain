@@ -576,3 +576,8 @@
 "Effects window…" = "Effektfenster …";
 "Set every point on its own (not left and right together)" = "Jeden Punkt einzeln setzen (nicht links und rechts zusammen)";
 "A channel plays the stereo mix (its L, its R, or both: L+R) or an input; the mixes are added on the pair, through its chain. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang; die Mixe kommen auf dem Paar dazu, durch seine Kette. Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";
+"All interfaces (every app, wherever it plays)" = "Alle Interfaces (jede App, wo sie auch spielt)";
+"What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain" = "Was der Stereomix aufnimmt: die Apps auf der Systemausgabe (folgt Systemeinstellungen → Ton), die Apps auf allen Interfaces oder die auf einem Gerät – z. B. BlackHole, damit nur sie durch MasterChain laufen";
+"Stereo mix takes" = "Stereomix nimmt auf";
+"Takes" = "Nimmt auf";
+"Rack: the plugins of one chain in a window of their own – also usable as a desktop widget" = "Rack: die Plugins einer Kette in einem eigenen Fenster – auch als Schreibtisch-Widget nutzbar";

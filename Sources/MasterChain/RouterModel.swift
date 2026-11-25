@@ -69,10 +69,19 @@ final class RouterModel: ObservableObject {
     /// device comes or goes.
     private var capturing: String?
 
+    /// `captureUID` for "all applications on every interface": a tap of everything that plays,
+    /// whatever device it plays to.
+    static let captureAllDevices = "*all*"
+
+    var capturesAllDevices: Bool { captureUID == Self.captureAllDevices }
+
     /// The device being captured, if one is chosen and present.
     var captureDevice: OutputDevice? {
-        captureUID.isEmpty ? nil : devices.first { $0.uid == captureUID }
+        captureUID.isEmpty || capturesAllDevices ? nil : devices.first { $0.uid == captureUID }
     }
+
+    /// What is captured now, to compare (`capturing`).
+    private var captureKey: String? { capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid }
 
     /// Name of the system output (System Settings → Sound), for menus.
     var systemOutputName: String? {
@@ -1205,7 +1214,8 @@ final class RouterModel: ObservableObject {
     func stereoMixApps() -> [MixSource] {
         // Playing to the output the stereo mix captures (not only to a MasterChain device, as
         // a browser whose tabs all play there).
-        let captured = captureDevice?.uid ?? CA.defaultOutputDeviceUID()
+        // (Capturing every interface: wherever they play.)
+        let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
         let playing = CA.audioProcessInfos().filter { process in
             process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
         }.map(\.bundleID)
@@ -2497,6 +2507,12 @@ final class RouterModel: ObservableObject {
     /// (a pair the device doesn't have, a source in no mix).
     private func showRack(key: String, activate: Bool = true) {
         #if !MINIMAL
+        // The rack with all chains is gone (racks show one chain each); one saved still opens
+        // as the first pair's.
+        if key == Self.rackKey(pair: nil) {
+            if pairCount > 0 { showRack(key: Self.rackKey(pair: 0), activate: activate) }
+            return
+        }
         let pair = Self.rackPair(key: key)
         let sourceChain = Self.rackSourceChain(key: key)
         if let pair, pair >= pairCount { return }
@@ -3414,8 +3430,8 @@ final class RouterModel: ObservableObject {
             return
         }
         do {
-            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid)
-            capturing = captureDevice?.uid
+            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
+            capturing = captureKey
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
@@ -3524,7 +3540,7 @@ final class RouterModel: ObservableObject {
             errorMessage = String(localized: "Output device was disconnected.")
         } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
             start()
-        } else if isRunning, capturing != captureDevice?.uid {
+        } else if isRunning, capturing != captureKey {
             // The chosen capture device was unplugged (system output now) or is back.
             start()
         }

@@ -11,6 +11,16 @@ version uses too.
 
 ## Unreleased
 
+- Command line: `masterchain quit`, `masterchain restart` (quits and launches again),
+  `masterchain restart-audio` (and `masterchain://quit`, `masterchain://restart-audio`).
+- The rack with all chains side by side is gone: a rack shows one chain (an output pair's, the
+  stereo mix's, a mix's, a mixer source's); the rack button in the menu lists them. A saved
+  rack with all chains opens as 1/2's.
+- Menu: "Capture" is now "Stereo mix" (what the stereo mix takes); the same choice in the
+  mixer, below the stereo mix's outputs, and in the settings. New: "All interfaces" – every
+  application, wherever it plays (a global tap).
+- Minimal title bars switched off: the title bar's buttons and the outputs' badge go back into
+  it, and it is a normal title bar again.
 - Menu: the outputs' routing as one card per output pair – its label and the driver's names,
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs); below, a row per channel (L/R and its

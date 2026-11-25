@@ -160,12 +160,7 @@ private struct AudioSettings: View {
                     Text(device.name).tag(device.uid)
                 }
             }
-            Picker("Stereo mix: capture", selection: $model.captureUID) {
-                Text("All applications (system output)").tag("")
-                ForEach(model.devices) { device in
-                    Text(device.name).tag(device.uid)
-                }
-            }
+            StereoMixCapturePicker(title: Text("Stereo mix takes"))
             HStack {
                 Text(model.isRunning ? "MasterChain plays" : "MasterChain is stopped")
                     .foregroundStyle(.secondary)
@@ -294,9 +289,6 @@ private struct RackSettings: View {
         Section("Racks") {
             Toggle("Compact racks (only the plugins' graphics and the EQ curves)", isOn: $model.rackCompact)
             Toggle("Save and open racks with chains", isOn: $model.rackWindowsWithChains)
-            #if !MINIMAL
-            Button("Rack with all chains…") { model.showRack() }
-            #endif
         }
         Section("Windows") {
             Toggle("Glass windows", isOn: $model.glassWindows)

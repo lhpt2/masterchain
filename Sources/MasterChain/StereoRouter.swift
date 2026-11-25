@@ -436,7 +436,8 @@ final class StereoRouter {
     }
 
     /// `captureUID`: the device whose output is captured; `nil` for the system output.
-    func start(outputDeviceUID: String, captureUID: String? = nil) throws {
+    /// `captureAll`: everything that plays, on every device.
+    func start(outputDeviceUID: String, captureUID: String? = nil, captureAll: Bool = false) throws {
         stop()
         // Core Audio tears a destroyed aggregate device down in the background; one created
         // right after it with the same sub-devices (e.g. interface + BlackHole) can stay
@@ -446,8 +447,9 @@ final class StereoRouter {
             if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
         }
         do {
-            try createTap(deviceUID: captureUID ?? CA.defaultOutputDeviceUID())
-            capturedUID = captureUID ?? CA.defaultOutputDeviceUID()
+            // Every device: a global stereo tap (no device of its own to follow).
+            try createTap(deviceUID: captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID()))
+            capturedUID = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
             try createAggregate(outputDeviceUID: outputDeviceUID)
             // The interface's own inputs (of each sub-device of a chosen aggregate).
             let interfaces = CA.aggregateSubDevices(ofUID: outputDeviceUID)?.uids ?? [outputDeviceUID]

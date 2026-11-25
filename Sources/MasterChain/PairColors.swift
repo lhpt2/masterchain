@@ -233,6 +233,15 @@ enum PairWindowTint {
             let underTitleBar = minimal && style != .subtle
             if underTitleBar != window.styleMask.contains(.fullSizeContentView) {
                 if underTitleBar { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+                // AppKit leaves the title bar's accessories (the outputs' badge, the controls)
+                // where they were after this change: added again, they go back into the bar.
+                let accessories = window.titlebarAccessoryViewControllers
+                for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
+                for accessory in accessories { window.addTitlebarAccessoryViewController(accessory) }
+            }
+            // Back from minimal without a tint or glass: a normal title bar again.
+            if !minimal, color == nil, !UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
+                window.titlebarAppearsTransparent = false
             }
         }
         if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {

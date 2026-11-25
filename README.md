@@ -235,7 +235,7 @@ the chain are stored too: position, size, placement and gain staging strips. *Re
 screen). Both options are on by default. A separate option, *Save and restore the rack window and
 plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
 placement) and each effect's size in the rack; loading the chain opens that rack window at the same
-place. (The rack with all chains side by side belongs to no single chain and isn't saved.) FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
+place. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
 launches: its last state (the default), or a saved chain with all its settings, including its FX
 window positions. The setting is per pair and audio interface. Each EQ in a loaded chain gets its own copy of the
 saved settings, so loading a chain never changes other EQs.
@@ -280,9 +280,10 @@ masterchain chain 3/4 "Vocal"
 - `masterchain effects [show|hide|toggle] [output]` shows, hides or toggles the effects window
   (with an output: shows that pair)
 - `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
-  output: the rack with all chains)
+  output: the chain of 1/2)
 - `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
-- `masterchain start`, `stop`, `toggle` switch the audio on or off
+- `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
+  anew; `quit` quits MasterChain, `restart` quits it and launches it again
 - `masterchain list scenes` or `list chains` lists what's saved
 
 The same works with `open "masterchain://scene?name=Live"` or
@@ -338,7 +339,7 @@ switch between the effects of the chain). The list is the default; the view you 
 effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
 bar, next to the outputs they are on. FX windows get a tinted title bar and a thin colored frame; EQ windows get a hint of color in the title bar and a hairline frame, the
 effects window the faintest tint in its title bar; a rack of a single chain is framed and tinted
-like a column of the full rack; in the rack with all chains, each column has a thin colored frame.
+with a thin colored frame.
 
 **Glass windows** (in the menu's *…* button) gives the rack, effects, FX and EQ windows a
 translucent background: Liquid Glass on macOS 26 (when built with Xcode 26), the frosted blur of
@@ -415,9 +416,9 @@ MasterChain plays to.
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
 staging, the effects window and the placement buttons.
 
-**Rack** in the menu opens a window with all chains side by side, one column per pair. The
-arrow next to it (or the button in a column's header) opens a single chain in a rack window
-of its own, so you can place each chain separately. Each rack window has its own placement, size
+**Rack** in the menu opens one chain in a rack window of its own – an output pair's, the stereo
+mix's or a mix's (the mixer's strips open their sources' and mixes' racks too) – so you can place
+each chain separately. Each rack window has its own placement, size
 and position. The rack shows each chain's volume, EQ curves and
 the plugins' graphics, each effect with a power button (a bypassed effect shrinks to its line). JSFX plugins without graphics show
 their controls (sliders and menus) right in the rack. For plugins with graphics and for the

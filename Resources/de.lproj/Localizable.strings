@@ -574,7 +574,6 @@
 "Windows" = "Fenster";
 "Restart audio" = "Audio neu starten";
 "Effects window…" = "Effektfenster …";
-"Set every point on its own (not left and right together)" = "Jeden Punkt einzeln setzen (nicht links und rechts zusammen)";
 "A channel plays the stereo mix (its L, its R, or both: L+R) or an input; the mixes are added on the pair, through its chain. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang; die Mixe kommen auf dem Paar dazu, durch seine Kette. Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";
 "All interfaces (every app, wherever it plays)" = "Alle Interfaces (jede App, wo sie auch spielt)";
 "What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain" = "Was der Stereomix aufnimmt: die Apps auf der Systemausgabe (folgt Systemeinstellungen → Ton), die Apps auf allen Interfaces oder die auf einem Gerät – z. B. BlackHole, damit nur sie durch MasterChain laufen";
@@ -586,7 +585,6 @@
 "Input routing" = "Eingangsrouting";
 "Output routing" = "Ausgangsrouting";
 "Applications, inputs and MasterChain devices into the mixes and the stereo mix (an application in no mix plays in the stereo mix)." = "Apps, Eingänge und MasterChain-Geräte in die Mixe und den Stereomix (eine App in keinem Mix spielt im Stereomix).";
-"The stereo mix and the mixes onto the outputs, through their chains: a click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. Both on a channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten: Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. Beide auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
 "In the stereo mix" = "Im Stereomix";
 "Into the stereo mix (out of its mixes)" = "In den Stereomix (aus seinen Mixen)";
 "In %@ – click: out" = "In %@ – Klick: heraus";
@@ -603,3 +601,8 @@
 "A scene chosen for launch (General) takes precedence." = "Eine für den Start gewählte Szene (Allgemein) hat Vorrang.";
 "Show JSFX presets folder" = "JSFX-Presetordner zeigen";
 "Show Audio Unit presets folder" = "Audio-Unit-Presetordner zeigen";
+"Route channels individually" = "Kanäle einzeln routen";
+"Channels individually" = "Kanäle einzeln";
+"Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt.";
+"Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only (also in the routing matrix)." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt (auch in der Routing-Matrix).";
+"The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Route channels individually”, only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Kanäle einzeln routen“ nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";

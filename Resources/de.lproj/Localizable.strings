@@ -640,3 +640,14 @@
 "Click to open, drag to move (⌘: duplicate)" = "Klicken zum Öffnen, ziehen zum Verschieben (⌘: duplizieren)";
 "Open" = "Öffnen";
 "Turn on" = "Einschalten";
+"Load parts" = "Teile laden";
+"%@…" = "%@…";
+"Saves the setup of “%@” – the parts chosen below." = "Speichert das Setup von „%@“ – die unten gewählten Teile.";
+"Load parts of “%@”" = "Teile von „%@“ laden";
+"Only the parts chosen below change; the rest stays as it is." = "Nur die unten gewählten Teile ändern sich; der Rest bleibt, wie er ist.";
+"Output routing and volumes" = "Routing und Lautstärken der Ausgänge";
+"Output effect chains (with bypass and auto gain)" = "Effektketten der Ausgänge (mit Bypass und Auto-Gain)";
+"Input mixer (mixes, the sources' chains and input gains)" = "Eingangsmixer (Mixe, Ketten und Eingangs-Gain der Quellen)";
+"What the stereo mix takes" = "Was der Stereomix abgreift";
+"Display settings" = "Darstellung";
+"Window positions (plugin and rack windows)" = "Fensterpositionen (Plugin- und Rackfenster)";

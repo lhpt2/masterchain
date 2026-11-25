@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Scenes: saving asks which parts to save (output routing and volumes, output chains, the input
+  mixer, what the stereo mix takes, colors, display, windows – remembered); "Load parts" loads
+  only some of a scene's parts (the rest stays). Scenes take the sources' input gains along.
 - Mixer: an effect's context menu (on its name) opens, bypasses, replaces (the plugin browser)
   or removes it.
 - Audio Units (Full): an interface moves between places (effects window, its own window, rack,

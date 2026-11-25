@@ -808,6 +808,7 @@ private struct StripFXList<Link: View>: View {
                 .buttonStyle(.borderless)
                 .help(editorHelp)
             }
+            GeometryReader { geo in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(effects) { slot in
@@ -883,20 +884,23 @@ private struct StripFXList<Link: View>: View {
                         // Dropped on it: placed before it.
                         .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
                     }
+                    if effects.isEmpty {
+                        Text("No effects").font(.caption2).foregroundStyle(.tertiary)
+                    }
                 }
+                // As high as the space, so all of it – below and beside the effects, also when
+                // there are some – takes a double-click (opens the plugin browser) and a drop
+                // (the effect goes at the end). The effects take their own clicks.
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+                .background(
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } }
+                )
+                .modifier(EffectDropTarget(pair: chainIndex, before: nil))
             }
-            if effects.isEmpty {
-                Text("No effects").font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        // The empty space: a double-click opens the plugin browser, a drop puts the effect at
-        // the end.
-        .background(
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } }
-        )
-        .modifier(EffectDropTarget(pair: chainIndex, before: nil))
         .modifier(StripTop())
     }
 }

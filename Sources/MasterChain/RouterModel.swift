@@ -1417,6 +1417,42 @@ final class RouterModel: ObservableObject {
         mixerStripWidths = [:]
     }
 
+    /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
+    @Published private(set) var mixerHiddenViews: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "mixerHiddenViews") ?? []) {
+        didSet { defaults.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
+    }
+
+    /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
+    func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
+        !mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
+    }
+
+    func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
+        let key = "\(strip.uuidString)/\(slotID.uuidString)"
+        if shown { mixerHiddenViews.remove(key) } else { mixerHiddenViews.insert(key) }
+    }
+
+    /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
+    /// graphics, an Audio Unit's interface (not with "Reduce graphics load").
+    func hasMixerView(_ slot: EffectSlot) -> Bool {
+        switch slot.kind {
+        case .eq(let profileID): return eqProfile(profileID) != nil
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            return jsfxInfo(slot.id)?.hasGraphics == true
+            #else
+            return false
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return audioUnit(slot.id) != nil && !reduceGraphics
+            #else
+            return false
+            #endif
+        }
+    }
+
     let mixerWindow = InputMixerWindow()
 
     func showMixer() {

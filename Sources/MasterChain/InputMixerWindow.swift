@@ -66,7 +66,6 @@ private struct StereoWidthKey: PreferenceKey {
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
     @State private var stereoWidth: CGFloat = 0
-    @AppStorage("mixerMiniViews") private var showsMiniViews = true
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
 
@@ -116,9 +115,6 @@ struct InputMixerView: View {
                     .font(.callout)
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
                 }
-                Toggle("Plugin views", isOn: $showsMiniViews)
-                    .toggleStyle(.checkbox)
-                    .help("Small views of the effects in the strips (EQ curves, JSFX graphics, Audio Unit interfaces)")
                 Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     .toggleStyle(.checkbox)
                     .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
@@ -573,7 +569,6 @@ private struct SourceStrip: View {
 /// button for the effects window, the chain's power button.
 private struct SourceFXList: View {
     @EnvironmentObject private var model: RouterModel
-    @AppStorage("mixerMiniViews") private var showsMiniViews = true
     let mix: InputMix
     let source: MixSource
 
@@ -609,6 +604,8 @@ private struct SourceFXList: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(effects) { slot in
+                        let hasView = model.hasMixerView(slot)
+                        let showsView = hasView && model.showsMixerView(slot.id, in: source.id)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 2) {
                                 // Bypass, like in the effects window.
@@ -624,12 +621,37 @@ private struct SourceFXList: View {
                                         .strikethrough(slot.bypassed)
                                 }
                                 .buttonStyle(.plain)
+                                // Its small view in this strip, on or off (each effect, each strip).
+                                if hasView {
+                                    Button {
+                                        model.setShowsMixerView(!showsView, slot.id, in: source.id)
+                                    } label: {
+                                        Image(systemName: showsView ? "eye" : "eye.slash")
+                                            .font(.caption2)
+                                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
+                                }
                             }
                             .padding(.horizontal, 3)
                             .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+                            .contextMenu {
+                                if hasView {
+                                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
+                                        model.setShowsMixerView(!showsView, slot.id, in: source.id)
+                                    }
+                                    Button("Show all plugin views in this strip") {
+                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: source.id) }
+                                    }
+                                    Button("Hide all plugin views in this strip") {
+                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: source.id) }
+                                    }
+                                }
+                            }
                             // Like the menu's one-plugin view, small: its curve, graphics or
                             // interface – the others just as an entry.
-                            if showsMiniViews {
+                            if showsView {
                                 StripMiniView(slot: slot, place: "mixer-\(mix.id.uuidString)")
                                     .opacity(slot.bypassed ? 0.5 : 1)
                             }

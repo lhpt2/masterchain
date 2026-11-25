@@ -9,8 +9,7 @@
   - Set aside: sending PCM over a local WebSocket (needs a jitter buffer, resampling, a token).
   - Firefox's `media.cubeb.sandbox = false` didn't give a process per site.
 - **Fewer audio restarts – what's left** – format changes (sample rate, channels) still set
-  audio up anew; an application started after audio was set up gets a tap of its own when it
-  is first captured.
+  audio up anew.
 - **"All interfaces" as the stereo mix – what's left** – what plays only to MasterChain devices
   is left out; a process that plays to a MasterChain device and elsewhere too (a browser with
   one tab sent there) still comes into the stereo mix with all of it.

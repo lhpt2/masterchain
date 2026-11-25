@@ -389,3 +389,6 @@
 "– device not connected –" = "– Gerät nicht verbunden –";
 "Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain" = "Wessen Ausgabe MasterChain über seine Ausgänge spielt: die Systemausgabe (folgt Systemeinstellungen → Ton) oder ein anderes Gerät – z. B. BlackHole, damit nur die Apps, die dort spielen, durch MasterChain laufen";
 "Chain – bypassed" = "Kette – überbrückt";
+"Distinct colors automatically" = "Farben automatisch unterscheidbar";
+"Colors you didn't choose are spread evenly over all output pairs, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare verteilt, damit sich alle unterscheiden";
+"Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)" = "Minimale Titelleiste für das Fenster dieses Plugins (der Inhalt reicht darunter; ⌘-Ziehen bewegt das Fenster)";

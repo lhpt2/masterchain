@@ -297,8 +297,32 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
+    /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
+    @Published private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
+        ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
+            .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }) {
+        didSet {
+            defaults.set(Dictionary(uniqueKeysWithValues: pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
+                         forKey: "pluginMinimalTitleBars")
+        }
+    }
+
+    /// Whether a plugin's window has a minimal title bar: its own choice, else the setting.
+    func pluginMinimalTitleBar(_ slotID: UUID) -> Bool {
+        pluginMinimalTitleBars[slotID] ?? minimalTitleBars
+    }
+
+    func setPluginMinimalTitleBar(_ on: Bool, for slotID: UUID) {
+        // The same as the setting for all: no choice of its own.
+        pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
+    }
+
     @Published var minimalTitleBars: Bool {
-        didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
+        didSet {
+            defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
+            // Switched for all: every plugin window follows (their own choices go).
+            if minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
+        }
     }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
@@ -309,16 +333,38 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
-    /// The preset color of a pair, or `nil` if it has a custom color.
+    /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
+    /// over all output pairs (instead of the eight standard colors).
+    @Published var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+        didSet { defaults.set(distinctColors, forKey: "distinctColors") }
+    }
+
+    /// A pair's color when none was chosen: the standard colors in turn, or (`distinctColors`)
+    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
+    private func automaticColor(_ pair: Int) -> Color {
+        guard distinctColors else { return PairColor.standard(for: pair).color }
+        let count = max(pairCount, 1)
+        // Every other one half a step further on, so neighbours aren't next to each other on the
+        // color wheel.
+        let ordered = pair % 2 == 0 ? pair / 2 : (count + 1) / 2 + pair / 2
+        let hue = Double(ordered % count) / Double(count)
+        let dark = count > 12 && pair % 3 == 2
+        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        guard let saved = pairColors[String(pair)] else { return distinctColors ? nil : .standard(for: pair) }
         return PairColor(rawValue: saved)
     }
 
-    /// The pair's color (preset or custom), whether or not color coding is on.
+    /// The pair's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
-        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
-        return (pairColorChoice(pair) ?? .standard(for: pair)).color
+        if let saved = pairColors[String(pair)] {
+            if let custom = PairColor.color(hex: saved) { return custom }
+            if let preset = PairColor(rawValue: saved) { return preset.color }
+        }
+        return automaticColor(pair)
     }
 
     /// The pair's color, or `nil` if color coding is off.

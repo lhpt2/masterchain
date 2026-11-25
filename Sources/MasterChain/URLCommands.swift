@@ -13,6 +13,8 @@ import MasterChainCore
 ///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: all chains)
 ///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
+///     masterchain://restart-audio                                 (audio set up anew)
+///     masterchain://quit                                          (MasterChain quits)
 @MainActor
 final class URLCommandHandler: NSObject {
     private weak var model: RouterModel?
@@ -44,6 +46,10 @@ extension RouterModel {
         case "start": if !isRunning { start() }
         case "stop": if isRunning { stop() }
         case "toggle": toggleRunning()
+        case "restart-audio":
+            stop()
+            start()
+        case "quit": NSApp.terminate(nil)
         case "scene", "state":
             guard let name = value("name"), let scene = savedScenes().first(where: { $0.name.lowercased() == name.lowercased() }) else {
                 errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")

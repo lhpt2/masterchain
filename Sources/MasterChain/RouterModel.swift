@@ -3251,6 +3251,8 @@ final class RouterModel: ObservableObject {
                 guard let node else { return nil }
                 node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
                 node.setWet(slot.wet)
+                // Its dry signal as late as the effect (dry and wet line up).
+                node.setLatency(node.latencyFrames(sampleRate: sampleRate))
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }

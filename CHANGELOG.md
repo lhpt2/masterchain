@@ -9,7 +9,11 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.6.1 – 2026-11-25 (`feature-firefox-tabs`)
+
+1.6 plus the Firefox extension MasterChain Tabs 1.6.1 (`Extensions/firefox`, `make firefox`).
+
+## 1.6 – 2026-11-25
 
 - Command line: `masterchain quit`, `masterchain restart` (quits and launches again),
   `masterchain restart-audio` (and `masterchain://quit`, `masterchain://restart-audio`).
@@ -35,6 +39,8 @@ version uses too.
 - Effects: dry/wet per effect (0–100 %, in the gain staging: in the effects window, the racks
   and the plugin windows), saved with chains and scenes, also on Linux (engine:
   `mc_stage_set_mix`). "Out = In" moved to the input side, dry/wet sits with the output.
+  The dry signal follows the effect's latency (Audio Units' reported latency, JSFX's
+  `pdc_delay`), so dry and wet line up (engine: `mc_stage_set_latency`).
 - Plugin windows: a minimal title bar per plugin (the button next to gain staging), instead of
   only the setting for all. ⌘-drag anywhere in a plugin window moves it – where the content
   reaches under a minimal title bar, a plain drag goes to the plugin (e.g. an EQ adds points).

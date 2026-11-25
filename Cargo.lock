@@ -1700,6 +1700,7 @@ dependencies = [
 name = "masterchain-ffi"
 version = "1.6.0"
 dependencies = [
+ "masterchain-clap",
  "masterchain-core",
  "masterchain-engine",
  "masterchain-ysfx",

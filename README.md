@@ -22,6 +22,10 @@
 > chain was made with a bigger version. Parts of this README
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
 > Graphics and Full, about the rack not to Minimal.
+>
+> **Version numbers:** Minimal is the Swift version and counts on its own (1.0.x, tags
+> `v1.0.x-minimal`); Full, Graphics and Basic are built on the Rust foundation and share one
+> number (1.6 and later).
 
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A

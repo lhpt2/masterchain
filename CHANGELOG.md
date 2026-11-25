@@ -21,6 +21,10 @@ version uses too.
   application, wherever it plays (a global tap).
 - Minimal title bars switched off: the title bar's buttons and the outputs' badge go back into
   it, and it is a normal title bar again.
+- Mixer: all faders at one height in every strip (the space below them is the same in all:
+  the mixes' and the stereo mix's outputs, nothing in the sources').
+- Rename the mixes and the MasterChain devices in the mixer (their strips' menus) and in the
+  graph (the nodes' menus) too.
 - Menu: the outputs' routing as one card per output pair – its label and the driver's names,
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs); below, a row per channel (L/R and its

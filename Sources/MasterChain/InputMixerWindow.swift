@@ -57,6 +57,27 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
     }
 }
 
+/// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
+/// outputs and what it takes; nothing in a source's), so all faders line up.
+private let stripFooterHeight: CGFloat = 60
+
+/// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
+/// ends, or nil when cancelled.
+@MainActor
+func askForNewName(_ title: String, current: String, info: String? = nil) -> String? {
+    let alert = NSAlert()
+    alert.messageText = title
+    if let info { alert.informativeText = info }
+    let field = NSTextField(string: current)
+    field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+    alert.accessoryView = field
+    alert.addButton(withTitle: String(localized: "Rename"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
+    alert.window.initialFirstResponder = field
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 /// The stereo mix panel's width (the mixes leave room for it at their end).
 private struct StereoWidthKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -632,10 +653,22 @@ private struct SourceStrip: View {
             }
 
             DecibelText(db: source.gainDB)
+
+            // As high as the mixes' outputs below their faders: all faders at one height.
+            Color.clear.frame(height: stripFooterHeight)
         }
         // In the stereo mix (on the right) its left edge resizes it.
         .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
         .contextMenu {
+            if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
+                Button(String(localized: "Rename “\(name)”…")) {
+                    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
+                                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+                        model.renameMasterChainDevice(uid, to: new)
+                    }
+                }
+                Divider()
+            }
             Button("Effects…") { openChain() }
             #if !MINIMAL
             Button("Rack…") { model.showSourceRack(source, in: mix.id) }
@@ -922,19 +955,28 @@ private struct MixStrip: View {
 
             DecibelText(db: mix.volumeDB)
 
-            // Where it plays, below its fader.
+            // Where it plays, below its fader (as high in every strip: the faders line up).
             VStack(alignment: .leading, spacing: 2) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 OutputPairsMenu(mix: mix)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
+            Button("Rename…") { renameMix() }
+            Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
     }
+
+    private func renameMix() {
+        if let name = askForNewName(String(localized: "Rename “\(model.mixName(index))”"), current: mix.name) {
+            model.updateMix(mix.id) { $0.name = name }
+        }
+    }
+
 }
 
 /// The stereo mix (the captured sum): every application that is in no input mix. Its volume and
@@ -986,7 +1028,7 @@ private struct MainMixStrip: View {
                     .labelsHidden()
                     .controlSize(.small)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo", fromLeading: true))
     }

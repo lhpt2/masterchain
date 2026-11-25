@@ -2826,7 +2826,9 @@ final class RouterModel: ObservableObject {
             var error: String?
             made = CLAPWindowController(
                 title: pluginWindowTitle(slotID), node: node, slotID: slotID, model: self,
-                placement: pluginWindowPlacement(slotID), onPlacementChange: onPlacementChange,
+                placement: pluginWindowPlacement(slotID),
+                showGainStaging: pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
                 onClose: { [weak self] in
                     onClose()
                     self?.releaseCLAPInterface(slotID, place: "window")

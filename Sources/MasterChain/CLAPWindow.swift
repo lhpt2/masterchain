@@ -13,7 +13,9 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     private let state: PluginWindowState
     /// The instance it shows.
     let node: CLAPNode
+    /// The plugin's interface in the middle, the gain staging strips left and right.
     private let host = FlippedView()
+    private let content: CLAPWindowContentView
     private let onClose: () -> Void
     private var observers: [AnyCancellable] = []
     private var timer: Timer?
@@ -22,16 +24,19 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     var onChange: (() -> Void)?
 
     init?(title: String, node: CLAPNode, slotID: UUID, model: RouterModel, placement: RackPlacement,
-          onPlacementChange: @escaping (RackPlacement) -> Void, onClose: @escaping () -> Void, error: inout String?) {
+          showGainStaging: Bool,
+          onPlacementChange: @escaping (RackPlacement) -> Void, onGainStagingChange: @escaping (Bool) -> Void,
+          onClose: @escaping () -> Void, error: inout String?) {
         self.node = node
         self.onClose = onClose
-        state = PluginWindowState(placement: placement, showGainStaging: false)
+        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
+        content = CLAPWindowContentView(host: host, slotID: slotID, model: model, showStrips: showGainStaging)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
                           styleMask: [.titled, .closable, .miniaturizable],
                           backing: .buffered, defer: false)
         super.init()
         window.title = title
-        window.contentView = host
+        window.contentView = content
         window.isReleasedWhenClosed = false
         window.delegate = self
         CommandDragMovesWindow.install(on: window)
@@ -63,6 +68,19 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
                 self.onChange?()
             }
         })
+        observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
+            onGainStagingChange(show)
+            // Deferred: never resize a window from inside a SwiftUI update.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let pluginSize = self.host.frame.size
+                    self.content.showStrips = show
+                    self.setContentSize(pluginSize)
+                    self.onChange?()
+                }
+            }
+        })
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
             PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
@@ -89,16 +107,18 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         setContentSize(taken)
     }
 
+    /// The window around the plugin's size (plus the strips, if shown).
     private func setContentSize(_ size: CGSize) {
         settingSize = true
-        window.setContentSize(size)
+        content.pluginSize = size
+        window.setContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height))
         settingSize = false
     }
 
     /// The user resized the window: the plugin gets the size (adjusted to what it can be).
     func windowDidResize(_ notification: Notification) {
         guard !settingSize, node.guiCanResize else { return }
-        let size = host.bounds.size
+        let size = NSSize(width: max(content.bounds.width - content.stripsWidth, 50), height: content.bounds.height)
         if let taken = node.setGUISize(size), abs(taken.width - size.width) > 1 || abs(taken.height - size.height) > 1 {
             setContentSize(taken)
         }
@@ -107,7 +127,7 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     var windowState: ChainPreset.WindowState {
         let frame = window.frame
         return ChainPreset.WindowState(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height,
-                                       placement: state.placement.rawValue, showsGainStaging: false)
+                                       placement: state.placement.rawValue, showsGainStaging: state.showGainStaging)
     }
 
     func show() {
@@ -127,7 +147,8 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         // The position; the size too if the plugin can take it (else it is the plugin's own).
         let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
         if node.guiCanResize {
-            let size = window.contentRect(forFrameRect: frame).size
+            let outer = window.contentRect(forFrameRect: frame).size
+            let size = NSSize(width: max(outer.width - content.stripsWidth, 50), height: outer.height)
             if let taken = node.setGUISize(size) { setContentSize(taken) }
         }
         if visible { window.setFrameOrigin(frame.origin) }
@@ -141,6 +162,62 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
     func windowDidMove(_ notification: Notification) { onChange?() }
     func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
+}
+
+/// A CLAP window's content: the gain staging strips left and right (when shown), the plugin's
+/// interface between them at its own size (laid out by hand, like the Audio Unit windows).
+final class CLAPWindowContentView: NSView {
+    private let host: NSView
+    private let left: NSView
+    private let right: NSView
+    /// The plugin interface's size (the window is made around it).
+    var pluginSize = NSSize(width: 400, height: 300) { didSet { layoutParts() } }
+    var showStrips: Bool {
+        didSet {
+            left.isHidden = !showStrips
+            right.isHidden = !showStrips
+            layoutParts()
+        }
+    }
+    var stripsWidth: CGFloat { showStrips ? 2 * GainStagingSideStrip.width : 0 }
+
+    init(host: NSView, slotID: UUID, model: RouterModel, showStrips: Bool) {
+        self.host = host
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
+        leftHost.sizingOptions = []
+        rightHost.sizingOptions = []
+        left = leftHost
+        right = rightHost
+        self.showStrips = showStrips
+        super.init(frame: .zero)
+        autoresizesSubviews = false
+        addSubview(host)
+        addSubview(left)
+        addSubview(right)
+        left.isHidden = !showStrips
+        right.isHidden = !showStrips
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) { layoutParts() }
+
+    override func layout() {
+        super.layout()
+        layoutParts()
+    }
+
+    private func layoutParts() {
+        let strip = showStrips ? GainStagingSideStrip.width : 0
+        let area = bounds
+        left.frame = NSRect(x: 0, y: 0, width: strip, height: area.height)
+        right.frame = NSRect(x: area.width - strip, y: 0, width: strip, height: area.height)
+        // The plugin between the strips (the window is made around its size).
+        host.frame = NSRect(x: strip, y: 0, width: max(area.width - 2 * strip, 0), height: area.height)
+    }
 }
 
 /// The view a CLAP plugin's interface is put into (top-left origin, like the plugins expect).

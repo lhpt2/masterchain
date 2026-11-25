@@ -479,3 +479,20 @@ fn a_mix_plays_swapped_on_the_pairs_chosen() {
     assert_eq!(out[2], [-0.5; 2]);
     assert_eq!(out[3], [0.25; 2]);
 }
+
+#[test]
+fn a_mix_s_sides_go_where_they_are_set_on_each_pair() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(2, None);
+    let mut inputs = signal(1);
+    inputs.apps = vec![(vec![0.25], vec![-0.5])];
+    let params = handle.params().clone();
+    params.set_routes(&[Off, Off]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0b1, &[source(0, 1.0, 1.0)]);
+    // Its left on both channels, its right nowhere.
+    params.set_mix_routes(0, 0b1, 0b1, 0, 0);
+    let out = run(&mut core, &inputs, 1, 2);
+    assert_eq!(out[0], [0.25]);
+    assert_eq!(out[1], [0.25]);
+}

@@ -22,10 +22,11 @@ version uses too.
   output pairs, mixes and the stereo mix, so each looks different.
 - Routing matrix (new small window; "Matrix" above the outputs in the menu), as in REAPER:
   the output channels across, grouped by pair, what can play on them down – the stereo mix's
-  L, R and L+R and the inputs (a click chooses a channel's source, another click turns it off),
-  and the input mixes' L and R (on a pair as they are, or swapped: their right on the pair's
-  left). ⇄ swaps a pair's left and right, the mixes on it included. Mixes remember per pair
-  whether they play swapped (engine: `mc_engine_set_mix_swapped`).
+  L and R (both on a channel: L+R), the inputs, the input mixes' L and R. A click sets a pair's
+  left and right together (as they are, or swapped; again: off); with "Set every point on its
+  own" each point alone – also a mix's (e.g. its left on both channels). ⇄ swaps a pair's left
+  and right, the mixes on it included. Mixes keep their points per pair (engine:
+  `mc_engine_set_mix_routes`).
 - Settings window (⋯ → Settings…, ⌘,): all settings by category in a sidebar – General,
   Audio, Routing & colors, Mixer, Effects & plugins, Racks & windows, Scenes, Advanced – with a
   search; each setting stays where it was too (both places change the same value).

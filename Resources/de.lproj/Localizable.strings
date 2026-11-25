@@ -520,7 +520,6 @@
 "Stereo mix R" = "Stereomix R";
 "Stereo mix L+R" = "Stereomix L+R";
 "Inputs" = "Eingänge";
-"A channel plays one source of the stereo mix or an input (click again: off); mixes are added on the pair (as they are or swapped), through its chain. ⇄ swaps a pair's left and right." = "Ein Kanal spielt eine Quelle des Stereomixes oder einen Eingang (nochmal klicken: aus); Mixe kommen auf dem Paar dazu (wie sie sind oder vertauscht), durch seine Kette. ⇄ tauscht links und rechts eines Paars.";
 "Swap left and right of %@" = "Links und rechts von %@ tauschen";
 "%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
 "Play %@ on %lld" = "%@ auf %lld spielen";
@@ -575,3 +574,5 @@
 "Windows" = "Fenster";
 "Restart audio" = "Audio neu starten";
 "Effects window…" = "Effektfenster …";
+"Set every point on its own (not left and right together)" = "Jeden Punkt einzeln setzen (nicht links und rechts zusammen)";
+"A channel plays the stereo mix (its L, its R, or both: L+R) or an input; the mixes are added on the pair, through its chain. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang; die Mixe kommen auf dem Paar dazu, durch seine Kette. Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";

@@ -1055,7 +1055,7 @@ private struct OutputPairsMenu: View {
                     model.updateMix(mix.id) { mix in
                         if on {
                             mix.outputPairs.removeAll { $0 == pair }
-                            mix.swappedPairs.removeAll { $0 == pair }
+                            mix.pairRoutes[String(pair)] = nil
                         } else {
                             mix.outputPairs = (mix.outputPairs + [pair]).sorted()
                         }

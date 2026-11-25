@@ -236,6 +236,21 @@ pub unsafe extern "C" fn mc_engine_set_mix_swapped(engine: *mut McEngine, mix: u
     })
 }
 
+/// Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
+/// pair's left, left to right, right to left, right to right. Pairs with none set: as they are.
+/// Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_routes(engine: *mut McEngine, mix: usize, left_to_left: u64, left_to_right: u64,
+                                                  right_to_left: u64, right_to_right: u64) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        engine.params.set_mix_routes(mix, left_to_left, left_to_right, right_to_left, right_to_right);
+    })
+}
+
 /// An input mix (`mix` < MC_MAX_MIXES): whether it runs, its linear gain, the output pairs it
 /// is added to (bit n: pair n; 0: only where the routing takes it), its sources. Live.
 ///

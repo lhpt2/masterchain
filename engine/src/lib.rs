@@ -105,8 +105,10 @@ struct MixParams {
     gain: AtomicU32,
     /// A bit per output pair the mix is added to.
     outputs: AtomicU64,
-    /// A bit per output pair it plays on swapped (its right on the pair's left, and back).
-    swapped: AtomicU64,
+    /// Where its sides go on each output pair, a bit per pair each: its left to the pair's left,
+    /// its left to the pair's right, its right to the left, its right to the right. A pair
+    /// with none of them set gets left to left and right to right.
+    routes: [AtomicU64; 4],
     /// Per place: the mix source + 1 (0: none), the gains to the left and right.
     sources: Vec<(AtomicU32, AtomicU32, AtomicU32)>,
     /// Peaks since the last read (after the gain).
@@ -121,7 +123,7 @@ impl MixParams {
             active: AtomicBool::new(false),
             gain: AtomicU32::new(1f32.to_bits()),
             outputs: AtomicU64::new(0),
-            swapped: AtomicU64::new(0),
+            routes: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
             sources: (0..MAX_MIX_SOURCES)
                 .map(|_| (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)))
                 .collect(),
@@ -372,11 +374,20 @@ impl Params {
         self.main_balance[1].store(right.to_bits(), Ordering::Relaxed);
     }
 
+    /// Where a mix's sides go on its output pairs (a bit per pair each): left to the pair's
+    /// left, left to right, right to left, right to right. Pairs with none set: as they are
+    /// (left to left, right to right). Live.
+    pub fn set_mix_routes(&self, mix: usize, left_to_left: u64, left_to_right: u64, right_to_left: u64, right_to_right: u64) {
+        if let Some(settings) = self.mixes.get(mix) {
+            for (cell, mask) in settings.routes.iter().zip([left_to_left, left_to_right, right_to_left, right_to_right]) {
+                cell.store(mask, Ordering::Relaxed);
+            }
+        }
+    }
+
     /// The output pairs (a bit each) a mix plays on swapped: its right on the pair's left. Live.
     pub fn set_mix_swapped(&self, mix: usize, pairs: u64) {
-        if let Some(settings) = self.mixes.get(mix) {
-            settings.swapped.store(pairs, Ordering::Relaxed);
-        }
+        self.set_mix_routes(mix, 0, pairs, pairs, 0);
     }
 
     /// An input mix's balance: linear gains of its left and right side. Live.
@@ -869,11 +880,27 @@ fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>
             continue;
         }
         let [ml, mr] = &mix_buffers[mix];
-        // Swapped on this pair: its right on the left channel, its left on the right.
-        let (ml, mr) = if params.mixes[mix].swapped.load(Ordering::Relaxed) & (1u64 << pair) != 0 { (mr, ml) } else { (ml, mr) };
+        // Where its sides go on this pair (none set: as they are).
+        let bit = 1u64 << pair;
+        let routes = &params.mixes[mix].routes;
+        let mut set = [false; 4];
+        for (on, cell) in set.iter_mut().zip(routes.iter()) {
+            *on = cell.load(Ordering::Relaxed) & bit != 0;
+        }
+        if !set.iter().any(|&on| on) {
+            set = [true, false, false, true];
+        }
+        let [ll, lr, rl, rr] = set;
         if 2 * pair + 1 < channels {
-            buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
-            buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);
+            let (a, b) = buffers.split_at_mut(2 * pair + 1);
+            let (left, right) = (&mut a[2 * pair][..n], &mut b[0][..n]);
+            for i in 0..n {
+                let (l, r) = (ml[i], mr[i]);
+                if ll { left[i] += l }
+                if rl { left[i] += r }
+                if lr { right[i] += l }
+                if rr { right[i] += r }
+            }
         } else {
             buffers[2 * pair][..n]
                 .iter_mut()

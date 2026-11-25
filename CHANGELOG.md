@@ -9,6 +9,11 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Menu: the small output matrix in each pair's card goes across – the pair's channels down, the
+  stereo mix and up to six mixes across (each with its L and R).
+
 ## 1.6.1 – 2026-11-25 (`feature-firefox-tabs`)
 
 1.6 plus the Firefox extension MasterChain Tabs 1.6.1 (`Extensions/firefox`, `make firefox`).

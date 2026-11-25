@@ -512,7 +512,7 @@ struct RoutingView: View {
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
     /// How many mixes each pair's card shows (the others: in the routing matrix).
-    private static let mixesInMenu = 2
+    private static let mixesInMenu = 6
 
     private var shownPairs: Int { (shownChannels + 1) / 2 }
 
@@ -555,17 +555,12 @@ struct RoutingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                // A small output matrix: the stereo mix and the first mixes onto this pair's
-                // channels (all of them in the routing matrix).
-                HStack(spacing: 0) {
-                    Color.clear.frame(width: 120, height: 1)
-                    ForEach(channels, id: \.self) { channel in
-                        Text(channels.count == 1 ? "\(channel + 1)" : (channel % 2 == 0 ? "L" : "R"))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 18)
-                            .help(Text(name(channel)))
-                    }
+                // A small output matrix, wide and low: the pair's channels down, the stereo mix
+                // and the first mixes across (all of them in the routing matrix).
+                HStack(alignment: .bottom, spacing: 6) {
+                    OutputMatrix(channels: channels.first!..<(channels.last! + 1),
+                                 mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
+                                 cell: 22, labelWidth: 44, showsHeader: false, transposed: true)
                     Spacer(minLength: 0)
                     if model.inputMixes.count > Self.mixesInMenu {
                         Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
@@ -573,9 +568,6 @@ struct RoutingView: View {
                             .font(.caption)
                     }
                 }
-                OutputMatrix(channels: channels.first!..<(channels.last! + 1),
-                             mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
-                             cell: 18, labelWidth: 120, showsHeader: false)
             }
         }
         .padding(.vertical, 5)

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Renaming a MasterChain device no longer sets audio up anew: renamed in place, nothing changes;
+  made anew (macOS doesn't rename aggregate devices in place), its taps take the new device
+  live (audio is set up anew only if Core Audio refuses).
 - Scenes: saving asks which parts to save (output routing and volumes, output chains, the input
   mixer, what the stereo mix takes, colors, display, windows – remembered); "Load parts" loads
   only some of a scene's parts (the rest stays). Scenes take the sources' input gains along.

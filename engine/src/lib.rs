@@ -382,6 +382,8 @@ pub struct Params {
     sources: Vec<AtomicU32>,
     /// Per mix source: peaks (left, right) after its chain since the last read.
     source_peaks: Vec<[AtomicU32; 2]>,
+    /// Per mix source: linear gain before its chain (its input gain).
+    source_gains: Vec<AtomicU32>,
     /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
     /// gain before the routing, and its peaks since the last read.
     main_gain: AtomicU32,
@@ -406,6 +408,7 @@ impl Params {
             mixes: (0..=MAX_MIXES).map(|_| MixParams::new()).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            source_gains: (0..MAX_SOURCES).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
@@ -418,6 +421,15 @@ impl Params {
     pub fn set_sources(&self, sources: &[MixInput]) {
         for (k, cell) in self.sources.iter().enumerate() {
             cell.store(sources.get(k).copied().unwrap_or(MixInput::None).encode(), Ordering::Relaxed);
+        }
+    }
+
+    /// Per mix source (as in [`Params::set_sources`]): linear gain before its chain; sources
+    /// without an entry get 1. Live.
+    pub fn set_source_gains(&self, gains: &[f32]) {
+        for (k, cell) in self.source_gains.iter().enumerate() {
+            let gain = gains.get(k).copied().filter(|g| g.is_finite()).unwrap_or(1.0).max(0.0);
+            cell.store(gain.to_bits(), Ordering::Relaxed);
         }
     }
 
@@ -897,6 +909,13 @@ impl Core {
             l[filled..].fill(0.0);
             let filled = copy(b, r);
             r[filled..].fill(0.0);
+            // Its input gain, before the chain.
+            let gain = f32::from_bits(params.source_gains[k].load(Ordering::Relaxed));
+            if gain != 1.0 {
+                for s in l.iter_mut().chain(r.iter_mut()) {
+                    *s *= gain;
+                }
+            }
             let index = SOURCE_CHAIN_BASE + k;
             run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
             for (cell, side) in params.source_peaks[k].iter().zip([&*l, &*r]) {

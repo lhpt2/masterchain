@@ -34,6 +34,17 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
         showInDock(false)
     }
 
+    /// Shown on a chain with the plugin browser (Minimal: a 10-band EQ added right away).
+    func showBrowser(pair: Int) {
+        show(pair: pair, slot: nil)
+        guard model.chain(for: pair).count < EffectChain.maxSlotsPerPair else { return }
+        #if MINIMAL
+        if let id = model.addEQ(to: pair) { selection.slotID = id }
+        #else
+        selection.jsfxBrowser = .add
+        #endif
+    }
+
     func show(pair: Int?, slot: UUID?) {
         if let pair { selection.pair = pair }
         if let slot { selection.slotID = slot }
@@ -327,6 +338,10 @@ struct EffectsEditorView: View {
                         // below them, never into the rows.
                         slotRow(slot, index: index)
                             .fixedSize(horizontal: false, vertical: true)
+                            // Dragged to another place (or chain, ⌘: duplicated); a drop on it
+                            // puts the effect before it.
+                            .modifier(EffectDragSource(pair: selection.pair, slot: slot, name: model.slotName(slot)))
+                            .modifier(EffectDropTarget(pair: selection.pair, before: slot.id))
                     }
                     VStack {
                         if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
@@ -346,6 +361,8 @@ struct EffectsEditorView: View {
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity)
+                    // A drop below the effects: at the end.
+                    .modifier(EffectDropTarget(pair: selection.pair, before: nil))
                 }
                 .padding(.trailing, 4)
                 // At least as high as the list, so all of its empty space – below, between and
@@ -943,5 +960,76 @@ extension EnvironmentValues {
     var effectsDetailHeight: CGFloat {
         get { self[EffectsDetailHeightKey.self] }
         set { self[EffectsDetailHeightKey.self] = newValue }
+    }
+}
+
+/// Dragging effects between places and chains (mixer strips, the effects window): the text
+/// "masterchain-effect:<chain>:<slot ID>".
+enum EffectDrag {
+    static let prefix = "masterchain-effect:"
+
+    static func text(pair: Int, slot: UUID) -> String { "\(prefix)\(pair):\(slot.uuidString)" }
+
+    static func decode(_ text: String) -> (pair: Int, slot: UUID)? {
+        guard text.hasPrefix(prefix) else { return nil }
+        let parts = text.dropFirst(prefix.count).split(separator: ":")
+        guard parts.count == 2, let pair = Int(parts[0]), let slot = UUID(uuidString: String(parts[1])) else { return nil }
+        return (pair, slot)
+    }
+
+    /// Dropped onto chain `pair`, before `before` (nil: at the end): moved, or duplicated with
+    /// ⌘ held. False if it was no effect.
+    @MainActor
+    static func drop(_ items: [String], on pair: Int, before: UUID?, model: RouterModel) -> Bool {
+        guard let dragged = items.lazy.compactMap(decode).first else { return false }
+        let copy = NSEvent.modifierFlags.contains(.command)
+        model.transferSlot(dragged.slot, from: dragged.pair, to: pair, before: before, copy: copy)
+        return true
+    }
+}
+
+/// An effect's entry that can be dragged (when it belongs to a chain).
+struct EffectDragSource: ViewModifier {
+    let pair: Int?
+    let slot: EffectSlot
+    let name: String
+
+    func body(content: Content) -> some View {
+        if let pair {
+            content.draggable(EffectDrag.text(pair: pair, slot: slot.id)) {
+                Label(name, systemImage: "waveform")
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.25)))
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Where a dragged effect can be dropped: before an effect, or at a chain's end; a line shows
+/// where it goes.
+struct EffectDropTarget: ViewModifier {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int?
+    let before: UUID?
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if let pair {
+            content
+                .overlay(alignment: before == nil ? .bottom : .top) {
+                    if targeted {
+                        Capsule().fill(Color.accentColor).frame(height: 3).offset(y: before == nil ? 0 : -2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: String.self) { items, _ in
+                    EffectDrag.drop(items, on: pair, before: before, model: model)
+                } isTargeted: { targeted = $0 }
+        } else {
+            content
+        }
     }
 }

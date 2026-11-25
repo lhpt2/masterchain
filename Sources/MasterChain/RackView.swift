@@ -220,15 +220,13 @@ struct RackView: View {
             } else if let pair {
                 GeometryReader { geo in
                     ScrollView {
-                        RackPairView(pair: pair, inAllChainsRack: false)
+                        // The panel fills the window's height (its content as high as it needs).
+                        RackPairView(pair: pair, inAllChainsRack: false, fillHeight: geo.size.height - 24)
                             .padding(12)
                             .frame(width: max(geo.size.width - Self.scrollerReserve, model.rackNeededWidth(pair: pair) + 24, 100))
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
-                            })
                     }
                 }
-                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0) }
+                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0 + 24) }
             } else {
                 // All chains side by side, each column scrolling on its own. Columns share the
                 // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
@@ -240,11 +238,10 @@ struct RackView: View {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(model.chainPairs, id: \.self) { pair in
                                 ScrollView {
-                                    RackPairView(pair: pair, inAllChainsRack: true)
+                                    // Each panel fills the column's height.
+                                    RackPairView(pair: pair, inAllChainsRack: true,
+                                                 fillHeight: geo.size.height - Self.scrollerReserve - 24)
                                         .frame(width: max(width - Self.scrollerReserve, model.rackNeededWidth(pair: pair)))
-                                        .background(GeometryReader { g in
-                                            Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
-                                        })
                                 }
                                 .frame(width: max(width, model.rackNeededWidth(pair: pair) + Self.scrollerReserve))
                             }
@@ -269,6 +266,9 @@ private struct RackPairView: View {
     let pair: Int
     /// In the rack with all chains: offer to open this chain in a rack of its own.
     let inAllChainsRack: Bool
+    /// The panel (its colored frame) is at least this high: the rack window's height, so it
+    /// grows and shrinks with the window.
+    var fillHeight: CGFloat = 0
 
     /// Whether an effect appears in the compact rack: Audio Units only with their live interface
     /// (not while loading, after an error or with "Reduce graphics load").
@@ -329,6 +329,11 @@ private struct RackPairView: View {
             }
         }
         .padding(10)
+        // The height its content needs (the window follows it), before it fills the window.
+        .background(GeometryReader { g in
+            Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
+        })
+        .frame(maxWidth: .infinity, minHeight: max(fillHeight, 0), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .background {
             if let color = model.pairColor(pair) {

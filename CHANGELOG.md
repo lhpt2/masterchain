@@ -15,6 +15,8 @@ version uses too.
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
   above the knob.
 - Mixer: the values under the faders and above their knobs with their unit (dB).
+- Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
+  and shrink with the window.
 
 ## 1.4 – 2026-11-25
 

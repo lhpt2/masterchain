@@ -604,7 +604,7 @@
 "Unlink stereo pairs" = "Stereopaare entkoppeln";
 "Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt.";
 "Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only (also in the routing matrix)." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt (auch in der Routing-Matrix).";
-"The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs”, only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
+"The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with the chain open (unlinked), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit offener Kette (entkoppelt) nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
 "Found" = "Gefunden";
 "Reset these settings" = "Diese Einstellungen zurücksetzen";
 "Back to the defaults (saved chains, scenes and presets stay)" = "Zurück auf die Standardwerte (gesicherte Ketten, Szenen und Presets bleiben)";
@@ -630,3 +630,7 @@
 "These settings belong to this interface; every interface has its own" = "Diese Einstellungen gehören zu diesem Interface; jedes Interface hat seine eigenen";
 "Double-click to rename" = "Doppelklick zum Umbenennen";
 "All interfaces" = "Alle Interfaces";
+"Stereo pairs unlinked" = "Stereopaare entkoppelt";
+"Stereo pairs linked" = "Stereopaare gekoppelt";
+"Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them." = "Stereopaare entkoppelt: Jeder Klick setzt nur einen Punkt (auch in der Menüleiste und der Routing-Matrix). Klicken zum Koppeln.";
+"Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them." = "Stereopaare gekoppelt: Ein Klick routet links und rechts zusammen, wie sie sind oder vertauscht. Klicken zum Entkoppeln.";

@@ -3,6 +3,38 @@ import Combine
 import MasterChainCore
 import SwiftUI
 
+/// Whether a click in the routing routes a stereo pair (left and right together) or one point:
+/// a chain, closed (linked) or open with a slash (unlinked).
+struct StereoLinkButton: View {
+    @Binding var unlinked: Bool
+
+    var body: some View {
+        Button {
+            unlinked.toggle()
+        } label: {
+            Image(systemName: "link")
+                .foregroundStyle(unlinked ? Color.secondary : Color.accentColor)
+                .overlay {
+                    if unlinked {
+                        // Broken: a slash across it.
+                        Rectangle()
+                            .frame(width: 1.5)
+                            .rotationEffect(.degrees(45))
+                            .foregroundStyle(.secondary)
+                            .padding(-2)
+                    }
+                }
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(unlinked ? Text("Stereo pairs unlinked") : Text("Stereo pairs linked"))
+        .help(unlinked
+              ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
+              : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
+    }
+}
+
 /// A small routing matrix, as in REAPER, in two parts: the input routing (applications, inputs
 /// and MasterChain devices into the mixes and the stereo mix) and the output routing (the
 /// stereo mix's and the mixes' L and R onto the output channels; a click sets a pair's left and
@@ -57,11 +89,9 @@ struct RoutingMatrixView: View {
                     HStack {
                         Text("Output routing").font(.headline)
                         Spacer()
-                        Toggle("Unlink stereo pairs", isOn: $singlePoints)
-                            .toggleStyle(.checkbox)
-                            .help("Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only.")
+                        StereoLinkButton(unlinked: $singlePoints)
                     }
-                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs”, only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
+                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with the chain open (unlinked), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if channels == 0 {
                         Text("Select an output device first.").foregroundStyle(.secondary)

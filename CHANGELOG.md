@@ -14,6 +14,7 @@ version uses too.
 - Mixer: a dB scale beside the faders (+12 … -∞, 0 dB highlighted); the faders' tooltips show
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
   above the knob.
+- Mixer: the values under the faders and above their knobs with their unit (dB).
 
 ## 1.4.1 – 2026-11-25 (`feature-firefox-tabs`)
 

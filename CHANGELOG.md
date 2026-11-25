@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Plugin browser: favorites (a star on each plugin, or its context menu) in their own category
+  at the top; one reload button for everything; the Audio Unit options next to the JSFX ones.
 - Audio Units (Full): more folders to find them in (Settings → Effects): AUv2 plugins
   (`.component`) there are registered for MasterChain while it runs and listed in the browser
   with the ones macOS knows (AUv3 plugins still come with their app).

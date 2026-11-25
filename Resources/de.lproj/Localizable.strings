@@ -525,3 +525,5 @@
 "Swap left and right of %@" = "Links und rechts von %@ tauschen";
 "%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
 "Play %@ on %lld" = "%@ auf %lld spielen";
+"Always there: the stereo mix can't be removed" = "Immer da: Der Stereomix lässt sich nicht entfernen";
+"Always there · %@" = "Immer da · %@";

@@ -383,7 +383,6 @@ struct OutputMatrix: View {
 
     /// An input mix's left or right side: a cell per channel – its four points on each pair.
     private func mixRow(_ index: Int, right: Bool) -> some View {
-        let mix = model.inputMixes[index]
         let color = model.pairColor(RouterModel.mixChainBase + index)
         let title = model.mixName(index) + (right ? " R" : " L")
         return HStack(spacing: 0) {

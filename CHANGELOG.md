@@ -12,7 +12,7 @@ version uses too.
 ## Unreleased
 
 - Mixer: a dB scale beside the faders (+12 … -∞, 0 dB highlighted); the faders' tooltips show
-  their value.
+  their value; while one is dragged, its value shows right above the knob.
 
 ## 1.4 – 2026-11-25
 

@@ -535,3 +535,36 @@ fn the_dry_signal_follows_the_effect_s_latency() {
     // Dry and wet both two frames late: they add up to the signal, delayed.
     assert_eq!(l, [0.0, 0.0, 1.0, 2.0]);
 }
+
+#[test]
+fn a_sources_input_gain_comes_before_its_chain() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let mut inputs = signal(3);
+    inputs.apps = vec![(vec![0.25; 3], vec![0.25; 3])];
+    let params = handle.params().clone();
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_source_gains(&[2.0]);
+    params.set_mix(1, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
+    let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 1).map(|_| Vec::new()).collect();
+    // A chain that only adds: a gain after it would scale the added part too.
+    chains[SOURCE_CHAIN_BASE].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Add(0.5))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 3, 2);
+    assert_eq!(out[0], [1.0; 3]); // 0.25 × 2, then + 0.5
+    // Back to 1 (and a bad value counts as 1).
+    params.set_source_gains(&[f32::NAN]);
+    let out = run(&mut core, &inputs, 3, 2);
+    assert_eq!(out[0], [0.75; 3]);
+}
+
+/// Adds a constant.
+struct Add(f32);
+impl Plugin for Add {
+    fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        for s in left.iter_mut().chain(right.iter_mut()) {
+            *s += self.0;
+        }
+    }
+}

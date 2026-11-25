@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -20,6 +21,8 @@ enum DockIcon {
 @MainActor
 final class InputMixerWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    /// Follows "Glass windows".
+    private var glass: AnyCancellable?
     private weak var model: RouterModel?
 
     func show(model: RouterModel) {
@@ -36,6 +39,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
+            glass = WindowGlass.follow(window, model: model)
             self.window = window
         }
         DockIcon.set(true, for: "mixer")
@@ -400,7 +404,8 @@ private struct StereoMixGroup: View {
         .frame(maxHeight: .infinity, alignment: .top)
         // Opaque: the mixes may scroll beneath it.
         .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .windowBackgroundColor)))
+        // In front of the mixes scrolling under it: opaque, or frosted with glass windows.
+        .background(RoundedRectangle(cornerRadius: 8).fill(model.glassWindows ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
         .shadow(color: .black.opacity(0.15), radius: 4, x: -2)
         .dropDestination(for: String.self) { items, _ in

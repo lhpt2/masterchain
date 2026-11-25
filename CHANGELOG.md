@@ -38,6 +38,11 @@ version uses too.
 - Plugin windows: a minimal title bar per plugin (the button next to gain staging), instead of
   only the setting for all. ⌘-drag anywhere in a plugin window moves it – where the content
   reaches under a minimal title bar, a plain drag goes to the plugin (e.g. an EQ adds points).
+- Glass windows for the mixer, graph, routing matrix and settings windows too (they follow the
+  setting like the others).
+- Settings: a category "Chains & presets" – what saved chains take along, what each pair starts
+  with at launch, the chains', presets' and scenes' folders.
+- README: an overview of what MasterChain does.
 - Menu: the outputs' routing as one card per output pair – its label and the driver's names,
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs); below, a row per channel (L/R and its

@@ -594,3 +594,12 @@
 "Dry/Wet" = "Dry/Wet";
 "Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down, double-click for 100 %." = "Dry/Wet: wie viel vom Effekt zu hören ist (0 %: nur der Eingang, 100 %: nur der Effekt). Hoch oder runter ziehen, Doppelklick für 100 %.";
 "Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)" = "Minimale Titelleiste für das Fenster dieses Plugins (der Inhalt reicht darunter; ⌘-Ziehen bewegt das Fenster)";
+"Chains & presets" = "Ketten & Presets";
+"Saving and loading chains" = "Ketten sichern und laden";
+"Save the effects' window positions with the chain" = "Fensterpositionen der Effekte mit der Kette sichern";
+"Restore the effects' window positions when loading" = "Fensterpositionen der Effekte beim Laden wiederherstellen";
+"Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain." = "Jeder Effekt wird mit allen Einstellungen, Gain Staging und Dry/Wet gesichert; Bypass und Auto Gain mit der Kette.";
+"At launch (this interface)" = "Beim Start (dieses Interface)";
+"A scene chosen for launch (General) takes precedence." = "Eine für den Start gewählte Szene (Allgemein) hat Vorrang.";
+"Show JSFX presets folder" = "JSFX-Presetordner zeigen";
+"Show Audio Unit presets folder" = "Audio-Unit-Presetordner zeigen";

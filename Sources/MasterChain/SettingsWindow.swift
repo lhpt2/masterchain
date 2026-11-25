@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -7,6 +8,8 @@ import SwiftUI
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    /// Follows "Glass windows".
+    private var glass: AnyCancellable?
 
     func show(model: RouterModel) {
         if window == nil {
@@ -20,6 +23,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
+            glass = WindowGlass.follow(window, model: model)
             self.window = window
         }
         DockIcon.set(true, for: "settings")
@@ -34,7 +38,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
 /// The settings' categories, with words to find them by.
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general, audio, routing, mixer, effects, racks, scenes, advanced
+    case general, audio, routing, mixer, effects, chains, racks, scenes, advanced
 
     var id: String { rawValue }
 
@@ -45,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .routing: "Routing & colors"
         case .mixer: "Mixer"
         case .effects: "Effects & plugins"
+        case .chains: "Chains & presets"
         case .racks: "Racks & windows"
         case .scenes: "Scenes"
         case .advanced: "Advanced"
@@ -58,6 +63,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .routing: "point.3.connected.trianglepath.dotted"
         case .mixer: "slider.vertical.3"
         case .effects: "puzzlepiece.extension"
+        case .chains: "square.stack.3d.up"
         case .racks: "rectangle.3.group"
         case .scenes: "square.stack"
         case .advanced: "wrench.and.screwdriver"
@@ -72,6 +78,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
+        case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]
         case .scenes: ["scene", "layout", "display", "folder", "szene", "ordner", "anzeige"]
         case .advanced: ["diagnosis", "processes", "restart", "reset", "diagnose", "prozesse", "neustart", "zurücksetzen"]
@@ -106,6 +113,7 @@ struct SettingsView: View {
                 case .routing: RoutingSettings()
                 case .mixer: MixerSettings()
                 case .effects: EffectsSettings()
+                case .chains: ChainSettings()
                 case .racks: RackSettings()
                 case .scenes: SceneSettings()
                 case .advanced: AdvancedSettings()
@@ -276,8 +284,50 @@ private struct EffectsSettings: View {
         #endif
         Section("Plugin windows") {
             Toggle("Placement controls in plugin windows", isOn: $model.showPlacementInPluginWindows)
-            Toggle("Save the effects' windows with chains", isOn: $model.saveWindowsWithChains)
-            Toggle("Open the effects' windows when a chain is loaded", isOn: $model.restoreWindowsWithChains)
+        }
+    }
+}
+
+/// What saved chains take along and what the pairs start with; where chains and presets are.
+private struct ChainSettings: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Section("Saving and loading chains") {
+            Toggle("Save the effects' window positions with the chain", isOn: $model.saveWindowsWithChains)
+            Toggle("Restore the effects' window positions when loading", isOn: $model.restoreWindowsWithChains)
+            #if !MINIMAL
+            Toggle("Save and restore the rack window and plugin sizes in the rack", isOn: $model.rackWindowsWithChains)
+            #endif
+            Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section("At launch (this interface)") {
+            ForEach(model.chainPairs, id: \.self) { pair in
+                Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
+                    get: { model.startupChain(for: pair) ?? "" },
+                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) }
+                )) {
+                    Text("Last state").tag("")
+                    ForEach(model.savedChains(), id: \.url) { chain in
+                        Text(chain.name).tag(chain.url.lastPathComponent)
+                    }
+                }
+            }
+            Text("A scene chosen for launch (General) takes precedence.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section("Folders") {
+            Button("Show chains folder") { model.revealChainsFolder() }
+            #if JSFX
+            Button("Show JSFX presets folder") { model.revealJSFXPresetsFolder() }
+            #endif
+            #if AUDIO_UNITS
+            Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
+            #endif
+            Button("Show scenes folder") { model.revealScenesFolder() }
         }
     }
 }

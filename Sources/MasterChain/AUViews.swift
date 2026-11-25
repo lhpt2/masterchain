@@ -289,6 +289,14 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AUWindowContentView, context: Context) {}
+
+    /// Gone (the interface moved elsewhere, the place closed): lets go of the interface, so the
+    /// unit can close it and give out a new one.
+    static func dismantleNSView(_ view: AUWindowContentView, coordinator: Coordinator) {
+        view.onPluginResize = nil
+        view.pluginView = nil
+        coordinator.viewController = nil
+    }
 }
 
 /// Presets of an Audio Unit: its own (factory) presets and your `.aupreset` files.

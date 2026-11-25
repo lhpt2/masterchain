@@ -6,6 +6,24 @@ MasterChain for macOS comes in four editions built from the same code (see
 (`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
 (and the larger ones) only.
 
+## Unreleased
+
+From `rust-foundation` (what applies to these editions):
+
+- Command line: `masterchain quit`, `masterchain restart`, `masterchain restart-audio`.
+- Routing matrix (new small window; "Matrix" above the outputs): the stereo mix's L and R
+  (both on a channel: L+R) and the inputs down, the output channels across; ⇄ swaps a pair's
+  left and right; "Set every point on its own" as an option.
+- Colors: "Distinct colors automatically" – colors not chosen are spread evenly over the pairs.
+- Effects window: the effects in the chain list keep their height.
+- Plugin windows: a power button left of the outputs' badge; a minimal title bar per plugin
+  (switching the setting applies it to all again); ⌘-drag moves the window; with minimal title
+  bars switched off, the buttons and the badge go back into the title bar.
+- Racks: plugins fill the rack's width unless set otherwise ("Fit to rack" a choice of its
+  own); the panels fill the window's height; resizing the window by hand scales the plugins
+  with its width; the window no longer grows by itself (it scrolls), only shrinks to its
+  content.
+
 ## 1.0.1 – 2026-11-24
 
 - Effects window: a power button next to "Chain" bypasses the whole chain (replaces the

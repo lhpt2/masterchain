@@ -2083,6 +2083,27 @@ final class RouterModel: ObservableObject {
         #endif
     }
 
+    let matrixWindow = RoutingMatrixWindow()
+
+    /// The routing as a matrix (as in REAPER): sources down, output channels across.
+    func showRoutingMatrix() {
+        matrixWindow.show(model: self)
+    }
+
+    /// The selected interface's output channels MasterChain plays on.
+    var outputChannelCount: Int { channelCount }
+
+    /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
+    func swapChannels(ofPair pair: Int) {
+        let left = 2 * pair
+        let right = left + 1
+        guard right < channelCount else { return }
+        let a = source(for: left)
+        let b = source(for: right)
+        setSource(b, for: left)
+        setSource(a, for: right)
+    }
+
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {
         effectsWindow.show(pair: pair, slot: slot)
     }

@@ -1329,6 +1329,11 @@ final class RouterModel: ObservableObject {
 
     static let stripWidthRange: ClosedRange<CGFloat> = 80...420
 
+    /// A strip's width: the one it was given, or `default`.
+    func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
+        mixerStripWidths[key].map { CGFloat($0) } ?? width
+    }
+
     /// A strip's width (nil: its usual one).
     func setMixerStripWidth(_ width: Double?, for key: String) {
         mixerStripWidths[key] = width

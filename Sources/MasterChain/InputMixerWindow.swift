@@ -284,7 +284,8 @@ private struct StereoMixGroup: View {
                         }
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
-                    .frame(maxWidth: CGFloat(min(apps.count, 3)) * 112)
+                    // Up to three strips wide (as wide as they are), the others scroll.
+                    .frame(maxWidth: apps.prefix(3).reduce(0) { $0 + model.mixerStripWidth("source-\($1.id.uuidString)", default: 108) + 4 })
                 }
             }
             MainMixStrip()
@@ -352,15 +353,17 @@ private struct StripTop: ViewModifier {
 private struct StripBackground: ViewModifier {
     @EnvironmentObject private var model: RouterModel
     var highlighted = false
-    /// Its width is kept under this key (resizable by dragging its right edge); nil: fixed.
+    /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
     var key: String?
+    /// Resized at its left edge (strips at the window's right, like the stereo mix's).
+    var fromLeading = false
     /// The width while its edge is dragged.
     @State private var dragWidth: CGFloat?
 
     private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
 
     private var width: CGFloat {
-        dragWidth ?? key.flatMap { model.mixerStripWidths[$0] }.map { CGFloat($0) } ?? defaultWidth
+        dragWidth ?? key.map { model.mixerStripWidth($0, default: defaultWidth) } ?? defaultWidth
     }
 
     func body(content: Content) -> some View {
@@ -370,7 +373,7 @@ private struct StripBackground: ViewModifier {
             .frame(maxHeight: .infinity, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-            .overlay(alignment: .trailing) {
+            .overlay(alignment: fromLeading ? .leading : .trailing) {
                 if let key { resizeHandle(key) }
             }
     }
@@ -386,8 +389,10 @@ private struct StripBackground: ViewModifier {
             }
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { drag in
-                    let start = model.mixerStripWidths[key].map { CGFloat($0) } ?? defaultWidth
-                    dragWidth = min(max(start + drag.translation.width, RouterModel.stripWidthRange.lowerBound),
+                    let start = model.mixerStripWidth(key, default: defaultWidth)
+                    // Dragging the left edge to the left makes it wider.
+                    let change = fromLeading ? -drag.translation.width : drag.translation.width
+                    dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
                                     RouterModel.stripWidthRange.upperBound)
                 }
                 .onEnded { _ in
@@ -449,7 +454,8 @@ private struct SourceStrip: View {
 
             DecibelText(db: source.gainDB)
         }
-        .modifier(StripBackground(key: "source-\(source.id.uuidString)"))
+        // In the stereo mix (on the right) its left edge resizes it.
+        .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
         .contextMenu {
             Button("Effects…") { openChain() }
             ChainChoiceMenu(mix: mix, source: source)
@@ -702,7 +708,7 @@ private struct MainMixStrip: View {
 
             DecibelText(db: model.mainMixVolumeDB)
         }
-        .modifier(StripBackground(highlighted: true, key: "stereo"))
+        .modifier(StripBackground(highlighted: true, key: "stereo", fromLeading: true))
     }
 }
 

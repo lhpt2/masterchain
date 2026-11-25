@@ -16,6 +16,12 @@ final class JSFXNode: EffectNode {
     private let jsfx: OpaquePointer
     private let fx: OpaquePointer
 
+    /// The plugin's latency as it declares it (`pdc_delay`, in frames).
+    override func latencyFrames(sampleRate: Double) -> Int {
+        let frames = ysfx_get_pdc_delay(fx)
+        return frames.isFinite && frames > 0 ? Int(frames.rounded()) : 0
+    }
+
     // Main thread: last values handed over, to only queue real changes.
     private var sentValues: [Int: Double] = [:]
 

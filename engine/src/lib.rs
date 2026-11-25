@@ -154,6 +154,9 @@ pub struct Stage {
     /// Dry/wet: how much of the effect's output is in the result (0: only the dry input,
     /// 1: only the effect), before the output gain.
     mix: AtomicU32,
+    /// The effect's latency in frames: the dry signal is delayed as much, so that dry and wet
+    /// line up (at most `MAX_LATENCY`).
+    latency: AtomicU32,
     input_peak: AtomicU32,
     output_peak: AtomicU32,
     loudness_in: AtomicU64,
@@ -167,6 +170,7 @@ impl Stage {
             input_gain: AtomicU32::new(input_gain.to_bits()),
             output_gain: AtomicU32::new(output_gain.to_bits()),
             mix: AtomicU32::new(1f32.to_bits()),
+            latency: AtomicU32::new(0),
             input_peak: AtomicU32::new(0),
             output_peak: AtomicU32::new(0),
             loudness_in: AtomicU64::new(0),
@@ -178,6 +182,11 @@ impl Stage {
     pub fn set_gains(&self, input_gain: f32, output_gain: f32) {
         self.input_gain.store(input_gain.to_bits(), Ordering::Relaxed);
         self.output_gain.store(output_gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The effect's latency in frames (any thread): its dry signal is delayed as much.
+    pub fn set_latency(&self, frames: u32) {
+        self.latency.store(frames.min(MAX_LATENCY as u32), Ordering::Relaxed);
     }
 
     /// Dry/wet, 0 (dry) … 1 (wet) (any thread).
@@ -232,7 +241,14 @@ pub struct Effect {
     /// The dry signal (left, then right) while dry/wet is below 100 % (made with the effect,
     /// never on the audio thread).
     dry: Box<[f32]>,
+    /// The dry signal's delay line for the effect's latency (left, then right; `MAX_LATENCY`
+    /// frames each), and where the next frame goes.
+    delay: Box<[f32]>,
+    delay_position: usize,
 }
+
+/// Longest plugin latency the dry signal follows (frames: about a second at 96 kHz).
+pub const MAX_LATENCY: usize = 1 << 17;
 
 fn scale(left: &mut [f32], right: &mut [f32], gain: f32) {
     if gain != 1.0 {
@@ -248,7 +264,22 @@ impl Effect {
 
     /// An effect whose gain staging and meters the caller shares (and sets live).
     pub fn with_stage(id: Uuid, processor: Processor, stage: Arc<Stage>) -> Self {
-        Self { id, processor, stage, dry: vec![0.0; 2 * MAX_FRAMES].into_boxed_slice() }
+        Self {
+            id,
+            processor,
+            stage,
+            dry: vec![0.0; 2 * MAX_FRAMES].into_boxed_slice(),
+            delay: Vec::new().into_boxed_slice(),
+            delay_position: 0,
+        }
+    }
+
+    /// Prepares the delay line for an effect with latency (main thread, before the chain is
+    /// handed to the engine).
+    pub fn prepare_latency(&mut self) {
+        if self.stage.latency.load(Ordering::Relaxed) > 0 && self.delay.is_empty() {
+            self.delay = vec![0.0; 2 * MAX_LATENCY].into_boxed_slice();
+        }
     }
 
     /// Input gain → meter → effect (dry/wet) → output gain → meter; loudness around the effect.
@@ -261,10 +292,28 @@ impl Effect {
         let wet = Stage::gain(&stage.mix);
         let n = left.len().min(right.len()).min(MAX_FRAMES);
         let blend = wet < 1.0 && n > 0;
+        let latency = (stage.latency.load(Ordering::Relaxed) as usize).min(MAX_LATENCY - 1);
         if blend {
             let (dry_left, dry_right) = self.dry.split_at_mut(MAX_FRAMES);
             dry_left[..n].copy_from_slice(&left[..n]);
             dry_right[..n].copy_from_slice(&right[..n]);
+        }
+        // With latency, the dry signal comes out of the delay line (kept running all the time,
+        // so turning dry/wet down doesn't start from silence).
+        if latency > 0 && self.delay.len() == 2 * MAX_LATENCY {
+            let (line_left, line_right) = self.delay.split_at_mut(MAX_LATENCY);
+            let mut position = self.delay_position;
+            for i in 0..n {
+                let read = (position + MAX_LATENCY - latency) % MAX_LATENCY;
+                line_left[position] = left[i];
+                line_right[position] = right[i];
+                if blend {
+                    self.dry[i] = line_left[read];
+                    self.dry[MAX_FRAMES + i] = line_right[read];
+                }
+                position = (position + 1) % MAX_LATENCY;
+            }
+            self.delay_position = position;
         }
         match &mut self.processor {
             Processor::Eq(eq) => eq.process(left, right),
@@ -285,7 +334,13 @@ impl Effect {
         Stage::meter(&stage.output_peak, left, right, seconds);
     }
 
-    fn continue_from(&mut self, previous: &Effect) {
+    fn continue_from(&mut self, previous: &mut Effect) {
+        // The dry signal's delay line goes on (no gap when the chain changes): taken over, not
+        // copied (on the audio thread).
+        if self.delay.len() == previous.delay.len() && !previous.delay.is_empty() {
+            std::mem::swap(&mut self.delay, &mut previous.delay);
+            self.delay_position = previous.delay_position;
+        }
         if let (Processor::Eq(new), Processor::Eq(old)) = (&mut self.processor, &previous.processor)
         {
             new.continue_from(old);
@@ -299,9 +354,9 @@ pub struct Chains(pub Vec<Vec<Effect>>);
 
 impl Chains {
     /// Keeps the filter memory of effects that stay (by slot ID), so changes don't click.
-    fn continue_from(&mut self, previous: &Chains) {
+    fn continue_from(&mut self, previous: &mut Chains) {
         for effect in self.0.iter_mut().flatten() {
-            if let Some(old) = previous.0.iter().flatten().find(|e| e.id == effect.id) {
+            if let Some(old) = previous.0.iter_mut().flatten().find(|e| e.id == effect.id) {
                 effect.continue_from(old);
             }
         }
@@ -559,8 +614,12 @@ impl Handle {
 
     /// Hands new chains to the audio thread (and frees those it is done with). Gives them back
     /// if the queue is full (the audio thread isn't running).
-    pub fn set_chains(&mut self, chains: Chains) -> Result<(), Chains> {
+    pub fn set_chains(&mut self, mut chains: Chains) -> Result<(), Chains> {
         self.collect();
+        // Delay lines for the effects with latency, made here (not on the audio thread).
+        for effect in chains.0.iter_mut().flatten() {
+            effect.prepare_latency();
+        }
         self.outgoing
             .push(Box::new(chains))
             .map_err(|rtrb::PushError::Full(c)| *c)
@@ -659,7 +718,7 @@ impl Core {
         mut write: impl FnMut(usize, usize, &[f32]),
     ) {
         while let Ok(mut next) = self.incoming.pop() {
-            next.continue_from(&self.chains);
+            next.continue_from(&mut self.chains);
             let old = std::mem::replace(&mut self.chains, next);
             // If the return queue is full the old chains leak rather than being freed here.
             if let Err(rtrb::PushError::Full(old)) = self.retired.push(old) {

@@ -46,6 +46,20 @@ pub unsafe extern "C" fn mc_stage_set_mix(stage: *mut McStage, wet: f64) {
     })
 }
 
+/// An effect's latency in frames: its dry signal (dry/wet) is delayed as much. Set before the
+/// chain is handed over (the delay line is made then).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_stage_set_latency(stage: *mut McStage, frames: u32) {
+    guarded((), || {
+        if let Some(s) = stage.as_ref() {
+            s.0.set_latency(frames);
+        }
+    })
+}
+
 /// Peak after the input gain (linear, falling 20 dB/s).
 ///
 /// # Safety

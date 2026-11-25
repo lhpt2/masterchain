@@ -38,6 +38,12 @@ final class AUNode: EffectNode {
     /// other way round), so it is only read again after a change.
     private final class ChangeFlag: @unchecked Sendable { var changed = true }
     private let changeFlag = ChangeFlag()
+
+    /// The unit's latency (it reports it in seconds).
+    override func latencyFrames(sampleRate: Double) -> Int {
+        let seconds = unit.latency
+        return seconds.isFinite && seconds > 0 ? Int((seconds * sampleRate).rounded()) : 0
+    }
     private var parameterObserver: AUParameterObserverToken?
     var hasUnsavedChanges: Bool { changeFlag.changed }
 

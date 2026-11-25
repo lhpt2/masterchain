@@ -35,6 +35,14 @@ class EffectNode {
         mc_stage_set_mix(stage, wet)
     }
 
+    /// Main thread: the effect's latency in frames at this sample rate (0: none); its dry
+    /// signal is delayed as much.
+    func latencyFrames(sampleRate: Double) -> Int { 0 }
+
+    func setLatency(_ frames: Int) {
+        mc_stage_set_latency(stage, UInt32(clamping: max(frames, 0)))
+    }
+
     func setGainStaging(inputDB: Double, outputDB: Double) {
         mc_stage_set_gains(stage, inputDB, outputDB)
     }

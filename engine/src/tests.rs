@@ -510,3 +510,28 @@ fn dry_wet_blends_an_effect_with_its_input() {
     effect.process(&mut l, &mut r, 4.0 / 48_000.0);
     assert_eq!(l, [1.0; 4]);
 }
+
+#[test]
+fn the_dry_signal_follows_the_effect_s_latency() {
+    // An effect that passes the signal through two frames late.
+    struct Late(Vec<f32>, Vec<f32>);
+    impl Plugin for Late {
+        fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+            for (side, buffer) in [(left, &mut self.0), (right, &mut self.1)] {
+                buffer.extend_from_slice(side);
+                for (i, s) in side.iter_mut().enumerate() {
+                    *s = buffer[i];
+                }
+                buffer.drain(..side.len());
+            }
+        }
+    }
+    let mut effect = Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Late(vec![0.0; 2], vec![0.0; 2]))), 1.0, 1.0);
+    effect.stage.set_mix(0.5);
+    effect.stage.set_latency(2);
+    effect.prepare_latency();
+    let (mut l, mut r) = (vec![1.0, 2.0, 3.0, 4.0], vec![0.0; 4]);
+    effect.process(&mut l, &mut r, 4.0 / 48_000.0);
+    // Dry and wet both two frames late: they add up to the signal, delayed.
+    assert_eq!(l, [0.0, 0.0, 1.0, 2.0]);
+}

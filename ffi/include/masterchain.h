@@ -54,6 +54,9 @@ McStage *mc_stage_new(double input_db, double output_db);
 void mc_stage_set_gains(McStage *stage, double input_db, double output_db);
 /* Dry/wet, 0 (only the dry input) … 1 (only the effect), before the output gain. Live. */
 void mc_stage_set_mix(McStage *stage, double wet);
+/* The effect's latency in frames: its dry signal is delayed as much, so dry and wet line up.
+ * Set it before the chain is handed over (mc_engine_set_chains makes the delay line then). */
+void mc_stage_set_latency(McStage *stage, uint32_t frames);
 /* Peaks after the input gain and after the output gain (linear, falling 20 dB/s). */
 float mc_stage_input_peak(McStage *stage);
 float mc_stage_output_peak(McStage *stage);

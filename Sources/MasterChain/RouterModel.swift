@@ -2423,30 +2423,6 @@ final class RouterModel: ObservableObject {
         rackZoom[slotID] = zoom
     }
 
-    /// Per rack ("pair-n", "all"): the scale of its plugins' highest size where they fit the
-    /// rack (resizing the rack window by hand changes it).
-    @Published private(set) var rackFitScales: [String: Double] =
-        UserDefaults.standard.dictionary(forKey: "rackFitScales") as? [String: Double] ?? [:] {
-        didSet { defaults.set(rackFitScales, forKey: "rackFitScales") }
-    }
-
-    func rackFitScale(_ rack: String) -> Double { rackFitScales[rack] ?? 1 }
-
-    func setRackFitScale(_ scale: Double, for rack: String) {
-        let scale = (min(max(scale, 0.25), 4) * 100).rounded() / 100
-        guard rackFitScales[rack] != scale else { return }
-        rackFitScales[rack] = scale == 1 ? nil : scale
-    }
-
-    /// Zooms scaled together (a rack window resized by hand): `zooms` as they were when the
-    /// resize began, times `factor`, within 25 … 400 %.
-    func scaleRackZooms(_ zooms: [UUID: Double], by factor: Double) {
-        var all = rackZoom
-        for (id, zoom) in zooms { all[id] = (min(max(zoom * factor, 0.25), 4) * 100).rounded() / 100 }
-        guard all != rackZoom else { return }
-        rackZoom = all
-    }
-
     /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
     func stepRackZoom(_ slotID: UUID, by step: Int) {
         let levels = Self.rackZoomLevels

@@ -15,10 +15,8 @@ version uses too.
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
   above the knob.
 - Mixer: the values under the faders and above their knobs with their unit (dB).
-- Racks: resizing a rack window by hand scales its plugins with it – those at a fixed zoom (their
-  zoom changes), and those that fit the rack (their highest size, and the EQ curve's default
-  height, per rack). The window no longer jumps back to the plugins' width while it is
-  resized.
+- Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
+  and shrink with the window.
 
 ## 1.4.1 – 2026-11-25 (`feature-firefox-tabs`)
 

@@ -691,3 +691,7 @@
 "Look for plugins again (JSFX folders, Audio Units, CLAP effects – e.g. after installing one)" = "Plugins neu suchen (JSFX-Ordner, Audio Units, CLAP-Effekte – z. B. nach einer Installation)";
 "The plugin's window couldn't be shown." = "Das Fenster des Plugins ließ sich nicht anzeigen.";
 "Show the plugin's own interface in a window" = "Die eigene Oberfläche des Plugins in einem Fenster zeigen";
+"The interface is shown in its window." = "Die Oberfläche wird in ihrem Fenster gezeigt.";
+"The interface is shown in another place." = "Die Oberfläche wird an anderer Stelle gezeigt.";
+"Show it here" = "Hier zeigen";
+"Show the plugin's own interface or its parameters as sliders" = "Die eigene Oberfläche des Plugins oder seine Parameter als Regler zeigen";

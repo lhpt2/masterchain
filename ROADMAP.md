@@ -15,9 +15,8 @@
   API, all effects run) – missing there: plugin windows, timers and file descriptors; with
   `clack-extensions` (gui, timer, posix-fd) they could follow. Switch if that works as well as the
   clap-sys host (far less `unsafe` code).
-- **CLAP plugin windows on the Mac – what's left** (branch `feature-clap`) – the window shows the
-  plugin's interface; not yet: its interface in the effects window, the rack and the mixer, and
-  windows reopened at launch / saved with chains (the position only).
+- **CLAP interfaces on the Mac – what's left** (branch `feature-clap`) – they are shown at their
+  own size (cropped and scrolling in narrow places like the mixer), not scaled.
 
 ## Linux app
 

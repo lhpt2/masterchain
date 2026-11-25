@@ -969,7 +969,14 @@ private struct StripMiniView: View {
             EmptyView()
             #endif
         case .clap:
-            EmptyView() // no CLAP windows on the Mac yet
+            #if CLAP
+            if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
+                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: 90)
+                    .id(ObjectIdentifier(node))
+            }
+            #else
+            EmptyView()
+            #endif
         }
     }
 }

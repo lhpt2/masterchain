@@ -124,8 +124,12 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     func setPlacementControlsVisible(_ visible: Bool) {}
 
     func restoreFrame(_ frame: NSRect) {
-        // The size is the plugin's; only the position is restored.
+        // The position; the size too if the plugin can take it (else it is the plugin's own).
         let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
+        if node.guiCanResize {
+            let size = window.contentRect(forFrameRect: frame).size
+            if let taken = node.setGUISize(size) { setContentSize(taken) }
+        }
         if visible { window.setFrameOrigin(frame.origin) }
     }
 

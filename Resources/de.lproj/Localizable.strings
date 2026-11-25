@@ -402,6 +402,6 @@
 "Swap left and right of %@" = "Links und rechts von %@ tauschen";
 "%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
 "Play %@ on %lld" = "%@ auf %lld spielen";
-"Route channels individually" = "Kanäle einzeln routen";
+"Unlink stereo pairs" = "Stereopaare entkoppeln";
 "Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt.";
-"A channel plays the stereo mix (its L, its R, or both: L+R) or an input. A click routes left and right together (as they are or swapped; again: off); with “Route channels individually”, only this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Kanäle einzeln routen“ nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";
+"A channel plays the stereo mix (its L, its R, or both: L+R) or an input. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs”, only this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";

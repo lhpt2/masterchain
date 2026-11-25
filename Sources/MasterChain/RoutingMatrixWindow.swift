@@ -14,7 +14,7 @@ struct StereoLinkButton: View {
         } label: {
             HStack(spacing: 4) {
                 chain
-                Text("Unlink stereo pairs")
+                unlinked ? Text("Link stereo pairs") : Text("Unlink stereo pairs")
             }
             .contentShape(Rectangle())
         }

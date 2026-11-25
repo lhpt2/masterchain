@@ -201,7 +201,10 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // The interface is free again for the other places.
+        // Let go of the interface (the unit can close it), then it is free for the other places.
+        content.onPluginResize = nil
+        content.pluginView = nil
+        viewController = nil
         model?.releaseAudioUnitInterface(slotID, place: "window")
         onClose()
     }

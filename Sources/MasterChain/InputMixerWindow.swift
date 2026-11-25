@@ -550,10 +550,10 @@ private struct SourceStrip: View {
             }
 
             FaderArea {
-                VerticalFader(db: source.gainDB, range: MixSource.gainRange) { db in
+                VerticalFader(db: source.gainDB, range: MixSource.gainRange,
+                              help: Text("Level in the mix (double-click: 0 dB)")) { db in
                     model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
                 }
-                .help("Level in the mix (double-click: 0 dB)")
                 SourceMeters(mixID: mix.id, source: source)
             }
 
@@ -785,10 +785,10 @@ private struct MixStrip: View {
             }
 
             FaderArea {
-                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange) { db in
+                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
+                              help: Text("Volume of the mix (double-click: 0 dB)")) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
-                .help("Volume of the mix (double-click: 0 dB)")
                 MixMeters(index: index)
             }
 
@@ -827,10 +827,10 @@ private struct MainMixStrip: View {
             MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
 
             FaderArea {
-                VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange) { db in
+                VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
+                              help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)")) { db in
                     model.mainMixVolumeDB = db
                 }
-                .help("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)")
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                     let levels = model.mainMixMeters()
                     HStack(spacing: 2) {
@@ -1039,11 +1039,19 @@ final class ClosureMenuItem: NSMenuItem {
 
 /// A vertical fader in dB, like a mixing desk's: finer around 0 dB, coarser down low.
 /// Moved only by dragging its knob (it follows the mouse from where it was grabbed, without
-/// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB.
+/// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB. A dB scale
+/// at its left; its tooltip shows the value.
 private struct VerticalFader: View {
     let db: Double
     let range: ClosedRange<Double>
+    /// What it sets (the tooltip, after the value).
+    var help: Text = Text(verbatim: "")
     let onChange: (Double) -> Void
+
+    /// The scale's marks (those in the range; the bottom one is -∞).
+    private static let marks: [Double] = [12, 6, 0, -6, -12, -24, -40]
+    private let scaleWidth: CGFloat = 18
+    private let trackWidth: CGFloat = 26
 
     private let thumbHeight: CGFloat = 14
     /// How far around the knob a grab still counts.
@@ -1061,42 +1069,48 @@ private struct VerticalFader: View {
         GeometryReader { geo in
             let travel = max(geo.size.height - thumbHeight, 1)
             let position = Self.position(db, range: range)
-            ZStack(alignment: .bottom) {
-                Capsule()
-                    .fill(Color.secondary.opacity(0.3))
-                    .frame(width: 4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // 0 dB mark.
-                Rectangle()
-                    .fill(Color.secondary.opacity(0.6))
-                    .frame(width: 16, height: 1)
-                    .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Color(nsColor: .controlColor))
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
-                    .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
-                    .frame(width: 24, height: thumbHeight)
-                    .shadow(radius: 1, y: 1)
-                    .offset(y: -travel * position)
-            }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if drag == nil {
-                        // The knob's center, from the top.
-                        let center = geo.size.height - thumbHeight / 2 - travel * position
-                        let offset = value.startLocation.y - center
-                        drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset) : .elsewhere
-                    }
-                    guard case .knob(let offset) = drag else { return }
-                    let center = value.location.y - offset
-                    let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
-                    onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+            HStack(spacing: 0) {
+                scale(height: geo.size.height, travel: travel)
+                    .frame(width: scaleWidth)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.3))
+                        .frame(width: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 0 dB mark.
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.6))
+                        .frame(width: 16, height: 1)
+                        .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color(nsColor: .controlColor))
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
+                        .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
+                        .frame(width: 24, height: thumbHeight)
+                        .shadow(radius: 1, y: 1)
+                        .offset(y: -travel * position)
                 }
-                .onEnded { _ in drag = nil })
-            .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if drag == nil {
+                            // The knob's center, from the top.
+                            let center = geo.size.height - thumbHeight / 2 - travel * position
+                            let offset = value.startLocation.y - center
+                            drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset) : .elsewhere
+                        }
+                        guard case .knob(let offset) = drag else { return }
+                        let center = value.location.y - offset
+                        let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
+                        onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+                    }
+                    .onEnded { _ in drag = nil })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+                .frame(width: trackWidth)
+            }
         }
-        .frame(width: 26)
+        .frame(width: scaleWidth + trackWidth)
+        .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help)
         .frame(minHeight: 120)
         .accessibilityElement()
         .accessibilityLabel(Text("Level"))
@@ -1104,6 +1118,41 @@ private struct VerticalFader: View {
         .accessibilityAdjustableAction { direction in
             onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
         }
+    }
+
+    /// The scale: a tick and the value at each mark, at the knob's center for that value.
+    private func scale(height: CGFloat, travel: CGFloat) -> some View {
+        let values = Self.marks.filter { range.contains($0) && $0 > range.lowerBound } + [range.lowerBound]
+        return ZStack(alignment: .topTrailing) {
+            ForEach(values, id: \.self) { value in
+                let y = height - thumbHeight / 2 - travel * Self.position(value, range: range)
+                HStack(spacing: 1) {
+                    Text(Self.scaleText(value, range: range))
+                        .font(.system(size: 8).monospacedDigit())
+                        .foregroundStyle(value == 0 ? Color.primary.opacity(0.7) : Color.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.6))
+                        .frame(width: 3, height: 1)
+                }
+                .frame(height: 10)
+                .offset(y: y - 5)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private static func scaleText(_ value: Double, range: ClosedRange<Double>) -> String {
+        if value <= range.lowerBound { return "-∞" }
+        return value > 0 ? "+\(Int(value))" : "\(Int(value))"
+    }
+
+    /// The value as in the tooltip: "-∞" at the bottom, else with one decimal and its sign.
+    static func valueText(_ db: Double, range: ClosedRange<Double>) -> String {
+        db <= range.lowerBound ? "-∞" : String(format: "%+.1f", db)
     }
 
     /// 0…1 on the fader: the gain's fourth root (as faders go), relative to the top.

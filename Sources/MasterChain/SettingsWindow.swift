@@ -336,8 +336,22 @@ private struct EffectsSettings: View {
         }
         #endif
         #if AUDIO_UNITS
-        Section("Audio Units") {
+        Section {
             Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+            ForEach(model.auFolders, id: \.self) { folder in
+                HStack {
+                    Text(folder).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Remove") { model.removeAudioUnitFolder(folder) }
+                }
+            }
+            Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
+        } header: {
+            Text("Audio Units")
+        } footer: {
+            Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         #endif
         Section("Plugin windows") {
@@ -488,7 +502,7 @@ struct SettingsEntry: Identifiable {
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
-                                 "Hide Apple's Audio Units", "Placement controls in plugin windows"])
+                                 "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
                                 "Save and restore the rack window and plugin sizes in the rack", "At launch (this interface)", "Show chains folder"])
             + entries(.racks, ["Compact racks (only the plugins' graphics and the EQ curves)", "Save and open racks with chains",

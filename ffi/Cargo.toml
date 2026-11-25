@@ -13,5 +13,6 @@ crate-type = ["staticlib", "rlib"]
 masterchain-core = { path = "../core" }
 masterchain-engine = { path = "../engine" }
 masterchain-ysfx = { path = "../ysfx" }
-masterchain-clap = { path = "../clap" }
+# Test branch: the CLAP host on clack-host (same API; masterchain-clap = clap-sys).
+masterchain-clap = { package = "masterchain-clap-clack", path = "../clap-clack" }
 uuid = { version = "1", features = ["v4"] }

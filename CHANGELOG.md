@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
+  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
+  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
+  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
+  file descriptor extensions.
 - CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
   it looked when it found none; one reload button for all formats.
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category

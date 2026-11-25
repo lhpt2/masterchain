@@ -1,0 +1,15 @@
+[package]
+name = "masterchain-clap-clack"
+description = "CLAP effects for MasterChain on clack-host (a test alternative to masterchain-clap on clap-sys, same API)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The same name as masterchain-clap: the app and the C interface switch with one line.
+name = "masterchain_clap"
+
+[dependencies]
+clack-host = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-host", "params", "state", "latency", "audio-ports"] }
+libc = "0.2"

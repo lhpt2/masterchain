@@ -168,8 +168,8 @@ struct InputMixerView: View {
             .onPreferenceChange(StereoWidthKey.self) { stereoWidth = $0 }
             // The faders as long as they may be (2/3 of the panel), the effects (and their views)
             // above them the rest.
-            // The faders (with pan, mute/solo and the value) at most 2/3 of the panel's height.
-            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 2 / 3 - 80))
+            // The faders (with pan, mute/solo and the value) at most 60 % of the panel's height.
+            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 0.6 - 80))
             }
         }
         .padding(14)
@@ -390,7 +390,7 @@ private struct StripHeader<Icon: View, Title: View>: View {
     }
 }
 
-/// A strip's fader and meters: the same height in all strips (about 2/3 of the panel with the
+/// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the
 /// controls around it).
 private struct FaderArea<Content: View>: View {
     @Environment(\.stripTopHeight) private var height

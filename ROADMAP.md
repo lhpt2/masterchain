@@ -2,9 +2,6 @@
 
 ## Input mixer (macOS)
 
-- **Graph view: what's left** – the graph is there (sources → mixes → outputs, drag to
-  reroute); open: nodes placed by hand (remembered), wires drawn while dragging, meters on the
-  nodes, the outputs' channels (L/R, inputs) as ports.
 - **Firefox tabs (branch `feature-firefox-tabs`): what's left** – the extension (`Extensions/firefox`) sends tabs to the
   MasterChain devices, also script-made media and Web Audio. Open: signing it (Firefox installs
   unsigned extensions only temporarily), frames of other sites (they may choose a device only if
@@ -17,16 +14,9 @@
   for the first time since audio was set up. Open: a dormant tap per running application from
   the start (so even the first capture changes nothing), format changes (sample rate,
   channels) still set audio up anew.
-- **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
-  same `setSinkId` route as for Firefox).
-- **Rack per mix** – a rack window per source and per mix is there; open: a mix's rack with all
-  its sources' chains side by side.
-- **Mixes on other devices than the interface** (with drift compensation).
 - **"All interfaces" as the stereo mix** – a global tap takes every application wherever it
   plays; what plays to a MasterChain device may then be captured twice (by the device's
   capture too): leave the MasterChain devices out of it.
-- **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
-  GPU and web content processes) – find them through the responsible process.
 
 ## macOS app
 
@@ -36,8 +26,6 @@
 - **Plugin latency that changes later** – the dry signal follows the latency an effect reports
   when its chain is set up; a plugin that changes it afterwards (e.g. a lookahead setting) gets
   it only at the next rebuild of the chain.
-- **Discord dropouts** – check for sample-rate changes and audio restarts in Console
-  ("MasterChain: restarting audio").
 
 ## Linux app
 

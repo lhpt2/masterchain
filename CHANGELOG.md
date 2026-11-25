@@ -22,6 +22,8 @@ version uses too.
   ysfx is in `ysfx/upstream`.
 - Mixer: smaller strip heads (icon and name), only as high as the name needs; more room for
   the effects below.
+- Mixer: the faders (with pan, mute/solo and the value) take at most 60 % of the panel's
+  height (was 2/3).
 - Mixer: plugin views on or off per effect and strip (eye button at the effect, or its menu;
   also all of a strip at once), instead of one "Plugin views" switch for the whole mixer.
 

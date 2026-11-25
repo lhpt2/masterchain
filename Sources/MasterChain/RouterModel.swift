@@ -673,9 +673,9 @@ final class RouterModel: ObservableObject {
     private var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
     /// Units that gave no interface when asked.
     private var auWithoutInterface: Set<ObjectIdentifier> = []
-    /// An interface given up while a new one is asked for (it moves to another place): kept until
-    /// the new one is there – if the unit gives none then, or the same one, it is used again.
-    private var auRetiredControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// Units that gave an interface once: when one gives none on a later request (it may hand
+    /// out only one, until the old one is gone), it is asked again a moment later.
+    private var auHadInterface: Set<ObjectIdentifier> = []
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
     private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
@@ -3047,6 +3047,7 @@ final class RouterModel: ObservableObject {
     func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String,
                             completion: @escaping (NSViewController?) -> Void) {
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
+        var closedHere = false
         if let kept = auControllers[slotID], kept.unit == unitID {
             if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = place }
             guard auInterfaceOwners[slotID] == place else {
@@ -3060,12 +3061,13 @@ final class RouterModel: ObservableObject {
             }
             // Shown somewhere already: an interface never moves to another view – plugins
             // made with iPlug2 (e.g. Analog Obsession's) free their graphics when their view
-            // leaves a window and crash when it's shown again. Ask for a new one; the old one
-            // stays where it is until then (it is used again if the unit gives none, or the
-            // same one – many give only one interface, which then comes back here).
-            auRetiredControllers[slotID] = kept
+            // leaves a window and crash when it's shown again. Close it, ask for a new one –
+            // a moment later, once the place that showed it let it go (some units hand out a
+            // new one only then).
+            kept.controller.view.removeFromSuperview()
             auControllers[slotID] = nil
             auHandedOut.remove(slotID)
+            closedHere = true
         }
         if auWithoutInterface.contains(unitID) {
             completion(nil)
@@ -3076,36 +3078,56 @@ final class RouterModel: ObservableObject {
             return
         }
         auInterfaceRequests[slotID] = [(place, completion)]
-        unit.requestViewController { [weak self] controller in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    let waiting = self.auInterfaceRequests.removeValue(forKey: slotID) ?? []
-                    var controller = controller
-                    if let retired = self.auRetiredControllers.removeValue(forKey: slotID), retired.unit == unitID {
-                        if controller == nil || controller === retired.controller {
-                            // None (or the same) given: the old one moves here.
-                            controller = retired.controller
-                            NSLog("MasterChain: Audio Unit interface moved (the unit gave %@)", controller === retired.controller ? "the same one" : "none")
-                        } else {
-                            // A new one: the old one is closed, never shown again.
-                            retired.controller.view.removeFromSuperview()
+        requestAudioUnitInterface(slotID, unit: unit, delay: closedHere ? 0.25 : 0, attempt: 0)
+    }
+
+    /// Asks the unit for an interface and hands it to the places waiting. A unit that gave one
+    /// before and gives none now (it may give out only one until the old one is gone) is asked
+    /// again a little later, a few times – never marked as having none.
+    private func requestAudioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, delay: Double, attempt: Int) {
+        let unitID = ObjectIdentifier(unit)
+        let ask = { [weak self] in
+            // The slot got another unit (or none) meanwhile: nothing to ask.
+            guard let self, let current = self.audioUnit(slotID), ObjectIdentifier(current) == unitID else {
+                for request in self?.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
+                return
+            }
+            current.requestViewController { [weak self] controller in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if controller == nil, self.auHadInterface.contains(unitID), attempt < 4 {
+                            NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
+                            self.requestAudioUnitInterface(slotID, unit: current, delay: 0.4, attempt: attempt + 1)
+                            return
                         }
-                    }
-                    if let controller {
-                        self.auControllers[slotID] = (unitID, controller)
-                        if self.auInterfaceOwners[slotID] == nil { self.auInterfaceOwners[slotID] = waiting.first?.place }
-                    } else {
-                        self.auWithoutInterface.insert(unitID)
-                    }
-                    let owner = self.auInterfaceOwners[slotID]
-                    for request in waiting {
-                        let given = request.place == owner ? controller : nil
-                        if given != nil { self.auHandedOut.insert(slotID) }
-                        request.completion(given)
+                        self.handOutAudioUnitInterface(slotID, unitID: unitID, controller: controller)
                     }
                 }
             }
+        }
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { ask() } }
+        } else {
+            ask()
+        }
+    }
+
+    /// The unit's answer: kept, and handed to the place that shows it (the others get nil).
+    private func handOutAudioUnitInterface(_ slotID: UUID, unitID: ObjectIdentifier, controller: NSViewController?) {
+        let waiting = auInterfaceRequests.removeValue(forKey: slotID) ?? []
+        if let controller {
+            auControllers[slotID] = (unitID, controller)
+            auHadInterface.insert(unitID)
+            if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = waiting.first?.place }
+        } else if !auHadInterface.contains(unitID) {
+            auWithoutInterface.insert(unitID)
+        }
+        let owner = auInterfaceOwners[slotID]
+        for request in waiting {
+            let given = request.place == owner ? controller : nil
+            if given != nil { auHandedOut.insert(slotID) }
+            request.completion(given)
         }
     }
 
@@ -3451,7 +3473,7 @@ final class RouterModel: ObservableObject {
         auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
-        auRetiredControllers = auRetiredControllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auHadInterface = auHadInterface.filter { Set(liveUnits.values).contains($0) }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

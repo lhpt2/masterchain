@@ -91,11 +91,19 @@ struct SettingsView: View {
     @State private var selection: SettingsCategory? = .general
     @State private var search = ""
 
+    private var query: String { search.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// The single settings the search finds (by their names, in the language shown).
+    private var found: [SettingsEntry] {
+        guard !query.isEmpty else { return [] }
+        return SettingsEntry.all.filter { $0.title.lowercased().contains(query) }
+    }
+
     private var shown: [SettingsCategory] {
-        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return SettingsCategory.allCases }
+        let withSettings = Set(found.map(\.category))
         return SettingsCategory.allCases.filter { category in
-            category.rawValue.contains(query) || category.keywords.contains { $0.contains(query) }
+            withSettings.contains(category) || category.rawValue.contains(query) || category.keywords.contains { $0.contains(query) }
         }
     }
 
@@ -107,6 +115,26 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             Form {
+                // Searching: the settings found, each with where it is (a click shows it).
+                if !found.isEmpty {
+                    Section("Found") {
+                        ForEach(found) { entry in
+                            Button {
+                                selection = entry.category
+                                search = ""
+                            } label: {
+                                HStack {
+                                    Text(entry.title)
+                                    Spacer()
+                                    Text(entry.category.title).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 switch selection ?? shown.first ?? .general {
                 case .general: GeneralSettings()
                 case .audio: AudioSettings()
@@ -133,6 +161,9 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var model: RouterModel
+    @State private var language = AppLanguage.current
+    /// The language MasterChain runs in now (a change takes effect at the next launch).
+    private static let launchedLanguage = AppLanguage.current
 
     var body: some View {
         Section("General") {
@@ -155,6 +186,23 @@ private struct GeneralSettings: View {
                 }
             }
         }
+        Section("Language") {
+            Picker("Language", selection: Binding(get: { language }, set: { language = $0; $0.choose() })) {
+                ForEach(AppLanguage.allCases) { choice in
+                    Text(choice.title).tag(choice)
+                }
+            }
+            if language != Self.launchedLanguage {
+                HStack {
+                    Text("Takes effect when MasterChain is launched again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Restart MasterChain") { model.relaunch() }
+                }
+            }
+        }
+        ResetSection(category: .general)
     }
 }
 
@@ -190,6 +238,7 @@ private struct AudioSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        ResetSection(category: .audio)
     }
 }
 
@@ -219,6 +268,7 @@ private struct RoutingSettings: View {
             Button("Routing matrix…") { model.showRoutingMatrix() }
             Button("Audio graph…") { model.showGraph() }
         }
+        ResetSection(category: .routing)
     }
 
     private func colorRow(_ title: String, chain: Int) -> some View {
@@ -248,6 +298,7 @@ private struct MixerSettings: View {
             Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
             Button("Input mixer…") { model.showMixer() }
         }
+        ResetSection(category: .mixer)
     }
 }
 
@@ -285,6 +336,7 @@ private struct EffectsSettings: View {
         Section("Plugin windows") {
             Toggle("Placement controls in plugin windows", isOn: $model.showPlacementInPluginWindows)
         }
+        ResetSection(category: .effects)
     }
 }
 
@@ -329,6 +381,7 @@ private struct ChainSettings: View {
             #endif
             Button("Show scenes folder") { model.revealScenesFolder() }
         }
+        ResetSection(category: .chains)
     }
 }
 
@@ -345,6 +398,7 @@ private struct RackSettings: View {
             Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
             Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
         }
+        ResetSection(category: .racks)
     }
 }
 
@@ -359,6 +413,7 @@ private struct SceneSettings: View {
                 .disabled(model.selectedDevice == nil)
             Button("Show scenes folder") { model.revealScenesFolder() }
         }
+        ResetSection(category: .scenes)
     }
 }
 
@@ -378,6 +433,135 @@ private struct AdvancedSettings: View {
             Button("Input mixer…") { model.showMixer() }
             Button("Audio graph…") { model.showGraph() }
             Button("Routing matrix…") { model.showRoutingMatrix() }
+        }
+    }
+}
+
+/// The last section of a category: its settings back to how MasterChain comes.
+private struct ResetSection: View {
+    @EnvironmentObject private var model: RouterModel
+    let category: SettingsCategory
+
+    var body: some View {
+        Section {
+            Button("Reset these settings") { model.resetSettings(category) }
+                .help("Back to the defaults (saved chains, scenes and presets stay)")
+        }
+    }
+}
+
+/// A single setting, for the search: its name (as shown) and where it is.
+struct SettingsEntry: Identifiable {
+    let title: String
+    let category: SettingsCategory
+    var id: String { category.rawValue + "/" + title }
+
+    static var all: [SettingsEntry] {
+        func entries(_ category: SettingsCategory, _ titles: [String.LocalizationValue]) -> [SettingsEntry] {
+            titles.map { SettingsEntry(title: String(localized: $0), category: category) }
+        }
+        return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Effects in the menu", "This interface starts with", "Language"])
+            + entries(.audio, ["Output interface", "Stereo mix takes", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
+                                 "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
+            + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
+            + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
+                                 "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
+                                 "Hide Apple's Audio Units", "Placement controls in plugin windows"])
+            + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
+                                "Save and restore the rack window and plugin sizes in the rack", "At launch (this interface)", "Show chains folder"])
+            + entries(.racks, ["Compact racks (only the plugins' graphics and the EQ curves)", "Save and open racks with chains",
+                               "Glass windows", "Minimal title bars", "Reduce graphics load"])
+            + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
+            + entries(.advanced, ["Restart audio", "Effects window…", "Input mixer…"])
+    }
+}
+
+/// The app's language: the system's, or one of MasterChain's (from the next launch).
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system, english = "en", german = "de"
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "Like the system"
+        case .english: "English"
+        case .german: "Deutsch"
+        }
+    }
+
+    static var current: AppLanguage {
+        guard let chosen = (UserDefaults.standard.array(forKey: "AppleLanguages") as? [String])?.first,
+              UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"] != nil
+        else { return .system }
+        return chosen.hasPrefix("de") ? .german : .english
+    }
+
+    /// Takes effect at the next launch.
+    func choose() {
+        if self == .system {
+            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+        } else {
+            UserDefaults.standard.set([rawValue], forKey: "AppleLanguages")
+        }
+    }
+}
+
+extension RouterModel {
+    /// Quits and launches MasterChain again (e.g. for another language).
+    func relaunch() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
+    /// A category's settings back to their defaults (what MasterChain comes with). Chains,
+    /// scenes, presets, colors chosen per pair (except in Routing & colors) stay.
+    func resetSettings(_ category: SettingsCategory) {
+        let defaults = UserDefaults.standard
+        switch category {
+        case .general:
+            volumeKeysEnabled = false
+            menuEffectsMode = .list
+            setStartupScene(nil)
+            AppLanguage.system.choose()
+        case .audio:
+            captureUID = ""
+        case .routing:
+            colorCodePairs = false
+            distinctColors = false
+            resetPairColors()
+            defaults.removeObject(forKey: "routingShowsAllOutputs")
+            defaults.removeObject(forKey: "routingMatrixSinglePoints")
+        case .mixer:
+            mixerFaderShare = RouterModel.defaultMixerFaderShare
+            resetMixerStripWidths()
+            resetMixerViews()
+            defaults.removeObject(forKey: "mixerShowsIdleDevices")
+        case .effects:
+            showGainStaging = false
+            hideNonAudioJSFX = true
+            hideGraphicsOnlyJSFX = true
+            defaults.removeObject(forKey: "hideAppleAudioUnits")
+            defaults.removeObject(forKey: "effectsWindowCurveHeight")
+            showPlacementInPluginWindows = true
+        case .chains:
+            saveWindowsWithChains = true
+            restoreWindowsWithChains = true
+            rackWindowsWithChains = true
+        case .racks:
+            rackCompact = true
+            glassWindows = false
+            minimalTitleBars = false
+            reduceGraphics = false
+        case .scenes:
+            sceneIncludesWindows = true
+            sceneIncludesDisplay = true
+        case .advanced:
+            break
         }
     }
 }

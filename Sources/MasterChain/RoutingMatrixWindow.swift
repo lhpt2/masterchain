@@ -57,10 +57,11 @@ struct RoutingMatrixView: View {
                     HStack {
                         Text("Output routing").font(.headline)
                         Spacer()
-                        Toggle("Set every point on its own (not left and right together)", isOn: $singlePoints)
+                        Toggle("Route channels individually", isOn: $singlePoints)
                             .toggleStyle(.checkbox)
+                            .help("Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only.")
                     }
-                    Text("The stereo mix and the mixes onto the outputs, through their chains: a click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. Both on a channel: L+R. ⇄ swaps a pair's left and right.")
+                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Route channels individually”, only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if channels == 0 {
                         Text("Select an output device first.").foregroundStyle(.secondary)

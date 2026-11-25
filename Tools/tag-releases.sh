@@ -19,6 +19,8 @@ tags=(
   "v1.4.1-firefox-tabs a45fd59 MasterChain 1.4.1: 1.4 with the Firefox extension"
   "v1.5 208c9ea MasterChain 1.5: mixes and the stereo mix with chains of their own, aux outputs removed"
   "v1.5.1-firefox-tabs f4fe913 MasterChain 1.5.1: 1.5 with the Firefox extension"
+  "v1.6 674d10e MasterChain 1.6: input and output routing, dry/wet with latency compensation, settings window, graph"
+  "v1.6.1-firefox-tabs 0a81d56 MasterChain 1.6.1: 1.6 with the Firefox extension"
 )
 
 names=()

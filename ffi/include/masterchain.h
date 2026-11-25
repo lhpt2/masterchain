@@ -1,0 +1,245 @@
+/*
+ * MasterChain's Rust foundation (crate masterchain-ffi) for the macOS app.
+ *
+ * Functions marked "audio thread" are real-time safe: no allocation, no blocking.
+ * No function panics across this boundary.
+ */
+#ifndef MASTERCHAIN_H
+#define MASTERCHAIN_H
+
+#include <stddef.h>
+#include <stdint.h>
+/* ysfx's own C API (ThirdParty/ysfx/include, copied next to this file): the app uses it on
+ * the instances mc_jsfx_handle returns. */
+#include "ysfx.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Sets a JSFX instance's `gfx_ext_flags` for its following @gfx runs: 1 while its graphics are
+ * shown embedded in a small place (mixer slots, like REAPER's track and mixer panels), 0 in a
+ * window. Main thread. */
+void mc_ysfx_gfx_set_ext_flags(ysfx_t *fx, uint32_t flags);
+
+/* The library's version (static string). */
+const char *mc_version(void);
+
+/* --- 10-band EQ --------------------------------------------------------------------------- */
+
+typedef struct McEq McEq;
+
+/* A new EQ. gains/qs: 10 values each (NULL: 0 dB / default Q); preamp in dB. Free with
+ * mc_eq_free. */
+McEq *mc_eq_new(const double *gains, const double *qs, double preamp_db, double sample_rate);
+
+/* New settings (main thread); the audio thread takes them over, keeping the filter memory. */
+void mc_eq_update(McEq *eq, const double *gains, const double *qs, double preamp_db, double sample_rate);
+
+/* Filters `frames` samples of each channel in place (audio thread). */
+void mc_eq_process(McEq *eq, float *left, float *right, size_t frames);
+
+/* Releases the app's handle; chains that still use the EQ keep it until they are replaced. */
+void mc_eq_free(McEq *eq);
+
+/* --- Effect chains ------------------------------------------------------------------------
+ * Per effect: its gain staging and meters (a stage the app keeps and reads), and what it is –
+ * an EQ or JSFX effect of this library, or the app's own processing (Audio Units). */
+
+typedef struct McStage McStage;
+
+/* A stage with these gains (dB). Free with mc_stage_free. */
+McStage *mc_stage_new(double input_db, double output_db);
+/* The gains before and after the effect, in dB (any thread, live). */
+void mc_stage_set_gains(McStage *stage, double input_db, double output_db);
+/* Dry/wet, 0 (only the dry input) … 1 (only the effect), before the output gain. Live. */
+void mc_stage_set_mix(McStage *stage, double wet);
+/* The effect's latency in frames: its dry signal is delayed as much, so dry and wet line up.
+ * Set it before the chain is handed over (mc_engine_set_chains makes the delay line then). */
+void mc_stage_set_latency(McStage *stage, uint32_t frames);
+/* Peaks after the input gain and after the output gain (linear, falling 20 dB/s). */
+float mc_stage_input_peak(McStage *stage);
+float mc_stage_output_peak(McStage *stage);
+/* The output gain (dB) that makes the effect as loud as its input; false while no signal. */
+bool mc_stage_matching_output_gain_db(McStage *stage, double *db);
+void mc_stage_free(McStage *stage);
+
+/* The app's own processing: a stereo block in place (audio thread). */
+typedef void (*McProcess)(void *context, float *left, float *right, size_t frames);
+/* Called once no chain uses `context` any more (main thread). */
+typedef void (*McRelease)(void *context);
+
+typedef struct McChains McChains;
+
+/* Empty chains for `pairs` pairs (main thread), handed over with mc_engine_set_chains. */
+McChains *mc_chains_new(size_t pairs);
+/* Append an effect to a pair's chain; stage NULL: unity gains, no meters to read. */
+void mc_chains_add_eq(McChains *chains, size_t pair, McEq *eq, McStage *stage);
+/* (McJsfx: see JSFX below.) */
+struct McJsfx;
+void mc_chains_add_jsfx(McChains *chains, size_t pair, struct McJsfx *jsfx, McStage *stage);
+/* `release(context)` runs once the chains no longer use it (also right away if it can't be
+ * added). */
+void mc_chains_add_external(McChains *chains, size_t pair, McProcess process, McRelease release,
+                            void *context, McStage *stage);
+/* Chains that weren't handed over. */
+void mc_chains_free(McChains *chains);
+
+/* --- Shared engine ------------------------------------------------------------------------
+ * Per I/O cycle: routing per output channel (L, R, L+R of the stereo mix, or a device input),
+ * each pair's effect chain (with optional automatic gain), volume (ramped) – the same as on
+ * Linux. */
+
+typedef struct McEngine McEngine;
+
+/* A channel inside a (possibly interleaved) buffer: `frames` samples `stride` floats apart.
+ * data NULL: no such channel (silence). */
+typedef struct {
+    const float *data;
+    size_t stride;
+    size_t frames;
+} McInput;
+
+typedef struct {
+    float *data;
+    size_t stride;
+    size_t frames;
+} McOutput;
+
+/* Called per pair after its chain, on its two channels (audio thread); usually NULL. */
+typedef void (*McPairChain)(void *context, size_t pair, float *left, float *right, size_t frames);
+
+/* An engine for `channels` output channels. `chain` (NULL: none) is called for every pair
+ * with its own chain; `context` must stay valid until mc_engine_free. */
+McEngine *mc_engine_new(size_t channels, McPairChain chain, void *context);
+
+/* The effect chains (main thread); takes `chains` over. The chains they replace are freed on
+ * a later call or with the engine (releasing the app's effects in them). */
+void mc_engine_set_chains(McEngine *engine, McChains *chains);
+
+/* The device's sample rate (meters' and loudness' timing). Live. */
+void mc_engine_set_sample_rate(McEngine *engine, double rate);
+
+/* Per pair: automatic gain compensation for its whole chain. Live. */
+void mc_engine_set_auto_gain(McEngine *engine, const bool *enabled, size_t count);
+
+/* The correction the automatic gain applies to a pair right now, in dB. */
+double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
+
+/* The Mac's mix (the captured stereo sum: applications in no input mix): linear gain before
+ * the routing (volume, mute), live; its peaks after that gain since the last call. */
+void mc_engine_set_main_gain(McEngine *engine, float gain);
+void mc_engine_take_main_meters(McEngine *engine, float *left, float *right);
+/* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
+ * mix. Live. */
+void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
+/* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
+ * call. */
+void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);
+
+/* Source per output channel as stored (0 off, 1 L, 2 R, 3 L+R, 64 + n: input n (n < 64),
+ * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */
+void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count);
+
+
+/* Linear gain per output channel; channels without an entry play at 1. Live. */
+void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
+
+/* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
+ * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
+ * the chains) – a source in several mixes isn't run twice; each mix adds up its sources with
+ * their gains and applies its own. Mixes play where the routing takes them (sources 128 + 2m /
+ * 129 + 2m) and on the output pairs chosen – always through the pairs' chains. */
+
+#define MC_MAX_MIXES 16
+#define MC_MAX_MIX_SOURCES 32
+#define MC_MAX_SOURCES 32
+#define MC_SOURCE_CHAIN_BASE 64
+/* Input mix m's own effect chain: index MC_MIX_CHAIN_BASE + m in the chains; it runs on the sum
+ * of the mix's sources, before its pan and gain. The stereo mix's (MC_MIX_CHAIN_BASE +
+ * MC_MAIN_MIX) runs on the whole stereo mix (what was captured and its own sources), before its
+ * gain and balance. */
+#define MC_MIX_CHAIN_BASE 96
+/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's. */
+#define MC_CHAINS 113
+#define MC_MAX_APPS 32
+/* The stereo mix's own sources (applications in no input mix with settings of their own): a
+ * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix
+ * before its gain. */
+#define MC_MAIN_MIX 16
+
+/* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
+ * inputs `index` and `index` + 1 (stereo). */
+typedef struct {
+    uint8_t kind;
+    uint32_t index;
+} McSourceInput;
+
+/* The mix sources (at most MC_MAX_SOURCES). Live. */
+void mc_engine_set_sources(McEngine *engine, const McSourceInput *sources, size_t count);
+
+/* A source in a mix: its index in mc_engine_set_sources, linear gains to the mix's left and
+ * right. */
+typedef struct {
+    uint32_t source;
+    float gain_left;
+    float gain_right;
+} McMixSource;
+
+/* output_pairs: bit n adds the mix to pair n, before its chain (like the Mac's mix). Live. */
+void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
+                       const McMixSource *sources, size_t count);
+
+/* The output pairs (bit n: pair n) an input mix plays on swapped: its right on the pair's left
+ * channel and back. Live. */
+void mc_engine_set_mix_swapped(McEngine *engine, size_t mix, uint64_t swapped_pairs);
+
+/* Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
+ * pair's left, left to right, right to left, right to right. Pairs with none set play as they
+ * are (left to left, right to right). Live. */
+void mc_engine_set_mix_routes(McEngine *engine, size_t mix, uint64_t left_to_left, uint64_t left_to_right,
+                              uint64_t right_to_left, uint64_t right_to_right);
+
+/* A mix source's peaks after its chain since the last call (linear). */
+void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, float *right);
+
+/* The mix's peaks since the last call (linear). */
+void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
+
+/* One I/O cycle (audio thread). `apps`: the captured applications, left and right of each
+ * (2 × app_count entries, app_count ≤ MC_MAX_APPS). Output channels beyond the engine's are
+ * silenced. */
+void mc_engine_process(McEngine *engine, McInput left, McInput right,
+                       const McInput *device, size_t device_count,
+                       const McInput *apps, size_t app_count,
+                       const McOutput *outputs, size_t output_count, size_t frames);
+
+void mc_engine_free(McEngine *engine);
+
+/* --- JSFX ---------------------------------------------------------------------------------
+ * Loading, sliders and audio as on Linux. Plugin info, presets, state and graphics through
+ * ysfx's C API on mc_jsfx_handle (main thread); the audio thread only runs mc_jsfx_process. */
+
+typedef struct McJsfx McJsfx;
+
+/* Loads and compiles a JSFX. NULL on failure, with the plugin's messages in `error`
+ * (`error_size` bytes, NUL-terminated; may be NULL). Free with mc_jsfx_free. */
+McJsfx *mc_jsfx_load(const char *path, double sample_rate, size_t block_size, char *error, size_t error_size);
+
+/* The ysfx instance, valid until mc_jsfx_free. */
+ysfx_t *mc_jsfx_handle(McJsfx *jsfx);
+
+/* Sets a slider (any thread); takes effect at the next processed block. */
+void mc_jsfx_set_slider(McJsfx *jsfx, uint32_t index, double value);
+
+/* Processes `frames` samples of each channel in place (audio thread). */
+void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
+
+/* Releases the app's handle; chains that still use the effect keep it until replaced. */
+void mc_jsfx_free(McJsfx *jsfx);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

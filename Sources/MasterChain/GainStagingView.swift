@@ -131,11 +131,14 @@ struct GainStagingStrip: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: compact ? 8 : 12) {
+            // Input: its gain, and "Out = In" (it sets the output gain from what comes in).
             gainKnob("In", value: slot.inputGain) { model.setGain(input: $0, slot: slot.id, in: pair) }
+            LevelMatchButton(slot: slot, pair: pair)
             EffectMeters(slotID: slot.id, compact: compact)
                 .frame(minWidth: 80)
+            // Output: dry/wet, then its gain (as plugins usually have it: the mix at the output).
+            WetKnob(slot: slot, pair: pair)
             gainKnob("Out", value: slot.outputGain) { model.setGain(output: $0, slot: slot.id, in: pair) }
-            LevelMatchButton(slot: slot, pair: pair)
         }
         .opacity(slot.bypassed ? 0.5 : 1)
     }
@@ -149,6 +152,26 @@ struct GainStagingStrip: View {
             Text(value == 0 ? "0 dB" : String(format: "%+.1f dB", value))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+        }
+        .frame(width: 52)
+    }
+}
+
+/// Dry/wet of an effect: a knob 0–100 % (double-click: 100 %, fully wet).
+struct WetKnob: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    let pair: Int
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Knob(value: Binding(get: { slot.wet * 100 }, set: { model.setWet(($0).rounded() / 100, slot: slot.id, in: pair) }),
+                 range: 0...100, defaultValue: 100)
+                .help(Text("Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down, double-click for 100 %."))
+            Text("Dry/Wet").font(.caption2).foregroundStyle(.secondary)
+            Text("\(Int((slot.wet * 100).rounded())) %")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(slot.wet >= 1 ? Color.secondary : Color.primary)
         }
         .frame(width: 52)
     }
@@ -217,7 +240,7 @@ struct VerticalLevelMeter: View {
 }
 
 /// One side of a plugin window's gain staging: input (left) or output (right).
-/// Gain knob, value, a vertical meter, and on the output side the "Match" button.
+/// Gain knob, value, a vertical meter; "Out = In" on the input side, dry/wet on the output side.
 struct GainStagingSideStrip: View {
     enum Side { case input, output }
 
@@ -276,8 +299,12 @@ struct GainStagingSideStrip: View {
                     }
                 }
 
-                if side == .output {
+                // "Out = In" with the input (it sets the output from what comes in), dry/wet
+                // with the output.
+                if side == .input {
                     LevelMatchButton(slot: slot, pair: pair)
+                } else {
+                    WetKnob(slot: slot, pair: pair)
                 }
             }
             .padding(.vertical, 10)

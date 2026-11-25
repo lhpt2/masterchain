@@ -24,13 +24,6 @@ public struct Biquad: Equatable, Sendable {
     }
 }
 
-/// Filter memory of one biquad section (transposed direct form II).
-public struct BiquadState: Equatable, Sendable {
-    public var z1: Double = 0
-    public var z2: Double = 0
-    public init() {}
-}
-
 /// A 10-band graphic equalizer: one peaking filter per octave band.
 public enum GraphicEQ {
     /// ISO octave center frequencies.
@@ -85,35 +78,7 @@ public enum GraphicEQ {
         sections.reduce(0) { $0 + $1.magnitudeDB(at: frequency, sampleRate: sampleRate) }
     }
 
-    /// Filters one channel in place. Real-time safe: no allocations, no locks.
-    ///
-    /// - Parameters:
-    ///   - data: first sample of the channel; samples are `stride` apart (interleaved buffers).
-    ///   - sections/state: `count` sections and their filter memory.
-    ///   - preamp: linear gain applied before filtering.
-    public static func process(_ data: UnsafeMutablePointer<Float>,
-                               stride: Int,
-                               frames: Int,
-                               sections: UnsafePointer<Biquad>,
-                               state: UnsafeMutablePointer<BiquadState>,
-                               count: Int,
-                               preamp: Float) {
-        guard frames > 0, stride > 0 else { return }
-        for f in 0..<frames {
-            var x = Double(data[f * stride] * preamp)
-            for s in 0..<count {
-                let c = sections[s]
-                // Identity sections (0 dB bands) cost nothing.
-                if c.b0 == 1, c.b1 == 0, c.b2 == 0, c.a1 == 0, c.a2 == 0 { continue }
-                let y = c.b0 * x + state[s].z1
-                state[s].z1 = c.b1 * x - c.a1 * y + state[s].z2
-                state[s].z2 = c.b2 * x - c.a2 * y
-                x = y
-            }
-            data[f * stride] = Float(x)
-        }
-    }
-
+    /// Linear gain of a level in dB.
     public static func decibelsToGain(_ db: Double) -> Float {
         Float(pow(10, db / 20))
     }

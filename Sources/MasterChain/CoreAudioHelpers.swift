@@ -108,7 +108,8 @@ enum CA {
             let channels = channelCount(id, scope: kAudioObjectPropertyScopeOutput)
             guard channels >= 2,
                   let uid = string(id, kAudioDevicePropertyDeviceUID),
-                  !uid.hasPrefix(StereoRouter.aggregateUIDPrefix) else { return nil }
+                  !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
+                  !uid.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
             let name = string(id, kAudioObjectPropertyName) ?? uid
             let names = (1...channels).map { channel in
                 channelDisplayName(channel: channel,
@@ -165,6 +166,18 @@ enum CA {
         return Int(format.mChannelsPerFrame)
     }
 
+    /// A tap's description as Core Audio has it now (nil if it can't tell).
+    static func tapDescription(_ tap: AudioObjectID) -> CATapDescription? {
+        var addr = address(kAudioTapPropertyDescription)
+        var value: Unmanaged<CATapDescription>?
+        var size = UInt32(MemoryLayout<Unmanaged<CATapDescription>?>.size)
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(tap, &addr, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue()
+    }
+
     /// Core Audio process object of our own process (so we don't capture ourselves).
     static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
@@ -174,5 +187,97 @@ enum CA {
         let status = AudioObjectGetPropertyData(system, &addr, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
         guard status == noErr, object != kAudioObjectUnknown else { return nil }
         return object
+    }
+
+    /// Core Audio's process objects (every process that uses audio), with their bundle IDs.
+    static func audioProcesses() -> [(object: AudioObjectID, bundleID: String)] {
+        var addr = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            guard let bundleID = string(id, kAudioProcessPropertyBundleID), !bundleID.isEmpty else { return nil }
+            return (id, bundleID)
+        }
+    }
+
+    /// The process objects of an application: the app and its helpers.
+    static func processObjects(ofApp bundleID: String,
+                               in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID] {
+        processes.filter { InputMixStorage.process($0.bundleID, belongsTo: bundleID) }.map(\.object).sorted()
+    }
+
+    /// A process Core Audio knows (diagnosis): what it is and whether it plays or records now.
+    struct AudioProcessInfo: Identifiable {
+        let object: AudioObjectID
+        let pid: pid_t
+        let bundleID: String
+        /// The executable's name (e.g. "plugin-container" for a Firefox content process).
+        let executable: String
+        let playing: Bool
+        let recording: Bool
+        /// The devices it plays to now (UIDs).
+        let outputDevices: [String]
+        var id: AudioObjectID { object }
+    }
+
+    /// The devices a process does output on now (UIDs).
+    static func outputDevices(ofProcess process: AudioObjectID) -> [String] {
+        var addr = address(kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
+        var size: UInt32 = 0
+        guard AudioObjectHasProperty(process, &addr),
+              AudioObjectGetPropertyDataSize(process, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(process, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { string($0, kAudioDevicePropertyDeviceUID) }
+    }
+
+    static func audioProcessInfos() -> [AudioProcessInfo] {
+        var addr = address(kAudioHardwarePropertyProcessObjectList)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.map { id in
+            var pidAddr = address(kAudioProcessPropertyPID)
+            var pid: pid_t = 0
+            var pidSize = UInt32(MemoryLayout<pid_t>.size)
+            _ = AudioObjectGetPropertyData(id, &pidAddr, 0, nil, &pidSize, &pid)
+            var path = [CChar](repeating: 0, count: 4096)
+            let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0
+                ? URL(fileURLWithPath: String(cString: path)).lastPathComponent : "?"
+            return AudioProcessInfo(object: id, pid: pid, bundleID: string(id, kAudioProcessPropertyBundleID) ?? "",
+                                    executable: executable,
+                                    playing: uint32(id, kAudioProcessPropertyIsRunningOutput) != 0,
+                                    recording: uint32(id, kAudioProcessPropertyIsRunningInput) != 0,
+                                    outputDevices: outputDevices(ofProcess: id))
+        }
+        .sorted { ($0.bundleID, $0.pid) < ($1.bundleID, $1.pid) }
+    }
+
+    static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+        var addr = address(selector)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectHasProperty(object, &addr),
+              AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &value) == noErr else { return 0 }
+        return value
+    }
+
+    /// The channels of each of a device's streams in a scope, in order.
+    static func streamChannelCounts(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> [Int] {
+        var addr = address(kAudioDevicePropertyStreams, scope: scope)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
+        guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &streams) == noErr else { return [] }
+        return streams.map { stream in
+            var formatAddress = address(kAudioStreamPropertyVirtualFormat)
+            var format = AudioStreamBasicDescription()
+            var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+            guard AudioObjectGetPropertyData(stream, &formatAddress, 0, nil, &formatSize, &format) == noErr else { return 0 }
+            return Int(format.mChannelsPerFrame)
+        }
     }
 }

@@ -10,7 +10,7 @@ import MasterChainCore
 ///     masterchain://chain?output=3/4&name=Vocal[&append=1]
 ///     masterchain://bypass?output=1/2[&on=1|0]        (no `on`: toggle)
 ///     masterchain://effects?action=show|hide|toggle[&output=3/4]   (no action: toggle)
-///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: all chains)
+///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: 1/2)
 ///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
 ///     masterchain://restart-audio                                 (audio set up anew)
@@ -99,8 +99,9 @@ extension RouterModel {
             }
         #if !MINIMAL
         case "rack":
-            let pair = value("output").flatMap { self.pair(for: $0) }
-            if value("output") != nil, pair == nil {
+            // One chain per rack: without an output, 1/2's.
+            let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)
+            if pair == nil {
                 errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }

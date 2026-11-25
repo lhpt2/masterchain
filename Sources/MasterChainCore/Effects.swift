@@ -46,19 +46,23 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     public var inputGain: Double
     /// … and after it.
     public var outputGain: Double
+    /// Dry/wet: how much of the effect is in the result, 0 (only the dry input) … 1 (only the
+    /// effect), before the output gain.
+    public var wet: Double
 
     public static let gainRange: ClosedRange<Double> = -24...24
 
     public init(id: UUID = UUID(), kind: EffectKind, bypassed: Bool = false,
-                inputGain: Double = 0, outputGain: Double = 0) {
+                inputGain: Double = 0, outputGain: Double = 0, wet: Double = 1) {
         self.id = id
         self.kind = kind
         self.bypassed = bypassed
         self.inputGain = inputGain
         self.outputGain = outputGain
+        self.wet = wet
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain }
+    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain, wet }
 
     /// Slots saved before gain staging existed load with 0 dB.
     public init(from decoder: Decoder) throws {
@@ -68,6 +72,7 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
         bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
         inputGain = try c.decodeIfPresent(Double.self, forKey: .inputGain) ?? 0
         outputGain = try c.decodeIfPresent(Double.self, forKey: .outputGain) ?? 0
+        wet = min(max(try c.decodeIfPresent(Double.self, forKey: .wet) ?? 1, 0), 1)
     }
 
     public var eqProfileID: UUID? {
@@ -198,19 +203,6 @@ public enum EffectStorage {
 
 /// Level meter math (peak meters with a smooth fall).
 public enum LevelMeter {
-    /// Peak of a block of samples.
-    public static func peak(_ samples: UnsafePointer<Float>, count: Int) -> Float {
-        var p: Float = 0
-        for i in 0..<count { p = Swift.max(p, abs(samples[i])) }
-        return p
-    }
-
-    /// Holds the new peak, or lets the old one fall by 20 dB per second (`seconds` = block length).
-    public static func decayed(previous: Float, newPeak: Float, seconds: Double) -> Float {
-        let fall = Float(pow(10, -20 * seconds / 20)) // -20 dB/s
-        return Swift.max(newPeak, previous * fall)
-    }
-
     /// dBFS of a linear level, limited to `floor`.
     public static func decibels(_ level: Float, floor: Double = -60) -> Double {
         level > 0 ? Swift.max(20 * log10(Double(level)), floor) : floor

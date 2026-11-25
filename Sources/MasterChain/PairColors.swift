@@ -87,7 +87,7 @@ struct PairColorDot: View {
         }
         .buttonStyle(.plain)
         .help(model.colorCodePairs
-              ? Text("Color of the outputs \(model.pairLabel(pair))")
+              ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
               : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
@@ -104,13 +104,14 @@ private struct PairColorPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Color of the outputs \(model.pairLabel(pair))").font(.headline)
+            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+                .font(.headline)
             Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 .toggleStyle(.checkbox)
             Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                 .toggleStyle(.checkbox)
                 .disabled(!model.colorCodePairs)
-                .help("Colors you didn't choose are spread evenly over all output pairs, so each looks different")
+                .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
             HStack(spacing: 8) {
                 ForEach(PairColor.allCases) { choice in
                     Button {

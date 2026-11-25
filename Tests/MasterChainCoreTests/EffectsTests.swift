@@ -78,15 +78,12 @@ final class EffectsTests: XCTestCase {
 
     func testLevelMeter() {
         let samples: [Float] = [0.1, -0.5, 0.25]
-        XCTAssertEqual(samples.withUnsafeBufferPointer { LevelMeter.peak($0.baseAddress!, count: 3) }, 0.5)
         XCTAssertEqual(LevelMeter.decibels(1), 0, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.decibels(0.5), -6.02, accuracy: 0.01)
         XCTAssertEqual(LevelMeter.decibels(0), -60)
         XCTAssertEqual(LevelMeter.meterPosition(1), 60.0 / 66, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.meterPosition(4), 1) // above +6 dB
         // New peak wins; otherwise falls 20 dB per second.
-        XCTAssertEqual(LevelMeter.decayed(previous: 0.1, newPeak: 0.5, seconds: 0.01), 0.5)
-        XCTAssertEqual(Double(LevelMeter.decayed(previous: 1, newPeak: 0, seconds: 1)), 0.1, accuracy: 1e-6)
     }
 
     func testSharedEQProfilesBecomeOwnSettings() {

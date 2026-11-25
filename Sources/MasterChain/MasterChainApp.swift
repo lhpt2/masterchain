@@ -35,18 +35,7 @@ struct ContentView: View {
 
             ScenesMenu()
 
-            Picker("Capture", selection: $model.captureUID) {
-                Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
-                    .tag("")
-                if !model.captureUID.isEmpty, model.captureDevice == nil {
-                    Text("– device not connected –").tag(model.captureUID)
-                }
-                Divider()
-                ForEach(model.devices) { device in
-                    Text(device.name).tag(device.uid)
-                }
-            }
-            .help("Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain")
+            StereoMixCapturePicker(title: Text("Stereo mix"))
 
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
@@ -100,7 +89,8 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .frame(width: 380)
+        // Wide enough for the outputs' names next to their routing (source, input, mixes).
+        .frame(width: 470)
         .fitsWindowToContent()
     }
 }
@@ -170,20 +160,26 @@ struct EffectsSummaryView: View {
             .help("Compact summary, list of all effects, or one plugin at a time")
 
             #if !MINIMAL
+            // A rack per chain: the outputs', the stereo mix's, the mixes'.
             Menu {
-                Button("All chains side by side") { model.showRack() }
-                Divider()
-                ForEach(model.chainPairs, id: \.self) { pair in
-                    Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                Section("Outputs") {
+                    ForEach(model.chainPairs, id: \.self) { pair in
+                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                    }
+                }
+                Section("Mixes") {
+                    Button(model.pairLabel(RouterModel.stereoMixChain)) { model.showMixRack(model.stereoMix.id) }
+                    ForEach(model.inputMixes) { mix in
+                        Button(model.mixChain(of: mix.id).map { model.pairLabel($0) } ?? mix.name) { model.showMixRack(mix.id) }
+                    }
                 }
             } label: {
                 Image(systemName: "rectangle.split.3x1")
-            } primaryAction: {
-                model.showRack()
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
-            .help("Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget")
+            .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
             #endif
 
             Button { model.showEffectsEditor() } label: {
@@ -192,11 +188,26 @@ struct EffectsSummaryView: View {
             .buttonStyle(.borderless)
             .help("Effects window")
 
+            Button { model.showMixer() } label: {
+                Image(systemName: "slider.vertical.3")
+            }
+            .buttonStyle(.borderless)
+            .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
+
+            Button { model.showGraph() } label: {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+            }
+            .buttonStyle(.borderless)
+            .help("Audio graph: sources → mixes → outputs; drag to reroute")
+
             Menu {
+                Button("Settings…") { model.showSettings() }
+                    .keyboardShortcut(",", modifiers: .command)
+                Divider()
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                     .disabled(!model.colorCodePairs)
-                    .help("Colors you didn't choose are spread evenly over all output pairs, so each looks different")
+                    .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
@@ -500,133 +511,107 @@ struct RoutingView: View {
     private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
-    /// Lets a pair follow another one (aux output after that pair's effect chain).
-    /// Plays one of the device's inputs (mono) on this output instead of the Mac's mix.
-    @ViewBuilder
-    private func inputMenu(channel: Int) -> some View {
-        let names = model.inputNames
-        let current = model.source(for: channel).inputIndex
-        if names.isEmpty && current == nil {
-            Color.clear.frame(width: 44)
-        } else {
-            Menu {
-                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
-                    Button {
-                        model.setSource(.input(index), for: channel)
-                    } label: {
-                        if current == index { Label(name, systemImage: "checkmark") } else { Text(name) }
-                    }
-                }
-                if let current, current >= names.count {
-                    // Saved for an input this device doesn't have (plays silence).
-                    Label(String(localized: "Input \(current + 1)"), systemImage: "checkmark")
-                }
-            } label: {
-                if let current {
-                    Text("In \(current + 1)").monospacedDigit()
-                } else {
-                    Image(systemName: "mic")
-                }
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .frame(width: 44)
-            .foregroundStyle(current == nil ? .secondary : .primary)
-            .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the Mac's mix again") }
-                  ?? Text("Play one of the device's inputs (mono) on this output instead of the Mac's mix"))
-        }
-    }
+    /// How many mixes each pair's card shows (the others: in the routing matrix).
+    private static let mixesInMenu = 6
 
-    private func followMenu(pair: Int) -> some View {
-        let leader = model.leader(of: pair)
-        return Menu {
-            Button {
-                model.setLeader(nil, for: pair)
-            } label: {
-                if leader == nil { Label("Own routing and effects", systemImage: "checkmark") } else { Text("Own routing and effects") }
-            }
-            Divider()
-            ForEach(model.possibleLeaders(for: pair), id: \.self) { other in
-                Button {
-                    model.setLeader(other, for: pair)
-                } label: {
-                    let title = String(localized: "Follow \(model.pairLabel(other)) (after its FX)")
-                    if leader == other { Label(title, systemImage: "checkmark") } else { Text(title) }
-                }
-            }
-        } label: {
-            Image(systemName: leader == nil ? "link" : "link.circle.fill")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 22)
-        .help(leader.map { Text("\(model.pairLabel(pair)) follows \(model.pairLabel($0)): an aux output after its effect chain, with its own volume") }
-              ?? Text("Let \(model.pairLabel(pair)) follow another pair: an aux output after that pair's effect chain, with its own volume"))
-    }
+    private var shownPairs: Int { (shownChannels + 1) / 2 }
 
+    /// One card per output pair: its label (and the driver's names), what it plays in one line,
+    /// the mixes on it; below, a row per channel with its source.
     private var rows: some View {
-        VStack(spacing: 4) {
-            ForEach(0..<shownChannels, id: \.self) { channel in
-                let leader = model.leader(of: channel / 2)
-                // An aux output pair takes one row (on its first channel).
-                if leader == nil || channel % 2 == 0 {
-                    HStack(spacing: 8) {
-                        // Channels of a pair share its color (when color coding is on).
-                        PairColorBar(pair: channel / 2)
-                        if let leader {
-                            // The pair ("5/6"), plus the driver's names when they say more than the numbers.
-                            HStack(spacing: 6) {
-                                Text(model.pairLabel(channel / 2))
-                                if let names = pairNames(channel) {
-                                    Text(names)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("L/R of \(model.pairLabel(leader)) after its FX")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                        } else {
-                            Text(name(channel))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                            Picker("", selection: Binding(
-                                get: { model.source(for: channel) },
-                                set: { model.setSource($0, for: channel) }
-                            )) {
-                                ForEach(ChannelSource.allCases) { source in
-                                    Text(LocalizedStringKey(source.label)).tag(source)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 170)
-                            inputMenu(channel: channel)
-                        }
-                        if channel % 2 == 0, channel / 2 < model.pairCount {
-                            followMenu(pair: channel / 2)
-                        } else {
-                            Color.clear.frame(width: 22)
-                        }
-                    }
-                    .frame(height: 24)
-                }
-                // Visually group pairs: 1/2 | 3/4 | …
-                if channel % 2 == 1, channel < shownChannels - 1 {
-                    Divider().opacity(0.4)
-                }
+        VStack(spacing: 6) {
+            ForEach(0..<shownPairs, id: \.self) { pair in
+                pairCard(pair)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func pairCard(_ pair: Int) -> some View {
+        let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
+        let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
+        return HStack(spacing: 0) {
+            // The pair's color (when color coding is on).
+            if model.colorCodePairs {
+                PairColorBar(pair: pair, width: 4)
+                    .padding(.trailing, 6)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(model.pairLabel(pair))
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                    if let names = pairNames(2 * pair) {
+                        Text(names)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    Text(summary(pair, channels: channels))
+                        .font(.caption)
+                        .foregroundStyle(off ? .tertiary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                // A small output matrix, wide and low: the pair's channels down, the stereo mix
+                // and the first mixes across (all of them in the routing matrix).
+                HStack(alignment: .bottom, spacing: 6) {
+                    OutputMatrix(channels: channels.first!..<(channels.last! + 1),
+                                 mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
+                                 cell: 22, labelWidth: 44, showsHeader: false, transposed: true)
+                    Spacer(minLength: 0)
+                    if model.inputMixes.count > Self.mixesInMenu {
+                        Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
+        .opacity(off ? 0.65 : 1)
+    }
+
+    /// What a pair plays, in one line: the stereo mix (as L/R, mono, or one side), inputs, the
+    /// mixes on it, and how many effects its chain runs.
+    private func summary(_ pair: Int, channels: [Int]) -> String {
+        let sources = channels.map { model.source(for: $0) }
+        var parts: [String] = []
+        let fromMix = sources.filter { $0 == .left || $0 == .right || $0 == .mono }
+        if !fromMix.isEmpty {
+            let how: String
+            if sources == [.left, .right] {
+                how = String(localized: "Stereo mix")
+            } else if fromMix.allSatisfy({ $0 == .mono }) {
+                how = String(localized: "Stereo mix (mono)")
+            } else {
+                how = String(localized: "Stereo mix (\(sources.map { short($0) }.joined(separator: "/")))")
+            }
+            parts.append(how)
+        }
+        let inputs = sources.compactMap(\.inputIndex).map { String(localized: "In \($0 + 1)") }
+        if !inputs.isEmpty { parts.append(inputs.joined(separator: "/")) }
+        let mixes = model.mixes(onPair: pair).map { model.mixName($0) }
+        parts += mixes
+        if parts.isEmpty { return String(localized: "Off") }
+        let effects = model.chain(for: pair).filter { !$0.bypassed }.count
+        var line = parts.joined(separator: " + ")
+        if effects > 0 { line += " · " + String(localized: "\(effects) FX") }
+        return line
+    }
+
+    private func short(_ source: ChannelSource) -> String {
+        switch source {
+        case .left: return "L"
+        case .right: return "R"
+        case .mono: return "L+R"
+        case .off: return "–"
+        default: return source.inputIndex.map { String(localized: "In \($0 + 1)") } ?? "?"
+        }
     }
 
     /// The driver's own names of a pair's channels (without "5: "), e.g. "Line Out 5/6";
@@ -649,7 +634,7 @@ struct RoutingView: View {
     }
 }
 
-/// MasterChain scenes: the whole setup in one preset (outputs, aux links, volumes, chains, …).
+/// MasterChain scenes: the whole setup in one preset (outputs, volumes, chains, …).
 struct ScenesMenu: View {
     @EnvironmentObject private var model: RouterModel
 
@@ -715,5 +700,31 @@ struct ScenesMenu: View {
             }
         }
         .help("MasterChain scenes: the whole setup in one preset – load, save, choose one for launch")
+    }
+}
+
+/// What the stereo mix captures: the system output (it follows System Settings → Sound), every
+/// interface, or one device (e.g. BlackHole, so only the apps playing there go through
+/// MasterChain). In the menu bar, the mixer and the settings.
+struct StereoMixCapturePicker: View {
+    @EnvironmentObject private var model: RouterModel
+    let title: Text
+
+    var body: some View {
+        Picker(selection: $model.captureUID) {
+            Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
+                .tag("")
+            Text("All interfaces (every app, wherever it plays)").tag(RouterModel.captureAllDevices)
+            if !model.captureUID.isEmpty, !model.capturesAllDevices, model.captureDevice == nil {
+                Text("– device not connected –").tag(model.captureUID)
+            }
+            Divider()
+            ForEach(model.devices) { device in
+                Text(device.name).tag(device.uid)
+            }
+        } label: {
+            title
+        }
+        .help("What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
     }
 }

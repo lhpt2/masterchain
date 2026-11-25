@@ -8,7 +8,7 @@
 #   masterchain effects [show|hide|toggle] [output]
 #                                            effects window (with an output: that pair)
 #   masterchain rack [show|hide|toggle] [output]
-#                                            rack window (without an output: all chains)
+#                                            rack window of a pair's chain (without an output: 1/2)
 #   masterchain menu [show|hide|toggle]      the menu bar menu
 #   masterchain start | stop | toggle        audio on/off
 #   masterchain restart-audio                set audio up anew

@@ -33,6 +33,47 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// Whose output is captured as the stereo mix. Missing in scenes of earlier versions: then
     /// loading leaves the current choice.
     public var capture: Capture?
+    /// The input mixer: mixes, the stereo mix and the sources' chains. Missing in scenes of
+    /// earlier versions: then loading leaves the mixer as it is.
+    public var mixer: Mixer?
+
+    /// The input mixer as saved with a scene.
+    public struct Mixer: Codable, Equatable, Sendable {
+        public var mixes: [InputMix]
+        /// The stereo mix's applications with settings of their own.
+        public var stereoMix: InputMix
+        public var stereoVolumeDB: Double
+        public var stereoMuted: Bool
+        /// Its balance (missing in scenes of earlier versions: the middle).
+        public var stereoPan: Double?
+        /// The chains the sources run through (self-contained, like a saved chain).
+        public var chains: [SourceChainPreset]
+
+        public init(mixes: [InputMix], stereoMix: InputMix, stereoVolumeDB: Double, stereoMuted: Bool,
+                    stereoPan: Double? = nil, chains: [SourceChainPreset]) {
+            self.mixes = mixes
+            self.stereoMix = stereoMix
+            self.stereoVolumeDB = stereoVolumeDB
+            self.stereoMuted = stereoMuted
+            self.stereoPan = stereoPan
+            self.chains = chains
+        }
+    }
+
+    /// A source's chain in a scene: its key (`SourceChain.key`), its effects, bypass, auto gain.
+    public struct SourceChainPreset: Codable, Equatable, Sendable {
+        public var key: String
+        public var chain: ChainPreset
+        public var bypassed: Bool
+        public var autoGain: Bool
+
+        public init(key: String, chain: ChainPreset, bypassed: Bool, autoGain: Bool) {
+            self.key = key
+            self.chain = chain
+            self.bypassed = bypassed
+            self.autoGain = autoGain
+        }
+    }
 
     /// The captured device: `uid` empty for the system output (System Settings → Sound).
     public struct Capture: Codable, Equatable, Sendable {
@@ -73,7 +114,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
                 chains: [ChainPreset], chainBypassed: [Bool], autoGain: [Bool],
                 colorCoding: Bool, pairColors: [String: String],
                 racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil,
-                capture: Capture? = nil) {
+                capture: Capture? = nil, mixer: Mixer? = nil) {
         version = Self.currentVersion
         self.name = name
         self.deviceName = deviceName
@@ -88,6 +129,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         self.racks = racks
         self.display = display
         self.capture = capture
+        self.mixer = mixer
     }
 
     public func encoded() throws -> Data {

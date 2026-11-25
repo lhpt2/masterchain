@@ -23,6 +23,21 @@
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
 > Graphics and Full, about the rack not to Minimal.
 
+## What it does (`rust-foundation`, 1.5 and later)
+
+1. **Output matrix** – the mixes and the stereo mix (the stereo sum), routed onto the outputs of
+   the chosen interface (left and right as they are, swapped, or point by point).
+2. **Input matrix** – applications, the interface's inputs and MasterChain devices, routed into
+   the mixes or the stereo mix (inputs reach the outputs only through a mix).
+3. **Effect chains** on every mixing entity – the output pairs, the stereo mix, the mixes, each
+   source – with the built-in EQ, JSFX and Audio Unit plugins (gain staging, dry/wet, auto gain).
+4. **Views** – the **mixer** for the sources and mixes, the **rack** (the plugins of one chain
+   as widgets), the **effects window** to manage the chains, the **graph** for an overview of
+   the routing, the **routing matrix** for every detail.
+5. **Menu bar** – an overview of the most important output functions (a small output matrix per
+   pair, volumes, chains), and the way to every other view.
+6. **Settings window** – all settings in one place, by category.
+
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
 typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and
@@ -50,10 +65,6 @@ The app is available in English and German. It follows the system language.
   (scrollable above 12 channels)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
-- **Aux outputs**: the link button next to a pair lets it **follow** another pair. It then gets
-  that pair's signal after its effect chain (L and R), with its own volume and mute, and has no
-  routing or effect chain of its own (shown nowhere; an earlier chain is kept for when it stands
-  on its own again). A pair that others follow can't follow another pair itself.
 - Output pairs that are completely **Off** are hidden in the menu (volume and effects), the
   effects window and the rack; their settings are kept
 - **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without
@@ -86,7 +97,8 @@ The app is available in English and German. It follows the system language.
 ## Requirements
 
 - macOS **14.2 (Sonoma)** or later
-- To build: Xcode 15.2 or later, or the Command Line Tools (`xcode-select --install`)
+- To build: Xcode 15.2 or later, or the Command Line Tools (`xcode-select --install`), and
+  [Rust](https://rustup.rs) for the shared engine (see *Rust foundation* below)
 
 ## Installation
 
@@ -104,11 +116,23 @@ For another version, add `--variant graphics` or `--variant minimal` (default: `
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- --variant graphics
 ```
 
-In a checkout, `./install.sh` installs the checked-out branch. `--user` installs to
-`~/Applications` (no administrator password), `--no-open` doesn't start the app.
+In a checkout, `make install` builds and installs the checked-out branch (`./install.sh` does
+the same). `make install PREFIX=~/Applications` installs for this user only (no administrator
+password), `OPEN=0` doesn't start the app. The app belongs in an Applications folder for
+"Launch at login" to work reliably.
 
-By hand: `./build-app.sh` builds `build/MasterChain.app`; copy it to `/Applications` (needed for
-"Launch at login" to work reliably).
+| Command | What it does |
+|---|---|
+| `make` | builds `build/MasterChain.app` (`DEBUG=1`: debug build, `UNIVERSAL=1`: Apple silicon and Intel) |
+| `make install` / `make uninstall` | installs to `/Applications` (quitting the running app) with the `masterchain` command in `/usr/local/bin`, or removes both |
+| `make run` | builds and opens the app |
+| `make test` | Rust and Swift tests |
+| `make rust` | only the Rust foundation |
+| `make clean` / `make wipe` | removes the app and the Rust library / everything built |
+| `make help` / `make options` | all targets / the settings in effect |
+
+Name, version, paths, architectures and signing are set in `config.mk`. `make` comes with the
+Command Line Tools; the build also needs [Rust](https://rustup.rs).
 
 On first launch, macOS asks for the **"System Audio Recording"** permission. Allow it.
 Without it, the app only receives silence. You can change it later under
@@ -199,7 +223,7 @@ work. The process tap needs none of that.
 ### Saved chains and presets
 
 **Scenes** (the *Scene* menu at the top of the menu, above the interface) save the whole setup of
-the selected interface in one file, like a meta preset: the outputs' routing and aux links, volumes
+the selected interface in one file, like a meta preset: the outputs' routing, volumes
 and mute, every pair's effect chain with all settings (and the plugins' sizes in the rack), chain
 bypass, auto gain and colors – and, with the two options in the *Scene* menu (both on by default),
 the window layout (open FX, EQ and rack windows with positions, sizes and placements) and the display
@@ -226,7 +250,7 @@ the chain are stored too: position, size, placement and gain staging strips. *Re
 screen). Both options are on by default. A separate option, *Save and restore the rack window and
 plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
 placement) and each effect's size in the rack; loading the chain opens that rack window at the same
-place. (The rack with all chains side by side belongs to no single chain and isn't saved.) FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
+place. FX windows that are open when you quit MasterChain reopen at the next launch, at the same places. **At launch** (also in the **Chains** menu) sets what a pair starts with when MasterChain
 launches: its last state (the default), or a saved chain with all its settings, including its FX
 window positions. The setting is per pair and audio interface. Each EQ in a loaded chain gets its own copy of the
 saved settings, so loading a chain never changes other EQs.
@@ -255,7 +279,7 @@ rack scroll sideways.
 ### Command line, Shortcuts and hotkeys
 
 MasterChain takes commands as `masterchain://` URLs, so scenes and chains can be loaded without
-the menu. `install.sh` installs the `masterchain` command-line tool for them:
+the menu. `make install` installs the `masterchain` command-line tool for them:
 
 ```bash
 masterchain scene "Live"
@@ -271,7 +295,7 @@ masterchain chain 3/4 "Vocal"
 - `masterchain effects [show|hide|toggle] [output]` shows, hides or toggles the effects window
   (with an output: shows that pair)
 - `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
-  output: the rack with all chains)
+  output: the chain of 1/2)
 - `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
 - `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
   anew; `quit` quits MasterChain, `restart` quits it and launches it again
@@ -330,7 +354,7 @@ switch between the effects of the chain). The list is the default; the view you 
 effects are marked with it in the menu, the rack, the effects window, and in the FX windows' title
 bar, next to the outputs they are on. FX windows get a tinted title bar and a thin colored frame; EQ windows get a hint of color in the title bar and a hairline frame, the
 effects window the faintest tint in its title bar; a rack of a single chain is framed and tinted
-like a column of the full rack; in the rack with all chains, each column has a thin colored frame.
+with a thin colored frame.
 
 **Glass windows** (in the menu's *…* button) gives the rack, effects, FX and EQ windows a
 translucent background: Liquid Glass on macOS 26 (when built with Xcode 26), the frosted blur of
@@ -361,14 +385,55 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
+### Input mixer
+
+The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the
+interface's **inputs** (mono, or two as a stereo pair). It looks like REAPER's mixer: a vertical
+channel strip per source – icon and name on top, its effects, pan, mute, fader with meter – and
+after a mix's sources the mix's own strip (name, its own effects, pan, mute, fader, meters, and
+below them its outputs). On the right, always, the **Stereo mix**: all applications that are in no
+mix (its own effects, volume and mute before the routing, and the output pairs that play it). The
+handle above the pan controls changes the height of all faders together.
+
+A mix never goes to an output directly; like the stereo mix it always runs through the output
+pair's effect chain. Any combination of mixes can play on a pair: choose them with the mixes
+button next to each pair in the menu, or with *Outputs* in a mix's strip – both show the same.
+
+Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*);
+these chains work like the pairs' ones, automatic gain compensation included. Each **mix** has a
+chain of its own too, on the sum of its sources before its pan and fader, and so has the **stereo
+mix**, on all of it before its volume (the effects window's *Mixes* menu, the strips' FX lists, a
+rack of their own).
+By default a source has one chain for all mixes it is in, and it runs only once. A mix can give a
+source a chain of its own (the link button in its strip, or its context menu), or use the chain
+another mix gave it – mixes that use the same chain share it, so it runs once for all of them.
+
+**Drag** a source by its head onto another mix to move it there, or onto the stereo mix to take
+it out of its mix. The stereo mix shows a strip for every application playing in it, with its own chain and
+fader like a mix's sources (it is captured on its own once you change something); drag one
+onto a mix to move it there.
+
+**MasterChain devices** (for apps' output settings, browser tabs): the mixer's menu
+*MasterChain devices* (or *Add source* → *Create MasterChain devices*) makes "MasterChain Tab
+1–4", audio devices other applications can play to; *Add a MasterChain device* makes more (up
+to 16), *Remove* takes the added ones away again. A source "MasterChain Tab n" takes whatever
+plays to that device (muted there). Apps with an output setting (Discord, Zoom, OBS, …) can be
+set to one directly; a Firefox extension that sends a browser tab to one is on the branch
+`feature-firefox-tabs` (`Extensions/firefox`).
+
+An application in a mix is taken out of the stereo mix and plays only through its mixes. It gets a
+tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
+follow. Mixes are saved for all interfaces and with scenes (mixes, the stereo mix and the sources' chains) and play on the interface
+MasterChain plays to.
+
 ### Rack
 
 The rack starts **compact**: only the plugins' graphics and the EQ curves, without name tags (hover for the name) and without the chain's header row (the color frame marks the pair); bypassed effects are left out (double-click an EQ curve to open it in its own window). The dial button in the rack's title bar shows all controls; the title bar also has gain
 staging, the effects window and the placement buttons.
 
-**Rack** in the menu opens a window with all chains side by side, one column per pair. The
-arrow next to it (or the button in a column's header) opens a single chain in a rack window
-of its own, so you can place each chain separately. Each rack window has its own placement, size
+**Rack** in the menu opens one chain in a rack window of its own – an output pair's, the stereo
+mix's or a mix's (the mixer's strips open their sources' and mixes' racks too) – so you can place
+each chain separately. Each rack window has its own placement, size
 and position. The rack shows each chain's volume, EQ curves and
 the plugins' graphics, each effect with a power button (a bypassed effect shrinks to its line). JSFX plugins without graphics show
 their controls (sliders and menus) right in the rack. For plugins with graphics and for the
@@ -407,8 +472,10 @@ anywhere, but the effects that ship with REAPER are licensed for use with REAPER
 
 - If the interface also has inputs, the app assumes the last two input channels of the
   aggregate are the tap. This is how Core Audio orders them.
-- The app always captures the **whole** system mix. Routing individual apps separately is not
-  supported (yet).
+- Applications are captured on their own only for the input mixes. An app whose audio comes
+  from a process with another bundle ID (e.g. Safari's web content) isn't found by its bundle ID.
+- With input mixes, the app assumes the applications' taps come after the main tap among the
+  aggregate's inputs, in the order it lists them.
 - The volume keys are intercepted with an event tap. Keyboards or remotes that send volume
   commands in a different way (e.g. some Bluetooth headsets) are not covered.
 
@@ -420,27 +487,32 @@ Sources/
   MasterChain/       macOS app: Core Audio (tap, aggregate, IOProc) and SwiftUI menu
 Tests/
   MasterChainCoreTests/
+  RustFoundationTests/ the Rust foundation as the app uses it (engine, EQ, JSFX host)
+  Fixtures/          files both the Swift and the Rust tests read (scene, chain, presets)
+core/, ffi/          Rust foundation: shared logic, and its C interface for the app
+Makefile, config.mk  the build: app, Rust foundation, tests, install (settings in config.mk)
 ThirdParty/ysfx/     JSFX host library (git submodule, Apache-2.0; not in Minimal)
 Resources/
   Info.plist         app metadata incl. NSAudioCaptureUsageDescription
   en.lproj, de.lproj localizations (Localizable.strings, InfoPlist.strings)
-build-app.sh         builds build/MasterChain.app
-install.sh           builds and installs it (also without a checkout)
+build-app.sh         = make app; build-rust.sh = make rust (kept for older habits)
+install.sh           downloads, builds and installs it without a checkout (then make install)
 Tools/masterchain    command-line tool (masterchain:// commands)
-Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by build-app.sh
+Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by make
 ```
 
 The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
 and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
 doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Basic builds
-ysfx with `YSFX_NO_GFX`, Minimal has no `CYSFX` module. `Features.swift` turns that into
-`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if canImport(CYSFX)`, for plugin
+ysfx with `YSFX_NO_GFX`, Minimal has no ysfx. `Features.swift` turns that into
+`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if JSFX` (on the branch with the
+Rust foundation ysfx comes with it, see below; before, `#if canImport(CYSFX)`), for plugin
 graphics `#if JSFX_GRAPHICS`, for the rack `#if !MINIMAL`; the smaller versions also leave whole files
 out of the build (`exclude:` in `Package.swift`): Basic `JSFXGraphicsView.swift`, Minimal additionally
 `JSFXNode.swift`, `JSFXPresets.swift`, `JSFXViews.swift` and `RackView.swift`.
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx` (Basic and Graphics). `build-app.sh` fetches it automatically. Before running `swift build` or
+`ThirdParty/ysfx` (Basic and Graphics). `make` fetches it automatically. Before running `swift build` or
 `swift test` yourself, fetch it once:
 
 ```bash
@@ -454,10 +526,37 @@ EEL2 compiles JSFX code to machine code at runtime (JIT). The ad-hoc signed buil
 extra setup. If you sign the app with the hardened runtime, add the
 `com.apple.security.cs.allow-jit` entitlement.
 
-Run the tests:
+### Rust foundation
+
+Parts of the engine are shared with the Linux version, in Rust (the Cargo workspace in this
+repository; the Linux app is described in `README.linux.md`). The crate `ffi` makes them a C
+library for the app (`ffi/include/masterchain.h`). `make rust` builds it as
+`build/rust/libmasterchain.a`; the package's C module `MasterChainRust` (`Sources/MasterChainRust`,
+its headers linked from `ffi/include` and ysfx) links it; `make` builds it first.
+Before `swift build` or `swift test` by hand:
 
 ```bash
-swift test
+make rust
+```
+
+The whole audio path runs there, the same as on Linux (crate `engine`): routing (including the
+inputs), each pair's effect chain with its gain staging, meters and automatic gain, the input
+mixes' and the stereo mix's own chains, and volume. The EQ and JSFX plugins are the shared ones – ysfx is built by Cargo into the
+library, on macOS with SWELL for Cocoa, so loading, sliders and audio run in Rust (crate `ysfx`),
+while the app still draws the plugins' windows itself through ysfx's C API on the same instance
+(native fonts and menus). Audio Units are the app's own: the chain calls them back. The Swift
+code is the macOS side around it – Core Audio (tap, aggregate device), the windows and menus,
+settings and files. The last version with the previous Swift implementation as a fallback is
+tagged `v1.1-swift-fallback`.
+
+`Tests/Fixtures` holds a scene, a chain and a REAPER preset library as the macOS app writes
+them; the Swift tests (`FixtureTests`) and the Rust tests (`core/tests/fixtures.rs`) both read
+them and write them back, so the two versions can't drift apart in their files.
+
+Run the tests (Rust and Swift):
+
+```bash
+make test
 ```
 
 The tests cover the real-time mixer: duplicating to several pairs, mono sum, per-channel gain,

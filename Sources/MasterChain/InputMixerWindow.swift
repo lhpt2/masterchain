@@ -1016,13 +1016,24 @@ final class ClosureMenuItem: NSMenuItem {
 // MARK: Strip parts
 
 /// A vertical fader in dB, like a mixing desk's: finer around 0 dB, coarser down low.
-/// Drag to change; double-click for 0 dB.
+/// Moved only by dragging its knob (it follows the mouse from where it was grabbed, without
+/// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB.
 private struct VerticalFader: View {
     let db: Double
     let range: ClosedRange<Double>
     let onChange: (Double) -> Void
 
     private let thumbHeight: CGFloat = 14
+    /// How far around the knob a grab still counts.
+    private let grabSlop: CGFloat = 3
+
+    private enum Drag: Equatable {
+        /// Grabbed at the knob: where the mouse is relative to the knob's center.
+        case knob(offset: CGFloat)
+        /// Started elsewhere: ignored.
+        case elsewhere
+    }
+    @State private var drag: Drag?
 
     var body: some View {
         GeometryReader { geo in
@@ -1047,10 +1058,20 @@ private struct VerticalFader: View {
                     .offset(y: -travel * position)
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                let fraction = 1 - (drag.location.y - thumbHeight / 2) / travel
-                onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
-            })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if drag == nil {
+                        // The knob's center, from the top.
+                        let center = geo.size.height - thumbHeight / 2 - travel * position
+                        let offset = value.startLocation.y - center
+                        drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset) : .elsewhere
+                    }
+                    guard case .knob(let offset) = drag else { return }
+                    let center = value.location.y - offset
+                    let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
+                    onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+                }
+                .onEnded { _ in drag = nil })
             .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
         }
         .frame(width: 26)

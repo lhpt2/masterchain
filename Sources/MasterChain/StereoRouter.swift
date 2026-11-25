@@ -618,17 +618,17 @@ final class StereoRouter {
     /// The processes the main tap leaves out: ourselves and the captured applications'.
     private func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
-        return own + (appProcesses.flatMap { $0 } + onlyOnMasterChainDevices()).sorted()
+        return own + (appProcesses.flatMap { $0 } + onMasterChainDevices()).sorted()
     }
 
-    /// Capturing every interface: the processes that play only to MasterChain devices (a
-    /// browser's tab sent to one, an app set to one) – their devices are captured on their own,
-    /// the global tap would take them a second time. (A process that plays elsewhere too stays
-    /// in it.)
-    private func onlyOnMasterChainDevices() -> [AudioObjectID] {
+    /// Capturing every interface: the processes that play to a MasterChain device (a browser's
+    /// tab sent to one, an app set to one) – their devices are captured on their own, the global
+    /// tap would take them a second time. What such a process plays elsewhere too plays there
+    /// as without MasterChain (the global tap can only leave out whole processes).
+    private func onMasterChainDevices() -> [AudioObjectID] {
         guard capturesAll else { return [] }
         return CA.audioProcessInfos().filter { process in
-            !process.outputDevices.isEmpty && process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) }
+            process.outputDevices.contains { $0.hasPrefix(MasterChainDevices.uidPrefix) }
         }.map(\.object)
     }
 

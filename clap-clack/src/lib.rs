@@ -440,6 +440,32 @@ impl Plugin {
         false
     }
 
+    /// macOS: plugin windows aren't in this variant yet (the same API as masterchain-clap).
+    #[cfg(target_os = "macos")]
+    pub fn open_gui_in(&self, _parent: *mut std::ffi::c_void) -> Result<(u32, u32), String> {
+        Err("Plugin windows aren't supported by the clack-host variant.".into())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn gui_can_resize(&self) -> bool {
+        false
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn set_gui_size(&self, _width: u32, _height: u32) -> Option<(u32, u32)> {
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn take_gui_resize_request(&self) -> Option<(u32, u32)> {
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn take_gui_closed(&self) -> bool {
+        false
+    }
+
     /// Audio thread only: processes a stereo block in place.
     pub fn process(&self, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len().min(right.len());

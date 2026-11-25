@@ -2,10 +2,9 @@
 
 ## Input mixer (macOS)
 
-- **Graph view** – the audio flow as a graph (like qpwgraph): applications, inputs and MasterChain
-  devices → their chains → mixes / the stereo mix → output pairs and their chains; drag to
-  reroute applications and mixes.
-- **Clearer routing matrix per output** (the menu's routing rows).
+- **Graph view: what's left** – the graph is there (sources → mixes → outputs, drag to
+  reroute); open: nodes placed by hand (remembered), wires drawn while dragging, meters on the
+  nodes, the outputs' channels (L/R, inputs) as ports.
 - **Firefox extension: what's left** – the extension (`Extensions/firefox`) sends tabs to the
   MasterChain devices, also script-made media and Web Audio. Open: signing it (Firefox installs
   unsigned extensions only temporarily), frames of other sites (they may choose a device only if

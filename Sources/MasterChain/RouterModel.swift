@@ -1572,6 +1572,13 @@ final class RouterModel: ObservableObject {
         mixerWindow.show(model: self)
     }
 
+    let graphWindow = AudioGraphWindow()
+
+    /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
+    func showGraph() {
+        graphWindow.show(model: self)
+    }
+
     /// Current input and output peak levels (linear) of a running effect.
     func meterLevels(_ slotID: UUID) -> (input: Float, output: Float)? {
         guard let node = effectNodes[slotID] else { return nil }

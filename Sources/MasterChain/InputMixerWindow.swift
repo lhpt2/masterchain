@@ -131,6 +131,12 @@ struct InputMixerView: View {
                     .toggleStyle(.checkbox)
                     .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
                 Button {
+                    model.showGraph()
+                } label: {
+                    Label("Graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                .help("The audio flow as a graph: sources → mixes → outputs; drag to reroute")
+                Button {
                     showsProcesses = true
                 } label: {
                     Label("Audio processes…", systemImage: "list.bullet.rectangle")

@@ -199,6 +199,12 @@ struct EffectsSummaryView: View {
             .buttonStyle(.borderless)
             .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
 
+            Button { model.showGraph() } label: {
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+            }
+            .buttonStyle(.borderless)
+            .help("Audio graph: sources → mixes → outputs; drag to reroute")
+
             Menu {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: $model.distinctColors)

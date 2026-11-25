@@ -19,6 +19,11 @@ version uses too.
   racks and the effects window show it), like the output pairs'. "Distinct colors
   automatically" (menu ⋯, or a color's popover): colors not chosen are spread evenly over all
   output pairs, mixes and the stereo mix, so each looks different.
+- Audio graph (new window; the graph button in the menu, "Graph…" in the mixer): the audio
+  flow from the sources (applications, inputs, MasterChain devices) through the mixes and the
+  stereo mix to the output pairs, each node with how many effects its chain runs and its
+  color. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs
+  to play it there; the nodes' menus take connections away, a double-click opens the effects.
 
 ## 1.5.1 – 2026-11-25 (`feature-firefox-tabs`)
 

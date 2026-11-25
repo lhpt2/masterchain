@@ -173,7 +173,7 @@
 /* Chain bypass */
 "Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
 "Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
-"Drag to resize, double-click to fit to the rack" = "Ziehen zum Skalieren, Doppelklick zum Anpassen an das Rack";
+"Drag to resize, double-click for the rack's width" = "Ziehen zum Ändern der Größe, Doppelklick: Breite des Racks";
 
 /* Gain compensation */
 "Match" = "Ausgleichen";
@@ -392,3 +392,4 @@
 "Distinct colors automatically" = "Farben automatisch unterscheidbar";
 "Colors you didn't choose are spread evenly over all output pairs, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare verteilt, damit sich alle unterscheiden";
 "Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)" = "Minimale Titelleiste für das Fenster dieses Plugins (der Inhalt reicht darunter; ⌘-Ziehen bewegt das Fenster)";
+"This source is in no mix any more." = "Diese Quelle ist in keinem Mix mehr.";

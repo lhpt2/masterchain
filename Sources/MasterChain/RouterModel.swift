@@ -1537,12 +1537,24 @@ final class RouterModel: ObservableObject {
         key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
     }
 
-    func rackPlacement(pair: Int?) -> RackPlacement {
-        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    // The rack's view is the same as on `rust-foundation`, where racks also show the chains of
+    // the mixer's sources; this version has no mixer: none of those.
+    static func rackKey(sourceChain key: String) -> String { "source-" + key }
+    static let sourceChainBase = Int.max
+    func sourceIndex(ofChain pair: Int) -> Int? { nil }
+    func chainIndex(ofSourceChain key: String) -> Int? { nil }
+
+    func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
+
+    func rackPlacement(key: String) -> RackPlacement {
+        rackPlacements[key] ?? .normal
     }
 
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
-        let key = Self.rackKey(pair: pair)
+        setRackPlacement(placement, key: Self.rackKey(pair: pair))
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, key: String) {
         rackPlacements[key] = placement
         #if !MINIMAL
         rackWindows[key]?.apply(placement)
@@ -1625,12 +1637,48 @@ final class RouterModel: ObservableObject {
     static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
+    /// Rack zoom value meaning "fit to the rack" (chosen; nothing set means "fill the width").
+    static let fitRack = -1.0
+
+    /// A plugin's size in the rack as the views take it: `nil` fit, `fillRackWidth` fill the
+    /// width (also when nothing is set: the default), otherwise a fixed zoom.
+    func rackPluginZoom(_ slotID: UUID) -> Double? {
+        switch rackZoom[slotID] {
+        case nil: return Self.fillRackWidth
+        case Self.fitRack?: return nil
+        case let zoom?: return zoom
+        }
+    }
+
+    /// Per rack ("pair-n", "all"): the scale of its plugins' highest size where they fit the
+    /// rack (resizing the rack window by hand changes it).
+    @Published private(set) var rackFitScales: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "rackFitScales") as? [String: Double] ?? [:] {
+        didSet { defaults.set(rackFitScales, forKey: "rackFitScales") }
+    }
+
+    func rackFitScale(_ rack: String) -> Double { rackFitScales[rack] ?? 1 }
+
+    func setRackFitScale(_ scale: Double, for rack: String) {
+        let scale = (min(max(scale, 0.25), 4) * 100).rounded() / 100
+        guard rackFitScales[rack] != scale else { return }
+        rackFitScales[rack] = scale == 1 ? nil : scale
+    }
+
+    /// Zooms scaled together (a rack window resized by hand): `zooms` as they were when the
+    /// resize began, times `factor`, within 25 … 400 %.
+    func scaleRackZooms(_ zooms: [UUID: Double], by factor: Double) {
+        var all = rackZoom
+        for (id, zoom) in zooms { all[id] = (min(max(zoom * factor, 0.25), 4) * 100).rounded() / 100 }
+        guard all != rackZoom else { return }
+        rackZoom = all
+    }
 
     /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            guard !slot.bypassed, let zoom = rackPluginZoom(slot.id), zoom > 0 else { return nil }
             #if AUDIO_UNITS
             if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
             #endif
@@ -1652,7 +1700,7 @@ final class RouterModel: ObservableObject {
     /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
     func stepRackZoom(_ slotID: UUID, by step: Int) {
         let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+        guard let current = rackZoom[slotID], current > 0 else {
             rackZoom[slotID] = 1
             return
         }

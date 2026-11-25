@@ -10,9 +10,11 @@ import MasterChainCore
 ///     masterchain://chain?output=3/4&name=Vocal[&append=1]
 ///     masterchain://bypass?output=1/2[&on=1|0]        (no `on`: toggle)
 ///     masterchain://effects?action=show|hide|toggle[&output=3/4]   (no action: toggle)
-///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: all chains)
+///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: 1/2)
 ///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
+///     masterchain://restart-audio                                 (audio set up anew)
+///     masterchain://quit                                          (MasterChain quits)
 @MainActor
 final class URLCommandHandler: NSObject {
     private weak var model: RouterModel?
@@ -44,6 +46,10 @@ extension RouterModel {
         case "start": if !isRunning { start() }
         case "stop": if isRunning { stop() }
         case "toggle": toggleRunning()
+        case "restart-audio":
+            stop()
+            start()
+        case "quit": NSApp.terminate(nil)
         case "scene", "state":
             guard let name = value("name"), let scene = savedScenes().first(where: { $0.name.lowercased() == name.lowercased() }) else {
                 errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")
@@ -93,8 +99,9 @@ extension RouterModel {
             }
         #if !MINIMAL
         case "rack":
-            let pair = value("output").flatMap { self.pair(for: $0) }
-            if value("output") != nil, pair == nil {
+            // One chain per rack: without an output, 1/2's.
+            let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)
+            if pair == nil {
                 errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }

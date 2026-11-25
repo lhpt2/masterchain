@@ -1,0 +1,23 @@
+[package]
+name = "masterchain"
+description = "Routes the system's stereo output to several outputs of an audio interface, each with its own effect chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+masterchain-core = { path = "../core" }
+masterchain-engine = { path = "../engine" }
+masterchain-ysfx = { path = "../ysfx" }
+masterchain-lv2 = { path = "../lv2" }
+masterchain-clap = { path = "../clap" }
+cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11", "accesskit", "clipboard"] }
+serde = "1"
+jack = "0.14"
+libc = "0.2"
+regex = "1"
+base64 = "0.22"
+dirs = "7"
+ctrlc = { version = "3", features = ["termination"] }
+uuid = { version = "1", features = ["v4"] }

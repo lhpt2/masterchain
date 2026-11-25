@@ -87,7 +87,7 @@ struct PairColorDot: View {
         }
         .buttonStyle(.plain)
         .help(model.colorCodePairs
-              ? Text("Color of the outputs \(model.pairLabel(pair))")
+              ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
               : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
@@ -104,9 +104,14 @@ private struct PairColorPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Color of the outputs \(model.pairLabel(pair))").font(.headline)
+            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+                .font(.headline)
             Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 .toggleStyle(.checkbox)
+            Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+                .toggleStyle(.checkbox)
+                .disabled(!model.colorCodePairs)
+                .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
             HStack(spacing: 8) {
                 ForEach(PairColor.allCases) { choice in
                     Button {
@@ -164,8 +169,11 @@ struct PluginPairBadge: View {
     let slotID: UUID
 
     var body: some View {
-        if let pair = model.locateSlot(slotID)?.pair {
+        if let found = model.locateSlot(slotID) {
+            let pair = found.pair
             HStack(spacing: 4) {
+                // On/off (bypass), as in the effects window.
+                EffectPowerButton(pair: pair, slot: found.slot)
                 if let color = model.pairColor(pair) {
                     Circle().fill(color).frame(width: 9, height: 9)
                 }
@@ -214,11 +222,12 @@ enum PairWindowTint {
     static let minimalTitleBarsKey = "minimalTitleBars"
 
     /// `widget`: a window that follows "Minimal title bars" (not the effects window).
-    static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true) {
+    /// `minimal`: this window's own choice (a plugin's), instead of the setting for all.
+    static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true, minimal own: Bool? = nil) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
         defer {
-            let minimal = widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey)
+            let minimal = own ?? (widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey))
             window.titleVisibility = minimal ? .hidden : .visible
             // Only the close button stays.
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal
@@ -228,6 +237,15 @@ enum PairWindowTint {
             let underTitleBar = minimal && style != .subtle
             if underTitleBar != window.styleMask.contains(.fullSizeContentView) {
                 if underTitleBar { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+                // AppKit leaves the title bar's accessories (the outputs' badge, the controls)
+                // where they were after this change: added again, they go back into the bar.
+                let accessories = window.titlebarAccessoryViewControllers
+                for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
+                for accessory in accessories { window.addTitlebarAccessoryViewController(accessory) }
+            }
+            // Back from minimal without a tint or glass: a normal title bar again.
+            if !minimal, color == nil, !UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
+                window.titlebarAppearsTransparent = false
             }
         }
         if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {

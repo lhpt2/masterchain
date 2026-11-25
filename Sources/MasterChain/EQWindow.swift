@@ -96,9 +96,11 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.contentMinSize = NSSize(width: 240, height: 120)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // ⌘-drag moves the window (its content may reach under a minimal title bar).
+        CommandDragMovesWindow.install(on: window)
         window.center()
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, onHide: onHidePlacementControls))
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
         bar.frame.size = bar.fittingSize
         accessory.view = bar
         accessory.layoutAttribute = .trailing
@@ -106,7 +108,7 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.addTitlebarAccessoryViewController(accessory)
 
         let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 70, height: 28)
+        badge.frame.size = NSSize(width: 92, height: 28)
         let badgeAccessory = NSTitlebarAccessoryViewController()
         badgeAccessory.view = badge
         badgeAccessory.layoutAttribute = .leading
@@ -144,7 +146,8 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         // Tinted in the color of its outputs, like the plugin windows.
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .subtle)
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .subtle,
+                                 minimal: model.pluginMinimalTitleBar(slotID))
         }
         observers.append(model.objectWillChange.sink { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }

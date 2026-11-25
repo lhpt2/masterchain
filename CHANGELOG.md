@@ -6,6 +6,223 @@ MasterChain for macOS comes in four editions built from the same code (see
 (`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
 (and the larger ones) only.
 
+From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
+version uses too.
+
+## Unreleased
+
+- Menu: the small output matrix in each pair's card goes across – the pair's channels down, the
+  stereo mix and up to six mixes across (each with its L and R).
+- Plugin windows (JSFX, Audio Unit, EQ): a power button (on/off, bypass) in the title bar,
+  left of the outputs' badge.
+- Minimal title bars: switching the setting applies it to every plugin window again (a plugin's
+  own choice holds until then).
+- JSFX plugin windows: a single click no longer counts as a double-click (e.g. ReEQ adding
+  points). With the plugin's small view in the mixer open too, both ran its @gfx in turn, and
+  the mixer's view told it the button was up; now only the view the mouse is in runs it.
+
+## 1.6 – 2026-11-25
+
+- Command line: `masterchain quit`, `masterchain restart` (quits and launches again),
+  `masterchain restart-audio` (and `masterchain://quit`, `masterchain://restart-audio`).
+- The rack with all chains side by side is gone: a rack shows one chain (an output pair's, the
+  stereo mix's, a mix's, a mixer source's); the rack button in the menu lists them. A saved
+  rack with all chains opens as 1/2's.
+- Menu: "Capture" is now "Stereo mix" (what the stereo mix takes); the same choice in the
+  mixer, below the stereo mix's outputs, and in the settings. New: "All interfaces" – every
+  application, wherever it plays (a global tap).
+- Minimal title bars switched off: the title bar's buttons and the outputs' badge go back into
+  it, and it is a normal title bar again.
+- Mixer: all faders at one height in every strip (the space below them is the same in all:
+  the mixes' and the stereo mix's outputs, nothing in the sources').
+- Rename the mixes and the MasterChain devices in the mixer (their strips' menus) and in the
+  graph (the nodes' menus) too.
+- Inputs reach the outputs only through a mix (on macOS): a channel no longer plays an input
+  itself. Channels that did (earlier settings, scenes) get a mix of that input ("Input n").
+- Routing matrix in two parts: the input routing (applications, inputs and MasterChain
+  devices into the mixes and the stereo mix) and the output routing (the stereo mix and the
+  mixes onto the outputs).
+- Menu: each output pair's card shows a small output matrix (the stereo mix and the first two
+  mixes onto its channels) instead of the Off/L/R/L+R buttons; more mixes: the routing matrix.
+- Effects: dry/wet per effect (0–100 %, in the gain staging: in the effects window, the racks
+  and the plugin windows), saved with chains and scenes, also on Linux (engine:
+  `mc_stage_set_mix`). "Out = In" moved to the input side, dry/wet sits with the output.
+  The dry signal follows the effect's latency (Audio Units' reported latency, JSFX's
+  `pdc_delay`), so dry and wet line up (engine: `mc_stage_set_latency`).
+- Plugin windows: a minimal title bar per plugin (the button next to gain staging), instead of
+  only the setting for all. ⌘-drag anywhere in a plugin window moves it – where the content
+  reaches under a minimal title bar, a plain drag goes to the plugin (e.g. an EQ adds points).
+- Glass windows for the mixer, graph, routing matrix and settings windows too (they follow the
+  setting like the others).
+- Settings: a category "Chains & presets" – what saved chains take along, what each pair starts
+  with at launch, the chains', presets' and scenes' folders.
+- README: an overview of what MasterChain does.
+- Menu: the outputs' routing as one card per output pair – its label and the driver's names,
+  what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
+  how many effects its chain runs); below, a row per channel (L/R and its
+  number) with its source, and a row of buttons for the input mixes (on: routed to the pair,
+  in the mix's color). Pairs that play nothing are dimmed.
+- Colors for the mixes and the stereo mix too (the dot in their strip's head; their strips,
+  racks and the effects window show it), like the output pairs'. "Distinct colors
+  automatically" (menu ⋯, or a color's popover): colors not chosen are spread evenly over all
+  output pairs, mixes and the stereo mix, so each looks different.
+- Routing matrix (new small window; "Matrix" above the outputs in the menu), as in REAPER:
+  the output channels across, grouped by pair, what can play on them down – the stereo mix's
+  L and R (both on a channel: L+R), the inputs, the input mixes' L and R. A click sets a pair's
+  left and right together (as they are, or swapped; again: off); with "Set every point on its
+  own" each point alone – also a mix's (e.g. its left on both channels). ⇄ swaps a pair's left
+  and right, the mixes on it included. Mixes keep their points per pair (engine:
+  `mc_engine_set_mix_routes`).
+- Settings window (⋯ → Settings…, ⌘,): all settings by category in a sidebar – General,
+  Audio, Routing & colors, Mixer, Effects & plugins, Racks & windows, Scenes, Advanced – with a
+  search; each setting stays where it was too (both places change the same value).
+- Audio graph (new window; the graph button in the menu, "Graph…" in the mixer): the audio
+  flow from the sources (applications, inputs, MasterChain devices) through the mixes and the
+  stereo mix to the output pairs, each node with how many effects its chain runs and its
+  color. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs
+  to play it there; the nodes' menus take connections away, a double-click opens the effects.
+  It grows with the window (up to 250 %); a window smaller than the graph scrolls. The stereo mix is on top of the mixes, marked as always
+  there (a lock, a stronger frame; it can't be removed).
+
+## 1.5 – 2026-11-25
+
+### Mixes' own chains
+
+- Each input mix has an effect chain of its own, on the sum of its sources, before its pan and
+  fader – in its strip (FX list with power buttons and plugin views, its rack window), in the
+  effects window (the new *Mixes* menu), saved with the mixes and with scenes.
+- The stereo mix has one too, on all of it (what was captured and the applications with
+  settings of their own), before its volume.
+- Aux outputs are gone (a pair following another, after that pair's chain): the mixes' and the
+  stereo mix's chains do what they were for. Scenes with aux outputs load with each pair on its
+  own; the link menu next to the pairs in the menu is no longer there. Also on Linux.
+
+### Mixer and racks
+
+- Mixer: a dB scale beside the faders (+12 … -∞, 0 dB highlighted); the faders' tooltips show
+  their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
+  above the knob.
+- Mixer: the values under the faders and above their knobs with their unit (dB).
+- Effects window: the effects in the chain list keep their height (they grew when the list
+  had room to spare).
+- Mixer: a handle above the pan controls changes the height of all faders together (drag;
+  double-click or its menu: the usual 60 % of the panel), kept. The mixes' outputs are below
+  their faders.
+- Racks for the mixer's strips: a source's effect chain in a rack window of its own (the
+  rack button in its FX row, or "Rack…" in its menu), like a pair's – it follows the source
+  when the mixes change, reopens at launch and is kept with scenes.
+- Racks: plugins fill the rack's width unless set otherwise (also in the mixer sources'
+  racks); "Fit to rack" is a choice of its own. Double-click on a plugin's resize handle: back
+  to the rack's width.
+- Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
+  and shrink with the window.
+- Racks: resizing a rack window by hand scales its plugins with its width – those at a fixed zoom (their
+  zoom changes), and those that fit the rack (their highest size, and the EQ curve's default
+  height, per rack). The window no longer jumps back to the plugins' width while it is
+  resized; afterwards it gets smaller when the panels don't need its height.
+- Racks: the window no longer grows by itself when its content gets higher (it scrolls);
+  it only gets smaller when the content needs less.
+
+## 1.4 – 2026-11-25
+
+### MasterChain devices (from `feature-firefox-tabs`, now in the main line)
+
+- Audio devices other applications can play to ("MasterChain Tab 1–4", made in the mixer's
+  "MasterChain devices" menu or *Add source*): whatever an application plays to one is
+  captured on its own, as a mixer source – an app's output setting (Discord, Zoom, OBS, …), a
+  browser tab (with the Firefox extension on `feature-firefox-tabs`). Renamable; strips of
+  devices nothing plays to are hidden ("Show idle MasterChain devices").
+- More than the standard four (up to 16): "Add a MasterChain device" in the same menu, and
+  "Remove" for the added ones; the standard Tab 1–4 stay.
+
+### Mixer and audio
+
+- Fewer audio dropouts when captures change: an application or device no longer captured keeps
+  its tap (dormant: not muted, nothing taken from the stereo mix), and a capture of it later
+  takes that tap over – also an application moved between the stereo mix and a mix. The
+  aggregate device is reconfigured only for something captured for the first time.
+- Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
+  changed by dragging their right edge (double-click or its menu: back to the usual width).
+- Mixer: mix names lose spaces at their start and end (taken over on Return or when leaving
+  the field; also for names saved before).
+- Mixer: JSFX plugins in the strips show their embedded view, as in REAPER's track and mixer
+  panels: the plugin draws at the slot's own size and sees `gfx_ext_flags & 1`, so plugins
+  that support it draw a compact view (others their usual graphics, at the slot's size).
+  ysfx doesn't know `gfx_ext_flags` yet; MasterChain sets it itself (`ysfx/cpp`), a patch for
+  ysfx is in `ysfx/upstream`.
+- Mixer: smaller strip heads (icon and name), only as high as the name needs; more room for
+  the effects below.
+- Mixer: the faders (with pan, mute/solo and the value) take at most 60 % of the panel's
+  height (was 2/3).
+- Mixer: faders move only when dragged by their knob (without jumping to the mouse); a click
+  beside the knob does nothing. Double-click: 0 dB.
+- Mixer: plugin views on or off per effect and strip (eye button at the effect, or its menu;
+  also all of a strip at once), instead of one "Plugin views" switch for the whole mixer.
+
+## 1.3 – 2026-11-24
+
+### Input mixer (new window, like REAPER's mixer)
+
+- Mixes of running applications and the interface's inputs: a vertical strip per source (icon
+  and name, its effects with small plugin views, pan, mute, solo, fader with meter), then the
+  mix's own strip (name, outputs, pan, mute, solo, fader, meters).
+- Applications in a mix are taken out of the stereo mix: each gets a tap of its own (helpers
+  included), following live when apps start or quit; captures are added and removed while
+  audio runs (no audio restart).
+- Effect chains per source: by default one per application or input, shared by all its mixes
+  and run once; a mix can give a source a chain of its own, or use another mix's. They work
+  like the pairs' chains (in the effects window, automatic gain compensation included).
+- A mix never goes to an output directly: any combination of mixes plays on a pair (the mixes
+  button next to each pair in the menu, or *Outputs* in the mixer – the same setting), through
+  the pair's effect chain like the stereo mix; also on pairs that follow another.
+- The stereo mix (formerly "the Mac's mix") as a fixed strip on the right: volume, pan, mute,
+  the pairs that play it, and a strip per application playing in it – with meters, and a chain
+  and fader of its own once it has settings.
+- Drag sources between mixes, or onto the stereo mix to take them out.
+- Scenes include the input mixer (mixes, stereo mix, the sources' chains).
+- Diagnosis: the audio processes (where each plays), the captures and their channel order.
+
+### MasterChain devices and Firefox tabs
+
+- On the branch `feature-firefox-tabs` (version 1.3.1, tag `v1.3.1-firefox-tabs`): audio devices other
+  applications and browser tabs can play to, captured as mixer sources, and a Firefox extension
+  that sends a tab to one. The devices are in the main line from 1.4 on.
+
+### Other
+
+- Effects window: a double-click anywhere in the effect list's empty space, a button below the
+  last effect, or the context menu adds an effect.
+- Menu: wider, so the outputs' names stay readable next to their routing.
+- Build: the Rust library is a C module of the Swift package (`Sources/MasterChainRust`), so
+  SwiftPM's default build system builds it.
+- The Dock icon stays while the effects window or the mixer is open.
+- Includes everything from 1.0.2.
+
+## 1.2 – 2026-11-24
+
+- Effect chains run entirely in the shared engine (Rust): gain staging, meters, loudness and the
+  automatic gain compensation per chain; Audio Units are called from there.
+- The Swift fallback is removed: the Swift mixer, EQ, gain compensation and meters are gone, the
+  shared engine is the only audio path. The last version with the fallback is 1.1
+  (`v1.1-swift-fallback`).
+- Shared test files (`Tests/Fixtures`: a scene, a chain, a REAPER preset library) that the Swift
+  and the Rust tests both read, so both versions keep reading each other's files.
+- About window: the changelog in a tab of its own, newest version first.
+- Includes everything from 1.0.1.
+
+## 1.1 – 2026-11-23
+
+- The shared Rust foundation (`MasterChainRust`, built with cargo):
+  - the 10-band EQ from the shared core,
+  - the shared engine for routing (with inputs), aux outputs and volume, also used by the Linux
+    app,
+  - JSFX plugins through the shared host, with ysfx built by cargo; the Mac draws the plugins'
+    graphics through ysfx's API.
+- The Swift implementation stays as a fallback.
+- Build with `make` (`Makefile`, `config.mk`): `make`, `make test`, `make run`, `make install`;
+  `install.sh` downloads and runs `make install`.
+- cson_edit vendored (`ThirdParty/cson_edit`), so the build needs no access to its repository.
+
 ## 1.0.2 – 2026-11-24 (Full)
 
 - Audio Units: an interface is never moved to another view any more – it is closed and a new

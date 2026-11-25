@@ -1,10 +1,11 @@
 import Foundation
 
-/// What gets played on an output channel: a side of the Mac's stereo mix (or both), or one
-/// input channel of the audio device (mono).
+/// What gets played on an output channel: a side of the Mac's stereo mix (or both), one input
+/// channel of the audio device (mono), or a side of an input mix.
 ///
-/// Stored as a number (in settings and scenes): 0 off, 1 L, 2 R, 3 L+R, and from 64 on the
-/// device's inputs (64 = input 1). Versions that don't know a number play nothing there.
+/// Stored as a number (in settings and scenes): 0 off, 1 L, 2 R, 3 L+R, 64–127 the device's
+/// inputs (64 = input 1), from 128 on the input mixes' sides (128 = mix 1 L, 129 = mix 1 R).
+/// Versions that don't know a number play nothing there.
 public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable {
     public let rawValue: UInt8
 
@@ -24,8 +25,11 @@ public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable 
     public static let allCases: [ChannelSource] = [.off, .left, .right, .mono]
 
     static let firstInput: UInt8 = 64
+    static let firstMix: UInt8 = 128
     /// How many input channels can be chosen.
-    public static let maxInputs = Int(UInt8.max - firstInput) + 1
+    public static let maxInputs = Int(firstMix - firstInput)
+    /// How many input mixes can be routed.
+    public static let maxMixes = (Int(UInt8.max) - Int(firstMix) + 1) / 2
 
     /// Input channel `index` of the audio device (0-based), as a mono source.
     public static func input(_ index: Int) -> ChannelSource {
@@ -34,13 +38,27 @@ public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable 
 
     /// The input channel (0-based), if this is one.
     public var inputIndex: Int? {
-        rawValue >= Self.firstInput ? Int(rawValue - Self.firstInput) : nil
+        rawValue >= Self.firstInput && rawValue < Self.firstMix ? Int(rawValue - Self.firstInput) : nil
+    }
+
+    /// Side `right` (or left) of input mix `index` (0-based).
+    public static func mix(_ index: Int, right: Bool) -> ChannelSource {
+        let index = max(0, min(index, maxMixes - 1))
+        return ChannelSource(raw: firstMix + UInt8(2 * index) + (right ? 1 : 0))
+    }
+
+    /// The input mix (0-based) and its side, if this is one.
+    public var mixSide: (index: Int, right: Bool)? {
+        guard rawValue >= Self.firstMix else { return nil }
+        let n = Int(rawValue - Self.firstMix)
+        return (n / 2, n % 2 == 1)
     }
 
     public var id: UInt8 { rawValue }
 
     public var label: String {
         if let inputIndex { return "In \(inputIndex + 1)" }
+        if let mix = mixSide { return "Mix \(mix.index + 1) \(mix.right ? "R" : "L")" }
         switch rawValue {
         case 1: return "L"
         case 2: return "R"

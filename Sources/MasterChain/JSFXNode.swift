@@ -1,12 +1,10 @@
-import CYSFX
+import MasterChainRust
 import Foundation
 import MasterChainCore
-import os
 
-/// A JSFX plugin in a pair's effect chain, hosted with ysfx.
-///
-/// Loading and compiling happen on the main thread. Slider changes are queued and applied on
-/// the audio thread right before processing, because ysfx's slider setter is not synchronized.
+/// A JSFX plugin in a pair's effect chain: the shared JSFX host (Rust, as on Linux) loads the
+/// plugin and runs its audio and sliders in the engine's chain; plugin info, presets, state
+/// and graphics use the same ysfx instance through ysfx's C API (main thread).
 final class JSFXNode: EffectNode {
     static let maxSliders = 256
 
@@ -14,20 +12,15 @@ final class JSFXNode: EffectNode {
     let sampleRate: Double
     let info: JSFXInfo
 
+    /// The shared host's effect; owns `fx`. Chains that run it keep it alive.
+    private let jsfx: OpaquePointer
     private let fx: OpaquePointer
-    private let log: LogCollector
 
-    // Owned by the audio thread.
-    private let inputs: UnsafeMutablePointer<UnsafePointer<Float>?>
-    private let outputs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>
-    private let outL: UnsafeMutablePointer<Float>
-    private let outR: UnsafeMutablePointer<Float>
-
-    // Shared, protected by `lock`: slider values waiting to be applied.
-    private let pendingValues: UnsafeMutablePointer<Double>
-    private let pendingChanged: UnsafeMutablePointer<Bool>
-    private let dirty: UnsafeMutablePointer<Bool>
-    private let lock: UnsafeMutablePointer<os_unfair_lock>
+    /// The plugin's latency as it declares it (`pdc_delay`, in frames).
+    override func latencyFrames(sampleRate: Double) -> Int {
+        let frames = ysfx_get_pdc_delay(fx)
+        return frames.isFinite && frames > 0 ? Int(frames.rounded()) : 0
+    }
 
     // Main thread: last values handed over, to only queue real changes.
     private var sentValues: [Int: Double] = [:]
@@ -36,39 +29,17 @@ final class JSFXNode: EffectNode {
     init(path: String, sampleRate: Double, blockSize: Int) throws {
         self.path = path
         self.sampleRate = sampleRate
-        let log = LogCollector()
-        self.log = log
-
-        guard let config = ysfx_config_new() else { throw JSFXLoadError(message: "ysfx_config_new failed") }
-        ysfx_set_log_reporter(config) { userData, level, message in
-            guard userData != 0, let message else { return }
-            let collector = Unmanaged<LogCollector>.fromOpaque(UnsafeRawPointer(bitPattern: userData)!).takeUnretainedValue()
-            collector.add(level: level, message: String(cString: message))
+        var error = [CChar](repeating: 0, count: 8192)
+        guard let loaded = mc_jsfx_load(path, sampleRate, blockSize, &error, error.count) else {
+            let message = String(cString: error)
+            throw JSFXLoadError(message: message.isEmpty ? String(localized: "The file could not be loaded.") : message)
         }
-        ysfx_set_user_data(config, Int(bitPattern: Unmanaged.passUnretained(log).toOpaque()))
-        // Lets `import` find shared files (e.g. *.jsfx-inc) in the plugin's folder tree.
-        ysfx_guess_file_roots(config, path)
-        ysfx_register_builtin_audio_formats(config)
-
-        guard let fx = ysfx_new(config) else {
-            ysfx_config_free(config)
-            throw JSFXLoadError(message: "ysfx_new failed")
+        guard let handle = mc_jsfx_handle(loaded) else {
+            mc_jsfx_free(loaded)
+            throw JSFXLoadError(message: String(localized: "The file could not be loaded."))
         }
-        ysfx_config_free(config) // the effect keeps its own reference
-
-        log.isCollecting = true
-        let loaded = ysfx_load_file(fx, path, 0) && ysfx_compile(fx, 0)
-        log.isCollecting = false
-        guard loaded else {
-            ysfx_free(fx)
-            let details = log.errors.isEmpty ? String(localized: "The file could not be loaded.") : log.errors.joined(separator: "\n")
-            throw JSFXLoadError(message: details)
-        }
-        self.fx = fx
-
-        ysfx_set_sample_rate(fx, sampleRate)
-        ysfx_set_block_size(fx, UInt32(blockSize))
-        ysfx_init(fx)
+        jsfx = loaded
+        fx = handle
 
         info = JSFXInfo(name: Self.string(ysfx_get_name(fx)) ?? URL(fileURLWithPath: path).lastPathComponent,
                         author: Self.string(ysfx_get_author(fx)) ?? "",
@@ -77,37 +48,16 @@ final class JSFXNode: EffectNode {
                         sliders: Self.readSliders(fx),
                         hasGraphics: Features.jsfxGraphics && ysfx_has_section(fx, ysfx_section_gfx.rawValue),
                         factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
-
-        inputs = .allocate(capacity: 2)
-        inputs.initialize(repeating: nil, count: 2)
-        outputs = .allocate(capacity: 2)
-        outputs.initialize(repeating: nil, count: 2)
-        outL = .allocate(capacity: blockSize)
-        outL.initialize(repeating: 0, count: blockSize)
-        outR = .allocate(capacity: blockSize)
-        outR.initialize(repeating: 0, count: blockSize)
-        pendingValues = .allocate(capacity: Self.maxSliders)
-        pendingValues.initialize(repeating: 0, count: Self.maxSliders)
-        pendingChanged = .allocate(capacity: Self.maxSliders)
-        pendingChanged.initialize(repeating: false, count: Self.maxSliders)
-        dirty = .allocate(capacity: 1)
-        dirty.initialize(to: false)
-        lock = .allocate(capacity: 1)
-        lock.initialize(to: os_unfair_lock())
         super.init()
     }
 
     deinit {
-        // Runs on the main thread: the effect engine keeps nodes alive until the audio
-        // thread no longer uses them.
-        ysfx_free(fx)
-        inputs.deallocate()
-        outputs.deallocate()
-        [outL, outR].forEach { $0.deallocate() }
-        pendingValues.deallocate()
-        pendingChanged.deallocate()
-        dirty.deallocate()
-        lock.deallocate()
+        // Main thread; a chain that still runs the effect keeps it until it is replaced.
+        mc_jsfx_free(jsfx)
+    }
+
+    override func addToChain(_ chains: OpaquePointer, pair: Int) {
+        mc_chains_add_jsfx(chains, pair, jsfx, stage)
     }
 
     private static func string(_ pointer: UnsafePointer<CChar>?) -> String? {
@@ -137,6 +87,10 @@ final class JSFXNode: EffectNode {
     #if JSFX_GRAPHICS
     // MARK: Graphics (main thread only)
 
+    /// The renderer that gets the mouse now (and until when): the others don't run @gfx
+    /// meanwhile (see `JSFXGraphicsRenderer.tick`).
+    var graphicsInputOwner: (renderer: ObjectIdentifier, until: CFTimeInterval)?
+
     /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
     var preferredGraphicsSize: (width: Int, height: Int) {
         var dim: [UInt32] = [0, 0]
@@ -152,7 +106,10 @@ final class JSFXNode: EffectNode {
         return fps > 0 ? min(fps, 60) : 30
     }
 
-    func graphicsSetup(_ config: inout ysfx_gfx_config_t) {
+    /// `embedded`: shown in a small place (mixer slot); the plugin sees `gfx_ext_flags & 1`
+    /// and may draw a compact view, as in REAPER's track and mixer panels.
+    func graphicsSetup(_ config: inout ysfx_gfx_config_t, embedded: Bool) {
+        mc_ysfx_gfx_set_ext_flags(fx, embedded ? 1 : 0)
         ysfx_gfx_setup(fx, &config)
     }
 
@@ -192,46 +149,7 @@ final class JSFXNode: EffectNode {
             for (index, value) in changes { ysfx_slider_set_value(fx, UInt32(index), value, true) }
             return
         }
-        os_unfair_lock_lock(lock)
-        for (index, value) in changes {
-            pendingValues[index] = value
-            pendingChanged[index] = true
-        }
-        dirty.pointee = true
-        os_unfair_lock_unlock(lock)
-    }
-
-    override func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
-        // Apply queued slider changes, but never wait for the lock.
-        if os_unfair_lock_trylock(lock) {
-            if dirty.pointee {
-                for i in 0..<Self.maxSliders where pendingChanged[i] {
-                    ysfx_slider_set_value(fx, UInt32(i), pendingValues[i], true)
-                    pendingChanged[i] = false
-                }
-                dirty.pointee = false
-            }
-            os_unfair_lock_unlock(lock)
-        }
-
-        inputs[0] = UnsafePointer(left)
-        inputs[1] = UnsafePointer(right)
-        outputs[0] = outL
-        outputs[1] = outR
-        ysfx_process_float(fx, inputs, outputs, 2, 2, UInt32(frames))
-        left.update(from: outL, count: frames)
-        right.update(from: outR, count: frames)
-    }
-}
-
-/// Collects error messages from ysfx while a plugin is loading (ignored afterwards, so the
-/// audio thread never appends to it).
-private final class LogCollector {
-    var isCollecting = false
-    private(set) var errors: [String] = []
-
-    func add(level: ysfx_log_level, message: String) {
-        guard isCollecting, level == ysfx_log_error else { return }
-        errors.append(message)
+        // The shared host applies them right before its next block.
+        for (index, value) in changes { mc_jsfx_set_slider(jsfx, UInt32(index), value) }
     }
 }

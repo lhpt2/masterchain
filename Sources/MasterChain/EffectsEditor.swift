@@ -20,7 +20,7 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
 
     /// The Dock icon while the window is open.
     private func showInDock(_ shown: Bool) {
-        NSApp.setActivationPolicy(shown ? .regular : .accessory)
+        DockIcon.set(shown, for: "effects")
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -167,6 +167,8 @@ struct EffectsEditorView: View {
         .onAppear(perform: fixSelection)
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.sources)) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.id)) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
         #if !MINIMAL
         .sheet(item: $selection.jsfxBrowser) { mode in
@@ -209,6 +211,19 @@ struct EffectsEditorView: View {
     }
     #endif
 
+    /// The effect list's context menu (on its empty space): add an effect.
+    @ViewBuilder
+    private var addEffectMenu: some View {
+        Button("Add effect…") { addEffect() }
+            .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #if !MINIMAL
+        Button("Add 10-band EQ") {
+            if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
+        }
+        .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #endif
+    }
+
     /// Add an effect: the plugin browser, or – in the Minimal version, which has only the EQ –
     /// a 10-band EQ right away.
     private func addEffect() {
@@ -221,7 +236,7 @@ struct EffectsEditorView: View {
     }
 
     private func fixSelection() {
-        let active = model.chainPairs
+        let active = model.editorPairs
         if !active.contains(selection.pair), let first = active.first { selection.pair = first }
         if selectedSlot == nil { selection.slotID = chain.first?.id }
     }
@@ -236,6 +251,42 @@ struct EffectsEditorView: View {
                 }
             }
             .pickerStyle(.segmented)
+            // The input mixer's sources (applications, inputs) with their chains.
+            if !model.mixSources.isEmpty {
+                let current = model.sourceIndex(ofChain: selection.pair)
+                Menu {
+                    ForEach(model.mixSources.indices, id: \.self) { index in
+                        Button {
+                            selection.pair = model.sourceChain(index)
+                        } label: {
+                            let title = model.pairLabel(model.sourceChain(index))
+                            if current == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                    }
+                } label: {
+                    Label(current.map { model.pairLabel(model.sourceChain($0)) } ?? String(localized: "Mixer sources"),
+                          systemImage: "slider.vertical.3")
+                }
+                .fixedSize()
+                .help("Effect chains of the input mixer's sources")
+            }
+            // The mixes' own chains (on the sum of their sources), the stereo mix's.
+            let currentMix = model.mix(ofChain: selection.pair)
+            Menu {
+                ForEach(model.mixChainIndices, id: \.self) { index in
+                    Button {
+                        selection.pair = index
+                    } label: {
+                        let title = model.pairLabel(index)
+                        if selection.pair == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                }
+            } label: {
+                Label(currentMix != nil ? model.pairLabel(selection.pair) : String(localized: "Mixes"),
+                      systemImage: "square.stack.3d.up")
+            }
+            .fixedSize()
+            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix")
             PairColorDot(pair: selection.pair)
             AutoGainToggle(pair: selection.pair)
         }
@@ -263,6 +314,7 @@ struct EffectsEditorView: View {
                 ChainsMenu(pair: selection.pair)
             }
 
+            GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 3) {
                     if chain.isEmpty {
@@ -271,23 +323,47 @@ struct EffectsEditorView: View {
                             .frame(maxWidth: .infinity, minHeight: 60)
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
+                        // Their own height: the list's extra space (it fills the window) goes
+                        // below them, never into the rows.
                         slotRow(slot, index: index)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    VStack {
+                        if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
+                            // One click on it opens the browser (a double-click anywhere around).
+                            Button { addEffect() } label: {
+                                Label("Add an effect (or double-click here)", systemImage: "plus.circle.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(Color.accentColor)
+                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, 8)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 6)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .padding(.trailing, 4)
+                // At least as high as the list, so all of its empty space – below, between and
+                // beside the effects – takes a double-click (the effects' rows take their own
+                // clicks, so this background only gets what falls next to them).
+                .frame(minHeight: geo.size.height, alignment: .top)
+                .background(
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { addEffect() }
+                        .contextMenu { addEffectMenu }
+                )
+            }
             }
             // A bypassed chain: the whole list tinted red (the effects keep their own settings).
             .padding(bypassed ? 4 : 0)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(bypassed ? 0.10 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red.opacity(bypassed ? 0.7 : 0), lineWidth: 1.5))
-            // Double-click the empty space (below the effects) to add one.
-            .background(
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        addEffect()
-                    }
-            )
             .help("Double-click the empty space to add an effect")
 
             Text("Signal flow: routing → effects (top to bottom) → volume")
@@ -406,7 +482,7 @@ struct EffectsEditorView: View {
                     EQProfileEditor(profileID: profileID)
                 }
             case .jsfx(let path, let sliders):
-                #if canImport(CYSFX)
+                #if JSFX
                 JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
                     selection.jsfxBrowser = .replace(slotID: slot.id)
                 }

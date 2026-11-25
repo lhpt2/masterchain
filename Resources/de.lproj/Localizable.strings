@@ -494,3 +494,6 @@
 "Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix" = "Effektketten der Mixe (auf der Summe ihrer Quellen, vor Panorama und Fader) und des Stereomixes";
 "The mix's effect chain in a rack window of its own" = "Die Effektkette des Mixes in einem eigenen Rack-Fenster";
 "The mix's effect chain (on the sum of its sources), in the effects window" = "Die Effektkette des Mixes (auf der Summe seiner Quellen) im Effektfenster";
+"Stereo mix (mono)" = "Stereomix (mono)";
+"Stereo mix (%@)" = "Stereomix (%@)";
+"%lld FX" = "%lld FX";

@@ -27,6 +27,10 @@ version uses too.
 
 ## 1.6 – 2026-11-25
 
+From 1.6 on, the editions Full (`au_support`), Graphics (`jsfx-graphics`) and Basic (`main`)
+are built from this code on the Rust foundation (tags `v1.6-au_support`, `v1.6-jsfx-graphics`,
+`v1.6-main`); Minimal stays the Swift version (1.0.2).
+
 - Command line: `masterchain quit`, `masterchain restart` (quits and launches again),
   `masterchain restart-audio` (and `masterchain://quit`, `masterchain://restart-audio`).
 - The rack with all chains side by side is gone: a rack shows one chain (an output pair's, the

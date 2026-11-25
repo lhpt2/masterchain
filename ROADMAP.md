@@ -25,6 +25,8 @@
 - **Input mixer** – the shared engine has it (mix sources with chains and input gain, mixes on
   pairs, the stereo mix's own sources); the Linux app has no window for it yet (PipeWire would
   give per-application streams directly).
+- **Scene parts** – scenes from the Mac name the parts they hold (`parts`) and the sources' input
+  gains; the Linux app loads all of a scene and doesn't read either yet.
 - **Moving effects by drag and drop** (between places and chains, ⌘: duplicate), as on the Mac.
 - **Dry/wet control** – the engine applies dry/wet (from chains and scenes made on the Mac); the
   Linux app has no control for it yet.

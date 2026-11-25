@@ -30,6 +30,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+#[cfg(not(target_os = "macos"))]
+mod main_thread;
+#[cfg(target_os = "macos")]
+#[path = "main_thread_mac.rs"]
 mod main_thread;
 use main_thread::{run, Send_};
 
@@ -58,7 +62,7 @@ unsafe impl Sync for Library {}
 impl Library {
     fn load(path: &Path) -> Result<Self, String> {
         unsafe {
-            let library = libloading::Library::new(path).map_err(|e| e.to_string())?;
+            let library = libloading::Library::new(binary(path)).map_err(|e| e.to_string())?;
             let entry = *library.get::<*const clap_plugin_entry>(b"clap_entry\0").map_err(|e| e.to_string())?;
             if entry.is_null() {
                 return Err("no clap_entry".into());
@@ -134,19 +138,45 @@ thread_local! {
 /// Where CLAP plugins are looked for.
 pub fn search_paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = std::env::var_os("CLAP_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    if let Some(home) = std::env::var_os("HOME") {
-        paths.push(PathBuf::from(home).join(".clap"));
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        if let Some(home) = home {
+            paths.push(home.join("Library/Audio/Plug-Ins/CLAP"));
+        }
+        paths.push("/Library/Audio/Plug-Ins/CLAP".into());
+    } else {
+        if let Some(home) = home {
+            paths.push(home.join(".clap"));
+        }
+        paths.push("/usr/lib/clap".into());
+        paths.push("/usr/local/lib/clap".into());
     }
-    paths.push("/usr/lib/clap".into());
-    paths.push("/usr/local/lib/clap".into());
     paths
+}
+
+/// The library to load of a `.clap`: the file itself, or on macOS the bundle's executable.
+fn binary(path: &Path) -> PathBuf {
+    if !path.is_dir() {
+        return path.to_path_buf();
+    }
+    let macos = path.join("Contents/MacOS");
+    // Its CFBundleExecutable is (almost always) named like the bundle; else the only file there.
+    let named = path.file_stem().map(|stem| macos.join(stem));
+    if let Some(named) = named.filter(|n| n.is_file()) {
+        return named;
+    }
+    std::fs::read_dir(&macos)
+        .ok()
+        .and_then(|entries| entries.flatten().map(|e| e.path()).find(|p| p.is_file()))
+        .unwrap_or(macos)
 }
 
 fn clap_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|e| e == "clap") && path.is_file() {
+        // A file (Linux, Windows) or a bundle (macOS) – not looked into.
+        if path.extension().is_some_and(|e| e == "clap") && (path.is_file() || path.join("Contents").is_dir()) {
             out.push(path);
         } else if path.is_dir() && depth < 4 {
             clap_files(&path, depth + 1, out);
@@ -270,6 +300,7 @@ impl HostData {
         host
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))] // timers and file descriptors: Linux
     unsafe fn extension<T>(&self, id: &CStr) -> *const T {
         let plugin = self.plugin.get();
         if plugin.is_null() {
@@ -278,6 +309,7 @@ impl HostData {
         (*plugin).get_extension.map_or(std::ptr::null(), |get| get(plugin, id.as_ptr()) as *const T)
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))] // timers and file descriptors: Linux
     pub(crate) unsafe fn on_timer(&self, id: clap_id) {
         let ext = self.extension::<clap_sys::ext::timer_support::clap_plugin_timer_support>(clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT);
         if let Some(on_timer) = ext.as_ref().and_then(|e| e.on_timer) {
@@ -285,6 +317,7 @@ impl HostData {
         }
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))] // timers and file descriptors: Linux
     pub(crate) unsafe fn on_fd(&self, fd: i32, flags: u32) {
         let ext = self.extension::<clap_sys::ext::posix_fd_support::clap_plugin_posix_fd_support>(clap_sys::ext::posix_fd_support::CLAP_EXT_POSIX_FD_SUPPORT);
         if let Some(on_fd) = ext.as_ref().and_then(|e| e.on_fd) {
@@ -310,7 +343,15 @@ unsafe extern "C" fn host_get_extension(_: *const clap_host, id: *const c_char) 
         &HOST_PARAMS as *const _ as *const c_void
     } else if id == CLAP_EXT_STATE {
         &HOST_STATE as *const _ as *const c_void
-    } else if id == clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT {
+    } else {
+        platform_extension(id)
+    }
+}
+
+/// Timers, file descriptors and plugin windows: the CLAP main thread's on Linux.
+#[cfg(not(target_os = "macos"))]
+fn platform_extension(id: &CStr) -> *const c_void {
+    if id == clap_sys::ext::timer_support::CLAP_EXT_TIMER_SUPPORT {
         &main_thread::TIMER_SUPPORT as *const _ as *const c_void
     } else if id == clap_sys::ext::posix_fd_support::CLAP_EXT_POSIX_FD_SUPPORT {
         &main_thread::POSIX_FD_SUPPORT as *const _ as *const c_void
@@ -319,6 +360,12 @@ unsafe extern "C" fn host_get_extension(_: *const clap_host, id: *const c_char) 
     } else {
         std::ptr::null()
     }
+}
+
+/// On macOS plugins have their own run loop (no timers or file descriptors from the host).
+#[cfg(target_os = "macos")]
+fn platform_extension(_id: &CStr) -> *const c_void {
+    std::ptr::null()
 }
 
 unsafe fn host_data(host: *const clap_host) -> &'static HostData {
@@ -331,6 +378,9 @@ unsafe extern "C" fn host_request_restart(host: *const clap_host) {
 unsafe extern "C" fn host_request_process(_: *const clap_host) {}
 unsafe extern "C" fn host_request_callback(host: *const clap_host) {
     host_data(host).callback_requested.store(true, Ordering::Relaxed);
+    // Linux: the CLAP main thread's loop sees the flag; macOS: a callback on the main queue.
+    #[cfg(target_os = "macos")]
+    main_thread::request_callback(host_data(host));
 }
 unsafe extern "C" fn is_main_thread(_: *const clap_host) -> bool {
     main_thread::is_main_thread()
@@ -656,6 +706,18 @@ impl Plugin {
     /// All parameters with their current values.
     pub fn values(&self) -> Vec<(u32, f64)> {
         self.params.iter().zip(self.values.iter()).map(|(p, v)| (p.id, f64::from_bits(v.load(Ordering::Relaxed)))).collect()
+    }
+
+    /// The plugin's latency in frames (CLAP latency extension; 0 without), read on the main
+    /// thread – the host delays the dry signal by it.
+    pub fn latency(&self) -> u32 {
+        let plugin = Send_(self.instances[0].plugin);
+        run(move || unsafe {
+            let plugin = plugin.get();
+            let ext = (*plugin).get_extension.map_or(std::ptr::null(), |get| get(plugin, clap_sys::ext::latency::CLAP_EXT_LATENCY.as_ptr()))
+                as *const clap_sys::ext::latency::clap_plugin_latency;
+            ext.as_ref().and_then(|e| e.get).map_or(0, |get| get(plugin))
+        })
     }
 
     /// The plugin's whole state, to save with the slot.

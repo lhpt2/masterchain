@@ -377,8 +377,8 @@ private struct StripHeader<Icon: View, Title: View>: View {
     @ViewBuilder let title: Title
 
     var body: some View {
-        // Compact, so the effects below get the room (the same height in all strips: up to two
-        // lines of title).
+        // Only as high as its content, so the effects below get the room (the faders still line
+        // up: they have the same height at the strips' bottom).
         VStack(spacing: 2) {
             icon.frame(width: 24, height: 24)
             title
@@ -387,7 +387,6 @@ private struct StripHeader<Icon: View, Title: View>: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
-        .frame(height: 56, alignment: .top)
     }
 }
 
@@ -500,7 +499,7 @@ private struct SourceStrip: View {
     let source: MixSource
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             StripHeader {
                 SourceIcon(kind: source.kind)
             } title: {
@@ -736,7 +735,7 @@ private struct MixStrip: View {
     let mix: InputMix
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "slider.vertical.3").resizable().scaledToFit()
             } title: {
@@ -786,7 +785,7 @@ private struct MainMixStrip: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "desktopcomputer").resizable().scaledToFit()
             } title: {

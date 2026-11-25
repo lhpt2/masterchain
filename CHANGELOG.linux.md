@@ -4,6 +4,11 @@ MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWi
 chains and presets are compatible with the macOS version's files. On `rust-foundation` it is
 built from the same workspace as the macOS version and shares its version number.
 
+## 1.6 – 2026-11-25 (`rust-foundation`)
+
+- Dry/wet per effect (from chains and scenes made on the Mac; no control for it in the Linux
+  app yet), with the dry signal following the effect's latency – in the shared engine.
+
 ## 1.5 – 2026-11-25 (`rust-foundation`)
 
 - Aux outputs (a pair following another, after its chain) are gone – the same as on the Mac,

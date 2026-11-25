@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.6 – 2026-11-25
 
 - Command line: `masterchain quit`, `masterchain restart` (quits and launches again),
   `masterchain restart-audio` (and `masterchain://quit`, `masterchain://restart-audio`).

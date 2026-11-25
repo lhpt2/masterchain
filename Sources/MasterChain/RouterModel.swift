@@ -819,6 +819,10 @@ final class RouterModel: ObservableObject {
         // Audio Units of the extra folders, before the chains load them.
         registerExtraAudioUnits()
         #endif
+        #if CLAP
+        // CLAP effects of the extra folders too.
+        CLAPHost.setFolders(clapFolders)
+        #endif
         loadRoutes()
         loadVolumes()
         loadEffects()
@@ -3177,6 +3181,30 @@ final class RouterModel: ObservableObject {
     func availableCLAPEffects(rescan: Bool = false) -> [CLAPEffect] {
         if rescan { CLAPHost.rescan() }
         return CLAPHost.installed()
+    }
+
+    /// More folders with CLAP effects, besides the usual ones.
+    @Published var clapFolders: [String] = UserDefaults.standard.stringArray(forKey: "clapFolders") ?? [] {
+        didSet {
+            defaults.set(clapFolders, forKey: "clapFolders")
+            CLAPHost.setFolders(clapFolders)
+        }
+    }
+
+    func addCLAPFolder() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Add a CLAP folder")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        let new = panel.urls.map(\.path).filter { !clapFolders.contains($0) }
+        if !new.isEmpty { clapFolders += new }
+    }
+
+    func removeCLAPFolder(_ folder: String) {
+        clapFolders.removeAll { $0 == folder }
     }
 
     func revealCLAPFolder() {

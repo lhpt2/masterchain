@@ -46,6 +46,22 @@ enum CLAPHost {
         mc_clap_rescan()
     }
 
+    /// Sets the folders looked in besides the usual ones (and looks again).
+    static func setFolders(_ folders: [String]) {
+        let copies = folders.map { strdup($0) }
+        defer { copies.forEach { free($0) } }
+        let pointers = copies.map { UnsafePointer($0) }
+        mc_clap_set_folders(pointers, pointers.count)
+    }
+
+    /// The folders looked in: `$CLAP_PATH`, the usual ones, the extra ones.
+    static func searchPaths() -> [String] {
+        (0..<mc_clap_search_path_count()).compactMap { index in
+            var buffer = [CChar](repeating: 0, count: 4096)
+            return mc_clap_search_path(index, &buffer, buffer.count) ? String(cString: buffer) : nil
+        }
+    }
+
     /// The folder for the user's CLAP plugins.
     static var userFolder: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Audio/Plug-Ins/CLAP", isDirectory: true)

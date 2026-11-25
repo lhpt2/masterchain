@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
+  it looked when it found none; one reload button for all formats.
+- Plugin browser: favorites (a star on each plugin, or its context menu) in their own category
+  at the top; one reload button for everything; the Audio Unit options next to the JSFX ones.
 - Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
   other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
   context menu, offered in the effects window when the plugin couldn't be loaded here). The same

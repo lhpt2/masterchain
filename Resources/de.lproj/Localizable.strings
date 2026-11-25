@@ -656,3 +656,8 @@
 "Add an Audio Unit folder" = "Audio-Unit-Ordner hinzufügen";
 "Add an Audio Unit folder…" = "Audio-Unit-Ordner hinzufügen…";
 "macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app." = "macOS findet Audio Units in /Library/Audio/Plug-Ins/Components und ~/Library/Audio/Plug-Ins/Components. AUv2-Plugins (.component) in den hier hinzugefügten Ordnern lädt MasterChain zusätzlich; AUv3-Plugins kommen mit ihrer App.";
+"Favorites (%lld)" = "Favoriten (%lld)";
+"Add to favorites" = "Zu Favoriten hinzufügen";
+"Remove from favorites" = "Aus Favoriten entfernen";
+"Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)" = "Plugins neu suchen (JSFX-Ordner, Audio Units – z. B. nach einer Installation)";
+"Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there (more folders: Settings → Effects). AUv3 plugins come with their app." = "Öffnet ~/Library/Audio/Plug-Ins/Components – AUv2-Plugins (.component) dort ablegen (weitere Ordner: Einstellungen → Effekte). AUv3-Plugins kommen mit ihrer App.";

@@ -72,7 +72,8 @@ final class StereoRouter {
 
     /// The processes the captures take away from the stereo mix (not the ones only listened to).
     private var mutedCaptureProcesses: [[AudioObjectID]] {
-        zip(capturedApps, appTaps).filter { !Self.isListening($0.0) }.map(\.1.processes)
+        // Not the dormant taps (no capture: an empty key) either.
+        zip(capturedApps, appTaps).filter { !$0.0.isEmpty && !Self.isListening($0.0) }.map(\.1.processes)
     }
     private static func captureDevice(_ key: String) -> String? { key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil }
     /// The processes the main tap leaves out (ourselves and the captured applications).
@@ -269,9 +270,17 @@ final class StereoRouter {
     }
 
     /// Changes the captures while audio runs, without setting it up anew (which browsers
-    /// playing to a MasterChain device often don't survive): new ones get a tap, removed ones
-    /// lose theirs, the aggregate's tap list and the stereo mix tap's exclusions follow. A
-    /// removed capture keeps its place (empty), so the others keep their engine index.
+    /// playing to a MasterChain device often don't survive).
+    ///
+    /// The aggregate's tap list changes as rarely as possible – every change reconfigures the
+    /// aggregate, and what plays through it can drop out for a moment:
+    /// - A capture that is no longer wanted keeps its tap, dormant (not muted, nothing taken from
+    ///   the stereo mix, ignored by the engine), so it can be used again without a new tap.
+    /// - A new capture of the same application or device (e.g. an application moved from the
+    ///   stereo mix, where it was only listened to, into a mix – or back) takes over that tap:
+    ///   only its description changes (muted or not, its processes).
+    /// - Only a capture with nothing to take over gets a new tap (the tap list changes).
+    /// A removed capture keeps its place, so the others keep their engine index.
     /// Returns false if Core Audio didn't take it (then audio is set up anew).
     private func updateCapturesLive(_ wanted: [String]) -> Bool {
         guard aggregateID != kAudioObjectUnknown, tapID != kAudioObjectUnknown else { return false }
@@ -279,45 +288,120 @@ final class StereoRouter {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
         var keys = capturedApps
         var taps = appTaps
-        var removed: [AudioObjectID] = []
+        var targets = dormantTargets
+        // No longer wanted: dormant (their tap stays).
+        var newlyDormant: Set<Int> = []
         for (index, key) in keys.enumerated() where !key.isEmpty && !wanted.contains(key) {
-            if taps[index].id != kAudioObjectUnknown { removed.append(taps[index].id) }
             keys[index] = ""
-            taps[index] = (id: AudioObjectID(kAudioObjectUnknown), uuid: UUID(), processes: [], channels: 0)
-        }
-        var added: [AudioObjectID] = []
-        for key in wanted where !keys.contains(key) {
-            let tap = makeTap(for: key, processes: processes, own: own)
-            if tap.id != kAudioObjectUnknown { added.append(tap.id) }
-            if let free = keys.firstIndex(of: "") {
-                keys[free] = key
-                taps[free] = tap
-            } else {
-                guard keys.count < Self.maxApps else { break }
-                keys.append(key)
-                taps.append(tap)
+            if taps[index].id != kAudioObjectUnknown {
+                targets[index] = Self.target(key)
+                newlyDormant.insert(index)
             }
         }
-        guard setTapList(taps) else {
-            for id in added { AudioHardwareDestroyProcessTap(id) }
-            NSLog("MasterChain: the aggregate didn't take the new tap list; audio is set up anew")
-            return false
+        var retargeted: [Int] = []
+        var added: [AudioObjectID] = []
+        var removed: [AudioObjectID] = []
+        for key in wanted where !keys.contains(key) {
+            // A dormant tap of the same application or device: taken over.
+            if let index = targets.first(where: { $0.value == Self.target(key) && keys[$0.key].isEmpty })?.key {
+                keys[index] = key
+                targets[index] = nil
+                retargeted.append(index)
+                continue
+            }
+            let tap = makeTap(for: key, processes: processes, own: own)
+            if tap.id != kAudioObjectUnknown { added.append(tap.id) }
+            // A free place (no tap), else a new one at the end, else one of a dormant tap
+            // (that tap goes).
+            if let free = keys.indices.first(where: { keys[$0].isEmpty && taps[$0].id == kAudioObjectUnknown }) {
+                keys[free] = key
+                taps[free] = tap
+            } else if keys.count < Self.maxApps {
+                keys.append(key)
+                taps.append(tap)
+            } else if let dormant = keys.indices.first(where: { keys[$0].isEmpty }) {
+                removed.append(taps[dormant].id)
+                targets[dormant] = nil
+                keys[dormant] = key
+                taps[dormant] = tap
+            } else {
+                if tap.id != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap.id) }
+                added.removeAll { $0 == tap.id }
+                break
+            }
+        }
+        // Taps taken over or gone dormant: their description follows (muted or not, processes).
+        for index in keys.indices where taps[index].id != kAudioObjectUnknown
+            && (retargeted.contains(index) || (newlyDormant.contains(index) && targets[index] != nil)) {
+            let key = keys[index].isEmpty ? (targets[index] ?? "") : keys[index]
+            guard let description = description(for: key, tap: taps[index], dormant: keys[index].isEmpty, processes: processes, own: own),
+                  Self.update(tap: taps[index].id, description.description) else {
+                NSLog("MasterChain: the tap of %@ could not be taken over or set dormant", key)
+                for id in added { AudioHardwareDestroyProcessTap(id) }
+                return false
+            }
+            taps[index].processes = description.processes
+        }
+        if !added.isEmpty || !removed.isEmpty {
+            guard setTapList(taps) else {
+                for id in added { AudioHardwareDestroyProcessTap(id) }
+                NSLog("MasterChain: the aggregate didn't take the new tap list; audio is set up anew")
+                return false
+            }
         }
         capturedApps = keys
         appTaps = taps
+        dormantTargets = targets
         layoutTaps()
         for id in removed { AudioHardwareDestroyProcessTap(id) }
         let excluded = excludedProcesses(mutedCaptureProcesses)
         if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
             mainTapExcluded = excluded
         }
-        NSLog("MasterChain: captures changed live (%ld added, %ld removed)", added.count, removed.count)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.isRunning else { return }
-            self.layoutTaps()
-            self.verifyTapLayout()
+        NSLog("MasterChain: captures changed live (%ld new taps, %ld taken over, %ld dormant, %ld removed; tap list %@)",
+              added.count, retargeted.count, targets.count, removed.count,
+              added.isEmpty && removed.isEmpty ? "unchanged" : "changed")
+        if !added.isEmpty || !removed.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.isRunning else { return }
+                self.layoutTaps()
+                self.verifyTapLayout()
+            }
         }
         return true
+    }
+
+    /// Dormant taps (index → what they tap: "app:<bundle ID>" or "device:<UID>"): captures no
+    /// longer wanted whose tap stays in the aggregate, to be taken over again.
+    private var dormantTargets: [Int: String] = [:]
+
+    /// What a capture taps: the application (whether captured or only listened to) or device.
+    private static func target(_ key: String) -> String {
+        if let bundleID = captureApp(key) { return "app:" + bundleID }
+        return key
+    }
+
+    /// The description of a capture's tap (kept: its UUID): muted elsewhere when captured, not
+    /// muted when only listened to or dormant. Nil if there is nothing to tap now.
+    private func description(for key: String, tap: (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int),
+                             dormant: Bool, processes: [(object: AudioObjectID, bundleID: String)],
+                             own: [AudioObjectID]) -> (description: CATapDescription, processes: [AudioObjectID])? {
+        if let deviceUID = Self.captureDevice(key) {
+            let description = CATapDescription(excludingProcesses: own, deviceUID: deviceUID, stream: 0)
+            description.uuid = tap.uuid
+            description.name = "MasterChain Tap (\(deviceUID))"
+            description.isPrivate = true
+            // Dormant: what plays to the device plays on as without MasterChain.
+            description.muteBehavior = dormant ? .unmuted : .mutedWhenTapped
+            return (description, [])
+        }
+        guard let bundleID = Self.captureApp(key) else { return nil }
+        let objects = CA.processObjects(ofApp: bundleID, in: processes)
+        // An application that doesn't play now: its processes as they were.
+        let tapped = objects.isEmpty ? tap.processes : objects
+        guard !tapped.isEmpty else { return nil }
+        return (Self.appTapDescription(tapped, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID,
+                                       listening: dormant || Self.isListening(key)), tapped)
     }
 
     /// Sets the aggregate's tap list live: the stereo mix tap first, then the captures' (in
@@ -493,6 +577,10 @@ final class StereoRouter {
     private func createAppTaps() {
         let processes = CA.audioProcesses()
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
+        // Set up anew: no dormant taps, the free places closed (the engine finds each capture by
+        // its key).
+        capturedApps.removeAll { $0.isEmpty }
+        dormantTargets = [:]
         appTaps = capturedApps.map { key in makeTap(for: key, processes: processes, own: own) }
         layoutTaps()
         for (key, tap) in zip(capturedApps, appTaps) {
@@ -614,7 +702,8 @@ final class StereoRouter {
                                 layoutVerified: Bool?) {
         let inputs = aggregateID == kAudioObjectUnknown ? 0 : CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeInput)
         let captures = zip(capturedApps, appTaps).enumerated().map { index, pair in
-            CaptureInfo(key: pair.0, tapped: pair.1.id != kAudioObjectUnknown,
+            CaptureInfo(key: pair.0.isEmpty ? dormantTargets[index].map { "(dormant) " + $0 } ?? "(free)" : pair.0,
+                        tapped: pair.1.id != kAudioObjectUnknown,
                         deviceRunning: Self.captureDevice(pair.0).flatMap { CA.deviceID(forUID: $0) }
                             .map { CA.uint32($0, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0 },
                         channels: pair.1.channels,
@@ -626,6 +715,7 @@ final class StereoRouter {
     private func destroyAppTaps() {
         for tap in appTaps where tap.id != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap.id) }
         appTaps = []
+        dormantTargets = [:]
         appTapCountPtr.pointee = 0
         appCountPtr.pointee = 0
     }

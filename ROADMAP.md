@@ -8,10 +8,12 @@
   the embedding page allows it), and making sure no part of a tab still reaches the stereo mix.
   - Set aside: sending PCM over a local WebSocket (needs a jitter buffer, resampling, a token).
   - Firefox's `media.cubeb.sandbox = false` didn't give a process per site.
-- **Fewer audio restarts** – every restart rebuilds MasterChain's aggregate device; browser tabs
-  playing to a MasterChain device often fall silent then. Restarts come from new captures (an
-  application captured for the first time), removed captures and format changes. An idle tap
-  per running application, kept in the aggregate from the start, would make new captures live.
+- **Fewer audio restarts – what's left** – captures that are no longer wanted keep their tap
+  (dormant) and are taken over again, an application moved between the stereo mix and a mix
+  keeps its tap: the aggregate's tap list changes only for an application or device captured
+  for the first time since audio was set up. Open: a dormant tap per running application from
+  the start (so even the first capture changes nothing), format changes (sample rate,
+  channels) still set audio up anew.
 - **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
   same `setSinkId` route as for Firefox).
 - **Sources' chains in the rack** – like the pairs' chains.

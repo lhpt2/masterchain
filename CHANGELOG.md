@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Fewer audio dropouts when captures change: an application or device no longer captured keeps
+  its tap (dormant: not muted, nothing taken from the stereo mix), and a capture of it later
+  takes that tap over – also an application moved between the stereo mix and a mix. The
+  aggregate device is reconfigured only for something captured for the first time.
 - Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
   changed by dragging their right edge (double-click or its menu: back to the usual width).
 - Mixer: mix names lose spaces at their start and end (taken over on Return or when leaving

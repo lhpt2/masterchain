@@ -171,12 +171,9 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        guard window.inLiveResize, let start = resizeStart, start.size.width > 0, start.size.height > 0 else { return }
-        let size = window.contentLayoutRect.size
-        // By the side that changed more (dragging only the bottom edge scales by the height).
-        let byWidth = size.width / start.size.width
-        let byHeight = size.height / start.size.height
-        let factor = abs(byWidth - 1) >= abs(byHeight - 1) ? byWidth : byHeight
+        guard window.inLiveResize, let start = resizeStart, start.size.width > 0 else { return }
+        // Everything follows the window's width; the height then follows the content.
+        let factor = window.contentLayoutRect.width / start.size.width
         model?.scaleRackZooms(start.zooms, by: Double(factor))
         // Plugins that fit the rack: their highest size too.
         model?.setRackFitScale(start.fitScale * Double(factor), for: rackKey)

@@ -16,8 +16,8 @@ version uses too.
   pairs").
 - Audio Units (Full): an interface opened in its own window could vanish everywhere and not come
   back. The place that showed it now lets go of it, the unit is asked a moment later, and asked
-  again a few times if it gives none (some hand out a new interface only once the old one is
-  gone) – a unit that had an interface is never taken for one without.
+  again if it gives none – a unit that gives out only one interface gets that one moved there
+  (laid out only where it is shown, so two places never resize it in turn).
 - Renaming with a double-click: a mix's name (mixer, graph) and a MasterChain device's (its
   strip in the mixer, its box in the graph).
 - Mixer: what the stereo mix takes is a menu right below its name, like the mixes' outputs menu.

@@ -120,6 +120,8 @@ final class EffectsSelection: ObservableObject {
 
 /// Category filter of the plugin browser.
 enum BrowserCategory: Hashable {
+    /// The plugins marked as favorites (any format).
+    case favorites
     case all
     case builtIn
     case jsfxAll

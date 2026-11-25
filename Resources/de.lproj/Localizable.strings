@@ -500,3 +500,13 @@
 "Distinct colors automatically" = "Farben automatisch unterscheidbar";
 "Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare, Mixe und den Stereomix verteilt, damit sich alle unterscheiden";
 "Color of %@" = "Farbe von %@";
+"Audio Graph" = "Audio-Graph";
+"Graph…" = "Graph …";
+"The audio flow as a graph: sources → mixes → outputs; drag to reroute" = "Der Audiofluss als Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
+"Audio graph: sources → mixes → outputs; drag to reroute" = "Audio-Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
+"Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Right-click a node to take connections away, double-click it for its effects." = "Ziehe eine Quelle auf einen Mix, um sie dorthin zu verschieben (⌥: zusätzlich hinzufügen), einen Mix auf Ausgänge, um ihn dort zu spielen. Rechtsklick auf einen Knoten nimmt Verbindungen weg, Doppelklick öffnet seine Effekte.";
+"Sources" = "Quellen";
+"Nothing plays" = "Nichts spielt";
+"%lld FX (bypassed)" = "%lld FX (umgangen)";
+"Remove from %@" = "Aus %@ entfernen";
+"Off outputs %@" = "Nicht auf Ausgängen %@";

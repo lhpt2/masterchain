@@ -14,11 +14,6 @@
   is left out; a process that plays to a MasterChain device and elsewhere too (a browser with
   one tab sent there) still comes into the stereo mix with all of it.
 
-## macOS app
-
-- **Settings window: what's left** – the interface each setting belongs to (routing, volumes,
-  chains are per interface).
-
 ## Linux app
 
 - **Input mixer** – the shared engine has it (mix sources with chains, mixes on pairs, the

@@ -1,0 +1,84 @@
+diff --git a/include/ysfx.h b/include/ysfx.h
+index 49296d4..4857a15 100644
+--- a/include/ysfx.h
++++ b/include/ysfx.h
+@@ -470,6 +470,9 @@ typedef struct ysfx_gfx_config_s {
+ 
+ // set up the graphics rendering
+ YSFX_API void ysfx_gfx_setup(ysfx_t *fx, ysfx_gfx_config_t *gc);
++// set `gfx_ext_flags` for the following @gfx runs: 1 when shown embedded in a small place
++// (like REAPER's track and mixer panels), 0 in a window
++YSFX_API void ysfx_gfx_set_ext_flags(ysfx_t *fx, uint32_t flags);
+ // get whether the current effect is requesting Retina support
+ YSFX_API bool ysfx_gfx_wants_retina(ysfx_t *fx);
+ // push a key to the input queue
+diff --git a/sources/ysfx.cpp b/sources/ysfx.cpp
+index 740d1dd..f20bfba 100644
+--- a/sources/ysfx.cpp
++++ b/sources/ysfx.cpp
+@@ -186,6 +186,7 @@ ysfx_t *ysfx_new(ysfx_config_t *config)
+     AUTOVAR(gfx_texth, 0);
+     AUTOVAR(gfx_dest, 0);
+     AUTOVAR(gfx_ext_retina, 0);
++    AUTOVAR(gfx_ext_flags, 0);
+     AUTOVAR(mouse_x, 0);
+     AUTOVAR(mouse_y, 0);
+     AUTOVAR(mouse_cap, 0);
+@@ -574,6 +575,7 @@ void ysfx_reinitialize_vars(ysfx_t *fx)
+                 && strcmp(name, "mouse_wheel")
+                 && strcmp(name, "mouse_hwheel")
+                 && strcmp(name, "gfx_ext_retina")
++                && strcmp(name, "gfx_ext_flags")
+             )
+         ) {
+             found = true;
+@@ -1956,6 +1958,16 @@ void ysfx_gfx_setup(ysfx_t *fx, ysfx_gfx_config_t *gc)
+ #endif
+ }
+ 
++void ysfx_gfx_set_ext_flags(ysfx_t *fx, uint32_t flags)
++{
++#if !defined(YSFX_NO_GFX)
++    fx->gfx.ext_flags = flags;
++#else
++    (void)fx;
++    (void)flags;
++#endif
++}
++
+ bool ysfx_gfx_wants_retina(ysfx_t *fx)
+ {
+ #if !defined(YSFX_NO_GFX)
+diff --git a/sources/ysfx.hpp b/sources/ysfx.hpp
+index a7f2a24..70a9515 100644
+--- a/sources/ysfx.hpp
++++ b/sources/ysfx.hpp
+@@ -135,6 +135,7 @@ struct ysfx_s {
+         EEL_F *gfx_texth = nullptr;
+         EEL_F *gfx_dest = nullptr;
+         EEL_F *gfx_ext_retina = nullptr;
++        EEL_F *gfx_ext_flags = nullptr;
+         EEL_F *mouse_x = nullptr;
+         EEL_F *mouse_y = nullptr;
+         EEL_F *mouse_cap = nullptr;
+@@ -174,6 +175,8 @@ struct ysfx_s {
+         ysfx::mutex mutex;
+         volatile bool ready = false;
+         volatile bool wants_retina = false;
++        // value of `gfx_ext_flags` for the next @gfx run (1 = embedded, as in REAPER's TCP/MCP)
++        uint32_t ext_flags = 0;
+         std::atomic<bool> must_init{false};
+     } gfx;
+ #endif
+diff --git a/sources/ysfx_api_gfx.cpp b/sources/ysfx_api_gfx.cpp
+index 7a115e7..c4ce318 100644
+--- a/sources/ysfx_api_gfx.cpp
++++ b/sources/ysfx_api_gfx.cpp
+@@ -396,6 +396,7 @@ void ysfx_gfx_prepare(ysfx_t *fx)
+     if (state->scale > 1.0) {
+         *fx->var.gfx_ext_retina = state->scale;
+     }
++    *fx->var.gfx_ext_flags = (EEL_F)fx->gfx.ext_flags;
+     *fx->var.gfx_w = gfx_w;
+     *fx->var.gfx_h = gfx_h;
+     *fx->var.gfx_a = 1.0;

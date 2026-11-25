@@ -55,12 +55,20 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private var mouseInside = false
     private var selectedMenuItem: Int32 = 0
 
-    init(nodeProvider: @escaping () -> JSFXNode?) {
+    /// Draws the plugin's embedded view (mixer slots): `gfx_ext_flags` is 1, and the canvas
+    /// has the size of the place it is shown in, so plugins that support it draw a compact view.
+    let embedded: Bool
+
+    init(embedded: Bool = false, nodeProvider: @escaping () -> JSFXNode?) {
+        self.embedded = embedded
         self.nodeProvider = nodeProvider
         let node = nodeProvider()
-        size = Self.preferredSize(of: node)
+        size = embedded ? Self.embeddedSize : Self.preferredSize(of: node)
         sizedForPath = node?.path
     }
+
+    /// Canvas size of an embedded view until its place reports its own size.
+    static let embeddedSize = CGSize(width: 120, height: 60)
 
     /// The size a plugin asks for in its `@gfx` line, or 640×400 if it doesn't say.
     private static func preferredSize(of node: JSFXNode?) -> CGSize {
@@ -80,7 +88,8 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     /// Changes the canvas size (the plugin's own window drives this when resized).
     func resize(to newSize: CGSize) {
-        let s = CGSize(width: max(60, newSize.width.rounded()), height: max(40, newSize.height.rounded()))
+        let minimum: CGSize = embedded ? CGSize(width: 20, height: 16) : CGSize(width: 60, height: 40)
+        let s = CGSize(width: max(minimum.width, newSize.width.rounded()), height: max(minimum.height, newSize.height.rounded()))
         guard s != size else { return }
         size = s
         mustRedraw = true
@@ -136,7 +145,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             // reloaded, keeps the size the user chose).
             if let current, current.path != sizedForPath {
                 sizedForPath = current.path
-                size = Self.preferredSize(of: current)
+                if !embedded { size = Self.preferredSize(of: current) }
             }
             // Don't show the previous plugin's picture until the new one has drawn.
             pixels?.update(repeating: 0, count: pixelWidth * pixelHeight * 4)
@@ -188,7 +197,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
         let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
 
         isRunning = true
-        node.graphicsSetup(&config)
+        node.graphicsSetup(&config, embedded: embedded)
         #else
         let focused = false
         isRunning = true
@@ -518,12 +527,14 @@ final class JSFXGraphicsView: NSView {
     }
 }
 
-/// Embeds a plugin's graphics in SwiftUI (effects editor, menu, rack).
+/// Embeds a plugin's graphics in SwiftUI (effects editor, menu, rack, mixer slots).
 struct JSFXGraphicsEmbed: NSViewRepresentable {
     let renderer: JSFXGraphicsRenderer
+    /// The view's size is the canvas size (embedded views in mixer slots).
+    var drivesCanvasSize = false
 
     func makeNSView(context: Context) -> JSFXGraphicsView {
-        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: false)
+        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: drivesCanvasSize)
     }
 
     func updateNSView(_ view: JSFXGraphicsView, context: Context) {}

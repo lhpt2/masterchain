@@ -611,8 +611,13 @@ private struct StripMiniView: View {
             }
         case .jsfx:
             #if JSFX_GRAPHICS
-            if let renderer = model.graphicsRenderer(slot.id) {
-                JSFXGraphicsPanel(renderer: renderer, maxHeight: 90)
+            // The plugin's embedded view at the slot's own size (compact if it supports it).
+            if let renderer = model.embeddedGraphicsRenderer(slot.id) {
+                JSFXGraphicsEmbed(renderer: renderer, drivesCanvasSize: true)
+                    .id(ObjectIdentifier(renderer))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
             }
             #else
             EmptyView()

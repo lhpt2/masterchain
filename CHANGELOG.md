@@ -13,6 +13,13 @@ version uses too.
 
 - Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
   changed by dragging their right edge (double-click or its menu: back to the usual width).
+- Mixer: mix names lose spaces at their start and end (taken over on Return or when leaving
+  the field; also for names saved before).
+- Mixer: JSFX plugins in the strips show their embedded view, as in REAPER's track and mixer
+  panels: the plugin draws at the slot's own size and sees `gfx_ext_flags & 1`, so plugins
+  that support it draw a compact view (others their usual graphics, at the slot's size).
+  ysfx doesn't know `gfx_ext_flags` yet; MasterChain sets it itself (`ysfx/cpp`), a patch for
+  ysfx is in `ysfx/upstream`.
 
 ## 1.3 – 2026-11-24
 

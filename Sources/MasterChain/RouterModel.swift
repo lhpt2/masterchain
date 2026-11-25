@@ -580,6 +580,8 @@ final class RouterModel: ObservableObject {
     #if JSFX_GRAPHICS
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
     private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+    /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
+    private var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     #endif
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
@@ -2096,6 +2098,16 @@ final class RouterModel: ObservableObject {
         jsfxRenderers[slotID] = renderer
         return renderer
     }
+
+    /// The renderer of a JSFX slot's embedded view (mixer slots): the plugin draws at the
+    /// slot's size with `gfx_ext_flags & 1` set, like in REAPER's track and mixer panels.
+    func embeddedGraphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
+        if let renderer = jsfxEmbeddedRenderers[slotID] { return renderer }
+        guard let node = effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
+        let renderer = JSFXGraphicsRenderer(embedded: true) { [weak self] in self?.effectNodes[slotID] as? JSFXNode }
+        jsfxEmbeddedRenderers[slotID] = renderer
+        return renderer
+    }
     #endif
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
@@ -2909,6 +2921,10 @@ final class RouterModel: ObservableObject {
             if let window = jsfxGraphicsWindows[id] { window.close() }
             renderer.stop()
             jsfxRenderers[id] = nil
+        }
+        for (id, renderer) in jsfxEmbeddedRenderers where !slotIDs.contains(id) || (effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+            renderer.stop()
+            jsfxEmbeddedRenderers[id] = nil
         }
         #endif
         router.effects.setChains(chains)

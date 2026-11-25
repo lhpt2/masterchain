@@ -1076,6 +1076,21 @@ private struct MainMixStrip: View {
             .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
             // What it takes, right below its name (like a mix's outputs menu).
             StereoMixCaptureMenu()
+            // "All interfaces": applications that also send something to a MasterChain device
+            // have it twice (the stereo mix takes them whole).
+            if model.capturesAllDevices {
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    let doubled = MasterChainDevices.alsoPlayingElsewhere()
+                    if !doubled.isEmpty {
+                        Label(String(localized: "\(doubled.joined(separator: ", ")): also on a MasterChain device – twice in the stereo mix"),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help("With “All interfaces”, the stereo mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't.")
+                    }
+                }
+            }
 
             MixFXList(mix: model.stereoMix)
 

@@ -10,6 +10,10 @@
   - Firefox's `media.cubeb.sandbox = false` didn't give a process per site.
 - **Fewer audio restarts – what's left** – format changes (sample rate, channels) still set
   audio up anew.
+- **"All interfaces" as the stereo mix – what's left** – a process that plays to a MasterChain
+  device and elsewhere too (a browser with one tab sent there) comes into the stereo mix whole
+  (the mixer warns). Clean: a tap per real output device instead of the global one (MasterChain
+  devices get none) – more taps, and the tap list changes when devices come and go.
 
 ## Both
 

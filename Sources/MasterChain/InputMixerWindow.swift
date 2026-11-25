@@ -978,10 +978,13 @@ private struct MainMixStrip: View {
 
             DecibelText(db: model.mainMixVolumeDB)
 
-            // Where it plays, below its fader.
+            // Where it plays, below its fader; what it takes.
             VStack(alignment: .leading, spacing: 2) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 MainOutputsMenu()
+                StereoMixCapturePicker(title: Text("Takes"))
+                    .labelsHidden()
+                    .controlSize(.small)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

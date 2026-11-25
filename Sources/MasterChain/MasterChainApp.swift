@@ -35,18 +35,7 @@ struct ContentView: View {
 
             ScenesMenu()
 
-            Picker("Capture", selection: $model.captureUID) {
-                Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
-                    .tag("")
-                if !model.captureUID.isEmpty, model.captureDevice == nil {
-                    Text("– device not connected –").tag(model.captureUID)
-                }
-                Divider()
-                ForEach(model.devices) { device in
-                    Text(device.name).tag(device.uid)
-                }
-            }
-            .help("Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain")
+            StereoMixCapturePicker(title: Text("Stereo mix"))
 
             Picker("Output", selection: $model.selectedUID) {
                 if model.selectedDevice == nil {
@@ -171,20 +160,26 @@ struct EffectsSummaryView: View {
             .help("Compact summary, list of all effects, or one plugin at a time")
 
             #if !MINIMAL
+            // A rack per chain: the outputs', the stereo mix's, the mixes'.
             Menu {
-                Button("All chains side by side") { model.showRack() }
-                Divider()
-                ForEach(model.chainPairs, id: \.self) { pair in
-                    Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                Section("Outputs") {
+                    ForEach(model.chainPairs, id: \.self) { pair in
+                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
+                    }
+                }
+                Section("Mixes") {
+                    Button(model.pairLabel(RouterModel.stereoMixChain)) { model.showMixRack(model.stereoMix.id) }
+                    ForEach(model.inputMixes) { mix in
+                        Button(model.mixChain(of: mix.id).map { model.pairLabel($0) } ?? mix.name) { model.showMixRack(mix.id) }
+                    }
                 }
             } label: {
                 Image(systemName: "rectangle.split.3x1")
-            } primaryAction: {
-                model.showRack()
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
-            .help("Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget")
+            .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
             #endif
 
             Button { model.showEffectsEditor() } label: {
@@ -801,5 +796,31 @@ struct ScenesMenu: View {
             }
         }
         .help("MasterChain scenes: the whole setup in one preset – load, save, choose one for launch")
+    }
+}
+
+/// What the stereo mix captures: the system output (it follows System Settings → Sound), every
+/// interface, or one device (e.g. BlackHole, so only the apps playing there go through
+/// MasterChain). In the menu bar, the mixer and the settings.
+struct StereoMixCapturePicker: View {
+    @EnvironmentObject private var model: RouterModel
+    let title: Text
+
+    var body: some View {
+        Picker(selection: $model.captureUID) {
+            Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
+                .tag("")
+            Text("All interfaces (every app, wherever it plays)").tag(RouterModel.captureAllDevices)
+            if !model.captureUID.isEmpty, !model.capturesAllDevices, model.captureDevice == nil {
+                Text("– device not connected –").tag(model.captureUID)
+            }
+            Divider()
+            ForEach(model.devices) { device in
+                Text(device.name).tag(device.uid)
+            }
+        } label: {
+            title
+        }
+        .help("What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
     }
 }

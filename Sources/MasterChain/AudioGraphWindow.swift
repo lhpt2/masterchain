@@ -58,8 +58,16 @@ private struct GraphEdge: Hashable {
     let colorKey: Int?
 }
 
+/// The graph's own size (unscaled), to fit it into the window.
+private struct GraphSizeKey: PreferenceKey {
+    static let defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+}
+
 struct AudioGraphView: View {
     @EnvironmentObject private var model: RouterModel
+    /// The graph's size at 100 %.
+    @State private var graphSize: CGSize = .zero
 
     var body: some View {
         // The applications playing in the stereo mix change on their own: read every 2 s.
@@ -77,6 +85,9 @@ struct AudioGraphView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // The graph scales with the window (50–200 %); beyond that it scrolls.
+            GeometryReader { space in
+            let scale = fitScale(graphSize, into: space.size)
             ScrollView([.horizontal, .vertical]) {
                 HStack(alignment: .top, spacing: 120) {
                     column(String(localized: "Sources")) {
@@ -86,8 +97,9 @@ struct AudioGraphView: View {
                         }
                     }
                     column(String(localized: "Mixes")) {
-                        ForEach(model.inputMixes) { mix in MixNode(mix: mix) }
+                        // The stereo mix first: always there (it can't be removed).
                         MixNode(mix: model.stereoMix)
+                        ForEach(model.inputMixes) { mix in MixNode(mix: mix) }
                         Button {
                             model.addMix()
                         } label: {
@@ -113,11 +125,23 @@ struct AudioGraphView: View {
                         }
                     }
                 }
+                .fixedSize()
+                .background(GeometryReader { g in Color.clear.preference(key: GraphSizeKey.self, value: g.size) })
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: graphSize.width * scale, height: graphSize.height * scale, alignment: .topLeading)
             }
             .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .onPreferenceChange(GraphSizeKey.self) { graphSize = $0 }
         }
         .padding(14)
+    }
+
+    /// The scale that fits the graph into the space (50–200 %).
+    private func fitScale(_ size: CGSize, into space: CGSize) -> CGFloat {
+        guard size.width > 0, size.height > 0, space.width > 0, space.height > 0 else { return 1 }
+        return min(max(min(space.width / size.width, space.height / size.height), 0.5), 2)
     }
 
     private func column<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -192,6 +216,8 @@ private struct NodeBox<Icon: View>: View {
     let subtitle: String
     var color: Color?
     var targeted = false
+    /// Always there (the stereo mix): a lock and a stronger frame.
+    var permanent = false
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
@@ -205,13 +231,21 @@ private struct NodeBox<Icon: View>: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if permanent {
+                Image(systemName: "lock.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Always there: the stereo mix can't be removed")
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .windowBackgroundColor)))
+        .background(RoundedRectangle(cornerRadius: 8).fill((color ?? Color.secondary).opacity(permanent ? 0.12 : 0)))
         .overlay(RoundedRectangle(cornerRadius: 8)
-            .stroke(targeted ? Color.accentColor : (color ?? Color.secondary).opacity(0.5), lineWidth: targeted ? 2.5 : 1))
+            .stroke(targeted ? Color.accentColor : (color ?? Color.secondary).opacity(permanent ? 0.9 : 0.5),
+                    lineWidth: targeted ? 2.5 : (permanent ? 2 : 1)))
         .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
         .anchorPreference(key: NodeBoundsKey.self, value: .bounds) { [id: $0] }
     }
@@ -302,8 +336,9 @@ private struct MixNode: View {
 
     var body: some View {
         let chain = model.mixChain(of: mix.id)
-        NodeBox(id: "mix:" + mix.id.uuidString, title: title, subtitle: model.effectsLine(chain),
-                color: chain.flatMap { model.pairColor($0) }, targeted: targeted) {
+        NodeBox(id: "mix:" + mix.id.uuidString, title: title,
+                subtitle: isStereo ? String(localized: "Always there · \(model.effectsLine(chain))") : model.effectsLine(chain),
+                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isStereo) {
             Image(systemName: isStereo ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
         }
         .draggable(GraphDrag.mixPrefix + mix.id.uuidString)
@@ -317,6 +352,10 @@ private struct MixNode: View {
             Divider()
             ForEach(outputs, id: \.self) { pair in
                 Button(String(localized: "Off outputs \(model.pairLabel(pair))")) { setOutput(pair, false) }
+            }
+            if !isStereo {
+                Divider()
+                Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
             }
         }
     }

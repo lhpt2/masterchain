@@ -1123,6 +1123,8 @@ private struct VerticalFader: View {
             }
         }
         .frame(width: scaleWidth + trackWidth)
+        // Above the meters beside it: the value shown while dragging reaches over them.
+        .zIndex(1)
         .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help)
         .frame(minHeight: 120)
         .accessibilityElement()

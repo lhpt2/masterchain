@@ -34,7 +34,7 @@ version uses too.
   stereo mix to the output pairs, each node with how many effects its chain runs and its
   color. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs
   to play it there; the nodes' menus take connections away, a double-click opens the effects.
-  It scales with the window (50–200 %). The stereo mix is on top of the mixes, marked as always
+  It grows with the window (up to 250 %); a window smaller than the graph scrolls. The stereo mix is on top of the mixes, marked as always
   there (a lock, a stronger frame; it can't be removed).
 
 ## 1.5.1 – 2026-11-25 (`feature-firefox-tabs`)

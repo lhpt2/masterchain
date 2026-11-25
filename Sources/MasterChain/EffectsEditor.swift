@@ -887,6 +887,11 @@ struct Knob: View {
         .frame(width: 26, height: 26)
         .contentShape(Circle())
         .onTapGesture(count: 2) { value = defaultValue }
+        // The scroll wheel (or two fingers) turns it: up = more; ⌥ for fine steps.
+        .overlay(ScrollWheelCatcher { delta in
+            let step = NSEvent.modifierFlags.contains(.option) ? 1500.0 : 300.0
+            value = denormalized(min(max(normalized(value) + Double(delta) / step, 0), 1))
+        })
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { drag in
@@ -1073,5 +1078,41 @@ struct EffectDropTarget: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Takes scroll wheel and trackpad scrolling over a control (SwiftUI has no gesture for it): the
+/// distance scrolled up (in points, positive = up, whatever the "natural scrolling" setting);
+/// other events go through to the views below.
+struct ScrollWheelCatcher: NSViewRepresentable {
+    let action: (CGFloat) -> Void
+
+    final class CatcherView: NSView {
+        var action: (CGFloat) -> Void = { _ in }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // Only take the event while it is scrolling (clicks and drags reach the control).
+            guard NSApp.currentEvent?.type == .scrollWheel else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            var delta = event.scrollingDeltaY
+            // A mouse wheel moves in lines: about as far as a short trackpad swipe.
+            if !event.hasPreciseScrollingDeltas { delta *= 8 }
+            // "Natural scrolling" inverts the sign: up stays up.
+            if event.isDirectionInvertedFromDevice { delta = -delta }
+            if delta != 0 { action(delta) }
+        }
+    }
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.action = action
     }
 }

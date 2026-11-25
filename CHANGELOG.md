@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
+  (up = more, ⌥ for fine steps).
 - CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
   as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
   has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at

@@ -1089,6 +1089,18 @@ private struct VerticalFader: View {
                         .frame(width: 24, height: thumbHeight)
                         .shadow(radius: 1, y: 1)
                         .offset(y: -travel * position)
+                    // While dragged: the value right above the knob.
+                    if case .knob = drag {
+                        Text(Self.valueText(db, range: range))
+                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                            .fixedSize()
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.9)))
+                            .overlay(Capsule().stroke(Color.secondary.opacity(0.4)))
+                            .offset(y: -travel * position - thumbHeight - 2)
+                            .allowsHitTesting(false)
+                    }
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)

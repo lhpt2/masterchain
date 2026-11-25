@@ -6,22 +6,23 @@
 
 **Play your Mac's stereo mix on several outputs of an audio interface at the same time.**
 
-> **Four versions**, one branch each, with the same code (they differ only in what
-> `Package.swift` builds in, see `Sources/MasterChain/Features.swift`):
+> **Four versions**, one branch each. Full, Graphics and Basic are the same code on the Rust
+> foundation (like `rust-foundation`, which is Full); they differ only in what `Package.swift`
+> builds in (see `Sources/MasterChain/Features.swift`). Minimal is the Swift version without
+> the Rust foundation and without any third-party code.
 >
 > | Version | Branch | Effects |
 > |---|---|---|
-> | **Full** | `au_support` | everything: 10-band EQ, JSFX plugins with their graphics, and Audio Units (work in progress) |
-> | **Graphics** | `jsfx-graphics` | 10-band EQ and JSFX plugins with their own graphics (`@gfx`), the rack with plugin graphics and plugin windows |
+> | **Full** | `au_support` (= `rust-foundation`) | everything: 10-band EQ, JSFX plugins with their graphics, and Audio Units |
+> | **Graphics** | `jsfx-graphics` | 10-band EQ and JSFX plugins with their own graphics (`@gfx`) – no Audio Units |
 > | **Basic** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
-> | **Minimal** | `minimal` | only the built-in 10-band EQ – no plugins, no rack, no third-party code |
+> | **Minimal** | `minimal` | only the built-in 10-band EQ – no plugins, no rack, no mixer, no third-party code |
 >
-> Everything else (routing, volume, chains, scenes, presets, colors, gain staging, …) is the same,
-> and chains and scenes can be loaded in every version: what a smaller version doesn't have (an
-> Audio Unit, a JSFX plugin) stays in its place and passes the audio through. A note then says that the scene or
-> chain was made with a bigger version. Parts of this README
+> Full, Graphics and Basic have everything else in common (mixer, routing, scenes, …); chains and
+> scenes load in every version: what a smaller version doesn't have (an Audio Unit, a JSFX
+> plugin) stays in its place and passes the audio through, with a note. Parts of this README
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
-> Graphics and Full, about the rack not to Minimal.
+> Graphics and Full, about the rack and the mixer not to Minimal.
 
 ## What it does (`rust-foundation`, 1.5 and later)
 

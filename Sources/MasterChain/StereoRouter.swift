@@ -1,3 +1,4 @@
+import AppKit
 import AudioToolbox
 import CoreAudio
 import Foundation
@@ -448,6 +449,7 @@ final class StereoRouter {
         }
         do {
             // Every device: a global stereo tap (no device of its own to follow).
+            capturesAll = captureAll
             try createTap(deviceUID: captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID()))
             capturedUID = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
             try createAggregate(outputDeviceUID: outputDeviceUID)
@@ -470,6 +472,7 @@ final class StereoRouter {
                 self.verifyTapLayout()
             }
             observeFormatChanges(outputDeviceUID: outputDeviceUID)
+            followMasterChainDevicePlayers()
             isRunning = true
         } catch {
             stop()
@@ -481,6 +484,8 @@ final class StereoRouter {
     private var lastStop: Date?
 
     func stop() {
+        exclusionTimer?.invalidate()
+        exclusionTimer = nil
         removeListeners()
         if aggregateID != kAudioObjectUnknown {
             lastStop = Date()
@@ -552,7 +557,37 @@ final class StereoRouter {
     /// The processes the main tap leaves out: ourselves and the captured applications'.
     private func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
-        return own + appProcesses.flatMap { $0 }.sorted()
+        return own + (appProcesses.flatMap { $0 } + onlyOnMasterChainDevices()).sorted()
+    }
+
+    /// Capturing every interface: the processes that play only to MasterChain devices (a
+    /// browser's tab sent to one, an app set to one) – their devices are captured on their own,
+    /// the global tap would take them a second time. (A process that plays elsewhere too stays
+    /// in it.)
+    private func onlyOnMasterChainDevices() -> [AudioObjectID] {
+        guard capturesAll else { return [] }
+        return CA.audioProcessInfos().filter { process in
+            !process.outputDevices.isEmpty && process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) }
+        }.map(\.object)
+    }
+
+    /// Capturing every interface (a global tap), not one device.
+    private var capturesAll = false
+    /// Capturing every interface: the processes' devices change without the process list
+    /// changing (a tab sent to a MasterChain device) – checked every two seconds.
+    private var exclusionTimer: Timer?
+
+    private func followMasterChainDevicePlayers() {
+        exclusionTimer?.invalidate()
+        exclusionTimer = nil
+        guard capturesAll else { return }
+        exclusionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self, self.isRunning, self.tapID != kAudioObjectUnknown else { return }
+            let excluded = self.excludedProcesses(self.mutedCaptureProcesses)
+            if excluded != self.mainTapExcluded, Self.update(tap: self.tapID, self.mainTapDescription(excluding: excluded)) {
+                self.mainTapExcluded = excluded
+            }
+        }
     }
 
     private func createTap(deviceUID: String?) throws {
@@ -578,9 +613,49 @@ final class StereoRouter {
         capturedApps.removeAll { $0.isEmpty }
         dormantTargets = [:]
         appTaps = capturedApps.map { key in makeTap(for: key, processes: processes, own: own) }
+        addDormantTaps(processes: processes, own: own)
         layoutTaps()
         for (key, tap) in zip(capturedApps, appTaps) {
             NSLog("MasterChain: capture %@: tap %u, %ld channels", key, tap.id, tap.channels)
+        }
+    }
+
+    /// Places kept free for captures that get a tap of their own later.
+    private static let freeCapturePlaces = 6
+
+    /// Dormant taps, made with the aggregate: one for every running application that uses audio
+    /// and every MasterChain device, not captured now – a capture of one of them later takes its
+    /// tap over, and the aggregate (and what plays through it) isn't reconfigured even then.
+    private func addDormantTaps(processes: [(object: AudioObjectID, bundleID: String)], own: [AudioObjectID]) {
+        let ownBundle = Bundle.main.bundleIdentifier
+        let captured = Set(capturedApps.map(Self.target))
+        var targets: [String] = []
+        // Applications with a window (their helpers belong to them) that Core Audio knows.
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundle,
+                  !CA.processObjects(ofApp: bundleID, in: processes).isEmpty else { continue }
+            let target = "app:" + bundleID
+            if !captured.contains(target), !targets.contains(target) { targets.append(target) }
+        }
+        // MasterChain devices: a tab or an app's output may be sent there any time.
+        for device in MasterChainDevices.usable() {
+            let target = "device:" + device.uid
+            if !captured.contains(target) { targets.append(target) }
+        }
+        let room = max(0, Self.maxApps - capturedApps.count - Self.freeCapturePlaces)
+        for target in targets.prefix(room) {
+            let uuid = UUID()
+            guard let made = description(for: target, tap: (id: AudioObjectID(kAudioObjectUnknown), uuid: uuid, processes: [], channels: 0),
+                                         dormant: true, processes: processes, own: own) else { continue }
+            var id = AudioObjectID(kAudioObjectUnknown)
+            guard AudioHardwareCreateProcessTap(made.description, &id) == noErr, id != kAudioObjectUnknown else { continue }
+            let channels = CA.tapChannelCount(id) ?? 2
+            capturedApps.append("")
+            appTaps.append((id: id, uuid: uuid, processes: made.processes, channels: channels))
+            dormantTargets[appTaps.count - 1] = target
+        }
+        if !dormantTargets.isEmpty {
+            NSLog("MasterChain: %ld dormant taps made with the aggregate (later captures change nothing)", dormantTargets.count)
         }
     }
 

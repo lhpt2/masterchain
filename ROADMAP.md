@@ -19,8 +19,8 @@
   channels) still set audio up anew.
 - **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
   same `setSinkId` route as for Firefox).
-- **Sources' chains in the rack: what's left** – one source per rack window is there; open: sources
-  in the rack with all chains, or a rack per mix (all its sources side by side).
+- **Rack per mix** – a rack window per source and per mix is there; open: a mix's rack with all
+  its sources' chains side by side.
 - **Mixes on other devices than the interface** (with drift compensation).
 - **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
   GPU and web content processes) – find them through the responsible process.
@@ -30,7 +30,6 @@
 - **Settings window: what's left** – the window is there (categories, search); open: "Reset"
   per section, export/import of the settings, language, the interface each setting belongs to,
   the search finding single settings (not only categories).
-- **Audio Units: reopen their windows at launch.**
 - **Discord dropouts** – check for sample-rate changes and audio restarts in Console
   ("MasterChain: restarting audio").
 
@@ -39,6 +38,8 @@
 - **Input mixer** – the shared engine has it (mix sources with chains, mixes on pairs, the
   stereo mix's own sources); the Linux app has no window for it yet (PipeWire would give
   per-application streams directly).
+- **Dry/wet control** – the engine applies dry/wet (from chains and scenes made on the Mac); the
+  Linux app has no control for it yet.
 - **Replace in a full chain** – Replace adds the new effect before removing the old one, so it
   fails when the chain is full.
 - **`linux` branch** – it lacks the shared engine of `rust-foundation`: carry the Rust commits

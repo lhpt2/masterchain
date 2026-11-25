@@ -166,6 +166,18 @@ enum CA {
         return Int(format.mChannelsPerFrame)
     }
 
+    /// A tap's description as Core Audio has it now (nil if it can't tell).
+    static func tapDescription(_ tap: AudioObjectID) -> CATapDescription? {
+        var addr = address(kAudioTapPropertyDescription)
+        var value: Unmanaged<CATapDescription>?
+        var size = UInt32(MemoryLayout<Unmanaged<CATapDescription>?>.size)
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(tap, &addr, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue()
+    }
+
     /// Core Audio process object of our own process (so we don't capture ourselves).
     static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslatePIDToProcessObject)

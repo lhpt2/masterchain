@@ -334,8 +334,12 @@ final class StereoRouter {
         for index in keys.indices where taps[index].id != kAudioObjectUnknown
             && (retargeted.contains(index) || (newlyDormant.contains(index) && targets[index] != nil)) {
             let key = keys[index].isEmpty ? (targets[index] ?? "") : keys[index]
+            // Checked: a dormant tap that still muted its application would leave it silent
+            // (in no mix, and taken from the stereo mix's sound). If Core Audio didn't take the
+            // change as asked, audio is set up anew (without dormant taps).
             guard let description = description(for: key, tap: taps[index], dormant: keys[index].isEmpty, processes: processes, own: own),
-                  Self.update(tap: taps[index].id, description.description) else {
+                  Self.update(tap: taps[index].id, description.description),
+                  CA.tapDescription(taps[index].id)?.muteBehavior == description.description.muteBehavior else {
                 NSLog("MasterChain: the tap of %@ could not be taken over or set dormant", key)
                 for id in added { AudioHardwareDestroyProcessTap(id) }
                 return false

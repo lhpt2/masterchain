@@ -82,6 +82,15 @@ func askForNewName(_ title: String, current: String, info: String? = nil) -> Str
     return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// Asks for a MasterChain device's new name and renames it (empty: its default name).
+@MainActor
+func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterModel) {
+    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
+                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+        model.renameMasterChainDevice(uid, to: new)
+    }
+}
+
 /// The stereo mix panel's width (the mixes leave room for it at their end).
 private struct StereoWidthKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -228,17 +237,7 @@ struct InputMixerView: View {
 extension InputMixerView {
     /// Asks for a MasterChain device's new name (empty: its default name).
     fileprivate func rename(_ device: (uid: String, name: String)) {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Rename “\(device.name)”")
-        alert.informativeText = String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")
-        let field = NSTextField(string: device.name)
-        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-        alert.accessoryView = field
-        alert.addButton(withTitle: String(localized: "Rename"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        model.renameMasterChainDevice(device.uid, to: field.stringValue)
+        askToRenameMasterChainDevice(device.uid, name: device.name, model: model)
     }
 
     fileprivate func remove(_ device: (uid: String, name: String)) {
@@ -455,6 +454,21 @@ private struct StripHeader<Icon: View, Title: View>: View {
     }
 }
 
+/// A name that is renamed with a double-click (when it can be).
+struct RenameOnDoubleClick: ViewModifier {
+    let rename: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let rename {
+            content
+                .onTapGesture(count: 2, perform: rename)
+                .help("Double-click to rename")
+        } else {
+            content
+        }
+    }
+}
+
 /// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the
 /// controls around it).
 private struct FaderArea<Content: View>: View {
@@ -625,6 +639,7 @@ private struct SourceStrip: View {
                 SourceIcon(kind: source.kind)
             } title: {
                 Text(model.sourceName(source.kind))
+                    .modifier(RenameOnDoubleClick(rename: deviceRename))
             }
             .contentShape(Rectangle())
             // Drag it by its head onto another mix, or onto the stereo mix to take it out.
@@ -666,12 +681,7 @@ private struct SourceStrip: View {
         .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
         .contextMenu {
             if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
-                Button(String(localized: "Rename “\(name)”…")) {
-                    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
-                                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
-                        model.renameMasterChainDevice(uid, to: new)
-                    }
-                }
+                Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
             }
             Button("Effects…") { openChain() }
@@ -686,6 +696,12 @@ private struct SourceStrip: View {
 
     private func openChain() {
         model.openSourceChain(source, in: mix.id)
+    }
+
+    /// A MasterChain device: renamed with a double-click on its name.
+    private var deviceRename: (() -> Void)? {
+        guard case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
+        return { [model] in askToRenameMasterChainDevice(uid, name: name, model: model) }
     }
 
     private var subtitle: String {
@@ -1000,6 +1016,8 @@ private struct MainMixStrip: View {
                 }
             }
             .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
+            // What it takes, right below its name (like a mix's outputs menu).
+            StereoMixCaptureMenu()
 
             MixFXList(mix: model.stereoMix)
 
@@ -1029,13 +1047,47 @@ private struct MainMixStrip: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 MainOutputsMenu()
-                StereoMixCapturePicker(title: Text("Takes"))
-                    .labelsHidden()
-                    .controlSize(.small)
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo", fromLeading: true))
+    }
+}
+
+/// What the stereo mix takes (the system output, all interfaces, one device), as a menu that
+/// looks like the outputs' menus.
+private struct StereoMixCaptureMenu: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Menu {
+            item(String(localized: "System output"), uid: "")
+            item(String(localized: "All interfaces (every app, wherever it plays)"), uid: RouterModel.captureAllDevices)
+            Divider()
+            ForEach(model.devices) { device in item(device.name, uid: device.uid) }
+        } label: {
+            Text(title).font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .help("What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
+    }
+
+    private func item(_ title: String, uid: String) -> some View {
+        Button {
+            model.captureUID = uid
+        } label: {
+            if model.captureUID == uid { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    private var title: String {
+        if model.captureUID.isEmpty {
+            return model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output")
+        }
+        if model.capturesAllDevices { return String(localized: "All interfaces") }
+        return model.captureDevice?.name ?? String(localized: "– device not connected –")
     }
 }
 
@@ -1045,21 +1097,36 @@ private struct MixNameField: View {
     @EnvironmentObject private var model: RouterModel
     let mix: InputMix
     @State private var draft = ""
+    @State private var editing = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Name", text: $draft)
-            .textFieldStyle(.plain)
-            .focused($focused)
-            .onAppear { draft = mix.name }
-            .onChange(of: mix.name) { if !focused { draft = mix.name } }
-            .onSubmit(commit)
-            .onChange(of: focused) { if !focused { commit() } }
+        // Its name; a double-click edits it (Return or clicking elsewhere keeps it, Escape not).
+        if editing {
+            TextField("Name", text: $draft)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onAppear { DispatchQueue.main.async { focused = true } }
+                .onSubmit(commit)
+                .onExitCommand { editing = false }
+                .onChange(of: focused) { if !focused, editing { commit() } }
+        } else {
+            Text(mix.name.isEmpty ? String(localized: "Name") : mix.name)
+                .foregroundStyle(mix.name.isEmpty ? .secondary : .primary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    draft = mix.name
+                    editing = true
+                }
+                .help("Double-click to rename")
+        }
     }
 
     private func commit() {
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = name
+        editing = false
         if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
     }
 }

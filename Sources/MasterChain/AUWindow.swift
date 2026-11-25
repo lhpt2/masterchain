@@ -248,7 +248,9 @@ final class AUWindowContentView: NSView {
     /// The plugin changed its own size: take it as the new natural size (layout sets the
     /// view's frame to `pluginSize` itself, which then matches and is ignored).
     private func pluginFrameChanged() {
-        guard let pluginView else { return }
+        // Only while it is here: a view moved to another place is laid out there (two places
+        // setting its size in turn would never stop).
+        guard let pluginView, pluginView.superview === scaler else { return }
         let size = pluginView.frame.size
         guard size.width > 10, size.height > 10,
               abs(size.width - pluginSize.width) > 1 || abs(size.height - pluginSize.height) > 1 else { return }
@@ -313,7 +315,7 @@ final class AUWindowContentView: NSView {
         scaler.frame = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
                               width: size.width, height: size.height)
         scaler.bounds = NSRect(origin: .zero, size: pluginSize)
-        pluginView?.frame = NSRect(origin: .zero, size: pluginSize)
+        if let pluginView, pluginView.superview === scaler { pluginView.frame = NSRect(origin: .zero, size: pluginSize) }
     }
 }
 

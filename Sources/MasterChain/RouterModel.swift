@@ -676,6 +676,9 @@ final class RouterModel: ObservableObject {
     /// Units that gave an interface once: when one gives none on a later request (it may hand
     /// out only one, until the old one is gone), it is asked again a moment later.
     private var auHadInterface: Set<ObjectIdentifier> = []
+    /// The interface closed for a new one: if the unit gives none (or the same), it is used again
+    /// – moved to the place that asked (units that give out only one interface).
+    private var auRetiredControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
     private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
@@ -3065,6 +3068,7 @@ final class RouterModel: ObservableObject {
             // a moment later, once the place that showed it let it go (some units hand out a
             // new one only then).
             kept.controller.view.removeFromSuperview()
+            auRetiredControllers[slotID] = kept
             auControllers[slotID] = nil
             auHandedOut.remove(slotID)
             closedHere = true
@@ -3096,10 +3100,18 @@ final class RouterModel: ObservableObject {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self else { return }
-                        if controller == nil, self.auHadInterface.contains(unitID), attempt < 4 {
+                        if controller == nil, self.auHadInterface.contains(unitID), attempt < 1 {
                             NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
                             self.requestAudioUnitInterface(slotID, unit: current, delay: 0.4, attempt: attempt + 1)
                             return
+                        }
+                        var controller = controller
+                        if let retired = self.auRetiredControllers.removeValue(forKey: slotID), retired.unit == unitID {
+                            if controller == nil || controller === retired.controller {
+                                // The unit gives out only this one: it moves here.
+                                NSLog("MasterChain: the Audio Unit gives only one interface; it moves")
+                                controller = retired.controller
+                            }
                         }
                         self.handOutAudioUnitInterface(slotID, unitID: unitID, controller: controller)
                     }
@@ -3474,6 +3486,7 @@ final class RouterModel: ObservableObject {
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
         auHadInterface = auHadInterface.filter { Set(liveUnits.values).contains($0) }
+        auRetiredControllers = auRetiredControllers.filter { liveUnits[$0.key] == $0.value.unit }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

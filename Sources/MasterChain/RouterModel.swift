@@ -1586,7 +1586,8 @@ final class RouterModel: ObservableObject {
 
     /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
     func renameMasterChainDevice(_ uid: String, to name: String) {
-        if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }
+        let result = MasterChainDevices.rename(uid, to: name)
+        if let error = result.error { errorMessage = error }
         let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
         func renamed(_ mix: InputMix) -> InputMix {
             var mix = mix
@@ -1600,8 +1601,10 @@ final class RouterModel: ObservableObject {
         inputMixes = inputMixes.map(renamed)
         stereoMix = renamed(stereoMix)
         refreshDevices()
-        // A device made anew is another device for Core Audio: tap it anew.
-        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+        // Renamed in place: nothing else changes. Made anew (another device for Core Audio,
+        // the same UID): its taps take it again live – audio is set up anew only if Core Audio
+        // doesn't take that.
+        if result.madeAnew, isRunning, !router.retapDevice(uid) {
             scheduleRestart(reason: "MasterChain device renamed")
         }
     }

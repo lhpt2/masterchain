@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Renaming with a double-click: a mix's name (mixer, graph) and a MasterChain device's (its
+  strip in the mixer, its box in the graph).
+- Mixer: what the stereo mix takes is a menu right below its name, like the mixes' outputs menu.
 - Spare taps: three dormant taps of no application come with the aggregate. An application
   started later (or first playing) takes one over when it is captured, or when it starts – the
   aggregate's tap list stays, nothing playing drops out. When the tap list changes anyway, they

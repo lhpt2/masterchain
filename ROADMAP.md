@@ -27,24 +27,9 @@
 
 ## macOS app
 
-- **Settings window (plan)** – one window (⌘, and the menu ⋯) with every setting, also those
-  spread over menus and windows today; each stays where it is too, both places change the same
-  value. Sidebar sections, a search field over all of them, and per section "Reset":
-  - **General**: launch at login, volume keys, at launch (last state or a scene), language.
-  - **Audio**: output interface, what is captured as the stereo mix (all apps or one device),
-    MasterChain devices (count, names, make anew), restart audio.
-  - **Routing & colors**: color coding, distinct colors automatically, colors per pair / mix /
-    stereo mix, reset colors, shown outputs (first 4 pairs or all).
-  - **Mixer**: fader height, strip widths (reset all), plugin views per strip (show/hide all),
-    show idle MasterChain devices.
-  - **Effects & plugins**: JSFX folders, hide non-audio / graphics-only JSFX, hide Apple Audio
-    Units, gain staging, the effects window's curve height, plugin windows' placement controls.
-  - **Racks & windows**: compact rack, glass windows, minimal title bars, reduce graphics load,
-    windows with chains (save, restore, racks).
-  - **Scenes**: with window layout, with display settings, scenes folder.
-  - **Advanced**: diagnosis (audio processes, captures), reset all settings, export/import of
-    the settings (a file).
-  Settings that belong to an interface (routing, volumes, chains) show which interface.
+- **Settings window: what's left** – the window is there (categories, search); open: "Reset"
+  per section, export/import of the settings, language, the interface each setting belongs to,
+  the search finding single settings (not only categories).
 - **Audio Units: reopen their windows at launch.**
 - **Discord dropouts** – check for sample-rate changes and audio restarts in Console
   ("MasterChain: restarting audio").

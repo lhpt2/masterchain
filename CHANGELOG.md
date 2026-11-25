@@ -26,6 +26,9 @@ version uses too.
   and the input mixes' L and R (on a pair as they are, or swapped: their right on the pair's
   left). ⇄ swaps a pair's left and right, the mixes on it included. Mixes remember per pair
   whether they play swapped (engine: `mc_engine_set_mix_swapped`).
+- Settings window (⋯ → Settings…, ⌘,): all settings by category in a sidebar – General,
+  Audio, Routing & colors, Mixer, Effects & plugins, Racks & windows, Scenes, Advanced – with a
+  search; each setting stays where it was too (both places change the same value).
 - Audio graph (new window; the graph button in the menu, "Graph…" in the mixer): the audio
   flow from the sources (applications, inputs, MasterChain devices) through the mixes and the
   stereo mix to the output pairs, each node with how many effects its chain runs and its

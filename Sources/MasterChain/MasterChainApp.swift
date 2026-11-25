@@ -206,6 +206,9 @@ struct EffectsSummaryView: View {
             .help("Audio graph: sources → mixes → outputs; drag to reroute")
 
             Menu {
+                Button("Settings…") { model.showSettings() }
+                    .keyboardShortcut(",", modifiers: .command)
+                Divider()
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                     .disabled(!model.colorCodePairs)

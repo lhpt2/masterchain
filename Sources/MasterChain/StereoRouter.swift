@@ -163,6 +163,8 @@ final class StereoRouter {
             }
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
+        let gains = sources.map { sourceInputGains[$0.chainKey] ?? 1 }
+        mc_engine_set_source_gains(rustEngine, gains, gains.count)
         mc_engine_set_main_gain(rustEngine, mainGain)
         mc_engine_set_balance(rustEngine, -1 /* SIZE_MAX: the stereo mix */, mainBalance.left, mainBalance.right)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
@@ -201,6 +203,15 @@ final class StereoRouter {
     func setMixes(_ mixes: [InputMix], main: InputMix) {
         self.mixes = Array(mixes.prefix(Int(MC_MAX_MIXES)))
         mainMix = main
+        pushMixes()
+    }
+
+    /// Mix sources' input gains (linear, by chain key: before their chains), live.
+    private var sourceInputGains: [String: Float] = [:]
+
+    func setSourceInputGains(_ gains: [String: Float]) {
+        guard gains != sourceInputGains else { return }
+        sourceInputGains = gains
         pushMixes()
     }
 

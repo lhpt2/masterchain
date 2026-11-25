@@ -11,6 +11,14 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a gain knob at the start of every application's and input's effect chain (before it,
+  for all mixes it is in; double-click: 0 dB) – in the shared engine (`mc_engine_set_source_gains`).
+- Mixer: a bypassed chain grays out its effects and their views; a double-click on the empty
+  space of a strip's effects opens the plugin browser; effects are dragged by their entry to
+  another place, or onto another strip (moved, ⌘ held: duplicated with their current settings).
+  The effects window's list takes the same drags (also from and to mixer strips).
+- Mixer: longer faders (the space below them was mostly empty); "System output" in the stereo
+  mix's menu shows the default device.
 - "Unlink stereo pairs" has a chain in front now (menu bar, routing matrix): closed = left and
   right routed together, with a slash = each point on its own (the text then reads "Link stereo
   pairs").

@@ -295,6 +295,19 @@ pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *
     })
 }
 
+/// Per mix source (as in `mc_engine_set_sources`): linear gain before its chain. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_source_gains(engine: *mut McEngine, gains: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let gains: &[f32] = if gains.is_null() { &[] } else { std::slice::from_raw_parts(gains, count) };
+        engine.params.set_source_gains(gains);
+    })
+}
+
 /// The Mac's mix (the captured stereo sum): its linear gain before the routing. Live.
 ///
 /// # Safety

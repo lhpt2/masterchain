@@ -244,6 +244,27 @@ final class RouterModel: ObservableObject {
         scheduleMixesSave()
     }
 
+    /// Per mix source (by chain key): its input gain in dB, before its effect chain.
+    @Published private(set) var sourceInputGains: [String: Double] = [:] {
+        didSet {
+            router.setSourceInputGains(sourceInputGains.mapValues { Float(pow(10, $0 / 20)) })
+            defaults.set(sourceInputGains, forKey: "sourceInputGains")
+        }
+    }
+    static let sourceInputGainRange: ClosedRange<Double> = -24...24
+
+    func sourceInputGain(_ chainKey: String) -> Double { sourceInputGains[chainKey] ?? 0 }
+
+    func setSourceInputGain(_ db: Double, for chainKey: String) {
+        let db = min(max(db, Self.sourceInputGainRange.lowerBound), Self.sourceInputGainRange.upperBound)
+        sourceInputGains[chainKey] = abs(db) < 0.05 ? nil : db
+    }
+
+    /// The saved input gains, to the engine (at launch).
+    private func loadSourceInputGains() {
+        sourceInputGains = (defaults.dictionary(forKey: "sourceInputGains") as? [String: Double]) ?? [:]
+    }
+
     /// The mixes' order (their chains' indices), as last handed to the engine.
     private var pushedMixIDs: [UUID] = []
 
@@ -292,6 +313,7 @@ final class RouterModel: ObservableObject {
     private func loadMixes() {
         let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
         sourceChains = setup.chains
+        loadSourceInputGains()
         // Names saved with spaces at their ends (before they were trimmed) without them.
         inputMixes = setup.mixes.map { mix in
             var mix = mix
@@ -959,6 +981,51 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Moves an effect (dragged) to a chain, before `before` (nil: at the end) – or, `copy`,
+    /// puts a duplicate there (with the plugin's current settings). A moved effect keeps its
+    /// running plugin (same slot).
+    func transferSlot(_ id: UUID, from source: Int, to target: Int, before: UUID?, copy: Bool) {
+        guard var slot = chain(for: source).first(where: { $0.id == id }), before != id || copy else { return }
+        func insert(_ slot: EffectSlot, into chain: inout [EffectSlot]) {
+            let index = before.flatMap { b in chain.firstIndex { $0.id == b } } ?? chain.count
+            chain.insert(slot, at: index)
+        }
+        if !copy, source == target {
+            updateChain(for: target) { chain in
+                guard let from = chain.firstIndex(where: { $0.id == id }) else { return }
+                insert(chain.remove(at: from), into: &chain)
+            }
+            return
+        }
+        guard chain(for: target).count < EffectChain.maxSlotsPerPair else { return }
+        if copy {
+            let newID = UUID()
+            #if AUDIO_UNITS
+            if case .audioUnit(let component, let state) = slot.kind {
+                slot.kind = .audioUnit(component, state: (effectNodes[id] as? AUNode)?.stateData ?? state)
+            }
+            #endif
+            if case .eq(let profileID) = slot.kind, var profile = eqProfile(profileID) {
+                profile.id = newID
+                eqProfiles.append(profile)
+                slot.kind = .eq(profileID: newID)
+            }
+            slot.id = newID
+            updateChain(for: target) { insert(slot, into: &$0) }
+            return
+        }
+        // Its EQ settings go along (taking it out of its chain would drop them).
+        let profile = slot.eqProfileID.flatMap { eqProfile($0) }
+        updateChain(for: target) { insert(slot, into: &$0) }
+        updateChain(for: source) { $0.removeAll { $0.id == id } }
+        if let profile, eqProfile(profile.id) == nil { eqProfiles.append(profile) }
+    }
+
+    /// Opens the effects window on a chain with the plugin browser, to add an effect.
+    func addEffectWithBrowser(to pair: Int) {
+        effectsWindow.showBrowser(pair: pair)
+    }
+
     func updateSlot(_ id: UUID, in pair: Int, _ change: (inout EffectSlot) -> Void) {
         updateChain(for: pair) { chain in
             guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
@@ -1571,7 +1638,7 @@ final class RouterModel: ObservableObject {
     static let defaultMixerFaderShare = 0.6
     static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
     /// The height handle, pan, mute/solo and the value above and below the fader itself.
-    private static let faderControlsHeight: CGFloat = 92
+    private static let faderControlsHeight: CGFloat = 68
 
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {

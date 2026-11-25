@@ -100,8 +100,9 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// The window's height follows its content (e.g. when a plugin's size in the rack changes),
-    /// keeping its top edge; at most the screen's height. Deferred: never resize during layout.
+    /// The window gets smaller when its content needs less height (e.g. when a plugin's size in
+    /// the rack changes), keeping its top edge; it never grows by itself (higher content
+    /// scrolls). Deferred: never resize during layout.
     private func fitHeight(to contentHeight: CGFloat) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
@@ -114,8 +115,9 @@ final class RackWindowController: NSObject, NSWindowDelegate {
                 var frame = self.window.frame
                 let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width,
                                                                           height: max(contentHeight, 200))).height
-                let maxHeight = self.window.screen?.visibleFrame.height ?? wanted
-                let height = min(wanted, maxHeight)
+                // Only smaller, never larger: content higher than the window scrolls (sometimes
+                // wanted); a larger window is up to you.
+                let height = min(wanted, frame.height)
                 guard abs(height - frame.height) >= 1 else { return }
                 frame.origin.y += frame.height - height
                 frame.size.height = height
@@ -181,8 +183,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         resizeStart = nil
-        // The height follows what the scaled content needs: smaller if the panels don't need the
-        // height, larger if they need more (at most the screen).
+        // The height follows what the scaled content needs, only smaller: if the panels don't
+        // need the height (more content scrolls).
         if let height = pendingHeight ?? (contentHeight > 0 ? contentHeight : nil) { fitHeight(to: height) }
         if let width = pendingWidth, width > window.contentLayoutRect.width + 1 { fitWidth(to: width) }
         pendingHeight = nil

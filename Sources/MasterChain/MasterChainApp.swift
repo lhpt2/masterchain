@@ -653,7 +653,12 @@ struct ScenesMenu: View {
             if !states.isEmpty {
                 Section("Load") {
                     ForEach(states, id: \.url) { state in
-                        Button(state.name) { model.loadScene(state.url) }
+                        // A settings scene changes only the settings: marked so.
+                        if model.isSettingsScene(state.url) {
+                            Button(String(localized: "\(state.name) (settings only)")) { model.loadScene(state.url) }
+                        } else {
+                            Button(state.name) { model.loadScene(state.url) }
+                        }
                     }
                 }
                 Menu("Delete") {

@@ -23,6 +23,9 @@ version uses too.
   parameters as sliders and menus in the effects window and the rack, their whole state saved
   with chains and scenes (the same format as on Linux, so chains move between the two), their
   latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
+- Audio Units (Full): more folders to find them in (Settings → Effects): AUv2 plugins
+  (`.component`) there are registered for MasterChain while it runs and listed in the browser
+  with the ones macOS knows (AUv3 plugins still come with their app).
 - The interface's sample rate changed (in Audio MIDI Setup, by another app): followed live – the
   aggregate device takes it, the engine and plugins follow (Audio Units are loaded anew at the
   new rate). Audio is set up anew only if the aggregate doesn't take it, or a device that is

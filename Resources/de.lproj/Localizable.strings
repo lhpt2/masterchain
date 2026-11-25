@@ -673,3 +673,6 @@
 "The Audio Unit's settings couldn't be taken over (it isn't loaded, and its state isn't readable for the other format): the CLAP effect starts with its defaults." = "Die Einstellungen des Audio Units ließen sich nicht übernehmen (es ist nicht geladen, und sein Zustand ist für das andere Format nicht lesbar): Der CLAP-Effekt startet mit seinen Standardwerten.";
 "Taken over from the CLAP effect with its state (if the plugin keeps the same in both formats)." = "Vom CLAP-Effekt mit seinem Zustand übernommen (sofern das Plugin in beiden Formaten denselben verwendet).";
 "The CLAP effect's settings couldn't be taken over: the Audio Unit starts with its defaults." = "Die Einstellungen des CLAP-Effekts ließen sich nicht übernehmen: Das Audio Unit startet mit seinen Standardwerten.";
+"Add an Audio Unit folder" = "Audio-Unit-Ordner hinzufügen";
+"Add an Audio Unit folder…" = "Audio-Unit-Ordner hinzufügen…";
+"macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app." = "macOS findet Audio Units in /Library/Audio/Plug-Ins/Components und ~/Library/Audio/Plug-Ins/Components. AUv2-Plugins (.component) in den hier hinzugefügten Ordnern lädt MasterChain zusätzlich; AUv3-Plugins kommen mit ihrer App.";

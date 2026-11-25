@@ -20,6 +20,7 @@ version uses too.
   that support it draw a compact view (others their usual graphics, at the slot's size).
   ysfx doesn't know `gfx_ext_flags` yet; MasterChain sets it itself (`ysfx/cpp`), a patch for
   ysfx is in `ysfx/upstream`.
+- Mixer: smaller strip heads (icon and name), more room for the effects below.
 
 ## 1.3 – 2026-11-24
 

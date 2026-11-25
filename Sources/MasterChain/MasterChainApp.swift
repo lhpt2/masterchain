@@ -553,35 +553,6 @@ struct RoutingView: View {
         }
     }
 
-    /// The input mixes a pair plays, any combination (each through the pair's chain, with
-    /// what its channels play) – the same as the mixes' Outputs in the mixer.
-    private func mixesMenu(pair: Int) -> some View {
-        let on = model.mixes(onPair: pair)
-        return Menu {
-            ForEach(model.inputMixes.indices, id: \.self) { index in
-                Button {
-                    model.setMix(index, onPair: pair, !on.contains(index))
-                } label: {
-                    if on.contains(index) { Label(model.mixName(index), systemImage: "checkmark") } else { Text(model.mixName(index)) }
-                }
-            }
-            Divider()
-            Button("Input mixer…") { model.showMixer() }
-        } label: {
-            HStack(spacing: 1) {
-                Image(systemName: "slider.vertical.3")
-                if !on.isEmpty { Text("\(on.count)").font(.caption2.monospacedDigit()) }
-            }
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 30)
-        .foregroundStyle(on.isEmpty ? .secondary : .primary)
-        .help(on.isEmpty ? Text("Input mixes on \(model.pairLabel(pair)): none – choose any of them")
-                         : Text("Input mixes on \(model.pairLabel(pair)): \(on.map { model.mixName($0) }.joined(separator: ", "))"))
-    }
-
     private var shownPairs: Int { (shownChannels + 1) / 2 }
 
     /// One card per output pair: its label (and the driver's names), what it plays in one line,
@@ -622,9 +593,6 @@ struct RoutingView: View {
                         .foregroundStyle(off ? .tertiary : .secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if !model.inputMixes.isEmpty, pair < model.pairCount {
-                        mixesMenu(pair: pair)
-                    }
                 }
                 ForEach(channels, id: \.self) { channel in
                     HStack(spacing: 8) {
@@ -650,12 +618,53 @@ struct RoutingView: View {
                     }
                     .frame(height: 22)
                 }
+                // The mixes: a button each, routed here or not (like the stereo mix's sources
+                // above, per pair).
+                if !model.inputMixes.isEmpty, pair < model.pairCount {
+                    mixButtons(pair: pair)
+                }
             }
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
+    }
+
+    /// A button per input mix: on (routed to this pair, through its chain) or off.
+    private func mixButtons(pair: Int) -> some View {
+        let on = model.mixes(onPair: pair)
+        return HStack(spacing: 4) {
+            Text("Mixes")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 38, alignment: .leading)
+            ForEach(model.inputMixes.indices, id: \.self) { index in
+                let routed = on.contains(index)
+                let color = model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor
+                Button {
+                    model.setMix(index, onPair: pair, !routed)
+                } label: {
+                    Text(model.mixName(index))
+                        .font(.caption)
+                        .lineLimit(1)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .foregroundStyle(routed ? Color.white : Color.primary)
+                        .background(Capsule().fill(routed ? color : Color.secondary.opacity(0.15)))
+                        .overlay(Capsule().stroke(color.opacity(routed ? 0 : 0.6), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help(routed ? Text("\(model.mixName(index)) plays on \(model.pairLabel(pair)) – click: off")
+                             : Text("\(model.mixName(index)) doesn't play on \(model.pairLabel(pair)) – click: on"))
+            }
+            Spacer(minLength: 0)
+            Button { model.showMixer() } label: {
+                Image(systemName: "slider.vertical.3").font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .help("Input mixer")
+        }
     }
 
     /// What a pair plays, in one line: the stereo mix (as L/R, mono, or one side), inputs, the

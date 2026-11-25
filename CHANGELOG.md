@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units (Full): an interface moves between places (effects window, its own window, rack,
+  mixer) as it is, without leaving a window: a place that gives it up parks it in an invisible
+  window. No new interface is asked for, and the unit isn't loaded anew. (The old way:
+  `defaults write de.masterchain.app auMoveInterfaces -bool NO`.)
 - Mixer: a gain knob at the start of every application's and input's effect chain (before it,
   for all mixes it is in; double-click: 0 dB) – in the shared engine (`mc_engine_set_source_gains`).
 - Mixer: a bypassed chain grays out its effects and their views; a double-click on the empty

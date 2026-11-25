@@ -203,7 +203,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
     func windowWillClose(_ notification: Notification) {
         // Let go of the interface (the unit can close it), then it is free for the other places.
         content.onPluginResize = nil
-        content.pluginView = nil
+        content.pluginView = nil // parked: it can move to another place from there
         viewController = nil
         model?.releaseAudioUnitInterface(slotID, place: "window")
         onClose()
@@ -227,8 +227,12 @@ final class AUWindowContentView: NSView {
     var onPluginResize: (() -> Void)?
     var pluginView: NSView? {
         didSet {
-            // Only if it's still here: it may have moved to another place meanwhile.
-            if let oldValue, oldValue.superview === scaler { oldValue.removeFromSuperview() }
+            // Only if it's still here: it may have moved to another place meanwhile. A plugin's
+            // view is parked (it never leaves a window: iPlug2 plugins free their graphics
+            // then); our own (preview, notice) goes.
+            if let oldValue, oldValue.superview === scaler {
+                if oldValue is AUPreviewHost || oldValue is NSTextField { oldValue.removeFromSuperview() } else { AUViewParking.park(oldValue) }
+            }
             if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
             frameObserver = nil
             if let pluginView {
@@ -316,6 +320,29 @@ final class AUWindowContentView: NSView {
                               width: size.width, height: size.height)
         scaler.bounds = NSRect(origin: .zero, size: pluginSize)
         if let pluginView, pluginView.superview === scaler { pluginView.frame = NSRect(origin: .zero, size: pluginSize) }
+    }
+}
+
+/// An invisible window for Audio Unit interfaces no place shows right now: a view always stays
+/// in a window, so it can move to another place directly (plugins made with iPlug2 free their
+/// graphics when their view leaves a window, and crash when it is shown again).
+@MainActor
+enum AUViewParking {
+    private static let window: NSWindow = {
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 16, height: 16),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        return window
+    }()
+
+    static func park(_ view: NSView) {
+        window.contentView?.addSubview(view)
+    }
+
+    /// The interface of a unit that is gone: out of the parking window (it closes).
+    static func release(_ view: NSView) {
+        if view.window === window { view.removeFromSuperview() }
     }
 }
 

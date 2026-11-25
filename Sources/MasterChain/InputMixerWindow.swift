@@ -1092,7 +1092,7 @@ private struct VerticalFader: View {
                         .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
                     if case .knob(_, let startDB) = drag {
-                        Text(Self.valueText(db, range: range) + "  Δ " + Self.changeText(from: startDB, to: db, range: range))
+                        Text(Self.valueText(db, range: range) + " dB  Δ " + Self.changeText(from: startDB, to: db, range: range) + " dB")
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
                             .padding(.horizontal, 3)
@@ -1197,7 +1197,7 @@ private struct DecibelText: View {
     let db: Double
 
     var body: some View {
-        Text(db <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", db))
+        Text((db <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", db)) + " dB")
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
     }

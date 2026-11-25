@@ -634,3 +634,4 @@
 "Stereo pairs linked" = "Stereopaare gekoppelt";
 "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them." = "Stereopaare entkoppelt: Jeder Klick setzt nur einen Punkt (auch in der Menüleiste und der Routing-Matrix). Klicken zum Koppeln.";
 "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them." = "Stereopaare gekoppelt: Ein Klick routet links und rechts zusammen, wie sie sind oder vertauscht. Klicken zum Entkoppeln.";
+"Link stereo pairs" = "Stereopaare koppeln";

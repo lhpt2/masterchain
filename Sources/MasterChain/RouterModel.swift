@@ -1601,9 +1601,13 @@ final class RouterModel: ObservableObject {
     /// rebuild when it had none before (the delay line is made then).
     private func followLatencies() {
         guard isRunning else { return }
+        // Only effects that are blended with their dry signal: at 100 % wet the latency
+        // doesn't matter (and a change of dry/wet sets the chains up anew anyway).
+        let blended = Set((pairEffects + sourceChains.map(\.effects)).flatMap { $0 }.filter { $0.wet < 1 && !$0.bypassed }.map(\.id))
+        guard !blended.isEmpty else { return }
         let rate = router.sampleRate
         var rebuild = false
-        for (id, node) in effectNodes {
+        for (id, node) in effectNodes where blended.contains(id) {
             let latency = node.latencyFrames(sampleRate: rate)
             let before = appliedLatencies[id] ?? 0
             guard latency != before else { continue }

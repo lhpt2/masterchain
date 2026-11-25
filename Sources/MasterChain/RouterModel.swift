@@ -9,6 +9,7 @@ import Foundation
 import MasterChainCore
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// How the menu shows each pair's effects.
 enum MenuEffectsMode: String, CaseIterable, Identifiable {
@@ -1720,11 +1721,120 @@ final class RouterModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Whether a scene file holds only settings (see `exportSettings`).
+    func isSettingsScene(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url) else { return false }
+        // Written with sorted keys and pretty-printed; cheaper than decoding the whole scene.
+        return String(decoding: data, as: UTF8.self).contains("\"settingsOnly\" : true")
+    }
+
     func savedScenes() -> [(name: String, url: URL)] {
         let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { [MasterChainScene.fileExtension, MasterChainScene.legacyFileExtension].contains($0.pathExtension) }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    // MARK: Settings as a scene
+
+    /// MasterChain's settings now (the settings window's).
+    private func currentSettings() -> MasterChainScene.Settings {
+        var settings = MasterChainScene.Settings()
+        settings.volumeKeys = volumeKeysEnabled
+        settings.distinctColors = distinctColors
+        settings.showsAllOutputs = defaults.bool(forKey: "routingShowsAllOutputs")
+        settings.unlinkStereoPairs = defaults.bool(forKey: "routingMatrixSinglePoints")
+        settings.mixerFaderShare = mixerFaderShare
+        settings.mixerShowsIdleDevices = defaults.bool(forKey: "mixerShowsIdleDevices")
+        settings.hideNonAudioJSFX = hideNonAudioJSFX
+        settings.hideGraphicsOnlyJSFX = hideGraphicsOnlyJSFX
+        settings.hideAppleAudioUnits = defaults.bool(forKey: "hideAppleAudioUnits")
+        settings.effectsWindowCurveHeight = defaults.object(forKey: "effectsWindowCurveHeight") as? Double
+        settings.jsfxFolders = jsfxFolders
+        settings.saveWindowsWithChains = saveWindowsWithChains
+        settings.restoreWindowsWithChains = restoreWindowsWithChains
+        settings.rackWindowsWithChains = rackWindowsWithChains
+        settings.sceneIncludesWindows = sceneIncludesWindows
+        settings.sceneIncludesDisplay = sceneIncludesDisplay
+        settings.language = AppLanguage.current == .system ? "" : AppLanguage.current.rawValue
+        return settings
+    }
+
+    /// Takes the settings from a scene file: its settings, display settings and colors – nothing
+    /// of its routing, volumes, chains or mixes.
+    func applySettings(from scene: MasterChainScene) {
+        if let display = scene.display {
+            glassWindows = display.glassWindows
+            minimalTitleBars = display.minimalTitleBars
+            reduceGraphics = display.reduceGraphics
+            rackCompact = display.rackCompact
+            showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+        }
+        colorCodePairs = scene.colorCoding
+        pairColors = scene.pairColors
+        guard let settings = scene.settings else { return }
+        if let value = settings.volumeKeys { volumeKeysEnabled = value }
+        if let value = settings.distinctColors { distinctColors = value }
+        if let value = settings.showsAllOutputs { defaults.set(value, forKey: "routingShowsAllOutputs") }
+        if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: "routingMatrixSinglePoints") }
+        if let value = settings.mixerFaderShare { mixerFaderShare = value }
+        if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: "mixerShowsIdleDevices") }
+        if let value = settings.hideNonAudioJSFX { hideNonAudioJSFX = value }
+        if let value = settings.hideGraphicsOnlyJSFX { hideGraphicsOnlyJSFX = value }
+        if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: "hideAppleAudioUnits") }
+        if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: "effectsWindowCurveHeight") }
+        if let value = settings.jsfxFolders, value != jsfxFolders { jsfxFolders = value }
+        if let value = settings.saveWindowsWithChains { saveWindowsWithChains = value }
+        if let value = settings.restoreWindowsWithChains { restoreWindowsWithChains = value }
+        if let value = settings.rackWindowsWithChains { rackWindowsWithChains = value }
+        if let value = settings.sceneIncludesWindows { sceneIncludesWindows = value }
+        if let value = settings.sceneIncludesDisplay { sceneIncludesDisplay = value }
+        if let value = settings.language { (AppLanguage(rawValue: value) ?? .system).choose() }
+    }
+
+    /// Saves MasterChain's settings as a settings scene (in the scenes folder, or where you
+    /// choose): only the settings, display settings and colors – no routing, volumes, chains or
+    /// mixes. Loading it (Scene menu, or "Import settings") changes only the settings.
+    func exportSettings() {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export settings")
+        panel.message = String(localized: "Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes.")
+        panel.nameFieldStringValue = MasterChainScene.fileName(for: String(localized: "MasterChain settings"))
+        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        panel.directoryURL = scenesFolder
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var scene = MasterChainScene(name: url.deletingPathExtension().lastPathComponent, deviceName: "",
+                                     routes: [], follows: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
+                                     colorCoding: colorCodePairs, pairColors: pairColors,
+                                     display: MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
+                                                                       reduceGraphics: reduceGraphics, rackCompact: rackCompact,
+                                                                       showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue))
+        scene.settings = currentSettings()
+        scene.settingsOnly = true
+        do {
+            try scene.encoded().write(to: url, options: .atomic)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Takes only the settings from a scene file (a settings scene, or any scene: its display
+    /// settings and colors); the routing, volumes, chains and mixes stay as they are.
+    func importSettings() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import settings")
+        panel.message = String(localized: "Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are.")
+        panel.allowedContentTypes = [UTType(filenameExtension: MasterChainScene.fileExtension)].compactMap { $0 }
+        panel.directoryURL = scenesFolder
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            applySettings(from: try MasterChainScene.decode(Data(contentsOf: url)))
+        } catch {
+            errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
+        }
     }
 
     /// Asks for a name and saves the whole setup of the selected interface.
@@ -1875,6 +1985,11 @@ final class RouterModel: ObservableObject {
             state = try MasterChainScene.decode(Data(contentsOf: url))
         } catch {
             errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
+            return
+        }
+        // A settings scene: only the settings (the setup stays as it is).
+        if state.settingsOnly == true {
+            applySettings(from: state)
             return
         }
         ensureRoutes()

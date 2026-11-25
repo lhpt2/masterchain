@@ -18,6 +18,9 @@ version uses too.
 - Racks for the mixer's strips: a source's effect chain in a rack window of its own (the
   rack button in its FX row, or "Rack…" in its menu), like a pair's – it follows the source
   when the mixes change, reopens at launch and is kept with scenes.
+- Racks: plugins fill the rack's width unless set otherwise (also in the mixer sources'
+  racks); "Fit to rack" is a choice of its own. Double-click on a plugin's resize handle: back
+  to the rack's width.
 - Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
   and shrink with the window.
 - Racks: resizing a rack window by hand scales its plugins with it – those at a fixed zoom (their

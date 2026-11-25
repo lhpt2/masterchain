@@ -158,7 +158,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         // Plugins at a fixed zoom (those that fill the rack follow its width anyway; those that
         // fit it, up to their highest size, which scales too).
         let zooms = Dictionary(uniqueKeysWithValues: slotIDs.compactMap { id -> (UUID, Double)? in
-            guard let zoom = model.rackZoom[id], zoom != RouterModel.fillRackWidth else { return nil }
+            // (A fixed zoom is above 0; fill and fit are 0 and -1.)
+            guard let zoom = model.rackZoom[id], zoom > 0 else { return nil }
             return (id, zoom)
         })
         resizeStart = (window.contentLayoutRect.size, zooms, model.rackFitScale(rackKey))
@@ -522,7 +523,7 @@ private struct RackSlotView: View {
             case .jsfx:
                 #if JSFX_GRAPHICS
                 if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackZoom[slot.id],
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
@@ -538,7 +539,7 @@ private struct RackSlotView: View {
                 if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                     // The Audio Unit's own interface, scaled to the rack's width.
                     AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
-                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
                                      hidesWhenUnavailable: true)
                         .id(ObjectIdentifier(unit))
@@ -637,13 +638,14 @@ private struct RackSlotView: View {
         }
     }
 
-    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
+    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click: back to
+    /// the default (the rack's width).
     #if JSFX_GRAPHICS
     private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
         resizeHandle(canvasWidth: renderer.size.width)
     }
 
-    /// Drag to resize graphics of this width (25–300 % of it); double-click to fit.
+    /// Drag to resize graphics of this width (25–300 % of it); double-click: the rack's width.
     private func resizeHandle(canvasWidth width: CGFloat) -> some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 9, weight: .bold))
@@ -672,7 +674,7 @@ private struct RackSlotView: View {
                         dragStartWidth = nil
                     }
             )
-            .help(Text("Drag to resize, double-click to fit to the rack"))
+            .help(Text("Drag to resize, double-click for the rack's width"))
             .onHover { inside in
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
@@ -761,17 +763,18 @@ private struct RackSlotView: View {
         }
     }
 
-    /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
+    /// Size of the plugin's graphics in the rack: fill its width (the default), fit to the
+    /// rack, or a fixed zoom.
     private var zoomMenu: some View {
-        let zoom = model.rackZoom[slot.id]
+        let zoom = model.rackPluginZoom(slot.id)
         return Menu {
             Button {
-                model.setRackZoom(nil, for: slot.id)
+                model.setRackZoom(RouterModel.fitRack, for: slot.id)
             } label: {
                 if zoom == nil { Label("Fit to rack", systemImage: "checkmark") } else { Text("Fit to rack") }
             }
             Button {
-                model.setRackZoom(RouterModel.fillRackWidth, for: slot.id)
+                model.setRackZoom(nil, for: slot.id)
             } label: {
                 let title = String(localized: "Fill rack width")
                 if zoom == RouterModel.fillRackWidth { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -819,7 +822,7 @@ private struct RackSlotView: View {
             } else if let unit = model.audioUnit(slot.id) {
                 if !model.reduceGraphics {
                 AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
-                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                                     zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                     .id(ObjectIdentifier(unit))
                 }
@@ -849,7 +852,7 @@ private struct RackSlotView: View {
                 let sliders = info.sliders.filter(\.isVisible)
                 #if JSFX_GRAPHICS
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackZoom[slot.id],
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }

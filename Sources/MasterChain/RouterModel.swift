@@ -2433,12 +2433,24 @@ final class RouterModel: ObservableObject {
     static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
+    /// Rack zoom value meaning "fit to the rack" (chosen; nothing set means "fill the width").
+    static let fitRack = -1.0
+
+    /// A plugin's size in the rack as the views take it: `nil` fit, `fillRackWidth` fill the
+    /// width (also when nothing is set: the default), otherwise a fixed zoom.
+    func rackPluginZoom(_ slotID: UUID) -> Double? {
+        switch rackZoom[slotID] {
+        case nil: return Self.fillRackWidth
+        case Self.fitRack?: return nil
+        case let zoom?: return zoom
+        }
+    }
 
     /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            guard !slot.bypassed, let zoom = rackPluginZoom(slot.id), zoom > 0 else { return nil }
             #if AUDIO_UNITS
             if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
             #endif
@@ -2484,7 +2496,7 @@ final class RouterModel: ObservableObject {
     /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
     func stepRackZoom(_ slotID: UUID, by step: Int) {
         let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+        guard let current = rackZoom[slotID], current > 0 else {
             rackZoom[slotID] = 1
             return
         }

@@ -478,6 +478,7 @@ struct RoutingView: View {
                 .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
                 // The same switch as in the routing matrix.
                 StereoLinkButton(unlinked: $singleChannels)
+                    .controlSize(.small)
                 Menu("Presets") {
                     Button("Stereo on all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
                     Button("Only 1/2") { model.apply(.firstPairOnly) }

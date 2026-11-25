@@ -662,8 +662,7 @@ private struct MixStrip: View {
             StripHeader {
                 Image(systemName: "slider.vertical.3").resizable().scaledToFit()
             } title: {
-                TextField("Name", text: Binding(get: { mix.name }, set: { name in model.updateMix(mix.id) { $0.name = name } }))
-                    .textFieldStyle(.plain)
+                MixNameField(mix: mix)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -746,6 +745,31 @@ private struct MainMixStrip: View {
             DecibelText(db: model.mainMixVolumeDB)
         }
         .modifier(StripBackground(highlighted: true, key: "stereo", fromLeading: true))
+    }
+}
+
+/// A mix's name, edited in place: taken over without spaces at its start and end when the
+/// field is left or Return is pressed (while typing, spaces between words stay possible).
+private struct MixNameField: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Name", text: $draft)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onAppear { draft = mix.name }
+            .onChange(of: mix.name) { if !focused { draft = mix.name } }
+            .onSubmit(commit)
+            .onChange(of: focused) { if !focused { commit() } }
+    }
+
+    private func commit() {
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = name
+        if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
     }
 }
 

@@ -22,6 +22,9 @@
 - **Rack per mix** – a rack window per source and per mix is there; open: a mix's rack with all
   its sources' chains side by side.
 - **Mixes on other devices than the interface** (with drift compensation).
+- **"All interfaces" as the stereo mix** – a global tap takes every application wherever it
+  plays; what plays to a MasterChain device may then be captured twice (by the device's
+  capture too): leave the MasterChain devices out of it.
 - **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
   GPU and web content processes) – find them through the responsible process.
 
@@ -30,6 +33,9 @@
 - **Settings window: what's left** – the window is there (categories, search); open: "Reset"
   per section, export/import of the settings, language, the interface each setting belongs to,
   the search finding single settings (not only categories).
+- **Plugin latency that changes later** – the dry signal follows the latency an effect reports
+  when its chain is set up; a plugin that changes it afterwards (e.g. a lookahead setting) gets
+  it only at the next rebuild of the chain.
 - **Discord dropouts** – check for sample-rate changes and audio restarts in Console
   ("MasterChain: restarting audio").
 

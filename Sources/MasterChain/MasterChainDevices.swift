@@ -75,28 +75,29 @@ enum MasterChainDevices {
         set { UserDefaults.standard.set(newValue, forKey: namesKey) }
     }
 
-    /// Renames a device (empty: its default name). Returns an error text if macOS refused.
+    /// Renames a device (empty: its default name): in place if macOS lets it, else made anew
+    /// under the new name (`madeAnew`). `error`: a text if macOS refused.
     @discardableResult
-    static func rename(_ deviceUID: String, to newName: String) -> String? {
+    static func rename(_ deviceUID: String, to newName: String) -> (error: String?, madeAnew: Bool) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         var names = customNames
         names[deviceUID] = trimmed.isEmpty ? nil : trimmed
         customNames = names
-        guard let number = Self.number(ofUID: deviceUID), let id = CA.deviceID(forUID: deviceUID) else { return nil }
+        guard let number = Self.number(ofUID: deviceUID), let id = CA.deviceID(forUID: deviceUID) else { return (nil, false) }
         var value = name(number) as CFString
         var address = CA.address(kAudioObjectPropertyName)
         let status = withUnsafeMutablePointer(to: &value) {
             AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
         }
         NSLog("MasterChain: renaming %@ to %@: %d", deviceUID, name(number), status)
-        if status == noErr, CA.string(id, kAudioObjectPropertyName) == name(number) { return nil }
+        if status == noErr, CA.string(id, kAudioObjectPropertyName) == name(number) { return (nil, false) }
         // macOS doesn't rename it in place: make it anew under the new name (same UID, so
         // applications find it again; ones playing to it now stop).
         guard let interface = CA.aggregateSubDevices(ofUID: deviceUID)?.main else {
-            return String(localized: "The device could not be renamed (\(describeOSStatus(status))).")
+            return (String(localized: "The device could not be renamed (\(describeOSStatus(status)))."), false)
         }
         AudioHardwareDestroyAggregateDevice(id)
-        return create(on: interface)
+        return (create(on: interface), true)
     }
 
     /// A device's name by its UID (the UID if it isn't there).

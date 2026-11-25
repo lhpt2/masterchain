@@ -23,6 +23,12 @@
 > plugin) stays in its place and passes the audio through, with a note. Parts of this README
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
 > Graphics and Full, about the rack and the mixer not to Minimal.
+>
+> **Version numbers:** the same code has the same number – Full, Graphics and Basic share theirs
+> (e.g. 1.6; tags `v1.6-au_support`, `v1.6-jsfx-graphics`, `v1.6-main`, and `v1.6` for
+> `rust-foundation`). Minimal has its own code and counts on its own (1.0.x). A feature branch
+> takes the number of `rust-foundation` with a last place of its own (e.g. 1.6.1 on
+> `feature-firefox-tabs`).
 
 ## What it does (`rust-foundation`, 1.5 and later)
 

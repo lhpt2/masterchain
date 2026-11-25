@@ -59,6 +59,9 @@ pub struct Slot {
     pub input_gain: f64,
     #[serde(default)]
     pub output_gain: f64,
+    /// Dry/wet, 0 (dry) … 1 (wet); missing: wet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wet: Option<f64>,
     /// The macOS app's window state for the effect; kept as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<Opaque>,
@@ -110,6 +113,7 @@ impl ChainPreset {
                     bypassed: slot.bypassed,
                     input_gain: slot.input_gain,
                     output_gain: slot.output_gain,
+                    wet: slot.wet,
                     window: None,
                     rack_zoom: None,
                     separate_process: slot.separate_process,
@@ -153,6 +157,7 @@ impl ChainPreset {
                     bypassed: saved.bypassed,
                     input_gain: saved.input_gain,
                     output_gain: saved.output_gain,
+                    wet: saved.wet,
                     separate_process: saved.separate_process,
                 }
             })

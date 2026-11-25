@@ -82,6 +82,9 @@ pub struct EffectSlot {
     /// … and after the effect.
     #[serde(default)]
     pub output_gain: f64,
+    /// Dry/wet, 0 (dry) … 1 (wet); missing: wet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wet: Option<f64>,
     /// Linux: the plugin runs in a process of its own (a crash only stops this effect).
     #[serde(default, skip_serializing_if = "is_false")]
     pub separate_process: bool,
@@ -96,11 +99,11 @@ pub const MAX_SLOTS_PER_PAIR: usize = 8;
 
 impl EffectSlot {
     pub fn new_with_id(id: Uuid, kind: EffectKind) -> Self {
-        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
+        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
     }
 
     pub fn new(kind: EffectKind) -> Self {
-        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
+        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
     }
 
     pub fn eq_profile_id(&self) -> Option<Uuid> {

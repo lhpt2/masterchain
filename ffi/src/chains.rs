@@ -33,6 +33,19 @@ pub unsafe extern "C" fn mc_stage_set_gains(stage: *mut McStage, input_db: f64, 
     })
 }
 
+/// Dry/wet of an effect, 0 (dry) … 1 (wet); live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_stage_set_mix(stage: *mut McStage, wet: f64) {
+    guarded((), || {
+        if let Some(s) = stage.as_ref() {
+            s.0.set_mix(wet as f32);
+        }
+    })
+}
+
 /// Peak after the input gain (linear, falling 20 dB/s).
 ///
 /// # Safety

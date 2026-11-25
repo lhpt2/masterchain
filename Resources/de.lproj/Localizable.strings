@@ -591,3 +591,6 @@
 "Into the stereo mix (out of its mixes)" = "In den Stereomix (aus seinen Mixen)";
 "In %@ – click: out" = "In %@ – Klick: heraus";
 "Into %@" = "In %@";
+"Dry/Wet" = "Dry/Wet";
+"Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down, double-click for 100 %." = "Dry/Wet: wie viel vom Effekt zu hören ist (0 %: nur der Eingang, 100 %: nur der Effekt). Hoch oder runter ziehen, Doppelklick für 100 %.";
+"Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)" = "Minimale Titelleiste für das Fenster dieses Plugins (der Inhalt reicht darunter; ⌘-Ziehen bewegt das Fenster)";

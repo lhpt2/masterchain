@@ -54,6 +54,8 @@ pub struct Effect {
     pub processor: Processor,
     pub input_gain: f32,
     pub output_gain: f32,
+    /// Dry/wet, 0 (dry) … 1 (wet).
+    pub wet: f32,
 }
 
 impl Effect {
@@ -62,7 +64,9 @@ impl Effect {
             Processor::Eq(eq) => shared::Processor::Eq(eq),
             other => shared::Processor::Plugin(Box::new(SharedPlugin(other))),
         };
-        shared::Effect::new(self.id, processor, self.input_gain, self.output_gain)
+        let effect = shared::Effect::new(self.id, processor, self.input_gain, self.output_gain);
+        effect.stage.set_mix(self.wet);
+        effect
     }
 }
 
@@ -357,7 +361,7 @@ mod tests {
 
         let pairs = device.ports.len().div_ceil(2);
         let routes: Vec<ChannelSource> = (0..device.ports.len()).map(|c| if c == 0 { ChannelSource::Left } else if c == 1 { ChannelSource::Mono } else { ChannelSource::Off }).collect();
-        let eq = Effect { id: Uuid::new_v4(), processor: Processor::Eq(Box::new(EqProcessor::new(&EqProfile::flat(Uuid::new_v4()), 48_000.0))), input_gain: 1.0, output_gain: 0.5 };
+        let eq = Effect { id: Uuid::new_v4(), processor: Processor::Eq(Box::new(EqProcessor::new(&EqProfile::flat(Uuid::new_v4()), 48_000.0))), input_gain: 1.0, output_gain: 0.5, wet: 1.0 };
         let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
         chains[0].push(eq);
         let config = Config::new(routes, vec![1.0; pairs], chains);

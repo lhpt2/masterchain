@@ -219,11 +219,12 @@ enum PairWindowTint {
     static let minimalTitleBarsKey = "minimalTitleBars"
 
     /// `widget`: a window that follows "Minimal title bars" (not the effects window).
-    static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true) {
+    /// `minimal`: this window's own choice (a plugin's), instead of the setting for all.
+    static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true, minimal own: Bool? = nil) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
         defer {
-            let minimal = widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey)
+            let minimal = own ?? (widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey))
             window.titleVisibility = minimal ? .hidden : .visible
             // Only the close button stays.
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal

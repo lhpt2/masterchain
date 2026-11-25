@@ -711,9 +711,11 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 100, height: 60)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // ⌘-drag moves the window (its content may reach under a minimal title bar).
+        CommandDragMovesWindow.install(on: window)
         window.center()
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, onHide: onHidePlacementControls))
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
         bar.frame.size = bar.fittingSize
         accessory.view = bar
         accessory.layoutAttribute = .trailing
@@ -723,7 +725,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         // Window tinted in the color of the plugin's outputs (follows color changes and moves).
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong)
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
+                                 minimal: model.pluginMinimalTitleBar(slotID))
         }
         stateObservers.append(model.objectWillChange.sink { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }

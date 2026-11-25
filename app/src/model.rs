@@ -303,6 +303,7 @@ impl Model {
                             processor,
                             input_gain: db_to_gain(slot.input_gain),
                             output_gain: db_to_gain(slot.output_gain),
+                            wet: slot.wet.unwrap_or(1.0) as f32,
                         })
                     })
                     .collect()

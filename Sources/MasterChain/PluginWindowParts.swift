@@ -24,6 +24,8 @@ final class PluginWindowState: ObservableObject {
 /// (window / always on top / on desktop).
 struct PluginWindowAccessory: View {
     @ObservedObject var state: PluginWindowState
+    /// The plugin's slot: its own "minimal title bar" switch (needs the model in the environment).
+    var slotID: UUID? = nil
     let onHide: () -> Void
 
     var body: some View {
@@ -42,6 +44,7 @@ struct PluginWindowAccessory: View {
             .toggleStyle(.button)
             .controlSize(.small)
             .help("Show gain staging: input/output gain, meters and Match, left and right of the plugin")
+            if let slotID { PluginMinimalTitleBarToggle(slotID: slotID) }
             Picker("Placement", selection: $state.placement) {
                 ForEach(RackPlacement.allCases) { placement in
                     Image(systemName: placement.symbol)
@@ -56,6 +59,41 @@ struct PluginWindowAccessory: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
+    }
+}
+
+/// "Minimal title bar" for one plugin's window (instead of the setting for all).
+struct PluginMinimalTitleBarToggle: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { model.pluginMinimalTitleBar(slotID) },
+                             set: { model.setPluginMinimalTitleBar($0, for: slotID) })) {
+            Image(systemName: "menubar.rectangle")
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help("Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)")
+    }
+}
+
+/// ⌘-drag anywhere in a window moves it – for windows whose content reaches under a minimal
+/// title bar, where a plain drag would go to the plugin.
+@MainActor
+enum CommandDragMovesWindow {
+    private static var monitor: Any?
+    private static let windows = NSHashTable<NSWindow>.weakObjects()
+
+    static func install(on window: NSWindow) {
+        windows.add(window)
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            guard event.modifierFlags.contains(.command), let window = event.window,
+                  MainActor.assumeIsolated({ windows.contains(window) }) else { return event }
+            window.performDrag(with: event)
+            return nil
+        }
     }
 }
 

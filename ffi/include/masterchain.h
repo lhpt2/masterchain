@@ -52,6 +52,8 @@ typedef struct McStage McStage;
 McStage *mc_stage_new(double input_db, double output_db);
 /* The gains before and after the effect, in dB (any thread, live). */
 void mc_stage_set_gains(McStage *stage, double input_db, double output_db);
+/* Dry/wet, 0 (only the dry input) … 1 (only the effect), before the output gain. Live. */
+void mc_stage_set_mix(McStage *stage, double wet);
 /* Peaks after the input gain and after the output gain (linear, falling 20 dB/s). */
 float mc_stage_input_peak(McStage *stage);
 float mc_stage_output_peak(McStage *stage);

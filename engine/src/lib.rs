@@ -151,6 +151,9 @@ pub enum Processor {
 pub struct Stage {
     input_gain: AtomicU32,
     output_gain: AtomicU32,
+    /// Dry/wet: how much of the effect's output is in the result (0: only the dry input,
+    /// 1: only the effect), before the output gain.
+    mix: AtomicU32,
     input_peak: AtomicU32,
     output_peak: AtomicU32,
     loudness_in: AtomicU64,
@@ -163,6 +166,7 @@ impl Stage {
         Self {
             input_gain: AtomicU32::new(input_gain.to_bits()),
             output_gain: AtomicU32::new(output_gain.to_bits()),
+            mix: AtomicU32::new(1f32.to_bits()),
             input_peak: AtomicU32::new(0),
             output_peak: AtomicU32::new(0),
             loudness_in: AtomicU64::new(0),
@@ -174,6 +178,11 @@ impl Stage {
     pub fn set_gains(&self, input_gain: f32, output_gain: f32) {
         self.input_gain.store(input_gain.to_bits(), Ordering::Relaxed);
         self.output_gain.store(output_gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Dry/wet, 0 (dry) … 1 (wet) (any thread).
+    pub fn set_mix(&self, wet: f32) {
+        self.mix.store(wet.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
     }
 
     /// Peak after the input gain (linear, falling smoothly).
@@ -220,6 +229,9 @@ pub struct Effect {
     pub id: Uuid,
     pub processor: Processor,
     pub stage: Arc<Stage>,
+    /// The dry signal (left, then right) while dry/wet is below 100 % (made with the effect,
+    /// never on the audio thread).
+    dry: Box<[f32]>,
 }
 
 fn scale(left: &mut [f32], right: &mut [f32], gain: f32) {
@@ -236,19 +248,37 @@ impl Effect {
 
     /// An effect whose gain staging and meters the caller shares (and sets live).
     pub fn with_stage(id: Uuid, processor: Processor, stage: Arc<Stage>) -> Self {
-        Self { id, processor, stage }
+        Self { id, processor, stage, dry: vec![0.0; 2 * MAX_FRAMES].into_boxed_slice() }
     }
 
-    /// Input gain → meter → effect → output gain → meter; loudness around the effect.
+    /// Input gain → meter → effect (dry/wet) → output gain → meter; loudness around the effect.
     fn process(&mut self, left: &mut [f32], right: &mut [f32], seconds: f64) {
         let stage = &*self.stage;
         scale(left, right, Stage::gain(&stage.input_gain));
         Stage::meter(&stage.input_peak, left, right, seconds);
         let smoothing = gain::smoothing(seconds);
         Stage::average(&stage.loudness_in, left, right, smoothing);
+        let wet = Stage::gain(&stage.mix);
+        let n = left.len().min(right.len()).min(MAX_FRAMES);
+        let blend = wet < 1.0 && n > 0;
+        if blend {
+            let (dry_left, dry_right) = self.dry.split_at_mut(MAX_FRAMES);
+            dry_left[..n].copy_from_slice(&left[..n]);
+            dry_right[..n].copy_from_slice(&right[..n]);
+        }
         match &mut self.processor {
             Processor::Eq(eq) => eq.process(left, right),
             Processor::Plugin(plugin) => plugin.process(left, right),
+        }
+        if blend {
+            let (dry_left, dry_right) = self.dry.split_at(MAX_FRAMES);
+            let dry = 1.0 - wet;
+            for (o, d) in left[..n].iter_mut().zip(&dry_left[..n]) {
+                *o = *o * wet + d * dry;
+            }
+            for (o, d) in right[..n].iter_mut().zip(&dry_right[..n]) {
+                *o = *o * wet + d * dry;
+            }
         }
         Stage::average(&stage.loudness_out, left, right, smoothing);
         scale(left, right, Stage::gain(&stage.output_gain));

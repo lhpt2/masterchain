@@ -461,6 +461,26 @@ final class RouterModel: ObservableObject {
     @Published var reduceGraphics: Bool {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
+    /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
+    @Published private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
+        ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
+            .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }) {
+        didSet {
+            defaults.set(Dictionary(uniqueKeysWithValues: pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
+                         forKey: "pluginMinimalTitleBars")
+        }
+    }
+
+    /// Whether a plugin's window has a minimal title bar: its own choice, else the setting.
+    func pluginMinimalTitleBar(_ slotID: UUID) -> Bool {
+        pluginMinimalTitleBars[slotID] ?? minimalTitleBars
+    }
+
+    func setPluginMinimalTitleBar(_ on: Bool, for slotID: UUID) {
+        // The same as the setting for all: no choice of its own.
+        pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
+    }
+
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
     @Published var minimalTitleBars: Bool {
         didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
@@ -923,6 +943,11 @@ final class RouterModel: ObservableObject {
             guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
             change(&chain[index])
         }
+    }
+
+    /// Dry/wet of a slot (0 … 1).
+    func setWet(_ wet: Double, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { $0.wet = min(max(wet, 0), 1) }
     }
 
     /// Gain staging of a slot, in dB.
@@ -3225,6 +3250,7 @@ final class RouterModel: ObservableObject {
                 }()
                 guard let node else { return nil }
                 node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
+                node.setWet(slot.wet)
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }

@@ -46,19 +46,23 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     public var inputGain: Double
     /// … and after it.
     public var outputGain: Double
+    /// Dry/wet: how much of the effect is in the result, 0 (only the dry input) … 1 (only the
+    /// effect), before the output gain.
+    public var wet: Double
 
     public static let gainRange: ClosedRange<Double> = -24...24
 
     public init(id: UUID = UUID(), kind: EffectKind, bypassed: Bool = false,
-                inputGain: Double = 0, outputGain: Double = 0) {
+                inputGain: Double = 0, outputGain: Double = 0, wet: Double = 1) {
         self.id = id
         self.kind = kind
         self.bypassed = bypassed
         self.inputGain = inputGain
         self.outputGain = outputGain
+        self.wet = wet
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain }
+    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain, wet }
 
     /// Slots saved before gain staging existed load with 0 dB.
     public init(from decoder: Decoder) throws {
@@ -68,6 +72,7 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
         bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
         inputGain = try c.decodeIfPresent(Double.self, forKey: .inputGain) ?? 0
         outputGain = try c.decodeIfPresent(Double.self, forKey: .outputGain) ?? 0
+        wet = min(max(try c.decodeIfPresent(Double.self, forKey: .wet) ?? 1, 0), 1)
     }
 
     public var eqProfileID: UUID? {

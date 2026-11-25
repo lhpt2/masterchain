@@ -30,6 +30,11 @@ class EffectNode {
     }
 
     /// Main thread: gains in dB before and after the effect (live).
+    /// Dry/wet, 0 (dry) … 1 (wet).
+    func setWet(_ wet: Double) {
+        mc_stage_set_mix(stage, wet)
+    }
+
     func setGainStaging(inputDB: Double, outputDB: Double) {
         mc_stage_set_gains(stage, inputDB, outputDB)
     }

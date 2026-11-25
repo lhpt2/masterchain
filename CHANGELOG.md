@@ -32,6 +32,12 @@ version uses too.
   mixes onto the outputs).
 - Menu: each output pair's card shows a small output matrix (the stereo mix and the first two
   mixes onto its channels) instead of the Off/L/R/L+R buttons; more mixes: the routing matrix.
+- Effects: dry/wet per effect (0–100 %, in the gain staging: in the effects window, the racks
+  and the plugin windows), saved with chains and scenes, also on Linux (engine:
+  `mc_stage_set_mix`). "Out = In" moved to the input side, dry/wet sits with the output.
+- Plugin windows: a minimal title bar per plugin (the button next to gain staging), instead of
+  only the setting for all. ⌘-drag anywhere in a plugin window moves it – where the content
+  reaches under a minimal title bar, a plain drag goes to the plugin (e.g. an EQ adds points).
 - Menu: the outputs' routing as one card per output pair – its label and the driver's names,
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs); below, a row per channel (L/R and its

@@ -20,6 +20,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         public var bypassed: Bool
         public var inputGain: Double
         public var outputGain: Double
+        /// Dry/wet (missing: fully wet).
+        public var wet: Double?
         /// The effect's own window, if it was open and windows were saved with the chain.
         /// (Files without it – older ones, or saved without windows – load fine.)
         public var window: WindowState?
@@ -121,8 +123,10 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             case .audioUnit(let component, let state):
                 effect = .audioUnit(component, state: state)
             }
-            return Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
-                        window: window(slot.id), rackZoom: rackZoom(slot.id))
+            var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
+                             window: window(slot.id), rackZoom: rackZoom(slot.id))
+            saved.wet = slot.wet < 1 ? slot.wet : nil
+            return saved
         }, rack: rack)
     }
 
@@ -146,7 +150,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 kind = .audioUnit(component, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
-                              inputGain: saved.inputGain, outputGain: saved.outputGain)
+                              inputGain: saved.inputGain, outputGain: saved.outputGain,
+                              wet: min(max(saved.wet ?? 1, 0), 1))
         }
         return (slots, newProfiles)
     }

@@ -496,3 +496,17 @@ fn a_mix_s_sides_go_where_they_are_set_on_each_pair() {
     assert_eq!(out[0], [0.25]);
     assert_eq!(out[1], [0.25]);
 }
+
+#[test]
+fn dry_wet_blends_an_effect_with_its_input() {
+    let mut effect = Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(3.0))), 1.0, 1.0);
+    effect.stage.set_mix(0.5);
+    let (mut l, mut r) = (vec![1.0f32; 4], vec![-1.0f32; 4]);
+    effect.process(&mut l, &mut r, 4.0 / 48_000.0);
+    assert_eq!(l, [2.0; 4]); // half of 3, half of 1
+    assert_eq!(r, [-2.0; 4]);
+    effect.stage.set_mix(0.0);
+    let (mut l, mut r) = (vec![1.0f32; 4], vec![1.0f32; 4]);
+    effect.process(&mut l, &mut r, 4.0 / 48_000.0);
+    assert_eq!(l, [1.0; 4]);
+}

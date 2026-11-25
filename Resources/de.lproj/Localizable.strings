@@ -497,3 +497,6 @@
 "Stereo mix (mono)" = "Stereomix (mono)";
 "Stereo mix (%@)" = "Stereomix (%@)";
 "%lld FX" = "%lld FX";
+"Distinct colors automatically" = "Farben automatisch unterscheidbar";
+"Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare, Mixe und den Stereomix verteilt, damit sich alle unterscheiden";
+"Color of %@" = "Farbe von %@";

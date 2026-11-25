@@ -15,6 +15,10 @@ version uses too.
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs), the mixes button; below, a row per channel (L/R and its
   number) with its source. Pairs that play nothing are dimmed.
+- Colors for the mixes and the stereo mix too (the dot in their strip's head; their strips,
+  racks and the effects window show it), like the output pairs'. "Distinct colors
+  automatically" (menu ⋯, or a color's popover): colors not chosen are spread evenly over all
+  output pairs, mixes and the stereo mix, so each looks different.
 
 ## 1.5.1 – 2026-11-25 (`feature-firefox-tabs`)
 

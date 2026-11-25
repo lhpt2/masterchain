@@ -216,7 +216,6 @@ private struct AudioProcessesView: View {
             Text("Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             // What MasterChain captures on its own (applications, MasterChain devices).
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let diagnosis = model.captureDiagnosis()
@@ -382,15 +381,17 @@ private struct StripHeader<Icon: View, Title: View>: View {
     @ViewBuilder let title: Title
 
     var body: some View {
-        VStack(spacing: 4) {
-            icon.frame(width: 30, height: 30)
+        // Compact, so the effects below get the room (the same height in all strips: up to two
+        // lines of title).
+        VStack(spacing: 2) {
+            icon.frame(width: 24, height: 24)
             title
                 .font(.callout.weight(.semibold))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
-        .frame(height: 70, alignment: .top)
+        .frame(height: 56, alignment: .top)
     }
 }
 

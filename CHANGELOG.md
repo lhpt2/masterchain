@@ -15,9 +15,10 @@ version uses too.
   right routed together, with a slash = each point on its own (the text then reads "Link stereo
   pairs").
 - Audio Units (Full): an interface opened in its own window could vanish everywhere and not come
-  back. The place that showed it now lets go of it, the unit is asked a moment later, and asked
-  again if it gives none – a unit that gives out only one interface gets that one moved there
-  (laid out only where it is shown, so two places never resize it in turn).
+  back. An interface that was shown is never shown again (iPlug2 plugins such as Analog
+  Obsession's crash then); the unit is asked for a new one, and when it gives none (or the closed
+  one again), it is loaded anew with its state – a fresh instance gives a new interface, and the
+  plugin window opens again with it.
 - Renaming with a double-click: a mix's name (mixer, graph) and a MasterChain device's (its
   strip in the mixer, its box in the graph).
 - Mixer: what the stereo mix takes is a menu right below its name, like the mixes' outputs menu.

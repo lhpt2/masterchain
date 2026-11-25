@@ -676,9 +676,15 @@ final class RouterModel: ObservableObject {
     /// Units that gave an interface once: when one gives none on a later request (it may hand
     /// out only one, until the old one is gone), it is asked again a moment later.
     private var auHadInterface: Set<ObjectIdentifier> = []
-    /// The interface closed for a new one: if the unit gives none (or the same), it is used again
-    /// – moved to the place that asked (units that give out only one interface).
-    private var auRetiredControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// The interface last closed per slot (never shown again: iPlug2 plugins crash then). A unit
+    /// that hands it out again counts as giving none.
+    private var auClosedControllers: [UUID: WeakController] = [:]
+    /// Slots whose unit is loaded anew because it gave no new interface (a fresh instance gives
+    /// one), and those whose plugin window opens again with it.
+    private var auReloads: Set<UUID> = []
+    private var auReopenWindows: Set<UUID> = []
+    /// Units loaded anew for an interface: not loaded anew again.
+    private var auFreshUnits: Set<ObjectIdentifier> = []
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
     private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
@@ -3068,7 +3074,7 @@ final class RouterModel: ObservableObject {
             // a moment later, once the place that showed it let it go (some units hand out a
             // new one only then).
             kept.controller.view.removeFromSuperview()
-            auRetiredControllers[slotID] = kept
+            auClosedControllers[slotID] = WeakController(kept.controller)
             auControllers[slotID] = nil
             auHandedOut.remove(slotID)
             closedHere = true
@@ -3082,13 +3088,13 @@ final class RouterModel: ObservableObject {
             return
         }
         auInterfaceRequests[slotID] = [(place, completion)]
-        requestAudioUnitInterface(slotID, unit: unit, delay: closedHere ? 0.25 : 0, attempt: 0)
+        requestAudioUnitInterface(slotID, unit: unit, place: place, delay: closedHere ? 0.25 : 0, attempt: 0)
     }
 
     /// Asks the unit for an interface and hands it to the places waiting. A unit that gave one
     /// before and gives none now (it may give out only one until the old one is gone) is asked
     /// again a little later, a few times – never marked as having none.
-    private func requestAudioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, delay: Double, attempt: Int) {
+    private func requestAudioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String, delay: Double, attempt: Int) {
         let unitID = ObjectIdentifier(unit)
         let ask = { [weak self] in
             // The slot got another unit (or none) meanwhile: nothing to ask.
@@ -3100,17 +3106,23 @@ final class RouterModel: ObservableObject {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self else { return }
-                        if controller == nil, self.auHadInterface.contains(unitID), attempt < 1 {
-                            NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
-                            self.requestAudioUnitInterface(slotID, unit: current, delay: 0.4, attempt: attempt + 1)
-                            return
-                        }
+                        // The one closed before, handed out again: never shown again (iPlug2
+                        // plugins crash when their view comes back) – as if none.
                         var controller = controller
-                        if let retired = self.auRetiredControllers.removeValue(forKey: slotID), retired.unit == unitID {
-                            if controller == nil || controller === retired.controller {
-                                // The unit gives out only this one: it moves here.
-                                NSLog("MasterChain: the Audio Unit gives only one interface; it moves")
-                                controller = retired.controller
+                        if let controller0 = controller, self.auClosedControllers[slotID]?.value === controller0 {
+                            NSLog("MasterChain: the Audio Unit handed out its closed interface again")
+                            controller = nil
+                        }
+                        if controller == nil, self.auHadInterface.contains(unitID) {
+                            if attempt < 1 {
+                                NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
+                                self.requestAudioUnitInterface(slotID, unit: current, place: place, delay: 0.4, attempt: attempt + 1)
+                                return
+                            }
+                            // It gives out only one: a fresh instance (same state) gives a new one.
+                            if !self.auFreshUnits.contains(unitID), self.reloadAudioUnitForInterface(slotID, place: place) {
+                                for request in self.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
+                                return
                             }
                         }
                         self.handOutAudioUnitInterface(slotID, unitID: unitID, controller: controller)
@@ -3123,6 +3135,17 @@ final class RouterModel: ObservableObject {
         } else {
             ask()
         }
+    }
+
+    /// Loads the slot's unit anew (its current state, same sample rate) – for a unit that gives
+    /// out only one interface. A plugin window that asked opens again with the new unit.
+    private func reloadAudioUnitForInterface(_ slotID: UUID, place: String) -> Bool {
+        guard let node = effectNodes[slotID] as? AUNode, !auReloads.contains(slotID) else { return false }
+        NSLog("MasterChain: loading the Audio Unit anew for a new interface")
+        auReloads.insert(slotID)
+        if place == "window" { auReopenWindows.insert(slotID) }
+        loadAudioUnit(slotID, component: node.component, state: node.stateData, sampleRate: node.sampleRate)
+        return true
     }
 
     /// The unit's answer: kept, and handed to the place that shows it (the others get nil).
@@ -3224,11 +3247,13 @@ final class RouterModel: ObservableObject {
 
 
     private func auNode(for slot: EffectSlot, component: AUComponent, state: Data?, sampleRate: Double) -> AUNode? {
-        if let node = effectNodes[slot.id] as? AUNode, node.component.isSamePlugin(as: component), node.sampleRate == sampleRate {
+        if let node = effectNodes[slot.id] as? AUNode, node.component.isSamePlugin(as: component), node.sampleRate == sampleRate,
+           !(auReloads.contains(slot.id) && loadedAUs[slot.id] != nil) {
             return node
         }
         if let loaded = loadedAUs[slot.id], loaded.component.isSamePlugin(as: component), loaded.sampleRate == sampleRate {
             loadedAUs[slot.id] = nil
+            if auReloads.remove(slot.id) != nil { auFreshUnits.insert(ObjectIdentifier(loaded.unit.auAudioUnit)) }
             do {
                 let node = try AUNode(unit: loaded.unit, component: component, sampleRate: sampleRate, maxFrames: EffectEngine.maxFrames)
                 // Again after initializing: some units reset their state then.
@@ -3267,6 +3292,12 @@ final class RouterModel: ObservableObject {
                     guard let self, self.loadingAUs[slotID] == sampleRate else { return }
                     self.loadingAUs[slotID] = nil
                     guard let unit else {
+                        // Loaded anew for an interface: the running one stays.
+                        if self.auReloads.remove(slotID) != nil {
+                            self.auReopenWindows.remove(slotID)
+                            NSLog("MasterChain: the Audio Unit could not be loaded anew; it keeps running")
+                            return
+                        }
                         self.auErrors[slotID] = error?.localizedDescription
                             ?? String(localized: "The Audio Unit could not be loaded. Is it still installed?")
                         self.failedAUs[slotID] = (component, sampleRate)
@@ -3486,13 +3517,22 @@ final class RouterModel: ObservableObject {
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
         auHadInterface = auHadInterface.filter { Set(liveUnits.values).contains($0) }
-        auRetiredControllers = auRetiredControllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auClosedControllers = auClosedControllers.filter { liveUnits[$0.key] != nil && $0.value.value != nil }
+        auFreshUnits = auFreshUnits.filter { Set(liveUnits.values).contains($0) }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,
         // sample rate change), it closes.
         for (id, window) in jsfxGraphicsWindows {
-            if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit { auWindow.close() }
+            if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit {
+                auWindow.close()
+                // Loaded anew for its interface: the window opens again with the new unit.
+                if auReopenWindows.remove(id) != nil, nodes[id] is AUNode {
+                    // The new interface is for the window (the other places show a preview).
+                    auInterfaceOwners[id] = "window"
+                    DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.openJSFXGraphics(id) } }
+                }
+            }
         }
         #endif
         // Plugin window titles show the outputs and the place in the chain, which may have changed.
@@ -3812,3 +3852,11 @@ final class RouterModel: ObservableObject {
         }
     }
 }
+
+#if AUDIO_UNITS
+/// A weak reference to an interface (to recognize it, without keeping it alive).
+final class WeakController {
+    weak var value: NSViewController?
+    init(_ value: NSViewController) { self.value = value }
+}
+#endif

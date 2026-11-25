@@ -3,7 +3,8 @@
 // after the site was allowed to use it (its chooser, once per site): until then a small box in
 // the page asks for the click Firefox needs.
 //
-// Devices are known by their number (MasterChain Tab 1–4): their names can be changed in
+// Devices are known by their number (MasterChain Tab 1–4, and 5–16 when added in MasterChain):
+// their names can be changed in
 // MasterChain. Per site, the device chosen in Firefox's chooser for a number is kept.
 "use strict";
 
@@ -181,14 +182,16 @@
         ...page,
       });
     }
-    // The popup: the names this site knows the devices by.
+    // The popup: the names this site knows the devices by – the standard ones (1–4) always,
+    // added ones (5–16) when Firefox lists them or the site chose them before.
     if (message.type === "names") {
       return Promise.all([stored(), listed()]).then(([known, devices]) => {
         const names = {};
-        for (let n = 1; n <= 4; n++) {
+        for (let n = 1; n <= 16; n++) {
           const id = known[n] && known[n].id;
           const device = devices.find(d => d.deviceId === id) || devices.find(d => d.label === `MasterChain Tab ${n}`);
-          names[n] = device ? device.label : known[n] ? known[n].label : null;
+          const name = device ? device.label : known[n] ? known[n].label : null;
+          if (n <= 4 || name) names[n] = name;
         }
         return names;
       });

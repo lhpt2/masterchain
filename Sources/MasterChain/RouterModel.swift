@@ -1356,6 +1356,26 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
+    func addMasterChainDevice() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.add(on: interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
+    /// that UID is there again).
+    func removeMasterChainDevice(_ uid: String) {
+        MasterChainDevices.removeAdded(uid)
+        refreshDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device removed")
+        }
+    }
+
     /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
     func renameMasterChainDevice(_ uid: String, to name: String) {
         if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }

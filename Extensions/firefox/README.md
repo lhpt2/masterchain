@@ -1,6 +1,6 @@
 # MasterChain Tabs (Firefox)
 
-Sends a tab's audio to one of the MasterChain devices ("MasterChain Tab 1–4"), so MasterChain's
+Sends a tab's audio to one of the MasterChain devices ("MasterChain Tab 1–4", and up to Tab 16 when added in MasterChain), so MasterChain's
 input mixer gets the tab as a source of its own – with its own effect chain, level and pan.
 
 ## How it works
@@ -15,7 +15,7 @@ the first time per site, a blue box in the page asks for a click, then Firefox s
 chooser – pick the same device. After that the extension sets it by itself (also after
 reloading).
 
-The devices are known by their number (MasterChain Tab 1–4), so they can be renamed in
+The devices are known by their number (MasterChain Tab 1–16), so they can be renamed in
 MasterChain (input mixer → *MasterChain devices* → *Rename…*); the popup shows the names the
 current site knows them by. A device that is renamed in place keeps working; if macOS makes it
 anew under the new name, tabs playing to it stop and choose it again.

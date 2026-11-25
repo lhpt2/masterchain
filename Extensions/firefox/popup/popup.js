@@ -1,8 +1,8 @@
 "use strict";
 
 // The MasterChain devices by number (their names can be changed in MasterChain), and the
-// default output.
-const slots = [null, 1, 2, 3, 4];
+// default output: the standard ones (1–4), and added ones (5–16) the page knows.
+const standardSlots = [null, 1, 2, 3, 4];
 
 const messages = {
   needsClick: "Click the blue box in the page, then choose the device – Firefox asks once per site.",
@@ -15,9 +15,18 @@ async function main() {
   const { slot } = await browser.runtime.sendMessage({ type: "get", tabId: tab.id });
   // The names this site knows the devices by (renamed in MasterChain, or the defaults).
   const names = await browser.tabs.sendMessage(tab.id, { type: "names" }).catch(() => ({}));
+  const added = Object.keys(names || {}).map(Number).filter(n => n > 4).sort((a, b) => a - b);
+  // The tab's device too, if the page doesn't list it (any more).
+  if (slot > 4 && !added.includes(slot)) added.push(slot);
+  const slots = standardSlots.concat(added);
+  // Devices added in MasterChain that this site doesn't know yet (Firefox lists a device for a
+  // site only once it was chosen there): folded away.
+  const more = [];
+  for (let n = 5; n <= 16; n++) if (!added.includes(n)) more.push(n);
   const list = document.getElementById("choices");
   const status = document.getElementById("status");
-  for (const choice of slots) {
+  const buttons = [];
+  const addButton = (choice, parent) => {
     const button = document.createElement("button");
     button.textContent = choice
       ? (names && names[choice]) || `MasterChain Tab ${choice}`
@@ -25,10 +34,20 @@ async function main() {
     if (choice === slot) button.classList.add("current");
     button.addEventListener("click", async () => {
       const result = await browser.runtime.sendMessage({ type: "set", tabId: tab.id, slot: choice });
-      for (const other of list.children) other.classList.toggle("current", other === button);
+      for (const other of buttons) other.classList.toggle("current", other === button);
       status.textContent = result && !result.ok ? messages[result.error] || result.error || "" : "";
     });
-    list.appendChild(button);
+    buttons.push(button);
+    parent.appendChild(button);
+  };
+  for (const choice of slots) addButton(choice, list);
+  if (more.length) {
+    const fold = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Devices added in MasterChain (Tab 5–16)";
+    fold.appendChild(summary);
+    for (const choice of more) addButton(choice, fold);
+    list.appendChild(fold);
   }
 }
 

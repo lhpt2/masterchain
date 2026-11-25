@@ -102,6 +102,18 @@ struct InputMixerView: View {
                             }
                             if devices.isEmpty { Text("No MasterChain devices yet") }
                             Divider()
+                            // More than the standard four, and removing those again.
+                            Button("Add a MasterChain device") { model.addMasterChainDevice() }
+                                .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
+                            let added = MasterChainDevices.existing().filter { MasterChainDevices.isAdded($0.uid) }
+                            if !added.isEmpty {
+                                Menu("Remove") {
+                                    ForEach(added, id: \.uid) { device in
+                                        Button(String(localized: "Remove “\(device.name)”")) { remove(device) }
+                                    }
+                                }
+                            }
+                            Divider()
                             Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
                         } label: {
                             Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
@@ -113,7 +125,7 @@ struct InputMixerView: View {
                         }
                     }
                     .font(.callout)
-                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4)")
+                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
                 }
                 Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     .toggleStyle(.checkbox)
@@ -195,6 +207,16 @@ extension InputMixerView {
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         model.renameMasterChainDevice(device.uid, to: field.stringValue)
+    }
+
+    fileprivate func remove(_ device: (uid: String, name: String)) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Remove “\(device.name)”?")
+        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
+        alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.removeMasterChainDevice(device.uid)
     }
 }
 
@@ -986,7 +1008,7 @@ private struct AddSourceStrip: View {
             add(.device(uid: device.uid, name: device.name), device.name)
         }
         if devices.count < MasterChainDevices.count {
-            menu.addItem(ClosureMenuItem(title: String(localized: "Create MasterChain devices (Tab 1–\(MasterChainDevices.count))")) {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Create MasterChain devices (\(MasterChainDevices.count))")) {
                 model.createMasterChainDevices()
             })
         }

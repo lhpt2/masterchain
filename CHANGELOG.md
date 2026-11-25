@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain devices (`feature-firefox-tabs`): more than the standard four (up to 16), added
+  in the mixer's "MasterChain devices" menu ("Add a MasterChain device") and removable there
+  ("Remove"); the standard Tab 1–4 stay. The Firefox extension offers the added ones too.
 - Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
   changed by dragging their right edge (double-click or its menu: back to the usual width).
 - Mixer: mix names lose spaces at their start and end (taken over on Return or when leaving

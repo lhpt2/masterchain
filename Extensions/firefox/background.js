@@ -1,4 +1,4 @@
-// Which MasterChain device each tab plays to, by its number (1–4; null: the default output).
+// Which MasterChain device each tab plays to, by its number (1–16; null: the default output).
 // Kept while Firefox runs (in session storage where Firefox has it).
 "use strict";
 

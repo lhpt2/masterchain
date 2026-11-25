@@ -11,9 +11,56 @@ import MasterChainCore
 /// They keep the same UID, so applications find the device they chose again.
 enum MasterChainDevices {
     static let uidPrefix = "de.masterchain.device."
-    static let count = 4
+    /// The standard devices (Tab 1–4), always there.
+    static let standardCount = 4
+    /// At most this many devices (the standard ones and the added ones).
+    static let maxCount = 16
 
     static func uid(_ number: Int) -> String { uidPrefix + "tab\(number)" }
+
+    /// A device's number from its UID (nil: not a MasterChain device).
+    static func number(ofUID uid: String) -> Int? {
+        guard uid.hasPrefix(uidPrefix + "tab") else { return nil }
+        return Int(uid.dropFirst((uidPrefix + "tab").count))
+    }
+
+    private static let addedKey = "masterChainAddedDevices"
+
+    /// Numbers of the devices added to the standard ones (5, 6, …), kept.
+    private static var added: Set<Int> {
+        get { Set((UserDefaults.standard.array(forKey: addedKey) as? [Int] ?? []).filter { $0 > standardCount && $0 <= maxCount }) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: addedKey) }
+    }
+
+    /// The numbers of the devices there should be: the standard ones and the added ones.
+    static var numbers: [Int] { Array(1...standardCount) + added.sorted() }
+
+    /// How many devices there should be.
+    static var count: Int { numbers.count }
+
+    /// Whether a device is one of the added ones (those can be removed).
+    static func isAdded(_ uid: String) -> Bool {
+        number(ofUID: uid).map { $0 > standardCount } ?? false
+    }
+
+    /// Adds a device (the lowest free number after the standard ones) and makes it on the
+    /// interface with this UID. Returns an error text if it couldn't be made.
+    @discardableResult
+    static func add(on interfaceUID: String) -> String? {
+        guard let number = (standardCount + 1...maxCount).first(where: { !added.contains($0) }) else {
+            return String(localized: "There are \(maxCount) MasterChain devices already.")
+        }
+        added.insert(number)
+        return create(on: interfaceUID)
+    }
+
+    /// Removes an added device (the standard ones stay). Applications playing to it go back
+    /// to their default output.
+    static func removeAdded(_ uid: String) {
+        guard let number = Self.number(ofUID: uid), number > standardCount else { return }
+        added.remove(number)
+        if let id = CA.deviceID(forUID: uid) { AudioHardwareDestroyAggregateDevice(id) }
+    }
 
     /// The device's name: the one given to it (kept, so a device made anew gets it again), or
     /// "MasterChain Tab n".
@@ -35,8 +82,7 @@ enum MasterChainDevices {
         var names = customNames
         names[deviceUID] = trimmed.isEmpty ? nil : trimmed
         customNames = names
-        guard let number = Int(deviceUID.dropFirst((uidPrefix + "tab").count)),
-              let id = CA.deviceID(forUID: deviceUID) else { return nil }
+        guard let number = Self.number(ofUID: deviceUID), let id = CA.deviceID(forUID: deviceUID) else { return nil }
         var value = name(number) as CFString
         var address = CA.address(kAudioObjectPropertyName)
         let status = withUnsafeMutablePointer(to: &value) {
@@ -64,7 +110,7 @@ enum MasterChainDevices {
             guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid.hasPrefix(uidPrefix) else { return nil }
             return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
         }
-        .sorted { $0.uid < $1.uid }
+        .sorted { (number(ofUID: $0.uid) ?? 0, $0.uid) < (number(ofUID: $1.uid) ?? 0, $1.uid) }
     }
 
     /// The MasterChain devices other applications can play to (with output channels).
@@ -95,7 +141,7 @@ enum MasterChainDevices {
             AudioHardwareDestroyAggregateDevice(id)
         }
         let there = Set(existing().map(\.uid))
-        for number in 1...count where !there.contains(uid(number)) {
+        for number in numbers where !there.contains(uid(number)) {
             let description: [String: Any] = [
                 kAudioAggregateDeviceNameKey: name(number),
                 kAudioAggregateDeviceUIDKey: uid(number),

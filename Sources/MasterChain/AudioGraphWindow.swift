@@ -223,6 +223,8 @@ private struct NodeBox<Icon: View>: View {
     var targeted = false
     /// Always there (the stereo mix): a lock and a stronger frame.
     var permanent = false
+    /// A double-click on the title renames it (a mix, a MasterChain device).
+    var rename: (() -> Void)?
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
@@ -233,6 +235,7 @@ private struct NodeBox<Icon: View>: View {
             icon().frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.callout.weight(.semibold)).lineLimit(1)
+                    .modifier(RenameOnDoubleClick(rename: rename))
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -275,10 +278,16 @@ private struct SourceNode: View {
     @EnvironmentObject private var model: RouterModel
     let source: GraphSource
 
+    /// A MasterChain device: renamed with a double-click on its name.
+    private var deviceRename: (() -> Void)? {
+        guard case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
+        return { [model] in askToRenameMasterChainDevice(uid, name: name, model: model) }
+    }
+
     var body: some View {
         let first = source.memberships.first
         NodeBox(id: source.id, title: model.sourceName(source.kind),
-                subtitle: subtitle(first?.source)) {
+                subtitle: subtitle(first?.source), rename: deviceRename) {
             GraphSourceIcon(kind: source.kind)
         }
         .draggable(GraphDrag.sourcePrefix + source.kind.key)
@@ -287,12 +296,7 @@ private struct SourceNode: View {
         }
         .contextMenu {
             if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
-                Button(String(localized: "Rename “\(name)”…")) {
-                    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
-                                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
-                        model.renameMasterChainDevice(uid, to: new)
-                    }
-                }
+                Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
             }
             if let first {
@@ -348,11 +352,18 @@ private struct MixNode: View {
 
     private var isStereo: Bool { mix.id == model.stereoMix.id }
 
+    private func renameMix() {
+        if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
+            model.updateMix(mix.id) { $0.name = name }
+        }
+    }
+
     var body: some View {
         let chain = model.mixChain(of: mix.id)
         NodeBox(id: "mix:" + mix.id.uuidString, title: title,
                 subtitle: isStereo ? String(localized: "Always there · \(model.effectsLine(chain))") : model.effectsLine(chain),
-                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isStereo) {
+                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isStereo,
+                rename: isStereo ? nil : renameMix) {
             Image(systemName: isStereo ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
         }
         .draggable(GraphDrag.mixPrefix + mix.id.uuidString)
@@ -369,11 +380,7 @@ private struct MixNode: View {
             }
             if !isStereo {
                 Divider()
-                Button("Rename…") {
-                    if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
-                        model.updateMix(mix.id) { $0.name = name }
-                    }
-                }
+                Button("Rename…") { renameMix() }
                 Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
             }
         }

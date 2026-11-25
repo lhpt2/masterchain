@@ -206,6 +206,39 @@ final class StereoRouter {
         pushMixes()
     }
 
+    /// A device made anew under the same UID (a MasterChain device renamed): its taps (captured
+    /// or dormant) take it again, live – only their description is set anew. False if Core
+    /// Audio didn't take it (then audio is set up anew).
+    func retapDevice(_ uid: String) -> Bool {
+        guard isRunning, aggregateID != kAudioObjectUnknown else { return true }
+        let key = "device:" + uid
+        let processes = CA.audioProcesses()
+        let own = CA.processObject(for: getpid()).map { [$0] } ?? []
+        var retapped = 0
+        for index in capturedApps.indices where index < appTaps.count && appTaps[index].id != kAudioObjectUnknown {
+            let dormant = capturedApps[index].isEmpty
+            guard (dormant ? dormantTargets[index] : capturedApps[index]) == key else { continue }
+            guard let made = description(for: key, tap: appTaps[index], dormant: dormant, processes: processes, own: own),
+                  Self.update(tap: appTaps[index].id, made.description),
+                  let channels = CA.tapChannelCount(appTaps[index].id), channels > 0 else {
+                NSLog("MasterChain: the tap of %@ could not take the device made anew", uid)
+                return false
+            }
+            appTaps[index].channels = channels
+            retapped += 1
+        }
+        if retapped > 0 {
+            layoutTaps()
+            NSLog("MasterChain: %ld taps of %@ took the device made anew (live)", retapped, uid)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.isRunning else { return }
+                self.layoutTaps()
+                self.verifyTapLayout()
+            }
+        }
+        return true
+    }
+
     /// Mix sources' input gains (linear, by chain key: before their chains), live.
     private var sourceInputGains: [String: Float] = [:]
 

@@ -8,7 +8,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 
 ## 1.0.2 – 2026-11-25 (Minimal)
 
-From `rust-foundation` (what applies to these editions):
+From `rust-foundation`, what applies to Minimal:
 
 - Command line: `masterchain quit`, `masterchain restart`, `masterchain restart-audio`.
 - Routing matrix (new small window; "Matrix" above the outputs): the stereo mix's L and R
@@ -16,13 +16,9 @@ From `rust-foundation` (what applies to these editions):
   left and right; "Set every point on its own" as an option.
 - Colors: "Distinct colors automatically" – colors not chosen are spread evenly over the pairs.
 - Effects window: the effects in the chain list keep their height.
-- Plugin windows: a power button left of the outputs' badge; a minimal title bar per plugin
+- EQ windows: a power button left of the outputs' badge; a minimal title bar per window
   (switching the setting applies it to all again); ⌘-drag moves the window; with minimal title
   bars switched off, the buttons and the badge go back into the title bar.
-- Racks: plugins fill the rack's width unless set otherwise ("Fit to rack" a choice of its
-  own); the panels fill the window's height; resizing the window by hand scales the plugins
-  with its width; the window no longer grows by itself (it scrolls), only shrinks to its
-  content.
 
 ## 1.0.1 – 2026-11-24
 

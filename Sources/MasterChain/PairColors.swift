@@ -169,8 +169,11 @@ struct PluginPairBadge: View {
     let slotID: UUID
 
     var body: some View {
-        if let pair = model.locateSlot(slotID)?.pair {
+        if let found = model.locateSlot(slotID) {
+            let pair = found.pair
             HStack(spacing: 4) {
+                // On/off (bypass), as in the effects window.
+                EffectPowerButton(pair: pair, slot: found.slot)
                 if let color = model.pairColor(pair) {
                     Circle().fill(color).frame(width: 9, height: 9)
                 }

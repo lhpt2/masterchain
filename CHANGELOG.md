@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Stereo mix "All interfaces": a process that plays to a MasterChain device is left out of it
+  even if it plays elsewhere too (a browser with one tab sent there) – no longer twice in the
+  mix; what it plays elsewhere then plays as without MasterChain.
 - Renaming a MasterChain device no longer sets audio up anew: renamed in place, nothing changes;
   made anew (macOS doesn't rename aggregate devices in place), its taps take the new device
   live (audio is set up anew only if Core Audio refuses).

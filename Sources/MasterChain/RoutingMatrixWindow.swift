@@ -40,8 +40,9 @@ struct RoutingMatrixView: View {
     var body: some View {
         let channels = model.outputChannelCount
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Set every point on its own (not left and right together)", isOn: $singlePoints)
+            Toggle("Route channels individually", isOn: $singlePoints)
                 .toggleStyle(.checkbox)
+                .help("Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only.")
             if channels == 0 {
                 Text("Select an output device first.").foregroundStyle(.secondary)
             } else {
@@ -49,7 +50,7 @@ struct RoutingMatrixView: View {
                     OutputMatrix(channels: 0..<channels).padding(10)
                 }
             }
-            Text("A channel plays the stereo mix (its L, its R, or both: L+R) or an input. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right.")
+            Text("A channel plays the stereo mix (its L, its R, or both: L+R) or an input. A click routes left and right together (as they are or swapped; again: off); with “Route channels individually”, only this point. ⇄ swaps a pair's left and right.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

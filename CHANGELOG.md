@@ -13,7 +13,7 @@ From `rust-foundation`, what applies to Minimal:
 - Command line: `masterchain quit`, `masterchain restart`, `masterchain restart-audio`.
 - Routing matrix (new small window; "Matrix" above the outputs): the stereo mix's L and R
   (both on a channel: L+R) and the inputs down, the output channels across; ⇄ swaps a pair's
-  left and right; "Set every point on its own" as an option.
+  left and right; "Route channels individually" as an option.
 - Colors: "Distinct colors automatically" – colors not chosen are spread evenly over the pairs.
 - Effects window: the effects in the chain list keep their height.
 - EQ windows: a power button left of the outputs' badge; a minimal title bar per window

@@ -178,10 +178,11 @@ struct InputMixerView: View {
                     .zIndex(1)
             }
             .onPreferenceChange(StereoWidthKey.self) { stereoWidth = $0 }
-            // The faders as long as they may be (2/3 of the panel), the effects (and their views)
-            // above them the rest.
-            // The faders (with pan, mute/solo and the value) at most 60 % of the panel's height.
-            .environment(\.stripTopHeight, max(120, (geo.size.height - 28) * 0.6 - 80))
+            // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
+            // unless changed with the handle above them), the effects above them the rest.
+            .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
+                                                                        share: model.mixerFaderDragShare ?? model.mixerFaderShare))
+            .environment(\.stripPanelHeight, geo.size.height - 28)
             }
         }
         .padding(14)
@@ -385,7 +386,17 @@ private struct StripFaderHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat = 240
 }
 
+private struct StripPanelHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 600
+}
+
 extension EnvironmentValues {
+    /// The height of the strips' panel (the faders' share is of it).
+    var stripPanelHeight: CGFloat {
+        get { self[StripPanelHeightKey.self] }
+        set { self[StripPanelHeightKey.self] = newValue }
+    }
+
     /// The height of a strip's fader (its meters beside it).
     var stripTopHeight: CGFloat {
         get { self[StripFaderHeightKey.self] }
@@ -415,13 +426,67 @@ private struct StripHeader<Icon: View, Title: View>: View {
 /// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the
 /// controls around it).
 private struct FaderArea<Content: View>: View {
+    @EnvironmentObject private var model: RouterModel
     @Environment(\.stripTopHeight) private var height
+    @Environment(\.stripPanelHeight) private var panelHeight
     @ViewBuilder let content: Content
+    /// The fader's height when the handle was grabbed.
+    @State private var dragStart: CGFloat?
+    @State private var hovering = false
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) { content }
             .frame(height: height)
+            .overlay(alignment: .top) { heightHandle }
     }
+
+    /// Above the fader: drag to change the height of all faders together (like the strips'
+    /// width at their edge), double-click (or its menu) for the usual height.
+    private var heightHandle: some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(active ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: 36, height: active ? 4 : 3)
+        }
+        .frame(height: 8)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        // Into the gap above the fader (not over the buttons above it).
+        .offset(y: -4)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeUpDown.set()
+            case .ended:
+                hovering = false
+                if dragStart == nil { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeUpDown.set()
+                let start = dragStart ?? height
+                dragStart = start
+                // Up: longer faders (they keep their bottom).
+                model.mixerFaderDragShare = RouterModel.mixerFaderShare(height: start - drag.translation.height, panel: panelHeight)
+            }
+            .onEnded { _ in
+                if let share = model.mixerFaderDragShare { model.mixerFaderShare = share }
+                model.mixerFaderDragShare = nil
+                dragStart = nil
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+        .contextMenu {
+            Button("Reset fader height") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+        }
+        .help("Drag to change the height of all faders; double-click for their usual height")
+        .zIndex(2)
+    }
+
+    private var active: Bool { hovering || dragStart != nil }
 }
 
 /// A strip's top part (effects and their views, outputs): what the fader leaves.

@@ -488,3 +488,5 @@
 "Rack…" = "Rack …";
 "This source is in no mix any more." = "Diese Quelle ist in keinem Mix mehr.";
 "The source's effect chain in a rack window of its own" = "Die Effektkette der Quelle in einem eigenen Rack-Fenster";
+"Reset fader height" = "Faderhöhe zurücksetzen";
+"Drag to change the height of all faders; double-click for their usual height" = "Ziehen ändert die Höhe aller Fader; Doppelklick: die übliche Höhe";

@@ -15,6 +15,8 @@ version uses too.
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
   above the knob.
 - Mixer: the values under the faders and above their knobs with their unit (dB).
+- Mixer: a handle above the faders changes the height of all faders together (drag; double-click
+  or its menu: the usual 60 % of the panel), kept.
 - Racks for the mixer's strips: a source's effect chain in a rack window of its own (the
   rack button in its FX row, or "Rack…" in its menu), like a pair's – it follows the source
   when the mixes change, reopens at launch and is kept with scenes.

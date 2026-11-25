@@ -1423,6 +1423,33 @@ final class RouterModel: ObservableObject {
 
     static let stripWidthRange: ClosedRange<CGFloat> = 80...420
 
+    /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
+    /// same for all strips; changed with the handle above the faders.
+    @Published var mixerFaderShare: Double = UserDefaults.standard.object(forKey: "mixerFaderShare") as? Double
+        ?? RouterModel.defaultMixerFaderShare {
+        didSet { defaults.set(mixerFaderShare, forKey: "mixerFaderShare") }
+    }
+    /// While the handle is dragged (saved when it ends).
+    @Published var mixerFaderDragShare: Double?
+
+    static let defaultMixerFaderShare = 0.6
+    static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
+    /// Pan, mute/solo and the value below and above the fader itself.
+    private static let faderControlsHeight: CGFloat = 80
+
+    /// A fader's height in a panel of this height at this share (at least 120 points).
+    static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
+        let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+        return max(120, panel * CGFloat(share) - faderControlsHeight)
+    }
+
+    /// The share that gives a fader this height in a panel of this height.
+    static func mixerFaderShare(height: CGFloat, panel: CGFloat) -> Double {
+        guard panel > 0 else { return defaultMixerFaderShare }
+        let share = Double((height + faderControlsHeight) / panel)
+        return min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+    }
+
     /// A strip's width: the one it was given, or `default`.
     func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
         mixerStripWidths[key].map { CGFloat($0) } ?? width

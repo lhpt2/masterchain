@@ -21,6 +21,8 @@ version uses too.
   ysfx doesn't know `gfx_ext_flags` yet; MasterChain sets it itself (`ysfx/cpp`), a patch for
   ysfx is in `ysfx/upstream`.
 - Mixer: smaller strip heads (icon and name), more room for the effects below.
+- Mixer: plugin views on or off per effect and strip (eye button at the effect, or its menu;
+  also all of a strip at once), instead of one "Plugin views" switch for the whole mixer.
 
 ## 1.3 – 2026-11-24
 

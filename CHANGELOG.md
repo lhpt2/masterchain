@@ -17,9 +17,9 @@ version uses too.
   time.
 - Stereo mix "All interfaces": processes that play only to MasterChain devices are left out of
   it (their devices are captured on their own), checked every two seconds.
-- Menu: "Channels individually" next to "Matrix" – route one channel at a time instead of a
-  stereo pair (the same switch as in the routing matrix, now called "Route channels
-  individually").
+- Menu: "Unlink stereo pairs" next to "Matrix" – route one channel at a time instead of a
+  stereo pair (the same switch as in the routing matrix, which was "Set every point on its
+  own").
 - Menu: the small output matrix in each pair's card goes across – the pair's channels down, the
   stereo mix and up to six mixes across (each with its L and R).
 - Plugin windows (JSFX, Audio Unit, EQ): a power button (on/off, bypass) in the title bar,

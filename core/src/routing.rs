@@ -129,15 +129,15 @@ pub fn pair_label(pair: usize, channel_count: usize) -> String {
     }
 }
 
-/// Pairs with at least one output that isn't off (a following pair counts like its leader).
-pub fn active_pairs(routes: &[ChannelSource], follows: &[Option<usize>]) -> Vec<usize> {
+/// Pairs with at least one output that isn't off.
+pub fn active_pairs(routes: &[ChannelSource]) -> Vec<usize> {
     let count = pair_count(routes.len());
     let routed = |p: usize| {
         routes.get(2 * p).is_some_and(|r| *r != ChannelSource::Off)
             || routes.get(2 * p + 1).is_some_and(|r| *r != ChannelSource::Off)
     };
     (0..count)
-        .filter(|&p| routed(follows.get(p).copied().flatten().unwrap_or(p)))
+        .filter(|&p| routed(p))
         .collect()
 }
 
@@ -167,8 +167,6 @@ mod tests {
         assert_eq!(pair_label(2, 5), "5");
         use ChannelSource::*;
         let routes = [Left, Right, Off, Off, Left, Right];
-        assert_eq!(active_pairs(&routes, &[None, None, None]), vec![0, 2]);
-        // 3/4 follows 1/2: active like its leader.
-        assert_eq!(active_pairs(&routes, &[None, Some(0), None]), vec![0, 1, 2]);
+        assert_eq!(active_pairs(&routes), vec![0, 2]);
     }
 }

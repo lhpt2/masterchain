@@ -4,6 +4,13 @@ MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWi
 chains and presets are compatible with the macOS version's files. On `rust-foundation` it is
 built from the same workspace as the macOS version and shares its version number.
 
+## 1.5 – 2026-11-25 (`rust-foundation`)
+
+- Aux outputs (a pair following another, after its chain) are gone – the same as on the Mac,
+  where the input mixes and the stereo mix have chains of their own now. A pair's "Follows"
+  choice is no longer there; scenes that had pairs following others load with each pair on its
+  own (with its own routing and chain).
+
 ## 1.2 – 2026-11-24 (`rust-foundation`)
 
 - The app runs on the shared engine (crate `engine`) that the macOS version uses too: routing

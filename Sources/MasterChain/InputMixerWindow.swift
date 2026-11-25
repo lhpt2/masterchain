@@ -426,23 +426,26 @@ private struct StripHeader<Icon: View, Title: View>: View {
 /// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the
 /// controls around it).
 private struct FaderArea<Content: View>: View {
+    @Environment(\.stripTopHeight) private var height
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) { content }
+            .frame(height: height)
+    }
+}
+
+/// Above a strip's pan control: drag to change the height of all faders together (like the
+/// strips' width at their edge), double-click (or its menu) for the usual height.
+private struct FaderHeightHandle: View {
     @EnvironmentObject private var model: RouterModel
     @Environment(\.stripTopHeight) private var height
     @Environment(\.stripPanelHeight) private var panelHeight
-    @ViewBuilder let content: Content
     /// The fader's height when the handle was grabbed.
     @State private var dragStart: CGFloat?
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 4) { content }
-            .frame(height: height)
-            .overlay(alignment: .top) { heightHandle }
-    }
-
-    /// Above the fader: drag to change the height of all faders together (like the strips'
-    /// width at their edge), double-click (or its menu) for the usual height.
-    private var heightHandle: some View {
         ZStack {
             Color.clear
             Capsule()
@@ -452,8 +455,6 @@ private struct FaderArea<Content: View>: View {
         .frame(height: 8)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-        // Into the gap above the fader (not over the buttons above it).
-        .offset(y: -4)
         .onContinuousHover { phase in
             switch phase {
             case .active:
@@ -483,7 +484,6 @@ private struct FaderArea<Content: View>: View {
             Button("Reset fader height") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
         }
         .help("Drag to change the height of all faders; double-click for their usual height")
-        .zIndex(2)
     }
 
     private var active: Bool { hovering || dragStart != nil }
@@ -601,6 +601,7 @@ private struct SourceStrip: View {
 
             SourceFXList(mix: mix, source: source)
 
+            FaderHeightHandle()
             PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
                 model.updateSource(source.id, in: mix.id) { $0.pan = pan }
             }
@@ -662,48 +663,90 @@ private struct SourceFXList: View {
     let source: MixSource
 
     var body: some View {
-        let chainIndex = model.sourceChain(of: source)
-        let effects = model.sourceChainEntry(source.chainKey).effects
+        StripFXList(chainIndex: model.sourceChain(of: source), effects: model.sourceChainEntry(source.chainKey).effects,
+                    stripID: source.id, place: "mixer-\(mix.id.uuidString)",
+                    rackHelp: Text("The source's effect chain in a rack window of its own"),
+                    editorHelp: Text("The source's effect chain, in the effects window"),
+                    onRack: { model.showSourceRack(source, in: mix.id) },
+                    onEditor: { model.openSourceChain(source, in: mix.id) }) {
+            // Which chain: shared, or one of its own.
+            Menu {
+                ChainChoiceMenu(mix: mix, source: source)
+            } label: {
+                Image(systemName: source.chain == nil ? "link" : "link.badge.plus")
+                    .font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(source.chain == nil
+                  ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
+                  : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
+        }
+    }
+}
+
+/// A mix's own effect chain in its strip (on the sum of its sources, before its pan and fader;
+/// the stereo mix's on all of it).
+private struct MixFXList: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+
+    var body: some View {
+        StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
+                    stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
+                    rackHelp: Text("The mix's effect chain in a rack window of its own"),
+                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
+                    onRack: { model.showMixRack(mix.id) },
+                    onEditor: { model.openMixChain(mix.id) }) {
+            EmptyView()
+        }
+    }
+}
+
+/// An effect chain in a strip as in REAPER's mixer: the effects' names (click opens one) with
+/// their power buttons and small views, buttons for the rack and the effects window, the
+/// chain's power button.
+private struct StripFXList<Link: View>: View {
+    @EnvironmentObject private var model: RouterModel
+    let chainIndex: Int?
+    let effects: [EffectSlot]
+    /// The strip (the plugin views are on or off per strip).
+    let stripID: UUID
+    /// Where the views are shown (Audio Units' interfaces are handed between places).
+    let place: String
+    let rackHelp: Text
+    let editorHelp: Text
+    let onRack: () -> Void
+    let onEditor: () -> Void
+    /// Next to "FX" (a source's choice of chain).
+    @ViewBuilder let link: () -> Link
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 2) {
                 if let chainIndex { ChainBypassToggle(pair: chainIndex) }
                 Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                // Which chain: shared, or one of its own.
-                Menu {
-                    ChainChoiceMenu(mix: mix, source: source)
-                } label: {
-                    Image(systemName: source.chain == nil ? "link" : "link.badge.plus")
-                        .font(.caption2)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(source.chain == nil
-                      ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
-                      : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
+                link()
                 Spacer(minLength: 0)
                 #if !MINIMAL
-                Button {
-                    model.showSourceRack(source, in: mix.id)
-                } label: {
+                Button(action: onRack) {
                     Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
                 }
                 .buttonStyle(.borderless)
-                .help("The source's effect chain in a rack window of its own")
+                .help(rackHelp)
                 #endif
-                Button {
-                    model.openSourceChain(source, in: mix.id)
-                } label: {
+                Button(action: onEditor) {
                     Image(systemName: "plus").font(.caption2)
                 }
                 .buttonStyle(.borderless)
-                .help("The source's effect chain, in the effects window")
+                .help(editorHelp)
             }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(effects) { slot in
                         let hasView = model.hasMixerView(slot)
-                        let showsView = hasView && model.showsMixerView(slot.id, in: source.id)
+                        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 2) {
                                 // Bypass, like in the effects window.
@@ -722,7 +765,7 @@ private struct SourceFXList: View {
                                 // Its small view in this strip, on or off (each effect, each strip).
                                 if hasView {
                                     Button {
-                                        model.setShowsMixerView(!showsView, slot.id, in: source.id)
+                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
                                     } label: {
                                         Image(systemName: showsView ? "eye" : "eye.slash")
                                             .font(.caption2)
@@ -737,20 +780,20 @@ private struct SourceFXList: View {
                             .contextMenu {
                                 if hasView {
                                     Button(showsView ? "Hide plugin view" : "Show plugin view") {
-                                        model.setShowsMixerView(!showsView, slot.id, in: source.id)
+                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
                                     }
                                     Button("Show all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: source.id) }
+                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: stripID) }
                                     }
                                     Button("Hide all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: source.id) }
+                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: stripID) }
                                     }
                                 }
                             }
                             // Like the menu's one-plugin view, small: its curve, graphics or
                             // interface – the others just as an entry.
                             if showsView {
-                                StripMiniView(slot: slot, place: "mixer-\(mix.id.uuidString)")
+                                StripMiniView(slot: slot, place: place)
                                     .opacity(slot.bypassed ? 0.5 : 1)
                             }
                         }
@@ -841,13 +884,9 @@ private struct MixStrip: View {
                 MixNameField(mix: mix)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                OutputPairsMenu(mix: mix)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(StripTop())
+            MixFXList(mix: mix)
 
+            FaderHeightHandle()
             PanControl(pan: mix.pan, stereo: true) { pan in
                 model.updateMix(mix.id) { $0.pan = pan }
             }
@@ -870,6 +909,13 @@ private struct MixStrip: View {
             }
 
             DecibelText(db: mix.volumeDB)
+
+            // Where it plays, below its fader.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                OutputPairsMenu(mix: mix)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .modifier(StripBackground(highlighted: true, key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
@@ -892,13 +938,9 @@ private struct MainMixStrip: View {
             }
             .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                MainOutputsMenu()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(StripTop())
+            MixFXList(mix: model.stereoMix)
 
+            FaderHeightHandle()
             PanControl(pan: model.mainMixPan, stereo: true) { model.mainMixPan = $0 }
 
             MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
@@ -919,6 +961,13 @@ private struct MainMixStrip: View {
             }
 
             DecibelText(db: model.mainMixVolumeDB)
+
+            // Where it plays, below its fader.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                MainOutputsMenu()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .modifier(StripBackground(highlighted: true, key: "stereo", fromLeading: true))
     }
@@ -955,7 +1004,7 @@ private struct MainOutputsMenu: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        let pairs = (0..<model.pairCount).filter { model.leader(of: $0) == nil }
+        let pairs = Array(0..<model.pairCount)
         Menu {
             ForEach(pairs, id: \.self) { pair in
                 let on = model.playsMainMix(onPair: pair)
@@ -984,8 +1033,6 @@ private struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            // All pairs; one that follows another (an aux output, without a chain of its own)
-            // gets the mix on top of what it takes over.
             ForEach(0..<model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
@@ -993,8 +1040,7 @@ private struct OutputPairsMenu: View {
                         if on { mix.outputPairs.removeAll { $0 == pair } } else { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
                     }
                 } label: {
-                    let title = model.leader(of: pair).map { String(localized: "Outputs \(model.pairLabel(pair)) (aux of \(model.pairLabel($0)))") }
-                        ?? String(localized: "Outputs \(model.pairLabel(pair))")
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
                     if on { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
             }

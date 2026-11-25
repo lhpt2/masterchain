@@ -70,8 +70,6 @@ impl Effect {
 pub struct Config {
     /// Source per output channel.
     pub routes: Vec<ChannelSource>,
-    /// Per pair: the pair whose processed signal it plays (aux outputs), or itself.
-    pub source_pair: Vec<usize>,
     /// Per pair: linear gain (volume, mute).
     pub gains: Vec<f32>,
     /// Per pair: the effects that run (bypassed ones are left out).
@@ -79,16 +77,14 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn new(routes: Vec<ChannelSource>, source_pair: Vec<usize>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
-        Self { routes, source_pair, gains, chains }
+    pub fn new(routes: Vec<ChannelSource>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
+        Self { routes, gains, chains }
     }
 
-    /// Routing, links and volume to the engine (live), the chains through its queue.
+    /// Routing and volume to the engine (live), the chains through its queue.
     fn apply(self, handle: &mut shared::Handle) {
         let params = handle.params();
         params.set_routes(&self.routes);
-        let follows: Vec<Option<usize>> = self.source_pair.iter().enumerate().map(|(p, &s)| (s != p).then_some(s)).collect();
-        params.set_follows(&follows);
         let channel_gains: Vec<f32> = (0..params.channels()).map(|c| self.gains.get(c / 2).copied().unwrap_or(0.0)).collect();
         params.set_gains(&channel_gains);
         let chains = shared::Chains(self.chains.into_iter().map(|chain| chain.into_iter().map(Effect::shared).collect()).collect());
@@ -364,7 +360,7 @@ mod tests {
         let eq = Effect { id: Uuid::new_v4(), processor: Processor::Eq(Box::new(EqProcessor::new(&EqProfile::flat(Uuid::new_v4()), 48_000.0))), input_gain: 1.0, output_gain: 0.5 };
         let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
         chains[0].push(eq);
-        let config = Config::new(routes, (0..pairs).collect(), vec![1.0; pairs], chains);
+        let config = Config::new(routes, vec![1.0; pairs], chains);
         let engine = Engine::start(&device.ports, &names, config).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         let _ = engine.meters.take();

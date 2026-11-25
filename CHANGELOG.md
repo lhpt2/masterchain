@@ -13,6 +13,9 @@ version uses too.
 
 - Menu: the small output matrix in each pair's card goes across – the pair's channels down, the
   stereo mix and up to six mixes across (each with its L and R).
+- JSFX plugin windows: a single click no longer counts as a double-click (e.g. ReEQ adding
+  points). With the plugin's small view in the mixer open too, both ran its @gfx in turn, and
+  the mixer's view told it the button was up; now only the view the mouse is in runs it.
 
 ## 1.6.1 – 2026-11-25 (`feature-firefox-tabs`)
 

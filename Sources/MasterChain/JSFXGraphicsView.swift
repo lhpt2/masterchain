@@ -157,6 +157,15 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
         let now = CACurrentMediaTime()
         guard now - lastRun >= 1.0 / Double(GraphicsLoad.frameRate(requested: node.graphicsFrameRate)) - 0.002 else { return }
+        // One plugin, several renderers (its window and its small view in the mixer): while
+        // the mouse is in one of them or a button is down there, only that one runs @gfx – the
+        // others would tell the plugin the button is up (it sees quick clicks: double-clicks).
+        let ownID = ObjectIdentifier(self)
+        if mouseInside || mouseButtons != 0 {
+            node.graphicsInputOwner = (ownID, now + 0.5)
+        } else if let owner = node.graphicsInputOwner, owner.renderer != ownID, now < owner.until {
+            return
+        }
         lastRun = now
 
         let backingScale = visible.compactMap { $0.window?.backingScaleFactor }.max() ?? 1

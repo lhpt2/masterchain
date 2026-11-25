@@ -573,45 +573,118 @@ struct RoutingView: View {
                          : Text("Input mixes on \(model.pairLabel(pair)): \(on.map { model.mixName($0) }.joined(separator: ", "))"))
     }
 
+    private var shownPairs: Int { (shownChannels + 1) / 2 }
+
+    /// One card per output pair: its label (and the driver's names), what it plays in one line,
+    /// the mixes on it; below, a row per channel with its source.
     private var rows: some View {
-        VStack(spacing: 4) {
-            ForEach(0..<shownChannels, id: \.self) { channel in
-                HStack(spacing: 8) {
-                    // Channels of a pair share its color (when color coding is on).
-                    PairColorBar(pair: channel / 2)
-                    Text(name(channel))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                    Picker("", selection: Binding(
-                        get: { model.source(for: channel) },
-                        set: { model.setSource($0, for: channel) }
-                    )) {
-                        ForEach(ChannelSource.allCases) { source in
-                            Text(LocalizedStringKey(source.label)).tag(source)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 170)
-                    inputMenu(channel: channel)
-                    if !model.inputMixes.isEmpty {
-                        if channel % 2 == 0, channel / 2 < model.pairCount {
-                            mixesMenu(pair: channel / 2)
-                        } else {
-                            Color.clear.frame(width: 30)
-                        }
-                    }
-                }
-                .frame(height: 24)
-                // Visually group pairs: 1/2 | 3/4 | …
-                if channel % 2 == 1, channel < shownChannels - 1 {
-                    Divider().opacity(0.4)
-                }
+        VStack(spacing: 6) {
+            ForEach(0..<shownPairs, id: \.self) { pair in
+                pairCard(pair)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func pairCard(_ pair: Int) -> some View {
+        let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
+        let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
+        return HStack(spacing: 0) {
+            // The pair's color (when color coding is on).
+            if model.colorCodePairs {
+                PairColorBar(pair: pair, width: 4)
+                    .padding(.trailing, 6)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(model.pairLabel(pair))
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                    if let names = pairNames(2 * pair) {
+                        Text(names)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    Text(summary(pair, channels: channels))
+                        .font(.caption)
+                        .foregroundStyle(off ? .tertiary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if !model.inputMixes.isEmpty, pair < model.pairCount {
+                        mixesMenu(pair: pair)
+                    }
+                }
+                ForEach(channels, id: \.self) { channel in
+                    HStack(spacing: 8) {
+                        // The channel's side and number.
+                        Text(channels.count == 1 ? "\(channel + 1)" : (channel % 2 == 0 ? "L \(channel + 1)" : "R \(channel + 1)"))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 38, alignment: .leading)
+                            .help(Text(name(channel)))
+                        Picker("", selection: Binding(
+                            get: { model.source(for: channel) },
+                            set: { model.setSource($0, for: channel) }
+                        )) {
+                            ForEach(ChannelSource.allCases) { source in
+                                Text(LocalizedStringKey(source.label)).tag(source)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 170)
+                        inputMenu(channel: channel)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 22)
+                }
+            }
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
+        .opacity(off ? 0.65 : 1)
+    }
+
+    /// What a pair plays, in one line: the stereo mix (as L/R, mono, or one side), inputs, the
+    /// mixes on it, and how many effects its chain runs.
+    private func summary(_ pair: Int, channels: [Int]) -> String {
+        let sources = channels.map { model.source(for: $0) }
+        var parts: [String] = []
+        let fromMix = sources.filter { $0 == .left || $0 == .right || $0 == .mono }
+        if !fromMix.isEmpty {
+            let how: String
+            if sources == [.left, .right] {
+                how = String(localized: "Stereo mix")
+            } else if fromMix.allSatisfy({ $0 == .mono }) {
+                how = String(localized: "Stereo mix (mono)")
+            } else {
+                how = String(localized: "Stereo mix (\(sources.map { short($0) }.joined(separator: "/")))")
+            }
+            parts.append(how)
+        }
+        let inputs = sources.compactMap(\.inputIndex).map { String(localized: "In \($0 + 1)") }
+        if !inputs.isEmpty { parts.append(inputs.joined(separator: "/")) }
+        let mixes = model.mixes(onPair: pair).map { model.mixName($0) }
+        parts += mixes
+        if parts.isEmpty { return String(localized: "Off") }
+        let effects = model.chain(for: pair).filter { !$0.bypassed }.count
+        var line = parts.joined(separator: " + ")
+        if effects > 0 { line += " · " + String(localized: "\(effects) FX") }
+        return line
+    }
+
+    private func short(_ source: ChannelSource) -> String {
+        switch source {
+        case .left: return "L"
+        case .right: return "R"
+        case .mono: return "L+R"
+        case .off: return "–"
+        default: return source.inputIndex.map { String(localized: "In \($0 + 1)") } ?? "?"
+        }
     }
 
     /// The driver's own names of a pair's channels (without "5: "), e.g. "Line Out 5/6";

@@ -483,7 +483,11 @@ final class RouterModel: ObservableObject {
 
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
     @Published var minimalTitleBars: Bool {
-        didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
+        didSet {
+            defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
+            // Switched for all: every plugin window follows (their own choices go).
+            if minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
+        }
     }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {

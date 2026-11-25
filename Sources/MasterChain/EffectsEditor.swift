@@ -35,8 +35,14 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Shown on a chain with the plugin browser (Minimal: a 10-band EQ added right away).
-    func showBrowser(pair: Int) {
-        show(pair: pair, slot: nil)
+    func showBrowser(pair: Int, replacing slotID: UUID? = nil) {
+        show(pair: pair, slot: slotID)
+        #if !MINIMAL
+        if let slotID {
+            selection.jsfxBrowser = .replace(slotID: slotID)
+            return
+        }
+        #endif
         guard model.chain(for: pair).count < EffectChain.maxSlotsPerPair else { return }
         #if MINIMAL
         if let id = model.addEQ(to: pair) { selection.slotID = id }

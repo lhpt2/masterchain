@@ -849,6 +849,17 @@ private struct StripFXList<Link: View>: View {
                             // (moved; with ⌘ held: duplicated).
                             .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
                             .contextMenu {
+                                if let chainIndex {
+                                    Button("Open") { model.openEffect(slot.id, in: chainIndex) }
+                                    Button(slot.bypassed ? "Turn on" : "Bypass") {
+                                        model.updateSlot(slot.id, in: chainIndex) { $0.bypassed.toggle() }
+                                    }
+                                    #if !MINIMAL
+                                    Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
+                                    #endif
+                                    Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
+                                    Divider()
+                                }
                                 if hasView {
                                     Button(showsView ? "Hide plugin view" : "Show plugin view") {
                                         model.setShowsMixerView(!showsView, slot.id, in: stripID)

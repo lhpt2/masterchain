@@ -289,7 +289,12 @@ final class RouterModel: ObservableObject {
     private func loadMixes() {
         let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
         sourceChains = setup.chains
-        inputMixes = setup.mixes
+        // Names saved with spaces at their ends (before they were trimmed) without them.
+        inputMixes = setup.mixes.map { mix in
+            var mix = mix
+            mix.name = mix.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return mix
+        }
         stereoMix = setup.main
         mainMixVolumeDB = setup.mainVolumeDB
         mainMixMuted = setup.mainMuted
@@ -1052,10 +1057,11 @@ final class RouterModel: ObservableObject {
 
     /// A mix's name (as in the routing).
     func mixName(_ index: Int) -> String {
-        guard index < inputMixes.count, !inputMixes[index].name.isEmpty else { return String(localized: "Mix \(index + 1)") }
-        return inputMixes[index].name
+        let name = index < inputMixes.count ? inputMixes[index].name.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return name.isEmpty ? String(localized: "Mix \(index + 1)") : name
     }
 
+    /// Every change of a mix goes through here (names without spaces at their ends).
     func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
         if id == stereoMix.id {
             var mix = stereoMix

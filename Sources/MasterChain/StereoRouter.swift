@@ -449,6 +449,7 @@ final class StereoRouter {
         }
         do {
             // Every device: a global stereo tap (no device of its own to follow).
+            capturesAll = captureAll
             try createTap(deviceUID: captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID()))
             capturedUID = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
             try createAggregate(outputDeviceUID: outputDeviceUID)
@@ -471,6 +472,7 @@ final class StereoRouter {
                 self.verifyTapLayout()
             }
             observeFormatChanges(outputDeviceUID: outputDeviceUID)
+            followMasterChainDevicePlayers()
             isRunning = true
         } catch {
             stop()
@@ -482,6 +484,8 @@ final class StereoRouter {
     private var lastStop: Date?
 
     func stop() {
+        exclusionTimer?.invalidate()
+        exclusionTimer = nil
         removeListeners()
         if aggregateID != kAudioObjectUnknown {
             lastStop = Date()
@@ -553,7 +557,37 @@ final class StereoRouter {
     /// The processes the main tap leaves out: ourselves and the captured applications'.
     private func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
-        return own + appProcesses.flatMap { $0 }.sorted()
+        return own + (appProcesses.flatMap { $0 } + onlyOnMasterChainDevices()).sorted()
+    }
+
+    /// Capturing every interface: the processes that play only to MasterChain devices (a
+    /// browser's tab sent to one, an app set to one) – their devices are captured on their own,
+    /// the global tap would take them a second time. (A process that plays elsewhere too stays
+    /// in it.)
+    private func onlyOnMasterChainDevices() -> [AudioObjectID] {
+        guard capturesAll else { return [] }
+        return CA.audioProcessInfos().filter { process in
+            !process.outputDevices.isEmpty && process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) }
+        }.map(\.object)
+    }
+
+    /// Capturing every interface (a global tap), not one device.
+    private var capturesAll = false
+    /// Capturing every interface: the processes' devices change without the process list
+    /// changing (a tab sent to a MasterChain device) – checked every two seconds.
+    private var exclusionTimer: Timer?
+
+    private func followMasterChainDevicePlayers() {
+        exclusionTimer?.invalidate()
+        exclusionTimer = nil
+        guard capturesAll else { return }
+        exclusionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self, self.isRunning, self.tapID != kAudioObjectUnknown else { return }
+            let excluded = self.excludedProcesses(self.mutedCaptureProcesses)
+            if excluded != self.mainTapExcluded, Self.update(tap: self.tapID, self.mainTapDescription(excluding: excluded)) {
+                self.mainTapExcluded = excluded
+            }
+        }
     }
 
     private func createTap(deviceUID: String?) throws {

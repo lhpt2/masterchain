@@ -11,9 +11,9 @@
 - **Fewer audio restarts – what's left** – format changes (sample rate, channels) still set
   audio up anew; an application started after audio was set up gets a tap of its own when it
   is first captured.
-- **"All interfaces" as the stereo mix** – a global tap takes every application wherever it
-  plays; what plays to a MasterChain device may then be captured twice (by the device's
-  capture too): leave the MasterChain devices out of it.
+- **"All interfaces" as the stereo mix – what's left** – what plays only to MasterChain devices
+  is left out; a process that plays to a MasterChain device and elsewhere too (a browser with
+  one tab sent there) still comes into the stereo mix with all of it.
 
 ## macOS app
 

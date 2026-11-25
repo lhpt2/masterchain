@@ -15,6 +15,8 @@ version uses too.
   every MasterChain device gets a dormant tap right away (six places stay free). Capturing one
   of them later takes that tap over – the aggregate device isn't reconfigured, also the first
   time.
+- Stereo mix "All interfaces": processes that play only to MasterChain devices are left out of
+  it (their devices are captured on their own), checked every two seconds.
 - Menu: "Channels individually" next to "Matrix" – route one channel at a time instead of a
   stereo pair (the same switch as in the routing matrix, now called "Route channels
   individually").

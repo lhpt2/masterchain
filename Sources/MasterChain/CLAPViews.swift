@@ -107,4 +107,53 @@ struct CLAPParameterList: View {
         }
     }
 }
+#if AUDIO_UNITS
+/// "Use the CLAP version" / "Use the Audio Unit version" – when the same plugin is installed in
+/// the other format (a menu entry; nothing otherwise).
+struct OtherFormatButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+
+    var body: some View {
+        if let slot = model.locateSlot(slotID)?.slot, let alternative = model.formatAlternative(for: slot) {
+            Button(String(localized: "Use the \(alternative.formatName) version")) { model.useOtherFormat(slotID) }
+                .help("The same plugin in its other format, in this place – with its settings where they carry over")
+        }
+    }
+}
+
+/// In the effects window: the offer to use the other format when the plugin couldn't be loaded,
+/// and what was taken over after a change.
+struct OtherFormatNotice: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+
+    var body: some View {
+        if let note = model.formatNotes[slotID] {
+            HStack(alignment: .firstTextBaseline) {
+                Label(note, systemImage: "arrow.left.arrow.right")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button { model.formatNotes[slotID] = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Hide this note")
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.1)))
+        } else if model.pluginFailed(slotID), let slot = model.locateSlot(slotID)?.slot,
+                  let alternative = model.formatAlternative(for: slot) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(String(localized: "This plugin is installed as \(alternative.formatName) – use that instead?"),
+                      systemImage: "arrow.left.arrow.right")
+                    .font(.callout)
+                Spacer()
+                Button(String(localized: "Use the \(alternative.formatName) version")) { model.useOtherFormat(slotID) }
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.12)))
+        }
+    }
+}
+#endif
 #endif

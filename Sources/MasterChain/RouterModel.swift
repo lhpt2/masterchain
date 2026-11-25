@@ -403,6 +403,10 @@ final class RouterModel: ObservableObject {
     private var effectNodes: [UUID: EffectNode] = [:]
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
     @Published private(set) var jsfxErrors: [UUID: String] = [:]
+    /// Per slot: what was taken over when its plugin changed format (shown in the effects window).
+    @Published var formatNotes: [UUID: String] = [:]
+    /// Per slot: parameters (by name) to carry over once its plugin in the other format is loaded.
+    private var pendingFormatParams: [UUID: [PluginFormats.Parameter]] = [:]
     /// Whether input/output gain knobs and meters are shown for each effect.
     @Published var showGainStaging: Bool {
         didSet { defaults.set(showGainStaging, forKey: Keys.showGainStaging) }
@@ -3121,6 +3125,15 @@ final class RouterModel: ObservableObject {
             jsfxErrors[slot.id] = nil
             failedCLAP[slot.id] = nil
             appliedCLAPParams[slot.id] = params
+            // Moved from the plugin's other format without its state: its values by name.
+            if let source = pendingFormatParams.removeValue(forKey: slot.id) {
+                let target = node.params.map { PluginFormats.Parameter(name: $0.name, min: $0.min, max: $0.max,
+                                                                       value: node.value($0.id) ?? $0.defaultValue) }
+                let transferred = PluginFormats.transfer(from: source, to: target)
+                for (index, value) in transferred { node.set(node.params[index].id, value) }
+                formatNotes[slot.id] = String(localized: "Taken over from the other format: \(transferred.count) of \(source.count) parameters (by name); the rest of its settings start fresh.")
+                // Kept with the slot at the next state copy.
+            }
             return node
         } catch {
             jsfxErrors[slot.id] = error.localizedDescription
@@ -3165,6 +3178,103 @@ final class RouterModel: ObservableObject {
     func revealCLAPFolder() {
         try? FileManager.default.createDirectory(at: CLAPHost.userFolder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(CLAPHost.userFolder)
+    }
+    #endif
+
+    #if CLAP && AUDIO_UNITS
+    /// The same plugin in the other format, installed: a CLAP effect for an Audio Unit, or an
+    /// Audio Unit for a CLAP effect (see `PluginFormats`).
+    enum FormatAlternative {
+        case clap(CLAPEffect)
+        case audioUnit(AUComponent)
+
+        var formatName: String {
+            switch self {
+            case .clap: return "CLAP"
+            case .audioUnit: return "Audio Unit"
+            }
+        }
+    }
+
+    /// The installed Audio Units, kept a minute (asking macOS takes a moment; menus ask often).
+    private var cachedAudioUnits: (time: Date, units: [AUComponent])?
+
+    private var installedAudioUnits: [AUComponent] {
+        if let cached = cachedAudioUnits, Date().timeIntervalSince(cached.time) < 60 { return cached.units }
+        let units = availableAudioUnits()
+        cachedAudioUnits = (Date(), units)
+        return units
+    }
+
+    func formatAlternative(for slot: EffectSlot) -> FormatAlternative? {
+        switch slot.kind {
+        case .audioUnit(let component, _):
+            return CLAPHost.installed().first {
+                PluginFormats.isSamePlugin(name: component.name, vendor: component.manufacturerName,
+                                           clapName: $0.name, clapVendor: $0.vendor, clapID: $0.id)
+            }.map { .clap($0) }
+        case .clap(let id, let name, _, _):
+            let vendor = CLAPHost.installed().first { $0.id == id }?.vendor
+            return installedAudioUnits.first {
+                PluginFormats.isSamePlugin(name: $0.name, vendor: $0.manufacturerName, clapName: name, clapVendor: vendor, clapID: id)
+            }.map { .audioUnit($0) }
+        default:
+            return nil
+        }
+    }
+
+    /// Whether a slot's plugin couldn't be loaded (e.g. it isn't installed here).
+    func pluginFailed(_ slotID: UUID) -> Bool {
+        auErrors[slotID] != nil || jsfxErrors[slotID] != nil
+    }
+
+    /// Puts the same plugin in its other format in the slot's place (bypass, gain staging and
+    /// dry/wet stay): with its whole state if the plugin keeps the same in both (JUCE), else its
+    /// parameters by name (when it was loaded). A note in the effects window says which.
+    func useOtherFormat(_ slotID: UUID) {
+        captureAudioUnitStates() // the latest settings into the slots
+        guard let found = locateSlot(slotID), let alternative = formatAlternative(for: found.slot) else { return }
+        let pair = found.pair
+        formatNotes[slotID] = nil
+        switch (found.slot.kind, alternative) {
+        case (.audioUnit(let component, let state), .clap(let effect)):
+            let clapState = state.flatMap(PluginFormats.clapState(fromAudioUnitState:))
+            if clapState == nil {
+                let parameters = (audioUnit(slotID)?.parameterTree?.allParameters ?? []).filter { $0.flags.contains(.flag_IsWritable) }
+                pendingFormatParams[slotID] = parameters.map {
+                    PluginFormats.Parameter(name: $0.displayName, min: Double($0.minValue), max: Double($0.maxValue), value: Double($0.value))
+                }
+            }
+            NSLog("MasterChain: %@ (AU) → CLAP %@ (%@)", component.name, effect.id, clapState == nil ? "parameters" : "state")
+            updateSlot(slotID, in: pair) { $0.kind = .clap(id: effect.id, name: effect.name, params: [:], state: clapState) }
+            if clapState != nil {
+                formatNotes[slotID] = String(localized: "Taken over from the Audio Unit with its whole state.")
+            } else if pendingFormatParams[slotID]?.isEmpty != false {
+                pendingFormatParams[slotID] = nil
+                formatNotes[slotID] = String(localized: "The Audio Unit's settings couldn't be taken over (it isn't loaded, and its state isn't readable for the other format): the CLAP effect starts with its defaults.")
+            }
+        case (.clap(let id, _, _, let state), .audioUnit(let component)):
+            let auState = state.flatMap {
+                PluginFormats.audioUnitState(fromCLAPState: $0, type: component.type, subtype: component.subtype,
+                                             manufacturer: component.manufacturer, name: component.name)
+            }
+            // The state is JUCE's for JUCE plugins only: the values by name go along in any case
+            // when the CLAP effect is loaded (they win where the state didn't apply).
+            if let node = clapNode(slotID) {
+                pendingFormatParams[slotID] = node.params.map {
+                    PluginFormats.Parameter(name: $0.name, min: $0.min, max: $0.max, value: node.value($0.id) ?? $0.defaultValue)
+                }
+            }
+            NSLog("MasterChain: CLAP %@ → %@ (AU)", id, component.name)
+            updateSlot(slotID, in: pair) { $0.kind = .audioUnit(component, state: auState) }
+            if pendingFormatParams[slotID] == nil {
+                formatNotes[slotID] = auState != nil
+                    ? String(localized: "Taken over from the CLAP effect with its state (if the plugin keeps the same in both formats).")
+                    : String(localized: "The CLAP effect's settings couldn't be taken over: the Audio Unit starts with its defaults.")
+            }
+        default:
+            return
+        }
     }
     #endif
 
@@ -3565,6 +3675,16 @@ final class RouterModel: ObservableObject {
                 if loaded.state != nil {
                     AUNode.applyState(loaded.state, to: node.unit)
                     node.notifyParametersChanged()
+                }
+                // Moved from the plugin's other format without its state: its values by name.
+                if let source = pendingFormatParams.removeValue(forKey: slot.id) {
+                    let parameters = (node.unit.parameterTree?.allParameters ?? []).filter { $0.flags.contains(.flag_IsWritable) }
+                    let target = parameters.map { PluginFormats.Parameter(name: $0.displayName, min: Double($0.minValue),
+                                                                          max: Double($0.maxValue), value: Double($0.value)) }
+                    let values = PluginFormats.transfer(from: source, to: target)
+                    for (index, value) in values { parameters[index].value = AUValue(value) }
+                    node.notifyParametersChanged()
+                    formatNotes[slot.id] = String(localized: "Taken over from the other format: \(values.count) of \(source.count) parameters (by name); the rest of its settings start fresh.")
                 }
                 auErrors[slot.id] = nil
                 return node

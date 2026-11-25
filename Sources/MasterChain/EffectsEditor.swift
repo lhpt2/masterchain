@@ -485,6 +485,9 @@ struct EffectsEditorView: View {
                 Divider()
             }
             #else
+            #if CLAP && AUDIO_UNITS
+            OtherFormatButton(slotID: slot.id)
+            #endif
             Button("Replace…") {
                 selection.slotID = slot.id
                 selection.jsfxBrowser = .replace(slotID: slot.id)
@@ -499,6 +502,13 @@ struct EffectsEditorView: View {
 
     @ViewBuilder
     private var detail: some View {
+        #if CLAP && AUDIO_UNITS
+        // The same plugin in its other format: offered when this one couldn't be loaded (e.g. it
+        // isn't installed here); what was taken over after a change.
+        if let slot = selectedSlot {
+            OtherFormatNotice(slotID: slot.id)
+        }
+        #endif
         if let slot = selectedSlot, model.showGainStaging {
             GainStagingStrip(slot: slot, pair: selection.pair)
             Divider()

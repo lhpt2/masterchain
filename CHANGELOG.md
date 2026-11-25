@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
+  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
+  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
+  plugin is recognized by name and vendor; its whole state carries over for plugins made with
+  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
+  when it was loaded). A note says what was taken over.
 - CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
   Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
   /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their

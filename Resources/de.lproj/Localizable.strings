@@ -664,3 +664,12 @@
 "Opens ~/Library/Audio/Plug-Ins/CLAP – put CLAP plugins (.clap) there (or in /Library/Audio/Plug-Ins/CLAP)." = "Öffnet ~/Library/Audio/Plug-Ins/CLAP – CLAP-Plugins (.clap) dort ablegen (oder in /Library/Audio/Plug-Ins/CLAP).";
 "All CLAP (%lld)" = "Alle CLAP (%lld)";
 "This CLAP effect has no adjustable parameters." = "Dieser CLAP-Effekt hat keine einstellbaren Parameter.";
+"Use the %@ version" = "%@-Version verwenden";
+"The same plugin in its other format, in this place – with its settings where they carry over" = "Dasselbe Plugin im anderen Format an dieser Stelle – mit seinen Einstellungen, soweit sie sich übertragen lassen";
+"This plugin is installed as %@ – use that instead?" = "Dieses Plugin ist als %@ installiert – stattdessen verwenden?";
+"Hide this note" = "Hinweis ausblenden";
+"Taken over from the other format: %lld of %lld parameters (by name); the rest of its settings start fresh." = "Aus dem anderen Format übernommen: %lld von %lld Parametern (nach Namen); die übrigen Einstellungen beginnen neu.";
+"Taken over from the Audio Unit with its whole state." = "Vom Audio Unit mit seinem ganzen Zustand übernommen.";
+"The Audio Unit's settings couldn't be taken over (it isn't loaded, and its state isn't readable for the other format): the CLAP effect starts with its defaults." = "Die Einstellungen des Audio Units ließen sich nicht übernehmen (es ist nicht geladen, und sein Zustand ist für das andere Format nicht lesbar): Der CLAP-Effekt startet mit seinen Standardwerten.";
+"Taken over from the CLAP effect with its state (if the plugin keeps the same in both formats)." = "Vom CLAP-Effekt mit seinem Zustand übernommen (sofern das Plugin in beiden Formaten denselben verwendet).";
+"The CLAP effect's settings couldn't be taken over: the Audio Unit starts with its defaults." = "Die Einstellungen des CLAP-Effekts ließen sich nicht übernehmen: Das Audio Unit startet mit seinen Standardwerten.";

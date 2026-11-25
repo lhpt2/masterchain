@@ -858,6 +858,9 @@ private struct StripFXList<Link: View>: View {
                                     #if !MINIMAL
                                     Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
                                     #endif
+                                    #if CLAP && AUDIO_UNITS
+                                    OtherFormatButton(slotID: slot.id)
+                                    #endif
                                     Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
                                     Divider()
                                 }

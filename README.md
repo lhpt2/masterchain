@@ -402,6 +402,11 @@ version: bypass, gain staging, dry/wet with their latency, Out = In. Their param
 state (CLAP state extension) is saved with the slot, chains and scenes – in the Linux version's
 format, so chains move between the two. Not yet on the Mac: the plugins' own windows.
 
+A plugin installed both as Audio Unit and as CLAP can switch format in place (*Use the CLAP
+version* / *Use the Audio Unit version* in the effect's context menu; offered in the effects
+window when the plugin of a loaded chain or scene isn't installed here, but its other format is).
+Its whole state carries over for plugins made with JUCE, else its parameters by name.
+
 ### Input mixer
 
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the

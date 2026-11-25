@@ -756,6 +756,7 @@ final class RouterModel: ObservableObject {
         loadVolumes()
         loadEffects()
         loadMixes()
+        moveInputRoutesIntoMixes()
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
@@ -1841,6 +1842,8 @@ final class RouterModel: ObservableObject {
         pairColors = state.pairColors
         if let capture = state.capture { captureUID = capture.uid }
         let mixerSlots = state.mixer.map(applyMixer) ?? []
+        // After the scene's mixes: its inputs played on channels go through mixes.
+        moveInputRoutesIntoMixes()
         if sceneIncludesDisplay, let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
@@ -3419,6 +3422,34 @@ final class RouterModel: ObservableObject {
     private func loadRoutes() {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
+        moveInputRoutesIntoMixes()
+    }
+
+    /// Inputs reach the outputs only through a mix. A channel that plays an input itself (set
+    /// by an earlier version, or a scene from it) gets a mix of that input instead ("Input n",
+    /// made once and used again), its left on that channel; the channel itself goes off.
+    func moveInputRoutesIntoMixes() {
+        let channels = routes.indices.filter { routes[$0].inputIndex != nil }
+        guard !channels.isEmpty else { return }
+        var changed = routes
+        for channel in channels {
+            guard let input = routes[channel].inputIndex else { continue }
+            let name = String(localized: "Input \(input + 1)")
+            let kind = MixSource.Kind.input(channel: input)
+            var index = inputMixes.firstIndex { $0.name == name && $0.sources.count == 1 && $0.sources[0].kind == kind }
+            if index == nil, inputMixes.count < InputMix.maxMixes {
+                inputMixes.append(InputMix(name: name, sources: [MixSource(kind: kind)]))
+                index = inputMixes.count - 1
+            }
+            guard let index else { continue }
+            let pair = channel / 2
+            let point = channel % 2 == 0 ? InputMix.RouteBit.leftToLeft : InputMix.RouteBit.leftToRight
+            let bits = inputMixes[index].outputPairs.contains(pair) ? inputMixes[index].routes(onPair: pair) : 0
+            setMixRoutes(index, onPair: pair, bits | point)
+            changed[channel] = .off
+        }
+        routes = changed
+        NSLog("MasterChain: %ld channels played an input directly; they play it through a mix now", channels.count)
     }
 
     func toggleRunning() { isRunning ? stop() : start() }

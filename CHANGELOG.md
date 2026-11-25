@@ -25,6 +25,13 @@ version uses too.
   the mixes' and the stereo mix's outputs, nothing in the sources').
 - Rename the mixes and the MasterChain devices in the mixer (their strips' menus) and in the
   graph (the nodes' menus) too.
+- Inputs reach the outputs only through a mix (on macOS): a channel no longer plays an input
+  itself. Channels that did (earlier settings, scenes) get a mix of that input ("Input n").
+- Routing matrix in two parts: the input routing (applications, inputs and MasterChain
+  devices into the mixes and the stereo mix) and the output routing (the stereo mix and the
+  mixes onto the outputs).
+- Menu: each output pair's card shows a small output matrix (the stereo mix and the first two
+  mixes onto its channels) instead of the Off/L/R/L+R buttons; more mixes: the routing matrix.
 - Menu: the outputs' routing as one card per output pair – its label and the driver's names,
   what it plays in one line (the stereo mix as L/R, mono or one side, inputs, the mixes on it,
   how many effects its chain runs); below, a row per channel (L/R and its

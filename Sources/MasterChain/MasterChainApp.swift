@@ -511,52 +511,8 @@ struct RoutingView: View {
     private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
-    /// Plays one of the device's inputs (mono) or a side of an input mix on this output
-    /// instead of the stereo mix.
-    @ViewBuilder
-    private func inputMenu(channel: Int) -> some View {
-        let names = model.inputNames
-        let current = model.source(for: channel).inputIndex
-        let mixSide = model.source(for: channel).mixSide
-        if names.isEmpty && current == nil && mixSide == nil {
-            Color.clear.frame(width: 44)
-        } else {
-            Menu {
-                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
-                    Button {
-                        model.setSource(.input(index), for: channel)
-                    } label: {
-                        if current == index { Label(name, systemImage: "checkmark") } else { Text(name) }
-                    }
-                }
-                if let current, current >= names.count {
-                    // Saved for an input this device doesn't have (plays silence).
-                    Label(String(localized: "Input \(current + 1)"), systemImage: "checkmark")
-                }
-                if let mixSide {
-                    // Set by an earlier version: a mix as the channel's source (mixes are chosen
-                    // per pair now, with the mixes button).
-                    Label("\(model.mixName(mixSide.index)) \(mixSide.right ? "R" : "L")", systemImage: "checkmark")
-                }
-            } label: {
-                if let current {
-                    Text("In \(current + 1)").monospacedDigit()
-                } else if let mixSide {
-                    Text("M\(mixSide.index + 1)\(mixSide.right ? "R" : "L")").monospacedDigit()
-                } else {
-                    Image(systemName: "mic")
-                }
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .frame(width: 44)
-            .foregroundStyle(current == nil && mixSide == nil ? .secondary : .primary)
-            .help(current.map { Text("Plays input \($0 + 1) (mono) – choose L, R or L+R for the stereo mix again") }
-                  ?? mixSide.map { Text("Plays input mix \($0.index + 1) (\($0.right ? "R" : "L")) – choose L, R or L+R for the stereo mix again") }
-                  ?? Text("Play one of the device's inputs (mono) on this output instead of the stereo mix"))
-        }
-    }
+    /// How many mixes each pair's card shows (the others: in the routing matrix).
+    private static let mixesInMenu = 2
 
     private var shownPairs: Int { (shownChannels + 1) / 2 }
 
@@ -599,77 +555,33 @@ struct RoutingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                ForEach(channels, id: \.self) { channel in
-                    HStack(spacing: 8) {
-                        // The channel's side and number.
-                        Text(channels.count == 1 ? "\(channel + 1)" : (channel % 2 == 0 ? "L \(channel + 1)" : "R \(channel + 1)"))
-                            .font(.caption.monospacedDigit())
+                // A small output matrix: the stereo mix and the first mixes onto this pair's
+                // channels (all of them in the routing matrix).
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: 120, height: 1)
+                    ForEach(channels, id: \.self) { channel in
+                        Text(channels.count == 1 ? "\(channel + 1)" : (channel % 2 == 0 ? "L" : "R"))
+                            .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .frame(width: 38, alignment: .leading)
+                            .frame(width: 18)
                             .help(Text(name(channel)))
-                        Picker("", selection: Binding(
-                            get: { model.source(for: channel) },
-                            set: { model.setSource($0, for: channel) }
-                        )) {
-                            ForEach(ChannelSource.allCases) { source in
-                                Text(LocalizedStringKey(source.label)).tag(source)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 170)
-                        inputMenu(channel: channel)
-                        Spacer(minLength: 0)
                     }
-                    .frame(height: 22)
+                    Spacer(minLength: 0)
+                    if model.inputMixes.count > Self.mixesInMenu {
+                        Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                    }
                 }
-                // The mixes: a button each, routed here or not (like the stereo mix's sources
-                // above, per pair).
-                if !model.inputMixes.isEmpty, pair < model.pairCount {
-                    mixButtons(pair: pair)
-                }
+                OutputMatrix(channels: channels.first!..<(channels.last! + 1),
+                             mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
+                             cell: 18, labelWidth: 120, showsHeader: false)
             }
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
-    }
-
-    /// A button per input mix: on (routed to this pair, through its chain) or off.
-    private func mixButtons(pair: Int) -> some View {
-        let on = model.mixes(onPair: pair)
-        return HStack(spacing: 4) {
-            Text("Mixes")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 38, alignment: .leading)
-            ForEach(model.inputMixes.indices, id: \.self) { index in
-                let routed = on.contains(index)
-                let color = model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor
-                Button {
-                    model.setMix(index, onPair: pair, !routed)
-                } label: {
-                    Text(model.mixName(index))
-                        .font(.caption)
-                        .lineLimit(1)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .foregroundStyle(routed ? Color.white : Color.primary)
-                        .background(Capsule().fill(routed ? color : Color.secondary.opacity(0.15)))
-                        .overlay(Capsule().stroke(color.opacity(routed ? 0 : 0.6), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .help(routed ? Text("\(model.mixName(index)) plays on \(model.pairLabel(pair)) – click: off")
-                             : Text("\(model.mixName(index)) doesn't play on \(model.pairLabel(pair)) – click: on"))
-            }
-            Spacer(minLength: 0)
-            Button { model.showMixer() } label: {
-                Image(systemName: "slider.vertical.3").font(.caption)
-            }
-            .buttonStyle(.borderless)
-            .help("Input mixer")
-        }
     }
 
     /// What a pair plays, in one line: the stereo mix (as L/R, mono, or one side), inputs, the

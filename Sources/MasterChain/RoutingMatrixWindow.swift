@@ -2,11 +2,11 @@ import AppKit
 import MasterChainCore
 import SwiftUI
 
-/// A small routing matrix, as in REAPER: the output channels across (grouped by pair), what
-/// can play on them down – the stereo mix's L and R (both on a channel: L+R), the interface's
-/// inputs (one per channel), the input mixes' L and R. A click sets a pair's left and right
-/// together (as they are, or swapped), or – with every point on its own – just that point.
-/// ⇄ swaps a pair's left and right.
+/// A small routing matrix, as in REAPER, in two parts: the input routing (applications, inputs
+/// and MasterChain devices into the mixes and the stereo mix) and the output routing (the
+/// stereo mix's and the mixes' L and R onto the output channels; a click sets a pair's left and
+/// right together, or – with every point on its own – just that point; ⇄ swaps a pair's left
+/// and right). Inputs reach the outputs only through a mix.
 @MainActor
 final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
@@ -40,66 +40,197 @@ struct RoutingMatrixView: View {
     /// are, or swapped).
     @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
 
-    private let cell: CGFloat = 24
-    private let labelWidth: CGFloat = 150
-
     var body: some View {
         let channels = model.outputChannelCount
-        let pairs = (channels + 1) / 2
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("Set every point on its own (not left and right together)", isOn: $singlePoints)
-                .toggleStyle(.checkbox)
-            if channels == 0 {
-                Text("Select an output device first.").foregroundStyle(.secondary)
-            } else {
-                ScrollView([.horizontal, .vertical]) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        header(pairs: pairs, channels: channels)
-                        section(String(localized: "Stereo mix"))
-                        stereoRow(right: false, channels: channels)
-                        stereoRow(right: true, channels: channels)
-                        if !model.inputNames.isEmpty {
-                            section(String(localized: "Inputs"))
-                            ForEach(Array(model.inputNames.enumerated()), id: \.offset) { index, name in
-                                sourceRow(name, .input(index), channels: channels)
-                            }
-                        }
-                        if !model.inputMixes.isEmpty {
-                            section(String(localized: "Mixes"))
-                            ForEach(model.inputMixes.indices, id: \.self) { index in
-                                mixRow(index, right: false, channels: channels)
-                                mixRow(index, right: true, channels: channels)
-                            }
-                        }
+            ScrollView([.horizontal, .vertical]) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Input routing").font(.headline)
+                    Text("Applications, inputs and MasterChain devices into the mixes and the stereo mix (an application in no mix plays in the stereo mix).")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    InputMatrix()
+                    Divider()
+                    HStack {
+                        Text("Output routing").font(.headline)
+                        Spacer()
+                        Toggle("Set every point on its own (not left and right together)", isOn: $singlePoints)
+                            .toggleStyle(.checkbox)
                     }
-                    .padding(10)
+                    Text("The stereo mix and the mixes onto the outputs, through their chains: a click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. Both on a channel: L+R. ⇄ swaps a pair's left and right.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if channels == 0 {
+                        Text("Select an output device first.").foregroundStyle(.secondary)
+                    } else {
+                        OutputMatrix(channels: 0..<channels, mixes: Array(model.inputMixes.indices))
+                    }
                 }
+                .frame(maxWidth: 720, alignment: .leading)
+                .padding(10)
             }
-            Text("A channel plays the stereo mix (its L, its R, or both: L+R) or an input; the mixes are added on the pair, through its chain. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 520, alignment: .leading)
         }
         .padding(12)
-        .frame(minWidth: 360, minHeight: 220)
+        .frame(minWidth: 420, minHeight: 300)
+    }
+}
+
+/// The input routing: what can be in a mix (applications, inputs, MasterChain devices) down,
+/// the stereo mix and the mixes across; a click puts a source in or takes it out.
+struct InputMatrix: View {
+    @EnvironmentObject private var model: RouterModel
+
+    private let cell: CGFloat = 24
+    private let labelWidth: CGFloat = 170
+    private let columnWidth: CGFloat = 70
+
+    /// The sources that can be routed: the applications playing or in a mix, the inputs, the
+    /// MasterChain devices.
+    private var sources: [MixSource.Kind] {
+        var kinds: [MixSource.Kind] = []
+        var seen = Set<String>()
+        func add(_ kind: MixSource.Kind) {
+            if seen.insert(kind.key).inserted { kinds.append(kind) }
+        }
+        for source in model.stereoMixApps() { add(source.kind) }
+        for mix in model.inputMixes { for source in mix.sources { add(source.kind) } }
+        for (index, _) in model.inputNames.enumerated() { add(.input(channel: index)) }
+        for device in MasterChainDevices.usable() { add(.device(uid: device.uid, name: device.name)) }
+        return kinds
     }
 
-    // MARK: Parts
-
-    /// The pairs (with their color and ⇄), then the channels' numbers.
-    private func header(pairs: Int, channels: Int) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    var body: some View {
+        let kinds = sources
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(0..<pairs, id: \.self) { pair in
-                    let width = cell * CGFloat(min(2, channels - 2 * pair))
+                column(String(localized: "Stereo mix"), color: model.pairColor(RouterModel.stereoMixChain))
+                ForEach(model.inputMixes.indices, id: \.self) { index in
+                    column(model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(kinds, id: \.key) { kind in
+                HStack(spacing: 0) {
+                    Text(model.sourceName(kind))
+                        .font(.callout)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(width: labelWidth, alignment: .leading)
+                    let inStereo = playsInStereoMix(kind)
+                    cellButton(on: inStereo, color: model.pairColor(RouterModel.stereoMixChain)) { toStereoMix(kind, on: inStereo) }
+                        .help(inStereo ? Text("In the stereo mix") : Text("Into the stereo mix (out of its mixes)"))
+                    ForEach(model.inputMixes.indices, id: \.self) { index in
+                        let mix = model.inputMixes[index]
+                        let on = mix.sources.contains { $0.kind.key == kind.key }
+                        cellButton(on: on, color: model.pairColor(RouterModel.mixChainBase + index)) {
+                            if on {
+                                if let source = mix.sources.first(where: { $0.kind.key == kind.key }) { model.removeSource(source.id, from: mix.id) }
+                            } else {
+                                model.addSource(kind, to: mix.id)
+                            }
+                        }
+                        .help(on ? Text("In \(model.mixName(index)) – click: out") : Text("Into \(model.mixName(index))"))
+                    }
+                }
+            }
+        }
+    }
+
+    private func column(_ title: String, color: Color?) -> some View {
+        HStack(spacing: 3) {
+            if let color { Circle().fill(color).frame(width: 7, height: 7) }
+            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+        }
+        .frame(width: columnWidth)
+    }
+
+    /// An application plays in the stereo mix while it is in no mix; an input or a device when
+    /// the stereo mix has it.
+    private func playsInStereoMix(_ kind: MixSource.Kind) -> Bool {
+        let inMixes = model.inputMixes.contains { $0.sources.contains { $0.kind.key == kind.key } }
+        if case .app = kind { return !inMixes }
+        return model.effectiveStereoMix.sources.contains { $0.kind.key == kind.key }
+    }
+
+    /// Into the stereo mix: out of the mixes it is in. Out of it: an application needs a mix
+    /// (it stays); an input or a device leaves it.
+    private func toStereoMix(_ kind: MixSource.Kind, on: Bool) {
+        if on {
+            if case .app = kind { return }
+            if let source = model.stereoMix.sources.first(where: { $0.kind.key == kind.key }) {
+                model.removeSource(source.id, from: model.stereoMix.id)
+            }
+            return
+        }
+        let memberships = model.inputMixes.compactMap { mix in mix.sources.first { $0.kind.key == kind.key }.map { (mix.id, $0) } }
+        if let first = memberships.first {
+            model.moveSource(first.1.id, from: first.0, to: model.stereoMix.id)
+            for other in memberships.dropFirst() { model.removeSource(other.1.id, from: other.0) }
+        } else {
+            model.addSource(kind, to: model.stereoMix.id)
+        }
+    }
+
+    private func cellButton(on: Bool, color: Color?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                Rectangle().fill(Color.secondary.opacity(0.07))
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(on ? (color ?? Color.accentColor) : Color.clear)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
+                    .frame(width: cell - 10, height: cell - 10)
+            }
+            .frame(width: columnWidth, height: cell)
+            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The output routing: the stereo mix's and the mixes' L and R down, output channels across
+/// (grouped by pair). Also small, for one pair, in the menu.
+struct OutputMatrix: View {
+    @EnvironmentObject private var model: RouterModel
+    @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
+    /// The channels shown (a pair's two in the menu).
+    let channels: Range<Int>
+    /// The mixes shown (indices).
+    let mixes: [Int]
+    var cell: CGFloat = 24
+    var labelWidth: CGFloat = 150
+    var showsHeader = true
+
+    /// All of the interface's channels (a single last one plays L+R).
+    private var channelCount: Int { model.outputChannelCount }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if showsHeader { header() }
+            stereoRow(right: false)
+            stereoRow(right: true)
+            ForEach(mixes, id: \.self) { index in
+                if index < model.inputMixes.count {
+                    mixRow(index, right: false)
+                    mixRow(index, right: true)
+                }
+            }
+        }
+    }
+
+    /// The pairs (with their color and ⇄), then the channels' numbers.
+    private func header() -> some View {
+        let pairs = Array(Set(channels.map { $0 / 2 })).sorted()
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: labelWidth, height: 1)
+                ForEach(pairs, id: \.self) { pair in
+                    let width = cell * CGFloat(min(2, channelCount - 2 * pair))
                     HStack(spacing: 2) {
                         if let color = model.pairColor(pair) {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
                         Text(model.pairLabel(pair)).font(.caption2.weight(.semibold)).monospacedDigit()
-                        if 2 * pair + 1 < channels {
+                        if 2 * pair + 1 < channelCount {
                             Button { model.swapChannels(ofPair: pair) } label: {
                                 Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .semibold))
                             }
@@ -112,7 +243,7 @@ struct RoutingMatrixView: View {
             }
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(0..<channels, id: \.self) { channel in
+                ForEach(Array(channels), id: \.self) { channel in
                     Text("\(channel + 1)")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -123,49 +254,19 @@ struct RoutingMatrixView: View {
         .padding(.bottom, 4)
     }
 
-    private func section(_ title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.top, 8)
-            .padding(.bottom, 2)
-    }
-
-    private func rowLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.callout)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(width: labelWidth, alignment: .leading)
-    }
-
-    /// One source of the stereo mix or an input: a cell per channel (the channel's one source).
-    private func sourceRow(_ title: String, _ source: ChannelSource, channels: Int) -> some View {
-        HStack(spacing: 0) {
-            rowLabel(title)
-            ForEach(0..<channels, id: \.self) { channel in
-                let on = model.source(for: channel) == source
-                matrixCell(on: on, color: model.pairColor(channel / 2), pairStart: channel % 2 == 0) {
-                    model.setSource(on ? .off : source, for: channel)
-                }
-                .help(on ? Text("\(title) plays on \(channel + 1) – click: off") : Text("Play \(title) on \(channel + 1)"))
-            }
-        }
-    }
-
     /// The stereo mix's left or right side: a cell per channel (both on a channel: L+R).
-    private func stereoRow(right: Bool, channels: Int) -> some View {
+    private func stereoRow(right: Bool) -> some View {
         let title = right ? String(localized: "Stereo mix R") : String(localized: "Stereo mix L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 if let color = model.pairColor(RouterModel.stereoMixChain) { Circle().fill(color).frame(width: 7, height: 7) }
-                Text(title).font(.callout).lineLimit(1)
+                Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1)
             }
             .frame(width: labelWidth, alignment: .leading)
-            ForEach(0..<channels, id: \.self) { channel in
+            ForEach(Array(channels), id: \.self) { channel in
                 let on = Self.sides(model.source(for: channel)).contains(right)
                 matrixCell(on: on, color: model.pairColor(RouterModel.stereoMixChain), pairStart: channel % 2 == 0) {
-                    stereoClick(right: right, channel: channel, channels: channels, on: on)
+                    stereoClick(right: right, channel: channel, on: on)
                 }
                 .help(on ? Text("\(title) plays on \(channel + 1) – click: off") : Text("Play \(title) on \(channel + 1)"))
             }
@@ -191,15 +292,14 @@ struct RoutingMatrixView: View {
         }
     }
 
-    private func stereoClick(right: Bool, channel: Int, channels: Int, on: Bool) {
+    private func stereoClick(right: Bool, channel: Int, on: Bool) {
         let pair = channel / 2
         let left = 2 * pair
-        let single = left + 1 >= channels
+        let single = left + 1 >= channelCount
         if singlePoints || single {
             // This point alone: the side on or off this channel (both: L+R).
             var sides = Self.sides(model.source(for: channel))
             if on { sides.remove(right) } else { sides.insert(right) }
-            // An input on the channel gives way.
             model.setSource(Self.source(sides: sides), for: channel)
             return
         }
@@ -216,23 +316,23 @@ struct RoutingMatrixView: View {
     }
 
     /// An input mix's left or right side: a cell per channel – its four points on each pair.
-    private func mixRow(_ index: Int, right: Bool, channels: Int) -> some View {
+    private func mixRow(_ index: Int, right: Bool) -> some View {
         let mix = model.inputMixes[index]
         let color = model.pairColor(RouterModel.mixChainBase + index)
         let title = model.mixName(index) + (right ? " R" : " L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 if let color { Circle().fill(color).frame(width: 7, height: 7) }
-                Text(title).font(.callout).lineLimit(1).truncationMode(.middle)
+                Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
             }
             .frame(width: labelWidth, alignment: .leading)
-            ForEach(0..<channels, id: \.self) { channel in
+            ForEach(Array(channels), id: \.self) { channel in
                 let pair = channel / 2
                 let point = Self.point(right: right, toRight: channel % 2 == 1)
                 let bits = mix.routes(onPair: pair)
                 let on = bits & point != 0
                 matrixCell(on: on, color: color, pairStart: channel % 2 == 0) {
-                    let single = 2 * pair + 1 >= channels
+                    let single = 2 * pair + 1 >= channelCount
                     if singlePoints || single {
                         model.setMixRoutes(index, onPair: pair, bits ^ point)
                     } else {
@@ -266,7 +366,7 @@ struct RoutingMatrixView: View {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(on ? (color ?? Color.accentColor) : Color.clear)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
-                    .padding(5)
+                    .padding(cell < 22 ? 3 : 5)
             }
             .frame(width: width ?? cell, height: cell)
             .overlay(alignment: .leading) {

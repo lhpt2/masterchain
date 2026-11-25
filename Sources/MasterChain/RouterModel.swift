@@ -1589,6 +1589,11 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
     }
 
+    /// Every plugin view in the mixer shown again.
+    func resetMixerViews() {
+        mixerHiddenViews = []
+    }
+
     /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
     func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
         !mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")

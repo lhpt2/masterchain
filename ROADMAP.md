@@ -17,9 +17,8 @@
 
 ## macOS app
 
-- **Settings window: what's left** – the window is there (categories, search); open: "Reset"
-  per section, export/import of the settings, language, the interface each setting belongs to,
-  the search finding single settings (not only categories).
+- **Settings window: what's left** – export/import of the settings (a file), the interface each
+  setting belongs to (routing, volumes, chains are per interface).
 - **Plugin latency that changes later** – the dry signal follows the latency an effect reports
   when its chain is set up; a plugin that changes it afterwards (e.g. a lookahead setting) gets
   it only at the next rebuild of the chain.

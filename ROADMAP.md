@@ -14,11 +14,31 @@
   is left out; a process that plays to a MasterChain device and elsewhere too (a browser with
   one tab sent there) still comes into the stereo mix with all of it.
 
+## macOS app
+
+- **Audio Unit previews** – a place without the interface shows a picture of it, taken only
+  while the interface is on screen elsewhere, and only of plugins that draw without the GPU
+  (`cacheDisplay`). Ideas: take one just before the interface leaves a visible place; capture
+  GPU-drawn ones with ScreenCaptureKit (needs the screen recording permission).
+- **Audio Units: docking instead of moving** – if moving an interface between places
+  (`auMoveInterfaces`) troubles a plugin: the interface lives in a window of its own, docked as
+  a borderless child window over the effects window's detail (fixed at the top, the rest
+  scrolls) and undocked into a titled window – its view never changes windows.
+- **Input gain in scenes** – the sources' input gains (before their chains) are saved, but not
+  in scenes yet.
+
+## Both
+
+- **CLAP plugins** – a host in the shared engine (C ABI, e.g. the `clack` crate): the same on
+  macOS and Linux. First audio, parameters, state and latency (controls as sliders), then the
+  plugins' own interfaces (NSView on the Mac, X11 on Linux) and their main-thread callbacks.
+
 ## Linux app
 
-- **Input mixer** – the shared engine has it (mix sources with chains, mixes on pairs, the
-  stereo mix's own sources); the Linux app has no window for it yet (PipeWire would give
-  per-application streams directly).
+- **Input mixer** – the shared engine has it (mix sources with chains and input gain, mixes on
+  pairs, the stereo mix's own sources); the Linux app has no window for it yet (PipeWire would
+  give per-application streams directly).
+- **Moving effects by drag and drop** (between places and chains, ⌘: duplicate), as on the Mac.
 - **Dry/wet control** – the engine applies dry/wet (from chains and scenes made on the Mac); the
   Linux app has no control for it yet.
 - **Replace in a full chain** – Replace adds the new effect before removing the old one, so it

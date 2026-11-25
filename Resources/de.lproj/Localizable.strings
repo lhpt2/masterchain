@@ -614,3 +614,14 @@
 "Deutsch" = "Deutsch";
 "Takes effect when MasterChain is launched again." = "Gilt ab dem nächsten Start von MasterChain.";
 "Restart MasterChain" = "MasterChain neu starten";
+"Export settings…" = "Einstellungen exportieren …";
+"Import settings…" = "Einstellungen importieren …";
+"Export & import" = "Export & Import";
+"The settings are saved as a scene file that holds only them (and the display settings and colors) – no routing, volumes, chains or mixes. Importing, or loading such a scene from the Scene menu, changes only the settings; your setup stays as it is." = "Die Einstellungen werden als Szenendatei gesichert, die nur sie enthält (mit Anzeigeeinstellungen und Farben) – ohne Routing, Lautstärken, Ketten oder Mixe. Importieren oder eine solche Szene im Szenenmenü laden ändert nur die Einstellungen; dein Setup bleibt, wie es ist.";
+"Export settings" = "Einstellungen exportieren";
+"Import settings" = "Einstellungen importieren";
+"Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes." = "In diese Szenendatei kommen nur die Einstellungen von MasterChain – ohne Routing, Lautstärken, Ketten oder Mixe.";
+"Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are." = "Aus der Szenendatei werden nur die Einstellungen übernommen – Routing, Lautstärken, Ketten und Mixe bleiben, wie sie sind.";
+"MasterChain settings" = "MasterChain-Einstellungen";
+"The settings could not be imported: %@" = "Die Einstellungen konnten nicht importiert werden: %@";
+"%@ (settings only)" = "%@ (nur Einstellungen)";

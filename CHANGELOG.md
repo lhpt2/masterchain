@@ -22,6 +22,11 @@ version uses too.
   click shows it), "Reset these settings" per category (saved chains, scenes and presets stay),
   and the language (like the system, English, Deutsch – from the next launch; "Restart
   MasterChain" right there).
+- Settings: export and import (Advanced) as a settings scene – a scene file with only the
+  settings, display settings and colors. Importing it, or loading it from the Scene menu,
+  changes only the settings; routing, volumes, chains and mixes stay as they are. "Import
+  settings" takes the settings from any scene file too. The Scene menu marks such scenes
+  "(settings only)".
 - Dry/wet: a plugin's latency that changes later (e.g. a lookahead setting) is followed within
   a second – the dry signal stays in line.
 - Menu: "Unlink stereo pairs" next to "Matrix" – route one channel at a time instead of a

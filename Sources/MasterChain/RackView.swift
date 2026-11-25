@@ -3,7 +3,8 @@ import AppKit
 import MasterChainCore
 import SwiftUI
 
-/// A rack window: all chains side by side, or the chain of one pair.
+/// A rack window: all chains side by side, the chain of one pair, or the chain of one mixer
+/// source (its strip).
 @MainActor
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
@@ -11,8 +12,13 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     private var placement: RackPlacement = .normal
     private var glassObserver: AnyCancellable?
     private weak var model: RouterModel?
-    /// The pair whose chain it shows (nil: all chains).
+    /// The pair whose chain it shows (nil: all chains, or a mixer source's).
     private let pair: Int?
+    /// The mixer source's chain it shows, by its key (its index changes with the mixes).
+    private let sourceChain: String?
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
     /// While the window is resized by hand: its content size and the plugins' zooms when the
     /// resize began (the zooms scale with the window).
     private var resizeStart: (size: NSSize, zooms: [UUID: Double], fitScale: Double)?
@@ -20,35 +26,32 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     private var pendingHeight: CGFloat?
     private var pendingWidth: CGFloat?
 
-    /// `pair == nil`: all pairs side by side.
-    init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
+    /// `pair == nil` and `sourceChain == nil`: all pairs side by side.
+    init(model: RouterModel, pair: Int?, sourceChain: String? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
         self.model = model
         self.pair = pair
+        self.sourceChain = sourceChain
         var fit: ((CGFloat) -> Void)?
         var fitWidth: ((CGFloat) -> Void)?
-        let hosting = NSHostingController(rootView: RackView(pair: pair, onContentHeight: { fit?($0) },
+        let hosting = NSHostingController(rootView: RackView(pair: pair, sourceChain: sourceChain, onContentHeight: { fit?($0) },
                                                              onNeededWidth: { fitWidth?($0) }).environmentObject(model))
         hosting.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: hosting)
         super.init()
-        if let pair {
-            window.title = String(localized: "Rack – \(model.pairLabel(pair))")
-        } else {
-            window.title = String(localized: "MasterChain Rack")
-        }
+        updateTitle()
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
         window.delegate = self
-        let columns = pair == nil ? max(1, min(model.pairCount, 3)) : 1
+        let columns = pair == nil && sourceChain == nil ? max(1, min(model.pairCount, 3)) : 1
         window.setContentSize(NSSize(width: CGFloat(columns) * 372 + 24, height: 640))
         window.center()
         // Remember size and position between launches, per rack.
-        window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
+        window.setFrameAutosaveName("MasterChainRack-" + rackKey)
 
         // Controls in the title bar, like the FX windows: all controls / compact, gain staging,
         // effects window, placement.
-        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair).environmentObject(model))
+        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair, sourceChain: sourceChain).environmentObject(model))
         bar.frame.size = bar.fittingSize
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = bar
@@ -63,6 +66,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
+                    // A source's name, or the mixes its own chain is in, may have changed.
+                    if self.sourceChain != nil { self.updateTitle() }
                 }
             }
         }
@@ -120,12 +125,31 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         onClose()
     }
 
+    private func updateTitle() {
+        guard let model else { return }
+        let title: String
+        if let sourceChain {
+            title = model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "Rack – \(model.pairLabel($0))") }
+                ?? String(localized: "Rack")
+        } else if let pair {
+            title = String(localized: "Rack – \(model.pairLabel(pair))")
+        } else {
+            title = String(localized: "MasterChain Rack")
+        }
+        if window.title != title { window.title = title }
+    }
+
     // MARK: Resizing by hand scales the plugins
 
     /// The effects in this rack.
     private var slotIDs: [UUID] {
         guard let model else { return [] }
-        let pairs = pair.map { [$0] } ?? model.chainPairs
+        let pairs: [Int]
+        if let sourceChain {
+            pairs = model.chainIndex(ofSourceChain: sourceChain).map { [$0] } ?? []
+        } else {
+            pairs = pair.map { [$0] } ?? model.chainPairs
+        }
         return pairs.flatMap { model.chain(for: $0).map(\.id) }
     }
 
@@ -137,7 +161,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
             guard let zoom = model.rackZoom[id], zoom != RouterModel.fillRackWidth else { return nil }
             return (id, zoom)
         })
-        resizeStart = (window.contentLayoutRect.size, zooms, model.rackFitScale(RouterModel.rackKey(pair: pair)))
+        resizeStart = (window.contentLayoutRect.size, zooms, model.rackFitScale(rackKey))
         pendingHeight = nil
         pendingWidth = nil
     }
@@ -151,7 +175,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         let factor = abs(byWidth - 1) >= abs(byHeight - 1) ? byWidth : byHeight
         model?.scaleRackZooms(start.zooms, by: Double(factor))
         // Plugins that fit the rack: their highest size too.
-        model?.setRackFitScale(start.fitScale * Double(factor), for: RouterModel.rackKey(pair: pair))
+        model?.setRackFitScale(start.fitScale * Double(factor), for: rackKey)
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {
@@ -208,6 +232,12 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 private struct RackTitleBarAccessory: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int?
+    /// A mixer source's rack: its chain's key.
+    var sourceChain: String?
+
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -224,14 +254,16 @@ private struct RackTitleBarAccessory: View {
             .controlSize(.small)
             .disabled(model.rackCompact)
             .help("Show input/output gain and level meters for each effect")
-            Button { model.showEffectsEditor(pair: pair) } label: {
+            Button {
+                model.showEffectsEditor(pair: sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair)
+            } label: {
                 Image(systemName: "slider.horizontal.3")
             }
             .buttonStyle(.borderless)
             .help("Effects window")
             Picker("Placement", selection: Binding(
-                get: { model.rackPlacement(pair: pair) },
-                set: { model.setRackPlacement($0, pair: pair) }
+                get: { model.rackPlacement(key: rackKey) },
+                set: { model.setRackPlacement($0, key: rackKey) }
             )) {
                 ForEach(RackPlacement.allCases) { placement in
                     Image(systemName: placement.symbol)
@@ -255,14 +287,27 @@ struct RackView: View {
     static let fitHeight: CGFloat = 280
     /// `nil`: all pairs side by side.
     let pair: Int?
+    /// A mixer source's rack: its chain's key (shown wherever the source's chain is now).
+    var sourceChain: String?
     /// Height the content needs (so the window can follow it).
     var onContentHeight: ((CGFloat) -> Void)?
     /// Width the widest plugins need, when it changes (so the window can follow it).
     var onNeededWidth: ((CGFloat) -> Void)?
 
+    /// The chain shown alone: the pair's, or the mixer source's (nil: all chains, or a source
+    /// in no mix any more).
+    private var shownPair: Int? {
+        sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair
+    }
+
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
+
     /// Window content width the plugins at a fixed zoom need (0: any width).
     private var neededWidth: CGFloat {
-        if let pair {
+        if sourceChain != nil, shownPair == nil { return 0 }
+        if let pair = shownPair {
             let column = model.rackNeededWidth(pair: pair)
             return column > 0 ? column + 24 + Self.scrollerReserve : 0
         }
@@ -279,11 +324,15 @@ struct RackView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
+            if sourceChain != nil, shownPair == nil {
+                Text("This source is in no mix any more.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if sourceChain == nil, model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
                 Text("Select an output device first.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let pair {
+            } else if let pair = shownPair {
                 GeometryReader { geo in
                     ScrollView {
                         // The panel fills the window's height (its content as high as it needs).
@@ -320,7 +369,7 @@ struct RackView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 200)
-        .environment(\.rackFitHeight, Self.fitHeight * model.rackFitScale(RouterModel.rackKey(pair: pair)))
+        .environment(\.rackFitHeight, Self.fitHeight * model.rackFitScale(rackKey))
         .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
@@ -360,6 +409,11 @@ private struct RackPairView: View {
         #endif
     }
 
+    /// A mixer source's chain (not a pair's): no volume, no pair color.
+    private var isSourceChain: Bool { pair >= RouterModel.sourceChainBase }
+
+    private var color: Color? { isSourceChain ? nil : model.pairColor(pair) }
+
     var body: some View {
         let chain = model.chain(for: pair)
         let volume = model.volume(for: pair)
@@ -368,7 +422,7 @@ private struct RackPairView: View {
             if !model.rackCompact {
                 HStack {
                     ChainBypassToggle(pair: pair)
-                    PairColorDot(pair: pair)
+                    if !isSourceChain { PairColorDot(pair: pair) }
                     Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                     Spacer()
                     ChainsMenu(pair: pair, compact: true)
@@ -385,11 +439,13 @@ private struct RackPairView: View {
                     AutoGainToggle(pair: pair)
                         .controlSize(.small)
                     Spacer()
-                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(volume.muted ? Color.red : Color.secondary)
-                    Text("\(Int((volume.level * 100).rounded()))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    if !isSourceChain {
+                        Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .foregroundStyle(volume.muted ? Color.red : Color.secondary)
+                        Text("\(Int((volume.level * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if chain.isEmpty {
@@ -415,12 +471,12 @@ private struct RackPairView: View {
         .frame(maxWidth: .infinity, minHeight: max(fillHeight, 0), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .background {
-            if let color = model.pairColor(pair) {
+            if let color {
                 RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.05))
             }
         }
         .overlay {
-            if let color = model.pairColor(pair) {
+            if let color {
                 RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.8), lineWidth: 1.5)
             }
         }

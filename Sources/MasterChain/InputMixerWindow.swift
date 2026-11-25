@@ -563,6 +563,9 @@ private struct SourceStrip: View {
         .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
         .contextMenu {
             Button("Effects…") { openChain() }
+            #if !MINIMAL
+            Button("Rack…") { model.showSourceRack(source, in: mix.id) }
+            #endif
             ChainChoiceMenu(mix: mix, source: source)
             Divider()
             Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
@@ -614,6 +617,15 @@ private struct SourceFXList: View {
                       ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
                       : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
                 Spacer(minLength: 0)
+                #if !MINIMAL
+                Button {
+                    model.showSourceRack(source, in: mix.id)
+                } label: {
+                    Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help("The source's effect chain in a rack window of its own")
+                #endif
                 Button {
                     model.openSourceChain(source, in: mix.id)
                 } label: {

@@ -59,6 +59,19 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         accessory.layoutAttribute = .trailing
         window.addTitlebarAccessoryViewController(accessory)
 
+        // The pair's badge (color, outputs) on the left, as in the other plugin windows.
+        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
+        badge.frame.size = NSSize(width: 92, height: 28)
+        let badgeAccessory = NSTitlebarAccessoryViewController()
+        badgeAccessory.view = badge
+        badgeAccessory.layoutAttribute = .leading
+        window.addTitlebarAccessoryViewController(badgeAccessory)
+
+        // A minimal title bar lets the content reach under it: the plugin stays below it.
+        content.onTopInsetChange = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.refit() } }
+        }
+
         placement.apply(to: window)
         observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
             MainActor.assumeIsolated {
@@ -74,9 +87,8 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let pluginSize = self.host.frame.size
                     self.content.showStrips = show
-                    self.setContentSize(pluginSize)
+                    self.refit()
                     self.onChange?()
                 }
             }
@@ -111,14 +123,25 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     private func setContentSize(_ size: CGSize) {
         settingSize = true
         content.pluginSize = size
-        window.setContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height))
+        let top = content.safeAreaInsets.top
+        window.setContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height + top))
+        // Resizable plugins down to a quarter of this size (the plugin adjusts it to what it can be).
+        window.contentMinSize = node.guiCanResize
+            ? NSSize(width: max(size.width / 4, 80) + content.stripsWidth, height: max(size.height / 4, 60) + top)
+            : NSSize(width: size.width + content.stripsWidth, height: size.height + top)
         settingSize = false
+    }
+
+    /// The window around the plugin's size again (the strips or the title bar changed).
+    private func refit() {
+        setContentSize(content.pluginSize)
     }
 
     /// The user resized the window: the plugin gets the size (adjusted to what it can be).
     func windowDidResize(_ notification: Notification) {
         guard !settingSize, node.guiCanResize else { return }
-        let size = NSSize(width: max(content.bounds.width - content.stripsWidth, 50), height: content.bounds.height)
+        let area = content.safeAreaRect
+        let size = NSSize(width: max(area.width - content.stripsWidth, 50), height: max(area.height, 50))
         if let taken = node.setGUISize(size), abs(taken.width - size.width) > 1 || abs(taken.height - size.height) > 1 {
             setContentSize(taken)
         }
@@ -148,7 +171,7 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
         if node.guiCanResize {
             let outer = window.contentRect(forFrameRect: frame).size
-            let size = NSSize(width: max(outer.width - content.stripsWidth, 50), height: outer.height)
+            let size = NSSize(width: max(outer.width - content.stripsWidth, 50), height: max(outer.height - content.safeAreaInsets.top, 50))
             if let taken = node.setGUISize(size) { setContentSize(taken) }
         }
         if visible { window.setFrameOrigin(frame.origin) }
@@ -180,6 +203,9 @@ final class CLAPWindowContentView: NSView {
         }
     }
     var stripsWidth: CGFloat { showStrips ? 2 * GainStagingSideStrip.width : 0 }
+    /// Called when the room the title bar takes changed (minimal title bar on or off).
+    var onTopInsetChange: (() -> Void)?
+    private var lastTopInset: CGFloat?
 
     init(host: NSView, slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.host = host
@@ -212,11 +238,15 @@ final class CLAPWindowContentView: NSView {
 
     private func layoutParts() {
         let strip = showStrips ? GainStagingSideStrip.width : 0
-        let area = bounds
-        left.frame = NSRect(x: 0, y: 0, width: strip, height: area.height)
-        right.frame = NSRect(x: area.width - strip, y: 0, width: strip, height: area.height)
+        // Below the title bar, also when the window's content reaches under it.
+        let area = safeAreaRect
+        left.frame = NSRect(x: area.minX, y: area.minY, width: strip, height: area.height)
+        right.frame = NSRect(x: area.maxX - strip, y: area.minY, width: strip, height: area.height)
         // The plugin between the strips (the window is made around its size).
-        host.frame = NSRect(x: strip, y: 0, width: max(area.width - 2 * strip, 0), height: area.height)
+        host.frame = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
+        let top = safeAreaInsets.top
+        if abs((lastTopInset ?? 0) - top) > 0.5 { onTopInsetChange?() }
+        lastTopInset = top
     }
 }
 

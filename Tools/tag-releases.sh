@@ -19,11 +19,11 @@ tags=(
   "v1.4.1-firefox-tabs a45fd59 MasterChain 1.4.1: 1.4 with the Firefox extension"
   "v1.5 208c9ea MasterChain 1.5: mixes and the stereo mix with chains of their own, aux outputs removed"
   "v1.5.1-firefox-tabs f4fe913 MasterChain 1.5.1: 1.5 with the Firefox extension"
-  "v1.6 674d10e MasterChain 1.6: input and output routing, dry/wet with latency compensation, settings window, graph"
-  "v1.6.1-firefox-tabs 0a81d56 MasterChain 1.6.1: 1.6 with the Firefox extension"
-  "v1.6-au_support 4041002 MasterChain 1.6 (Full) on the Rust foundation"
-  "v1.6-jsfx-graphics 87fd064 MasterChain 1.6 (Graphics) on the Rust foundation"
-  "v1.6-main bbcaf2d MasterChain 1.6 (Basic) on the Rust foundation"
+  "v1.6 6e16d56 MasterChain 1.6: input and output routing, dry/wet with latency compensation, settings window, graph"
+  "v1.6.1-firefox-tabs 1069131 MasterChain 1.6.1: 1.6 with the Firefox extension"
+  "v1.6-au_support 31fc7d0 MasterChain 1.6 (Full) on the Rust foundation"
+  "v1.6-jsfx-graphics 1938de2 MasterChain 1.6 (Graphics) on the Rust foundation"
+  "v1.6-main 9b5cf29 MasterChain 1.6 (Basic) on the Rust foundation"
   "v1.0.2-minimal 8186fca MasterChain 1.0.2 (Minimal)"
 )
 

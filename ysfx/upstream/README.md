@@ -10,3 +10,7 @@ the same features written for ysfx itself, to offer upstream.
 
 Once ysfx has a feature, its addition here goes: call ysfx's function instead and drop the file
 from `cpp/`.
+
+Upstream is [JoepVanlier/ysfx](https://github.com/JoepVanlier/ysfx) (the maintained fork of
+jpcima/ysfx; outside pull requests get merged there). The patches apply to the commit the
+submodule points at (5c3452f, master as of 2026-11).

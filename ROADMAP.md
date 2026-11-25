@@ -16,7 +16,8 @@
   channels) still set audio up anew.
 - **Chrome tabs** – `chrome.tabCapture` in an extension, sent to a MasterChain device (or the
   same `setSinkId` route as for Firefox).
-- **Sources' chains in the rack** – like the pairs' chains.
+- **Sources' chains in the rack: what's left** – one source per rack window is there; open: sources
+  in the rack with all chains, or a rack per mix (all its sources side by side).
 - **Mixes on other devices than the interface** (with drift compensation).
 - **Safari and other apps whose audio plays in processes with other bundle IDs** (WebKit's
   GPU and web content processes) – find them through the responsible process.

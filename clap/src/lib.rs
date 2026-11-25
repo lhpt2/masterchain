@@ -293,6 +293,12 @@ pub(crate) struct HostData {
     host: clap_host,
     pub(crate) callback_requested: AtomicBool,
     restart_requested: AtomicBool,
+    /// The size the plugin asked its window to have (width << 32 | height; 0: none), and
+    /// whether it closed its window itself (taken by the app's window on macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) resize_request: AtomicU64,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) gui_closed: AtomicBool,
     /// The instance (set once made).
     pub(crate) plugin: Cell<*const clap_plugin>,
 }
@@ -314,6 +320,8 @@ impl HostData {
             },
             callback_requested: AtomicBool::new(false),
             restart_requested: AtomicBool::new(false),
+            resize_request: AtomicU64::new(0),
+            gui_closed: AtomicBool::new(false),
             plugin: Cell::new(std::ptr::null()),
         });
         host.host.host_data = &*host as *const HostData as *mut c_void;
@@ -382,10 +390,15 @@ fn platform_extension(id: &CStr) -> *const c_void {
     }
 }
 
-/// On macOS plugins have their own run loop (no timers or file descriptors from the host).
+/// On macOS plugins have their own run loop (no timers or file descriptors from the host);
+/// their windows are embedded into the app's.
 #[cfg(target_os = "macos")]
-fn platform_extension(_id: &CStr) -> *const c_void {
-    std::ptr::null()
+fn platform_extension(id: &CStr) -> *const c_void {
+    if id == clap_sys::ext::gui::CLAP_EXT_GUI {
+        &main_thread::HOST_GUI as *const _ as *const c_void
+    } else {
+        std::ptr::null()
+    }
 }
 
 unsafe fn host_data(host: *const clap_host) -> &'static HostData {
@@ -767,6 +780,41 @@ impl Plugin {
     pub fn close_gui(&self) {
         let (plugin, host) = (Send_(self.instances[0].plugin), Send_(&*self.instances[0].host as *const HostData));
         run(move || unsafe { main_thread::close_gui(plugin.get(), host.get()) });
+    }
+
+    /// macOS: puts the plugin's window into `parent` (an NSView, main thread) and shows it;
+    /// returns its size in points.
+    #[cfg(target_os = "macos")]
+    pub fn open_gui_in(&self, parent: *mut c_void) -> Result<(u32, u32), String> {
+        let (plugin, host, parent) = (Send_(self.instances[0].plugin), Send_(&*self.instances[0].host as *const HostData), Send_(parent));
+        run(move || unsafe { main_thread::open_gui_in(plugin.get(), host.get(), parent.get()) })
+    }
+
+    /// macOS: whether the user may resize the plugin's window.
+    #[cfg(target_os = "macos")]
+    pub fn gui_can_resize(&self) -> bool {
+        let plugin = Send_(self.instances[0].plugin);
+        run(move || unsafe { main_thread::gui_can_resize(plugin.get()) })
+    }
+
+    /// macOS: asks the plugin's window for this size; the size it took, or None.
+    #[cfg(target_os = "macos")]
+    pub fn set_gui_size(&self, width: u32, height: u32) -> Option<(u32, u32)> {
+        let plugin = Send_(self.instances[0].plugin);
+        run(move || unsafe { main_thread::set_gui_size(plugin.get(), width, height) })
+    }
+
+    /// macOS: the size the plugin asked its window to have since the last call.
+    #[cfg(target_os = "macos")]
+    pub fn take_gui_resize_request(&self) -> Option<(u32, u32)> {
+        let packed = self.instances[0].host.resize_request.swap(0, Ordering::Relaxed);
+        (packed != 0).then(|| ((packed >> 32) as u32, packed as u32))
+    }
+
+    /// macOS: whether the plugin closed its window itself since the last call.
+    #[cfg(target_os = "macos")]
+    pub fn take_gui_closed(&self) -> bool {
+        self.instances[0].host.gui_closed.swap(false, Ordering::Relaxed)
     }
 
     pub fn gui_open(&self) -> bool {

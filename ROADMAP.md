@@ -11,9 +11,13 @@
 
 ## Both
 
-- **CLAP plugin windows on the Mac** (branch `feature-clap`) – the Mac runs CLAP effects (audio,
-  parameters, state, latency) with the Linux host; their own interfaces (the GUI extension with
-  an NSView, `CLAP_WINDOW_API_COCOA`) are still missing there.
+- **clack-host instead of clap-sys** (test branch `feature-clap-clack`: crate `clap-clack`, the same
+  API, all effects run) – missing there: plugin windows, timers and file descriptors; with
+  `clack-extensions` (gui, timer, posix-fd) they could follow. Switch if that works as well as the
+  clap-sys host (far less `unsafe` code).
+- **CLAP plugin windows on the Mac – what's left** (branch `feature-clap`) – the window shows the
+  plugin's interface; not yet: its interface in the effects window, the rack and the mixer, and
+  windows reopened at launch / saved with chains (the position only).
 
 ## Linux app
 

@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
 - Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
   (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
   use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),

@@ -689,3 +689,5 @@
 "Only CLAP audio effects are listed (feature “audio-effect”); instruments and note effects aren't." = "Gelistet werden nur CLAP-Audioeffekte (Feature „audio-effect“), keine Instrumente oder Noten-Effekte.";
 "Opens ~/Library/Audio/Plug-Ins/CLAP – put CLAP plugins (.clap) there (more folders: Settings → Effects)." = "Öffnet ~/Library/Audio/Plug-Ins/CLAP – CLAP-Plugins (.clap) dort ablegen (weitere Ordner: Einstellungen → Effekte).";
 "Look for plugins again (JSFX folders, Audio Units, CLAP effects – e.g. after installing one)" = "Plugins neu suchen (JSFX-Ordner, Audio Units, CLAP-Effekte – z. B. nach einer Installation)";
+"The plugin's window couldn't be shown." = "Das Fenster des Plugins ließ sich nicht anzeigen.";
+"Show the plugin's own interface in a window" = "Die eigene Oberfläche des Plugins in einem Fenster zeigen";

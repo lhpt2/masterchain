@@ -1066,7 +1066,7 @@ final class RouterModel: ObservableObject {
     /// Opens an effect: plugins with graphics in their own window, everything else in the
     /// effects editor with the effect selected.
     func openEffect(_ slotID: UUID, in pair: Int) {
-        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) {
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) || clapHasWindow(slotID) {
             openJSFXGraphics(slotID)
         } else {
             showEffectsEditor(pair: pair, slot: slotID)
@@ -2761,7 +2761,7 @@ final class RouterModel: ObservableObject {
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
-        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) { return true }
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) || clapHasWindow(slotID) { return true }
         return locateSlot(slotID)?.slot.eqProfileID != nil
     }
 
@@ -2818,6 +2818,19 @@ final class RouterModel: ObservableObject {
                     onClose()
                     self?.captureAudioUnitStates()
                 })
+        }
+        #endif
+        #if CLAP
+        if made == nil, let node = clapNode(slotID), node.hasGUI {
+            var error: String?
+            made = CLAPWindowController(
+                title: pluginWindowTitle(slotID), node: node, slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID), onPlacementChange: onPlacementChange,
+                onClose: { [weak self] in
+                    onClose()
+                    self?.captureAudioUnitStates() // its settings into the slot
+                }, error: &error)
+            if made == nil, let error { errorMessage = error }
         }
         #endif
         guard let controller = made else { return }
@@ -3325,6 +3338,15 @@ final class RouterModel: ObservableObject {
             appliedCLAPParams[id] = params
             updateSlot(id, in: found.pair) { $0.kind = .clap(id: pluginID, name: name, params: params, state: state) }
         }
+        #endif
+    }
+
+    /// Whether a slot runs a CLAP effect with a window of its own.
+    func clapHasWindow(_ slotID: UUID) -> Bool {
+        #if CLAP
+        return clapNode(slotID)?.hasGUI == true
+        #else
+        return false
         #endif
     }
 
@@ -4035,6 +4057,10 @@ final class RouterModel: ObservableObject {
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,
         // sample rate change), it closes.
         for (id, window) in jsfxGraphicsWindows {
+            #if CLAP
+            // A CLAP window shows one instance: another one (other plugin, sample rate) closes it.
+            if let clapWindow = window as? CLAPWindowController, nodes[id] !== clapWindow.node { clapWindow.close() }
+            #endif
             if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit {
                 auWindow.close()
                 // Loaded anew for its interface: the window opens again with the new unit.

@@ -1,4 +1,5 @@
 #if CLAP
+import AppKit
 import Foundation
 import MasterChainCore
 import MasterChainRust
@@ -146,6 +147,46 @@ final class CLAPNode: EffectNode {
     var values: [Int: Double] {
         Dictionary(params.compactMap { p in value(p.id).map { (Int(p.id), $0) } }, uniquingKeysWith: { a, _ in a })
     }
+
+    // MARK: Its window (embedded into a view of ours)
+
+    /// Whether it has a window MasterChain can show.
+    var hasGUI: Bool { mc_clap_gui_supported(clap) }
+
+    /// Puts its window into `view` and shows it; its size in points.
+    func openGUI(in view: NSView) -> Result<CGSize, CLAPLoadError> {
+        var width: UInt32 = 0, height: UInt32 = 0
+        var error = [CChar](repeating: 0, count: 1024)
+        let pointer = Unmanaged.passUnretained(view).toOpaque()
+        guard mc_clap_gui_open(clap, pointer, &width, &height, &error, error.count) else {
+            let message = String(cString: error)
+            return .failure(CLAPLoadError(message: message.isEmpty ? String(localized: "The plugin's window couldn't be shown.") : message))
+        }
+        return .success(CGSize(width: CGFloat(width), height: CGFloat(height)))
+    }
+
+    func closeGUI() {
+        mc_clap_gui_close(clap)
+    }
+
+    var guiCanResize: Bool { mc_clap_gui_can_resize(clap) }
+
+    /// Asks its window for this size; the size it took, or nil.
+    func setGUISize(_ size: CGSize) -> CGSize? {
+        var width = UInt32(max(1, size.width.rounded())), height = UInt32(max(1, size.height.rounded()))
+        guard mc_clap_gui_set_size(clap, &width, &height) else { return nil }
+        return CGSize(width: CGFloat(width), height: CGFloat(height))
+    }
+
+    /// The size it asked its window to have since the last call.
+    func takeGUIResizeRequest() -> CGSize? {
+        var width: UInt32 = 0, height: UInt32 = 0
+        guard mc_clap_gui_take_resize_request(clap, &width, &height) else { return nil }
+        return CGSize(width: CGFloat(width), height: CGFloat(height))
+    }
+
+    /// Whether it closed its window itself since the last call.
+    func takeGUIClosed() -> Bool { mc_clap_gui_take_closed(clap) }
 
     /// The plugin's whole state (CLAP state extension), nil if it has none.
     var stateData: Data? {

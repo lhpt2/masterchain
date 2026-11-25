@@ -64,10 +64,10 @@ enum AUFolders {
                 continue
             }
             let factory = unsafeBitCast(pointer, to: AudioComponentFactoryFunction.self)
-            if AudioComponentRegister(&description, fullName as CFString, version, factory) != nil {
-                NSLog("MasterChain: registered the Audio Unit %@ from %@", fullName, url.path)
-                components.append(component)
-            }
+            // (Swift sees its result as never nil; a failure shows when the unit is loaded.)
+            _ = AudioComponentRegister(&description, fullName as CFString, version, factory)
+            NSLog("MasterChain: registered the Audio Unit %@ from %@", fullName, url.path)
+            components.append(component)
         }
         registered[url.path] = components
         return components

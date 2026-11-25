@@ -313,6 +313,21 @@ void mc_clap_state_free(uint8_t *data, size_t size);
 /* Its latency in frames (0 if it reports none). */
 uint32_t mc_clap_latency(McClap *clap);
 
+/* Its window (macOS: embedded into an NSView of the app). */
+bool mc_clap_gui_supported(McClap *clap);
+/* Puts its window into `nsview` and shows it; its size in points to width/height. False if it
+ * couldn't (why in `error`, `error_size` bytes; may be NULL). */
+bool mc_clap_gui_open(McClap *clap, void *nsview, uint32_t *width, uint32_t *height, char *error, size_t error_size);
+void mc_clap_gui_close(McClap *clap);
+/* Whether the user may resize it. */
+bool mc_clap_gui_can_resize(McClap *clap);
+/* Asks it for this size (points); width/height get the size it took. False if it didn't. */
+bool mc_clap_gui_set_size(McClap *clap, uint32_t *width, uint32_t *height);
+/* The size it asked for since the last call (any thread); false if none. */
+bool mc_clap_gui_take_resize_request(McClap *clap, uint32_t *width, uint32_t *height);
+/* Whether it closed its window itself since the last call (any thread). */
+bool mc_clap_gui_take_closed(McClap *clap);
+
 /* Releases the app's handle; chains that still use the effect keep it until replaced. */
 void mc_clap_free(McClap *clap);
 

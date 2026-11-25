@@ -817,17 +817,19 @@ private struct StripFXList<Link: View>: View {
                             HStack(spacing: 2) {
                                 // Bypass, like in the effects window.
                                 if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
-                                Button {
-                                    if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
-                                } label: {
-                                    Text(model.slotName(slot))
-                                        .font(.callout)
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                        .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
-                                        .strikethrough(slot.bypassed)
-                                }
-                                .buttonStyle(.plain)
+                                // A label, not a button: a click opens the effect, a drag moves
+                                // it (a button would take the drag as a click).
+                                Text(model.slotName(slot))
+                                    .font(.callout)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                    .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
+                                    .strikethrough(slot.bypassed)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                                    }
+                                    .help("Click to open, drag to move (⌘: duplicate)")
                                 // Its small view in this strip, on or off (each effect, each strip).
                                 if hasView {
                                     Button {

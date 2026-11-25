@@ -38,6 +38,8 @@ struct PluginBrowser: View {
     @State private var selected: String?
     @State private var showFolders = false
     @State private var allAudioUnits: [AUComponent] = []
+    /// Favorites (rows' IDs, any format), kept.
+    @State private var favorites: [String] = UserDefaults.standard.stringArray(forKey: "pluginFavorites") ?? []
     #if AUDIO_UNITS
     /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
     @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
@@ -62,7 +64,19 @@ struct PluginBrowser: View {
         }
     }
 
+    /// The rows of the chosen category (favorites: of all plugins, the favorite ones).
     private var rows: [PluginRow] {
+        guard category == .favorites else { return rows(in: category) }
+        let favorites = Set(self.favorites)
+        return rows(in: .all).filter { favorites.contains($0.id) }
+    }
+
+    private func toggleFavorite(_ id: String) {
+        if favorites.contains(id) { favorites.removeAll { $0 == id } } else { favorites.append(id) }
+        UserDefaults.standard.set(favorites, forKey: "pluginFavorites")
+    }
+
+    private func rows(in category: BrowserCategory) -> [PluginRow] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         var result: [PluginRow] = []
         // Built-in
@@ -116,30 +130,12 @@ struct PluginBrowser: View {
                 Text(mode == .add ? LocalizedStringKey("Add effect") : LocalizedStringKey("Replace effect")).font(.headline)
                 Spacer()
                 if model.isScanningJSFX { ProgressView().controlSize(.small) }
-                if Features.jsfx {
-                    Button { model.rescanJSFX() } label: { Image(systemName: "arrow.clockwise") }
-                        .help("Search the folders again")
-                }
+                Button { reloadAll() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)")
             }
 
             TextField("Search by name, manufacturer, folder or tag", text: $query)
                 .textFieldStyle(.roundedBorder)
-
-            #if AUDIO_UNITS
-            HStack(spacing: 12) {
-                Text("Audio Units:").font(.callout).foregroundStyle(.secondary)
-                Toggle("Hide Apple's effects", isOn: $hideAppleAudioUnits)
-                    .toggleStyle(.checkbox)
-                    .font(.callout)
-                    .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
-                Spacer()
-                Button("Reload") { allAudioUnits = model.availableAudioUnits() }
-                    .help("Read the installed Audio Units again (e.g. after installing a plugin)")
-                Button("Show AU folder") { model.revealAudioUnitFolder() }
-                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app.")
-            }
-            .controlSize(.small)
-            #endif
 
             HStack(alignment: .top, spacing: 10) {
                 categoryList
@@ -156,6 +152,14 @@ struct PluginBrowser: View {
                                     HStack(spacing: 6) {
                                         Text(row.name)
                                         ForEach(Array(row.badges.enumerated()), id: \.offset) { badge($0.element) }
+                                        Spacer(minLength: 0)
+                                        // Favorite: a click on the star.
+                                        Button { toggleFavorite(row.id) } label: {
+                                            Image(systemName: favorites.contains(row.id) ? "star.fill" : "star")
+                                                .foregroundStyle(favorites.contains(row.id) ? Color.yellow : Color.secondary.opacity(0.5))
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .help(favorites.contains(row.id) ? "Remove from favorites" : "Add to favorites")
                                     }
                                     Text(row.detail)
                                         .font(.caption)
@@ -168,7 +172,11 @@ struct PluginBrowser: View {
                         }
                     }
                     // Double-click (or Return) picks the plugin.
-                    .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { ids in
+                    .contextMenu(forSelectionType: String.self, menu: { ids in
+                        if let id = ids.first {
+                            Button(favorites.contains(id) ? "Remove from favorites" : "Add to favorites") { toggleFavorite(id) }
+                        }
+                    }, primaryAction: { ids in
                         if let id = ids.first, let row = rows.first(where: { $0.id == id }) { onPick(row.choice) }
                     })
                     Text("\(rows.count) plugins")
@@ -177,18 +185,25 @@ struct PluginBrowser: View {
                 }
             }
 
-            if Features.jsfx {
+            if Features.jsfx || Features.audioUnits {
                 HStack(spacing: 16) {
-                    if !Features.jsfxGraphics {
+                    #if AUDIO_UNITS
+                    Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+                        .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
+                    #endif
+                    if Features.jsfx, !Features.jsfxGraphics {
                         Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
                             .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
                     }
-                    Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
-                        .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
+                    if Features.jsfx {
+                        Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
+                            .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
+                    }
                 }
                 .toggleStyle(.checkbox)
                 .font(.callout)
-
+            }
+            if Features.jsfx {
                 DisclosureGroup("JSFX search folders", isExpanded: $showFolders) {
                     folderList
                 }
@@ -201,6 +216,10 @@ struct PluginBrowser: View {
                         if let path = model.chooseJSFXFileManually() { onPick(.jsfx(path: path)) }
                     }
                 }
+                #if AUDIO_UNITS
+                Button("Show AU folder") { model.revealAudioUnitFolder() }
+                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there (more folders: Settings → Effects). AUv3 plugins come with their app.")
+                #endif
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
@@ -240,6 +259,7 @@ struct PluginBrowser: View {
             .map { (name: $0.key, count: $0.value.count) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return List(selection: Binding(get: { category }, set: { if let c = $0 { category = c } })) {
+            Label("Favorites (\(favorites.count))", systemImage: "star.fill").tag(BrowserCategory.favorites)
             Text("All plugins").tag(BrowserCategory.all)
             Text("Built-in").tag(BrowserCategory.builtIn)
             if Features.jsfx {
@@ -270,6 +290,15 @@ struct PluginBrowser: View {
             #endif
         }
         .listStyle(.sidebar)
+    }
+
+    /// Looks for plugins again: the JSFX folders, the Audio Units.
+    private func reloadAll() {
+        if Features.jsfx { model.rescanJSFX() }
+        #if AUDIO_UNITS
+        model.registerExtraAudioUnits()
+        allAudioUnits = model.availableAudioUnits()
+        #endif
     }
 
     private var folderList: some View {

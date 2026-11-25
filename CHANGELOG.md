@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
+  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
   (up = more, ⌥ for fine steps).
 - CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,

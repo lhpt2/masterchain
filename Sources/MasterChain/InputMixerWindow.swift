@@ -63,7 +63,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
 /// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
 /// outputs and what it takes; nothing in a source's), so all faders line up.
-private let stripFooterHeight: CGFloat = 60
+private let stripFooterHeight: CGFloat = 36
 
 /// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
 /// ends, or nil when cancelled.
@@ -648,6 +648,8 @@ private struct SourceStrip: View {
             }
             .help(subtitle)
 
+            // Its input gain, at the start of its chain.
+            SourceInputGain(chainKey: source.chainKey)
             SourceFXList(mix: mix, source: source)
 
             FaderHeightHandle()
@@ -785,6 +787,8 @@ private struct StripFXList<Link: View>: View {
     @ViewBuilder let link: () -> Link
 
     var body: some View {
+        // The whole chain bypassed: all its effects grayed out, like bypassed ones.
+        let chainOff = chainIndex.map { model.isChainBypassed($0) } ?? false
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 2) {
                 if let chainIndex { ChainBypassToggle(pair: chainIndex) }
@@ -820,7 +824,7 @@ private struct StripFXList<Link: View>: View {
                                         .font(.callout)
                                         .lineLimit(1)
                                         .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                        .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                                        .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
                                         .strikethrough(slot.bypassed)
                                 }
                                 .buttonStyle(.plain)
@@ -839,6 +843,9 @@ private struct StripFXList<Link: View>: View {
                             }
                             .padding(.horizontal, 3)
                             .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+                            // Dragged by its entry: to another place, or onto another strip
+                            // (moved; with ⌘ held: duplicated).
+                            .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
                             .contextMenu {
                                 if hasView {
                                     Button(showsView ? "Hide plugin view" : "Show plugin view") {
@@ -856,9 +863,12 @@ private struct StripFXList<Link: View>: View {
                             // interface – the others just as an entry.
                             if showsView {
                                 StripMiniView(slot: slot, place: place)
-                                    .opacity(slot.bypassed ? 0.5 : 1)
+                                    .opacity(slot.bypassed || chainOff ? 0.5 : 1)
+                                    .saturation(slot.bypassed || chainOff ? 0 : 1)
                             }
                         }
+                        // Dropped on it: placed before it.
+                        .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
                     }
                 }
             }
@@ -866,7 +876,38 @@ private struct StripFXList<Link: View>: View {
                 Text("No effects").font(.caption2).foregroundStyle(.tertiary)
             }
         }
+        // The empty space: a double-click opens the plugin browser, a drop puts the effect at
+        // the end.
+        .background(
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } }
+        )
+        .modifier(EffectDropTarget(pair: chainIndex, before: nil))
         .modifier(StripTop())
+    }
+}
+
+/// A source's input gain, before its effect chain (for all mixes it is in): a knob,
+/// double-click for 0 dB.
+private struct SourceInputGain: View {
+    @EnvironmentObject private var model: RouterModel
+    let chainKey: String
+
+    var body: some View {
+        let db = model.sourceInputGain(chainKey)
+        HStack(spacing: 4) {
+            Text("Gain").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(String(format: "%+.1f dB", db))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(db == 0 ? .secondary : .primary)
+            Knob(value: Binding(get: { db }, set: { model.setSourceInputGain($0, for: chainKey) }),
+                 range: RouterModel.sourceInputGainRange, defaultValue: 0)
+                .scaleEffect(0.8)
+                .frame(width: 22, height: 22)
+        }
+        .help("Input gain before the effect chain (double-click the knob: 0 dB)")
     }
 }
 
@@ -1061,7 +1102,7 @@ private struct StereoMixCaptureMenu: View {
 
     var body: some View {
         Menu {
-            item(String(localized: "System output"), uid: "")
+            item(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"), uid: "")
             item(String(localized: "All interfaces (every app, wherever it plays)"), uid: RouterModel.captureAllDevices)
             Divider()
             ForEach(model.devices) { device in item(device.name, uid: device.uid) }

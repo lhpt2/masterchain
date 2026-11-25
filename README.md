@@ -397,6 +397,14 @@ it out of its mix. The stereo mix shows a strip for every application playing in
 fader like a mix's sources (it is captured on its own once you change something); drag one
 onto a mix to move it there.
 
+**MasterChain devices** (for apps' output settings, browser tabs): the mixer's menu
+*MasterChain devices* (or *Add source* → *Create MasterChain devices*) makes "MasterChain Tab
+1–4", audio devices other applications can play to; *Add a MasterChain device* makes more (up
+to 16), *Remove* takes the added ones away again. A source "MasterChain Tab n" takes whatever
+plays to that device (muted there). Apps with an output setting (Discord, Zoom, OBS, …) can be
+set to one directly; a Firefox extension that sends a browser tab to one is on the branch
+`feature-firefox-tabs` (`Extensions/firefox`).
+
 An application in a mix is taken out of the stereo mix and plays only through its mixes. It gets a
 tap of its own (with its helper processes, e.g. a browser's); when it starts or quits, the taps
 follow. Mixes are saved for all interfaces and with scenes (mixes, the stereo mix and the sources' chains) and play on the interface

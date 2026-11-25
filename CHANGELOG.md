@@ -9,7 +9,19 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.4 – 2026-11-25
+
+### MasterChain devices (from `feature-firefox-tabs`, now in the main line)
+
+- Audio devices other applications can play to ("MasterChain Tab 1–4", made in the mixer's
+  "MasterChain devices" menu or *Add source*): whatever an application plays to one is
+  captured on its own, as a mixer source – an app's output setting (Discord, Zoom, OBS, …), a
+  browser tab (with the Firefox extension on `feature-firefox-tabs`). Renamable; strips of
+  devices nothing plays to are hidden ("Show idle MasterChain devices").
+- More than the standard four (up to 16): "Add a MasterChain device" in the same menu, and
+  "Remove" for the added ones; the standard Tab 1–4 stay.
+
+### Mixer and audio
 
 - Fewer audio dropouts when captures change: an application or device no longer captured keeps
   its tap (dormant: not muted, nothing taken from the stereo mix), and a capture of it later
@@ -60,7 +72,7 @@ version uses too.
 
 - On the branch `feature-firefox-tabs` (version 1.3.1, tag `v1.3.1-firefox-tabs`): audio devices other
   applications and browser tabs can play to, captured as mixer sources, and a Firefox extension
-  that sends a tab to one.
+  that sends a tab to one. The devices are in the main line from 1.4 on.
 
 ### Other
 

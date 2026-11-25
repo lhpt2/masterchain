@@ -1142,6 +1142,29 @@ final class RouterModel: ObservableObject {
         + effectiveStereoMix.sources.filter { $0.bundleID == nil }
     }
 
+    /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
+    /// application does output on it (the mixer hides its strip then).
+    func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case .device(let uid, _) = kind else { return false }
+        let now = Date()
+        if now.timeIntervalSince(processesRead.time) > 1 {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+        }
+        let own = getpid()
+        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) { return false }
+        // Core Audio doesn't always name the device a process plays to (an aggregate's sub-device
+        // instead): what MasterChain hears on it counts too, for a few seconds.
+        let peaks = router.takeCaptureMeters("device:\(uid)")
+        if max(peaks.left, peaks.right) > 0.0001 { deviceLastHeard[uid] = now }
+        return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
+    }
+
+    /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
+    private var deviceLastHeard: [String: Date] = [:]
+
+    /// The processes that play, read at most once a second (for all strips together).
+    private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+
     /// An ID derived from a text (the same every time).
     private static func stableID(_ text: String) -> UUID {
         let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))
@@ -1310,6 +1333,69 @@ final class RouterModel: ObservableObject {
         if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// Makes the MasterChain devices other applications (browser tabs) can play to, on the
+    /// selected interface.
+    func createMasterChainDevices() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.create(on: interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes the MasterChain devices and makes them anew on the selected interface (same
+    /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
+    func recreateMasterChainDevices() {
+        MasterChainDevices.remove()
+        createMasterChainDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
+            scheduleRestart(reason: "MasterChain devices made anew")
+        }
+    }
+
+    /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
+    func addMasterChainDevice() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.add(on: interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
+    /// that UID is there again).
+    func removeMasterChainDevice(_ uid: String) {
+        MasterChainDevices.removeAdded(uid)
+        refreshDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device removed")
+        }
+    }
+
+    /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
+    func renameMasterChainDevice(_ uid: String, to name: String) {
+        if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }
+        let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
+        func renamed(_ mix: InputMix) -> InputMix {
+            var mix = mix
+            for index in mix.sources.indices {
+                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
+                    mix.sources[index].kind = .device(uid: uid, name: newName)
+                }
+            }
+            return mix
+        }
+        inputMixes = inputMixes.map(renamed)
+        stereoMix = renamed(stereoMix)
+        refreshDevices()
+        // A device made anew is another device for Core Audio: tap it anew.
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device renamed")
+        }
     }
 
     /// Diagnosis: a capture's level after its chain (left, right; linear).

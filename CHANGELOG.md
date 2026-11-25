@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
+  (up = more, ⌥ for fine steps).
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category
   at the top; one reload button for everything; the Audio Unit options next to the JSFX ones.
 - Audio Units (Full): more folders to find them in (Settings → Effects): AUv2 plugins

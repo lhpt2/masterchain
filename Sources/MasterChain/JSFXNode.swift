@@ -96,7 +96,10 @@ final class JSFXNode: EffectNode {
         return fps > 0 ? min(fps, 60) : 30
     }
 
-    func graphicsSetup(_ config: inout ysfx_gfx_config_t) {
+    /// `embedded`: shown in a small place (mixer slot); the plugin sees `gfx_ext_flags & 1`
+    /// and may draw a compact view, as in REAPER's track and mixer panels.
+    func graphicsSetup(_ config: inout ysfx_gfx_config_t, embedded: Bool) {
+        mc_ysfx_gfx_set_ext_flags(fx, embedded ? 1 : 0)
         ysfx_gfx_setup(fx, &config)
     }
 

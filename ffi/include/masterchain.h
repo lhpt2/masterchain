@@ -17,6 +17,11 @@
 extern "C" {
 #endif
 
+/* Sets a JSFX instance's `gfx_ext_flags` for its following @gfx runs: 1 while its graphics are
+ * shown embedded in a small place (mixer slots, like REAPER's track and mixer panels), 0 in a
+ * window. Main thread. */
+void mc_ysfx_gfx_set_ext_flags(ysfx_t *fx, uint32_t flags);
+
 /* The library's version (static string). */
 const char *mc_version(void);
 

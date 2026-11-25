@@ -135,9 +135,12 @@ fn main() {
     for file in swell {
         cpp.file(root.join(file));
     }
+    // MasterChain's own additions to ysfx (see cpp/mc_ysfx_ext.cpp).
+    cpp.file(PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("cpp/mc_ysfx_ext.cpp"));
     cpp.compile("ysfx");
 
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=cpp/mc_ysfx_ext.cpp");
     if macos {
         let mut objc = cc::Build::new();
         configure(&mut objc);

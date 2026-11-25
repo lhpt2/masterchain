@@ -173,7 +173,7 @@
 /* Chain bypass */
 "Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
 "Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
-"Drag to resize, double-click to fit to the rack" = "Ziehen zum Skalieren, Doppelklick zum Anpassen an das Rack";
+"Drag to resize, double-click for the rack's width" = "Ziehen zum Ändern der Größe, Doppelklick: Breite des Racks";
 
 /* Gain compensation */
 "Match" = "Ausgleichen";
@@ -389,3 +389,18 @@
 "– device not connected –" = "– Gerät nicht verbunden –";
 "Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain" = "Wessen Ausgabe MasterChain über seine Ausgänge spielt: die Systemausgabe (folgt Systemeinstellungen → Ton) oder ein anderes Gerät – z. B. BlackHole, damit nur die Apps, die dort spielen, durch MasterChain laufen";
 "Chain – bypassed" = "Kette – überbrückt";
+"Distinct colors automatically" = "Farben automatisch unterscheidbar";
+"Colors you didn't choose are spread evenly over all output pairs, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare verteilt, damit sich alle unterscheiden";
+"Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)" = "Minimale Titelleiste für das Fenster dieses Plugins (der Inhalt reicht darunter; ⌘-Ziehen bewegt das Fenster)";
+"This source is in no mix any more." = "Diese Quelle ist in keinem Mix mehr.";
+"Routing Matrix" = "Routing-Matrix";
+"Matrix" = "Matrix";
+"The routing as a matrix: sources down, output channels across (swap left and right there too)" = "Das Routing als Matrix: Quellen untereinander, Ausgangskanäle nebeneinander (dort auch links und rechts tauschen)";
+"Stereo mix L" = "Stereomix L";
+"Stereo mix R" = "Stereomix R";
+"Inputs" = "Eingänge";
+"Set every point on its own (not left and right together)" = "Jeden Punkt einzeln setzen (nicht links und rechts zusammen)";
+"Swap left and right of %@" = "Links und rechts von %@ tauschen";
+"%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
+"Play %@ on %lld" = "%@ auf %lld spielen";
+"A channel plays the stereo mix (its L, its R, or both: L+R) or an input. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang. Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";

@@ -38,9 +38,11 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.contentMinSize = NSSize(width: 200, height: 120)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // ⌘-drag moves the window (its content may reach under a minimal title bar).
+        CommandDragMovesWindow.install(on: window)
         window.center()
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, onHide: {}))
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: {}).environmentObject(model))
         bar.frame.size = bar.fittingSize
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = bar
@@ -48,7 +50,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.addTitlebarAccessoryViewController(accessory)
 
         let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 70, height: 28)
+        badge.frame.size = NSSize(width: 92, height: 28)
         let badgeAccessory = NSTitlebarAccessoryViewController()
         badgeAccessory.view = badge
         badgeAccessory.layoutAttribute = .leading
@@ -78,7 +80,8 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
 
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong)
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
+                                 minimal: model.pluginMinimalTitleBar(slotID))
         }
         observers.append(model.objectWillChange.sink { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }

@@ -297,8 +297,32 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
+    /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
+    @Published private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
+        ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
+            .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }) {
+        didSet {
+            defaults.set(Dictionary(uniqueKeysWithValues: pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
+                         forKey: "pluginMinimalTitleBars")
+        }
+    }
+
+    /// Whether a plugin's window has a minimal title bar: its own choice, else the setting.
+    func pluginMinimalTitleBar(_ slotID: UUID) -> Bool {
+        pluginMinimalTitleBars[slotID] ?? minimalTitleBars
+    }
+
+    func setPluginMinimalTitleBar(_ on: Bool, for slotID: UUID) {
+        // The same as the setting for all: no choice of its own.
+        pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
+    }
+
     @Published var minimalTitleBars: Bool {
-        didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
+        didSet {
+            defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
+            // Switched for all: every plugin window follows (their own choices go).
+            if minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
+        }
     }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
@@ -309,16 +333,38 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
-    /// The preset color of a pair, or `nil` if it has a custom color.
+    /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
+    /// over all output pairs (instead of the eight standard colors).
+    @Published var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+        didSet { defaults.set(distinctColors, forKey: "distinctColors") }
+    }
+
+    /// A pair's color when none was chosen: the standard colors in turn, or (`distinctColors`)
+    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
+    private func automaticColor(_ pair: Int) -> Color {
+        guard distinctColors else { return PairColor.standard(for: pair).color }
+        let count = max(pairCount, 1)
+        // Every other one half a step further on, so neighbours aren't next to each other on the
+        // color wheel.
+        let ordered = pair % 2 == 0 ? pair / 2 : (count + 1) / 2 + pair / 2
+        let hue = Double(ordered % count) / Double(count)
+        let dark = count > 12 && pair % 3 == 2
+        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        guard let saved = pairColors[String(pair)] else { return distinctColors ? nil : .standard(for: pair) }
         return PairColor(rawValue: saved)
     }
 
-    /// The pair's color (preset or custom), whether or not color coding is on.
+    /// The pair's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
-        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
-        return (pairColorChoice(pair) ?? .standard(for: pair)).color
+        if let saved = pairColors[String(pair)] {
+            if let custom = PairColor.color(hex: saved) { return custom }
+            if let preset = PairColor(rawValue: saved) { return preset.color }
+        }
+        return automaticColor(pair)
     }
 
     /// The pair's color, or `nil` if color coding is off.
@@ -1491,12 +1537,24 @@ final class RouterModel: ObservableObject {
         key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
     }
 
-    func rackPlacement(pair: Int?) -> RackPlacement {
-        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    // The rack's view is the same as on `rust-foundation`, where racks also show the chains of
+    // the mixer's sources; this version has no mixer: none of those.
+    static func rackKey(sourceChain key: String) -> String { "source-" + key }
+    static let sourceChainBase = Int.max
+    func sourceIndex(ofChain pair: Int) -> Int? { nil }
+    func chainIndex(ofSourceChain key: String) -> Int? { nil }
+
+    func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
+
+    func rackPlacement(key: String) -> RackPlacement {
+        rackPlacements[key] ?? .normal
     }
 
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
-        let key = Self.rackKey(pair: pair)
+        setRackPlacement(placement, key: Self.rackKey(pair: pair))
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, key: String) {
         rackPlacements[key] = placement
         #if !MINIMAL
         rackWindows[key]?.apply(placement)
@@ -1579,12 +1637,48 @@ final class RouterModel: ObservableObject {
     static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
+    /// Rack zoom value meaning "fit to the rack" (chosen; nothing set means "fill the width").
+    static let fitRack = -1.0
+
+    /// A plugin's size in the rack as the views take it: `nil` fit, `fillRackWidth` fill the
+    /// width (also when nothing is set: the default), otherwise a fixed zoom.
+    func rackPluginZoom(_ slotID: UUID) -> Double? {
+        switch rackZoom[slotID] {
+        case nil: return Self.fillRackWidth
+        case Self.fitRack?: return nil
+        case let zoom?: return zoom
+        }
+    }
+
+    /// Per rack ("pair-n", "all"): the scale of its plugins' highest size where they fit the
+    /// rack (resizing the rack window by hand changes it).
+    @Published private(set) var rackFitScales: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "rackFitScales") as? [String: Double] ?? [:] {
+        didSet { defaults.set(rackFitScales, forKey: "rackFitScales") }
+    }
+
+    func rackFitScale(_ rack: String) -> Double { rackFitScales[rack] ?? 1 }
+
+    func setRackFitScale(_ scale: Double, for rack: String) {
+        let scale = (min(max(scale, 0.25), 4) * 100).rounded() / 100
+        guard rackFitScales[rack] != scale else { return }
+        rackFitScales[rack] = scale == 1 ? nil : scale
+    }
+
+    /// Zooms scaled together (a rack window resized by hand): `zooms` as they were when the
+    /// resize began, times `factor`, within 25 … 400 %.
+    func scaleRackZooms(_ zooms: [UUID: Double], by factor: Double) {
+        var all = rackZoom
+        for (id, zoom) in zooms { all[id] = (min(max(zoom * factor, 0.25), 4) * 100).rounded() / 100 }
+        guard all != rackZoom else { return }
+        rackZoom = all
+    }
 
     /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            guard !slot.bypassed, let zoom = rackPluginZoom(slot.id), zoom > 0 else { return nil }
             #if AUDIO_UNITS
             if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
             #endif
@@ -1606,7 +1700,7 @@ final class RouterModel: ObservableObject {
     /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
     func stepRackZoom(_ slotID: UUID, by step: Int) {
         let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+        guard let current = rackZoom[slotID], current > 0 else {
             rackZoom[slotID] = 1
             return
         }
@@ -1987,6 +2081,27 @@ final class RouterModel: ObservableObject {
         #if !MINIMAL
         rackWindows[Self.rackKey(pair: pair)]?.close()
         #endif
+    }
+
+    let matrixWindow = RoutingMatrixWindow()
+
+    /// The routing as a matrix (as in REAPER): sources down, output channels across.
+    func showRoutingMatrix() {
+        matrixWindow.show(model: self)
+    }
+
+    /// The selected interface's output channels MasterChain plays on.
+    var outputChannelCount: Int { channelCount }
+
+    /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
+    func swapChannels(ofPair pair: Int) {
+        let left = 2 * pair
+        let right = left + 1
+        guard right < channelCount else { return }
+        let a = source(for: left)
+        let b = source(for: right)
+        setSource(b, for: left)
+        setSource(a, for: right)
     }
 
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {

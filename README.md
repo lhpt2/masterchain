@@ -273,7 +273,8 @@ masterchain chain 3/4 "Vocal"
 - `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
   output: the rack with all chains)
 - `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
-- `masterchain start`, `stop`, `toggle` switch the audio on or off
+- `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
+  anew; `quit` quits MasterChain, `restart` quits it and launches it again
 - `masterchain list scenes` or `list chains` lists what's saved
 
 The same works with `open "masterchain://scene?name=Live"` or

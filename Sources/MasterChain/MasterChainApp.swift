@@ -194,6 +194,9 @@ struct EffectsSummaryView: View {
 
             Menu {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
+                Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+                    .disabled(!model.colorCodePairs)
+                    .help("Colors you didn't choose are spread evenly over all output pairs, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
@@ -453,6 +456,13 @@ struct RoutingView: View {
             HStack {
                 Text("Outputs").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
+                Button {
+                    model.showRoutingMatrix()
+                } label: {
+                    Label("Matrix", systemImage: "square.grid.3x3")
+                }
+                .buttonStyle(.borderless)
+                .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
                 Menu("Presets") {
                     Button("Stereo on all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
                     Button("Only 1/2") { model.apply(.firstPairOnly) }

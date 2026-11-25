@@ -1099,6 +1099,21 @@ final class RouterModel: ObservableObject {
                 if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
             } else {
                 mix.outputPairs.removeAll { $0 == pair }
+                mix.swappedPairs.removeAll { $0 == pair }
+            }
+        }
+    }
+
+    /// Lets an input mix play on a pair swapped (its right on the pair's left) or not; it plays
+    /// there then too.
+    func setMixSwapped(_ index: Int, onPair pair: Int, _ swapped: Bool) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { mix in
+            if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
+            if swapped {
+                if !mix.swappedPairs.contains(pair) { mix.swappedPairs = (mix.swappedPairs + [pair]).sorted() }
+            } else {
+                mix.swappedPairs.removeAll { $0 == pair }
             }
         }
     }
@@ -3362,11 +3377,15 @@ final class RouterModel: ObservableObject {
         let left = 2 * pair
         let right = left + 1
         guard right < channelCount else { return }
-        // Each plays what the other did (stereo mix L/R, mono, inputs).
+        // Each plays what the other did (stereo mix L/R, mono, inputs), and the mixes on it
+        // play swapped (or no more).
         let a = source(for: left)
         let b = source(for: right)
         setSource(b, for: left)
         setSource(a, for: right)
+        for index in mixes(onPair: pair) {
+            setMixSwapped(index, onPair: pair, !inputMixes[index].isSwapped(onPair: pair))
+        }
     }
 
     private func loadRoutes() {

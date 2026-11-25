@@ -105,6 +105,8 @@ struct MixParams {
     gain: AtomicU32,
     /// A bit per output pair the mix is added to.
     outputs: AtomicU64,
+    /// A bit per output pair it plays on swapped (its right on the pair's left, and back).
+    swapped: AtomicU64,
     /// Per place: the mix source + 1 (0: none), the gains to the left and right.
     sources: Vec<(AtomicU32, AtomicU32, AtomicU32)>,
     /// Peaks since the last read (after the gain).
@@ -119,6 +121,7 @@ impl MixParams {
             active: AtomicBool::new(false),
             gain: AtomicU32::new(1f32.to_bits()),
             outputs: AtomicU64::new(0),
+            swapped: AtomicU64::new(0),
             sources: (0..MAX_MIX_SOURCES)
                 .map(|_| (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)))
                 .collect(),
@@ -367,6 +370,13 @@ impl Params {
     pub fn set_main_balance(&self, left: f32, right: f32) {
         self.main_balance[0].store(left.to_bits(), Ordering::Relaxed);
         self.main_balance[1].store(right.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The output pairs (a bit each) a mix plays on swapped: its right on the pair's left. Live.
+    pub fn set_mix_swapped(&self, mix: usize, pairs: u64) {
+        if let Some(settings) = self.mixes.get(mix) {
+            settings.swapped.store(pairs, Ordering::Relaxed);
+        }
     }
 
     /// An input mix's balance: linear gains of its left and right side. Live.
@@ -859,6 +869,8 @@ fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>
             continue;
         }
         let [ml, mr] = &mix_buffers[mix];
+        // Swapped on this pair: its right on the left channel, its left on the right.
+        let (ml, mr) = if params.mixes[mix].swapped.load(Ordering::Relaxed) & (1u64 << pair) != 0 { (mr, ml) } else { (ml, mr) };
         if 2 * pair + 1 < channels {
             buffers[2 * pair][..n].iter_mut().zip(&ml[..n]).for_each(|(o, x)| *o += x);
             buffers[2 * pair + 1][..n].iter_mut().zip(&mr[..n]).for_each(|(o, x)| *o += x);

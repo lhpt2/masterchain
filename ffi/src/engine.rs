@@ -223,6 +223,19 @@ pub unsafe extern "C" fn mc_engine_auto_gain_db(engine: *mut McEngine, pair: usi
     guarded(0.0, || engine.as_ref().map_or(0.0, |e| e.params.auto_gain_db(pair)))
 }
 
+/// The output pairs (bit n: pair n) an input mix plays on swapped: its right on the pair's
+/// left channel and back. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_swapped(engine: *mut McEngine, mix: usize, swapped_pairs: u64) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        engine.params.set_mix_swapped(mix, swapped_pairs);
+    })
+}
+
 /// An input mix (`mix` < MC_MAX_MIXES): whether it runs, its linear gain, the output pairs it
 /// is added to (bit n: pair n; 0: only where the routing takes it), its sources. Live.
 ///

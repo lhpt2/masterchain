@@ -185,6 +185,10 @@ typedef struct {
 void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
 
+/* The output pairs (bit n: pair n) an input mix plays on swapped: its right on the pair's left
+ * channel and back. Live. */
+void mc_engine_set_mix_swapped(McEngine *engine, size_t mix, uint64_t swapped_pairs);
+
 /* A mix source's peaks after its chain since the last call (linear). */
 void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, float *right);
 

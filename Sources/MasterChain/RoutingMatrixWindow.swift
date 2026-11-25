@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A small routing matrix, as in REAPER: the output channels across (grouped by pair), what
 /// can play on them down – the stereo mix's L, R and L+R and the interface's inputs (one per
-/// channel: a click chooses it, another click turns the channel off), and the input mixes (per
-/// pair: on or off). ⇄ swaps a pair's left and right.
+/// channel: a click chooses it, another click turns the channel off), and the input mixes' L
+/// and R (on a pair as they are, or swapped). ⇄ swaps a pair's left and right.
 @MainActor
 final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
@@ -60,16 +60,17 @@ struct RoutingMatrixView: View {
                             }
                         }
                         if !model.inputMixes.isEmpty {
-                            section(String(localized: "Mixes (L/R on the pair)"))
+                            section(String(localized: "Mixes"))
                             ForEach(model.inputMixes.indices, id: \.self) { index in
-                                mixRow(index, pairs: pairs, channels: channels)
+                                mixRow(index, right: false, channels: channels)
+                                mixRow(index, right: true, channels: channels)
                             }
                         }
                     }
                     .padding(10)
                 }
             }
-            Text("A channel plays one source of the stereo mix or an input (click again: off); mixes are added on the pair, through its chain. ⇄ swaps a pair's left and right.")
+            Text("A channel plays one source of the stereo mix or an input (click again: off); mixes are added on the pair (as they are or swapped), through its chain. ⇄ swaps a pair's left and right.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -147,25 +148,34 @@ struct RoutingMatrixView: View {
         }
     }
 
-    /// An input mix: a cell per pair (its left and right on the pair's two channels).
-    private func mixRow(_ index: Int, pairs: Int, channels: Int) -> some View {
-        let on = Set(model.inputMixes[index].outputPairs)
+    /// An input mix's left or right side: a cell per channel. On a pair it plays as it is (its
+    /// left on the left channel) or swapped; a click chooses that, another click takes it off
+    /// the pair.
+    private func mixRow(_ index: Int, right: Bool, channels: Int) -> some View {
+        let mix = model.inputMixes[index]
+        let color = model.pairColor(RouterModel.mixChainBase + index)
+        let title = model.mixName(index) + (right ? " R" : " L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
-                if let color = model.pairColor(RouterModel.mixChainBase + index) {
-                    Circle().fill(color).frame(width: 7, height: 7)
-                }
-                Text(model.mixName(index)).font(.callout).lineLimit(1).truncationMode(.middle)
+                if let color { Circle().fill(color).frame(width: 7, height: 7) }
+                Text(title).font(.callout).lineLimit(1).truncationMode(.middle)
             }
             .frame(width: labelWidth, alignment: .leading)
-            ForEach(0..<pairs, id: \.self) { pair in
-                let routed = on.contains(pair)
-                matrixCell(on: routed, color: model.pairColor(RouterModel.mixChainBase + index), pairStart: true,
-                           width: cell * CGFloat(min(2, channels - 2 * pair))) {
-                    model.setMix(index, onPair: pair, !routed)
+            ForEach(0..<channels, id: \.self) { channel in
+                let pair = channel / 2
+                let single = 2 * pair + 1 >= channels
+                // This side on this channel: as it is (L on the pair's left) or swapped.
+                let wantsSwapped = !single && (channel % 2 == 0) == right
+                let routed = mix.outputPairs.contains(pair)
+                let on = routed && (single || mix.isSwapped(onPair: pair) == wantsSwapped)
+                matrixCell(on: on, color: color, pairStart: channel % 2 == 0) {
+                    if on {
+                        model.setMix(index, onPair: pair, false)
+                    } else {
+                        model.setMixSwapped(index, onPair: pair, wantsSwapped)
+                    }
                 }
-                .help(routed ? Text("\(model.mixName(index)) plays on \(model.pairLabel(pair)) – click: off")
-                             : Text("\(model.mixName(index)) doesn't play on \(model.pairLabel(pair)) – click: on"))
+                .help(on ? Text("\(title) plays on \(channel + 1) – click: off") : Text("Play \(title) on \(channel + 1)"))
             }
         }
     }

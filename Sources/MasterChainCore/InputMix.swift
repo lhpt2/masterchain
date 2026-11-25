@@ -20,6 +20,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
     /// (like the Mac's mix).
     public var outputPairs: [Int]
+    /// Of those, the pairs it plays on swapped: its right on the pair's left channel and back.
+    public var swappedPairs: [Int] = []
 
     public static let volumeRange: ClosedRange<Double> = -60...12
     /// The most sources per mix and mixes (as the engine runs them).
@@ -63,6 +65,14 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         outputPairs.filter { (0..<64).contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
     }
 
+    /// The pairs it plays on swapped, as the engine takes them: bit n for pair n.
+    public var swappedPairMask: UInt64 {
+        swappedPairs.filter { (0..<64).contains($0) && outputPairs.contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
+    }
+
+    /// Whether it plays on a pair swapped.
+    public func isSwapped(onPair pair: Int) -> Bool { swappedPairs.contains(pair) }
+
     /// The applications (bundle IDs) the mix takes, in order.
     public var appBundleIDs: [String] {
         sources.compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }
@@ -70,7 +80,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, swappedPairs
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +93,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
+        swappedPairs = try c.decodeIfPresent([Int].self, forKey: .swappedPairs) ?? []
     }
 }
 

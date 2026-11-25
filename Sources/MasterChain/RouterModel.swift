@@ -984,7 +984,7 @@ final class RouterModel: ObservableObject {
     /// The input mixes' chains are addressed like pairs, from here on (index = the mix's place
     /// in `inputMixes`); the stereo mix's is `stereoMixChain`.
     static let mixChainBase = EffectEngine.mixChainBase
-    static let stereoMixChain = mixChainBase + Int(MC_MAIN_MIX)
+    static let stereoMixChain = mixChainBase + EffectEngine.mainMix
 
     /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
     static func mixChainKey(_ mixID: UUID) -> String { "mix:" + mixID.uuidString }
@@ -999,12 +999,12 @@ final class RouterModel: ObservableObject {
     func mix(ofChain index: Int) -> InputMix? {
         if index == Self.stereoMixChain { return stereoMix }
         let m = index - Self.mixChainBase
-        return m >= 0 && m < inputMixes.count && m < Int(MC_MAX_MIXES) ? inputMixes[m] : nil
+        return m >= 0 && m < inputMixes.count && m < EffectEngine.maxMixes ? inputMixes[m] : nil
     }
 
     /// The chain indices of all mixes (the input mixes', then the stereo mix's).
     var mixChainIndices: [Int] {
-        inputMixes.indices.prefix(Int(MC_MAX_MIXES)).map { Self.mixChainBase + $0 } + [Self.stereoMixChain]
+        (0..<min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 } + [Self.stereoMixChain]
     }
 
     /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.

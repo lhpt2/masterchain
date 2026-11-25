@@ -94,6 +94,9 @@ final class EffectEngine {
     static let sourceChainBase = Int(MC_SOURCE_CHAIN_BASE)
     /// The input mixes' chains after the sources' (from this index on), the stereo mix's last.
     static let mixChainBase = Int(MC_MIX_CHAIN_BASE)
+    /// How many input mixes there can be, and the stereo mix's place after them.
+    static let maxMixes = Int(MC_MAX_MIXES)
+    static let mainMix = Int(MC_MAIN_MIX)
     /// How many chains there can be: the pairs', the mix sources', the mixes', the stereo mix's.
     static let maxChains = Int(MC_CHAINS)
     static let maxSlots = EffectChain.maxSlotsPerPair

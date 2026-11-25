@@ -1587,6 +1587,13 @@ final class RouterModel: ObservableObject {
         mixerWindow.show(model: self)
     }
 
+    let settingsWindow = SettingsWindow()
+
+    /// All settings in one window, by category.
+    func showSettings() {
+        settingsWindow.show(model: self)
+    }
+
     let matrixWindow = RoutingMatrixWindow()
 
     /// The routing as a matrix (as in REAPER): sources down, output channels across.

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- "Unlink stereo pairs" is a chain button now (menu bar, routing matrix): closed = left and right
+  routed together, open with a slash = each point on its own.
 - Renaming with a double-click: a mix's name (mixer, graph) and a MasterChain device's (its
   strip in the mixer, its box in the graph).
 - Mixer: what the stereo mix takes is a menu right below its name, like the mixes' outputs menu.

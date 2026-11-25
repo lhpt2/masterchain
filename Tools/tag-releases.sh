@@ -17,8 +17,8 @@ tags=(
   "v1.3.1-firefox-tabs 82ae405 MasterChain 1.3.1: 1.3 with MasterChain devices and Firefox tabs"
   "v1.4 72f71f5 MasterChain 1.4: MasterChain devices in the main line, mixer improvements, fewer audio restarts"
   "v1.4.1-firefox-tabs a45fd59 MasterChain 1.4.1: 1.4 with the Firefox extension"
-  "v1.5 2763e5b MasterChain 1.5: mixes and the stereo mix with chains of their own, aux outputs removed"
-  "v1.5.1-firefox-tabs d656e88 MasterChain 1.5.1: 1.5 with the Firefox extension"
+  "v1.5 208c9ea MasterChain 1.5: mixes and the stereo mix with chains of their own, aux outputs removed"
+  "v1.5.1-firefox-tabs f4fe913 MasterChain 1.5.1: 1.5 with the Firefox extension"
 )
 
 names=()

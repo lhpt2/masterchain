@@ -3135,6 +3135,13 @@ final class RouterModel: ObservableObject {
                 completion(kept.controller)
                 return
             }
+            // Shown somewhere already: it moves here directly, without leaving a window (the
+            // place it leaves, or the parking window, gives it up as it is added here).
+            if Self.movesAudioUnitInterfaces {
+                NSLog("MasterChain: Audio Unit interface moves to %@", place)
+                completion(kept.controller)
+                return
+            }
             // Shown somewhere already: an interface never moves to another view – plugins
             // made with iPlug2 (e.g. Analog Obsession's) free their graphics when their view
             // leaves a window and crash when it's shown again. Close it, ask for a new one –
@@ -3202,6 +3209,12 @@ final class RouterModel: ObservableObject {
         } else {
             ask()
         }
+    }
+
+    /// Audio Unit interfaces move between places as they are (default), instead of being closed
+    /// and asked for anew (`defaults write de.masterchain.app auMoveInterfaces -bool NO`).
+    static var movesAudioUnitInterfaces: Bool {
+        UserDefaults.standard.object(forKey: "auMoveInterfaces") as? Bool ?? true
     }
 
     /// Loads the slot's unit anew (its current state, same sample rate) – for a unit that gives
@@ -3581,6 +3594,8 @@ final class RouterModel: ObservableObject {
         let liveUnits = Dictionary(uniqueKeysWithValues: nodes.compactMap { id, node in
             (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
         })
+        // Interfaces of units that are gone close (out of the parking window, if there).
+        for (id, kept) in auControllers where liveUnits[id] != kept.unit { AUViewParking.release(kept.controller.view) }
         auControllers = auControllers.filter { liveUnits[$0.key] == $0.value.unit }
         auHandedOut = auHandedOut.filter { auControllers[$0] != nil }
         auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }

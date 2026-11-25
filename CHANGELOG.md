@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Fewer audio dropouts: when audio is set up, every running application that uses audio and
+  every MasterChain device gets a dormant tap right away (six places stay free). Capturing one
+  of them later takes that tap over – the aggregate device isn't reconfigured, also the first
+  time.
 - Menu: "Channels individually" next to "Matrix" – route one channel at a time instead of a
   stereo pair (the same switch as in the routing matrix, now called "Route channels
   individually").

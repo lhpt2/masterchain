@@ -36,6 +36,35 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// The input mixer: mixes, the stereo mix and the sources' chains. Missing in scenes of
     /// earlier versions: then loading leaves the mixer as it is.
     public var mixer: Mixer?
+    /// MasterChain's settings (the settings window's), if saved with the scene.
+    public var settings: Settings?
+    /// A settings scene: only `settings`, `display` and the colors count – loading it leaves the
+    /// routing, volumes, chains and mixes as they are.
+    public var settingsOnly: Bool?
+
+    /// MasterChain's settings, as the settings window shows them (each missing one: left as it is).
+    public struct Settings: Codable, Equatable, Sendable {
+        public var volumeKeys: Bool?
+        public var distinctColors: Bool?
+        public var showsAllOutputs: Bool?
+        public var unlinkStereoPairs: Bool?
+        public var mixerFaderShare: Double?
+        public var mixerShowsIdleDevices: Bool?
+        public var hideNonAudioJSFX: Bool?
+        public var hideGraphicsOnlyJSFX: Bool?
+        public var hideAppleAudioUnits: Bool?
+        public var effectsWindowCurveHeight: Double?
+        public var jsfxFolders: [String]?
+        public var saveWindowsWithChains: Bool?
+        public var restoreWindowsWithChains: Bool?
+        public var rackWindowsWithChains: Bool?
+        public var sceneIncludesWindows: Bool?
+        public var sceneIncludesDisplay: Bool?
+        /// "" (like the system), "en", "de".
+        public var language: String?
+
+        public init() {}
+    }
 
     /// The input mixer as saved with a scene.
     public struct Mixer: Codable, Equatable, Sendable {

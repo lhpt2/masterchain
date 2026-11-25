@@ -421,6 +421,18 @@ private struct AdvancedSettings: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
+        Section {
+            HStack {
+                Button("Export settings…") { model.exportSettings() }
+                Button("Import settings…") { model.importSettings() }
+            }
+        } header: {
+            Text("Export & import")
+        } footer: {
+            Text("The settings are saved as a scene file that holds only them (and the display settings and colors) – no routing, volumes, chains or mixes. Importing, or loading such a scene from the Scene menu, changes only the settings; your setup stays as it is.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Audio") {
             Button("Restart audio") {
                 model.stop()
@@ -473,7 +485,7 @@ struct SettingsEntry: Identifiable {
             + entries(.racks, ["Compact racks (only the plugins' graphics and the EQ curves)", "Save and open racks with chains",
                                "Glass windows", "Minimal title bars", "Reduce graphics load"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
-            + entries(.advanced, ["Restart audio", "Effects window…", "Input mixer…"])
+            + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Effects window…", "Input mixer…"])
     }
 }
 

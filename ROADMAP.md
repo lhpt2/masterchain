@@ -16,8 +16,8 @@
 
 ## macOS app
 
-- **Settings window: what's left** – export/import of the settings (a file), the interface each
-  setting belongs to (routing, volumes, chains are per interface).
+- **Settings window: what's left** – the interface each setting belongs to (routing, volumes,
+  chains are per interface).
 
 ## Linux app
 

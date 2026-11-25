@@ -147,7 +147,7 @@ struct GainStagingStrip: View {
         VStack(spacing: 2) {
             Knob(value: Binding(get: { value }, set: { set(($0 * 2).rounded() / 2) }),
                  range: EffectSlot.gainRange, defaultValue: 0)
-                .help(Text("Gain in dB. Drag up or down, double-click for 0 dB."))
+                .help(Text("Gain in dB. Drag up or down or scroll (⌥: fine), double-click for 0 dB."))
             Text(label).font(.caption2).foregroundStyle(.secondary)
             Text(value == 0 ? "0 dB" : String(format: "%+.1f dB", value))
                 .font(.caption2.monospacedDigit())
@@ -167,7 +167,7 @@ struct WetKnob: View {
         VStack(spacing: 2) {
             Knob(value: Binding(get: { slot.wet * 100 }, set: { model.setWet(($0).rounded() / 100, slot: slot.id, in: pair) }),
                  range: 0...100, defaultValue: 100)
-                .help(Text("Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down, double-click for 100 %."))
+                .help(Text("Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down or scroll (⌥: fine), double-click for 100 %."))
             Text("Dry/Wet").font(.caption2).foregroundStyle(.secondary)
             Text("\(Int((slot.wet * 100).rounded())) %")
                 .font(.caption2.monospacedDigit())
@@ -272,7 +272,7 @@ struct GainStagingSideStrip: View {
                         }
                     }
                 ), range: EffectSlot.gainRange, defaultValue: 0)
-                .help(Text("Gain in dB. Drag up or down, double-click for 0 dB."))
+                .help(Text("Gain in dB. Drag up or down or scroll (⌥: fine), double-click for 0 dB."))
                 Text(value == 0 ? "0 dB" : String(format: "%+.1f", value))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(value == 0 ? Color.secondary : Color.primary)

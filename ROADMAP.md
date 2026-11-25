@@ -8,8 +8,8 @@
   the embedding page allows it), and making sure no part of a tab still reaches the stereo mix.
   - Set aside: sending PCM over a local WebSocket (needs a jitter buffer, resampling, a token).
   - Firefox's `media.cubeb.sandbox = false` didn't give a process per site.
-- **Fewer audio restarts – what's left** – format changes (sample rate, channels) still set
-  audio up anew.
+- **Fewer audio restarts – what's left** – a change of the interface's channels, or of the
+  sample rate of a device that is only tapped (not played to), still sets audio up anew.
 - **"All interfaces" as the stereo mix – what's left** – a process that plays to a MasterChain
   device and elsewhere too (a browser with one tab sent there) comes into the stereo mix whole
   (the mixer warns). Clean: a tap per real output device instead of the global one (MasterChain

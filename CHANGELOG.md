@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- The interface's sample rate changed (in Audio MIDI Setup, by another app): followed live – the
+  aggregate device takes it, the engine and plugins follow (Audio Units are loaded anew at the
+  new rate). Audio is set up anew only if the aggregate doesn't take it, or a device that is
+  only tapped changes its rate.
 - Stereo mix "All interfaces": the mixer warns when an application plays to a MasterChain device
   and elsewhere too – the stereo mix takes it whole, so what it sends to the device is in it as
   well (twice: also in the device's mix).

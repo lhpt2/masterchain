@@ -705,7 +705,7 @@ final class RouterModel: ObservableObject {
     /// one), and those whose plugin window opens again with it.
     private var auReloads: Set<UUID> = []
     private var auReopenWindows: Set<UUID> = []
-    /// Units loaded anew for an interface: not loaded anew again.
+    /// Units loaded anew for an interface that haven't given it yet: not loaded anew again.
     private var auFreshUnits: Set<ObjectIdentifier> = []
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
@@ -3221,6 +3221,9 @@ final class RouterModel: ObservableObject {
         if let controller {
             auControllers[slotID] = (unitID, controller)
             auHadInterface.insert(unitID)
+            // A fresh instance gave its interface: when it gives none later, it may be loaded
+            // anew again (only one that gives none at all isn't, so it can't go round in circles).
+            auFreshUnits.remove(unitID)
             if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = waiting.first?.place }
         } else if !auHadInterface.contains(unitID) {
             auWithoutInterface.insert(unitID)

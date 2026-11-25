@@ -1924,14 +1924,24 @@ final class RouterModel: ObservableObject {
     /// Asks for a name and saves the whole setup of the selected interface.
     func saveScene() {
         guard let device = selectedDevice else { return }
-        guard let name = Self.askForName(title: String(localized: "Save MasterChain scene"),
-                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, volumes, every effect chain with all settings, bypass, auto gain and colors."),
-                                         defaultName: currentScene ?? "") else { return }
+        // What to save: as chosen last time (at first: all, the windows and display as set).
+        let last = (defaults.stringArray(forKey: "sceneSaveParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
+            ?? Set(ScenePart.allCases.filter { ($0 != .windows || sceneIncludesWindows) && ($0 != .display || sceneIncludesDisplay) })
+        guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
+                                                 message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
+                                                 name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
+                                                 button: String(localized: "Save")),
+              let name = choice.name else { return }
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneSaveParts")
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
         captureAudioUnitStates()
-        let state = sceneSnapshot(name: name, deviceName: device.name, withWindows: sceneIncludesWindows)
+        var state = sceneSnapshot(name: name, deviceName: device.name, withWindows: choice.parts.contains(.windows))
+        if !choice.parts.contains(.display) { state.display = nil }
+        if !choice.parts.contains(.mixer) { state.mixer = nil }
+        if !choice.parts.contains(.capture) { state.capture = nil }
+        state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
             try state.encoded().write(to: url, options: .atomic)
@@ -1983,7 +1993,8 @@ final class RouterModel: ObservableObject {
                 bypassed: chain.bypassed, autoGain: chain.autoGain)
         }
         return MasterChainScene.Mixer(mixes: inputMixes, stereoMix: stereoMix, stereoVolumeDB: mainMixVolumeDB,
-                                      stereoMuted: mainMixMuted, stereoPan: mainMixPan, chains: chains)
+                                      stereoMuted: mainMixMuted, stereoPan: mainMixPan, chains: chains,
+                                      inputGains: sourceInputGains.filter { keys.contains($0.key) })
     }
 
     /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
@@ -2010,6 +2021,13 @@ final class RouterModel: ObservableObject {
         mainMixVolumeDB = mixer.stereoVolumeDB
         mainMixMuted = mixer.stereoMuted
         mainMixPan = mixer.stereoPan ?? 0
+        // The scene's sources' input gains (the others' stay).
+        if let gains = mixer.inputGains {
+            let keys = Set(mixer.chains.map(\.key)).union((mixer.mixes + [mixer.stereoMix]).flatMap(\.sources).map(\.chainKey))
+            var all = sourceInputGains.filter { !keys.contains($0.key) }
+            for (key, db) in gains where abs(db) >= 0.05 { all[key] = db }
+            sourceInputGains = all
+        }
         return slots
     }
 
@@ -2062,8 +2080,9 @@ final class RouterModel: ObservableObject {
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 
-    /// Applies a saved scene to the selected interface (what it doesn't have is left out).
-    func loadScene(_ url: URL) {
+    /// Applies a saved scene to the selected interface (what it doesn't have is left out):
+    /// all its parts, or only `parts` (then it doesn't become the current scene).
+    func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil) {
         let state: MasterChainScene
         do {
             state = try MasterChainScene.decode(Data(contentsOf: url))
@@ -2076,37 +2095,49 @@ final class RouterModel: ObservableObject {
             applySettings(from: state)
             return
         }
+        var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
+        // All of it: the windows and display as set in the settings.
+        if chosen == nil {
+            if !sceneIncludesDisplay { parts.remove(.display) }
+            if !sceneIncludesWindows { parts.remove(.windows) }
+        }
         ensureRoutes()
         let count = pairCount
-        routes = (0..<channelCount).map { i in
-            i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
-        }
-        pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
-        // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
-        for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
-        var chains: [[EffectSlot]] = []
-        for pair in 0..<count {
-            guard pair < state.chains.count else { chains.append([]); continue }
-            let preset = state.chains[pair]
-            let result = preset.instantiate()
-            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
-            for (saved, slot) in zip(preset.slots, result.slots) {
-                if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
+        if parts.contains(.outputs) {
+            routes = (0..<channelCount).map { i in
+                i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
             }
-            chains.append(result.slots)
-            // The pairs no longer show a saved chain's name.
-            loadedChains[selectedUID]?[String(pair)] = nil
+            pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
         }
-        pairEffects = chains
-        chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
-        chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
-        colorCodePairs = state.colorCoding
-        pairColors = state.pairColors
-        if let capture = state.capture { captureUID = capture.uid }
-        let mixerSlots = state.mixer.map(applyMixer) ?? []
+        // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
+        var chains: [[EffectSlot]] = []
+        if parts.contains(.chains) {
+            for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
+            for pair in 0..<count {
+                guard pair < state.chains.count else { chains.append([]); continue }
+                let preset = state.chains[pair]
+                let result = preset.instantiate()
+                if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
+                }
+                chains.append(result.slots)
+                // The pairs no longer show a saved chain's name.
+                loadedChains[selectedUID]?[String(pair)] = nil
+            }
+            pairEffects = chains
+            chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
+            chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
+        }
+        if parts.contains(.colors) {
+            colorCodePairs = state.colorCoding
+            pairColors = state.pairColors
+        }
+        if parts.contains(.capture), let capture = state.capture { captureUID = capture.uid }
+        let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
         // After the scene's mixes: its inputs played on channels go through mixes.
-        moveInputRoutesIntoMixes()
-        if sceneIncludesDisplay, let display = state.display {
+        if parts.contains(.outputs) || parts.contains(.mixer) { moveInputRoutesIntoMixes() }
+        if parts.contains(.display), let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
             reduceGraphics = display.reduceGraphics
@@ -2114,23 +2145,97 @@ final class RouterModel: ObservableObject {
             showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
-        if sceneIncludesWindows, let racks = state.racks {
+        if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
-            for (pair, preset) in state.chains.prefix(count).enumerated() {
+            for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
                 for (saved, slot) in zip(preset.slots, chains[pair]) {
                     if let window = saved.window, canOpenWindow(slot.id) { restorePluginWindow(slot.id, window) }
                 }
             }
             // Exactly the scene's rack windows.
-            closeRacks(except: Set(racks.keys))
-            for (key, rack) in racks { restoreRack(key: key, rack) }
+            if let racks = state.racks {
+                closeRacks(except: Set(racks.keys))
+                for (key, rack) in racks { restoreRack(key: key, rack) }
+            }
         }
-        setCurrentScene(url.deletingPathExtension().lastPathComponent)
+        if chosen == nil { setCurrentScene(url.deletingPathExtension().lastPathComponent) }
         if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
-                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }
-                                          + (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0)) {
+                                      skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
+                                          + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
             errorMessage = notice
         }
+    }
+
+    /// Asks which of a scene's parts to load, then loads them.
+    func loadSceneParts(_ url: URL) {
+        guard let state = try? MasterChainScene.decode(Data(contentsOf: url)), state.settingsOnly != true else {
+            loadScene(url)
+            return
+        }
+        let available = ScenePart.allCases.filter { state.savedParts.contains($0) }
+        let last = (defaults.stringArray(forKey: "sceneLoadParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available)
+        guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
+                                                 message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
+                                                 name: nil, parts: available, selected: last,
+                                                 button: String(localized: "Load")) else { return }
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneLoadParts")
+        loadScene(url, parts: choice.parts)
+    }
+
+    /// A scene part's name in the dialogs.
+    private static func title(of part: ScenePart) -> String {
+        switch part {
+        case .outputs: return String(localized: "Output routing and volumes")
+        case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
+        case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
+        case .capture: return String(localized: "What the stereo mix takes")
+        case .colors: return String(localized: "Colors")
+        case .display: return String(localized: "Display settings")
+        case .windows: return String(localized: "Window positions (plugin and rack windows)")
+        }
+    }
+
+    /// Asks for a scene's parts (a checkbox each) and – with `name` – its name. Nil if cancelled
+    /// or nothing chosen.
+    private static func askForSceneParts(title: String, message: String, name: String?, parts: [ScenePart],
+                                         selected: Set<ScenePart>, button: String) -> (name: String?, parts: Set<ScenePart>)? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        var field: NSTextField?
+        if let name {
+            let nameField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            nameField.stringValue = name
+            nameField.translatesAutoresizingMaskIntoConstraints = false
+            nameField.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            stack.addArrangedSubview(nameField)
+            field = nameField
+        }
+        let boxes = parts.map { part -> (ScenePart, NSButton) in
+            let box = NSButton(checkboxWithTitle: Self.title(of: part), target: nil, action: nil)
+            box.state = selected.contains(part) ? .on : .off
+            stack.addArrangedSubview(box)
+            return (part, box)
+        }
+        stack.layoutSubtreeIfNeeded()
+        stack.frame = NSRect(origin: .zero, size: NSSize(width: max(300, stack.fittingSize.width), height: stack.fittingSize.height))
+        alert.accessoryView = stack
+        if let field { alert.window.initialFirstResponder = field }
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let chosen = Set(boxes.filter { $0.1.state == .on }.map(\.0))
+        guard !chosen.isEmpty else { return nil }
+        if let field {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : (name, chosen)
+        }
+        return (nil, chosen)
     }
 
     /// File name of the state the selected interface loads at launch, or `nil` for the last

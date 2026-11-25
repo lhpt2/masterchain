@@ -659,6 +659,15 @@ struct ScenesMenu: View {
                         }
                     }
                 }
+                // Only some of a scene's parts (asked which).
+                let setups = states.filter { !model.isSettingsScene($0.url) }
+                if !setups.isEmpty {
+                    Menu("Load parts") {
+                        ForEach(setups, id: \.url) { state in
+                            Button(String(localized: "\(state.name)…")) { model.loadSceneParts(state.url) }
+                        }
+                    }
+                }
                 Menu("Delete") {
                     ForEach(states, id: \.url) { state in
                         Button(state.name) { model.deleteScene(state.url) }

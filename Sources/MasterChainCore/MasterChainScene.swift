@@ -1,5 +1,21 @@
 import Foundation
 
+/// The parts of a scene that can be saved and loaded on their own.
+public enum ScenePart: String, CaseIterable, Codable, Sendable {
+    /// The outputs' routing and volumes.
+    case outputs
+    /// The output pairs' effect chains, their bypass and auto gain.
+    case chains
+    /// The input mixer: mixes, stereo mix, the sources' chains and input gains.
+    case mixer
+    /// What the stereo mix takes.
+    case capture
+    case colors
+    case display
+    /// Plugin and rack windows.
+    case windows
+}
+
 /// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
 /// volumes, every pair's effect chain with all settings, chain bypass, auto gain and colors.
 /// Loads on any interface; pairs and channels it doesn't have are left out.
@@ -41,6 +57,19 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// A settings scene: only `settings`, `display` and the colors count – loading it leaves the
     /// routing, volumes, chains and mixes as they are.
     public var settingsOnly: Bool?
+    /// The parts saved with it (`ScenePart` raw values); missing (scenes of earlier versions):
+    /// all of them.
+    public var parts: [String]?
+
+    /// The parts it holds.
+    public var savedParts: Set<ScenePart> {
+        var saved = parts.map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(ScenePart.allCases)
+        if mixer == nil { saved.remove(.mixer) }
+        if capture == nil { saved.remove(.capture) }
+        if display == nil { saved.remove(.display) }
+        if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
+        return saved
+    }
 
     /// MasterChain's settings, as the settings window shows them (each missing one: left as it is).
     public struct Settings: Codable, Equatable, Sendable {
@@ -77,9 +106,13 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var stereoPan: Double?
         /// The chains the sources run through (self-contained, like a saved chain).
         public var chains: [SourceChainPreset]
+        /// The sources' input gains in dB (before their chains), by chain key (missing in scenes
+        /// of earlier versions: left as they are).
+        public var inputGains: [String: Double]?
 
         public init(mixes: [InputMix], stereoMix: InputMix, stereoVolumeDB: Double, stereoMuted: Bool,
-                    stereoPan: Double? = nil, chains: [SourceChainPreset]) {
+                    stereoPan: Double? = nil, chains: [SourceChainPreset], inputGains: [String: Double]? = nil) {
+            self.inputGains = inputGains
             self.mixes = mixes
             self.stereoMix = stereoMix
             self.stereoVolumeDB = stereoVolumeDB

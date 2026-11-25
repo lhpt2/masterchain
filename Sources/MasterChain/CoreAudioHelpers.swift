@@ -74,6 +74,14 @@ enum CA {
         return (uids, main)
     }
 
+    /// Sets a Float64 property (e.g. a device's nominal sample rate); true if it was taken.
+    @discardableResult
+    static func setDouble(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: Double) -> Bool {
+        var addr = address(selector)
+        var value = value
+        return AudioObjectSetPropertyData(object, &addr, 0, nil, UInt32(MemoryLayout<Double>.size), &value) == noErr
+    }
+
     static func double(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Double? {
         var addr = address(selector)
         var value: Float64 = 0

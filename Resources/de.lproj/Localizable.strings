@@ -582,3 +582,12 @@
 "Takes" = "Nimmt auf";
 "Rack: the plugins of one chain in a window of their own – also usable as a desktop widget" = "Rack: die Plugins einer Kette in einem eigenen Fenster – auch als Schreibtisch-Widget nutzbar";
 "Rename…" = "Umbenennen …";
+"+%lld mixes: matrix…" = "+%lld Mixe: Matrix …";
+"Input routing" = "Eingangsrouting";
+"Output routing" = "Ausgangsrouting";
+"Applications, inputs and MasterChain devices into the mixes and the stereo mix (an application in no mix plays in the stereo mix)." = "Apps, Eingänge und MasterChain-Geräte in die Mixe und den Stereomix (eine App in keinem Mix spielt im Stereomix).";
+"The stereo mix and the mixes onto the outputs, through their chains: a click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. Both on a channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten: Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. Beide auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
+"In the stereo mix" = "Im Stereomix";
+"Into the stereo mix (out of its mixes)" = "In den Stereomix (aus seinen Mixen)";
+"In %@ – click: out" = "In %@ – Klick: heraus";
+"Into %@" = "In %@";

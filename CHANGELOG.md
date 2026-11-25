@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Spare taps: three dormant taps of no application come with the aggregate. An application
+  started later (or first playing) takes one over when it is captured, or when it starts – the
+  aggregate's tap list stays, nothing playing drops out. When the tap list changes anyway, they
+  are made up again. The mixer's "Audio processes…" shows them as "(spare)".
 - Settings window: what belongs to the selected interface is marked – the sections with its
   name in the header (what it starts with, its chains at launch), and a note in Audio on what is
   kept per interface (the outputs' routing, volumes and chains) and what applies to all.

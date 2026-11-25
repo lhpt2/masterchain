@@ -23,6 +23,21 @@
 > about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
 > Graphics and Full, about the rack not to Minimal.
 
+## What it does (`rust-foundation`, 1.5 and later)
+
+1. **Output matrix** – the mixes and the stereo mix (the stereo sum), routed onto the outputs of
+   the chosen interface (left and right as they are, swapped, or point by point).
+2. **Input matrix** – applications, the interface's inputs and MasterChain devices, routed into
+   the mixes or the stereo mix (inputs reach the outputs only through a mix).
+3. **Effect chains** on every mixing entity – the output pairs, the stereo mix, the mixes, each
+   source – with the built-in EQ, JSFX and Audio Unit plugins (gain staging, dry/wet, auto gain).
+4. **Views** – the **mixer** for the sources and mixes, the **rack** (the plugins of one chain
+   as widgets), the **effects window** to manage the chains, the **graph** for an overview of
+   the routing, the **routing matrix** for every detail.
+5. **Menu bar** – an overview of the most important output functions (a small output matrix per
+   pair, volumes, chains), and the way to every other view.
+6. **Settings window** – all settings in one place, by category.
+
 MasterChain is a small macOS menu bar app. It takes everything your Mac plays (music,
 browser, videos, system sounds) and routes it freely to the outputs of an audio interface. A
 typical case: an interface with 4 outputs should play **the same stereo signal on 1/2 and

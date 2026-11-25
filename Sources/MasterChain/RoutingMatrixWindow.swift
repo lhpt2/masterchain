@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -10,6 +11,8 @@ import SwiftUI
 @MainActor
 final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    /// Follows "Glass windows".
+    private var glass: AnyCancellable?
 
     func show(model: RouterModel) {
         if window == nil {
@@ -22,6 +25,7 @@ final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
+            glass = WindowGlass.follow(window, model: model)
             self.window = window
         }
         DockIcon.set(true, for: "matrix")

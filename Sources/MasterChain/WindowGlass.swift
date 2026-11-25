@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Translucent window backgrounds ("Glass windows" in the menu): Liquid Glass on macOS 26,
 /// the vibrant blur of earlier versions otherwise. The glass sits behind the window's content
@@ -21,6 +22,25 @@ enum WindowGlass {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.titlebarAppearsTransparent = true
+    }
+
+    /// A window that follows "Glass windows" (now and when it changes), without a tint – the
+    /// mixer, graph, matrix and settings windows. Keep the returned subscription.
+    @MainActor
+    static func follow(_ window: NSWindow, model: RouterModel) -> AnyCancellable {
+        func apply(_ glass: Bool) {
+            if glass {
+                install(in: window, tint: nil)
+            } else {
+                remove(from: window)
+                window.backgroundColor = .windowBackgroundColor
+                window.titlebarAppearsTransparent = false
+            }
+        }
+        apply(model.glassWindows)
+        return model.$glassWindows.removeDuplicates().dropFirst().sink { glass in
+            DispatchQueue.main.async { MainActor.assumeIsolated { apply(glass) } }
+        }
     }
 
     /// Back to an opaque window (the caller sets its background color).

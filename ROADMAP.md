@@ -19,9 +19,6 @@
 
 - **Settings window: what's left** – export/import of the settings (a file), the interface each
   setting belongs to (routing, volumes, chains are per interface).
-- **Plugin latency that changes later** – the dry signal follows the latency an effect reports
-  when its chain is set up; a plugin that changes it afterwards (e.g. a lookahead setting) gets
-  it only at the next rebuild of the chain.
 
 ## Linux app
 

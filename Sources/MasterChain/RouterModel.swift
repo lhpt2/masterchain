@@ -788,6 +788,10 @@ final class RouterModel: ObservableObject {
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }
         observeDeviceList()
+        // Plugins whose latency changes later (a lookahead setting): the dry signal follows.
+        latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followLatencies() }
+        }
         updateMediaKeyTap(prompt: false)
         rescanJSFX()
 
@@ -1587,6 +1591,27 @@ final class RouterModel: ObservableObject {
     @Published private(set) var mixerHiddenViews: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "mixerHiddenViews") ?? []) {
         didSet { defaults.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
+    }
+
+    /// The latency (frames) each effect's dry signal was last given.
+    private var appliedLatencies: [UUID: Int] = [:]
+    private var latencyTimer: Timer?
+
+    /// An effect whose latency changed since: its dry signal follows at once – after a chain
+    /// rebuild when it had none before (the delay line is made then).
+    private func followLatencies() {
+        guard isRunning else { return }
+        let rate = router.sampleRate
+        var rebuild = false
+        for (id, node) in effectNodes {
+            let latency = node.latencyFrames(sampleRate: rate)
+            let before = appliedLatencies[id] ?? 0
+            guard latency != before else { continue }
+            node.setLatency(latency)
+            appliedLatencies[id] = latency
+            if before == 0, latency > 0 { rebuild = true }
+        }
+        if rebuild { pushEffects() }
     }
 
     /// Every plugin view in the mixer shown again.
@@ -3261,7 +3286,9 @@ final class RouterModel: ObservableObject {
                 node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
                 node.setWet(slot.wet)
                 // Its dry signal as late as the effect (dry and wet line up).
-                node.setLatency(node.latencyFrames(sampleRate: sampleRate))
+                let latency = node.latencyFrames(sampleRate: sampleRate)
+                node.setLatency(latency)
+                appliedLatencies[slot.id] = latency
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }

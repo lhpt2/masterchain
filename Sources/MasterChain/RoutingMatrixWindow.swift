@@ -12,6 +12,22 @@ struct StereoLinkButton: View {
         Button {
             unlinked.toggle()
         } label: {
+            HStack(spacing: 4) {
+                chain
+                Text("Unlink stereo pairs")
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.primary)
+        .accessibilityLabel(unlinked ? Text("Stereo pairs unlinked") : Text("Stereo pairs linked"))
+        .help(unlinked
+              ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
+              : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
+    }
+
+    /// Closed (linked) or with a slash (unlinked).
+    private var chain: some View {
             Image(systemName: "link")
                 .foregroundStyle(unlinked ? Color.secondary : Color.accentColor)
                 .overlay {
@@ -25,13 +41,6 @@ struct StereoLinkButton: View {
                     }
                 }
                 .frame(width: 18, height: 18)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(unlinked ? Text("Stereo pairs unlinked") : Text("Stereo pairs linked"))
-        .help(unlinked
-              ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
-              : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
     }
 }
 
@@ -91,7 +100,7 @@ struct RoutingMatrixView: View {
                         Spacer()
                         StereoLinkButton(unlinked: $singlePoints)
                     }
-                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with the chain open (unlinked), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
+                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if channels == 0 {
                         Text("Select an output device first.").foregroundStyle(.secondary)

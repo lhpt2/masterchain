@@ -673,6 +673,9 @@ final class RouterModel: ObservableObject {
     private var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
     /// Units that gave no interface when asked.
     private var auWithoutInterface: Set<ObjectIdentifier> = []
+    /// An interface given up while a new one is asked for (it moves to another place): kept until
+    /// the new one is there – if the unit gives none then, or the same one, it is used again.
+    private var auRetiredControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
     private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
@@ -3057,8 +3060,10 @@ final class RouterModel: ObservableObject {
             }
             // Shown somewhere already: an interface never moves to another view – plugins
             // made with iPlug2 (e.g. Analog Obsession's) free their graphics when their view
-            // leaves a window and crash when it's shown again. Close it, ask for a new one.
-            kept.controller.view.removeFromSuperview()
+            // leaves a window and crash when it's shown again. Ask for a new one; the old one
+            // stays where it is until then (it is used again if the unit gives none, or the
+            // same one – many give only one interface, which then comes back here).
+            auRetiredControllers[slotID] = kept
             auControllers[slotID] = nil
             auHandedOut.remove(slotID)
         }
@@ -3076,6 +3081,17 @@ final class RouterModel: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     let waiting = self.auInterfaceRequests.removeValue(forKey: slotID) ?? []
+                    var controller = controller
+                    if let retired = self.auRetiredControllers.removeValue(forKey: slotID), retired.unit == unitID {
+                        if controller == nil || controller === retired.controller {
+                            // None (or the same) given: the old one moves here.
+                            controller = retired.controller
+                            NSLog("MasterChain: Audio Unit interface moved (the unit gave %@)", controller === retired.controller ? "the same one" : "none")
+                        } else {
+                            // A new one: the old one is closed, never shown again.
+                            retired.controller.view.removeFromSuperview()
+                        }
+                    }
                     if let controller {
                         self.auControllers[slotID] = (unitID, controller)
                         if self.auInterfaceOwners[slotID] == nil { self.auInterfaceOwners[slotID] = waiting.first?.place }
@@ -3435,6 +3451,7 @@ final class RouterModel: ObservableObject {
         auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
+        auRetiredControllers = auRetiredControllers.filter { liveUnits[$0.key] == $0.value.unit }
         failedAUs = failedAUs.filter { slotIDs.contains($0.key) }
         if auErrors.keys.contains(where: { !slotIDs.contains($0) }) { auErrors = auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

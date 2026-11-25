@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
+  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
 - CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
   hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them

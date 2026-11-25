@@ -282,6 +282,15 @@ private struct SourceNode: View {
             if let first { model.openSourceChain(first.source, in: first.mix) }
         }
         .contextMenu {
+            if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
+                Button(String(localized: "Rename “\(name)”…")) {
+                    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
+                                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+                        model.renameMasterChainDevice(uid, to: new)
+                    }
+                }
+                Divider()
+            }
             if let first {
                 Button("Effects…") { model.openSourceChain(first.source, in: first.mix) }
             }
@@ -356,6 +365,11 @@ private struct MixNode: View {
             }
             if !isStereo {
                 Divider()
+                Button("Rename…") {
+                    if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
+                        model.updateMix(mix.id) { $0.name = name }
+                    }
+                }
                 Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
             }
         }

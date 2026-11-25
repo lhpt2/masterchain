@@ -28,7 +28,8 @@
 ## macOS app
 
 - **Power button in plugin windows** – bypass on/off in the title bar of a plugin's own window
-  (JSFX, Audio Unit, EQ), next to gain staging, in the chain's colors like elsewhere.
+  (JSFX, Audio Unit, EQ): on the left, just before the outputs' badge (color dot and label),
+  like the power buttons elsewhere (red when bypassed).
 - **Settings window: what's left** – the window is there (categories, search); open: "Reset"
   per section, export/import of the settings, language, the interface each setting belongs to,
   the search finding single settings (not only categories).

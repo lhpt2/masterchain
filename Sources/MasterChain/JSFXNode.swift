@@ -87,6 +87,10 @@ final class JSFXNode: EffectNode {
     #if JSFX_GRAPHICS
     // MARK: Graphics (main thread only)
 
+    /// The renderer that gets the mouse now (and until when): the others don't run @gfx
+    /// meanwhile (see `JSFXGraphicsRenderer.tick`).
+    var graphicsInputOwner: (renderer: ObjectIdentifier, until: CFTimeInterval)?
+
     /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
     var preferredGraphicsSize: (width: Int, height: Int) {
         var dim: [UInt32] = [0, 0]

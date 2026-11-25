@@ -1,0 +1,1582 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// Whether MasterChain shows its icon in the Dock: while one of its main windows (effects,
+/// mixer) is open. Each window says when it opens and closes.
+@MainActor
+enum DockIcon {
+    private static var windows = Set<String>()
+
+    static func set(_ shown: Bool, for window: String) {
+        if shown { windows.insert(window) } else { windows.remove(window) }
+        NSApp.setActivationPolicy(windows.isEmpty ? .accessory : .regular)
+    }
+}
+
+/// The input mixer: mixes of running applications and the interface's inputs, each with its
+/// own levels and volume (each source with its own effect chain), in the style of REAPER's
+/// mixer: vertical channel strips, a mix's sources followed by its own strip.
+@MainActor
+final class InputMixerWindow: NSObject, NSWindowDelegate {
+    private var window: NSWindow?
+    /// Follows "Glass windows".
+    private var glass: AnyCancellable?
+    private weak var model: RouterModel?
+
+    func show(model: RouterModel) {
+        self.model = model
+        model.setMixerVisible(true)
+        if window == nil {
+            let hosting = NSHostingController(rootView: InputMixerView().environmentObject(model))
+            hosting.sizingOptions = [.minSize]
+            let window = NSWindow(contentViewController: hosting)
+            window.title = String(localized: "Input Mixer")
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 900, height: 520))
+            window.setFrameAutosaveName("MasterChainInputMixer")
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            glass = WindowGlass.follow(window, model: model)
+            self.window = window
+        }
+        DockIcon.set(true, for: "mixer")
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    var isVisible: Bool { window?.isVisible ?? false }
+
+    func hide() {
+        window?.orderOut(nil)
+        model?.setMixerVisible(false)
+        DockIcon.set(false, for: "mixer")
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model?.setMixerVisible(false)
+        DockIcon.set(false, for: "mixer")
+    }
+}
+
+/// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
+/// outputs and what it takes; nothing in a source's), so all faders line up.
+private let stripFooterHeight: CGFloat = 60
+
+/// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
+/// ends, or nil when cancelled.
+@MainActor
+func askForNewName(_ title: String, current: String, info: String? = nil) -> String? {
+    let alert = NSAlert()
+    alert.messageText = title
+    if let info { alert.informativeText = info }
+    let field = NSTextField(string: current)
+    field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+    alert.accessoryView = field
+    alert.addButton(withTitle: String(localized: "Rename"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
+    alert.window.initialFirstResponder = field
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// The stereo mix panel's width (the mixes leave room for it at their end).
+private struct StereoWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+struct InputMixerView: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var stereoWidth: CGFloat = 0
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @State private var showsProcesses = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let error = model.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Button {
+                    model.addMix()
+                } label: {
+                    Label("New mix", systemImage: "plus")
+                }
+                .disabled(model.inputMixes.count >= InputMix.maxMixes)
+                if !model.isRunning {
+                    Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+                // MasterChain's own devices (for browser tabs, apps' output settings): whether
+                // they are there.
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    // Only the ones that work (with outputs) count.
+                    let devices = MasterChainDevices.usable()
+                    let count = devices.count
+                    HStack(spacing: 4) {
+                        Menu {
+                            ForEach(devices, id: \.uid) { device in
+                                Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
+                            }
+                            if devices.isEmpty { Text("No MasterChain devices yet") }
+                            Divider()
+                            // More than the standard four, and removing those again.
+                            Button("Add a MasterChain device") { model.addMasterChainDevice() }
+                                .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
+                            let added = MasterChainDevices.existing().filter { MasterChainDevices.isAdded($0.uid) }
+                            if !added.isEmpty {
+                                Menu("Remove") {
+                                    ForEach(added, id: \.uid) { device in
+                                        Button(String(localized: "Remove “\(device.name)”")) { remove(device) }
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
+                        } label: {
+                            Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
+                        }
+                        .fixedSize()
+                        .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
+                        if count < MasterChainDevices.count {
+                            Button("Create") { model.createMasterChainDevices() }
+                        }
+                    }
+                    .font(.callout)
+                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
+                }
+                Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+                    .toggleStyle(.checkbox)
+                    .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
+                Button {
+                    model.showGraph()
+                } label: {
+                    Label("Graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                .help("The audio flow as a graph: sources → mixes → outputs; drag to reroute")
+                Button {
+                    showsProcesses = true
+                } label: {
+                    Label("Audio processes…", systemImage: "list.bullet.rectangle")
+                }
+                .help("Diagnosis: every process that uses audio, and whether it plays now")
+                Spacer()
+                Text("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 420, alignment: .trailing)
+            }
+            GeometryReader { geo in
+            // The stereo mix on the right, above the mixes (it grows to the left as its strips
+            // get wider; the mixes scroll beneath it, with room at their end to scroll each
+            // into view).
+            ZStack(alignment: .topTrailing) {
+                if model.inputMixes.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("No input mixes yet.").foregroundStyle(.secondary)
+                        Button("Create a mix") { model.addMix() }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                                MixGroup(index: index, mix: mix)
+                            }
+                        }
+                        .padding(.bottom, 8)
+                        .padding(.trailing, stereoWidth + 10)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    }
+                }
+                // Always on the right, like a master section: the stereo mix with its
+                // applications – as wide as its strips, in front.
+                StereoMixGroup()
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.bottom, 8)
+                    .background(GeometryReader { panel in
+                        Color.clear.preference(key: StereoWidthKey.self, value: panel.size.width)
+                    })
+                    .zIndex(1)
+            }
+            .onPreferenceChange(StereoWidthKey.self) { stereoWidth = $0 }
+            // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
+            // unless changed with the handle above them), the effects above them the rest.
+            .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
+                                                                        share: model.mixerFaderDragShare ?? model.mixerFaderShare))
+            .environment(\.stripPanelHeight, geo.size.height - 28)
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showsProcesses) {
+            AudioProcessesView { showsProcesses = false }
+                .environmentObject(model)
+        }
+    }
+}
+
+extension InputMixerView {
+    /// Asks for a MasterChain device's new name (empty: its default name).
+    fileprivate func rename(_ device: (uid: String, name: String)) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename “\(device.name)”")
+        alert.informativeText = String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")
+        let field = NSTextField(string: device.name)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.renameMasterChainDevice(device.uid, to: field.stringValue)
+    }
+
+    fileprivate func remove(_ device: (uid: String, name: String)) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Remove “\(device.name)”?")
+        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
+        alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.removeMasterChainDevice(device.uid)
+    }
+}
+
+/// Diagnosis: the processes Core Audio knows, with PID, bundle ID, executable and whether they
+/// play or record right now (e.g. to see whether a browser plays each site in a process of its
+/// own). Updated every second; can be copied as text.
+private struct AudioProcessesView: View {
+    @EnvironmentObject private var model: RouterModel
+    let onClose: () -> Void
+    @State private var onlyActive = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Audio processes").font(.title3.weight(.semibold))
+            Text("Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            // What MasterChain captures on its own (applications, MasterChain devices).
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let diagnosis = model.captureDiagnosis()
+                VStack(alignment: .leading, spacing: 2) {
+                    let layout = diagnosis.layoutVerified.map { $0 ? " – channel order as expected" : " – channel order DIFFERENT (see Console)" } ?? ""
+                    Text("MasterChain: \(diagnosis.inputChannels) input channels – stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\(layout)")
+                        .font(.callout.monospacedDigit())
+                    ForEach(diagnosis.captures) { capture in
+                        let levels = model.captureLevel(capture.key)
+                        let running = capture.deviceRunning.map { $0 ? " – device plays" : " – device idle" } ?? ""
+                        Text("\(capture.tapped ? "✓" : "✗") \(capture.key): \(capture.channels) ch from \(capture.first)\(running) – level \(String(format: "%.3f / %.3f", levels.0, levels.1))")
+                            .font(.caption.monospacedDigit())
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            Toggle("Only processes that play or record", isOn: $onlyActive)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let all = CA.audioProcessInfos()
+                let processes = onlyActive ? all.filter { $0.playing || $0.recording } : all
+                VStack(alignment: .leading, spacing: 6) {
+                    Table(processes) {
+                        TableColumn("") { p in
+                            Text((p.playing ? "▶" : "") + (p.recording ? "●" : ""))
+                                .foregroundStyle(p.playing ? Color.green : Color.red)
+                        }
+                        .width(28)
+                        TableColumn("PID") { p in Text(String(p.pid)).monospacedDigit() }
+                            .width(60)
+                        TableColumn("Bundle ID") { p in Text(p.bundleID).textSelection(.enabled) }
+                        TableColumn("Executable") { p in Text(p.executable).textSelection(.enabled) }
+                        TableColumn("Plays to") { p in
+                            Text(p.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))
+                                .textSelection(.enabled)
+                        }
+                    }
+                    HStack {
+                        Button("Copy as text") {
+                            let diagnosis = model.captureDiagnosis()
+                            let head = "MasterChain: \(diagnosis.inputChannels) input channels, stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
+                                + diagnosis.captures.map { capture in
+                                    let running = capture.deviceRunning.map { $0 ? "\tdevice plays" : "\tdevice idle" } ?? ""
+                                    return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
+                                }.joined(separator: "\n")
+                            let text = head + "\n\n" + processes.map {
+                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)\t\($0.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))"
+                            }.joined(separator: "\n")
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(text, forType: .string)
+                        }
+                        Spacer()
+                        Button("Close", action: onClose).keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 720, height: 520)
+    }
+}
+
+/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
+private struct MixGroup: View {
+    @EnvironmentObject private var model: RouterModel
+    let index: Int
+    let mix: InputMix
+    @State private var targeted = false
+
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            // MasterChain devices nothing plays to are hidden (unless asked for); checked every
+            // two seconds.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let shown = showsIdleDevices ? mix.sources : mix.sources.filter { !model.isIdleDevice($0.kind) }
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(shown) { source in
+                        SourceStrip(mix: mix, source: source)
+                    }
+                }
+            }
+            AddSourceStrip(mix: mix)
+            MixStrip(index: index, mix: mix)
+        }
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        // Sources dragged from other mixes, applications from the stereo mix.
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: mix.id)
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+/// What a dragged source looks like.
+private struct SourceDragPreview: View {
+    @EnvironmentObject private var model: RouterModel
+    let kind: MixSource.Kind
+
+    var body: some View {
+        HStack(spacing: 6) {
+            SourceIcon(kind: kind).frame(width: 24, height: 24)
+            Text(model.sourceName(kind)).font(.callout.weight(.semibold))
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.regularMaterial))
+    }
+}
+
+/// The stereo mix: a strip per application playing in it (in no input mix) – with its chain
+/// and fader like a mix's sources – and its own strip. Sources dropped here leave their mix.
+private struct StereoMixGroup: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var targeted = false
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            // Which applications play is checked every two seconds.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                let apps = model.stereoMixApps()
+                // All of them, side by side, as wide as they are (the panel grows to the left);
+                // MasterChain devices nothing plays to hidden unless asked for.
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(apps.filter { showsIdleDevices || !model.isIdleDevice($0.kind) }) { source in
+                        SourceStrip(mix: model.stereoMix, source: source)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+            MainMixStrip()
+        }
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        // Opaque: the mixes may scroll beneath it.
+        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        // In front of the mixes scrolling under it: opaque, or frosted with glass windows.
+        .background(RoundedRectangle(cornerRadius: 8).fill(model.glassWindows ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        .shadow(color: .black.opacity(0.15), radius: 4, x: -2)
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: nil)
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+private struct StripFaderHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 240
+}
+
+private struct StripPanelHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 600
+}
+
+extension EnvironmentValues {
+    /// The height of the strips' panel (the faders' share is of it).
+    var stripPanelHeight: CGFloat {
+        get { self[StripPanelHeightKey.self] }
+        set { self[StripPanelHeightKey.self] = newValue }
+    }
+
+    /// The height of a strip's fader (its meters beside it).
+    var stripTopHeight: CGFloat {
+        get { self[StripFaderHeightKey.self] }
+        set { self[StripFaderHeightKey.self] = newValue }
+    }
+}
+
+/// The top of a strip: a large icon and the name.
+private struct StripHeader<Icon: View, Title: View>: View {
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        // Only as high as its content, so the effects below get the room (the faders still line
+        // up: they have the same height at the strips' bottom).
+        VStack(spacing: 2) {
+            icon.frame(width: 24, height: 24)
+            title
+                .font(.callout.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the
+/// controls around it).
+private struct FaderArea<Content: View>: View {
+    @Environment(\.stripTopHeight) private var height
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) { content }
+            .frame(height: height)
+    }
+}
+
+/// Above a strip's pan control: drag to change the height of all faders together (like the
+/// strips' width at their edge), double-click (or its menu) for the usual height.
+private struct FaderHeightHandle: View {
+    @EnvironmentObject private var model: RouterModel
+    @Environment(\.stripTopHeight) private var height
+    @Environment(\.stripPanelHeight) private var panelHeight
+    /// The fader's height when the handle was grabbed.
+    @State private var dragStart: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(active ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: 36, height: active ? 4 : 3)
+        }
+        .frame(height: 8)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeUpDown.set()
+            case .ended:
+                hovering = false
+                if dragStart == nil { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeUpDown.set()
+                let start = dragStart ?? height
+                dragStart = start
+                // Up: longer faders (they keep their bottom).
+                model.mixerFaderDragShare = RouterModel.mixerFaderShare(height: start - drag.translation.height, panel: panelHeight)
+            }
+            .onEnded { _ in
+                if let share = model.mixerFaderDragShare { model.mixerFaderShare = share }
+                model.mixerFaderDragShare = nil
+                dragStart = nil
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+        .contextMenu {
+            Button("Reset fader height") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+        }
+        .help("Drag to change the height of all faders; double-click for their usual height")
+    }
+
+    private var active: Bool { hovering || dragStart != nil }
+}
+
+/// A strip's top part (effects and their views, outputs): what the fader leaves.
+private struct StripTop: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A channel strip's frame.
+private struct StripBackground: ViewModifier {
+    @EnvironmentObject private var model: RouterModel
+    var highlighted = false
+    /// A mix's color (color coding on): its tint and frame.
+    var tint: Color? = nil
+    /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
+    var key: String?
+    /// Resized at its left edge (strips at the window's right, like the stereo mix's).
+    var fromLeading = false
+    /// The width while its edge is dragged.
+    @State private var dragWidth: CGFloat?
+    /// The mouse is over its edge.
+    @State private var hovering = false
+
+    private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
+
+    private var width: CGFloat {
+        dragWidth ?? key.map { model.mixerStripWidth($0, default: defaultWidth) } ?? defaultWidth
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(6)
+            .frame(width: width)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12) : Color.secondary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(0.8) } ?? Color.secondary.opacity(0.25), lineWidth: tint == nil ? 1 : 1.5))
+            .overlay(alignment: fromLeading ? .leading : .trailing) {
+                if let key { resizeHandle(key) }
+            }
+    }
+
+    /// The edge: drag to change the width, double-click (or its menu) for the default. A zone
+    /// of 12 points at the strip's border (reaching into the gap to the next one), with a grip
+    /// that stands out when the mouse is over it.
+    private func resizeHandle(_ key: String) -> some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(handleActive ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: handleActive ? 4 : 3, height: 36)
+        }
+        .frame(width: 12)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        // Into the gap between the strips (the next strip would cover more of it).
+        .offset(x: fromLeading ? -2 : 2)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeLeftRight.set()
+            case .ended:
+                hovering = false
+                if dragWidth == nil { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeLeftRight.set()
+                let start = model.mixerStripWidth(key, default: defaultWidth)
+                // Dragging the left edge to the left makes it wider.
+                let change = fromLeading ? -drag.translation.width : drag.translation.width
+                dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
+                                RouterModel.stripWidthRange.upperBound)
+            }
+            .onEnded { _ in
+                if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
+                dragWidth = nil
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
+        .contextMenu {
+            Button("Reset width") { model.setMixerStripWidth(nil, for: key) }
+            Button("Reset all strip widths") { model.resetMixerStripWidths() }
+        }
+        .help("Drag to change the strip's width; double-click for its usual width")
+        .zIndex(2)
+    }
+
+    private var handleActive: Bool { hovering || dragWidth != nil }
+}
+
+/// A source: its effect chain (shared by all its mixes), pan, mute, level fader with meter,
+/// name.
+private struct SourceStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StripHeader {
+                SourceIcon(kind: source.kind)
+            } title: {
+                Text(model.sourceName(source.kind))
+            }
+            .contentShape(Rectangle())
+            // Drag it by its head onto another mix, or onto the stereo mix to take it out.
+            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
+                SourceDragPreview(kind: source.kind)
+            }
+            .help(subtitle)
+
+            SourceFXList(mix: mix, source: source)
+
+            FaderHeightHandle()
+            PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
+                model.updateSource(source.id, in: mix.id) { $0.pan = pan }
+            }
+
+            HStack(spacing: 4) {
+                MuteButton(muted: source.muted) {
+                    model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
+                }
+                SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
+                    model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
+                }
+            }
+
+            FaderArea {
+                VerticalFader(db: source.gainDB, range: MixSource.gainRange,
+                              help: Text("Level in the mix (double-click: 0 dB)")) { db in
+                    model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
+                }
+                SourceMeters(mixID: mix.id, source: source)
+            }
+
+            DecibelText(db: source.gainDB)
+
+            // As high as the mixes' outputs below their faders: all faders at one height.
+            Color.clear.frame(height: stripFooterHeight)
+        }
+        // In the stereo mix (on the right) its left edge resizes it.
+        .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
+        .contextMenu {
+            if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
+                Button(String(localized: "Rename “\(name)”…")) {
+                    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
+                                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+                        model.renameMasterChainDevice(uid, to: new)
+                    }
+                }
+                Divider()
+            }
+            Button("Effects…") { openChain() }
+            #if !MINIMAL
+            Button("Rack…") { model.showSourceRack(source, in: mix.id) }
+            #endif
+            ChainChoiceMenu(mix: mix, source: source)
+            Divider()
+            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
+        }
+    }
+
+    private func openChain() {
+        model.openSourceChain(source, in: mix.id)
+    }
+
+    private var subtitle: String {
+        switch source.kind {
+        case .app(let bundleID, _):
+            return model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
+        case .input: return String(localized: "Input of the interface (mono)")
+        case .inputPair: return String(localized: "Inputs of the interface (stereo)")
+        case .device(let uid, _):
+            return CA.deviceID(forUID: uid) == nil ? String(localized: "Audio device – not there")
+                                                    : String(localized: "Whatever plays to this audio device")
+        }
+    }
+}
+
+/// A source's effect chain as in REAPER's mixer: the effects' names (click opens one), a
+/// button for the effects window, the chain's power button.
+private struct SourceFXList: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        StripFXList(chainIndex: model.sourceChain(of: source), effects: model.sourceChainEntry(source.chainKey).effects,
+                    stripID: source.id, place: "mixer-\(mix.id.uuidString)",
+                    rackHelp: Text("The source's effect chain in a rack window of its own"),
+                    editorHelp: Text("The source's effect chain, in the effects window"),
+                    onRack: { model.showSourceRack(source, in: mix.id) },
+                    onEditor: { model.openSourceChain(source, in: mix.id) }) {
+            // Which chain: shared, or one of its own.
+            Menu {
+                ChainChoiceMenu(mix: mix, source: source)
+            } label: {
+                Image(systemName: source.chain == nil ? "link" : "link.badge.plus")
+                    .font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(source.chain == nil
+                  ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
+                  : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
+        }
+    }
+}
+
+/// A mix's own effect chain in its strip (on the sum of its sources, before its pan and fader;
+/// the stereo mix's on all of it).
+private struct MixFXList: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+
+    var body: some View {
+        StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
+                    stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
+                    rackHelp: Text("The mix's effect chain in a rack window of its own"),
+                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
+                    onRack: { model.showMixRack(mix.id) },
+                    onEditor: { model.openMixChain(mix.id) }) {
+            EmptyView()
+        }
+    }
+}
+
+/// An effect chain in a strip as in REAPER's mixer: the effects' names (click opens one) with
+/// their power buttons and small views, buttons for the rack and the effects window, the
+/// chain's power button.
+private struct StripFXList<Link: View>: View {
+    @EnvironmentObject private var model: RouterModel
+    let chainIndex: Int?
+    let effects: [EffectSlot]
+    /// The strip (the plugin views are on or off per strip).
+    let stripID: UUID
+    /// Where the views are shown (Audio Units' interfaces are handed between places).
+    let place: String
+    let rackHelp: Text
+    let editorHelp: Text
+    let onRack: () -> Void
+    let onEditor: () -> Void
+    /// Next to "FX" (a source's choice of chain).
+    @ViewBuilder let link: () -> Link
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) {
+                if let chainIndex { ChainBypassToggle(pair: chainIndex) }
+                Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                link()
+                Spacer(minLength: 0)
+                #if !MINIMAL
+                Button(action: onRack) {
+                    Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help(rackHelp)
+                #endif
+                Button(action: onEditor) {
+                    Image(systemName: "plus").font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help(editorHelp)
+            }
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(effects) { slot in
+                        let hasView = model.hasMixerView(slot)
+                        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 2) {
+                                // Bypass, like in the effects window.
+                                if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
+                                Button {
+                                    if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                                } label: {
+                                    Text(model.slotName(slot))
+                                        .font(.callout)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                        .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                                        .strikethrough(slot.bypassed)
+                                }
+                                .buttonStyle(.plain)
+                                // Its small view in this strip, on or off (each effect, each strip).
+                                if hasView {
+                                    Button {
+                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                                    } label: {
+                                        Image(systemName: showsView ? "eye" : "eye.slash")
+                                            .font(.caption2)
+                                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
+                                }
+                            }
+                            .padding(.horizontal, 3)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+                            .contextMenu {
+                                if hasView {
+                                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
+                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                                    }
+                                    Button("Show all plugin views in this strip") {
+                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: stripID) }
+                                    }
+                                    Button("Hide all plugin views in this strip") {
+                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: stripID) }
+                                    }
+                                }
+                            }
+                            // Like the menu's one-plugin view, small: its curve, graphics or
+                            // interface – the others just as an entry.
+                            if showsView {
+                                StripMiniView(slot: slot, place: place)
+                                    .opacity(slot.bypassed ? 0.5 : 1)
+                            }
+                        }
+                    }
+                }
+            }
+            if effects.isEmpty {
+                Text("No effects").font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .modifier(StripTop())
+    }
+}
+
+/// A small view of an effect in a strip, like the menu's one-plugin view: the EQ's curve, a
+/// JSFX plugin's graphics, an Audio Unit's interface (a preview where another place shows it).
+/// Nothing for effects without one (they are shown as their entry only).
+private struct StripMiniView: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    /// Where it is shown (one place per mix: a shared chain is in several strips).
+    let place: String
+
+    var body: some View {
+        switch slot.kind {
+        case .eq(let profileID):
+            if let profile = model.eqProfile(profileID) {
+                EQCurveView(profile: profile).frame(height: 36)
+            }
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            // The plugin's embedded view at the slot's own size (compact if it supports it).
+            if let renderer = model.embeddedGraphicsRenderer(slot.id) {
+                JSFXGraphicsEmbed(renderer: renderer, drivesCanvasSize: true)
+                    .id(ObjectIdentifier(renderer))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+            #else
+            EmptyView()
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: 90)
+                    .id(ObjectIdentifier(unit))
+            }
+            #else
+            EmptyView()
+            #endif
+        }
+    }
+}
+
+/// The chain a source runs through in this mix: the shared one, another one of the same source
+/// (used by other mixes – it then runs once for all of them), or a new one of its own.
+private struct ChainChoiceMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        Section("Effect chain") {
+            ForEach(model.chainChoices(for: source), id: \.key) { choice in
+                Button {
+                    model.setChain(choice.key, for: source.id, in: mix.id)
+                } label: {
+                    if choice.key == source.chain { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                }
+            }
+            Button("New chain for this mix") { model.setChain(nil, newOwn: true, for: source.id, in: mix.id) }
+        }
+    }
+}
+
+/// The mix's own strip: outputs, mute, volume fader with meters, name; where it can be routed.
+private struct MixStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let index: Int
+    let mix: InputMix
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StripHeader {
+                Image(systemName: "slider.vertical.3").resizable().scaledToFit()
+            } title: {
+                HStack(spacing: 2) {
+                    // Its color (any routing entity can have one).
+                    if let chain = model.mixChain(of: mix.id) { PairColorDot(pair: chain) }
+                    MixNameField(mix: mix)
+                }
+            }
+
+            MixFXList(mix: mix)
+
+            FaderHeightHandle()
+            PanControl(pan: mix.pan, stereo: true) { pan in
+                model.updateMix(mix.id) { $0.pan = pan }
+            }
+
+            HStack(spacing: 4) {
+                MuteButton(muted: mix.muted) {
+                    model.updateMix(mix.id) { $0.muted.toggle() }
+                }
+                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play (the stereo mix plays on)")) {
+                    model.updateMix(mix.id) { $0.solo.toggle() }
+                }
+            }
+
+            FaderArea {
+                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
+                              help: Text("Volume of the mix (double-click: 0 dB)")) { db in
+                    model.updateMix(mix.id) { $0.volumeDB = db }
+                }
+                MixMeters(index: index)
+            }
+
+            DecibelText(db: mix.volumeDB)
+
+            // Where it plays, below its fader (as high in every strip: the faders line up).
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                OutputPairsMenu(mix: mix)
+            }
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
+        }
+        .modifier(StripBackground(highlighted: true, tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "mix-\(mix.id.uuidString)"))
+        .contextMenu {
+            Button("Rename…") { renameMix() }
+            Divider()
+            Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
+        }
+    }
+
+    private func renameMix() {
+        if let name = askForNewName(String(localized: "Rename “\(model.mixName(index))”"), current: mix.name) {
+            model.updateMix(mix.id) { $0.name = name }
+        }
+    }
+
+}
+
+/// The stereo mix (the captured sum): every application that is in no input mix. Its volume and
+/// mute apply before the routing, wherever the outputs play it.
+private struct MainMixStrip: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StripHeader {
+                Image(systemName: "desktopcomputer").resizable().scaledToFit()
+            } title: {
+                HStack(spacing: 2) {
+                    PairColorDot(pair: RouterModel.stereoMixChain)
+                    Text("Stereo mix")
+                }
+            }
+            .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
+
+            MixFXList(mix: model.stereoMix)
+
+            FaderHeightHandle()
+            PanControl(pan: model.mainMixPan, stereo: true) { model.mainMixPan = $0 }
+
+            MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
+
+            FaderArea {
+                VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
+                              help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)")) { db in
+                    model.mainMixVolumeDB = db
+                }
+                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+                    let levels = model.mainMixMeters()
+                    HStack(spacing: 2) {
+                        VerticalLevelMeter(level: levels.left, width: 6)
+                        VerticalLevelMeter(level: levels.right, width: 6)
+                    }
+                }
+                .frame(minHeight: 120)
+            }
+
+            DecibelText(db: model.mainMixVolumeDB)
+
+            // Where it plays, below its fader; what it takes.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                MainOutputsMenu()
+                StereoMixCapturePicker(title: Text("Takes"))
+                    .labelsHidden()
+                    .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
+        }
+        .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo", fromLeading: true))
+    }
+}
+
+/// A mix's name, edited in place: taken over without spaces at its start and end when the
+/// field is left or Return is pressed (while typing, spaces between words stay possible).
+private struct MixNameField: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Name", text: $draft)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onAppear { draft = mix.name }
+            .onChange(of: mix.name) { if !focused { draft = mix.name } }
+            .onSubmit(commit)
+            .onChange(of: focused) { if !focused { commit() } }
+    }
+
+    private func commit() {
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = name
+        if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
+    }
+}
+
+/// The output pairs that play the stereo mix (L/R on both channels; the menu bar sets each
+/// channel on its own) – the same as in the menu bar.
+private struct MainOutputsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        let pairs = Array(0..<model.pairCount)
+        Menu {
+            ForEach(pairs, id: \.self) { pair in
+                let on = model.playsMainMix(onPair: pair)
+                Button {
+                    model.setMainMix(onPair: pair, !on)
+                } label: {
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            let on = pairs.filter { model.playsMainMix(onPair: $0) }
+            Text(on.isEmpty ? String(localized: "No outputs") : on.map { model.pairLabel($0) }.joined(separator: ", "))
+                .font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Output pairs that play the stereo mix – through their effect chains (L, R or L+R per channel in the menu bar)")
+    }
+}
+
+/// The output pairs a mix plays on – the same as the mixes button in the menu bar.
+private struct OutputPairsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+
+    var body: some View {
+        Menu {
+            ForEach(0..<model.pairCount, id: \.self) { pair in
+                let on = mix.outputPairs.contains(pair)
+                Button {
+                    model.updateMix(mix.id) { mix in
+                        if on {
+                            mix.outputPairs.removeAll { $0 == pair }
+                            mix.pairRoutes[String(pair)] = nil
+                        } else {
+                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+                        }
+                    }
+                } label: {
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            Text(outputsTitle).font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Output pairs the mix plays on – through their effect chains, like the stereo mix")
+    }
+
+    private var outputsTitle: String {
+        let pairs = mix.outputPairs.filter { $0 < model.pairCount }
+        if pairs.isEmpty { return String(localized: "No outputs") }
+        return pairs.map { model.pairLabel($0) }.joined(separator: ", ")
+    }
+}
+
+/// An empty strip with the menu to add running applications or the interface's inputs.
+private struct AddSourceStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: InputMix
+
+    var body: some View {
+        Button {
+            showMenu()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "plus.circle").font(.title2)
+                Text("Add source").font(.caption)
+            }
+            .foregroundStyle(.secondary)
+            // The whole strip opens the menu, not only its text.
+            .frame(width: 64)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: 64)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4])))
+        .disabled(mix.sources.count >= InputMix.maxSources)
+        .help("Add a running application or inputs of the interface")
+    }
+
+    /// The menu right where the mouse is (a SwiftUI menu would open at the strip's edge).
+    private func showMenu() {
+        let menu = NSMenu()
+        func add(_ kind: MixSource.Kind, _ title: String) {
+            let item = ClosureMenuItem(title: title) { model.addSource(kind, to: mix.id) }
+            item.isEnabled = !mix.sources.contains { $0.kind.key == kind.key }
+            menu.addItem(item)
+        }
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: String(localized: "Running applications")))
+        let apps = model.runningApps()
+        if apps.isEmpty {
+            let none = NSMenuItem(title: String(localized: "None"), action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+        }
+        for app in apps {
+            add(.app(bundleID: app.bundleID, name: app.name), app.name)
+            if let icon = model.appIcon(app.bundleID)?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                menu.items.last?.image = icon
+            }
+        }
+        let names = model.inputNames
+        if !names.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: String(localized: "Inputs of the interface (mono)")))
+            for (channel, name) in names.enumerated() { add(.input(channel: channel), name) }
+        }
+        if names.count >= 2 {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: String(localized: "Input pairs (stereo)")))
+            for first in stride(from: 0, to: names.count - 1, by: 2) {
+                let kind = MixSource.Kind.inputPair(firstChannel: first)
+                add(kind, model.sourceName(kind))
+            }
+        }
+        // MasterChain's own devices: whatever other applications (or browser tabs) play to one.
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: String(localized: "MasterChain devices (for browser tabs, apps' output settings)")))
+        let devices = MasterChainDevices.usable()
+        for device in devices {
+            add(.device(uid: device.uid, name: device.name), device.name)
+        }
+        if devices.count < MasterChainDevices.count {
+            menu.addItem(ClosureMenuItem(title: String(localized: "Create MasterChain devices (\(MasterChainDevices.count))")) {
+                model.createMasterChainDevices()
+            })
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
+/// A menu item that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    @objc private func run() {
+        handler()
+    }
+}
+
+// MARK: Strip parts
+
+/// A vertical fader in dB, like a mixing desk's: finer around 0 dB, coarser down low.
+/// Moved only by dragging its knob (it follows the mouse from where it was grabbed, without
+/// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB. A dB scale
+/// at its left; its tooltip shows the value.
+private struct VerticalFader: View {
+    let db: Double
+    let range: ClosedRange<Double>
+    /// What it sets (the tooltip, after the value).
+    var help: Text = Text(verbatim: "")
+    let onChange: (Double) -> Void
+
+    /// The scale's marks (those in the range; the bottom one is -∞).
+    private static let marks: [Double] = [12, 6, 0, -6, -12, -24, -40]
+    private let scaleWidth: CGFloat = 18
+    private let trackWidth: CGFloat = 26
+
+    private let thumbHeight: CGFloat = 14
+    /// How far around the knob a grab still counts.
+    private let grabSlop: CGFloat = 3
+
+    private enum Drag: Equatable {
+        /// Grabbed at the knob: where the mouse is relative to the knob's center, and the
+        /// value when it was grabbed (for the change shown while dragging).
+        case knob(offset: CGFloat, startDB: Double)
+        /// Started elsewhere: ignored.
+        case elsewhere
+    }
+    @State private var drag: Drag?
+
+    var body: some View {
+        GeometryReader { geo in
+            let travel = max(geo.size.height - thumbHeight, 1)
+            let position = Self.position(db, range: range)
+            HStack(spacing: 0) {
+                scale(height: geo.size.height, travel: travel)
+                    .frame(width: scaleWidth)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.3))
+                        .frame(width: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 0 dB mark.
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.6))
+                        .frame(width: 16, height: 1)
+                        .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color(nsColor: .controlColor))
+                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
+                        .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
+                        .frame(width: 24, height: thumbHeight)
+                        .shadow(radius: 1, y: 1)
+                        .offset(y: -travel * position)
+                    // While dragged: the value right above the knob, and how much it changed.
+                    if case .knob(_, let startDB) = drag {
+                        Text(Self.valueText(db, range: range) + " dB  Δ " + Self.changeText(from: startDB, to: db, range: range) + " dB")
+                            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                            .fixedSize()
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.9)))
+                            .overlay(Capsule().stroke(Color.secondary.opacity(0.4)))
+                            .offset(y: -travel * position - thumbHeight - 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if drag == nil {
+                            // The knob's center, from the top.
+                            let center = geo.size.height - thumbHeight / 2 - travel * position
+                            let offset = value.startLocation.y - center
+                            drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset, startDB: db) : .elsewhere
+                        }
+                        guard case .knob(let offset, _) = drag else { return }
+                        let center = value.location.y - offset
+                        let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
+                        onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+                    }
+                    .onEnded { _ in drag = nil })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+                .frame(width: trackWidth)
+            }
+        }
+        .frame(width: scaleWidth + trackWidth)
+        // Above the meters beside it: the value shown while dragging reaches over them.
+        .zIndex(1)
+        .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help)
+        .frame(minHeight: 120)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Level"))
+        .accessibilityValue(Text(String(format: "%.1f dB", db)))
+        .accessibilityAdjustableAction { direction in
+            onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
+        }
+    }
+
+    /// The scale: a tick and the value at each mark, at the knob's center for that value.
+    private func scale(height: CGFloat, travel: CGFloat) -> some View {
+        let values = Self.marks.filter { range.contains($0) && $0 > range.lowerBound } + [range.lowerBound]
+        return ZStack(alignment: .topTrailing) {
+            ForEach(values, id: \.self) { value in
+                let y = height - thumbHeight / 2 - travel * Self.position(value, range: range)
+                HStack(spacing: 1) {
+                    Text(Self.scaleText(value, range: range))
+                        .font(.system(size: 8).monospacedDigit())
+                        .foregroundStyle(value == 0 ? Color.primary.opacity(0.7) : Color.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.6))
+                        .frame(width: 3, height: 1)
+                }
+                .frame(height: 10)
+                .offset(y: y - 5)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private static func scaleText(_ value: Double, range: ClosedRange<Double>) -> String {
+        if value <= range.lowerBound { return "-∞" }
+        return value > 0 ? "+\(Int(value))" : "\(Int(value))"
+    }
+
+    /// The change during a drag in dB, with its sign ("±∞" to or from the bottom).
+    static func changeText(from start: Double, to db: Double, range: ClosedRange<Double>) -> String {
+        if start <= range.lowerBound, db <= range.lowerBound { return "0.0" }
+        if start <= range.lowerBound { return "+∞" }
+        if db <= range.lowerBound { return "-∞" }
+        return String(format: "%+.1f", db - start)
+    }
+
+    /// The value as in the tooltip: "-∞" at the bottom, else with one decimal and its sign.
+    static func valueText(_ db: Double, range: ClosedRange<Double>) -> String {
+        db <= range.lowerBound ? "-∞" : String(format: "%+.1f", db)
+    }
+
+    /// 0…1 on the fader: the gain's fourth root (as faders go), relative to the top.
+    static func position(_ db: Double, range: ClosedRange<Double>) -> Double {
+        let top = pow(10, range.upperBound / 20)
+        let gain = pow(10, min(max(db, range.lowerBound), range.upperBound) / 20)
+        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
+        return max(0, (pow(gain / top, 0.25) - bottom) / (1 - bottom))
+    }
+
+    static func decibels(at position: Double, range: ClosedRange<Double>) -> Double {
+        let top = pow(10, range.upperBound / 20)
+        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
+        let root = bottom + position * (1 - bottom)
+        let db = 20 * log10(max(pow(root, 4) * top, 1e-9))
+        return (min(max(db, range.lowerBound), range.upperBound) * 10).rounded() / 10
+    }
+}
+
+private struct DecibelText: View {
+    let db: Double
+
+    var body: some View {
+        Text((db <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", db)) + " dB")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+}
+
+private struct SoloButton: View {
+    let solo: Bool
+    let help: Text
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("S")
+                .font(.caption.weight(.bold))
+                .frame(width: 30, height: 18)
+                .foregroundStyle(solo ? Color.black : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 3).fill(solo ? Color.yellow : Color.secondary.opacity(0.2)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+private struct MuteButton: View {
+    let muted: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("M")
+                .font(.caption.weight(.bold))
+                .frame(width: 30, height: 18)
+                .foregroundStyle(muted ? Color.white : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 3).fill(muted ? Color.red : Color.secondary.opacity(0.2)))
+        }
+        .buttonStyle(.plain)
+        .help(muted ? Text("Muted – click to hear it") : Text("Mute"))
+    }
+}
+
+/// Pan (mono) or balance (stereo): a small horizontal slider. Drag to change; a double-click
+/// or a click with the middle mouse button (wheel) sets it to the middle.
+private struct PanControl: View {
+    let pan: Double
+    let stereo: Bool
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 1) {
+            GeometryReader { geo in
+                let width = max(geo.size.width - 10, 1)
+                let x = 5 + width * (min(max(pan, -1), 1) + 1) / 2
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.3)).frame(height: 3)
+                    // From the middle to the value.
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: abs(x - geo.size.width / 2), height: 3)
+                        .offset(x: min(x, geo.size.width / 2))
+                    Rectangle().fill(Color.secondary.opacity(0.7)).frame(width: 1, height: 7)
+                        .offset(x: geo.size.width / 2)
+                    Circle().fill(Color(nsColor: .controlColor))
+                        .overlay(Circle().stroke(Color.secondary.opacity(0.7)))
+                        .frame(width: 10, height: 10)
+                        .offset(x: x - 5)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    let value = (drag.location.x - 5) / width * 2 - 1
+                    let clamped = Double(min(max(value, -1), 1))
+                    onChange(abs(clamped) < 0.04 ? 0 : clamped)
+                })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
+                .overlay(MiddleClick { onChange(0) })
+            }
+            .frame(height: 12)
+            Text(text)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .onTapGesture(count: 2) { onChange(0) }
+        }
+        .frame(height: 24)
+        .help(stereo ? Text("Balance (double-click or middle-click: middle)") : Text("Pan (double-click or middle-click: middle)"))
+        .accessibilityElement()
+        .accessibilityLabel(stereo ? Text("Balance") : Text("Pan"))
+        .accessibilityValue(Text(text))
+        .accessibilityAdjustableAction { direction in
+            onChange(min(max(pan + (direction == .increment ? 0.1 : -0.1), -1), 1))
+        }
+    }
+
+    private var text: String {
+        let percent = Int((pan * 100).rounded())
+        if percent == 0 { return "C" }
+        return percent < 0 ? "\(-percent)L" : "\(percent)R"
+    }
+}
+
+/// Catches clicks with the middle mouse button (SwiftUI has no gesture for them); other clicks
+/// go through to the views below.
+private struct MiddleClick: NSViewRepresentable {
+    let action: () -> Void
+
+    final class CatcherView: NSView {
+        var action: () -> Void = {}
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // Only take the event while it is a middle click.
+            guard let event = NSApp.currentEvent,
+                  [.otherMouseDown, .otherMouseUp, .otherMouseDragged].contains(event.type) else { return nil }
+            return super.hitTest(point)
+        }
+
+        override func otherMouseDown(with event: NSEvent) {
+            if event.buttonNumber == 2 { action() } else { super.otherMouseDown(with: event) }
+        }
+    }
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.action = action
+    }
+}
+
+/// A source's level in the mix: after its chain, times its level and pan here.
+private struct SourceMeters: View {
+    @EnvironmentObject private var model: RouterModel
+    let mixID: UUID
+    let source: MixSource
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+            let levels = model.sourceMeters(source, in: mixID)
+            let gains = source.channelGains
+            HStack(spacing: 2) {
+                VerticalLevelMeter(level: levels.left * gains.left, width: 5)
+                VerticalLevelMeter(level: levels.right * gains.right, width: 5)
+            }
+        }
+        .frame(minHeight: 120)
+    }
+}
+
+/// The mix's level, left and right.
+private struct MixMeters: View {
+    @EnvironmentObject private var model: RouterModel
+    let index: Int
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+            let levels = model.mixMeters(index)
+            HStack(spacing: 2) {
+                VerticalLevelMeter(level: levels.left, width: 6)
+                VerticalLevelMeter(level: levels.right, width: 6)
+            }
+        }
+        .frame(minHeight: 120)
+    }
+}
+
+private struct SourceIcon: View {
+    @EnvironmentObject private var model: RouterModel
+    let kind: MixSource.Kind
+
+    var body: some View {
+        switch kind {
+        case .app(let bundleID, _):
+            if let image = model.appIcon(bundleID) {
+                Image(nsImage: image).resizable().opacity(model.isAppRunning(bundleID) ? 1 : 0.4)
+            } else {
+                Image(systemName: "app.dashed").resizable().scaledToFit()
+            }
+        case .input:
+            Image(systemName: "mic").resizable().scaledToFit()
+        case .inputPair:
+            Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
+        case .device:
+            Image(systemName: "hifispeaker.and.appletv").resizable().scaledToFit()
+        }
+    }
+}

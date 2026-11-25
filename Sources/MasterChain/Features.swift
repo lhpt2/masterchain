@@ -1,14 +1,13 @@
-/// What this build of MasterChain includes. The branches share the same code; `Package.swift`
-/// decides what is built:
-/// - `jsfx-graphics` (Graphics): everything, with the JSFX plugins' graphics (`JSFX_GRAPHICS`).
-/// - `main` (Basic): JSFX plugins without graphics – `JSFXGraphicsView.swift` isn't built, and
+/// What this build of MasterChain includes. The editions share the same code (on the Rust
+/// foundation, like `rust-foundation`); `Package.swift` decides what is built:
+/// - `au_support` (Full): JSFX with graphics and Audio Units (`JSFX`, `JSFX_GRAPHICS`,
+///   `AUDIO_UNITS`) – the same as `rust-foundation`.
+/// - `jsfx-graphics` (Graphics): JSFX with graphics, no Audio Units (the AU files aren't built).
+/// - `main` (Basic): JSFX without their graphics – `JSFXGraphicsView.swift` isn't built, and
 ///   code marked `#if JSFX_GRAPHICS` neither.
-/// - `minimal` (Minimal): only the 10-band EQ – no ysfx (`CYSFX`), the JSFX files and the rack
-///   aren't built (`#if canImport(CYSFX)`, `#if !MINIMAL`).
-/// - `au_support` (Full): Graphics plus Audio Units (`AUDIO_UNITS`; the AU files are left out
-///   of the other versions).
+/// - `minimal` (Minimal): only the 10-band EQ, without the Rust foundation (the Swift version).
 enum Features {
-    #if canImport(CYSFX)
+    #if JSFX
     static let jsfx = true
     #else
     static let jsfx = false
@@ -20,7 +19,7 @@ enum Features {
     static let audioUnits = false
     #endif
 
-    #if JSFX_GRAPHICS && canImport(CYSFX)
+    #if JSFX_GRAPHICS && JSFX
     static let jsfxGraphics = true
     #else
     static let jsfxGraphics = false

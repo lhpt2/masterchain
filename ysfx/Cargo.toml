@@ -1,0 +1,11 @@
+[package]
+name = "masterchain-ysfx"
+description = "JSFX effects for MasterChain: ysfx (ThirdParty/ysfx) with its graphics, and a safe wrapper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "ysfx"
+build = "build.rs"
+
+[build-dependencies]
+cc = "1"

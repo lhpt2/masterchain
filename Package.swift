@@ -1,32 +1,17 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-/// Settings for building ysfx (JSFX host, https://github.com/JoepVanlier/ysfx) without its
-/// graphics and plugin parts. Mirrors the library targets in its CMake files.
-let ysfxHeaderPaths = [
-    "include",
-    "sources",
-    "thirdparty/WDL/source",
-    "thirdparty/dr_libs",
-    "thirdparty/json",
-    "thirdparty/stb",
+/// What the Rust foundation's static library needs at link time (a static library carries no
+/// link flags): ysfx is C++, and its SWELL draws with Cocoa.
+let rustLinking: [LinkerSetting] = [
+    // build/rust/libmasterchain.a, made by `make rust`.
+    .unsafeFlags(["-L", Context.packageDirectory + "/build/rust"]),
+    .linkedLibrary("masterchain"),
+    .linkedLibrary("c++"),
+    .linkedFramework("Cocoa"),
+    .linkedFramework("Carbon"),
+    .linkedFramework("Metal"),
 ]
-let ysfxDefines: [(String, String?)] = [
-    ("WDL_FFT_REALSIZE", "8"),
-    ("WDL_LINEPARSE_ATOF", "ysfx_wdl_atof"),
-    ("NSEEL_ATOF", "ysfx_wdl_atof"),
-    ("YSFX_NO_GFX", nil),
-    ("_FILE_OFFSET_BITS", "64"),
-]
-// WDL expects a signed char (unsigned by default on ARM); -w silences warnings in third-party code.
-let ysfxFlags = ["-fsigned-char", "-w"]
-
-let ysfxCSettings: [CSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) }
-    + ysfxDefines.map { .define($0.0, to: $0.1) }
-    + [.unsafeFlags(ysfxFlags)]
-let ysfxCXXSettings: [CXXSetting] = ysfxHeaderPaths.map { .headerSearchPath($0) }
-    + ysfxDefines.map { .define($0.0, to: $0.1) }
-    + [.unsafeFlags(ysfxFlags)]
 
 let package = Package(
     name: "MasterChain",
@@ -35,56 +20,29 @@ let package = Package(
         .macOS("14.2")
     ],
     targets: [
+        // The Rust foundation (crate masterchain-ffi, ffi/include/masterchain.h) with the JSFX
+        // host ysfx: a C module whose library `make rust` builds (build/rust/libmasterchain.a) –
+        // run it before `swift build`. (A C target rather than an xcframework: SwiftPM's build
+        // systems all find its module.)
+        .target(
+            name: "MasterChainRust",
+            path: "Sources/MasterChainRust",
+            linkerSettings: rustLinking
+        ),
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         .target(
             name: "MasterChainCore",
             path: "Sources/MasterChainCore"
         ),
-        // JSFX host library (git submodule, see README).
-        .target(
-            name: "CYSFX",
-            path: "ThirdParty/ysfx",
-            sources: [
-                "sources/ysfx.cpp",
-                "sources/ysfx_config.cpp",
-                "sources/ysfx_midi.cpp",
-                "sources/ysfx_reader.cpp",
-                "sources/ysfx_parse.cpp",
-                "sources/ysfx_parse_menu.cpp",
-                "sources/ysfx_preset.cpp",
-                "sources/ysfx_audio_wav.cpp",
-                "sources/ysfx_audio_flac.cpp",
-                "sources/ysfx_utils.cpp",
-                "sources/ysfx_utils_fts.cpp",
-                "sources/ysfx_api_eel.cpp",
-                "sources/ysfx_gmem.cpp",
-                "sources/ysfx_api_reaper.cpp",
-                "sources/ysfx_api_file.cpp",
-                "sources/ysfx_api_gfx.cpp",
-                "sources/ysfx_eel_utils.cpp",
-                "sources/ysfx_preprocess.cpp",
-                "sources/eel2-gas/sources/asm-nseel-x64-sse.S",
-                "thirdparty/WDL/source/WDL/fft.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-caltab.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-cfunc.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-compiler.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-eval.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-lextab.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-ram.c",
-                "thirdparty/WDL/source/WDL/eel2/nseel-yylex.c",
-            ],
-            publicHeadersPath: "include",
-            cSettings: ysfxCSettings,
-            cxxSettings: ysfxCXXSettings
-        ),
         .executableTarget(
             name: "MasterChain",
-            dependencies: ["MasterChainCore", "CYSFX"],
+            dependencies: ["MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
-            // This branch's variant (Basic): JSFX plugins without their graphics – no
-            // JSFX_GRAPHICS, and the graphics code isn't built (see Features.swift).
+            // This branch's variant (Basic): JSFX plugins without their graphics, no Audio Units (see Features.swift).
+            // JSFX: the JSFX host ysfx, built into the Rust foundation (with SWELL for Cocoa).
             exclude: ["JSFXGraphicsView.swift", "AUNode.swift", "AUViews.swift", "AUWindow.swift"],
-            linkerSettings: [
+            swiftSettings: [.define("JSFX")],
+            linkerSettings: rustLinking + [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("ServiceManagement"),
@@ -95,6 +53,12 @@ let package = Package(
             dependencies: ["MasterChainCore"],
             path: "Tests/MasterChainCoreTests"
         ),
-    ],
-    cxxLanguageStandard: .cxx17
+        // The Rust foundation against the Swift code it replaces: same input, same output.
+        .testTarget(
+            name: "RustFoundationTests",
+            dependencies: ["MasterChainCore", "MasterChainRust"],
+            path: "Tests/RustFoundationTests",
+            linkerSettings: rustLinking
+        ),
+    ]
 )

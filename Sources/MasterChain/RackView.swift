@@ -3,41 +3,57 @@ import AppKit
 import MasterChainCore
 import SwiftUI
 
-/// A rack window: all chains side by side, or the chain of one pair.
+/// A rack window: all chains side by side, the chain of one pair, or the chain of one mixer
+/// source (its strip).
 @MainActor
 final class RackWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     private let onClose: () -> Void
     private var placement: RackPlacement = .normal
     private var glassObserver: AnyCancellable?
+    private weak var model: RouterModel?
+    /// The pair whose chain it shows (nil: all chains, or a mixer source's).
+    private let pair: Int?
+    /// The mixer source's chain it shows, by its key (its index changes with the mixes).
+    private let sourceChain: String?
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
+    /// While the window is resized by hand: its content size and the plugins' zooms when the
+    /// resize began (the zooms scale with the window).
+    private var resizeStart: (size: NSSize, zooms: [UUID: Double], fitScale: Double)?
+    /// A height or width the content asked for during a resize by hand (applied after it).
+    private var pendingHeight: CGFloat?
+    private var pendingWidth: CGFloat?
+    /// The height the content needs, as last reported.
+    private var contentHeight: CGFloat = 0
 
-    /// `pair == nil`: all pairs side by side.
-    init(model: RouterModel, pair: Int?, onClose: @escaping () -> Void) {
+    /// `pair == nil` and `sourceChain == nil`: all pairs side by side.
+    init(model: RouterModel, pair: Int?, sourceChain: String? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
+        self.model = model
+        self.pair = pair
+        self.sourceChain = sourceChain
         var fit: ((CGFloat) -> Void)?
         var fitWidth: ((CGFloat) -> Void)?
-        let hosting = NSHostingController(rootView: RackView(pair: pair, onContentHeight: { fit?($0) },
+        let hosting = NSHostingController(rootView: RackView(pair: pair, sourceChain: sourceChain, onContentHeight: { fit?($0) },
                                                              onNeededWidth: { fitWidth?($0) }).environmentObject(model))
         hosting.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: hosting)
         super.init()
-        if let pair {
-            window.title = String(localized: "Rack – \(model.pairLabel(pair))")
-        } else {
-            window.title = String(localized: "MasterChain Rack")
-        }
+        updateTitle()
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
         window.delegate = self
-        let columns = pair == nil ? max(1, min(model.pairCount, 3)) : 1
+        let columns = pair == nil && sourceChain == nil ? max(1, min(model.pairCount, 3)) : 1
         window.setContentSize(NSSize(width: CGFloat(columns) * 372 + 24, height: 640))
         window.center()
         // Remember size and position between launches, per rack.
-        window.setFrameAutosaveName("MasterChainRack-" + RouterModel.rackKey(pair: pair))
+        window.setFrameAutosaveName("MasterChainRack-" + rackKey)
 
         // Controls in the title bar, like the FX windows: all controls / compact, gain staging,
         // effects window, placement.
-        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair).environmentObject(model))
+        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair, sourceChain: sourceChain).environmentObject(model))
         bar.frame.size = bar.fittingSize
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = bar
@@ -52,6 +68,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
+                    // A source's name, or the mixes its own chain is in, may have changed.
+                    if self.sourceChain != nil { self.updateTitle() }
                 }
             }
         }
@@ -66,6 +84,11 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, contentWidth > 0 else { return }
+                // Not while the window is resized by hand (that size wins; it scales the plugins).
+                if self.window.inLiveResize {
+                    self.pendingWidth = contentWidth
+                    return
+                }
                 var frame = self.window.frame
                 let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: max(contentWidth, 300),
                                                                           height: frame.height)).width
@@ -77,17 +100,24 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// The window's height follows its content (e.g. when a plugin's size in the rack changes),
-    /// keeping its top edge; at most the screen's height. Deferred: never resize during layout.
+    /// The window gets smaller when its content needs less height (e.g. when a plugin's size in
+    /// the rack changes), keeping its top edge; it never grows by itself (higher content
+    /// scrolls). Deferred: never resize during layout.
     private func fitHeight(to contentHeight: CGFloat) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, contentHeight > 0 else { return }
+                self.contentHeight = contentHeight
+                if self.window.inLiveResize {
+                    self.pendingHeight = contentHeight
+                    return
+                }
                 var frame = self.window.frame
                 let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width,
                                                                           height: max(contentHeight, 200))).height
-                let maxHeight = self.window.screen?.visibleFrame.height ?? wanted
-                let height = min(wanted, maxHeight)
+                // Only smaller, never larger: content higher than the window scrolls (sometimes
+                // wanted); a larger window is up to you.
+                let height = min(wanted, frame.height)
                 guard abs(height - frame.height) >= 1 else { return }
                 frame.origin.y += frame.height - height
                 frame.size.height = height
@@ -98,6 +128,67 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         onClose()
+    }
+
+    private func updateTitle() {
+        guard let model else { return }
+        let title: String
+        if let sourceChain {
+            title = model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "Rack – \(model.pairLabel($0))") }
+                ?? String(localized: "Rack")
+        } else if let pair {
+            title = String(localized: "Rack – \(model.pairLabel(pair))")
+        } else {
+            title = String(localized: "MasterChain Rack")
+        }
+        if window.title != title { window.title = title }
+    }
+
+    // MARK: Resizing by hand scales the plugins
+
+    /// The effects in this rack.
+    private var slotIDs: [UUID] {
+        guard let model else { return [] }
+        let pairs: [Int]
+        if let sourceChain {
+            pairs = model.chainIndex(ofSourceChain: sourceChain).map { [$0] } ?? []
+        } else {
+            pairs = pair.map { [$0] } ?? model.chainPairs
+        }
+        return pairs.flatMap { model.chain(for: $0).map(\.id) }
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard let model else { return }
+        // Plugins at a fixed zoom (those that fill the rack follow its width anyway; those that
+        // fit it, up to their highest size, which scales too).
+        let zooms = Dictionary(uniqueKeysWithValues: slotIDs.compactMap { id -> (UUID, Double)? in
+            // (A fixed zoom is above 0; fill and fit are 0 and -1.)
+            guard let zoom = model.rackZoom[id], zoom > 0 else { return nil }
+            return (id, zoom)
+        })
+        resizeStart = (window.contentLayoutRect.size, zooms, model.rackFitScale(rackKey))
+        pendingHeight = nil
+        pendingWidth = nil
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard window.inLiveResize, let start = resizeStart, start.size.width > 0 else { return }
+        // Everything follows the window's width; the height then follows the content.
+        let factor = window.contentLayoutRect.width / start.size.width
+        model?.scaleRackZooms(start.zooms, by: Double(factor))
+        // Plugins that fit the rack: their highest size too.
+        model?.setRackFitScale(start.fitScale * Double(factor), for: rackKey)
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        resizeStart = nil
+        // The height follows what the scaled content needs, only smaller: if the panels don't
+        // need the height (more content scrolls).
+        if let height = pendingHeight ?? (contentHeight > 0 ? contentHeight : nil) { fitHeight(to: height) }
+        if let width = pendingWidth, width > window.contentLayoutRect.width + 1 { fitWidth(to: width) }
+        pendingHeight = nil
+        pendingWidth = nil
     }
 
     func show(placement: RackPlacement, activate: Bool) {
@@ -144,6 +235,12 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 private struct RackTitleBarAccessory: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int?
+    /// A mixer source's rack: its chain's key.
+    var sourceChain: String?
+
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -160,14 +257,16 @@ private struct RackTitleBarAccessory: View {
             .controlSize(.small)
             .disabled(model.rackCompact)
             .help("Show input/output gain and level meters for each effect")
-            Button { model.showEffectsEditor(pair: pair) } label: {
+            Button {
+                model.showEffectsEditor(pair: sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair)
+            } label: {
                 Image(systemName: "slider.horizontal.3")
             }
             .buttonStyle(.borderless)
             .help("Effects window")
             Picker("Placement", selection: Binding(
-                get: { model.rackPlacement(pair: pair) },
-                set: { model.setRackPlacement($0, pair: pair) }
+                get: { model.rackPlacement(key: rackKey) },
+                set: { model.setRackPlacement($0, key: rackKey) }
             )) {
                 ForEach(RackPlacement.allCases) { placement in
                     Image(systemName: placement.symbol)
@@ -187,16 +286,31 @@ private struct RackTitleBarAccessory: View {
 
 struct RackView: View {
     @EnvironmentObject private var model: RouterModel
+    /// Highest size of plugins that fit the rack, at the rack's scale (100 %).
+    static let fitHeight: CGFloat = 280
     /// `nil`: all pairs side by side.
     let pair: Int?
+    /// A mixer source's rack: its chain's key (shown wherever the source's chain is now).
+    var sourceChain: String?
     /// Height the content needs (so the window can follow it).
     var onContentHeight: ((CGFloat) -> Void)?
     /// Width the widest plugins need, when it changes (so the window can follow it).
     var onNeededWidth: ((CGFloat) -> Void)?
 
+    /// The chain shown alone: the pair's, or the mixer source's (nil: all chains, or a source
+    /// in no mix any more).
+    private var shownPair: Int? {
+        sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair
+    }
+
+    private var rackKey: String {
+        sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+    }
+
     /// Window content width the plugins at a fixed zoom need (0: any width).
     private var neededWidth: CGFloat {
-        if let pair {
+        if sourceChain != nil, shownPair == nil { return 0 }
+        if let pair = shownPair {
             let column = model.rackNeededWidth(pair: pair)
             return column > 0 ? column + 24 + Self.scrollerReserve : 0
         }
@@ -213,22 +327,24 @@ struct RackView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
+            if sourceChain != nil, shownPair == nil {
+                Text("This source is in no mix any more.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if sourceChain == nil, model.pairCount == 0 || (pair ?? 0) >= model.pairCount {
                 Text("Select an output device first.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let pair {
+            } else if let pair = shownPair {
                 GeometryReader { geo in
                     ScrollView {
-                        RackPairView(pair: pair, inAllChainsRack: false)
+                        // The panel fills the window's height (its content as high as it needs).
+                        RackPairView(pair: pair, inAllChainsRack: false, fillHeight: geo.size.height - 24)
                             .padding(12)
                             .frame(width: max(geo.size.width - Self.scrollerReserve, model.rackNeededWidth(pair: pair) + 24, 100))
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
-                            })
                     }
                 }
-                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0) }
+                .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0 + 24) }
             } else {
                 // All chains side by side, each column scrolling on its own. Columns share the
                 // window's width (at least `columnWidth` each), so "fill rack width" grows with it.
@@ -240,11 +356,10 @@ struct RackView: View {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(model.chainPairs, id: \.self) { pair in
                                 ScrollView {
-                                    RackPairView(pair: pair, inAllChainsRack: true)
+                                    // Each panel fills the column's height.
+                                    RackPairView(pair: pair, inAllChainsRack: true,
+                                                 fillHeight: geo.size.height - Self.scrollerReserve - 24)
                                         .frame(width: max(width - Self.scrollerReserve, model.rackNeededWidth(pair: pair)))
-                                        .background(GeometryReader { g in
-                                            Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
-                                        })
                                 }
                                 .frame(width: max(width, model.rackNeededWidth(pair: pair) + Self.scrollerReserve))
                             }
@@ -257,9 +372,22 @@ struct RackView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 200)
+        .environment(\.rackFitHeight, Self.fitHeight * model.rackFitScale(rackKey))
         .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
+    }
+}
+
+private struct RackFitHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = RackView.fitHeight
+}
+
+extension EnvironmentValues {
+    /// Highest size of the plugins that fit the rack (grows and shrinks with the rack window).
+    var rackFitHeight: CGFloat {
+        get { self[RackFitHeightKey.self] }
+        set { self[RackFitHeightKey.self] = newValue }
     }
 }
 
@@ -269,6 +397,9 @@ private struct RackPairView: View {
     let pair: Int
     /// In the rack with all chains: offer to open this chain in a rack of its own.
     let inAllChainsRack: Bool
+    /// The panel (its colored frame) is at least this high: the rack window's height, so it
+    /// grows and shrinks with the window.
+    var fillHeight: CGFloat = 0
 
     /// Whether an effect appears in the compact rack: Audio Units only with their live interface
     /// (not while loading, after an error or with "Reduce graphics load").
@@ -281,6 +412,12 @@ private struct RackPairView: View {
         #endif
     }
 
+    /// A mixer source's or a mix's chain (not a pair's): no volume.
+    private var isSourceChain: Bool { pair >= RouterModel.sourceChainBase }
+
+    /// The pair's or the mix's color (mix sources have none of their own).
+    private var color: Color? { model.sourceIndex(ofChain: pair) != nil ? nil : model.pairColor(pair) }
+
     var body: some View {
         let chain = model.chain(for: pair)
         let volume = model.volume(for: pair)
@@ -289,7 +426,7 @@ private struct RackPairView: View {
             if !model.rackCompact {
                 HStack {
                     ChainBypassToggle(pair: pair)
-                    PairColorDot(pair: pair)
+                    if model.sourceIndex(ofChain: pair) == nil { PairColorDot(pair: pair) }
                     Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                     Spacer()
                     ChainsMenu(pair: pair, compact: true)
@@ -306,11 +443,13 @@ private struct RackPairView: View {
                     AutoGainToggle(pair: pair)
                         .controlSize(.small)
                     Spacer()
-                    Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(volume.muted ? Color.red : Color.secondary)
-                    Text("\(Int((volume.level * 100).rounded()))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    if !isSourceChain {
+                        Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .foregroundStyle(volume.muted ? Color.red : Color.secondary)
+                        Text("\(Int((volume.level * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if chain.isEmpty {
@@ -329,14 +468,19 @@ private struct RackPairView: View {
             }
         }
         .padding(10)
+        // The height its content needs (the window follows it), before it fills the window.
+        .background(GeometryReader { g in
+            Color.clear.preference(key: RackContentHeightKey.self, value: g.size.height)
+        })
+        .frame(maxWidth: .infinity, minHeight: max(fillHeight, 0), alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .background {
-            if let color = model.pairColor(pair) {
+            if let color {
                 RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.05))
             }
         }
         .overlay {
-            if let color = model.pairColor(pair) {
+            if let color {
                 RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.8), lineWidth: 1.5)
             }
         }
@@ -347,6 +491,8 @@ private struct RackPairView: View {
 /// One effect in the rack: name, bypass, and its graphics (EQ curve or plugin UI).
 private struct RackSlotView: View {
     @EnvironmentObject private var model: RouterModel
+    /// Highest size of plugins that fit the rack (it grows with the rack window).
+    @Environment(\.rackFitHeight) private var fitHeight
     let pair: Int
     let slot: EffectSlot
     @State private var showControls = false
@@ -380,7 +526,7 @@ private struct RackSlotView: View {
             case .jsfx:
                 #if JSFX_GRAPHICS
                 if model.jsfxInfo(slot.id)?.hasGraphics == true, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
@@ -395,8 +541,8 @@ private struct RackSlotView: View {
                 // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
                 if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                     // The Audio Unit's own interface, scaled to the rack's width.
-                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
-                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
+                                     zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
                                      hidesWhenUnavailable: true)
                         .id(ObjectIdentifier(unit))
@@ -445,7 +591,7 @@ private struct RackSlotView: View {
                     .truncationMode(.middle)
                     .foregroundStyle(slot.bypassed ? .secondary : .primary)
                 Spacer()
-                #if canImport(CYSFX)
+                #if JSFX
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)
                         .menuStyle(.borderlessButton)
@@ -495,13 +641,14 @@ private struct RackSlotView: View {
         }
     }
 
-    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click to fit.
+    /// Drag to resize the plugin's graphics (25–300 % of its own size); double-click: back to
+    /// the default (the rack's width).
     #if JSFX_GRAPHICS
     private func resizeHandle(_ renderer: JSFXGraphicsRenderer) -> some View {
         resizeHandle(canvasWidth: renderer.size.width)
     }
 
-    /// Drag to resize graphics of this width (25–300 % of it); double-click to fit.
+    /// Drag to resize graphics of this width (25–300 % of it); double-click: the rack's width.
     private func resizeHandle(canvasWidth width: CGFloat) -> some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 9, weight: .bold))
@@ -530,7 +677,7 @@ private struct RackSlotView: View {
                         dragStartWidth = nil
                     }
             )
-            .help(Text("Drag to resize, double-click to fit to the rack"))
+            .help(Text("Drag to resize, double-click for the rack's width"))
             .onHover { inside in
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
@@ -542,7 +689,8 @@ private struct RackSlotView: View {
 
     /// The EQ curve, always as wide as the rack; its height follows the slot's rack zoom.
     private func eqCurve(_ profile: EQProfile) -> some View {
-        let zoom = dragZoom ?? model.rackZoom[slot.id] ?? 1
+        // At its default height, it scales with the rack window like the plugins that fit it.
+        let zoom = dragZoom ?? model.rackZoom[slot.id] ?? Double(fitHeight / RackView.fitHeight)
         return EQCurveView(profile: profile)
             .frame(height: Self.eqCurveHeight * zoom)
             .overlay(alignment: .bottomTrailing) { eqResizeHandle }
@@ -618,17 +766,18 @@ private struct RackSlotView: View {
         }
     }
 
-    /// Size of the plugin's graphics in the rack: fit to the rack, or a fixed zoom.
+    /// Size of the plugin's graphics in the rack: fill its width (the default), fit to the
+    /// rack, or a fixed zoom.
     private var zoomMenu: some View {
-        let zoom = model.rackZoom[slot.id]
+        let zoom = model.rackPluginZoom(slot.id)
         return Menu {
             Button {
-                model.setRackZoom(nil, for: slot.id)
+                model.setRackZoom(RouterModel.fitRack, for: slot.id)
             } label: {
                 if zoom == nil { Label("Fit to rack", systemImage: "checkmark") } else { Text("Fit to rack") }
             }
             Button {
-                model.setRackZoom(RouterModel.fillRackWidth, for: slot.id)
+                model.setRackZoom(nil, for: slot.id)
             } label: {
                 let title = String(localized: "Fill rack width")
                 if zoom == RouterModel.fillRackWidth { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -675,8 +824,8 @@ private struct RackSlotView: View {
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
                 if !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: 280,
-                                     zoom: dragZoom ?? model.rackZoom[slot.id],
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
+                                     zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                     .id(ObjectIdentifier(unit))
                 }
@@ -696,7 +845,7 @@ private struct RackSlotView: View {
                 .foregroundStyle(.secondary)
             #endif
         case .jsfx(_, let values):
-            #if canImport(CYSFX)
+            #if JSFX
             if let error = model.jsfxErrors[slot.id] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -706,7 +855,7 @@ private struct RackSlotView: View {
                 let sliders = info.sliders.filter(\.isVisible)
                 #if JSFX_GRAPHICS
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slot.id) {
-                    JSFXGraphicsPanel(renderer: renderer, maxHeight: 280, zoom: dragZoom ?? model.rackZoom[slot.id],
+                    JSFXGraphicsPanel(renderer: renderer, maxHeight: fitHeight, zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                       onDisplayedWidth: { [panelWidth] in panelWidth.value = $0 }) {
                         resizeHandle(renderer)
                     }
@@ -734,7 +883,7 @@ private struct RackSlotView: View {
         }
     }
 
-    #if canImport(CYSFX)
+    #if JSFX
     /// Plugins without (shown) graphics: their controls right here.
     @ViewBuilder
     private func jsfxControls(sliders: [JSFXSlider], values: [Int: Double]) -> some View {

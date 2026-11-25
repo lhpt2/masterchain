@@ -69,10 +69,19 @@ final class RouterModel: ObservableObject {
     /// device comes or goes.
     private var capturing: String?
 
+    /// `captureUID` for "all applications on every interface": a tap of everything that plays,
+    /// whatever device it plays to.
+    static let captureAllDevices = "*all*"
+
+    var capturesAllDevices: Bool { captureUID == Self.captureAllDevices }
+
     /// The device being captured, if one is chosen and present.
     var captureDevice: OutputDevice? {
-        captureUID.isEmpty ? nil : devices.first { $0.uid == captureUID }
+        captureUID.isEmpty || capturesAllDevices ? nil : devices.first { $0.uid == captureUID }
     }
+
+    /// What is captured now, to compare (`capturing`).
+    private var captureKey: String? { capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid }
 
     /// Name of the system output (System Settings → Sound), for menus.
     var systemOutputName: String? {
@@ -93,19 +102,6 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Per pair: the pair it follows (`nil`: none). A following pair is an aux output: it gets
-    /// the other pair's signal after that pair's effect chain, with its own volume, and has no
-    /// routing or chain of its own. Saved per device.
-    @Published private(set) var pairFollows: [Int?] = [] {
-        didSet {
-            router.setFollows(pairFollows)
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.follows) as? [String: [Int]] ?? [:]
-            all[selectedUID] = pairFollows.map { $0 ?? -1 }
-            defaults.set(all, forKey: Keys.follows)
-            pushEffects()
-        }
-    }
 
     /// Volume per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairVolumes: [PairVolume] = [] {
@@ -141,7 +137,7 @@ final class RouterModel: ObservableObject {
     /// Automatic gain compensation for the whole chain, per output pair. Saved per device.
     @Published var chainAutoGain: [Bool] = [] {
         didSet {
-            router.effects.setAutoGain(chainAutoGain)
+            pushAutoGain()
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
             var all = defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]] ?? [:]
             all[selectedUID] = chainAutoGain
@@ -155,6 +151,175 @@ final class RouterModel: ObservableObject {
             // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
             if !capturingStates { pushEffects() }
             scheduleEffectsSave()
+        }
+    }
+
+    /// The input mixes (Mixer window): applications and inputs, on output pairs or as a
+    /// routing source. Saved for all interfaces.
+    @Published var inputMixes: [InputMix] = [] {
+        didSet { mixesChanged() }
+    }
+
+    /// The stereo mix's applications with settings of their own (level, pan, chain), captured
+    /// on their own like a mix's; the others play in it as captured.
+    @Published var stereoMix = InputMix(name: "Stereo mix") {
+        didSet { mixesChanged() }
+    }
+
+    /// The stereo mix's own sources as the engine runs them: applications in no input mix.
+    var effectiveStereoMix: InputMix {
+        var mix = stereoMix
+        // What an input mix takes plays there, not here.
+        let inMixes = Set(inputMixes.flatMap(\.sources).map(\.kind.key))
+        mix.sources.removeAll { inMixes.contains($0.kind.key) }
+        return mix
+    }
+
+    /// The input mixes and (last) the stereo mix's own sources.
+    var engineMixes: [InputMix] { inputMixes + [effectiveStereoMix] }
+
+    /// The sources whose chains run, as last handed to the engine.
+    private var pushedSources: [InputMixStorage.Source] = []
+
+    /// While the mixes and the stereo mix change together (a source moving between them): one
+    /// update afterwards, not one per step – a step in between (the source in neither) would
+    /// set audio up anew, which other apps playing to a MasterChain device (browser tabs) don't
+    /// survive.
+    private var changingMixes = false
+
+    private func changeMixes(_ change: () -> Void) {
+        changingMixes = true
+        change()
+        changingMixes = false
+        mixesChanged()
+    }
+
+    /// Applications in the stereo mix without settings of their own, only listened to (not
+    /// muted, nothing changes for them) for their meters – while the mixer is open.
+    private var listenedApps: [String] = []
+    private var listenTimer: Timer?
+
+    /// The mixer opened or closed: while it's open, the stereo mix's applications get meters.
+    func setMixerVisible(_ visible: Bool) {
+        listenTimer?.invalidate()
+        listenTimer = nil
+        if visible {
+            updateListenedApps()
+            listenTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateListenedApps() }
+            }
+        } else if !listenedApps.isEmpty {
+            listenedApps = []
+            mixesChanged()
+        }
+    }
+
+    private func updateListenedApps() {
+        let own = Set(stereoMix.sources.compactMap(\.bundleID))
+        let apps = stereoMixApps().compactMap(\.bundleID).filter { !own.contains($0) }.sorted()
+        guard apps != listenedApps else { return }
+        listenedApps = apps
+        mixesChanged()
+    }
+
+    private func mixesChanged() {
+        guard !changingMixes else { return }
+        let listening = listenedApps.filter { app in !InputMixStorage.capturedApps(engineMixes).contains(app) }.map { "listen:\($0)" }
+        if router.setCapturedApps(InputMixStorage.captures(engineMixes) + listening) {
+            scheduleRestart(reason: "applications of the input mixes")
+        }
+        router.setMixes(inputMixes, main: effectiveStereoMix)
+        // Only a change of the sources (whose chains run) rebuilds the chains, not every
+        // volume step.
+        let sources = mixSources
+        // The mixes' chains are addressed by the mixes' order.
+        let mixIDs = inputMixes.map(\.id)
+        if sources != pushedSources || mixIDs != pushedMixIDs {
+            pushedSources = sources
+            pushedMixIDs = mixIDs
+            pushAutoGain()
+            if !capturingStates { pushEffects() }
+        }
+        scheduleMixesSave()
+    }
+
+    /// The mixes' order (their chains' indices), as last handed to the engine.
+    private var pushedMixIDs: [UUID] = []
+
+    /// Per mix source (application, input): its effect chain, the same in every mix it is in
+    /// (it runs once). Kept for sources no mix takes right now, too.
+    @Published var sourceChains: [SourceChain] = [] {
+        didSet {
+            pushAutoGain()
+            if !capturingStates { pushEffects() }
+            scheduleMixesSave()
+        }
+    }
+
+    /// The Mac's mix (the stereo sum: all applications in no input mix) in the mixer: its
+    /// volume and mute, before the routing.
+    @Published var mainMixVolumeDB: Double = 0 {
+        didSet { pushMainGain() }
+    }
+    @Published var mainMixMuted = false {
+        didSet { pushMainGain() }
+    }
+    @Published var mainMixPan = 0.0 {
+        didSet {
+            router.setMainPan(mainMixPan)
+            scheduleMixesSave()
+        }
+    }
+
+    private func pushMainGain() {
+        router.setMainGain(InputMixSetup.gain(volumeDB: mainMixVolumeDB, muted: mainMixMuted))
+        scheduleMixesSave()
+    }
+
+    /// The Mac's mix's meter levels (left, right; linear).
+    func mainMixMeters() -> (left: Float, right: Float) {
+        falling(router.takeMainMeters(), key: "main")
+    }
+
+    /// The sources of all mixes with their chains, each chain once (the engine's order; their
+    /// chains are `sourceChain(index)`).
+    var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
+
+    private var pendingMixesSave: DispatchWorkItem?
+
+    /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
+    private func loadMixes() {
+        let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+        sourceChains = setup.chains
+        // Names saved with spaces at their ends (before they were trimmed) without them.
+        inputMixes = setup.mixes.map { mix in
+            var mix = mix
+            mix.name = mix.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return mix
+        }
+        stereoMix = setup.main
+        mainMixVolumeDB = setup.mainVolumeDB
+        mainMixMuted = setup.mainMuted
+        mainMixPan = setup.mainPan
+    }
+
+    private func scheduleMixesSave() {
+        pendingMixesSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.saveMixesNow() }
+        }
+        pendingMixesSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private func saveMixesNow() {
+        guard let pending = pendingMixesSave else { return }
+        pending.cancel()
+        pendingMixesSave = nil
+        let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains, mainVolumeDB: mainMixVolumeDB, mainMuted: mainMixMuted,
+                                  mainPan: mainMixPan, main: stereoMix)
+        if let data = InputMixStorage.encode(setup) {
+            defaults.set(data, forKey: Keys.inputMixes)
         }
     }
 
@@ -296,29 +461,90 @@ final class RouterModel: ObservableObject {
     @Published var reduceGraphics: Bool {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
+    /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
+    @Published private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
+        ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
+            .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }) {
+        didSet {
+            defaults.set(Dictionary(uniqueKeysWithValues: pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
+                         forKey: "pluginMinimalTitleBars")
+        }
+    }
+
+    /// Whether a plugin's window has a minimal title bar: its own choice, else the setting.
+    func pluginMinimalTitleBar(_ slotID: UUID) -> Bool {
+        pluginMinimalTitleBars[slotID] ?? minimalTitleBars
+    }
+
+    func setPluginMinimalTitleBar(_ on: Bool, for slotID: UUID) {
+        // The same as the setting for all: no choice of its own.
+        pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
+    }
+
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
     @Published var minimalTitleBars: Bool {
-        didSet { defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey) }
+        didSet {
+            defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
+            // Switched for all: every plugin window follows (their own choices go).
+            if minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
+        }
     }
     /// Whether effects are marked with the color of their output pair.
     @Published var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
     }
-    /// Chosen color per pair (pair index → color); missing pairs use their standard color.
+    /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
+    /// "mix:<ID>" → color); the others use their standard or automatic color.
     @Published private(set) var pairColors: [String: String] = [:] {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
-    /// The preset color of a pair, or `nil` if it has a custom color.
+    /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
+    /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
+    @Published var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+        didSet { defaults.set(distinctColors, forKey: "distinctColors") }
+    }
+
+    /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
+    /// the stereo mix included). Mix sources' chains have none of their own.
+    private func colorKey(_ pair: Int) -> String {
+        mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
+    }
+
+    /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
+    private var colorEntities: [Int] { Array(0..<pairCount) + mixChainIndices }
+
+    /// An entity's color when none was chosen: the standard colors in turn, or (`distinctColors`)
+    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
+    private func automaticColor(_ pair: Int) -> Color {
+        let entities = colorEntities
+        let index = entities.firstIndex(of: pair) ?? pair
+        guard distinctColors else { return PairColor.standard(for: index).color }
+        let count = max(entities.count, 1)
+        // Every other one half a step further on, so that neighbours aren't next to each other on
+        // the color wheel.
+        let ordered = index % 2 == 0 ? index / 2 : (count + 1) / 2 + index / 2
+        let hue = Double(ordered) / Double(count)
+        let dark = count > 12 && index % 3 == 2
+        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        guard let saved = pairColors[colorKey(pair)] else {
+            if distinctColors { return nil }
+            return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
+        }
         return PairColor(rawValue: saved)
     }
 
-    /// The pair's color (preset or custom), whether or not color coding is on.
+    /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
-        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
-        return (pairColorChoice(pair) ?? .standard(for: pair)).color
+        if let saved = pairColors[colorKey(pair)] {
+            if let custom = PairColor.color(hex: saved) { return custom }
+            if let preset = PairColor(rawValue: saved) { return preset.color }
+        }
+        return automaticColor(pair)
     }
 
     /// The pair's color, or `nil` if color coding is off.
@@ -327,12 +553,12 @@ final class RouterModel: ObservableObject {
     }
 
     func setPairColor(_ color: PairColor, for pair: Int) {
-        pairColors[String(pair)] = color.rawValue
+        pairColors[colorKey(pair)] = color.rawValue
     }
 
     /// Any color, e.g. from the color panel (saved as "#RRGGBB").
     func setCustomPairColor(_ color: NSColor, for pair: Int) {
-        pairColors[String(pair)] = PairColor.hex(color)
+        pairColors[colorKey(pair)] = PairColor.hex(color)
     }
 
     /// Opens the macOS color panel to pick any color for a pair; changes apply live.
@@ -344,7 +570,8 @@ final class RouterModel: ObservableObject {
         colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
         panel.setTarget(colorPanelTarget)
         panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
-        panel.title = String(localized: "Color of the outputs \(pairLabel(pair))")
+        panel.title = mix(ofChain: pair) != nil ? String(localized: "Color of \(pairLabel(pair))")
+            : String(localized: "Color of the outputs \(pairLabel(pair))")
         NSApp.activate()
         panel.orderFront(nil)
     }
@@ -417,6 +644,8 @@ final class RouterModel: ObservableObject {
     #if JSFX_GRAPHICS
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
     private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+    /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
+    private var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     #endif
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
@@ -435,6 +664,8 @@ final class RouterModel: ObservableObject {
     /// then moved between the places that show it. Many plugins have only one interface – asking
     /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
     private var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    /// Slots whose kept interface was handed to a place already (it is never handed out twice).
+    private var auHandedOut = Set<UUID>()
     /// Which place shows a slot's interface ("window", "effects", "rack", "menu").
     private var auInterfaceOwners: [UUID: String] = [:]
     /// Places waiting while a unit is asked for its interface (it's asked only once).
@@ -448,9 +679,11 @@ final class RouterModel: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private enum Keys {
+        static let inputMixes = "inputMixes"
+        static let auReadingStateAtQuit = "auReadingStateAtQuit"
+        static let auCrashedAtQuit = "auCrashedAtQuit"
         static let device = "outputDeviceUID"
         static let routes = "routesByDevice"
-        static let follows = "pairFollowsByDevice"
         static let volumes = "pairVolumesByDevice"
         static let volumeKeys = "volumeKeysEnabled"
         static let eqProfiles = "eqProfiles"
@@ -546,6 +779,8 @@ final class RouterModel: ObservableObject {
         loadRoutes()
         loadVolumes()
         loadEffects()
+        loadMixes()
+        moveInputRoutesIntoMixes()
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
@@ -568,6 +803,7 @@ final class RouterModel: ObservableObject {
             }
         }
         #if AUDIO_UNITS
+        noteAudioUnitCrashedAtQuit()
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
@@ -579,8 +815,11 @@ final class RouterModel: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.isTerminating = true
-                self?.captureAudioUnitStates()
+                // Plugins aren't processing audio while their state is read.
+                self?.router.stop()
+                self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
+                self?.saveMixesNow()
             }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
@@ -599,7 +838,7 @@ final class RouterModel: ObservableObject {
             // After the device and chains are set up, so the racks show the plugins' graphics.
             // Without taking focus from the app you're using.
             DispatchQueue.main.async { [weak self] in
-                for key in openRacks { self?.showRack(pair: Self.rackPair(key: key), activate: false) }
+                for key in openRacks { self?.showRack(key: key, activate: false) }
             }
         }
     }
@@ -620,10 +859,16 @@ final class RouterModel: ObservableObject {
     /// Names of the selected device's input channels (routes can play one of them, mono).
     var inputNames: [String] { selectedDevice?.inputNames ?? [] }
 
-    /// Routes to an input need the microphone permission: asks for it (then sets up the audio
-    /// again, so the inputs come through), or says how to allow it.
+    /// Routes and input mixes that take an input need the microphone permission: asks for it
+    /// (then sets up the audio again, so the inputs come through), or says how to allow it.
     private func checkInputAccess() {
-        guard routes.contains(where: { $0.inputIndex != nil }), !InputAccess.isGranted else { return }
+        let mixesUseInputs = mixSources.contains { source in
+            switch source.kind {
+            case .input, .inputPair: return true
+            case .app, .device: return false
+            }
+        }
+        guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
         if InputAccess.isDenied {
             errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             return
@@ -648,18 +893,30 @@ final class RouterModel: ObservableObject {
     // MARK: Effects
 
     func chain(for pair: Int) -> [EffectSlot] {
-        pair < pairEffects.count ? pairEffects[pair] : []
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).effects }
+        return pair < pairEffects.count ? pairEffects[pair] : []
     }
 
     func updateChain(for pair: Int, _ change: (inout [EffectSlot]) -> Void) {
-        ensureRoutes()
-        guard pair < pairEffects.count else { return }
-        var chain = pairEffects[pair]
-        let before = pairEffects[pair]
-        change(&chain)
-        pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+        let before: [EffectSlot]
+        let after: [EffectSlot]
+        if let key = chainKey(ofChain: pair) {
+            before = sourceChainEntry(key).effects
+            var chain = before
+            change(&chain)
+            after = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+            updateSourceChain(key) { $0.effects = after }
+        } else {
+            ensureRoutes()
+            guard pair < pairEffects.count else { return }
+            var chain = pairEffects[pair]
+            before = pairEffects[pair]
+            change(&chain)
+            pairEffects[pair] = Array(chain.prefix(EffectChain.maxSlotsPerPair))
+            after = pairEffects[pair]
+        }
         // A removed EQ takes its settings with it.
-        let kept = Set(pairEffects[pair].map(\.id))
+        let kept = Set(after.map(\.id))
         let removed = Set(before.filter { !kept.contains($0.id) && $0.eqProfileID == $0.id }.map(\.id))
         if !removed.isEmpty { eqProfiles.removeAll { removed.contains($0.id) } }
     }
@@ -690,6 +947,11 @@ final class RouterModel: ObservableObject {
             guard let index = chain.firstIndex(where: { $0.id == id }) else { return }
             change(&chain[index])
         }
+    }
+
+    /// Dry/wet of a slot (0 … 1).
+    func setWet(_ wet: Double, slot slotID: UUID, in pair: Int) {
+        updateSlot(slotID, in: pair) { $0.wet = min(max(wet, 0), 1) }
     }
 
     /// Gain staging of a slot, in dB.
@@ -734,12 +996,654 @@ final class RouterModel: ObservableObject {
         return String(localized: "\(name) — Outputs \(pairLabel(found.pair)) · Plugin \(index + 1) of \(count)")
     }
 
-    /// The pair and the slot with this ID on the selected device.
+    /// The pair (or a mix source's chain, see `sourceChain`) and the slot with this ID on the
+    /// selected device.
     func locateSlot(_ slotID: UUID) -> (pair: Int, slot: EffectSlot)? {
         for pair in pairEffects.indices {
             if let slot = pairEffects[pair].first(where: { $0.id == slotID }) { return (pair, slot) }
         }
+        for (index, source) in mixSources.enumerated() {
+            if let slot = sourceChainEntry(source.chainKey).effects.first(where: { $0.id == slotID }) { return (sourceChain(index), slot) }
+        }
+        for index in mixChainIndices {
+            if let slot = chain(for: index).first(where: { $0.id == slotID }) { return (index, slot) }
+        }
         return nil
+    }
+
+    // MARK: Input mixes
+
+    /// The mix sources' chains are addressed like pairs, from here on (the engine's index).
+    static let sourceChainBase = EffectEngine.sourceChainBase
+
+    /// The chain index ("pair") of mix source `index` (in `mixSources`).
+    func sourceChain(_ index: Int) -> Int { Self.sourceChainBase + index }
+
+    /// The chain index of a mix's source.
+    func sourceChain(of source: MixSource) -> Int? {
+        mixSources.firstIndex { $0.chainKey == source.chainKey }.map { sourceChain($0) }
+    }
+
+    /// The chains a source in a mix can run through: its shared one, the other chains of the
+    /// same source (by the mixes that use them), and a new one of its own.
+    func chainChoices(for source: MixSource) -> [(key: String?, title: String)] {
+        let own = Set(engineMixes.flatMap(\.sources).filter { $0.kind.key == source.kind.key && $0.chain != nil }.compactMap(\.chain))
+        let others = own.sorted().map { key -> (key: String?, title: String) in
+            (key, String(localized: "Chain of \(mixNames(using: key))"))
+        }
+        return [(nil, String(localized: "Shared chain"))] + others
+    }
+
+    /// The mixes whose sources run through a chain, by name.
+    func mixNames(using chainKey: String) -> String {
+        var names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
+            .map { mixName($0.offset) }
+        if effectiveStereoMix.sources.contains(where: { $0.chainKey == chainKey }) { names.append(String(localized: "Stereo mix")) }
+        return names.joined(separator: ", ")
+    }
+
+    /// Lets a source in a mix run through another chain (`nil`: the shared one; `newOwn`: a
+    /// new, empty one for this mix).
+    func setChain(_ key: String?, newOwn: Bool = false, for source: UUID, in mix: UUID) {
+        updateSource(source, in: mix) { source in
+            source.chain = newOwn ? MixSource.newChainKey(for: source.kind) : key
+        }
+    }
+
+    /// The mix source whose chain this is, if it is one.
+    func sourceIndex(ofChain pair: Int) -> Int? {
+        let index = pair - Self.sourceChainBase
+        return index >= 0 && index < mixSources.count ? index : nil
+    }
+
+    // MARK: Mixes' chains
+
+    /// The input mixes' chains are addressed like pairs, from here on (index = the mix's place
+    /// in `inputMixes`); the stereo mix's is `stereoMixChain`.
+    static let mixChainBase = EffectEngine.mixChainBase
+    static let stereoMixChain = mixChainBase + EffectEngine.mainMix
+
+    /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
+    static func mixChainKey(_ mixID: UUID) -> String { "mix:" + mixID.uuidString }
+
+    /// The chain index of a mix (the stereo mix included).
+    func mixChain(of mixID: UUID) -> Int? {
+        if mixID == stereoMix.id { return Self.stereoMixChain }
+        return inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
+    }
+
+    /// The mix whose chain this is, if it is one.
+    func mix(ofChain index: Int) -> InputMix? {
+        if index == Self.stereoMixChain { return stereoMix }
+        let m = index - Self.mixChainBase
+        return m >= 0 && m < inputMixes.count && m < EffectEngine.maxMixes ? inputMixes[m] : nil
+    }
+
+    /// The chain indices of all mixes (the input mixes', then the stereo mix's).
+    var mixChainIndices: [Int] {
+        (0..<min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 } + [Self.stereoMixChain]
+    }
+
+    /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.
+    func chainKey(ofChain index: Int) -> String? {
+        if let source = sourceIndex(ofChain: index) { return mixSources[source].chainKey }
+        return mix(ofChain: index).map { Self.mixChainKey($0.id) }
+    }
+
+    func sourceChainEntry(_ key: String) -> SourceChain {
+        sourceChains.first { $0.key == key } ?? SourceChain(key: key)
+    }
+
+    private func updateSourceChain(_ key: String, _ change: (inout SourceChain) -> Void) {
+        if let index = sourceChains.firstIndex(where: { $0.key == key }) {
+            change(&sourceChains[index])
+        } else {
+            var chain = SourceChain(key: key)
+            change(&chain)
+            sourceChains.append(chain)
+        }
+    }
+
+    /// The chains the effects window offers: the pairs', then the mix sources'.
+    var editorPairs: [Int] {
+        chainPairs + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+    }
+
+    /// A mix source's name: the application's, or the input's.
+    func sourceName(_ kind: MixSource.Kind) -> String {
+        let names = inputNames
+        func input(_ channel: Int) -> String {
+            channel < names.count ? names[channel] : String(localized: "Input \(channel + 1)")
+        }
+        switch kind {
+        case .app(_, let name): return name
+        case .input(let channel): return input(channel)
+        case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
+        case .device(_, let name): return name
+        }
+    }
+
+    // MARK: Routing of the mixes (menu bar and mixer show the same)
+
+    /// The input mixes (indices) that play on a pair.
+    func mixes(onPair pair: Int) -> [Int] {
+        inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
+    }
+
+    /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
+    func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { mix in
+            if on {
+                if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
+            } else {
+                mix.outputPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
+            }
+        }
+    }
+
+    /// Lets an input mix play on a pair swapped (its right on the pair's left) or not; it plays
+    /// there then too.
+    func setMixSwapped(_ index: Int, onPair pair: Int, _ swapped: Bool) {
+        setMixRoutes(index, onPair: pair, swapped ? InputMix.RouteBit.swapped : InputMix.RouteBit.straight)
+    }
+
+    /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
+    func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
+    }
+
+    /// Whether a pair plays the Mac's mix (L, R or L+R on one of its channels).
+    func playsMainMix(onPair pair: Int) -> Bool {
+        [2 * pair, 2 * pair + 1].contains { channel in
+            channel < channelCount && [ChannelSource.left, .right, .mono].contains(source(for: channel))
+        }
+    }
+
+    /// The Mac's mix on a pair (L/R; L+R on a single last channel) or off it.
+    func setMainMix(onPair pair: Int, _ on: Bool) {
+        let left = 2 * pair
+        let right = left + 1
+        guard left < channelCount else { return }
+        if right < channelCount {
+            setSource(on ? .left : .off, for: left)
+            setSource(on ? .right : .off, for: right)
+        } else {
+            setSource(on ? .mono : .off, for: left)
+        }
+    }
+
+    /// A mix's name (as in the routing).
+    func mixName(_ index: Int) -> String {
+        let name = index < inputMixes.count ? inputMixes[index].name.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return name.isEmpty ? String(localized: "Mix \(index + 1)") : name
+    }
+
+    /// Every change of a mix goes through here (names without spaces at their ends).
+    func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
+        if id == stereoMix.id {
+            var mix = stereoMix
+            change(&mix)
+            stereoMix = mix
+            return
+        }
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        var mix = inputMixes[index]
+        change(&mix)
+        mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
+        inputMixes[index] = mix
+    }
+
+    @discardableResult
+    func addMix() -> UUID? {
+        guard inputMixes.count < InputMix.maxMixes else { return nil }
+        let mix = InputMix(name: String(localized: "Mix \(inputMixes.count + 1)"))
+        inputMixes.append(mix)
+        return mix.id
+    }
+
+    func removeMix(_ id: UUID) {
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        // Routes that played this mix go off; later mixes move up one place.
+        let shifted = routes.map { source -> ChannelSource in
+            guard let side = source.mixSide else { return source }
+            if side.index == index { return .off }
+            return side.index > index ? .mix(side.index - 1, right: side.right) : source
+        }
+        if shifted != routes { routes = shifted }
+        // The sources' chains stay (for when a source is added again).
+        inputMixes.remove(at: index)
+    }
+
+    func addSource(_ kind: MixSource.Kind, to mix: UUID) {
+        updateMix(mix) { mix in
+            guard !mix.sources.contains(where: { $0.kind.key == kind.key }) else { return }
+            mix.sources.append(MixSource(kind: kind))
+        }
+        if case .app = kind { return }
+        checkInputAccess()
+    }
+
+    func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
+        // A stereo mix application without settings yet: it gets them now (and is captured on
+        // its own from now on).
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source }),
+           let shown = stereoMixApps().first(where: { $0.id == source }) {
+            stereoMix.sources.append(shown)
+        }
+        updateMix(mix) { mix in
+            guard let index = mix.sources.firstIndex(where: { $0.id == source }) else { return }
+            change(&mix.sources[index])
+        }
+    }
+
+    /// The applications playing in the stereo mix now (in no input mix), with their settings:
+    /// the stereo mix's own ones, or new ones (an ID that stays the same per application).
+    func stereoMixApps() -> [MixSource] {
+        // Playing to the output the stereo mix captures (not only to a MasterChain device, as
+        // a browser whose tabs all play there).
+        // (Capturing every interface: wherever they play.)
+        let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
+        let playing = CA.audioProcessInfos().filter { process in
+            process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
+        }.map(\.bundleID)
+        let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
+        return runningApps().filter { app in
+            !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+        }
+        .map { app in
+            stereoMix.sources.first { $0.bundleID == app.bundleID }
+                ?? MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name))
+        }
+        // Devices and inputs moved into the stereo mix (they play there while in no mix).
+        + effectiveStereoMix.sources.filter { $0.bundleID == nil }
+    }
+
+    /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
+    /// application does output on it (the mixer hides its strip then).
+    func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case .device(let uid, _) = kind else { return false }
+        let now = Date()
+        if now.timeIntervalSince(processesRead.time) > 1 {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+        }
+        let own = getpid()
+        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) { return false }
+        // Core Audio doesn't always name the device a process plays to (an aggregate's sub-device
+        // instead): what MasterChain hears on it counts too, for a few seconds.
+        let peaks = router.takeCaptureMeters("device:\(uid)")
+        if max(peaks.left, peaks.right) > 0.0001 { deviceLastHeard[uid] = now }
+        return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
+    }
+
+    /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
+    private var deviceLastHeard: [String: Date] = [:]
+
+    /// The processes that play, read at most once a second (for all strips together).
+    private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+
+    /// An ID derived from a text (the same every time).
+    private static func stableID(_ text: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    /// Opens the effect chain of a mix's source in the effects window (a stereo mix
+    /// application gets its settings for that first).
+    func openSourceChain(_ source: MixSource, in mix: UUID) {
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source.id }) {
+            stereoMix.sources.append(source)
+        }
+        if let chain = sourceChain(of: source) { showEffectsEditor(pair: chain) }
+    }
+
+    func removeSource(_ source: UUID, from mix: UUID) {
+        updateMix(mix) { $0.sources.removeAll { $0.id == source } }
+    }
+
+    /// Moves a source from one mix to another (with its level, pan and chain); into the
+    /// stereo mix (`stereoMix.id`): out of the mix – an application then plays in the stereo mix
+    /// again (with these settings), an input no more. Into a mix that has it already: only taken
+    /// out of the first.
+    func moveSource(_ source: UUID, from mix: UUID, to target: UUID) {
+        guard target != mix else { return }
+        let fromStereo = mix == stereoMix.id
+        let moved = fromStereo
+            ? (stereoMix.sources.first { $0.id == source } ?? stereoMixApps().first { $0.id == source })
+            : inputMixes.first { $0.id == mix }?.sources.first { $0.id == source }
+        guard let moved else { return }
+        var mixes = inputMixes
+        var stereo = stereoMix
+        if fromStereo {
+            stereo.sources.removeAll { $0.id == source }
+        } else if let from = mixes.firstIndex(where: { $0.id == mix }) {
+            mixes[from].sources.removeAll { $0.id == source }
+        }
+        if target == stereo.id {
+            // Into the stereo mix: an application with its settings, a device or input too
+            // (it then plays in the stereo mix).
+            stereo.sources.removeAll { $0.kind.key == moved.kind.key }
+            stereo.sources.append(moved)
+        } else if let to = mixes.firstIndex(where: { $0.id == target }),
+                  !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
+            mixes[to].sources.append(moved)
+        }
+        changeMixes {
+            stereoMix = stereo
+            inputMixes = mixes
+        }
+    }
+
+    /// What is dragged in the mixer: a mix's source, or an application.
+    enum MixerDrag {
+        case source(mix: UUID, source: UUID)
+        case app(bundleID: String, name: String)
+
+        var text: String {
+            switch self {
+            case .source(let mix, let source): return "masterchain-source:\(mix.uuidString):\(source.uuidString)"
+            case .app(let bundleID, let name): return "masterchain-app:\(bundleID):\(name)"
+            }
+        }
+
+        init?(_ text: String) {
+            let parts = text.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { return nil }
+            switch parts[0] {
+            case "masterchain-source":
+                guard let mix = UUID(uuidString: parts[1]), let source = UUID(uuidString: parts[2]) else { return nil }
+                self = .source(mix: mix, source: source)
+            case "masterchain-app":
+                self = .app(bundleID: parts[1], name: parts[2])
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// A drop in the mixer: on a mix (`target`), or on the stereo mix (nil). Returns whether it
+    /// did something.
+    @discardableResult
+    func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        let target = target ?? stereoMix.id
+        var done = false
+        for item in items {
+            switch MixerDrag(item) {
+            case .source(let mix, let source):
+                guard mix != target else { continue }
+                moveSource(source, from: mix, to: target)
+                done = true
+            case .app(let bundleID, let name):
+                guard target != stereoMix.id else { continue }
+                addSource(.app(bundleID: bundleID, name: name), to: target)
+                done = true
+            case nil:
+                continue
+            }
+        }
+        return done
+    }
+
+    /// Meter levels of the input mixes as shown: peaks falling by 20 dB/s.
+    private var mixMeterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
+
+    /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
+    func mixMeters(_ index: Int) -> (left: Float, right: Float) {
+        falling(router.takeMixMeters(index), key: "mix-\(index)")
+    }
+
+    /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
+    /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
+    func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
+        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else {
+            // A stereo mix application without settings of its own: as listened to.
+            guard let bundleID = source.bundleID else { return (0, 0) }
+            return falling(router.takeCaptureMeters("listen:\(bundleID)"), key: "listen-\(bundleID)")
+        }
+        // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
+        let key = source.chainKey
+        let now = Date()
+        let peaks: (left: Float, right: Float)
+        if let cached = sourcePeaks[key], now.timeIntervalSince(cached.time) < 0.02 {
+            peaks = (cached.left, cached.right)
+        } else {
+            peaks = router.takeSourceMeters(index)
+            sourcePeaks[key] = (peaks.left, peaks.right, now)
+        }
+        return falling(peaks, key: "source-\(mix)-\(key)")
+    }
+
+    /// Mix sources' last peaks (shared by the meters of all mixes they are in).
+    private var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+
+    /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
+    private func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
+        let now = Date()
+        let last = mixMeterLevels[key] ?? (0, 0, now)
+        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
+        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
+        mixMeterLevels[key] = (levels.left, levels.right, now)
+        return levels
+    }
+
+    /// Applications that are running now and can be added to a mix (regular apps, not
+    /// MasterChain), by name.
+    func runningApps() -> [(bundleID: String, name: String)] {
+        let own = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (bundleID: String, name: String)? in
+                guard let id = app.bundleIdentifier, id != own, seen.insert(id).inserted else { return nil }
+                return (id, app.localizedName ?? id)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func isAppRunning(_ bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
+    /// The application's icon (also when it isn't running).
+    func appIcon(_ bundleID: String) -> NSImage? {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// Makes the MasterChain devices other applications (browser tabs) can play to, on the
+    /// selected interface.
+    func createMasterChainDevices() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.create(on: interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes the MasterChain devices and makes them anew on the selected interface (same
+    /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
+    func recreateMasterChainDevices() {
+        MasterChainDevices.remove()
+        createMasterChainDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
+            scheduleRestart(reason: "MasterChain devices made anew")
+        }
+    }
+
+    /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
+    func addMasterChainDevice() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.add(on: interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
+    /// that UID is there again).
+    func removeMasterChainDevice(_ uid: String) {
+        MasterChainDevices.removeAdded(uid)
+        refreshDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device removed")
+        }
+    }
+
+    /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
+    func renameMasterChainDevice(_ uid: String, to name: String) {
+        if let error = MasterChainDevices.rename(uid, to: name) { errorMessage = error }
+        let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
+        func renamed(_ mix: InputMix) -> InputMix {
+            var mix = mix
+            for index in mix.sources.indices {
+                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
+                    mix.sources[index].kind = .device(uid: uid, name: newName)
+                }
+            }
+            return mix
+        }
+        inputMixes = inputMixes.map(renamed)
+        stereoMix = renamed(stereoMix)
+        refreshDevices()
+        // A device made anew is another device for Core Audio: tap it anew.
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device renamed")
+        }
+    }
+
+    /// Diagnosis: a capture's level after its chain (left, right; linear).
+    func captureLevel(_ key: String) -> (Float, Float) {
+        guard let source = mixSources.first(where: { $0.kind.key == key }) else { return (0, 0) }
+        let probe = MixSource(kind: source.kind, chain: source.chainKey == source.kind.key ? nil : source.chainKey)
+        let levels = sourceMeters(probe, in: Self.diagnosisMix)
+        return (levels.left, levels.right)
+    }
+
+    private static let diagnosisMix = UUID()
+
+    /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
+                                layoutVerified: Bool?) {
+        router.captureDiagnosis()
+    }
+
+    /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
+    /// "stereo"), kept across launches.
+    @Published private(set) var mixerStripWidths: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "mixerStripWidths") as? [String: Double] ?? [:] {
+        didSet { defaults.set(mixerStripWidths, forKey: "mixerStripWidths") }
+    }
+
+    static let stripWidthRange: ClosedRange<CGFloat> = 80...420
+
+    /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
+    /// same for all strips; changed with the handle above the faders.
+    @Published var mixerFaderShare: Double = UserDefaults.standard.object(forKey: "mixerFaderShare") as? Double
+        ?? RouterModel.defaultMixerFaderShare {
+        didSet { defaults.set(mixerFaderShare, forKey: "mixerFaderShare") }
+    }
+    /// While the handle is dragged (saved when it ends).
+    @Published var mixerFaderDragShare: Double?
+
+    static let defaultMixerFaderShare = 0.6
+    static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
+    /// The height handle, pan, mute/solo and the value above and below the fader itself.
+    private static let faderControlsHeight: CGFloat = 92
+
+    /// A fader's height in a panel of this height at this share (at least 120 points).
+    static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
+        let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+        return max(120, panel * CGFloat(share) - faderControlsHeight)
+    }
+
+    /// The share that gives a fader this height in a panel of this height.
+    static func mixerFaderShare(height: CGFloat, panel: CGFloat) -> Double {
+        guard panel > 0 else { return defaultMixerFaderShare }
+        let share = Double((height + faderControlsHeight) / panel)
+        return min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+    }
+
+    /// A strip's width: the one it was given, or `default`.
+    func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
+        mixerStripWidths[key].map { CGFloat($0) } ?? width
+    }
+
+    /// A strip's width (nil: its usual one).
+    func setMixerStripWidth(_ width: Double?, for key: String) {
+        mixerStripWidths[key] = width
+    }
+
+    func resetMixerStripWidths() {
+        mixerStripWidths = [:]
+    }
+
+    /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
+    @Published private(set) var mixerHiddenViews: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "mixerHiddenViews") ?? []) {
+        didSet { defaults.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
+    }
+
+    /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
+    func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
+        !mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
+    }
+
+    func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
+        let key = "\(strip.uuidString)/\(slotID.uuidString)"
+        if shown { mixerHiddenViews.remove(key) } else { mixerHiddenViews.insert(key) }
+    }
+
+    /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
+    /// graphics, an Audio Unit's interface (not with "Reduce graphics load").
+    func hasMixerView(_ slot: EffectSlot) -> Bool {
+        switch slot.kind {
+        case .eq(let profileID): return eqProfile(profileID) != nil
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            return jsfxInfo(slot.id)?.hasGraphics == true
+            #else
+            return false
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return audioUnit(slot.id) != nil && !reduceGraphics
+            #else
+            return false
+            #endif
+        }
+    }
+
+    let mixerWindow = InputMixerWindow()
+
+    func showMixer() {
+        mixerWindow.show(model: self)
+    }
+
+    let settingsWindow = SettingsWindow()
+
+    /// All settings in one window, by category.
+    func showSettings() {
+        settingsWindow.show(model: self)
+    }
+
+    let matrixWindow = RoutingMatrixWindow()
+
+    /// The routing as a matrix (as in REAPER): sources down, output channels across.
+    func showRoutingMatrix() {
+        matrixWindow.show(model: self)
+    }
+
+    let graphWindow = AudioGraphWindow()
+
+    /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
+    func showGraph() {
+        graphWindow.show(model: self)
     }
 
     /// Current input and output peak levels (linear) of a running effect.
@@ -793,7 +1697,7 @@ final class RouterModel: ObservableObject {
     func saveScene() {
         guard let device = selectedDevice else { return }
         guard let name = Self.askForName(title: String(localized: "Save MasterChain scene"),
-                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors."),
+                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, volumes, every effect chain with all settings, bypass, auto gain and colors."),
                                          defaultName: currentScene ?? "") else { return }
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
@@ -816,7 +1720,8 @@ final class RouterModel: ObservableObject {
         return MasterChainScene(
             name: name, deviceName: deviceName,
             routes: routes.map { Int($0.rawValue) },
-            follows: (0..<pairCount).map { leader(of: $0) ?? -1 },
+            // Aux outputs (pairs following others) are gone since 1.5; older versions read none.
+            follows: [],
             volumes: (0..<pairCount).map { volume(for: $0) },
             chains: (0..<pairCount).map { pair in
                 ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
@@ -833,7 +1738,51 @@ final class RouterModel: ObservableObject {
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
-                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")))
+                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")),
+            mixer: mixerSnapshot(windows: windows, zoom: zoom))
+    }
+
+    /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
+    private func mixerSnapshot(windows: [UUID: any EffectWindow], zoom: [UUID: Double]) -> MasterChainScene.Mixer {
+        // The sources' chains and the mixes' own.
+        let keys = Set((inputMixes + [stereoMix]).flatMap(\.sources).map(\.chainKey))
+            .union((inputMixes + [stereoMix]).map { Self.mixChainKey($0.id) })
+        let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
+            MasterChainScene.SourceChainPreset(
+                key: chain.key,
+                chain: ChainPreset(name: chain.key, chain: chain.effects, profiles: eqProfiles,
+                                   window: { windows[$0]?.windowState }, rackZoom: { zoom[$0] }),
+                bypassed: chain.bypassed, autoGain: chain.autoGain)
+        }
+        return MasterChainScene.Mixer(mixes: inputMixes, stereoMix: stereoMix, stereoVolumeDB: mainMixVolumeDB,
+                                      stereoMuted: mainMixMuted, stereoPan: mainMixPan, chains: chains)
+    }
+
+    /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
+    /// slots; the chains it doesn't have stay for sources added later). Returns the new slots.
+    private func applyMixer(_ mixer: MasterChainScene.Mixer) -> [EffectSlot] {
+        for source in mixSources { for slot in sourceChainEntry(source.chainKey).effects { forgetOpenWindow(slot.id) } }
+        var chains = sourceChains
+        var slots: [EffectSlot] = []
+        for saved in mixer.chains {
+            let result = saved.chain.instantiate()
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            for (preset, slot) in zip(saved.chain.slots, result.slots) {
+                if let zoom = preset.rackZoom { rackZoom[slot.id] = zoom }
+            }
+            slots += result.slots
+            chains.removeAll { $0.key == saved.key }
+            chains.append(SourceChain(key: saved.key, effects: result.slots, bypassed: saved.bypassed, autoGain: saved.autoGain))
+        }
+        changeMixes {
+            sourceChains = chains
+            inputMixes = Array(mixer.mixes.prefix(InputMix.maxMixes))
+            stereoMix = mixer.stereoMix
+        }
+        mainMixVolumeDB = mixer.stereoVolumeDB
+        mainMixMuted = mixer.stereoMuted
+        mainMixPan = mixer.stereoPan ?? 0
+        return slots
     }
 
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
@@ -842,7 +1791,7 @@ final class RouterModel: ObservableObject {
         var scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
         // Without Audio Units' internal state: it is copied in now and then and may differ in
         // its bytes without a change.
-        scene.chains = scene.chains.map { chain in
+        func withoutUnitStates(_ chain: ChainPreset) -> ChainPreset {
             var chain = chain
             chain.slots = chain.slots.map { slot in
                 var slot = slot
@@ -850,6 +1799,11 @@ final class RouterModel: ObservableObject {
                 return slot
             }
             return chain
+        }
+        scene.chains = scene.chains.map(withoutUnitStates)
+        if var mixer = scene.mixer {
+            mixer.chains = mixer.chains.map { var c = $0; c.chain = withoutUnitStates(c.chain); return c }
+            scene.mixer = mixer
         }
         guard let data = try? scene.encoded() else { return "" }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -894,11 +1848,6 @@ final class RouterModel: ObservableObject {
         routes = (0..<channelCount).map { i in
             i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
         }
-        pairFollows = (0..<count).map { pair in
-            guard pair < state.follows.count else { return nil }
-            let leader = state.follows[pair]
-            return leader >= 0 && leader < count && leader != pair ? leader : nil
-        }
         pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
         // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
         for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
@@ -921,6 +1870,9 @@ final class RouterModel: ObservableObject {
         colorCodePairs = state.colorCoding
         pairColors = state.pairColors
         if let capture = state.capture { captureUID = capture.uid }
+        let mixerSlots = state.mixer.map(applyMixer) ?? []
+        // After the scene's mixes: its inputs played on channels go through mixes.
+        moveInputRoutesIntoMixes()
         if sceneIncludesDisplay, let display = state.display {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
@@ -941,8 +1893,9 @@ final class RouterModel: ObservableObject {
             for (key, rack) in racks { restoreRack(key: key, rack) }
         }
         setCurrentScene(url.deletingPathExtension().lastPathComponent)
-        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 },
-                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }) {
+        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
+                                      skipped: state.chains.reduce(0) { $0 + $1.skippedSlots }
+                                          + (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0)) {
             errorMessage = notice
         }
     }
@@ -1137,9 +2090,33 @@ final class RouterModel: ObservableObject {
 
     /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
     private func reopenPluginWindows() {
-        for (slotID, state) in openWindowStates where locateSlot(slotID) != nil && canOpenWindow(slotID) {
-            restorePluginWindow(slotID, state)
+        for (slotID, state) in openWindowStates {
+            guard let found = locateSlot(slotID) else { continue }
+            if canOpenWindow(slotID) {
+                restorePluginWindow(slotID, state)
+            } else if found.slot.audioUnit != nil {
+                // Audio Units load in the background: their window opens once the unit runs.
+                pendingAUWindows[slotID] = state
+            }
         }
+    }
+
+    /// Audio Unit windows to reopen once their units are loaded (see `reopenPluginWindows`).
+    private var pendingAUWindows: [UUID: ChainPreset.WindowState] = [:]
+
+    /// Opens the waiting Audio Unit windows whose units run now (after new chains are built).
+    private func openPendingAUWindows() {
+        #if AUDIO_UNITS
+        guard !pendingAUWindows.isEmpty else { return }
+        for (slotID, state) in pendingAUWindows {
+            if locateSlot(slotID) == nil || failedAUs[slotID] != nil {
+                pendingAUWindows[slotID] = nil
+            } else if isRunningAudioUnit(slotID) {
+                pendingAUWindows[slotID] = nil
+                restorePluginWindow(slotID, state)
+            }
+        }
+        #endif
     }
 
     /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
@@ -1161,7 +2138,7 @@ final class RouterModel: ObservableObject {
         NSWorkspace.shared.open(chainsFolder)
     }
 
-    #if canImport(CYSFX)
+    #if JSFX
     // MARK: JSFX presets (RPL, like REAPER)
 
     /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
@@ -1312,7 +2289,7 @@ final class RouterModel: ObservableObject {
 
     /// Plugin information of a loaded JSFX slot (`nil` if not loaded or failed).
     func jsfxInfo(_ slotID: UUID) -> JSFXInfo? {
-        #if canImport(CYSFX)
+        #if JSFX
         return (effectNodes[slotID] as? JSFXNode)?.info
         #else
         return nil
@@ -1410,6 +2387,16 @@ final class RouterModel: ObservableObject {
         jsfxRenderers[slotID] = renderer
         return renderer
     }
+
+    /// The renderer of a JSFX slot's embedded view (mixer slots): the plugin draws at the
+    /// slot's size with `gfx_ext_flags & 1` set, like in REAPER's track and mixer panels.
+    func embeddedGraphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
+        if let renderer = jsfxEmbeddedRenderers[slotID] { return renderer }
+        guard let node = effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
+        let renderer = JSFXGraphicsRenderer(embedded: true) { [weak self] in self?.effectNodes[slotID] as? JSFXNode }
+        jsfxEmbeddedRenderers[slotID] = renderer
+        return renderer
+    }
     #endif
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
@@ -1482,21 +2469,51 @@ final class RouterModel: ObservableObject {
 
     // MARK: Racks
 
-    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair.
+    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair,
+    /// "source-<chain key>" for the chain of a mixer source (its strip).
     static func rackKey(pair: Int?) -> String {
         pair.map { "pair-\($0)" } ?? "all"
     }
+
+    static func rackKey(sourceChain key: String) -> String { "source-" + key }
 
     static func rackPair(key: String) -> Int? {
         key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
     }
 
-    func rackPlacement(pair: Int?) -> RackPlacement {
-        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    /// The chain key of a mixer source's rack.
+    static func rackSourceChain(key: String) -> String? {
+        key.hasPrefix("source-") ? String(key.dropFirst(7)) : nil
+    }
+
+    /// The chain index of a mixer source's or a mix's chain by its key (it moves when the
+    /// mixes change); nil if no source runs through it now, or the mix is gone.
+    func chainIndex(ofSourceChain key: String) -> Int? {
+        if key.hasPrefix("mix:") { return UUID(uuidString: String(key.dropFirst(4))).flatMap { mixChain(of: $0) } }
+        return mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
+    }
+
+    /// Opens the rack window of a mix's own chain.
+    func showMixRack(_ mixID: UUID) {
+        showRack(key: Self.rackKey(sourceChain: Self.mixChainKey(mixID)))
+    }
+
+    /// Opens a mix's own chain in the effects window.
+    func openMixChain(_ mixID: UUID) {
+        if let chain = mixChain(of: mixID) { showEffectsEditor(pair: chain) }
+    }
+
+    func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
+
+    func rackPlacement(key: String) -> RackPlacement {
+        rackPlacements[key] ?? .normal
     }
 
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
-        let key = Self.rackKey(pair: pair)
+        setRackPlacement(placement, key: Self.rackKey(pair: pair))
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, key: String) {
         rackPlacements[key] = placement
         #if !MINIMAL
         rackWindows[key]?.apply(placement)
@@ -1506,28 +2523,49 @@ final class RouterModel: ObservableObject {
     /// Opens a rack window: all chains side by side (`pair == nil`) or one pair's chain.
     /// Open racks reopen at launch (e.g. as desktop widgets).
     func showRack(pair: Int? = nil, activate: Bool = true) {
+        showRack(key: Self.rackKey(pair: pair), activate: activate)
+    }
+
+    /// Opens the rack window of a mixer source's chain (its strip; a stereo mix application
+    /// gets its settings for that first).
+    func showSourceRack(_ source: MixSource, in mix: UUID) {
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source.id }) {
+            stereoMix.sources.append(source)
+        }
+        showRack(key: Self.rackKey(sourceChain: source.chainKey))
+    }
+
+    /// Opens a rack window by its key (see `rackKey`); nothing if what it shows isn't there
+    /// (a pair the device doesn't have, a source in no mix).
+    private func showRack(key: String, activate: Bool = true) {
         #if !MINIMAL
+        // The rack with all chains is gone (racks show one chain each); one saved still opens
+        // as the first pair's.
+        if key == Self.rackKey(pair: nil) {
+            if pairCount > 0 { showRack(key: Self.rackKey(pair: 0), activate: activate) }
+            return
+        }
+        let pair = Self.rackPair(key: key)
+        let sourceChain = Self.rackSourceChain(key: key)
         if let pair, pair >= pairCount { return }
-        let key = Self.rackKey(pair: pair)
-        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair) { [weak self] in
+        if let sourceChain, chainIndex(ofSourceChain: sourceChain) == nil { return }
+        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair, sourceChain: sourceChain) { [weak self] in
             guard let self else { return }
             self.rackWindows[key] = nil
             self.saveOpenRacks()
         }
         rackWindows[key] = rack
-        rack.show(placement: rackPlacement(pair: pair), activate: activate)
+        rack.show(placement: rackPlacement(key: key), activate: activate)
         saveOpenRacks()
         #endif
     }
 
-    /// Opens a pair's rack window at a saved position, size and placement.
-    /// Opens a rack window ("all" or "pair-N") at a saved position, size and placement.
+    /// Opens a rack window ("all", "pair-N", "source-…") at a saved position, size and placement.
     private func restoreRack(key: String, _ state: ChainPreset.RackWindowState) {
         #if !MINIMAL
-        let pair = Self.rackPair(key: key)
-        if let pair, pair >= pairCount { return }
+        if let pair = Self.rackPair(key: key), pair >= pairCount { return }
         if let placement = RackPlacement(rawValue: state.placement) { rackPlacements[key] = placement }
-        showRack(pair: pair, activate: false)
+        showRack(key: key, activate: false)
         rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
         #endif
     }
@@ -1579,12 +2617,24 @@ final class RouterModel: ObservableObject {
     static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
     /// Rack zoom value meaning "fill the rack's width".
     static let fillRackWidth = 0.0
+    /// Rack zoom value meaning "fit to the rack" (chosen; nothing set means "fill the width").
+    static let fitRack = -1.0
+
+    /// A plugin's size in the rack as the views take it: `nil` fit, `fillRackWidth` fill the
+    /// width (also when nothing is set: the default), otherwise a fixed zoom.
+    func rackPluginZoom(_ slotID: UUID) -> Double? {
+        switch rackZoom[slotID] {
+        case nil: return Self.fillRackWidth
+        case Self.fitRack?: return nil
+        case let zoom?: return zoom
+        }
+    }
 
     /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
     /// that fit the rack adapt to any width), including the column's padding; 0 if none.
     func rackNeededWidth(pair: Int) -> CGFloat {
         let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackZoom[slot.id], zoom != Self.fillRackWidth else { return nil }
+            guard !slot.bypassed, let zoom = rackPluginZoom(slot.id), zoom > 0 else { return nil }
             #if AUDIO_UNITS
             if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
             #endif
@@ -1603,10 +2653,34 @@ final class RouterModel: ObservableObject {
         rackZoom[slotID] = zoom
     }
 
+    /// Per rack ("pair-n", "all"): the scale of its plugins' highest size where they fit the
+    /// rack (resizing the rack window by hand changes it).
+    @Published private(set) var rackFitScales: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "rackFitScales") as? [String: Double] ?? [:] {
+        didSet { defaults.set(rackFitScales, forKey: "rackFitScales") }
+    }
+
+    func rackFitScale(_ rack: String) -> Double { rackFitScales[rack] ?? 1 }
+
+    func setRackFitScale(_ scale: Double, for rack: String) {
+        let scale = (min(max(scale, 0.25), 4) * 100).rounded() / 100
+        guard rackFitScales[rack] != scale else { return }
+        rackFitScales[rack] = scale == 1 ? nil : scale
+    }
+
+    /// Zooms scaled together (a rack window resized by hand): `zooms` as they were when the
+    /// resize began, times `factor`, within 25 … 400 %.
+    func scaleRackZooms(_ zooms: [UUID: Double], by factor: Double) {
+        var all = rackZoom
+        for (id, zoom) in zooms { all[id] = (min(max(zoom * factor, 0.25), 4) * 100).rounded() / 100 }
+        guard all != rackZoom else { return }
+        rackZoom = all
+    }
+
     /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
     func stepRackZoom(_ slotID: UUID, by step: Int) {
         let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID], current != Self.fillRackWidth else {
+        guard let current = rackZoom[slotID], current > 0 else {
             rackZoom[slotID] = 1
             return
         }
@@ -1643,7 +2717,7 @@ final class RouterModel: ObservableObject {
 
     /// Returns a running node for a JSFX slot: the existing one if file and sample rate still
     /// match, otherwise a freshly loaded one. Records load errors.
-    #if canImport(CYSFX)
+    #if JSFX
     private func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
         if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
             // Audio stopped: nothing would take the queued values, so set them right away.
@@ -1679,17 +2753,40 @@ final class RouterModel: ObservableObject {
     /// Copies the Audio Units' current settings into their slots, so they are saved (with the
     /// chains and between launches). `onlyChanged`: only units whose parameters changed since
     /// (the periodic copy – reading a state can make a plugin's audio wait).
-    func captureAudioUnitStates(onlyChanged: Bool = false) {
+    /// `quitting`: while the app quits – units that crashed then before are left out (their
+    /// state was copied while running, every 30 seconds).
+    func captureAudioUnitStates(onlyChanged: Bool = false, quitting: Bool = false) {
         #if AUDIO_UNITS
         capturingStates = true
         defer { capturingStates = false }
+        let skipped = Set(defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? [])
         for (id, node) in effectNodes {
-            guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges,
-                  let data = au.stateData, let found = locateSlot(id),
+            guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges else { continue }
+            let name = "\(au.component.manufacturerName) \(au.component.name)"
+            if quitting {
+                if skipped.contains(name) { continue }
+                // If reading the state crashes the app (some plugins, e.g. Native Instruments'
+                // Raum, while quitting), the next launch knows which one it was.
+                defaults.set(name, forKey: Keys.auReadingStateAtQuit)
+                defaults.synchronize()
+            }
+            let data = au.stateData
+            if quitting { defaults.removeObject(forKey: Keys.auReadingStateAtQuit) }
+            guard let data, let found = locateSlot(id),
                   case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
             updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
         }
         #endif
+    }
+
+    /// A unit whose state was being read when the app last quit crashed it: leave it out then.
+    private func noteAudioUnitCrashedAtQuit() {
+        guard let name = defaults.string(forKey: Keys.auReadingStateAtQuit) else { return }
+        defaults.removeObject(forKey: Keys.auReadingStateAtQuit)
+        var crashed = defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? []
+        if !crashed.contains(name) { crashed.append(name) }
+        defaults.set(crashed, forKey: Keys.auCrashedAtQuit)
+        NSLog("MasterChain: %@ crashed while its state was read at quit; it is left out at quit from now on", name)
     }
 
     #if AUDIO_UNITS
@@ -1800,8 +2897,21 @@ final class RouterModel: ObservableObject {
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
         if let kept = auControllers[slotID], kept.unit == unitID {
             if auInterfaceOwners[slotID] == nil { auInterfaceOwners[slotID] = place }
-            completion(auInterfaceOwners[slotID] == place ? kept.controller : nil)
-            return
+            guard auInterfaceOwners[slotID] == place else {
+                completion(nil)
+                return
+            }
+            if !auHandedOut.contains(slotID) {
+                auHandedOut.insert(slotID)
+                completion(kept.controller)
+                return
+            }
+            // Shown somewhere already: an interface never moves to another view – plugins
+            // made with iPlug2 (e.g. Analog Obsession's) free their graphics when their view
+            // leaves a window and crash when it's shown again. Close it, ask for a new one.
+            kept.controller.view.removeFromSuperview()
+            auControllers[slotID] = nil
+            auHandedOut.remove(slotID)
         }
         if auWithoutInterface.contains(unitID) {
             completion(nil)
@@ -1824,7 +2934,11 @@ final class RouterModel: ObservableObject {
                         self.auWithoutInterface.insert(unitID)
                     }
                     let owner = self.auInterfaceOwners[slotID]
-                    for request in waiting { request.completion(request.place == owner ? controller : nil) }
+                    for request in waiting {
+                        let given = request.place == owner ? controller : nil
+                        if given != nil { self.auHandedOut.insert(slotID) }
+                        request.completion(given)
+                    }
                 }
             }
         }
@@ -2008,7 +3122,7 @@ final class RouterModel: ObservableObject {
     /// every EQ got its own copy).
     private func pruneUnusedEQSettings() {
         let all = Set(eqProfiles.map(\.id))
-        var used = Set(pairEffects.flatMap { $0.compactMap(\.eqProfileID) })
+        var used = Set((pairEffects + sourceChains.map(\.effects)).flatMap { $0.compactMap(\.eqProfileID) })
         for data in (defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]).values {
             let chains = EffectStorage.decode(data, pairCount: 64, validProfileIDs: all) ?? []
             used.formUnion(chains.flatMap { $0.compactMap(\.eqProfileID) })
@@ -2017,21 +3131,40 @@ final class RouterModel: ObservableObject {
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
-        pair < chainBypassed.count && chainBypassed[pair]
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).bypassed }
+        return pair < chainBypassed.count && chainBypassed[pair]
     }
 
     func setChainBypassed(_ bypassed: Bool, for pair: Int) {
+        if let key = chainKey(ofChain: pair) {
+            updateSourceChain(key) { $0.bypassed = bypassed }
+            return
+        }
         var all = (0..<pairCount).map { isChainBypassed($0) }
         guard pair < all.count else { return }
         all[pair] = bypassed
         chainBypassed = all
     }
 
+    /// Automatic gain per chain for the engine: the pairs', the mix sources', the mixes'.
+    private func pushAutoGain() {
+        let all = (0..<EffectEngine.maxChains).map { index -> Bool in
+            if let key = chainKey(ofChain: index) { return sourceChainEntry(key).autoGain }
+            return index < Self.sourceChainBase && index < chainAutoGain.count && chainAutoGain[index]
+        }
+        router.effects.setAutoGain(all)
+    }
+
     func isAutoGainOn(_ pair: Int) -> Bool {
-        pair < chainAutoGain.count && chainAutoGain[pair]
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).autoGain }
+        return pair < chainAutoGain.count && chainAutoGain[pair]
     }
 
     func setAutoGain(_ on: Bool, for pair: Int) {
+        if let key = chainKey(ofChain: pair) {
+            updateSourceChain(key) { $0.autoGain = on }
+            return
+        }
         var all = (0..<pairCount).map { isAutoGainOn($0) }
         guard pair < all.count else { return }
         all[pair] = on
@@ -2086,10 +3219,12 @@ final class RouterModel: ObservableObject {
     private func pushEffects() {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
-        let chains: [[EffectNode]] = (0..<pairCount).map { pair in
+        // The pairs' chains, then (from `sourceChainBase` on) the mix sources', then the mixes'.
+        let sources = mixSources
+        let chainIndices = Array(0..<pairCount) + sources.indices.map { sourceChain($0) } + mixChainIndices
+        let built: [(Int, [EffectNode])] = chainIndices.map { pair -> (Int, [EffectNode]) in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
-            // Aux outputs (following another pair) run no chain of their own.
-            (leader(of: pair) == nil ? chain(for: pair) : []).compactMap { slot -> (EffectNode, Bool)? in
+            let list: [EffectNode] = chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
                 let node: EffectNode? = {
                     switch slot.kind {
                     case .eq(let id):
@@ -2098,7 +3233,7 @@ final class RouterModel: ObservableObject {
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
                     case .jsfx(let path, let sliders):
-                        #if canImport(CYSFX)
+                        #if JSFX
                         return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
                         #else
                         // No JSFX host in this version: the effect passes audio through.
@@ -2119,16 +3254,23 @@ final class RouterModel: ObservableObject {
                 }()
                 guard let node else { return nil }
                 node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
+                node.setWet(slot.wet)
+                // Its dry signal as late as the effect (dry and wet line up).
+                node.setLatency(node.latencyFrames(sampleRate: sampleRate))
                 nodes[slot.id] = node
                 return (node, slot.bypassed)
             }
             // A bypassed chain keeps its effects loaded but processes none of them.
             .filter { !$0.1 && !isChainBypassed(pair) }
             .map { $0.0 }
+            return (pair, list)
         }
+        var chains = [[EffectNode]](repeating: [], count: (chainIndices.max() ?? -1) + 1)
+        for (pair, nodes) in built { chains[pair] = nodes }
         effectNodes = nodes
         // Forget errors of slots that were removed.
-        let slotIDs = Set(pairEffects.flatMap { $0.map(\.id) })
+        let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }
+                           + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
         #if AUDIO_UNITS
@@ -2138,6 +3280,7 @@ final class RouterModel: ObservableObject {
             (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
         })
         auControllers = auControllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auHandedOut = auHandedOut.filter { auControllers[$0] != nil }
         auInterfaceOwners = auInterfaceOwners.filter { liveUnits[$0.key] != nil }
         auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
         auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
@@ -2160,8 +3303,18 @@ final class RouterModel: ObservableObject {
             renderer.stop()
             jsfxRenderers[id] = nil
         }
+        for (id, renderer) in jsfxEmbeddedRenderers where !slotIDs.contains(id) || (effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+            renderer.stop()
+            jsfxEmbeddedRenderers[id] = nil
+        }
         #endif
         router.effects.setChains(chains)
+        #if AUDIO_UNITS
+        // Windows of units that weren't loaded yet when the app started.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.openPendingAUWindows() }
+        }
+        #endif
     }
 
     // MARK: Volume
@@ -2171,19 +3324,29 @@ final class RouterModel: ObservableObject {
     /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
     /// in the menu, the effects window and the rack (their settings are kept).
     var activePairs: [Int] {
-        let routed = (0..<pairCount).map { source(for: 2 * $0) != .off || source(for: 2 * $0 + 1) != .off }
-        return (0..<pairCount).filter { pair in
-            let decisive = leader(of: pair) ?? pair
-            return decisive < routed.count && routed[decisive]
+        // Routed, or an input mix plays on it.
+        let routed = (0..<pairCount).map { pair in
+            source(for: 2 * pair) != .off || source(for: 2 * pair + 1) != .off || !mixes(onPair: pair).isEmpty
         }
+        return (0..<pairCount).filter { routed[$0] }
     }
 
-    /// Active pairs with an effect chain of their own (aux outputs share their leader's).
-    var chainPairs: [Int] {
-        activePairs.filter { leader(of: $0) == nil }
-    }
+    /// The pairs with an effect chain shown (the active ones).
+    var chainPairs: [Int] { activePairs }
 
-    func pairLabel(_ pair: Int) -> String { Volume.pairLabel(pair: pair, channelCount: channelCount) }
+    /// "1/2", "3/4", …; a mix source's chain by the source's name.
+    func pairLabel(_ pair: Int) -> String {
+        if let mix = mix(ofChain: pair) {
+            return mix.id == stereoMix.id ? String(localized: "Stereo mix") : mixName(inputMixes.firstIndex { $0.id == mix.id } ?? 0)
+        }
+        if let index = sourceIndex(ofChain: pair) {
+            let source = mixSources[index]
+            let name = sourceName(source.kind)
+            // A chain of its own: with the mixes it is in.
+            return source.chainKey == source.kind.key ? name : "\(name) (\(mixNames(using: source.chainKey)))"
+        }
+        return Volume.pairLabel(pair: pair, channelCount: channelCount)
+    }
 
     func volume(for pair: Int) -> PairVolume {
         pair < pairVolumes.count ? pairVolumes[pair] : PairVolume()
@@ -2262,42 +3425,63 @@ final class RouterModel: ObservableObject {
 
     private var channelCount: Int { min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels) }
 
+    /// The selected interface's output channels MasterChain plays on.
+    var outputChannelCount: Int { channelCount }
+
+    /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
+    func swapChannels(ofPair pair: Int) {
+        let left = 2 * pair
+        let right = left + 1
+        guard right < channelCount else { return }
+        // Each plays what the other did (stereo mix L/R, mono, inputs).
+        let a = source(for: left)
+        let b = source(for: right)
+        setSource(b, for: left)
+        setSource(a, for: right)
+        // The mixes' points: what went to the pair's left goes to its right, and back.
+        for index in mixes(onPair: pair) {
+            let bits = inputMixes[index].routes(onPair: pair)
+            typealias Bit = InputMix.RouteBit
+            var swapped = 0
+            if bits & Bit.leftToLeft != 0 { swapped |= Bit.leftToRight }
+            if bits & Bit.leftToRight != 0 { swapped |= Bit.leftToLeft }
+            if bits & Bit.rightToLeft != 0 { swapped |= Bit.rightToRight }
+            if bits & Bit.rightToRight != 0 { swapped |= Bit.rightToLeft }
+            setMixRoutes(index, onPair: pair, swapped)
+        }
+    }
+
     private func loadRoutes() {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
-        let follows = (defaults.dictionary(forKey: Keys.follows) as? [String: [Int]])?[selectedUID] ?? []
-        let count = pairCount
-        pairFollows = (0..<count).map { pair in
-            guard pair < follows.count, follows[pair] >= 0, follows[pair] < count, follows[pair] != pair else { return nil }
-            return follows[pair]
+        moveInputRoutesIntoMixes()
+    }
+
+    /// Inputs reach the outputs only through a mix. A channel that plays an input itself (set
+    /// by an earlier version, or a scene from it) gets a mix of that input instead ("Input n",
+    /// made once and used again), its left on that channel; the channel itself goes off.
+    func moveInputRoutesIntoMixes() {
+        let channels = routes.indices.filter { routes[$0].inputIndex != nil }
+        guard !channels.isEmpty else { return }
+        var changed = routes
+        for channel in channels {
+            guard let input = routes[channel].inputIndex else { continue }
+            let name = String(localized: "Input \(input + 1)")
+            let kind = MixSource.Kind.input(channel: input)
+            var index = inputMixes.firstIndex { $0.name == name && $0.sources.count == 1 && $0.sources[0].kind == kind }
+            if index == nil, inputMixes.count < InputMix.maxMixes {
+                inputMixes.append(InputMix(name: name, sources: [MixSource(kind: kind)]))
+                index = inputMixes.count - 1
+            }
+            guard let index else { continue }
+            let pair = channel / 2
+            let point = channel % 2 == 0 ? InputMix.RouteBit.leftToLeft : InputMix.RouteBit.leftToRight
+            let bits = inputMixes[index].outputPairs.contains(pair) ? inputMixes[index].routes(onPair: pair) : 0
+            setMixRoutes(index, onPair: pair, bits | point)
+            changed[channel] = .off
         }
-    }
-
-    /// The pair a pair follows, if it is an aux output.
-    func leader(of pair: Int) -> Int? {
-        pair < pairFollows.count ? pairFollows[pair] : nil
-    }
-
-    func followers(of pair: Int) -> [Int] {
-        pairFollows.indices.filter { pairFollows[$0] == pair }
-    }
-
-    /// Pairs another pair can follow: not itself, and not pairs that follow another pair.
-    func possibleLeaders(for pair: Int) -> [Int] {
-        (0..<pairCount).filter { $0 != pair && leader(of: $0) == nil }
-    }
-
-    /// Makes a pair follow another (`nil`: stand on its own again). A pair that others follow
-    /// can't follow itself, so its followers stand on their own then.
-    func setLeader(_ leader: Int?, for pair: Int) {
-        var follows = (0..<pairCount).map { self.leader(of: $0) }
-        guard pair < follows.count else { return }
-        if let leader {
-            guard leader != pair, leader < follows.count, follows[leader] == nil else { return }
-            for other in follows.indices where follows[other] == pair { follows[other] = nil }
-        }
-        follows[pair] = leader
-        pairFollows = follows
+        routes = changed
+        NSLog("MasterChain: %ld channels played an input directly; they play it through a mix now", channels.count)
     }
 
     func toggleRunning() { isRunning ? stop() : start() }
@@ -2309,8 +3493,8 @@ final class RouterModel: ObservableObject {
             return
         }
         do {
-            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid)
-            capturing = captureDevice?.uid
+            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
+            capturing = captureKey
             pushEffects() // filters depend on the device's sample rate
             isRunning = true
             defaults.set(true, forKey: Keys.running)
@@ -2419,7 +3603,7 @@ final class RouterModel: ObservableObject {
             errorMessage = String(localized: "Output device was disconnected.")
         } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
             start()
-        } else if isRunning, capturing != captureDevice?.uid {
+        } else if isRunning, capturing != captureKey {
             // The chosen capture device was unplugged (system output now) or is back.
             start()
         }

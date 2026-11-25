@@ -1,0 +1,16 @@
+[package]
+name = "masterchain-ffi"
+description = "MasterChain's Rust foundation for the macOS app: a C interface (include/masterchain.h)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "masterchain"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+masterchain-core = { path = "../core" }
+masterchain-engine = { path = "../engine" }
+masterchain-ysfx = { path = "../ysfx" }
+uuid = { version = "1", features = ["v4"] }

@@ -1,4 +1,4 @@
-import CYSFX
+import MasterChainRust
 import Foundation
 import MasterChainCore
 

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
+# Tags that exist already are left as they are (delete one with `git tag -d NAME` and
+# `git push origin :refs/tags/NAME` to set it anew).
+set -euo pipefail
+
+git fetch origin
+
+tags=(
+  "v1.0.1-jsfx-graphics 4775262 MasterChain 1.0.1 (Graphics)"
+  "v1.0.1-main 716718f MasterChain 1.0.1 (Basic)"
+  "v1.0.1-minimal 649a592 MasterChain 1.0.1 (Minimal)"
+  "v1.0.2-au_support ceb8edb MasterChain 1.0.2 (Full)"
+  "v0.1.1-linux bc1c925 MasterChain for Linux 0.1.1"
+  "v1.2 2b8c769 MasterChain 1.2: Rust foundation without the Swift fallback"
+  "v1.3 bad18b8 MasterChain 1.3: input mixer"
+  "v1.3.1-firefox-tabs 82ae405 MasterChain 1.3.1: 1.3 with MasterChain devices and Firefox tabs"
+  "v1.4 72f71f5 MasterChain 1.4: MasterChain devices in the main line, mixer improvements, fewer audio restarts"
+  "v1.4.1-firefox-tabs a45fd59 MasterChain 1.4.1: 1.4 with the Firefox extension"
+  "v1.5 208c9ea MasterChain 1.5: mixes and the stereo mix with chains of their own, aux outputs removed"
+  "v1.5.1-firefox-tabs f4fe913 MasterChain 1.5.1: 1.5 with the Firefox extension"
+  "v1.6 674d10e MasterChain 1.6: input and output routing, dry/wet with latency compensation, settings window, graph"
+  "v1.6.1-firefox-tabs 0a81d56 MasterChain 1.6.1: 1.6 with the Firefox extension"
+)
+
+names=()
+for entry in "${tags[@]}"; do
+  read -r name commit message <<<"$entry"
+  if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
+    echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+  else
+    git tag -a "$name" "$commit" -m "$message"
+    echo "tagged:  $name -> $commit"
+  fi
+  names+=("$name")
+done
+
+git push origin "${names[@]}"

@@ -1,7 +1,7 @@
 import AppKit
 import Combine
-#if canImport(CYSFX)
-import CYSFX
+#if JSFX
+import MasterChainRust
 #else
 // Mouse buttons as ysfx numbers them; without the JSFX host (minimal version) the graphics
 // code is compiled but never runs.
@@ -55,12 +55,20 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private var mouseInside = false
     private var selectedMenuItem: Int32 = 0
 
-    init(nodeProvider: @escaping () -> JSFXNode?) {
+    /// Draws the plugin's embedded view (mixer slots): `gfx_ext_flags` is 1, and the canvas
+    /// has the size of the place it is shown in, so plugins that support it draw a compact view.
+    let embedded: Bool
+
+    init(embedded: Bool = false, nodeProvider: @escaping () -> JSFXNode?) {
+        self.embedded = embedded
         self.nodeProvider = nodeProvider
         let node = nodeProvider()
-        size = Self.preferredSize(of: node)
+        size = embedded ? Self.embeddedSize : Self.preferredSize(of: node)
         sizedForPath = node?.path
     }
+
+    /// Canvas size of an embedded view until its place reports its own size.
+    static let embeddedSize = CGSize(width: 120, height: 60)
 
     /// The size a plugin asks for in its `@gfx` line, or 640×400 if it doesn't say.
     private static func preferredSize(of node: JSFXNode?) -> CGSize {
@@ -80,7 +88,8 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     /// Changes the canvas size (the plugin's own window drives this when resized).
     func resize(to newSize: CGSize) {
-        let s = CGSize(width: max(60, newSize.width.rounded()), height: max(40, newSize.height.rounded()))
+        let minimum: CGSize = embedded ? CGSize(width: 20, height: 16) : CGSize(width: 60, height: 40)
+        let s = CGSize(width: max(minimum.width, newSize.width.rounded()), height: max(minimum.height, newSize.height.rounded()))
         guard s != size else { return }
         size = s
         mustRedraw = true
@@ -136,7 +145,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             // reloaded, keeps the size the user chose).
             if let current, current.path != sizedForPath {
                 sizedForPath = current.path
-                size = Self.preferredSize(of: current)
+                if !embedded { size = Self.preferredSize(of: current) }
             }
             // Don't show the previous plugin's picture until the new one has drawn.
             pixels?.update(repeating: 0, count: pixelWidth * pixelHeight * 4)
@@ -148,6 +157,15 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
         let now = CACurrentMediaTime()
         guard now - lastRun >= 1.0 / Double(GraphicsLoad.frameRate(requested: node.graphicsFrameRate)) - 0.002 else { return }
+        // One plugin, several renderers (its window and its small view in the mixer): while
+        // the mouse is in one of them or a button is down there, only that one runs @gfx – the
+        // others would tell the plugin the button is up (it sees quick clicks: double-clicks).
+        let ownID = ObjectIdentifier(self)
+        if mouseInside || mouseButtons != 0 {
+            node.graphicsInputOwner = (ownID, now + 0.5)
+        } else if let owner = node.graphicsInputOwner, owner.renderer != ownID, now < owner.until {
+            return
+        }
         lastRun = now
 
         let backingScale = visible.compactMap { $0.window?.backingScaleFactor }.max() ?? 1
@@ -165,7 +183,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
             mustRedraw = true
         }
 
-        #if canImport(CYSFX)
+        #if JSFX
         var config = ysfx_gfx_config_t()
         config.user_data = Unmanaged.passUnretained(self).toOpaque()
         config.pixel_width = UInt32(pixelWidth)
@@ -188,7 +206,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
         let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
 
         isRunning = true
-        node.graphicsSetup(&config)
+        node.graphicsSetup(&config, embedded: embedded)
         #else
         let focused = false
         isRunning = true
@@ -257,7 +275,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     /// Same mapping as ysfx's own plugin (JUCE): Control → ctrl, Command → super.
     static func translate(_ flags: NSEvent.ModifierFlags) -> UInt32 {
         var m: UInt32 = 0
-        #if canImport(CYSFX)
+        #if JSFX
         if flags.contains(.shift) { m |= UInt32(ysfx_mod_shift) }
         if flags.contains(.control) { m |= UInt32(ysfx_mod_ctrl) }
         if flags.contains(.option) { m |= UInt32(ysfx_mod_alt) }
@@ -267,7 +285,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     }
 
     static func translateKey(_ event: NSEvent) -> UInt32? {
-        #if canImport(CYSFX)
+        #if JSFX
         if let special = event.specialKey {
             switch special {
             case .leftArrow: return UInt32(ysfx_key_left)
@@ -308,7 +326,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     // MARK: Menu (called from inside @gfx)
 
     private func showMenu(spec: UnsafePointer<CChar>, x: Int32, y: Int32) -> Int32 {
-        #if canImport(CYSFX)
+        #if JSFX
         guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
         defer { ysfx_menu_free(parsed) }
 
@@ -518,12 +536,14 @@ final class JSFXGraphicsView: NSView {
     }
 }
 
-/// Embeds a plugin's graphics in SwiftUI (effects editor, menu, rack).
+/// Embeds a plugin's graphics in SwiftUI (effects editor, menu, rack, mixer slots).
 struct JSFXGraphicsEmbed: NSViewRepresentable {
     let renderer: JSFXGraphicsRenderer
+    /// The view's size is the canvas size (embedded views in mixer slots).
+    var drivesCanvasSize = false
 
     func makeNSView(context: Context) -> JSFXGraphicsView {
-        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: false)
+        JSFXGraphicsView(renderer: renderer, drivesCanvasSize: drivesCanvasSize)
     }
 
     func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
@@ -700,9 +720,11 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 100, height: 60)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // ⌘-drag moves the window (its content may reach under a minimal title bar).
+        CommandDragMovesWindow.install(on: window)
         window.center()
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, onHide: onHidePlacementControls))
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
         bar.frame.size = bar.fittingSize
         accessory.view = bar
         accessory.layoutAttribute = .trailing
@@ -712,7 +734,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         // Window tinted in the color of the plugin's outputs (follows color changes and moves).
         let tint = { [weak self, weak model] in
             guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong)
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
+                                 minimal: model.pluginMinimalTitleBar(slotID))
         }
         stateObservers.append(model.objectWillChange.sink { _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
@@ -721,7 +744,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
 
         // Which outputs the plugin is on, in their color (follows moves between pairs).
         let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 70, height: 28)
+        badge.frame.size = NSSize(width: 92, height: 28)
         let badgeAccessory = NSTitlebarAccessoryViewController()
         badgeAccessory.view = badge
         badgeAccessory.layoutAttribute = .leading

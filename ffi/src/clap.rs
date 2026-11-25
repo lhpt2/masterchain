@@ -114,6 +114,53 @@ pub extern "C" fn mc_clap_rescan() {
     })
 }
 
+/// Sets the folders looked in besides the usual ones (`count` paths; may be null) and looks for
+/// the installed effects again (as `mc_clap_rescan`). Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_set_folders(paths: *const *const c_char, count: usize) {
+    guarded((), || {
+        let folders = if paths.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(paths, count)
+                .iter()
+                .filter(|p| !p.is_null())
+                .map(|p| std::path::PathBuf::from(CStr::from_ptr(*p).to_string_lossy().into_owned()))
+                .collect()
+        };
+        masterchain_clap::set_extra_paths(folders);
+        mc_clap_rescan();
+    })
+}
+
+/// How many folders are looked in (`$CLAP_PATH`, the usual ones, the extra ones).
+#[no_mangle]
+pub extern "C" fn mc_clap_search_path_count() -> usize {
+    guarded(0, || masterchain_clap::search_paths().len())
+}
+
+/// Search folder `index`, written to `buffer` (`size` bytes, NUL-terminated); false if there is
+/// none.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_search_path(index: usize, buffer: *mut c_char, size: usize) -> bool {
+    guarded(false, || {
+        let paths = masterchain_clap::search_paths();
+        let (Some(path), false) = (paths.get(index), buffer.is_null() || size == 0) else { return false };
+        let text = path.to_string_lossy();
+        let bytes = text.as_bytes();
+        let n = bytes.len().min(size - 1);
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer as *mut u8, n);
+        *buffer.add(n) = 0;
+        true
+    })
+}
+
 /// Loads the effect with this ID, with saved parameter values (`count` of them) and/or its
 /// whole saved state (`state`, `state_size` bytes; may be null). On failure returns null and
 /// writes why to `error` (`error_size` bytes, NUL-terminated; may be null). Free with
@@ -298,6 +345,15 @@ mod tests {
             mc_clap_free(std::ptr::null_mut());
             mc_clap_state_free(std::ptr::null_mut(), 0);
             assert!(!mc_clap_effect(usize::MAX, std::ptr::null_mut()));
+            // Extra folders are looked in after the usual ones.
+            let folder = CString::new("/tmp/masterchain-clap-test").unwrap();
+            mc_clap_set_folders([folder.as_ptr()].as_ptr(), 1);
+            let mut buffer = [0 as c_char; 512];
+            let last = mc_clap_search_path_count() - 1;
+            assert!(mc_clap_search_path(last, buffer.as_mut_ptr(), buffer.len()));
+            assert_eq!(CStr::from_ptr(buffer.as_ptr()).to_str().unwrap(), "/tmp/masterchain-clap-test");
+            assert!(!mc_clap_search_path(last + 1, buffer.as_mut_ptr(), buffer.len()));
+            mc_clap_set_folders(std::ptr::null(), 0);
         }
     }
 }

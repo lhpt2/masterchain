@@ -267,6 +267,12 @@ size_t mc_clap_effect_count(void);
 bool mc_clap_effect(size_t index, McClapInfo *info);
 /* Looks for the installed effects again. */
 void mc_clap_rescan(void);
+/* Folders looked in besides the usual ones (`count` paths; may be NULL); looks again. */
+void mc_clap_set_folders(const char *const *paths, size_t count);
+/* The folders looked in ($CLAP_PATH, the usual ones, the extra ones). */
+size_t mc_clap_search_path_count(void);
+/* Search folder `index` into `buffer` (`size` bytes, NUL-terminated); false if there is none. */
+bool mc_clap_search_path(size_t index, char *buffer, size_t size);
 
 /* Loads an effect by its ID, with saved parameter values (`count` IDs and values; may be NULL)
  * and/or its whole saved state (may be NULL). NULL on failure, with why in `error`

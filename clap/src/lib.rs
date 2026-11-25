@@ -135,8 +135,28 @@ thread_local! {
     static REGISTRY: std::cell::RefCell<Registry> = std::cell::RefCell::new(Registry::default());
 }
 
-/// Where CLAP plugins are looked for.
+/// Folders of the user's choice, looked in after the usual ones.
+static EXTRA_PATHS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Sets the folders looked in besides the usual ones (the next search uses them; see
+/// [`Clap::rescan`]).
+pub fn set_extra_paths(paths: Vec<PathBuf>) {
+    *EXTRA_PATHS.lock().unwrap() = paths;
+}
+
+/// Where CLAP plugins are looked for: `$CLAP_PATH`, the platform's usual folders, and the
+/// extra ones ([`set_extra_paths`]).
 pub fn search_paths() -> Vec<PathBuf> {
+    let mut paths = usual_paths();
+    for extra in EXTRA_PATHS.lock().unwrap().iter() {
+        if !paths.contains(extra) {
+            paths.push(extra.clone());
+        }
+    }
+    paths
+}
+
+fn usual_paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = std::env::var_os("CLAP_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {

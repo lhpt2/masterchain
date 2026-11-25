@@ -178,6 +178,9 @@ typedef struct {
 /* The mix sources (at most MC_MAX_SOURCES). Live. */
 void mc_engine_set_sources(McEngine *engine, const McSourceInput *sources, size_t count);
 
+/* Per mix source (as in mc_engine_set_sources): linear gain before its chain. Live. */
+void mc_engine_set_source_gains(McEngine *engine, const float *gains, size_t count);
+
 /* A source in a mix: its index in mc_engine_set_sources, linear gains to the mix's left and
  * right. */
 typedef struct {

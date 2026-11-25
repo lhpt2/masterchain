@@ -8,15 +8,12 @@
   the embedding page allows it), and making sure no part of a tab still reaches the stereo mix.
   - Set aside: sending PCM over a local WebSocket (needs a jitter buffer, resampling, a token).
   - Firefox's `media.cubeb.sandbox = false` didn't give a process per site.
-- **Fewer audio restarts – what's left** – captures that are no longer wanted keep their tap
-  (dormant) and are taken over again, an application moved between the stereo mix and a mix
-  keeps its tap: the aggregate's tap list changes only for an application or device captured
-  for the first time since audio was set up. Open: a dormant tap per running application from
-  the start (so even the first capture changes nothing), format changes (sample rate,
-  channels) still set audio up anew.
-- **"All interfaces" as the stereo mix** – a global tap takes every application wherever it
-  plays; what plays to a MasterChain device may then be captured twice (by the device's
-  capture too): leave the MasterChain devices out of it.
+- **Fewer audio restarts – what's left** – format changes (sample rate, channels) still set
+  audio up anew; an application started after audio was set up gets a tap of its own when it
+  is first captured.
+- **"All interfaces" as the stereo mix – what's left** – what plays only to MasterChain devices
+  is left out; a process that plays to a MasterChain device and elsewhere too (a browser with
+  one tab sent there) still comes into the stereo mix with all of it.
 
 ## macOS app
 

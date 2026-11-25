@@ -9,6 +9,11 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Mixer: a dB scale beside the faders (+12 … -∞, 0 dB highlighted); the faders' tooltips show
+  their value.
+
 ## 1.4 – 2026-11-25
 
 ### MasterChain devices (from `feature-firefox-tabs`, now in the main line)

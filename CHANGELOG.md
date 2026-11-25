@@ -23,7 +23,7 @@ version uses too.
   to the rack's width.
 - Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
   and shrink with the window.
-- Racks: resizing a rack window by hand scales its plugins with it – those at a fixed zoom (their
+- Racks: resizing a rack window by hand scales its plugins with its width – those at a fixed zoom (their
   zoom changes), and those that fit the rack (their highest size, and the EQ curve's default
   height, per rack). The window no longer jumps back to the plugins' width while it is
   resized; afterwards its height follows what the scaled plugins need (smaller when the

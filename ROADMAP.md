@@ -11,9 +11,9 @@
 
 ## Both
 
-- **CLAP plugins** – a host in the shared engine (C ABI, e.g. the `clack` crate): the same on
-  macOS and Linux. First audio, parameters, state and latency (controls as sliders), then the
-  plugins' own interfaces (NSView on the Mac, X11 on Linux) and their main-thread callbacks.
+- **CLAP plugin windows on the Mac** (branch `feature-clap`) – the Mac runs CLAP effects (audio,
+  parameters, state, latency) with the Linux host; their own interfaces (the GUI extension with
+  an NSView, `CLAP_WINDOW_API_COCOA`) are still missing there.
 
 ## Linux app
 

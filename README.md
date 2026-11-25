@@ -392,6 +392,16 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
+### CLAP effects (Full version, branch `feature-clap`)
+
+The plugin browser lists the CLAP effects in `~/Library/Audio/Plug-Ins/CLAP`,
+`/Library/Audio/Plug-Ins/CLAP` and `$CLAP_PATH` (by vendor; *Show CLAP folder* opens the first,
+*Reload* looks again). They run in the shared engine with the same CLAP host as the Linux
+version: bypass, gain staging, dry/wet with their latency, Out = In. Their parameters are sliders
+(menus for named values) in the effects window and under *Controls* in the rack; their whole
+state (CLAP state extension) is saved with the slot, chains and scenes – in the Linux version's
+format, so chains move between the two. Not yet on the Mac: the plugins' own windows.
+
 ### Input mixer
 
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the

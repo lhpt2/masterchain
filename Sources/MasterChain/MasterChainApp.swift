@@ -376,6 +376,9 @@ private struct MenuSinglePlugin: View {
                         #else
                         EmptyView()
                         #endif
+                    case .clap:
+                        // No CLAP windows on the Mac yet: its parameters are in the effects window.
+                        EmptyView()
                     }
                 }
                 .opacity(slot.bypassed ? 0.5 : 1)

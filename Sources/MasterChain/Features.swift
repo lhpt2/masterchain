@@ -1,7 +1,7 @@
 /// What this build of MasterChain includes. The editions share the same code (on the Rust
 /// foundation, like `rust-foundation`); `Package.swift` decides what is built:
-/// - `au_support` (Full): JSFX with graphics and Audio Units (`JSFX`, `JSFX_GRAPHICS`,
-///   `AUDIO_UNITS`) – the same as `rust-foundation`.
+/// - `au_support` (Full): JSFX with graphics, Audio Units and CLAP effects (`JSFX`,
+///   `JSFX_GRAPHICS`, `AUDIO_UNITS`, `CLAP`) – the same as `rust-foundation`.
 /// - `jsfx-graphics` (Graphics): JSFX with graphics, no Audio Units (the AU files aren't built).
 /// - `main` (Basic): JSFX without their graphics – `JSFXGraphicsView.swift` isn't built, and
 ///   code marked `#if JSFX_GRAPHICS` neither.
@@ -17,6 +17,12 @@ enum Features {
     static let audioUnits = true
     #else
     static let audioUnits = false
+    #endif
+
+    #if CLAP
+    static let clap = true
+    #else
+    static let clap = false
     #endif
 
     #if JSFX_GRAPHICS && JSFX

@@ -562,6 +562,9 @@ private struct RackSlotView: View {
                 #else
                 jsfxLine // just the name (Audio Units are part of the Full version)
                 #endif
+            case .clap:
+                // One line (no CLAP windows on the Mac yet); double-click edits it.
+                jsfxLine
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -841,6 +844,29 @@ private struct RackSlotView: View {
             }
             #else
             Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            #endif
+        case .clap(_, let name, _, _):
+            #if CLAP
+            if let error = model.jsfxErrors[slot.id] {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else if let node = model.clapNode(slot.id) {
+                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                        .padding(.top, 4)
+                }
+                .font(.caption)
+            } else {
+                Text("Loading…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            #else
+            Text("“\(name)” is a CLAP effect – they are part of the Full version of MasterChain.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             #endif

@@ -38,10 +38,11 @@ let package = Package(
             name: "MasterChain",
             dependencies: ["MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
-            // This branch's variant (Full): JSFX plugins with graphics and Audio Units
-            // (see Features.swift).
-            // JSFX: the JSFX host ysfx, built into the Rust foundation (with SWELL for Cocoa).
-            swiftSettings: [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")],
+            // This branch's variant (Full): JSFX plugins with graphics, Audio Units and CLAP
+            // effects (see Features.swift).
+            // JSFX: the JSFX host ysfx, built into the Rust foundation (with SWELL for Cocoa);
+            // CLAP: the CLAP host of the Rust foundation (the same as on Linux).
+            swiftSettings: [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")],
             linkerSettings: rustLinking + [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

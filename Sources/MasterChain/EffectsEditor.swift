@@ -128,6 +128,8 @@ enum BrowserCategory: Hashable {
     case folder(String)
     case auAll
     case auManufacturer(String)
+    case clapAll
+    case clapVendor(String)
 }
 
 /// What the plugin browser is used for.
@@ -223,6 +225,18 @@ struct EffectsEditorView: View {
             model.replaceWithAudioUnit(slotID, in: pair, component: component)
             #else
             _ = (slotID, component)
+            #endif
+        case (.add, .clap(let id, let name)):
+            #if CLAP
+            if let slotID = model.addCLAP(id: id, name: name, to: pair) { selection.slotID = slotID }
+            #else
+            _ = (id, name)
+            #endif
+        case (.replace(let slotID), .clap(let id, let name)):
+            #if CLAP
+            model.replaceWithCLAP(slotID, in: pair, id: id, name: name)
+            #else
+            _ = (slotID, id, name)
             #endif
         }
     }
@@ -519,6 +533,16 @@ struct EffectsEditorView: View {
                 AUEditor(slotID: slot.id, component: component)
                 #else
                 Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
+                    .foregroundStyle(.secondary)
+                #endif
+            case .clap(let id, let name, _, _):
+                #if CLAP
+                CLAPEditor(slotID: slot.id, pluginID: id, name: name) {
+                    selection.jsfxBrowser = .replace(slotID: slot.id)
+                }
+                #else
+                let _ = id
+                Text("“\(name)” is a CLAP effect – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
                     .foregroundStyle(.secondary)
                 #endif
             }

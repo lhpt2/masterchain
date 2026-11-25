@@ -1738,6 +1738,9 @@ final class RouterModel: ObservableObject {
             #else
             return false
             #endif
+        case .clap:
+            // No CLAP windows on the Mac yet.
+            return false
         }
     }
 
@@ -2070,8 +2073,10 @@ final class RouterModel: ObservableObject {
     func versionNotice(kind: String, slots: [EffectSlot], skipped: Int) -> String? {
         let audioUnits = Features.audioUnits ? 0 : slots.filter { $0.audioUnit != nil }.count
         let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
+        let claps = Features.clap ? 0 : slots.filter { $0.clapID != nil }.count
         var parts: [String] = []
         if audioUnits > 0 { parts.append(String(localized: "\(audioUnits) Audio Unit(s)")) }
+        if claps > 0 { parts.append(String(localized: "\(claps) CLAP effect(s)")) }
         if jsfx > 0 { parts.append(String(localized: "\(jsfx) JSFX plugin(s)")) }
         var notes: [String] = []
         if !parts.isEmpty {
@@ -2395,6 +2400,7 @@ final class RouterModel: ObservableObject {
             switch (before.kind, after.kind) {
             case (.eq, .eq): same = true
             case let (.jsfx(a, _), .jsfx(b, _)): same = a == b
+            case let (.clap(a, _, _, _), .clap(b, _, _, _)): same = a == b
             default: same = false
             }
             if same, let zoom = rackZoom[before.id] { rackZoom[after.id] = zoom }
@@ -2623,6 +2629,7 @@ final class RouterModel: ObservableObject {
         case .eq: return String(localized: "10-band EQ")
         case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
         case .audioUnit(let component, _): return component.name
+        case .clap(_, let name, _, _): return name
         }
     }
 
@@ -3082,6 +3089,103 @@ final class RouterModel: ObservableObject {
     }
     #endif
 
+    // MARK: CLAP
+
+    #if CLAP
+    /// Slots whose CLAP effect couldn't be loaded (with this ID and rate): not tried again on
+    /// every change.
+    private var failedCLAP: [UUID: (id: String, sampleRate: Double)] = [:]
+    /// The parameter values last handed to each CLAP effect from its slot (only changes of the
+    /// slot's values – a loaded chain, a scene, a slider – go to the plugin, never stale ones).
+    private var appliedCLAPParams: [UUID: [Int: Double]] = [:]
+
+    private func clapNode(for slot: EffectSlot, id: String, name: String, params: [Int: Double], state: Data?,
+                          sampleRate: Double) -> CLAPNode? {
+        if let node = effectNodes[slot.id] as? CLAPNode, node.pluginID == id, node.sampleRate == sampleRate {
+            // The slot's values changed (a loaded chain, a scene): to the plugin.
+            if appliedCLAPParams[slot.id] != params {
+                let before = appliedCLAPParams[slot.id] ?? [:]
+                for (param, value) in params where before[param] != value { node.set(UInt32(clamping: param), value) }
+                appliedCLAPParams[slot.id] = params
+            }
+            return node
+        }
+        if let failed = failedCLAP[slot.id], failed.id == id, failed.sampleRate == sampleRate { return nil }
+        // Another sample rate: a new instance takes the current settings over.
+        let current = effectNodes[slot.id] as? CLAPNode
+        let values = current?.values ?? params
+        let saved = current?.stateData ?? state
+        do {
+            let node = try CLAPNode(id: id, name: name, values: values, state: saved, sampleRate: sampleRate,
+                                    blockSize: EffectEngine.maxFrames)
+            jsfxErrors[slot.id] = nil
+            failedCLAP[slot.id] = nil
+            appliedCLAPParams[slot.id] = params
+            return node
+        } catch {
+            jsfxErrors[slot.id] = error.localizedDescription
+            failedCLAP[slot.id] = (id, sampleRate)
+            return nil
+        }
+    }
+
+    /// The running CLAP effect of a slot (nil while it isn't loaded).
+    func clapNode(_ slotID: UUID) -> CLAPNode? {
+        effectNodes[slotID] as? CLAPNode
+    }
+
+    /// Appends a CLAP effect to a chain; returns its slot ID.
+    @discardableResult
+    func addCLAP(id: String, name: String, to pair: Int) -> UUID? {
+        guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
+        let slot = EffectSlot(kind: .clap(id: id, name: name, params: [:], state: nil))
+        updateChain(for: pair) { $0.append(slot) }
+        return slot.id
+    }
+
+    /// Replaces an effect by a CLAP effect (keeping its place, bypass and gain staging).
+    func replaceWithCLAP(_ slotID: UUID, in pair: Int, id: String, name: String) {
+        updateSlot(slotID, in: pair) { $0.kind = .clap(id: id, name: name, params: [:], state: nil) }
+    }
+
+    /// Sets a CLAP effect's parameter (live) and keeps it with the slot.
+    func setCLAPParam(_ param: UInt32, to value: Double, slot slotID: UUID) {
+        clapNode(slotID)?.set(param, value)
+        guard let found = locateSlot(slotID), case .clap(let id, let name, var params, let state) = found.slot.kind else { return }
+        params[Int(param)] = value
+        updateSlot(slotID, in: found.pair) { $0.kind = .clap(id: id, name: name, params: params, state: state) }
+    }
+
+    /// The installed CLAP effects (looked for once).
+    func availableCLAPEffects(rescan: Bool = false) -> [CLAPEffect] {
+        if rescan { CLAPHost.rescan() }
+        return CLAPHost.installed()
+    }
+
+    func revealCLAPFolder() {
+        try? FileManager.default.createDirectory(at: CLAPHost.userFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(CLAPHost.userFolder)
+    }
+    #endif
+
+    /// Copies the CLAP effects' current parameters and state into their slots (saved with the
+    /// chains and between launches), like `captureAudioUnitStates`.
+    private func captureCLAPStates(onlyChanged: Bool) {
+        #if CLAP
+        for (id, node) in effectNodes {
+            guard let clap = node as? CLAPNode, let found = locateSlot(id),
+                  case .clap(let pluginID, let name, let oldParams, let oldState) = found.slot.kind else { continue }
+            let params = clap.values
+            // The periodic copy reads the whole state only when a parameter changed.
+            if onlyChanged && params == oldParams { continue }
+            let state = clap.stateData ?? oldState
+            guard params != oldParams || state != oldState else { continue }
+            appliedCLAPParams[id] = params
+            updateSlot(id, in: found.pair) { $0.kind = .clap(id: pluginID, name: name, params: params, state: state) }
+        }
+        #endif
+    }
+
     /// Whether a slot runs an Audio Unit right now (it then has its own window).
     func isRunningAudioUnit(_ slotID: UUID) -> Bool {
         #if AUDIO_UNITS
@@ -3097,6 +3201,11 @@ final class RouterModel: ObservableObject {
     /// `quitting`: while the app quits – units that crashed then before are left out (their
     /// state was copied while running, every 30 seconds).
     func captureAudioUnitStates(onlyChanged: Bool = false, quitting: Bool = false) {
+        do {
+            capturingStates = true
+            defer { capturingStates = false }
+            captureCLAPStates(onlyChanged: onlyChanged)
+        }
         #if AUDIO_UNITS
         capturingStates = true
         defer { capturingStates = false }
@@ -3676,6 +3785,15 @@ final class RouterModel: ObservableObject {
                         jsfxErrors[slot.id] = String(localized: "Audio Units are part of the Full version of MasterChain.")
                         return nil
                         #endif
+                    case .clap(let id, let name, let params, let state):
+                        #if CLAP
+                        return clapNode(for: slot, id: id, name: name, params: params, state: state, sampleRate: sampleRate)
+                        #else
+                        // CLAP effects are part of the Full version: audio passes through.
+                        _ = (id, name, params, state)
+                        jsfxErrors[slot.id] = String(localized: "CLAP effects are part of the Full version of MasterChain.")
+                        return nil
+                        #endif
                     }
                 }()
                 guard let node else { return nil }
@@ -3701,6 +3819,10 @@ final class RouterModel: ObservableObject {
                            + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
+        #if CLAP
+        failedCLAP = failedCLAP.filter { slotIDs.contains($0.key) }
+        appliedCLAPParams = appliedCLAPParams.filter { slotIDs.contains($0.key) }
+        #endif
         #if AUDIO_UNITS
         loadedAUs = loadedAUs.filter { slotIDs.contains($0.key) }
         // Kept interfaces of removed slots or replaced units go.

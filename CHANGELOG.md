@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
+  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
+  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
+  parameters as sliders and menus in the effects window and the rack, their whole state saved
+  with chains and scenes (the same format as on Linux, so chains move between the two), their
+  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
 - The interface's sample rate changed (in Audio MIDI Setup, by another app): followed live – the
   aggregate device takes it, the engine and plugins follow (Audio Units are loaded anew at the
   new rate). Audio is set up anew only if the aggregate doesn't take it, or a device that is

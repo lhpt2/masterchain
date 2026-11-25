@@ -965,6 +965,8 @@ private struct StripMiniView: View {
             #else
             EmptyView()
             #endif
+        case .clap:
+            EmptyView() // no CLAP windows on the Mac yet
         }
     }
 }

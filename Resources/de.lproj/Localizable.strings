@@ -653,3 +653,14 @@
 "Window positions (plugin and rack windows)" = "Fensterpositionen (Plugin- und Rackfenster)";
 "%@: also on a MasterChain device – twice in the stereo mix" = "%@: auch auf einem MasterChain-Gerät – doppelt im Stereomix";
 "With “All interfaces”, the stereo mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't." = "Bei „Alle Interfaces“ nimmt der Stereomix diese Apps ganz – auch was sie auf ein MasterChain-Gerät schicken, das zusätzlich in seinem Mix spielt. Bei „Systemausgabe“ (oder einem Gerät) nicht.";
+"CLAP effects are part of the Full version of MasterChain." = "CLAP-Effekte gehören zur Full-Version von MasterChain.";
+"%lld CLAP effect(s)" = "%lld CLAP-Effekt(e)";
+"The CLAP plugin could not be loaded." = "Das CLAP-Plugin konnte nicht geladen werden.";
+"“%@” is a CLAP effect – they are part of the Full version of MasterChain; audio passes through this effect unchanged." = "„%@“ ist ein CLAP-Effekt – die gehören zur Full-Version von MasterChain; der Ton läuft unverändert durch.";
+"“%@” is a CLAP effect – they are part of the Full version of MasterChain." = "„%@“ ist ein CLAP-Effekt – die gehören zur Full-Version von MasterChain.";
+"CLAP:" = "CLAP:";
+"Look for installed CLAP effects again (e.g. after installing one)" = "Installierte CLAP-Effekte neu suchen (z. B. nach einer Installation)";
+"Show CLAP folder" = "CLAP-Ordner zeigen";
+"Opens ~/Library/Audio/Plug-Ins/CLAP – put CLAP plugins (.clap) there (or in /Library/Audio/Plug-Ins/CLAP)." = "Öffnet ~/Library/Audio/Plug-Ins/CLAP – CLAP-Plugins (.clap) dort ablegen (oder in /Library/Audio/Plug-Ins/CLAP).";
+"All CLAP (%lld)" = "Alle CLAP (%lld)";
+"This CLAP effect has no adjustable parameters." = "Dieser CLAP-Effekt hat keine einstellbaren Parameter.";

@@ -13,6 +13,8 @@ enum PluginChoice {
     case eq
     case jsfx(path: String)
     case audioUnit(AUComponent)
+    /// A CLAP effect, by its plugin ID.
+    case clap(id: String, name: String)
 }
 
 /// One plugin in the browser's list.
@@ -38,6 +40,8 @@ struct PluginBrowser: View {
     @State private var selected: String?
     @State private var showFolders = false
     @State private var allAudioUnits: [AUComponent] = []
+    /// The installed CLAP effects (id, name, vendor, path), read when the browser opens.
+    @State private var clapEffects: [(id: String, name: String, vendor: String, path: String)] = []
     #if AUDIO_UNITS
     /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
     @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
@@ -106,6 +110,17 @@ struct PluginBrowser: View {
             result.append(PluginRow(id: "au:\(unit.type)-\(unit.subtype)-\(unit.manufacturer)", choice: .audioUnit(unit),
                                     name: unit.name, detail: unit.manufacturerName, format: "AU"))
         }
+        // CLAP effects
+        let claps: [(id: String, name: String, vendor: String, path: String)]
+        switch category {
+        case .all, .clapAll: claps = clapEffects
+        case .clapVendor(let vendor): claps = clapEffects.filter { $0.vendor == vendor }
+        default: claps = []
+        }
+        for effect in claps where q.isEmpty || effect.name.lowercased().contains(q) || effect.vendor.lowercased().contains(q) {
+            result.append(PluginRow(id: "clap:" + effect.id, choice: .clap(id: effect.id, name: effect.name),
+                                    name: effect.name, detail: effect.vendor, format: "CLAP"))
+        }
         return result
     }
 
@@ -137,6 +152,18 @@ struct PluginBrowser: View {
                     .help("Read the installed Audio Units again (e.g. after installing a plugin)")
                 Button("Show AU folder") { model.revealAudioUnitFolder() }
                     .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app.")
+            }
+            .controlSize(.small)
+            #endif
+
+            #if CLAP
+            HStack(spacing: 12) {
+                Text("CLAP:").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Reload") { loadCLAP(rescan: true) }
+                    .help("Look for installed CLAP effects again (e.g. after installing one)")
+                Button("Show CLAP folder") { model.revealCLAPFolder() }
+                    .help("Opens ~/Library/Audio/Plug-Ins/CLAP – put CLAP plugins (.clap) there (or in /Library/Audio/Plug-Ins/CLAP).")
             }
             .controlSize(.small)
             #endif
@@ -217,6 +244,7 @@ struct PluginBrowser: View {
             #if AUDIO_UNITS
             allAudioUnits = model.availableAudioUnits()
             #endif
+            loadCLAP(rescan: false)
             if Features.jsfx, model.jsfxCatalog.isEmpty { showFolders = true }
         }
         .onChange(of: model.jsfxCatalog) {
@@ -268,8 +296,30 @@ struct PluginBrowser: View {
                 }
             }
             #endif
+            #if CLAP
+            Section("CLAP") {
+                Text("All CLAP (\(clapEffects.count))").tag(BrowserCategory.clapAll)
+                ForEach(clapVendors, id: \.name) { vendor in
+                    Text("\(vendor.name) (\(vendor.count))").tag(BrowserCategory.clapVendor(vendor.name))
+                }
+            }
+            #endif
         }
         .listStyle(.sidebar)
+    }
+
+    /// The CLAP effects' vendors, with how many effects each.
+    private var clapVendors: [(name: String, count: Int)] {
+        Dictionary(grouping: clapEffects, by: \.vendor)
+            .map { (name: $0.key, count: $0.value.count) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Reads the installed CLAP effects (again, with `rescan`).
+    private func loadCLAP(rescan: Bool) {
+        #if CLAP
+        clapEffects = model.availableCLAPEffects(rescan: rescan).map { (id: $0.id, name: $0.name, vendor: $0.vendor, path: $0.path) }
+        #endif
     }
 
     private var folderList: some View {

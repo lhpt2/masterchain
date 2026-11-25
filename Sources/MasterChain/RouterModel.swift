@@ -93,19 +93,6 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Per pair: the pair it follows (`nil`: none). A following pair is an aux output: it gets
-    /// the other pair's signal after that pair's effect chain, with its own volume, and has no
-    /// routing or chain of its own. Saved per device.
-    @Published private(set) var pairFollows: [Int?] = [] {
-        didSet {
-            router.setFollows(pairFollows)
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.follows) as? [String: [Int]] ?? [:]
-            all[selectedUID] = pairFollows.map { $0 ?? -1 }
-            defaults.set(all, forKey: Keys.follows)
-            pushEffects()
-        }
-    }
 
     /// Volume per output pair of the selected device (index 0 = 1/2). Saved per device.
     @Published var pairVolumes: [PairVolume] = [] {
@@ -236,13 +223,19 @@ final class RouterModel: ObservableObject {
         // Only a change of the sources (whose chains run) rebuilds the chains, not every
         // volume step.
         let sources = mixSources
-        if sources != pushedSources {
+        // The mixes' chains are addressed by the mixes' order.
+        let mixIDs = inputMixes.map(\.id)
+        if sources != pushedSources || mixIDs != pushedMixIDs {
             pushedSources = sources
+            pushedMixIDs = mixIDs
             pushAutoGain()
             if !capturingStates { pushEffects() }
         }
         scheduleMixesSave()
     }
+
+    /// The mixes' order (their chains' indices), as last handed to the engine.
+    private var pushedMixIDs: [UUID] = []
 
     /// Per mix source (application, input): its effect chain, the same in every mix it is in
     /// (it runs once). Kept for sources no mix takes right now, too.
@@ -620,7 +613,6 @@ final class RouterModel: ObservableObject {
         static let auCrashedAtQuit = "auCrashedAtQuit"
         static let device = "outputDeviceUID"
         static let routes = "routesByDevice"
-        static let follows = "pairFollowsByDevice"
         static let volumes = "pairVolumesByDevice"
         static let volumeKeys = "volumeKeysEnabled"
         static let eqProfiles = "eqProfiles"
@@ -829,15 +821,14 @@ final class RouterModel: ObservableObject {
     // MARK: Effects
 
     func chain(for pair: Int) -> [EffectSlot] {
-        if let source = sourceIndex(ofChain: pair) { return sourceChainEntry(mixSources[source].chainKey).effects }
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).effects }
         return pair < pairEffects.count ? pairEffects[pair] : []
     }
 
     func updateChain(for pair: Int, _ change: (inout [EffectSlot]) -> Void) {
         let before: [EffectSlot]
         let after: [EffectSlot]
-        if let source = sourceIndex(ofChain: pair) {
-            let key = mixSources[source].chainKey
+        if let key = chainKey(ofChain: pair) {
             before = sourceChainEntry(key).effects
             var chain = before
             change(&chain)
@@ -937,6 +928,9 @@ final class RouterModel: ObservableObject {
         for (index, source) in mixSources.enumerated() {
             if let slot = sourceChainEntry(source.chainKey).effects.first(where: { $0.id == slotID }) { return (sourceChain(index), slot) }
         }
+        for index in mixChainIndices {
+            if let slot = chain(for: index).first(where: { $0.id == slotID }) { return (index, slot) }
+        }
         return nil
     }
 
@@ -985,6 +979,40 @@ final class RouterModel: ObservableObject {
         return index >= 0 && index < mixSources.count ? index : nil
     }
 
+    // MARK: Mixes' chains
+
+    /// The input mixes' chains are addressed like pairs, from here on (index = the mix's place
+    /// in `inputMixes`); the stereo mix's is `stereoMixChain`.
+    static let mixChainBase = EffectEngine.mixChainBase
+    static let stereoMixChain = mixChainBase + Int(MC_MAIN_MIX)
+
+    /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
+    static func mixChainKey(_ mixID: UUID) -> String { "mix:" + mixID.uuidString }
+
+    /// The chain index of a mix (the stereo mix included).
+    func mixChain(of mixID: UUID) -> Int? {
+        if mixID == stereoMix.id { return Self.stereoMixChain }
+        return inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
+    }
+
+    /// The mix whose chain this is, if it is one.
+    func mix(ofChain index: Int) -> InputMix? {
+        if index == Self.stereoMixChain { return stereoMix }
+        let m = index - Self.mixChainBase
+        return m >= 0 && m < inputMixes.count && m < Int(MC_MAX_MIXES) ? inputMixes[m] : nil
+    }
+
+    /// The chain indices of all mixes (the input mixes', then the stereo mix's).
+    var mixChainIndices: [Int] {
+        inputMixes.indices.prefix(Int(MC_MAX_MIXES)).map { Self.mixChainBase + $0 } + [Self.stereoMixChain]
+    }
+
+    /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.
+    func chainKey(ofChain index: Int) -> String? {
+        if let source = sourceIndex(ofChain: index) { return mixSources[source].chainKey }
+        return mix(ofChain: index).map { Self.mixChainKey($0.id) }
+    }
+
     func sourceChainEntry(_ key: String) -> SourceChain {
         sourceChains.first { $0.key == key } ?? SourceChain(key: key)
     }
@@ -1001,7 +1029,7 @@ final class RouterModel: ObservableObject {
 
     /// The chains the effects window offers: the pairs', then the mix sources'.
     var editorPairs: [Int] {
-        chainPairs + mixSources.indices.map { sourceChain($0) }
+        chainPairs + mixSources.indices.map { sourceChain($0) } + mixChainIndices
     }
 
     /// A mix source's name: the application's, or the input's.
@@ -1434,8 +1462,8 @@ final class RouterModel: ObservableObject {
 
     static let defaultMixerFaderShare = 0.6
     static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
-    /// Pan, mute/solo and the value below and above the fader itself.
-    private static let faderControlsHeight: CGFloat = 80
+    /// The height handle, pan, mute/solo and the value above and below the fader itself.
+    private static let faderControlsHeight: CGFloat = 92
 
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
@@ -1557,7 +1585,7 @@ final class RouterModel: ObservableObject {
     func saveScene() {
         guard let device = selectedDevice else { return }
         guard let name = Self.askForName(title: String(localized: "Save MasterChain scene"),
-                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors."),
+                                         message: String(localized: "Saves the whole setup of “\(device.name)”: outputs, volumes, every effect chain with all settings, bypass, auto gain and colors."),
                                          defaultName: currentScene ?? "") else { return }
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
@@ -1580,7 +1608,8 @@ final class RouterModel: ObservableObject {
         return MasterChainScene(
             name: name, deviceName: deviceName,
             routes: routes.map { Int($0.rawValue) },
-            follows: (0..<pairCount).map { leader(of: $0) ?? -1 },
+            // Aux outputs (pairs following others) are gone since 1.5; older versions read none.
+            follows: [],
             volumes: (0..<pairCount).map { volume(for: $0) },
             chains: (0..<pairCount).map { pair in
                 ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
@@ -1603,7 +1632,9 @@ final class RouterModel: ObservableObject {
 
     /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
     private func mixerSnapshot(windows: [UUID: any EffectWindow], zoom: [UUID: Double]) -> MasterChainScene.Mixer {
+        // The sources' chains and the mixes' own.
         let keys = Set((inputMixes + [stereoMix]).flatMap(\.sources).map(\.chainKey))
+            .union((inputMixes + [stereoMix]).map { Self.mixChainKey($0.id) })
         let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
             MasterChainScene.SourceChainPreset(
                 key: chain.key,
@@ -1704,11 +1735,6 @@ final class RouterModel: ObservableObject {
         let count = pairCount
         routes = (0..<channelCount).map { i in
             i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
-        }
-        pairFollows = (0..<count).map { pair in
-            guard pair < state.follows.count else { return nil }
-            let leader = state.follows[pair]
-            return leader >= 0 && leader < count && leader != pair ? leader : nil
         }
         pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
         // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
@@ -2346,10 +2372,21 @@ final class RouterModel: ObservableObject {
         key.hasPrefix("source-") ? String(key.dropFirst(7)) : nil
     }
 
-    /// The chain index of a mixer source's chain by its key (it moves when the mixes change);
-    /// nil if no source runs through it now.
+    /// The chain index of a mixer source's or a mix's chain by its key (it moves when the
+    /// mixes change); nil if no source runs through it now, or the mix is gone.
     func chainIndex(ofSourceChain key: String) -> Int? {
-        mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
+        if key.hasPrefix("mix:") { return UUID(uuidString: String(key.dropFirst(4))).flatMap { mixChain(of: $0) } }
+        return mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
+    }
+
+    /// Opens the rack window of a mix's own chain.
+    func showMixRack(_ mixID: UUID) {
+        showRack(key: Self.rackKey(sourceChain: Self.mixChainKey(mixID)))
+    }
+
+    /// Opens a mix's own chain in the effects window.
+    func openMixChain(_ mixID: UUID) {
+        if let chain = mixChain(of: mixID) { showEffectsEditor(pair: chain) }
     }
 
     func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
@@ -2974,13 +3011,13 @@ final class RouterModel: ObservableObject {
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
-        if let source = sourceIndex(ofChain: pair) { return sourceChainEntry(mixSources[source].chainKey).bypassed }
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).bypassed }
         return pair < chainBypassed.count && chainBypassed[pair]
     }
 
     func setChainBypassed(_ bypassed: Bool, for pair: Int) {
-        if let source = sourceIndex(ofChain: pair) {
-            updateSourceChain(mixSources[source].chainKey) { $0.bypassed = bypassed }
+        if let key = chainKey(ofChain: pair) {
+            updateSourceChain(key) { $0.bypassed = bypassed }
             return
         }
         var all = (0..<pairCount).map { isChainBypassed($0) }
@@ -2989,21 +3026,23 @@ final class RouterModel: ObservableObject {
         chainBypassed = all
     }
 
-    /// Automatic gain per chain for the engine: the pairs', then the mix sources'.
+    /// Automatic gain per chain for the engine: the pairs', the mix sources', the mixes'.
     private func pushAutoGain() {
-        var all = (0..<Self.sourceChainBase).map { $0 < chainAutoGain.count && chainAutoGain[$0] }
-        all += mixSources.map { sourceChainEntry($0.chainKey).autoGain }
+        let all = (0..<EffectEngine.maxChains).map { index -> Bool in
+            if let key = chainKey(ofChain: index) { return sourceChainEntry(key).autoGain }
+            return index < Self.sourceChainBase && index < chainAutoGain.count && chainAutoGain[index]
+        }
         router.effects.setAutoGain(all)
     }
 
     func isAutoGainOn(_ pair: Int) -> Bool {
-        if let source = sourceIndex(ofChain: pair) { return sourceChainEntry(mixSources[source].chainKey).autoGain }
+        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).autoGain }
         return pair < chainAutoGain.count && chainAutoGain[pair]
     }
 
     func setAutoGain(_ on: Bool, for pair: Int) {
-        if let source = sourceIndex(ofChain: pair) {
-            updateSourceChain(mixSources[source].chainKey) { $0.autoGain = on }
+        if let key = chainKey(ofChain: pair) {
+            updateSourceChain(key) { $0.autoGain = on }
             return
         }
         var all = (0..<pairCount).map { isAutoGainOn($0) }
@@ -3060,13 +3099,12 @@ final class RouterModel: ObservableObject {
     private func pushEffects() {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
-        // The pairs' chains, then (from `sourceChainBase` on) the mix sources'.
+        // The pairs' chains, then (from `sourceChainBase` on) the mix sources', then the mixes'.
         let sources = mixSources
-        let chainIndices = Array(0..<pairCount) + sources.indices.map { sourceChain($0) }
+        let chainIndices = Array(0..<pairCount) + sources.indices.map { sourceChain($0) } + mixChainIndices
         let built: [(Int, [EffectNode])] = chainIndices.map { pair -> (Int, [EffectNode]) in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
-            // Aux outputs (following another pair) run no chain of their own.
-            let list: [EffectNode] = (leader(of: pair) == nil ? chain(for: pair) : []).compactMap { slot -> (EffectNode, Bool)? in
+            let list: [EffectNode] = chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
                 let node: EffectNode? = {
                     switch slot.kind {
                     case .eq(let id):
@@ -3108,7 +3146,8 @@ final class RouterModel: ObservableObject {
         for (pair, nodes) in built { chains[pair] = nodes }
         effectNodes = nodes
         // Forget errors of slots that were removed.
-        let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }).flatMap { $0.map(\.id) })
+        let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }
+                           + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
         jsfxErrors = jsfxErrors.filter { slotIDs.contains($0.key) }
         failedJSFX = failedJSFX.filter { slotIDs.contains($0.key) }
         #if AUDIO_UNITS
@@ -3166,19 +3205,17 @@ final class RouterModel: ObservableObject {
         let routed = (0..<pairCount).map { pair in
             source(for: 2 * pair) != .off || source(for: 2 * pair + 1) != .off || !mixes(onPair: pair).isEmpty
         }
-        return (0..<pairCount).filter { pair in
-            let decisive = leader(of: pair) ?? pair
-            return decisive < routed.count && routed[decisive]
-        }
+        return (0..<pairCount).filter { routed[$0] }
     }
 
-    /// Active pairs with an effect chain of their own (aux outputs share their leader's).
-    var chainPairs: [Int] {
-        activePairs.filter { leader(of: $0) == nil }
-    }
+    /// The pairs with an effect chain shown (the active ones).
+    var chainPairs: [Int] { activePairs }
 
     /// "1/2", "3/4", …; a mix source's chain by the source's name.
     func pairLabel(_ pair: Int) -> String {
+        if let mix = mix(ofChain: pair) {
+            return mix.id == stereoMix.id ? String(localized: "Stereo mix") : mixName(inputMixes.firstIndex { $0.id == mix.id } ?? 0)
+        }
         if let index = sourceIndex(ofChain: pair) {
             let source = mixSources[index]
             let name = sourceName(source.kind)
@@ -3268,39 +3305,6 @@ final class RouterModel: ObservableObject {
     private func loadRoutes() {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
-        let follows = (defaults.dictionary(forKey: Keys.follows) as? [String: [Int]])?[selectedUID] ?? []
-        let count = pairCount
-        pairFollows = (0..<count).map { pair in
-            guard pair < follows.count, follows[pair] >= 0, follows[pair] < count, follows[pair] != pair else { return nil }
-            return follows[pair]
-        }
-    }
-
-    /// The pair a pair follows, if it is an aux output.
-    func leader(of pair: Int) -> Int? {
-        pair < pairFollows.count ? pairFollows[pair] : nil
-    }
-
-    func followers(of pair: Int) -> [Int] {
-        pairFollows.indices.filter { pairFollows[$0] == pair }
-    }
-
-    /// Pairs another pair can follow: not itself, and not pairs that follow another pair.
-    func possibleLeaders(for pair: Int) -> [Int] {
-        (0..<pairCount).filter { $0 != pair && leader(of: $0) == nil }
-    }
-
-    /// Makes a pair follow another (`nil`: stand on its own again). A pair that others follow
-    /// can't follow itself, so its followers stand on their own then.
-    func setLeader(_ leader: Int?, for pair: Int) {
-        var follows = (0..<pairCount).map { self.leader(of: $0) }
-        guard pair < follows.count else { return }
-        if let leader {
-            guard leader != pair, leader < follows.count, follows[leader] == nil else { return }
-            for other in follows.indices where follows[other] == pair { follows[other] = nil }
-        }
-        follows[pair] = leader
-        pairFollows = follows
     }
 
     func toggleRunning() { isRunning ? stop() : start() }

@@ -92,8 +92,10 @@ final class EffectEngine {
     static let maxPairs = StereoRouter.maxChannels / 2
     /// The mix sources' chains (input mixer) come after the pairs' (from this index on).
     static let sourceChainBase = Int(MC_SOURCE_CHAIN_BASE)
-    /// How many chains there can be: the pairs', then the mix sources'.
-    static let maxChains = sourceChainBase + Int(MC_MAX_SOURCES)
+    /// The input mixes' chains after the sources' (from this index on), the stereo mix's last.
+    static let mixChainBase = Int(MC_MIX_CHAIN_BASE)
+    /// How many chains there can be: the pairs', the mix sources', the mixes', the stereo mix's.
+    static let maxChains = Int(MC_CHAINS)
     static let maxSlots = EffectChain.maxSlotsPerPair
     /// Block size for chain processing; longer device buffers are processed in pieces (the
     /// shared engine's block size).

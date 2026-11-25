@@ -9,7 +9,24 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.5.1 – 2026-11-25 (`feature-firefox-tabs`)
+
+1.5 plus the Firefox extension MasterChain Tabs 1.5.1 (`Extensions/firefox`, `make firefox`).
+
+## 1.5 – 2026-11-25
+
+### Mixes' own chains
+
+- Each input mix has an effect chain of its own, on the sum of its sources, before its pan and
+  fader – in its strip (FX list with power buttons and plugin views, its rack window), in the
+  effects window (the new *Mixes* menu), saved with the mixes and with scenes.
+- The stereo mix has one too, on all of it (what was captured and the applications with
+  settings of their own), before its volume.
+- Aux outputs are gone (a pair following another, after that pair's chain): the mixes' and the
+  stereo mix's chains do what they were for. Scenes with aux outputs load with each pair on its
+  own; the link menu next to the pairs in the menu is no longer there. Also on Linux.
+
+### Mixer and racks
 
 - Mixer: a dB scale beside the faders (+12 … -∞, 0 dB highlighted); the faders' tooltips show
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
@@ -17,8 +34,9 @@ version uses too.
 - Mixer: the values under the faders and above their knobs with their unit (dB).
 - Effects window: the effects in the chain list keep their height (they grew when the list
   had room to spare).
-- Mixer: a handle above the faders changes the height of all faders together (drag; double-click
-  or its menu: the usual 60 % of the panel), kept.
+- Mixer: a handle above the pan controls changes the height of all faders together (drag;
+  double-click or its menu: the usual 60 % of the panel), kept. The mixes' outputs are below
+  their faders.
 - Racks for the mixer's strips: a source's effect chain in a rack window of its own (the
   rack button in its FX row, or "Rack…" in its menu), like a pair's – it follows the source
   when the mixes change, reopens at launch and is kept with scenes.

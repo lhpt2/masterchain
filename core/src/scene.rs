@@ -18,7 +18,8 @@ pub struct Scene {
     pub device_name: String,
     /// Source per output channel (`ChannelSource` raw values).
     pub routes: Vec<i64>,
-    /// Per pair: the pair it follows, or -1.
+    /// Per pair: the pair it followed (aux outputs, up to MasterChain 1.4), or -1. No longer
+    /// used: read and ignored, written empty.
     #[serde(default)]
     pub follows: Vec<i64>,
     pub volumes: Vec<PairVolume>,

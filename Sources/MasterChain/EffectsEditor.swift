@@ -168,6 +168,7 @@ struct EffectsEditorView: View {
         .onChange(of: selection.pair) { fixSelection() }
         .onChange(of: model.pairEffects) { fixSelection() }
         .onChange(of: model.inputMixes.map(\.sources)) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.id)) { fixSelection() }
         .onChange(of: model.routes) { fixSelection() }
         #if !MINIMAL
         .sheet(item: $selection.jsfxBrowser) { mode in
@@ -269,6 +270,23 @@ struct EffectsEditorView: View {
                 .fixedSize()
                 .help("Effect chains of the input mixer's sources")
             }
+            // The mixes' own chains (on the sum of their sources), the stereo mix's.
+            let currentMix = model.mix(ofChain: selection.pair)
+            Menu {
+                ForEach(model.mixChainIndices, id: \.self) { index in
+                    Button {
+                        selection.pair = index
+                    } label: {
+                        let title = model.pairLabel(index)
+                        if selection.pair == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                }
+            } label: {
+                Label(currentMix != nil ? model.pairLabel(selection.pair) : String(localized: "Mixes"),
+                      systemImage: "square.stack.3d.up")
+            }
+            .fixedSize()
+            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix")
             PairColorDot(pair: selection.pair)
             AutoGainToggle(pair: selection.pair)
         }

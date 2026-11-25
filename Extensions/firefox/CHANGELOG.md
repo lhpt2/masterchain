@@ -3,6 +3,10 @@
 From 1.3.0 on, the extension has the version of the MasterChain it comes with (its devices and
 mixer); the versions before it (0.x) were made while the feature was developed.
 
+## 1.5.1 – 2026-11-25 (with MasterChain 1.5.1, `v1.5.1-firefox-tabs`)
+
+- No changes of its own: the release with MasterChain 1.5.1.
+
 ## 1.4.1 – 2026-11-25 (with MasterChain 1.4.1, `v1.4.1-firefox-tabs`)
 
 - Devices added in MasterChain (Tab 5–16): the ones the site knows are listed with the

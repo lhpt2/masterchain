@@ -79,21 +79,20 @@ fn routes_each_channel_including_inputs() {
 }
 
 #[test]
-fn chains_run_after_routing_and_aux_pairs_get_the_result() {
+fn chains_run_after_routing() {
     use ChannelSource::*;
     let (mut handle, mut core) = new(6, None);
     // The chain on 1/2 sees the routed (swapped, mono) signal – the macOS order.
     handle
         .params()
         .set_routes(&[Right, Mono, Left, Right, Off, Off]);
-    handle.params().set_follows(&[None, None, Some(0)]);
     handle.params().set_gains(&[1.0, 1.0, 1.0, 1.0, 0.5, 0.5]);
     handle.set_chains(scale_chain(3, 0, 2.0)).ok().unwrap();
     let out = run(&mut core, &signal(2), 2, 6);
     assert_eq!(out[0], [-2.0, -4.0]);
     assert_eq!(out[1], [0.0, 0.0]);
     assert_eq!(out[2], [1.0, 2.0]); // no chain on 3/4
-    assert_eq!(out[4], [-1.0, -2.0]); // 5/6 follows 1/2: after its chain, at its own volume
+    assert_eq!(out[4], [0.0, 0.0]); // off
     assert_eq!(out[5], [0.0, 0.0]);
 }
 
@@ -121,11 +120,10 @@ fn volume_ramps_and_meters_report_peaks() {
 }
 
 #[test]
-fn pair_inputs_are_mixed_before_the_chain_and_after_an_aux_copy() {
+fn pair_inputs_are_mixed_before_the_chain() {
     use ChannelSource::*;
     let (mut handle, mut core) = new(4, None);
     handle.params().set_routes(&[Left, Right, Left, Right]);
-    handle.params().set_follows(&[None, Some(0)]);
     handle.set_chains(scale_chain(2, 0, 10.0)).ok().unwrap();
     let inputs = Signal {
         left: vec![1.0; 2],
@@ -137,8 +135,8 @@ fn pair_inputs_are_mixed_before_the_chain_and_after_an_aux_copy() {
     let out = run(&mut core, &inputs, 2, 4);
     assert!((out[0][0] - 11.0).abs() < 1e-5);
     assert!((out[1][0] - 22.0).abs() < 1e-5);
-    assert!((out[2][0] - 11.01).abs() < 1e-5);
-    assert!((out[3][0] - 22.02).abs() < 1e-5);
+    assert!((out[2][0] - 1.01).abs() < 1e-5); // 3/4: no chain
+    assert!((out[3][0] - 2.02).abs() < 1e-5);
 }
 
 #[test]
@@ -425,18 +423,41 @@ fn captured_applications_have_meters_also_when_no_mix_takes_them() {
 }
 
 #[test]
-fn input_mixes_on_a_pair_that_follows_another() {
+fn an_input_mix_runs_its_own_chain_on_the_sum_of_its_sources_before_its_gain() {
     use ChannelSource::*;
-    let (mut handle, mut core) = new(4, None);
-    let params = handle.params().clone();
+    let (mut handle, mut core) = new(2, None);
     let mut inputs = signal(2);
-    inputs.device = vec![vec![0.1; 2]];
-    params.set_routes(&[Left, Right, Off, Off]);
-    params.set_follows(&[None, Some(0)]);
-    params.set_sources(&[MixInput::Device(0)]);
-    params.set_mix(0, true, 1.0, 0b10, &[source(0, 1.0, 1.0)]); // on 3/4 only
-    assert!(handle.set_chains(scale_chain(2, 0, 2.0)).is_ok());
-    let out = run(&mut core, &inputs, 2, 4);
-    assert_eq!(out[0], [2.0, 4.0]); // 1/2 through its chain, no mix
-    assert!((out[2][0] - 2.1).abs() < 1e-5, "{}", out[2][0]); // its signal after the chain + the mix
+    inputs.apps = vec![(vec![0.25; 2], vec![0.25; 2])];
+    let params = handle.params().clone();
+    params.set_sources(&[MixInput::App(0)]);
+    // Mix 2: the app twice as loud, at 0.5; its chain doubles the sum.
+    params.set_mix(2, true, 0.5, 0, &[source(0, 2.0, 2.0)]);
+    params.set_routes(&[Mix { mix: 2, right: false }, Mix { mix: 2, right: true }]);
+    let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
+    chains[MIX_CHAIN_BASE + 2].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(2.0))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [0.5; 2]); // 0.25 × 2 × 2 (the mix's chain) × 0.5
+    assert_eq!(out[1], [0.5; 2]);
+    assert_eq!(params.take_mix_meters(2), (0.5, 0.5));
+}
+
+#[test]
+fn the_stereo_mix_runs_its_own_chain_before_its_gain_with_its_own_sources() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let mut inputs = signal(2); // captured: L 1, 2; R -1, -2
+    inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
+    let params = handle.params().clone();
+    params.set_sources(&[MixInput::App(0)]);
+    // The stereo mix's own source (an application with settings of its own).
+    params.set_mix(MAIN_MIX, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_main_gain(0.5);
+    params.set_routes(&[Left, Right]);
+    let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
+    chains[MIX_CHAIN_BASE + MAIN_MIX].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(2.0))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [1.5, 2.5]); // (captured + 0.5) × 2 (its chain) × 0.5
+    assert_eq!(out[1], [-0.5, -1.5]);
 }

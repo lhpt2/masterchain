@@ -312,7 +312,7 @@
 "States" = "States";
 "Save state…" = "State sichern…";
 "Load" = "Laden";
-"Saves the whole setup of “%@”: outputs, aux links, volumes, every effect chain with all settings, bypass, auto gain and colors." = "Sichert das komplette Setup von „%@“: Ausgänge, Aux-Links, Lautstärken, jede Effektkette mit allen Einstellungen, Bypass, Auto Gain und Farben.";
+"Saves the whole setup of “%@”: outputs, volumes, every effect chain with all settings, bypass, auto gain and colors." = "Sichert das komplette Setup von „%@“: Ausgänge, Lautstärken, jede Effektkette mit allen Einstellungen, Bypass, Auto Gain und Farben.";
 "More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";
 "Reduce graphics load" = "Grafik schonen";
 "Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected." = "Plugin-Grafiken, Meter und Vorschauen werden seltener aktualisiert – für viele Plugins auf dem Bildschirm. Der Ton bleibt unberührt.";
@@ -490,3 +490,7 @@
 "The source's effect chain in a rack window of its own" = "Die Effektkette der Quelle in einem eigenen Rack-Fenster";
 "Reset fader height" = "Faderhöhe zurücksetzen";
 "Drag to change the height of all faders; double-click for their usual height" = "Ziehen ändert die Höhe aller Fader; Doppelklick: die übliche Höhe";
+"Mixes" = "Mixe";
+"Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix" = "Effektketten der Mixe (auf der Summe ihrer Quellen, vor Panorama und Fader) und des Stereomixes";
+"The mix's effect chain in a rack window of its own" = "Die Effektkette des Mixes in einem eigenen Rack-Fenster";
+"The mix's effect chain (on the sum of its sources), in the effects window" = "Die Effektkette des Mixes (auf der Summe seiner Quellen) im Effektfenster";

@@ -30,8 +30,6 @@ final class StereoRouter {
     private let gainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
     /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
     private let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
-    /// Per pair: the pair it follows (an aux output fed after that pair's effect chain), or -1.
-    private let followsPtr = UnsafeMutablePointer<Int16>.allocate(capacity: StereoRouter.maxChannels / 2)
     /// Number of channels the tap delivers (L/R are its first two).
     private let tapChannelsPtr = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     static let maxChannels = 128
@@ -106,7 +104,7 @@ final class StereoRouter {
 
     private(set) var isRunning = false
 
-    /// The shared engine (Rust, as on Linux): routing, effect chains, aux outputs, volume.
+    /// The shared engine (Rust, as on Linux): routing, effect chains, volume.
     /// Made and freed only while no I/O runs.
     private var rustEngine: OpaquePointer?
     // Its channel descriptions per I/O cycle, allocated once (nothing is allocated on the
@@ -123,7 +121,6 @@ final class StereoRouter {
         appTapWidthsPtr.initialize(repeating: 0, count: Self.maxApps)
         deviceInputsPtr.initialize(to: 0)
         routesPtr.initialize(repeating: ChannelSource.off.rawValue, count: Self.maxChannels)
-        followsPtr.initialize(repeating: -1, count: Self.maxChannels / 2)
     }
 
     deinit {
@@ -131,7 +128,6 @@ final class StereoRouter {
         gainsPtr.deallocate()
         tapChannelsPtr.deallocate()
         routesPtr.deallocate()
-        followsPtr.deallocate()
         rustInputs.deallocate()
         rustOutputs.deallocate()
         appCountPtr.deallocate()
@@ -146,7 +142,6 @@ final class StereoRouter {
     private func pushToRustEngine() {
         guard let rustEngine else { return }
         mc_engine_set_routes(rustEngine, routesPtr, Self.maxChannels)
-        mc_engine_set_follows(rustEngine, followsPtr, Self.maxChannels / 2)
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
         pushMixes()
     }
@@ -433,14 +428,6 @@ final class StereoRouter {
     func setRoutes(_ routes: [ChannelSource]) {
         for i in 0..<Self.maxChannels {
             routesPtr[i] = i < routes.count ? routes[i].rawValue : ChannelSource.off.rawValue
-        }
-        pushToRustEngine()
-    }
-
-    /// Which pair each pair follows (`nil`: none). Can be changed live.
-    func setFollows(_ follows: [Int?]) {
-        for i in 0..<Self.maxChannels / 2 {
-            followsPtr[i] = i < follows.count ? Int16(follows[i] ?? -1) : -1
         }
         pushToRustEngine()
     }

@@ -175,20 +175,6 @@ pub unsafe extern "C" fn mc_engine_set_routes(engine: *mut McEngine, routes: *co
     })
 }
 
-/// Per pair: the pair it follows (an aux output after that pair's chain), or -1; live.
-///
-/// # Safety
-/// Pointers as described in `masterchain.h`.
-#[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_follows(engine: *mut McEngine, follows: *const i16, count: usize) {
-    guarded((), || {
-        let Some(engine) = engine.as_ref() else { return };
-        let raw: &[i16] = if follows.is_null() { &[] } else { std::slice::from_raw_parts(follows, count) };
-        let follows: Vec<Option<usize>> = raw.iter().map(|&f| usize::try_from(f).ok()).collect();
-        engine.params.set_follows(&follows);
-    })
-}
-
 /// Linear gain per output channel (volume, mute); channels without an entry play at 1. Live.
 ///
 /// # Safety
@@ -497,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn interleaved_buffers_routes_chain_and_aux() {
+    fn interleaved_buffers_routes_and_chain() {
         unsafe {
             let mut calls = 0usize;
             let engine = mc_engine_new(4, Some(double_left), &mut calls as *mut usize as *mut c_void);
@@ -508,7 +494,6 @@ mod tests {
             let right = McInput { data: tap.as_ptr().add(1), stride: 2, frames: 3 };
             let device = [McInput { data: mic.as_ptr(), stride: 1, frames: 3 }];
             mc_engine_set_routes(engine, [1u8, 2, 64, 0].as_ptr(), 4);
-            mc_engine_set_follows(engine, [-1i16, 0].as_ptr(), 2);
             mc_engine_set_gains(engine, [1.0f32, 1.0, 0.5, 0.5].as_ptr(), 4);
             // Output: one interleaved buffer with 5 channels (the 5th isn't the engine's).
             let mut out = [9.0f32; 15];
@@ -517,10 +502,10 @@ mod tests {
             let channel = |c: usize| (0..3).map(|f| out[f * 5 + c]).collect::<Vec<_>>();
             assert_eq!(channel(0), [2.0, 4.0, 6.0]); // L through the chain
             assert_eq!(channel(1), [-1.0, -2.0, -3.0]);
-            assert_eq!(channel(2), [1.0, 2.0, 3.0]); // aux of 1/2 (after its chain) at 0.5
-            assert_eq!(channel(3), [-0.5, -1.0, -1.5]);
+            assert_eq!(channel(2), [0.25, 0.25, 0.25]); // the device input at 0.5
+            assert_eq!(channel(3), [0.0, 0.0, 0.0]);
             assert_eq!(channel(4), [0.0, 0.0, 0.0]);
-            assert_eq!(calls, 1); // only the pair with its own chain
+            assert_eq!(calls, 2); // the hook on every pair
             mc_engine_free(engine);
         }
     }
@@ -558,3 +543,6 @@ mod tests {
         }
     }
 }
+
+// The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
+const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 113);

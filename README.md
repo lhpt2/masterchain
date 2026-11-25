@@ -50,10 +50,6 @@ The app is available in English and German. It follows the system language.
   (scrollable above 12 channels)
 - **Presets**: stereo on all pairs (1=L, 2=R, 3=L, 4=R …), only 1/2, mono on all, all off
 - Channel names come from the driver when it reports them (e.g. "3: Line Out 3")
-- **Aux outputs**: the link button next to a pair lets it **follow** another pair. It then gets
-  that pair's signal after its effect chain (L and R), with its own volume and mute, and has no
-  routing or effect chain of its own (shown nowhere; an earlier chain is kept for when it stands
-  on its own again). A pair that others follow can't follow another pair itself.
 - Output pairs that are completely **Off** are hidden in the menu (volume and effects), the
   effects window and the rack; their settings are kept
 - **Volume per output pair** (1/2, 3/4, …) with mute. Changes take effect immediately, without
@@ -212,7 +208,7 @@ work. The process tap needs none of that.
 ### Saved chains and presets
 
 **Scenes** (the *Scene* menu at the top of the menu, above the interface) save the whole setup of
-the selected interface in one file, like a meta preset: the outputs' routing and aux links, volumes
+the selected interface in one file, like a meta preset: the outputs' routing, volumes
 and mute, every pair's effect chain with all settings (and the plugins' sizes in the rack), chain
 bypass, auto gain and colors – and, with the two options in the *Scene* menu (both on by default),
 the window layout (open FX, EQ and rack windows with positions, sizes and placements) and the display
@@ -378,16 +374,20 @@ GarageBand use, so presets are shared with them. Not yet: reopening their window
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the
 interface's **inputs** (mono, or two as a stereo pair). It looks like REAPER's mixer: a vertical
 channel strip per source – icon and name on top, its effects, pan, mute, fader with meter – and
-after a mix's sources the mix's own strip (name, outputs, mute, fader, meters). On the right,
-always, the **Stereo mix**: all applications that are in no mix (volume and mute before the
-routing, and the output pairs that play it).
+after a mix's sources the mix's own strip (name, its own effects, pan, mute, fader, meters, and
+below them its outputs). On the right, always, the **Stereo mix**: all applications that are in no
+mix (its own effects, volume and mute before the routing, and the output pairs that play it). The
+handle above the pan controls changes the height of all faders together.
 
 A mix never goes to an output directly; like the stereo mix it always runs through the output
 pair's effect chain. Any combination of mixes can play on a pair: choose them with the mixes
 button next to each pair in the menu, or with *Outputs* in a mix's strip – both show the same.
 
 Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*);
-these chains work like the pairs' ones, automatic gain compensation included.
+these chains work like the pairs' ones, automatic gain compensation included. Each **mix** has a
+chain of its own too, on the sum of its sources before its pan and fader, and so has the **stereo
+mix**, on all of it before its volume (the effects window's *Mixes* menu, the strips' FX lists, a
+rack of their own).
 By default a source has one chain for all mixes it is in, and it runs only once. A mix can give a
 source a chain of its own (the link button in its strip, or its context menu), or use the chain
 another mix gave it – mixes that use the same chain share it, so it runs once for all of them.
@@ -524,8 +524,8 @@ make rust
 ```
 
 The whole audio path runs there, the same as on Linux (crate `engine`): routing (including the
-inputs), each pair's effect chain with its gain staging, meters and automatic gain, aux outputs
-and volume. The EQ and JSFX plugins are the shared ones – ysfx is built by Cargo into the
+inputs), each pair's effect chain with its gain staging, meters and automatic gain, the input
+mixes' and the stereo mix's own chains, and volume. The EQ and JSFX plugins are the shared ones – ysfx is built by Cargo into the
 library, on macOS with SWELL for Cocoa, so loading, sliders and audio run in Rust (crate `ysfx`),
 while the app still draws the plugins' windows itself through ysfx's C API on the same instance
 (native fonts and menus). Audio Units are the app's own: the chain calls them back. The Swift

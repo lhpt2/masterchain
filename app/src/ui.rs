@@ -601,12 +601,7 @@ impl App {
                 self.command(&format!("remove-output {}", self.model.pair_label(pair)));
                 return;
             }
-            ui.horizontal_wrapped(|ui| match self.model.leader(pair) {
-                None => self.fx_chips(ui, pair),
-                Some(leader) => {
-                    ui.weak(format!("Plays the chain of {}", self.model.pair_label(leader)));
-                }
-            });
+            ui.horizontal_wrapped(|ui| self.fx_chips(ui, pair));
         });
     }
 
@@ -904,23 +899,6 @@ impl App {
                 .response
                 .on_hover_text(if channel % 2 == 0 { "Left channel of this output" } else { "Right channel of this output" });
         }
-        let leader = self.model.leader(pair);
-        let candidates: Vec<usize> = (0..self.model.pair_count()).filter(|&p| p != pair && self.model.leader(p).is_none()).collect();
-        egui::ComboBox::from_id_salt(("follows", pair))
-            .width(110.0)
-            .selected_text(leader.map_or("Own chain".to_string(), |l| format!("Follows {}", self.model.pair_label(l))))
-            .show_ui(ui, |ui| {
-                if ui.selectable_label(leader.is_none(), "Own chain").clicked() {
-                    self.model.set_leader(pair, None);
-                    self.edited = true;
-                }
-                for p in candidates {
-                    if ui.selectable_label(leader == Some(p), format!("Follows {}", self.model.pair_label(p))).clicked() {
-                        self.model.set_leader(pair, Some(p));
-                        self.edited = true;
-                    }
-                }
-            });
     }
 
     /// Horizontal fader with its level in dB and mute (in a right-to-left layout).
@@ -1233,7 +1211,7 @@ impl App {
                     self.browser.focused = true;
                 }
                 ui.label("Add to");
-                let pairs: Vec<usize> = self.model.active_pairs().into_iter().filter(|&p| self.model.leader(p).is_none()).collect();
+                let pairs: Vec<usize> = self.model.active_pairs();
                 let target = self.browser.target;
                 egui::ComboBox::from_id_salt("browser-target").width(70.0).selected_text(self.model.pair_label(target)).show_ui(ui, |ui| {
                     for p in pairs {

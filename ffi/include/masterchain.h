@@ -82,8 +82,8 @@ void mc_chains_free(McChains *chains);
 
 /* --- Shared engine ------------------------------------------------------------------------
  * Per I/O cycle: routing per output channel (L, R, L+R of the stereo mix, or a device input),
- * each pair's effect chain (with optional automatic gain), aux outputs (a pair following
- * another gets its signal after the chain), volume (ramped) – the same as on Linux. */
+ * each pair's effect chain (with optional automatic gain), volume (ramped) – the same as on
+ * Linux. */
 
 typedef struct McEngine McEngine;
 
@@ -136,8 +136,6 @@ void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float 
  * 128 + 2m: input mix m's left, 129 + 2m its right). Live. */
 void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count);
 
-/* Per pair: the pair it follows, or -1. Live. */
-void mc_engine_set_follows(McEngine *engine, const int16_t *follows, size_t count);
 
 /* Linear gain per output channel; channels without an entry play at 1. Live. */
 void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
@@ -152,6 +150,13 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 #define MC_MAX_MIX_SOURCES 32
 #define MC_MAX_SOURCES 32
 #define MC_SOURCE_CHAIN_BASE 64
+/* Input mix m's own effect chain: index MC_MIX_CHAIN_BASE + m in the chains; it runs on the sum
+ * of the mix's sources, before its pan and gain. The stereo mix's (MC_MIX_CHAIN_BASE +
+ * MC_MAIN_MIX) runs on the whole stereo mix (what was captured and its own sources), before its
+ * gain and balance. */
+#define MC_MIX_CHAIN_BASE 96
+/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's. */
+#define MC_CHAINS 113
 #define MC_MAX_APPS 32
 /* The stereo mix's own sources (applications in no input mix with settings of their own): a
  * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix
@@ -176,8 +181,7 @@ typedef struct {
     float gain_right;
 } McMixSource;
 
-/* output_pairs: bit n adds the mix to pair n, before its chain (like the Mac's mix; pairs
- * that follow another get it through their leader). Live. */
+/* output_pairs: bit n adds the mix to pair n, before its chain (like the Mac's mix). Live. */
 void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
 

@@ -111,7 +111,6 @@ pub struct State {
     /// Where each pair plays.
     pub outputs: Vec<OutputTarget>,
     pub routes: Vec<i64>,
-    pub leaders: Vec<i64>,
     pub volumes: Vec<PairVolume>,
     pub chains: Vec<Vec<EffectSlot>>,
     pub chain_bypassed: Vec<bool>,
@@ -133,8 +132,6 @@ pub struct Model {
     pub outputs: Vec<OutputTarget>,
     /// Source per channel (two per pair).
     pub routes: Vec<ChannelSource>,
-    /// Per pair: the pair it follows (aux output), if any.
-    pub leaders: Vec<Option<usize>>,
     pub volumes: Vec<PairVolume>,
     pub chains: Vec<Vec<EffectSlot>>,
     pub chain_bypassed: Vec<bool>,
@@ -150,7 +147,6 @@ impl Model {
             scene_name: String::new(),
             outputs: vec![OutputTarget::system()],
             routes: RoutingPreset::StereoAllPairs.routes(2),
-            leaders: Vec::new(),
             volumes: Vec::new(),
             chains: Vec::new(),
             chain_bypassed: Vec::new(),
@@ -183,7 +179,6 @@ impl Model {
         let old = self.routes.len();
         self.routes.truncate(2 * pairs);
         self.routes.extend((old..2 * pairs).map(|c| if c % 2 == 0 { ChannelSource::Left } else { ChannelSource::Right }));
-        self.leaders.resize(pairs, None);
         self.volumes.resize(pairs, PairVolume::default());
         self.chains.resize(pairs, Vec::new());
         self.chain_bypassed.resize(pairs, false);
@@ -227,44 +222,12 @@ impl Model {
             }
         }
         self.chain_bypassed.remove(pair);
-        self.leaders.remove(pair);
-        // Pairs that followed it play their own chain again; later ones move up.
-        for leader in self.leaders.iter_mut() {
-            *leader = match *leader {
-                Some(l) if l == pair => None,
-                Some(l) if l > pair => Some(l - 1),
-                other => other,
-            };
-        }
         self.fit();
         true
     }
 
-    pub fn leader(&self, pair: usize) -> Option<usize> {
-        self.leaders.get(pair).copied().flatten().filter(|&l| l != pair && l < self.pair_count())
-    }
-
     pub fn active_pairs(&self) -> Vec<usize> {
-        let leaders: Vec<Option<usize>> = (0..self.pair_count()).map(|p| self.leader(p)).collect();
-        routing::active_pairs(&self.routes, &leaders)
-    }
-
-    /// Makes `pair` an aux output of `leader` (or independent again). A pair that others follow
-    /// can't follow itself.
-    pub fn set_leader(&mut self, pair: usize, leader: Option<usize>) {
-        if let Some(l) = leader {
-            if l == pair || self.leader(l).is_some() {
-                return;
-            }
-        }
-        self.leaders[pair] = leader;
-        if leader.is_some() {
-            for p in 0..self.leaders.len() {
-                if self.leaders[p] == Some(pair) {
-                    self.leaders[p] = None;
-                }
-            }
-        }
+        routing::active_pairs(&self.routes)
     }
 
     pub fn add_eq(&mut self, pair: usize) -> Option<Uuid> {
@@ -317,11 +280,10 @@ impl Model {
     /// What the audio thread runs for this setup.
     pub fn engine_config(&self, sample_rate: f64, plugins: &Plugins) -> Config {
         let pairs = self.pair_count();
-        let source_pair = (0..pairs).map(|p| self.leader(p).unwrap_or(p)).collect();
         let gains = (0..pairs).map(|p| self.volumes[p].gain()).collect();
         let chains = (0..pairs)
             .map(|p| {
-                if self.chain_bypassed[p] || self.leader(p).is_some() {
+                if self.chain_bypassed[p] {
                     return Vec::new();
                 }
                 self.chains[p]
@@ -346,7 +308,7 @@ impl Model {
                     .collect()
             })
             .collect();
-        Config::new(self.routes.clone(), source_pair, gains, chains)
+        Config::new(self.routes.clone(), gains, chains)
     }
 
     pub fn state(&self) -> State {
@@ -354,7 +316,6 @@ impl Model {
             scene_name: self.scene_name.clone(),
             outputs: self.outputs.clone(),
             routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
-            leaders: self.leaders.iter().map(|l| l.map_or(-1, |l| l as i64)).collect(),
             volumes: self.volumes.clone(),
             chains: self.chains.clone(),
             chain_bypassed: self.chain_bypassed.clone(),
@@ -367,7 +328,6 @@ impl Model {
         self.scene_name = state.scene_name;
         self.outputs = state.outputs;
         self.routes = routing::decode_routes(Some(&state.routes), 2 * self.outputs.len().max(1));
-        self.leaders = state.leaders.iter().map(|&l| usize::try_from(l).ok()).collect();
         self.volumes = state.volumes;
         self.chains = state.chains;
         self.chain_bypassed = state.chain_bypassed;
@@ -393,7 +353,8 @@ impl Model {
                 .or_else(|| rest.as_ref().map(|r| r.device_name.clone()))
                 .unwrap_or_default(),
             routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
-            follows: (0..pairs).map(|p| self.leaders[p].map_or(-1, |l| l as i64)).collect(),
+            // Aux outputs (pairs following others) are gone; older versions read none.
+            follows: Vec::new(),
             volumes: self.volumes.clone(),
             chains: (0..pairs).map(|p| ChainPreset::capture(&self.pair_label(p), &self.chains[p], &self.profiles)).collect(),
             chain_bypassed: self.chain_bypassed.clone(),
@@ -424,8 +385,6 @@ impl Model {
         };
         let channels = 2 * self.outputs.len();
         self.routes = routing::decode_routes(Some(&scene.routes), channels);
-        let pairs = self.outputs.len();
-        self.leaders = (0..pairs).map(|p| scene.follows.get(p).and_then(|&l| usize::try_from(l).ok())).collect();
         self.volumes = scene.volumes.clone();
         self.profiles.clear();
         self.chains = scene
@@ -439,7 +398,7 @@ impl Model {
             .collect();
         self.chain_bypassed = scene.chain_bypassed.clone();
         self.rest = Some(scene);
-        self.chains.truncate(pairs);
+        self.chains.truncate(self.outputs.len());
         self.fit();
     }
 
@@ -487,37 +446,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scene_round_trip_and_aux_outputs() {
+    fn scene_round_trip() {
         let mut model = Model::new();
         model.add_output(OutputTarget { device: "Card".into(), channel: 2 });
         model.add_output(OutputTarget { device: "Card".into(), channel: 4 });
         let id = model.add_eq(0).unwrap();
         model.profiles.get_mut(&id).unwrap().gains[3] = 4.0;
-        model.set_leader(2, Some(0));
-        assert_eq!(model.leader(2), Some(0));
-        model.set_leader(0, Some(1)); // 0 has a follower, but may follow: the follower is released
-        assert_eq!(model.leader(2), None);
-        model.set_leader(0, None);
-        model.set_leader(2, Some(0));
 
         let text = json::to_string(&model.scene()).unwrap();
         let mut other = Model::new();
         other.apply_scene(json::from_str(&text).unwrap());
-        assert_eq!(other.leader(2), Some(0));
         let new_id = other.chains[0][0].eq_profile_id().unwrap();
         assert_eq!(other.profiles[&new_id].gains[3], 4.0);
 
         let config = other.engine_config(48_000.0, &Plugins::default());
         assert_eq!(config.chains[0].len(), 1);
         assert!(config.chains[2].is_empty());
-        assert_eq!(config.source_pair, vec![0, 1, 0]);
         assert_eq!(other.outputs[2], OutputTarget { device: "Card".into(), channel: 4 });
 
-        // Removing a pair: what followed it plays its own chain, later pairs move up.
-        other.set_leader(2, Some(1));
+        // Removing a pair: later pairs move up.
         assert!(other.remove_output(1));
         assert_eq!(other.outputs.len(), 2);
-        assert_eq!(other.leader(1), None);
         assert!(!other.remove_output(0)); // the first stays
     }
 

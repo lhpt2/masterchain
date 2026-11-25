@@ -100,7 +100,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        // Wide enough for the outputs' names next to their routing (source, input, mixes, aux link).
+        // Wide enough for the outputs' names next to their routing (source, input, mixes).
         .frame(width: 470)
         .fitsWindowToContent()
     }
@@ -497,7 +497,6 @@ struct RoutingView: View {
     private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
     private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
 
-    /// Lets a pair follow another one (aux output after that pair's effect chain).
     /// Plays one of the device's inputs (mono) or a side of an input mix on this output
     /// instead of the stereo mix.
     @ViewBuilder
@@ -574,95 +573,38 @@ struct RoutingView: View {
                          : Text("Input mixes on \(model.pairLabel(pair)): \(on.map { model.mixName($0) }.joined(separator: ", "))"))
     }
 
-    private func followMenu(pair: Int) -> some View {
-        let leader = model.leader(of: pair)
-        return Menu {
-            Button {
-                model.setLeader(nil, for: pair)
-            } label: {
-                if leader == nil { Label("Own routing and effects", systemImage: "checkmark") } else { Text("Own routing and effects") }
-            }
-            Divider()
-            ForEach(model.possibleLeaders(for: pair), id: \.self) { other in
-                Button {
-                    model.setLeader(other, for: pair)
-                } label: {
-                    let title = String(localized: "Follow \(model.pairLabel(other)) (after its FX)")
-                    if leader == other { Label(title, systemImage: "checkmark") } else { Text(title) }
-                }
-            }
-        } label: {
-            Image(systemName: leader == nil ? "link" : "link.circle.fill")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 22)
-        .help(leader.map { Text("\(model.pairLabel(pair)) follows \(model.pairLabel($0)): an aux output after its effect chain, with its own volume") }
-              ?? Text("Let \(model.pairLabel(pair)) follow another pair: an aux output after that pair's effect chain, with its own volume"))
-    }
-
     private var rows: some View {
         VStack(spacing: 4) {
             ForEach(0..<shownChannels, id: \.self) { channel in
-                let leader = model.leader(of: channel / 2)
-                // An aux output pair takes one row (on its first channel).
-                if leader == nil || channel % 2 == 0 {
-                    HStack(spacing: 8) {
-                        // Channels of a pair share its color (when color coding is on).
-                        PairColorBar(pair: channel / 2)
-                        if let leader {
-                            // The pair ("5/6"), plus the driver's names when they say more than the numbers.
-                            HStack(spacing: 6) {
-                                Text(model.pairLabel(channel / 2))
-                                if let names = pairNames(channel) {
-                                    Text(names)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("L/R of \(model.pairLabel(leader)) after its FX")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                        } else {
-                            Text(name(channel))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
-                            Picker("", selection: Binding(
-                                get: { model.source(for: channel) },
-                                set: { model.setSource($0, for: channel) }
-                            )) {
-                                ForEach(ChannelSource.allCases) { source in
-                                    Text(LocalizedStringKey(source.label)).tag(source)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 170)
-                            inputMenu(channel: channel)
-                        }
-                        if !model.inputMixes.isEmpty {
-                            if channel % 2 == 0, channel / 2 < model.pairCount {
-                                mixesMenu(pair: channel / 2)
-                            } else {
-                                Color.clear.frame(width: 30)
-                            }
-                        }
-                        if channel % 2 == 0, channel / 2 < model.pairCount {
-                            followMenu(pair: channel / 2)
-                        } else {
-                            Color.clear.frame(width: 22)
+                HStack(spacing: 8) {
+                    // Channels of a pair share its color (when color coding is on).
+                    PairColorBar(pair: channel / 2)
+                    Text(name(channel))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(model.source(for: channel) == .off ? .secondary : .primary)
+                    Picker("", selection: Binding(
+                        get: { model.source(for: channel) },
+                        set: { model.setSource($0, for: channel) }
+                    )) {
+                        ForEach(ChannelSource.allCases) { source in
+                            Text(LocalizedStringKey(source.label)).tag(source)
                         }
                     }
-                    .frame(height: 24)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 170)
+                    inputMenu(channel: channel)
+                    if !model.inputMixes.isEmpty {
+                        if channel % 2 == 0, channel / 2 < model.pairCount {
+                            mixesMenu(pair: channel / 2)
+                        } else {
+                            Color.clear.frame(width: 30)
+                        }
+                    }
                 }
+                .frame(height: 24)
                 // Visually group pairs: 1/2 | 3/4 | …
                 if channel % 2 == 1, channel < shownChannels - 1 {
                     Divider().opacity(0.4)
@@ -692,7 +634,7 @@ struct RoutingView: View {
     }
 }
 
-/// MasterChain scenes: the whole setup in one preset (outputs, aux links, volumes, chains, …).
+/// MasterChain scenes: the whole setup in one preset (outputs, volumes, chains, …).
 struct ScenesMenu: View {
     @EnvironmentObject private var model: RouterModel
 

@@ -461,3 +461,21 @@ fn the_stereo_mix_runs_its_own_chain_before_its_gain_with_its_own_sources() {
     assert_eq!(out[0], [1.5, 2.5]); // (captured + 0.5) × 2 (its chain) × 0.5
     assert_eq!(out[1], [-0.5, -1.5]);
 }
+
+#[test]
+fn a_mix_plays_swapped_on_the_pairs_chosen() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(4, None);
+    let mut inputs = signal(2);
+    inputs.apps = vec![(vec![0.25; 2], vec![-0.5; 2])];
+    let params = handle.params().clone();
+    params.set_routes(&[Off, Off, Off, Off]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0b11, &[source(0, 1.0, 1.0)]); // on 1/2 and 3/4
+    params.set_mix_swapped(0, 0b10); // swapped on 3/4
+    let out = run(&mut core, &inputs, 2, 4);
+    assert_eq!(out[0], [0.25; 2]);
+    assert_eq!(out[1], [-0.5; 2]);
+    assert_eq!(out[2], [-0.5; 2]);
+    assert_eq!(out[3], [0.25; 2]);
+}

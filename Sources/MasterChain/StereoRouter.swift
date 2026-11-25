@@ -188,6 +188,7 @@ final class StereoRouter {
             } else {
                 mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain(soloAmongMixes: mixes.contains(where: \.solo)),
                                   mix.outputPairMask, entries, entries.count)
+                mc_engine_set_mix_swapped(rustEngine, mixIndex, mix.swappedPairMask)
             }
         }
     }

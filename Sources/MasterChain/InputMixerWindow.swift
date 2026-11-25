@@ -1053,7 +1053,12 @@ private struct OutputPairsMenu: View {
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
-                        if on { mix.outputPairs.removeAll { $0 == pair } } else { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
+                        if on {
+                            mix.outputPairs.removeAll { $0 == pair }
+                            mix.swappedPairs.removeAll { $0 == pair }
+                        } else {
+                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+                        }
                     }
                 } label: {
                     let title = String(localized: "Outputs \(model.pairLabel(pair))")

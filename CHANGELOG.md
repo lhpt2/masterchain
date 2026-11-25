@@ -14,7 +14,8 @@ version uses too.
 - Fewer audio dropouts: when audio is set up, every running application that uses audio and
   every MasterChain device gets a dormant tap right away (six places stay free). Capturing one
   of them later takes that tap over – the aggregate device isn't reconfigured, also the first
-  time.
+  time. An application started while audio runs gets its dormant tap when it starts (a
+  moment later, once for all its processes) – then, not when it is first captured.
 - Stereo mix "All interfaces": processes that play only to MasterChain devices are left out of
   it (their devices are captured on their own), checked every two seconds.
 - Settings window: the search finds single settings (a list of them with their category; a

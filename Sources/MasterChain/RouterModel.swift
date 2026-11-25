@@ -1026,6 +1026,11 @@ final class RouterModel: ObservableObject {
         effectsWindow.showBrowser(pair: pair)
     }
 
+    /// Opens the effects window with the plugin browser, to replace an effect.
+    func replaceEffectWithBrowser(_ slotID: UUID, in pair: Int) {
+        effectsWindow.showBrowser(pair: pair, replacing: slotID)
+    }
+
     func updateSlot(_ id: UUID, in pair: Int, _ change: (inout EffectSlot) -> Void) {
         updateChain(for: pair) { chain in
             guard let index = chain.firstIndex(where: { $0.id == id }) else { return }

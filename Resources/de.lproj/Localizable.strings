@@ -638,3 +638,5 @@
 "Input gain before the effect chain (double-click the knob: 0 dB)" = "Eingangsverstärkung vor der Effektkette (Doppelklick auf den Regler: 0 dB)";
 "Gain" = "Gain";
 "Click to open, drag to move (⌘: duplicate)" = "Klicken zum Öffnen, ziehen zum Verschieben (⌘: duplizieren)";
+"Open" = "Öffnen";
+"Turn on" = "Einschalten";

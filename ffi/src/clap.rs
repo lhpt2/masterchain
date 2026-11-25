@@ -312,6 +312,126 @@ pub unsafe extern "C" fn mc_clap_latency(clap: *mut McClap) -> u32 {
     guarded(0, || clap.as_ref().map_or(0, |c| c.plugin.latency()))
 }
 
+// --- Plugin windows (macOS: embedded into an NSView of the app) --------------------------
+
+/// Whether the effect has a window to embed. Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_supported(clap: *mut McClap) -> bool {
+    guarded(false, || clap.as_ref().is_some_and(|c| c.plugin.has_gui()))
+}
+
+/// Puts the effect's window into `nsview` (an NSView) and shows it; its size in points goes to
+/// `width` and `height`. False if it couldn't (why: `error`, `error_size` bytes; may be null).
+/// Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_open(clap: *mut McClap, nsview: *mut std::ffi::c_void, width: *mut u32, height: *mut u32,
+                                          error: *mut c_char, error_size: usize) -> bool {
+    guarded(false, || {
+        let Some(c) = clap.as_ref() else { return false };
+        match c.plugin.open_gui_in(nsview) {
+            Ok((w, h)) => {
+                if let Some(width) = width.as_mut() {
+                    *width = w;
+                }
+                if let Some(height) = height.as_mut() {
+                    *height = h;
+                }
+                true
+            }
+            Err(message) => {
+                if !error.is_null() && error_size > 0 {
+                    let bytes = message.as_bytes();
+                    let n = bytes.len().min(error_size - 1);
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), error as *mut u8, n);
+                    *error.add(n) = 0;
+                }
+                false
+            }
+        }
+    })
+}
+
+/// Closes the effect's window. Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_close(clap: *mut McClap) {
+    guarded((), || {
+        if let Some(c) = clap.as_ref() {
+            c.plugin.close_gui();
+        }
+    })
+}
+
+/// Whether the user may resize the effect's window. Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_can_resize(clap: *mut McClap) -> bool {
+    guarded(false, || clap.as_ref().is_some_and(|c| c.plugin.gui_can_resize()))
+}
+
+/// Asks the effect's window for the size in `width` and `height` (points); they get the size it
+/// took. False if it didn't. Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_set_size(clap: *mut McClap, width: *mut u32, height: *mut u32) -> bool {
+    guarded(false, || {
+        let (Some(c), Some(w), Some(h)) = (clap.as_ref(), width.as_mut(), height.as_mut()) else { return false };
+        match c.plugin.set_gui_size(*w, *h) {
+            Some((nw, nh)) => {
+                *w = nw;
+                *h = nh;
+                true
+            }
+            None => false,
+        }
+    })
+}
+
+/// The size the effect asked its window to have since the last call (any thread). False if none.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_take_resize_request(clap: *mut McClap, width: *mut u32, height: *mut u32) -> bool {
+    guarded(false, || {
+        let (Some(c), Some(w), Some(h)) = (clap.as_ref(), width.as_mut(), height.as_mut()) else { return false };
+        match c.plugin.take_gui_resize_request() {
+            Some((nw, nh)) => {
+                *w = nw;
+                *h = nh;
+                true
+            }
+            None => false,
+        }
+    })
+}
+
+/// Whether the effect closed its window itself since the last call (any thread).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_gui_take_closed(clap: *mut McClap) -> bool {
+    guarded(false, || clap.as_ref().is_some_and(|c| c.plugin.take_gui_closed()))
+}
+
 /// Releases the app's handle; chains that still use the effect keep it until they are replaced.
 /// Main thread.
 ///

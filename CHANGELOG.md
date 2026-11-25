@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
 - CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
   it looked when it found none; one reload button for all formats.
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category

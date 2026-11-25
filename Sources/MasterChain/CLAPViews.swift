@@ -18,6 +18,10 @@ struct CLAPEditor: View {
                 Text(name).font(.headline)
                 Text("CLAP").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                if model.clapHasWindow(slotID) {
+                    Button("Open in window") { model.openJSFXGraphics(slotID) }
+                        .help("Show the plugin's own interface in a window")
+                }
                 Button("Replace…", action: onReplace)
             }
             if let error = model.jsfxErrors[slotID] {

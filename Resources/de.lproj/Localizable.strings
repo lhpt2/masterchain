@@ -513,3 +513,15 @@
 "%@ plays on %@ – click: off" = "%@ spielt auf %@ – Klick: aus";
 "%@ doesn't play on %@ – click: on" = "%@ spielt nicht auf %@ – Klick: an";
 "Input mixer" = "Eingangsmixer";
+"Routing Matrix" = "Routing-Matrix";
+"Matrix" = "Matrix";
+"The routing as a matrix: sources down, output channels across (swap left and right there too)" = "Das Routing als Matrix: Quellen untereinander, Ausgangskanäle nebeneinander (dort auch links und rechts tauschen)";
+"Stereo mix L" = "Stereomix L";
+"Stereo mix R" = "Stereomix R";
+"Stereo mix L+R" = "Stereomix L+R";
+"Inputs" = "Eingänge";
+"Mixes (L/R on the pair)" = "Mixe (L/R auf dem Paar)";
+"A channel plays one source of the stereo mix or an input (click again: off); mixes are added on the pair, through its chain. ⇄ swaps a pair's left and right." = "Ein Kanal spielt eine Quelle des Stereomixes oder einen Eingang (nochmal klicken: aus); Mixe kommen auf dem Paar dazu, durch seine Kette. ⇄ tauscht links und rechts eines Paars.";
+"Swap left and right of %@" = "Links und rechts von %@ tauschen";
+"%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
+"Play %@ on %lld" = "%@ auf %lld spielen";

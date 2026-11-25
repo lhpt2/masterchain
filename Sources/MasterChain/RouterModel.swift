@@ -1572,6 +1572,13 @@ final class RouterModel: ObservableObject {
         mixerWindow.show(model: self)
     }
 
+    let matrixWindow = RoutingMatrixWindow()
+
+    /// The routing as a matrix (as in REAPER): sources down, output channels across.
+    func showRoutingMatrix() {
+        matrixWindow.show(model: self)
+    }
+
     let graphWindow = AudioGraphWindow()
 
     /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
@@ -3346,6 +3353,21 @@ final class RouterModel: ObservableObject {
     }
 
     private var channelCount: Int { min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels) }
+
+    /// The selected interface's output channels MasterChain plays on.
+    var outputChannelCount: Int { channelCount }
+
+    /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
+    func swapChannels(ofPair pair: Int) {
+        let left = 2 * pair
+        let right = left + 1
+        guard right < channelCount else { return }
+        // Each plays what the other did (stereo mix L/R, mono, inputs).
+        let a = source(for: left)
+        let b = source(for: right)
+        setSource(b, for: left)
+        setSource(a, for: right)
+    }
 
     private func loadRoutes() {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]

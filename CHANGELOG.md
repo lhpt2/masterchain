@@ -20,6 +20,10 @@ version uses too.
   racks and the effects window show it), like the output pairs'. "Distinct colors
   automatically" (menu ⋯, or a color's popover): colors not chosen are spread evenly over all
   output pairs, mixes and the stereo mix, so each looks different.
+- Routing matrix (new small window; "Matrix" above the outputs in the menu), as in REAPER:
+  the output channels across, grouped by pair, what can play on them down – the stereo mix's
+  L, R and L+R and the inputs (a click chooses a channel's source, another click turns it off),
+  and the input mixes per pair (on or off). ⇄ swaps a pair's left and right.
 - Audio graph (new window; the graph button in the menu, "Graph…" in the mixer): the audio
   flow from the sources (applications, inputs, MasterChain devices) through the mixes and the
   stereo mix to the output pairs, each node with how many effects its chain runs and its

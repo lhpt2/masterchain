@@ -484,6 +484,8 @@ final class StereoRouter {
     private var lastStop: Date?
 
     func stop() {
+        pendingDormantTaps?.cancel()
+        pendingDormantTaps = nil
         exclusionTimer?.invalidate()
         exclusionTimer = nil
         removeListeners()
@@ -623,12 +625,11 @@ final class StereoRouter {
     /// Places kept free for captures that get a tap of their own later.
     private static let freeCapturePlaces = 6
 
-    /// Dormant taps, made with the aggregate: one for every running application that uses audio
-    /// and every MasterChain device, not captured now – a capture of one of them later takes its
-    /// tap over, and the aggregate (and what plays through it) isn't reconfigured even then.
-    private func addDormantTaps(processes: [(object: AudioObjectID, bundleID: String)], own: [AudioObjectID]) {
+    /// What could get a dormant tap now: the running applications that use audio and the
+    /// MasterChain devices, without a tap (captured or dormant).
+    private func dormantCandidates(processes: [(object: AudioObjectID, bundleID: String)]) -> [String] {
         let ownBundle = Bundle.main.bundleIdentifier
-        let captured = Set(capturedApps.map(Self.target))
+        let captured = Set(capturedApps.filter { !$0.isEmpty }.map(Self.target)).union(dormantTargets.values)
         var targets: [String] = []
         // Applications with a window (their helpers belong to them) that Core Audio knows.
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
@@ -642,20 +643,76 @@ final class StereoRouter {
             let target = "device:" + device.uid
             if !captured.contains(target) { targets.append(target) }
         }
+        return targets
+    }
+
+    /// Makes dormant taps for these (as many as there is room for), at the end of the captures'
+    /// places; returns the new taps' IDs.
+    @discardableResult
+    private func makeDormantTaps(_ targets: [String], processes: [(object: AudioObjectID, bundleID: String)],
+                                 own: [AudioObjectID]) -> [AudioObjectID] {
         let room = max(0, Self.maxApps - capturedApps.count - Self.freeCapturePlaces)
+        var made: [AudioObjectID] = []
         for target in targets.prefix(room) {
             let uuid = UUID()
-            guard let made = description(for: target, tap: (id: AudioObjectID(kAudioObjectUnknown), uuid: uuid, processes: [], channels: 0),
-                                         dormant: true, processes: processes, own: own) else { continue }
+            guard let tapDescription = description(for: target, tap: (id: AudioObjectID(kAudioObjectUnknown), uuid: uuid, processes: [], channels: 0),
+                                                   dormant: true, processes: processes, own: own) else { continue }
             var id = AudioObjectID(kAudioObjectUnknown)
-            guard AudioHardwareCreateProcessTap(made.description, &id) == noErr, id != kAudioObjectUnknown else { continue }
+            guard AudioHardwareCreateProcessTap(tapDescription.description, &id) == noErr, id != kAudioObjectUnknown else { continue }
             let channels = CA.tapChannelCount(id) ?? 2
             capturedApps.append("")
-            appTaps.append((id: id, uuid: uuid, processes: made.processes, channels: channels))
+            appTaps.append((id: id, uuid: uuid, processes: tapDescription.processes, channels: channels))
             dormantTargets[appTaps.count - 1] = target
+            made.append(id)
         }
+        return made
+    }
+
+    /// Dormant taps, made with the aggregate: one for every running application that uses audio
+    /// and every MasterChain device, not captured now – a capture of one of them later takes its
+    /// tap over, and the aggregate (and what plays through it) isn't reconfigured even then.
+    private func addDormantTaps(processes: [(object: AudioObjectID, bundleID: String)], own: [AudioObjectID]) {
+        makeDormantTaps(dormantCandidates(processes: processes), processes: processes, own: own)
         if !dormantTargets.isEmpty {
             NSLog("MasterChain: %ld dormant taps made with the aggregate (later captures change nothing)", dormantTargets.count)
+        }
+    }
+
+    /// An application started while audio runs: its dormant tap a moment later (its helper
+    /// processes come one by one; one change of the aggregate for all of them).
+    private var pendingDormantTaps: DispatchWorkItem?
+
+    private func scheduleDormantTapsForNewApps() {
+        pendingDormantTaps?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.addDormantTapsForNewApps() }
+        pendingDormantTaps = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    /// The applications that started since audio was set up (and use audio) get their dormant
+    /// tap now – the aggregate changes once, when the application starts, not later when it is
+    /// first captured.
+    private func addDormantTapsForNewApps() {
+        guard isRunning, aggregateID != kAudioObjectUnknown, tapID != kAudioObjectUnknown else { return }
+        let processes = CA.audioProcesses()
+        let candidates = dormantCandidates(processes: processes)
+        guard !candidates.isEmpty else { return }
+        let own = CA.processObject(for: getpid()).map { [$0] } ?? []
+        let saved = (capturedApps, appTaps, dormantTargets)
+        let made = makeDormantTaps(candidates, processes: processes, own: own)
+        guard !made.isEmpty else { return }
+        guard setTapList(appTaps) else {
+            // Core Audio didn't take it: as before (the application gets a tap when captured).
+            for id in made { AudioHardwareDestroyProcessTap(id) }
+            (capturedApps, appTaps, dormantTargets) = saved
+            return
+        }
+        layoutTaps()
+        NSLog("MasterChain: %ld dormant taps for applications started meanwhile", made.count)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.isRunning else { return }
+            self.layoutTaps()
+            self.verifyTapLayout()
         }
     }
 
@@ -988,12 +1045,12 @@ final class StereoRouter {
         listen(tap, kAudioTapPropertyFormat) {
             if (CA.tapChannelCount(tap) ?? tapChannels) != tapChannels { restart("tap format") }
         }
-        // Applications starting or quitting: the input mixes' taps follow.
-        if !appTaps.isEmpty {
-            listen(CA.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
-                guard let self, self.aggregateID == aggregate else { return }
-                self.followAppProcesses()
-            }
+        // Applications starting or quitting: the input mixes' taps follow, and an application
+        // that starts gets its dormant tap.
+        listen(CA.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
+            guard let self, self.aggregateID == aggregate else { return }
+            if !self.appTaps.isEmpty { self.followAppProcesses() }
+            self.scheduleDormantTapsForNewApps()
         }
         // Repeated overloads in the first minute: the device wasn't settled yet when it was set
         // up (typically at login). Later ones are left alone (a busy Mac, not a setup problem).

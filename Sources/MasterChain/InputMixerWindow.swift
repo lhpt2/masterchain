@@ -423,6 +423,8 @@ private struct StripBackground: ViewModifier {
     var fromLeading = false
     /// The width while its edge is dragged.
     @State private var dragWidth: CGFloat?
+    /// The mouse is over its edge.
+    @State private var hovering = false
 
     private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
 
@@ -442,34 +444,55 @@ private struct StripBackground: ViewModifier {
             }
     }
 
-    /// The right edge: drag to change the width, double-click (or its menu) for the default.
+    /// The edge: drag to change the width, double-click (or its menu) for the default. A zone
+    /// of 12 points at the strip's border (reaching into the gap to the next one), with a grip
+    /// that stands out when the mouse is over it.
     private func resizeHandle(_ key: String) -> some View {
-        Color.clear
-            .frame(width: 6)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(handleActive ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: handleActive ? 4 : 3, height: 36)
+        }
+        .frame(width: 12)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        // Into the gap between the strips (the next strip would cover more of it).
+        .offset(x: fromLeading ? -2 : 2)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeLeftRight.set()
+            case .ended:
+                hovering = false
+                if dragWidth == nil { NSCursor.arrow.set() }
             }
-            .gesture(DragGesture(minimumDistance: 1)
-                .onChanged { drag in
-                    let start = model.mixerStripWidth(key, default: defaultWidth)
-                    // Dragging the left edge to the left makes it wider.
-                    let change = fromLeading ? -drag.translation.width : drag.translation.width
-                    dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
-                                    RouterModel.stripWidthRange.upperBound)
-                }
-                .onEnded { _ in
-                    if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
-                    dragWidth = nil
-                })
-            .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
-            .contextMenu {
-                Button("Reset width") { model.setMixerStripWidth(nil, for: key) }
-                Button("Reset all strip widths") { model.resetMixerStripWidths() }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeLeftRight.set()
+                let start = model.mixerStripWidth(key, default: defaultWidth)
+                // Dragging the left edge to the left makes it wider.
+                let change = fromLeading ? -drag.translation.width : drag.translation.width
+                dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
+                                RouterModel.stripWidthRange.upperBound)
             }
-            .help("Drag to change the strip's width; double-click for its usual width")
+            .onEnded { _ in
+                if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
+                dragWidth = nil
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
+        .contextMenu {
+            Button("Reset width") { model.setMixerStripWidth(nil, for: key) }
+            Button("Reset all strip widths") { model.resetMixerStripWidths() }
+        }
+        .help("Drag to change the strip's width; double-click for its usual width")
+        .zIndex(2)
     }
+
+    private var handleActive: Bool { hovering || dragWidth != nil }
 }
 
 /// A source: its effect chain (shared by all its mixes), pan, mute, level fader with meter,

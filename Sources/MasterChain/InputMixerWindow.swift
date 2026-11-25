@@ -1058,8 +1058,9 @@ private struct VerticalFader: View {
     private let grabSlop: CGFloat = 3
 
     private enum Drag: Equatable {
-        /// Grabbed at the knob: where the mouse is relative to the knob's center.
-        case knob(offset: CGFloat)
+        /// Grabbed at the knob: where the mouse is relative to the knob's center, and the
+        /// value when it was grabbed (for the change shown while dragging).
+        case knob(offset: CGFloat, startDB: Double)
         /// Started elsewhere: ignored.
         case elsewhere
     }
@@ -1089,9 +1090,9 @@ private struct VerticalFader: View {
                         .frame(width: 24, height: thumbHeight)
                         .shadow(radius: 1, y: 1)
                         .offset(y: -travel * position)
-                    // While dragged: the value right above the knob.
-                    if case .knob = drag {
-                        Text(Self.valueText(db, range: range))
+                    // While dragged: the value right above the knob, and how much it changed.
+                    if case .knob(_, let startDB) = drag {
+                        Text(Self.valueText(db, range: range) + "  Δ " + Self.changeText(from: startDB, to: db, range: range))
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
                             .padding(.horizontal, 3)
@@ -1109,9 +1110,9 @@ private struct VerticalFader: View {
                             // The knob's center, from the top.
                             let center = geo.size.height - thumbHeight / 2 - travel * position
                             let offset = value.startLocation.y - center
-                            drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset) : .elsewhere
+                            drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset, startDB: db) : .elsewhere
                         }
-                        guard case .knob(let offset) = drag else { return }
+                        guard case .knob(let offset, _) = drag else { return }
                         let center = value.location.y - offset
                         let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
                         onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
@@ -1160,6 +1161,14 @@ private struct VerticalFader: View {
     private static func scaleText(_ value: Double, range: ClosedRange<Double>) -> String {
         if value <= range.lowerBound { return "-∞" }
         return value > 0 ? "+\(Int(value))" : "\(Int(value))"
+    }
+
+    /// The change during a drag in dB, with its sign ("±∞" to or from the bottom).
+    static func changeText(from start: Double, to db: Double, range: ClosedRange<Double>) -> String {
+        if start <= range.lowerBound, db <= range.lowerBound { return "0.0" }
+        if start <= range.lowerBound { return "+∞" }
+        if db <= range.lowerBound { return "-∞" }
+        return String(format: "%+.1f", db - start)
     }
 
     /// The value as in the tooltip: "-∞" at the bottom, else with one decimal and its sign.

@@ -811,6 +811,10 @@ final class RouterModel: ObservableObject {
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
             selectedUID = firstMulti.uid
         }
+        #if AUDIO_UNITS
+        // Audio Units of the extra folders, before the chains load them.
+        registerExtraAudioUnits()
+        #endif
         loadRoutes()
         loadVolumes()
         loadEffects()
@@ -3134,6 +3138,39 @@ final class RouterModel: ObservableObject {
     // MARK: Audio Units
 
     /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
+    /// More folders with Audio Units (AUv2 `.component` bundles), besides the ones macOS knows:
+    /// registered for MasterChain while it runs (see `AUFolders`).
+    @Published var auFolders: [String] = UserDefaults.standard.stringArray(forKey: "auFolders") ?? [] {
+        didSet {
+            defaults.set(auFolders, forKey: "auFolders")
+            extraAudioUnits = AUFolders.register(auFolders)
+        }
+    }
+    /// The Audio Units found in `auFolders`.
+    private var extraAudioUnits: [AUComponent] = []
+
+    /// Registers the Audio Units of `auFolders` (at launch, before chains load them).
+    func registerExtraAudioUnits() {
+        extraAudioUnits = AUFolders.register(auFolders)
+    }
+
+    func addAudioUnitFolder() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Add an Audio Unit folder")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        let new = panel.urls.map(\.path).filter { !auFolders.contains($0) }
+        if !new.isEmpty { auFolders += new }
+    }
+
+    /// Takes a folder out of the list (its Audio Units stay registered until MasterChain quits).
+    func removeAudioUnitFolder(_ folder: String) {
+        auFolders.removeAll { $0 == folder }
+    }
+
     func revealAudioUnitFolder() {
         let folder = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Audio/Plug-Ins/Components", isDirectory: true)
@@ -3149,11 +3186,17 @@ final class RouterModel: ObservableObject {
                                                                    componentManufacturer: 0, componentFlags: 0,
                                                                    componentFlagsMask: 0))
         }
-        return found.map { c in
+        let known = found.map { c in
             let d = c.audioComponentDescription
             return AUComponent(type: d.componentType, subtype: d.componentSubType, manufacturer: d.componentManufacturer,
                                name: c.name, manufacturerName: c.manufacturerName)
         }
+        // And the ones of the extra folders macOS doesn't list (effects only).
+        let effectTypes: Set<UInt32> = [kAudioUnitType_Effect, kAudioUnitType_MusicEffect]
+        let extra = extraAudioUnits.filter { unit in
+            effectTypes.contains(unit.type) && !known.contains { $0.isSamePlugin(as: unit) }
+        }
+        return (known + extra)
         .sorted { ($0.manufacturerName.lowercased(), $0.name.lowercased()) < ($1.manufacturerName.lowercased(), $1.name.lowercased()) }
     }
 

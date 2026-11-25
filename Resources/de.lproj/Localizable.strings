@@ -653,3 +653,6 @@
 "Window positions (plugin and rack windows)" = "Fensterpositionen (Plugin- und Rackfenster)";
 "%@: also on a MasterChain device – twice in the stereo mix" = "%@: auch auf einem MasterChain-Gerät – doppelt im Stereomix";
 "With “All interfaces”, the stereo mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't." = "Bei „Alle Interfaces“ nimmt der Stereomix diese Apps ganz – auch was sie auf ein MasterChain-Gerät schicken, das zusätzlich in seinem Mix spielt. Bei „Systemausgabe“ (oder einem Gerät) nicht.";
+"Add an Audio Unit folder" = "Audio-Unit-Ordner hinzufügen";
+"Add an Audio Unit folder…" = "Audio-Unit-Ordner hinzufügen…";
+"macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app." = "macOS findet Audio Units in /Library/Audio/Plug-Ins/Components und ~/Library/Audio/Plug-Ins/Components. AUv2-Plugins (.component) in den hier hinzugefügten Ordnern lädt MasterChain zusätzlich; AUv3-Plugins kommen mit ihrer App.";

@@ -460,6 +460,8 @@ struct RoutingView: View {
     let device: OutputDevice
     /// Interfaces with many outputs: show all, or only the first pairs (no scroll bar in the menu).
     @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    /// Routing one channel at a time instead of stereo pairs (shared with the routing matrix).
+    @AppStorage("routingMatrixSinglePoints") private var singleChannels = false
     private static let collapsedChannels = 8 // 4 pairs
 
     var body: some View {
@@ -474,6 +476,11 @@ struct RoutingView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
+                // The same switch as in the routing matrix.
+                Toggle("Channels individually", isOn: $singleChannels)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .help("Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only (also in the routing matrix).")
                 Menu("Presets") {
                     Button("Stereo on all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
                     Button("Only 1/2") { model.apply(.firstPairOnly) }

@@ -412,10 +412,11 @@ private struct RackPairView: View {
         #endif
     }
 
-    /// A mixer source's chain (not a pair's): no volume, no pair color.
+    /// A mixer source's or a mix's chain (not a pair's): no volume.
     private var isSourceChain: Bool { pair >= RouterModel.sourceChainBase }
 
-    private var color: Color? { isSourceChain ? nil : model.pairColor(pair) }
+    /// The pair's or the mix's color (mix sources have none of their own).
+    private var color: Color? { model.sourceIndex(ofChain: pair) != nil ? nil : model.pairColor(pair) }
 
     var body: some View {
         let chain = model.chain(for: pair)
@@ -425,7 +426,7 @@ private struct RackPairView: View {
             if !model.rackCompact {
                 HStack {
                     ChainBypassToggle(pair: pair)
-                    if !isSourceChain { PairColorDot(pair: pair) }
+                    if model.sourceIndex(ofChain: pair) == nil { PairColorDot(pair: pair) }
                     Text(model.pairLabel(pair)).font(.headline).monospacedDigit()
                     Spacer()
                     ChainsMenu(pair: pair, compact: true)

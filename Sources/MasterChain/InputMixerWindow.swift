@@ -500,6 +500,8 @@ private struct StripTop: ViewModifier {
 private struct StripBackground: ViewModifier {
     @EnvironmentObject private var model: RouterModel
     var highlighted = false
+    /// A mix's color (color coding on): its tint and frame.
+    var tint: Color? = nil
     /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
     var key: String?
     /// Resized at its left edge (strips at the window's right, like the stereo mix's).
@@ -520,8 +522,8 @@ private struct StripBackground: ViewModifier {
             .padding(6)
             .frame(width: width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12) : Color.secondary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(0.8) } ?? Color.secondary.opacity(0.25), lineWidth: tint == nil ? 1 : 1.5))
             .overlay(alignment: fromLeading ? .leading : .trailing) {
                 if let key { resizeHandle(key) }
             }
@@ -881,7 +883,11 @@ private struct MixStrip: View {
             StripHeader {
                 Image(systemName: "slider.vertical.3").resizable().scaledToFit()
             } title: {
-                MixNameField(mix: mix)
+                HStack(spacing: 2) {
+                    // Its color (any routing entity can have one).
+                    if let chain = model.mixChain(of: mix.id) { PairColorDot(pair: chain) }
+                    MixNameField(mix: mix)
+                }
             }
 
             MixFXList(mix: mix)
@@ -917,7 +923,8 @@ private struct MixStrip: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .modifier(StripBackground(highlighted: true, key: "mix-\(mix.id.uuidString)"))
+        .modifier(StripBackground(highlighted: true, tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
@@ -934,7 +941,10 @@ private struct MainMixStrip: View {
             StripHeader {
                 Image(systemName: "desktopcomputer").resizable().scaledToFit()
             } title: {
-                Text("Stereo mix")
+                HStack(spacing: 2) {
+                    PairColorDot(pair: RouterModel.stereoMixChain)
+                    Text("Stereo mix")
+                }
             }
             .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
 
@@ -969,7 +979,7 @@ private struct MainMixStrip: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .modifier(StripBackground(highlighted: true, key: "stereo", fromLeading: true))
+        .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo", fromLeading: true))
     }
 }
 

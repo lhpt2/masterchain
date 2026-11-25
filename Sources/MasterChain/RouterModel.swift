@@ -460,21 +460,58 @@ final class RouterModel: ObservableObject {
     @Published var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
     }
-    /// Chosen color per pair (pair index → color); missing pairs use their standard color.
+    /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
+    /// "mix:<ID>" → color); the others use their standard or automatic color.
     @Published private(set) var pairColors: [String: String] = [:] {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
-    /// The preset color of a pair, or `nil` if it has a custom color.
+    /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
+    /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
+    @Published var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+        didSet { defaults.set(distinctColors, forKey: "distinctColors") }
+    }
+
+    /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
+    /// the stereo mix included). Mix sources' chains have none of their own.
+    private func colorKey(_ pair: Int) -> String {
+        mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
+    }
+
+    /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
+    private var colorEntities: [Int] { Array(0..<pairCount) + mixChainIndices }
+
+    /// An entity's color when none was chosen: the standard colors in turn, or (`distinctColors`)
+    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
+    private func automaticColor(_ pair: Int) -> Color {
+        let entities = colorEntities
+        let index = entities.firstIndex(of: pair) ?? pair
+        guard distinctColors else { return PairColor.standard(for: index).color }
+        let count = max(entities.count, 1)
+        // Every other one half a step further on, so that neighbours aren't next to each other on
+        // the color wheel.
+        let ordered = index % 2 == 0 ? index / 2 : (count + 1) / 2 + index / 2
+        let hue = Double(ordered) / Double(count)
+        let dark = count > 12 && index % 3 == 2
+        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = pairColors[String(pair)] else { return .standard(for: pair) }
+        guard let saved = pairColors[colorKey(pair)] else {
+            if distinctColors { return nil }
+            return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
+        }
         return PairColor(rawValue: saved)
     }
 
-    /// The pair's color (preset or custom), whether or not color coding is on.
+    /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
-        if let saved = pairColors[String(pair)], let custom = PairColor.color(hex: saved) { return custom }
-        return (pairColorChoice(pair) ?? .standard(for: pair)).color
+        if let saved = pairColors[colorKey(pair)] {
+            if let custom = PairColor.color(hex: saved) { return custom }
+            if let preset = PairColor(rawValue: saved) { return preset.color }
+        }
+        return automaticColor(pair)
     }
 
     /// The pair's color, or `nil` if color coding is off.
@@ -483,12 +520,12 @@ final class RouterModel: ObservableObject {
     }
 
     func setPairColor(_ color: PairColor, for pair: Int) {
-        pairColors[String(pair)] = color.rawValue
+        pairColors[colorKey(pair)] = color.rawValue
     }
 
     /// Any color, e.g. from the color panel (saved as "#RRGGBB").
     func setCustomPairColor(_ color: NSColor, for pair: Int) {
-        pairColors[String(pair)] = PairColor.hex(color)
+        pairColors[colorKey(pair)] = PairColor.hex(color)
     }
 
     /// Opens the macOS color panel to pick any color for a pair; changes apply live.
@@ -500,7 +537,8 @@ final class RouterModel: ObservableObject {
         colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
         panel.setTarget(colorPanelTarget)
         panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
-        panel.title = String(localized: "Color of the outputs \(pairLabel(pair))")
+        panel.title = mix(ofChain: pair) != nil ? String(localized: "Color of \(pairLabel(pair))")
+            : String(localized: "Color of the outputs \(pairLabel(pair))")
         NSApp.activate()
         panel.orderFront(nil)
     }

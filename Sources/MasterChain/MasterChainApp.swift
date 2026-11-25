@@ -201,6 +201,9 @@ struct EffectsSummaryView: View {
 
             Menu {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
+                Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+                    .disabled(!model.colorCodePairs)
+                    .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()

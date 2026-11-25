@@ -6,6 +6,8 @@ import SwiftUI
 /// (Its own window isn't supported on the Mac yet.)
 struct CLAPEditor: View {
     @EnvironmentObject private var model: RouterModel
+    /// Its own interface here (or else the parameters as sliders), like for Audio Units.
+    @AppStorage("clapEditorShowsInterface") private var showsInterface = true
     let slotID: UUID
     let pluginID: String
     let name: String
@@ -19,6 +21,14 @@ struct CLAPEditor: View {
                 Text("CLAP").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if model.clapHasWindow(slotID) {
+                    Picker("", selection: $showsInterface) {
+                        Text("Interface").tag(true)
+                        Text("Controls").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Show the plugin's own interface or its parameters as sliders")
                     Button("Open in window") { model.openJSFXGraphics(slotID) }
                         .help("Show the plugin's own interface in a window")
                 }
@@ -31,7 +41,12 @@ struct CLAPEditor: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if let node = model.clapNode(slotID) {
-                CLAPParameterList(slotID: slotID, node: node, compact: false)
+                if showsInterface, node.hasGUI {
+                    CLAPInterfacePanel(slotID: slotID, node: node, place: "effects")
+                        .id(ObjectIdentifier(node)) // another instance → a new view
+                } else {
+                    CLAPParameterList(slotID: slotID, node: node, compact: false)
+                }
             } else {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -111,6 +126,101 @@ struct CLAPParameterList: View {
         }
     }
 }
+/// A CLAP effect's own interface in a place (effects window, rack, mixer strip), at its own size
+/// (scrolling where it is bigger), following the plugin when it resizes itself. One place at a
+/// time shows it; the others offer to show it there.
+struct CLAPInterfacePanel: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    let node: CLAPNode
+    /// "effects", "rack", a mixer strip's place.
+    let place: String
+    var maxHeight: CGFloat = 600
+    @State private var size = CGSize(width: 400, height: 240)
+    @State private var error: String?
+
+    var body: some View {
+        let owner = model.clapGUIOwners[slotID]
+        if let error {
+            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.caption)
+        } else if owner == place {
+            ScrollView([.horizontal, .vertical]) {
+                CLAPInterfaceEmbed(node: node, slotID: slotID, place: place, model: model,
+                                   onSize: { size = $0 }, onError: { error = $0 })
+                    .frame(width: size.width, height: size.height)
+            }
+            .frame(height: min(size.height, maxHeight) + 2)
+        } else if owner == nil {
+            // Free: it comes here.
+            Color.clear.frame(height: 30)
+                .onAppear { model.claimCLAPInterface(slotID, place: place) }
+        } else {
+            VStack(spacing: 4) {
+                Text(owner == "window" ? "The interface is shown in its window." : "The interface is shown in another place.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Show it here") { model.claimCLAPInterface(slotID, place: place) }
+                    .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+        }
+    }
+}
+
+private struct CLAPInterfaceEmbed: NSViewRepresentable {
+    let node: CLAPNode
+    let slotID: UUID
+    let place: String
+    let model: RouterModel
+    let onSize: (CGSize) -> Void
+    let onError: (String) -> Void
+
+    final class Coordinator {
+        var timer: Timer?
+        var release: (() -> Void)?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> FlippedView {
+        let view = FlippedView()
+        let (node, onSize, onError) = (self.node, self.onSize, self.onError)
+        // Never inside the SwiftUI update that makes the view.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                switch node.openGUI(in: view) {
+                case .success(let size): onSize(size)
+                case .failure(let error): onError(error.message)
+                }
+            }
+        }
+        // The plugin asking for another size.
+        context.coordinator.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if let requested = node.takeGUIResizeRequest() { onSize(node.setGUISize(requested) ?? requested) }
+            }
+        }
+        // Gone while it still showed the interface (not taken by another place): it closes.
+        let (model, slotID, place) = (self.model, self.slotID, self.place)
+        context.coordinator.release = {
+            guard model.clapGUIOwners[slotID] == place else { return }
+            node.closeGUI()
+            DispatchQueue.main.async { MainActor.assumeIsolated { model.releaseCLAPInterface(slotID, place: place) } }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: FlippedView, context: Context) {}
+
+    static func dismantleNSView(_ view: FlippedView, coordinator: Coordinator) {
+        coordinator.timer?.invalidate()
+        coordinator.timer = nil
+        MainActor.assumeIsolated { coordinator.release?() }
+    }
+}
+
 #if AUDIO_UNITS
 /// "Use the CLAP version" / "Use the Audio Unit version" – when the same plugin is installed in
 /// the other format (a menu entry; nothing otherwise).

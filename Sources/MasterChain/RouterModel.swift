@@ -1751,8 +1751,7 @@ final class RouterModel: ObservableObject {
             return false
             #endif
         case .clap:
-            // No CLAP windows on the Mac yet.
-            return false
+            return clapHasWindow(slot.id) && !reduceGraphics
         }
     }
 
@@ -2822,15 +2821,21 @@ final class RouterModel: ObservableObject {
         #endif
         #if CLAP
         if made == nil, let node = clapNode(slotID), node.hasGUI {
+            // The window takes the interface over (the place that showed it shows a note).
+            claimCLAPInterface(slotID, place: "window")
             var error: String?
             made = CLAPWindowController(
                 title: pluginWindowTitle(slotID), node: node, slotID: slotID, model: self,
                 placement: pluginWindowPlacement(slotID), onPlacementChange: onPlacementChange,
                 onClose: { [weak self] in
                     onClose()
+                    self?.releaseCLAPInterface(slotID, place: "window")
                     self?.captureAudioUnitStates() // its settings into the slot
                 }, error: &error)
-            if made == nil, let error { errorMessage = error }
+            if made == nil {
+                releaseCLAPInterface(slotID, place: "window")
+                if let error { errorMessage = error }
+            }
         }
         #endif
         guard let controller = made else { return }
@@ -3161,6 +3166,22 @@ final class RouterModel: ObservableObject {
             failedCLAP[slot.id] = (id, sampleRate)
             return nil
         }
+    }
+
+    /// Which place shows each CLAP effect's interface ("window", "effects", "rack", a mixer
+    /// strip's): a plugin has one interface, shown in one place at a time.
+    @Published private(set) var clapGUIOwners: [UUID: String] = [:]
+
+    /// Brings a CLAP effect's interface to `place` (its window closes if it showed it).
+    func claimCLAPInterface(_ slotID: UUID, place: String) {
+        guard clapGUIOwners[slotID] != place else { return }
+        if clapGUIOwners[slotID] == "window", place != "window" { jsfxGraphicsWindows[slotID]?.close() }
+        clapGUIOwners[slotID] = place
+    }
+
+    /// `place` no longer shows the interface (another place may take it).
+    func releaseCLAPInterface(_ slotID: UUID, place: String) {
+        if clapGUIOwners[slotID] == place { clapGUIOwners[slotID] = nil }
     }
 
     /// The running CLAP effect of a slot (nil while it isn't loaded).

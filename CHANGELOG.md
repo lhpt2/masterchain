@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
+  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
+  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
+  their size (at launch, with chains and scenes).
 - CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
   window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
   effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,

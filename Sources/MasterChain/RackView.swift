@@ -563,8 +563,17 @@ private struct RackSlotView: View {
                 jsfxLine // just the name (Audio Units are part of the Full version)
                 #endif
             case .clap:
-                // One line (no CLAP windows on the Mac yet); double-click edits it.
+                #if CLAP
+                // Its interface (not with "Reduce graphics load"); else one line.
+                if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
+                    CLAPInterfacePanel(slotID: slot.id, node: node, place: "rack", maxHeight: fitHeight)
+                        .id(ObjectIdentifier(node))
+                } else {
+                    jsfxLine
+                }
+                #else
                 jsfxLine
+                #endif
             }
         }
         .opacity(slot.bypassed ? 0.45 : 1)
@@ -855,6 +864,10 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let node = model.clapNode(slot.id) {
+                if node.hasGUI, !model.reduceGraphics {
+                    CLAPInterfacePanel(slotID: slot.id, node: node, place: "rack", maxHeight: fitHeight)
+                        .id(ObjectIdentifier(node))
+                }
                 DisclosureGroup("Controls", isExpanded: $showControls) {
                     CLAPParameterList(slotID: slot.id, node: node, compact: true)
                         .padding(.top, 4)

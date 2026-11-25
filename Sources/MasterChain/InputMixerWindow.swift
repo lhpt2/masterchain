@@ -57,8 +57,15 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
     }
 }
 
+/// The stereo mix panel's width (the mixes leave room for it at their end).
+private struct StereoWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct InputMixerView: View {
     @EnvironmentObject private var model: RouterModel
+    @State private var stereoWidth: CGFloat = 0
     @AppStorage("mixerMiniViews") private var showsMiniViews = true
     @State private var showsProcesses = false
 
@@ -99,7 +106,10 @@ struct InputMixerView: View {
                     .frame(maxWidth: 420, alignment: .trailing)
             }
             GeometryReader { geo in
-            HStack(alignment: .top, spacing: 10) {
+            // The stereo mix on the right, above the mixes (it grows to the left as its strips
+            // get wider; the mixes scroll beneath it, with room at their end to scroll each
+            // into view).
+            ZStack(alignment: .topTrailing) {
                 if model.inputMixes.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
@@ -115,15 +125,21 @@ struct InputMixerView: View {
                             }
                         }
                         .padding(.bottom, 8)
+                        .padding(.trailing, stereoWidth + 10)
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
                 }
-                Divider()
                 // Always on the right, like a master section: the stereo mix with its
-                // applications.
+                // applications – as wide as its strips, in front.
                 StereoMixGroup()
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.bottom, 8)
+                    .background(GeometryReader { panel in
+                        Color.clear.preference(key: StereoWidthKey.self, value: panel.size.width)
+                    })
+                    .zIndex(1)
             }
+            .onPreferenceChange(StereoWidthKey.self) { stereoWidth = $0 }
             // The faders as long as they may be (2/3 of the panel), the effects (and their views)
             // above them the rest.
             // The faders (with pan, mute/solo and the value) at most 2/3 of the panel's height.
@@ -275,25 +291,23 @@ private struct StereoMixGroup: View {
             // Which applications play is checked every two seconds.
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 let apps = model.stereoMixApps()
-                if !apps.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 4) {
-                            ForEach(apps) { source in
-                                SourceStrip(mix: model.stereoMix, source: source)
-                            }
-                        }
-                        .frame(maxHeight: .infinity, alignment: .top)
+                // All of them, side by side, as wide as they are (the panel grows to the left).
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(apps) { source in
+                        SourceStrip(mix: model.stereoMix, source: source)
                     }
-                    // Up to three strips wide (as wide as they are), the others scroll.
-                    .frame(maxWidth: apps.prefix(3).reduce(0) { $0 + model.mixerStripWidth("source-\($1.id.uuidString)", default: 108) + 4 })
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
             MainMixStrip()
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
+        // Opaque: the mixes may scroll beneath it.
         .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .windowBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        .shadow(color: .black.opacity(0.15), radius: 4, x: -2)
         .dropDestination(for: String.self) { items, _ in
             model.dropInMixer(items, on: nil)
         } isTargeted: { targeted = $0 }

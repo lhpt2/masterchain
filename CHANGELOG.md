@@ -9,15 +9,32 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.4.1 – 2026-11-25 (`feature-firefox-tabs`)
+
+1.4 plus:
+
+- The Firefox extension MasterChain Tabs 1.4.1 (`Extensions/firefox`, `make firefox`; its own
+  changelog there): sends a tab to a MasterChain device, also script-made media and Web Audio;
+  offers the devices added in MasterChain (Tab 5–16) too.
+
+## 1.4 – 2026-11-25
+
+### MasterChain devices (from `feature-firefox-tabs`, now in the main line)
+
+- Audio devices other applications can play to ("MasterChain Tab 1–4", made in the mixer's
+  "MasterChain devices" menu or *Add source*): whatever an application plays to one is
+  captured on its own, as a mixer source – an app's output setting (Discord, Zoom, OBS, …), a
+  browser tab (with the Firefox extension on `feature-firefox-tabs`). Renamable; strips of
+  devices nothing plays to are hidden ("Show idle MasterChain devices").
+- More than the standard four (up to 16): "Add a MasterChain device" in the same menu, and
+  "Remove" for the added ones; the standard Tab 1–4 stay.
+
+### Mixer and audio
 
 - Fewer audio dropouts when captures change: an application or device no longer captured keeps
   its tap (dormant: not muted, nothing taken from the stereo mix), and a capture of it later
   takes that tap over – also an application moved between the stereo mix and a mix. The
   aggregate device is reconfigured only for something captured for the first time.
-- MasterChain devices (`feature-firefox-tabs`): more than the standard four (up to 16), added
-  in the mixer's "MasterChain devices" menu ("Add a MasterChain device") and removable there
-  ("Remove"); the standard Tab 1–4 stay. The Firefox extension offers the added ones too.
 - Mixer: power buttons (bypass) for the effects in the strips; the strips' widths can be
   changed by dragging their right edge (double-click or its menu: back to the usual width).
 - Mixer: mix names lose spaces at their start and end (taken over on Return or when leaving
@@ -69,6 +86,7 @@ version uses too.
 - Drag sources between mixes, or onto the stereo mix to take them out.
 - Scenes include the input mixer (mixes, stereo mix, the sources' chains).
 - Diagnosis: the audio processes (where each plays), the captures and their channel order.
+
 
 ### Other
 

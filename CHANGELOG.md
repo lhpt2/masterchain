@@ -26,7 +26,8 @@ version uses too.
 - Racks: resizing a rack window by hand scales its plugins with it – those at a fixed zoom (their
   zoom changes), and those that fit the rack (their highest size, and the EQ curve's default
   height, per rack). The window no longer jumps back to the plugins' width while it is
-  resized.
+  resized; afterwards its height follows what the scaled plugins need (smaller when the
+  panels don't need the height).
 
 ## 1.4.1 – 2026-11-25 (`feature-firefox-tabs`)
 

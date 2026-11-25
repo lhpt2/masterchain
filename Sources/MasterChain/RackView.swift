@@ -25,6 +25,8 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     /// A height or width the content asked for during a resize by hand (applied after it).
     private var pendingHeight: CGFloat?
     private var pendingWidth: CGFloat?
+    /// The height the content needs, as last reported.
+    private var contentHeight: CGFloat = 0
 
     /// `pair == nil` and `sourceChain == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, sourceChain: String? = nil, onClose: @escaping () -> Void) {
@@ -104,6 +106,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, contentHeight > 0 else { return }
+                self.contentHeight = contentHeight
                 if self.window.inLiveResize {
                     self.pendingHeight = contentHeight
                     return
@@ -181,9 +184,9 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         resizeStart = nil
-        // What the content asked for meanwhile, only if it needs more than the window has now
-        // (the size you gave it stays; the panels fill it).
-        if let height = pendingHeight, height > window.contentLayoutRect.height + 1 { fitHeight(to: height) }
+        // The height follows what the scaled content needs: smaller if the panels don't need the
+        // height, larger if they need more (at most the screen).
+        if let height = pendingHeight ?? (contentHeight > 0 ? contentHeight : nil) { fitHeight(to: height) }
         if let width = pendingWidth, width > window.contentLayoutRect.width + 1 { fitWidth(to: width) }
         pendingHeight = nil
         pendingWidth = nil

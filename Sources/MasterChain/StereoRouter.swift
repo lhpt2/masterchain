@@ -621,14 +621,16 @@ final class StereoRouter {
         return own + (appProcesses.flatMap { $0 } + onMasterChainDevices()).sorted()
     }
 
-    /// Capturing every interface: the processes that play to a MasterChain device (a browser's
-    /// tab sent to one, an app set to one) – their devices are captured on their own, the global
-    /// tap would take them a second time. What such a process plays elsewhere too plays there
-    /// as without MasterChain (the global tap can only leave out whole processes).
+    /// Capturing every interface: the processes that play only to MasterChain devices (a
+    /// browser's tab sent to one, an app set to one) – their devices are captured on their own,
+    /// the global tap would take them a second time. A process that plays elsewhere too stays in
+    /// it (the global tap can only leave out whole processes): what it sends to a MasterChain
+    /// device is then in the stereo mix too (the mixer says so, see
+    /// `MasterChainDevices.alsoPlayingElsewhere`).
     private func onMasterChainDevices() -> [AudioObjectID] {
         guard capturesAll else { return [] }
         return CA.audioProcessInfos().filter { process in
-            process.outputDevices.contains { $0.hasPrefix(MasterChainDevices.uidPrefix) }
+            !process.outputDevices.isEmpty && process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) }
         }.map(\.object)
     }
 

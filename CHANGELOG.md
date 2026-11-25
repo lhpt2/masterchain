@@ -24,6 +24,8 @@ version uses too.
   the effects below.
 - Mixer: the faders (with pan, mute/solo and the value) take at most 60 % of the panel's
   height (was 2/3).
+- Mixer: faders move only when dragged by their knob (without jumping to the mouse); a click
+  beside the knob does nothing. Double-click: 0 dB.
 - Mixer: plugin views on or off per effect and strip (eye button at the effect, or its menu;
   also all of a strip at once), instead of one "Plugin views" switch for the whole mixer.
 

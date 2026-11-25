@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: an effect's context menu (on its name) opens, bypasses, replaces (the plugin browser)
+  or removes it.
 - Audio Units (Full): an interface moves between places (effects window, its own window, rack,
   mixer) as it is, without leaving a window: a place that gives it up parks it in an invisible
   window. No new interface is asked for, and the unit isn't loaded anew. (The old way:

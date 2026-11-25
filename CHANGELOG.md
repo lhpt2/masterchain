@@ -6,7 +6,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 (`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
 (and the larger ones) only.
 
-## Unreleased
+## 1.0.2 – 2026-11-25 (Minimal)
 
 From `rust-foundation` (what applies to these editions):
 

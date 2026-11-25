@@ -510,3 +510,6 @@
 "%lld FX (bypassed)" = "%lld FX (umgangen)";
 "Remove from %@" = "Aus %@ entfernen";
 "Off outputs %@" = "Nicht auf Ausgängen %@";
+"%@ plays on %@ – click: off" = "%@ spielt auf %@ – Klick: aus";
+"%@ doesn't play on %@ – click: on" = "%@ spielt nicht auf %@ – Klick: an";
+"Input mixer" = "Eingangsmixer";

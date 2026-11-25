@@ -58,12 +58,6 @@ private struct GraphEdge: Hashable {
     let colorKey: Int?
 }
 
-/// The graph's own size (unscaled), to fit it into the window.
-private struct GraphSizeKey: PreferenceKey {
-    static let defaultValue: CGSize = .zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
-}
-
 struct AudioGraphView: View {
     @EnvironmentObject private var model: RouterModel
     /// The graph's size at 100 %.
@@ -85,7 +79,8 @@ struct AudioGraphView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // The graph scales with the window (50–200 %); beyond that it scrolls.
+            // The graph grows with the window (up to 250 %); a window smaller than the graph at
+            // 100 % scrolls.
             GeometryReader { space in
             let scale = fitScale(graphSize, into: space.size)
             ScrollView([.horizontal, .vertical]) {
@@ -126,22 +121,28 @@ struct AudioGraphView: View {
                     }
                 }
                 .fixedSize()
-                .background(GeometryReader { g in Color.clear.preference(key: GraphSizeKey.self, value: g.size) })
+                // Its size at 100 %, read directly (a preference didn't get out of the scroll view).
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { graphSize = g.size }
+                        .onChange(of: g.size) { graphSize = g.size }
+                })
                 .scaleEffect(scale, anchor: .topLeading)
-                .frame(width: graphSize.width * scale, height: graphSize.height * scale, alignment: .topLeading)
+                // The scaled size, so the scroll view knows what there is to scroll.
+                .frame(width: max(graphSize.width * scale, 1), height: max(graphSize.height * scale, 1), alignment: .topLeading)
             }
             .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             }
-            .onPreferenceChange(GraphSizeKey.self) { graphSize = $0 }
         }
         .padding(14)
     }
 
-    /// The scale that fits the graph into the space (50–200 %).
+    /// The scale that fits the graph into the space: never below 100 % (then it scrolls), up
+    /// to 250 %.
     private func fitScale(_ size: CGSize, into space: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0, space.width > 0, space.height > 0 else { return 1 }
-        return min(max(min(space.width / size.width, space.height / size.height), 0.5), 2)
+        return min(max(min(space.width / size.width, space.height / size.height), 1), 2.5)
     }
 
     private func column<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

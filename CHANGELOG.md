@@ -13,6 +13,8 @@ version uses too.
 
 - Menu: the small output matrix in each pair's card goes across – the pair's channels down, the
   stereo mix and up to six mixes across (each with its L and R).
+- Plugin windows (JSFX, Audio Unit, EQ): a power button (on/off, bypass) in the title bar,
+  left of the outputs' badge.
 - Minimal title bars: switching the setting applies it to every plugin window again (a plugin's
   own choice holds until then).
 - JSFX plugin windows: a single click no longer counts as a double-click (e.g. ReEQ adding

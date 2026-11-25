@@ -50,7 +50,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.addTitlebarAccessoryViewController(accessory)
 
         let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 70, height: 28)
+        badge.frame.size = NSSize(width: 92, height: 28)
         let badgeAccessory = NSTitlebarAccessoryViewController()
         badgeAccessory.view = badge
         badgeAccessory.layoutAttribute = .leading

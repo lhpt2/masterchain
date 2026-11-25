@@ -774,7 +774,7 @@ final class RouterModel: ObservableObject {
             // After the device and chains are set up, so the racks show the plugins' graphics.
             // Without taking focus from the app you're using.
             DispatchQueue.main.async { [weak self] in
-                for key in openRacks { self?.showRack(pair: Self.rackPair(key: key), activate: false) }
+                for key in openRacks { self?.showRack(key: key, activate: false) }
             }
         }
     }
@@ -2302,21 +2302,40 @@ final class RouterModel: ObservableObject {
 
     // MARK: Racks
 
-    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair.
+    /// Key of a rack window: "all" for all chains, "pair-N" for the chain of one pair,
+    /// "source-<chain key>" for the chain of a mixer source (its strip).
     static func rackKey(pair: Int?) -> String {
         pair.map { "pair-\($0)" } ?? "all"
     }
+
+    static func rackKey(sourceChain key: String) -> String { "source-" + key }
 
     static func rackPair(key: String) -> Int? {
         key.hasPrefix("pair-") ? Int(key.dropFirst(5)) : nil
     }
 
-    func rackPlacement(pair: Int?) -> RackPlacement {
-        rackPlacements[Self.rackKey(pair: pair)] ?? .normal
+    /// The chain key of a mixer source's rack.
+    static func rackSourceChain(key: String) -> String? {
+        key.hasPrefix("source-") ? String(key.dropFirst(7)) : nil
+    }
+
+    /// The chain index of a mixer source's chain by its key (it moves when the mixes change);
+    /// nil if no source runs through it now.
+    func chainIndex(ofSourceChain key: String) -> Int? {
+        mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
+    }
+
+    func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
+
+    func rackPlacement(key: String) -> RackPlacement {
+        rackPlacements[key] ?? .normal
     }
 
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
-        let key = Self.rackKey(pair: pair)
+        setRackPlacement(placement, key: Self.rackKey(pair: pair))
+    }
+
+    func setRackPlacement(_ placement: RackPlacement, key: String) {
         rackPlacements[key] = placement
         #if !MINIMAL
         rackWindows[key]?.apply(placement)
@@ -2326,28 +2345,43 @@ final class RouterModel: ObservableObject {
     /// Opens a rack window: all chains side by side (`pair == nil`) or one pair's chain.
     /// Open racks reopen at launch (e.g. as desktop widgets).
     func showRack(pair: Int? = nil, activate: Bool = true) {
+        showRack(key: Self.rackKey(pair: pair), activate: activate)
+    }
+
+    /// Opens the rack window of a mixer source's chain (its strip; a stereo mix application
+    /// gets its settings for that first).
+    func showSourceRack(_ source: MixSource, in mix: UUID) {
+        if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source.id }) {
+            stereoMix.sources.append(source)
+        }
+        showRack(key: Self.rackKey(sourceChain: source.chainKey))
+    }
+
+    /// Opens a rack window by its key (see `rackKey`); nothing if what it shows isn't there
+    /// (a pair the device doesn't have, a source in no mix).
+    private func showRack(key: String, activate: Bool = true) {
         #if !MINIMAL
+        let pair = Self.rackPair(key: key)
+        let sourceChain = Self.rackSourceChain(key: key)
         if let pair, pair >= pairCount { return }
-        let key = Self.rackKey(pair: pair)
-        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair) { [weak self] in
+        if let sourceChain, chainIndex(ofSourceChain: sourceChain) == nil { return }
+        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair, sourceChain: sourceChain) { [weak self] in
             guard let self else { return }
             self.rackWindows[key] = nil
             self.saveOpenRacks()
         }
         rackWindows[key] = rack
-        rack.show(placement: rackPlacement(pair: pair), activate: activate)
+        rack.show(placement: rackPlacement(key: key), activate: activate)
         saveOpenRacks()
         #endif
     }
 
-    /// Opens a pair's rack window at a saved position, size and placement.
-    /// Opens a rack window ("all" or "pair-N") at a saved position, size and placement.
+    /// Opens a rack window ("all", "pair-N", "source-…") at a saved position, size and placement.
     private func restoreRack(key: String, _ state: ChainPreset.RackWindowState) {
         #if !MINIMAL
-        let pair = Self.rackPair(key: key)
-        if let pair, pair >= pairCount { return }
+        if let pair = Self.rackPair(key: key), pair >= pairCount { return }
         if let placement = RackPlacement(rawValue: state.placement) { rackPlacements[key] = placement }
-        showRack(pair: pair, activate: false)
+        showRack(key: key, activate: false)
         rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
         #endif
     }

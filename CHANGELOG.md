@@ -15,6 +15,9 @@ version uses too.
   their value; while one is dragged, its value and the change since it was grabbed (Δ) show right
   above the knob.
 - Mixer: the values under the faders and above their knobs with their unit (dB).
+- Racks for the mixer's strips: a source's effect chain in a rack window of its own (the
+  rack button in its FX row, or "Rack…" in its menu), like a pair's – it follows the source
+  when the mixes change, reopens at launch and is kept with scenes.
 - Racks: the chains' panels (with their colored frames) fill the rack window's height and grow
   and shrink with the window.
 - Racks: resizing a rack window by hand scales its plugins with it – those at a fixed zoom (their

@@ -485,3 +485,6 @@
 "Reset width" = "Breite zurücksetzen";
 "Reset all strip widths" = "Alle Strip-Breiten zurücksetzen";
 "Drag to change the strip's width; double-click for its usual width" = "Ziehen ändert die Breite des Strips; Doppelklick setzt die übliche Breite";
+"Rack…" = "Rack …";
+"This source is in no mix any more." = "Diese Quelle ist in keinem Mix mehr.";
+"The source's effect chain in a rack window of its own" = "Die Effektkette der Quelle in einem eigenen Rack-Fenster";

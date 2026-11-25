@@ -1099,7 +1099,7 @@ final class RouterModel: ObservableObject {
                 if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
             } else {
                 mix.outputPairs.removeAll { $0 == pair }
-                mix.swappedPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
             }
         }
     }
@@ -1107,15 +1107,13 @@ final class RouterModel: ObservableObject {
     /// Lets an input mix play on a pair swapped (its right on the pair's left) or not; it plays
     /// there then too.
     func setMixSwapped(_ index: Int, onPair pair: Int, _ swapped: Bool) {
+        setMixRoutes(index, onPair: pair, swapped ? InputMix.RouteBit.swapped : InputMix.RouteBit.straight)
+    }
+
+    /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
+    func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
         guard index < inputMixes.count else { return }
-        updateMix(inputMixes[index].id) { mix in
-            if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
-            if swapped {
-                if !mix.swappedPairs.contains(pair) { mix.swappedPairs = (mix.swappedPairs + [pair]).sorted() }
-            } else {
-                mix.swappedPairs.removeAll { $0 == pair }
-            }
-        }
+        updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
     }
 
     /// Whether a pair plays the Mac's mix (L, R or L+R on one of its channels).
@@ -3384,14 +3382,21 @@ final class RouterModel: ObservableObject {
         let left = 2 * pair
         let right = left + 1
         guard right < channelCount else { return }
-        // Each plays what the other did (stereo mix L/R, mono, inputs), and the mixes on it
-        // play swapped (or no more).
+        // Each plays what the other did (stereo mix L/R, mono, inputs).
         let a = source(for: left)
         let b = source(for: right)
         setSource(b, for: left)
         setSource(a, for: right)
+        // The mixes' points: what went to the pair's left goes to its right, and back.
         for index in mixes(onPair: pair) {
-            setMixSwapped(index, onPair: pair, !inputMixes[index].isSwapped(onPair: pair))
+            let bits = inputMixes[index].routes(onPair: pair)
+            typealias Bit = InputMix.RouteBit
+            var swapped = 0
+            if bits & Bit.leftToLeft != 0 { swapped |= Bit.leftToRight }
+            if bits & Bit.leftToRight != 0 { swapped |= Bit.leftToLeft }
+            if bits & Bit.rightToLeft != 0 { swapped |= Bit.rightToRight }
+            if bits & Bit.rightToRight != 0 { swapped |= Bit.rightToLeft }
+            setMixRoutes(index, onPair: pair, swapped)
         }
     }
 

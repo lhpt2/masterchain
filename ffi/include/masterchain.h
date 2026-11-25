@@ -189,6 +189,12 @@ void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, ui
  * channel and back. Live. */
 void mc_engine_set_mix_swapped(McEngine *engine, size_t mix, uint64_t swapped_pairs);
 
+/* Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
+ * pair's left, left to right, right to left, right to right. Pairs with none set play as they
+ * are (left to left, right to right). Live. */
+void mc_engine_set_mix_routes(McEngine *engine, size_t mix, uint64_t left_to_left, uint64_t left_to_right,
+                              uint64_t right_to_left, uint64_t right_to_right);
+
 /* A mix source's peaks after its chain since the last call (linear). */
 void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, float *right);
 

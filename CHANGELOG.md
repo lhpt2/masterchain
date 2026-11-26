@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview columns: plugins whose interface is higher than wide, docked one after the other, stand
+  side by side and share the column's width (column menu: "Tall plugins side by side", on by
+  default); the width fit counts them so.
 - Overview widths: columns and rows without a width of their own share the window's width evenly.
   The first effect or rack in an empty one makes it as wide as needed for its effects to fill the
   height up to the mixer – if there is room and their graphics don't get too small; else it keeps

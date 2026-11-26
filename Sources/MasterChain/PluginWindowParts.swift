@@ -150,3 +150,78 @@ enum ScrollBar {
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
     }
 }
+
+/// What every plugin window has, whatever the plugin's format (EQ, JSFX, Audio Unit, CLAP): the
+/// buttons on the right of the title bar (gain staging, placement, minimal title bar), the
+/// pair's badge on the left, the tint in the pair's color, the placement, ⌘-drag to move. One
+/// place for all of them, so the windows stay alike.
+@MainActor
+final class PluginWindowChrome {
+    let accessory = NSTitlebarAccessoryViewController()
+    private var observers: [AnyCancellable] = []
+
+    init(window: NSWindow, state: PluginWindowState, slotID: UUID, model: RouterModel,
+         tint style: PairWindowTint.Style = .strong, showPlacementControls: Bool = true,
+         onHidePlacementControls: @escaping () -> Void = {},
+         onPlacementChange: @escaping (RackPlacement) -> Void, onChange: @escaping () -> Void) {
+        window.isReleasedWhenClosed = false
+        // ⌘-drag moves the window (its content may reach under a minimal title bar).
+        CommandDragMovesWindow.install(on: window)
+
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
+        bar.frame.size = bar.fittingSize
+        accessory.view = bar
+        accessory.layoutAttribute = .trailing
+        accessory.isHidden = !showPlacementControls
+        window.addTitlebarAccessoryViewController(accessory)
+
+        // Which outputs the plugin is on, in their color (follows moves between pairs).
+        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
+        badge.frame.size = NSSize(width: 92, height: 28)
+        let badgeAccessory = NSTitlebarAccessoryViewController()
+        badgeAccessory.view = badge
+        badgeAccessory.layoutAttribute = .leading
+        window.addTitlebarAccessoryViewController(badgeAccessory)
+
+        state.placement.apply(to: window)
+        observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak window] placement in
+            MainActor.assumeIsolated {
+                guard let window else { return }
+                placement.apply(to: window)
+                onPlacementChange(placement)
+                onChange()
+            }
+        })
+
+        // Tinted in the color of the plugin's outputs (follows color changes and moves).
+        let tint = { [weak window, weak model] in
+            guard let window, let model else { return }
+            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: window, style: style,
+                                 minimal: model.pluginMinimalTitleBar(slotID))
+        }
+        observers.append(model.objectWillChange.sink { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
+        })
+        tint()
+    }
+
+    func setPlacementControlsVisible(_ visible: Bool) {
+        accessory.isHidden = !visible
+    }
+}
+
+extension NSWindow {
+    /// Plugin windows resize like this whatever their format: for the plugin's own size, the
+    /// top-left corner stays (they grow down and right); for the gain staging strips
+    /// (`keepingCenter`), the middle stays, so the plugin doesn't move on screen.
+    func setPluginContentSize(_ size: NSSize, keepingCenter: Bool = false) {
+        let current = contentRect(forFrameRect: frame).size
+        guard abs(current.width - size.width) > 0.5 || abs(current.height - size.height) > 0.5 else { return }
+        let old = frame
+        setContentSize(size)
+        var new = frame
+        new.origin.y = old.maxY - new.height
+        new.origin.x = keepingCenter ? old.midX - new.width / 2 : old.minX
+        setFrame(new, display: true)
+    }
+}

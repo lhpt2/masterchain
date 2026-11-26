@@ -2797,8 +2797,10 @@ final class RouterModel: ObservableObject {
             made = AUWindowController(
                 title: pluginWindowTitle(slotID), unit: unit, slotID: slotID, model: self,
                 placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
                 showGainStaging: pluginWindowGainStaging.contains(slotID),
                 onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onHidePlacementControls: onHide,
                 onClose: { [weak self] in
                     onClose()
                     self?.captureAudioUnitStates()

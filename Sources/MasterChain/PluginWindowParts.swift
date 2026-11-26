@@ -48,6 +48,7 @@ struct PluginWindowAccessory: View {
             if let slotID {
                 PluginMinimalTitleBarToggle(slotID: slotID)
                 PluginReloadButton(slotID: slotID)
+                PluginScaleToggle(slotID: slotID)
             }
             Picker("Placement", selection: $state.placement) {
                 ForEach(RackPlacement.allCases) { placement in
@@ -63,6 +64,27 @@ struct PluginWindowAccessory: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
+    }
+}
+
+/// An Audio Unit's interface scaled (default) or at its own size – for plugins that draw
+/// wrongly when scaled.
+struct PluginScaleToggle: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+
+    var body: some View {
+        #if AUDIO_UNITS
+        if case .audioUnit = model.locateSlot(slotID)?.slot.kind {
+            Toggle(isOn: Binding(get: { !model.audioUnitScales(slotID) },
+                                 set: { model.setAudioUnitScales(!$0, for: slotID) })) {
+                Image(systemName: "1.magnifyingglass")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show the plugin's interface at its own size, not scaled (for plugins that draw wrongly when scaled)")
+        }
+        #endif
     }
 }
 

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: MasterChain's channels (counts, placeholders) are its own, apart from the
+  aggregate device; that one is optional ("Also as a device for other applications").
 - Combined interfaces: each interface's number of outputs and inputs set by hand (more than it has:
   placeholders; fewer: the rest left out), and channels without any interface ("Add channels
   without an interface"), placed anywhere in the order.

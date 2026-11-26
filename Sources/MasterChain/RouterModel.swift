@@ -4366,7 +4366,7 @@ final class RouterModel: ObservableObject {
     func refreshDevices() {
         let previousCount = selectedDevice?.outputChannels
         syncInterfaceCombination()
-        devices = CA.outputDevices()
+        var devices = CA.outputDevices()
         // The combination is there even when none of its interfaces is (its channels are
         // placeholders then): MasterChain keeps playing on it.
         if let combination = InterfaceCombination.current, !combination.members.isEmpty,
@@ -4376,6 +4376,8 @@ final class RouterModel: ObservableObject {
                                         channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: InterfaceCombination.uid, inputs: false),
                                         inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: InterfaceCombination.uid, inputs: true)))
         }
+        // Set only when changed: every setting redraws the whole interface.
+        if devices != self.devices { self.devices = devices }
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
             loadVolumes()

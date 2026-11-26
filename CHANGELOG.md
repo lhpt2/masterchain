@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units "As a picture": a release always reaches the plugin (buttons such as Luftikus's
+  frequency switches took one click and then none until the window was focused anew); a place the
+  interface has moved away from no longer catches the mouse (the overview's rows); entering is
+  handed on too.
 - Combined interfaces: the layout stays as set up – an interface's number of channels is kept even
   when it has fewer now (also gaps: those channels play into placeholders until it has them) or
   more (left out); "take its channels now" (in Settings) changes it on purpose.

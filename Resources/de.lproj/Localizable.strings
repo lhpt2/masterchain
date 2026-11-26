@@ -747,3 +747,10 @@
 "A column: its effects one below the other" = "Eine Spalte: ihre Effekte untereinander";
 "A row: its effects side by side, as high as the space above the mixer" = "Eine Reihe: ihre Effekte nebeneinander, so hoch wie der Platz über dem Mixer";
 "Show the mixer in the lower half" = "Mixer in der unteren Hälfte zeigen";
+"Views" = "Ansichten";
+"No saved views yet" = "Noch keine gespeicherten Ansichten";
+"Save current view…" = "Aktuelle Ansicht speichern …";
+"Replace" = "Ersetzen";
+"Save view" = "Ansicht speichern";
+"Save the columns, rows and mixer as a view, or show a saved one" = "Spalten, Reihen und Mixer als Ansicht speichern oder eine gespeicherte zeigen";
+"The columns and rows with their effects and racks, and the mixer half." = "Die Spalten und Reihen mit ihren Effekten und Racks sowie die Mixerhälfte.";

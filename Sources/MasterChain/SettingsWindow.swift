@@ -876,10 +876,20 @@ private struct CombinedChannelsColumn: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-                        ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
-                                         placeholder: combination.channelName(channel, inputs: inputs)
-                                            ?? String(localized: "Placeholder"))
-                            .id("\(inputs ? "in" : "out")\(number)")
+                        // On an interface's channel: that channel's name (the same everywhere);
+                        // a placeholder: a name of its own.
+                        if let device = channel.device, let index = channel.index {
+                            ChannelNameField(device: device, channel: index + 1, inputs: inputs,
+                                             placeholder: combination.members.first { $0.uid == device }.map { member in
+                                                 let names = inputs ? member.inputNames : member.outputNames
+                                                 return index < names.count ? "\(member.name): \(names[index])" : member.name
+                                             })
+                                .id("\(inputs ? "in" : "out")\(number)\(device)\(index)")
+                        } else {
+                            ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
+                                             placeholder: String(localized: "Placeholder"))
+                                .id("\(inputs ? "in" : "out")\(number)")
+                        }
                             .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {
                             var all = channels

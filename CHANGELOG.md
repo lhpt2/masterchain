@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Rack: "Interface" in the zoom menu shows only the interface (no "Controls" below it any more;
+  "Interface and controls" shows both).
 - Overview: dragging with the middle mouse button scrolls the column, row or rack under the mouse
   (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as

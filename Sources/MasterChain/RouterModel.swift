@@ -636,6 +636,14 @@ final class RouterModel: ObservableObject {
     /// Open rack windows by key.
     #if !MINIMAL
     private var rackWindows: [String: RackWindowController] = [:]
+
+    /// The chains' single views (windows of their own, a column or a row each), by chain key.
+    @Published var singleViews: [String: OverviewColumn] = (UserDefaults.standard.data(forKey: "singleViews")
+        .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:] {
+        didSet {
+            if let data = try? JSONEncoder().encode(singleViews) { defaults.set(data, forKey: "singleViews") }
+        }
+    }
     #endif
 
     /// Placement per JSFX plugin window (by slot), saved.

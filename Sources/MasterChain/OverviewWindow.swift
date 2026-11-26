@@ -955,7 +955,6 @@ private struct OverviewWindowsMenu: View {
     var body: some View {
         Menu {
             Button("Effects window") { open { model.showEffectsEditor() } }
-            Button("Rack") { open { model.showRack() } }
             Button("Input mixer") { open { model.showMixer() } }
             Divider()
             Button("Routing matrix") { open { model.showRoutingMatrix() } }
@@ -1076,9 +1075,17 @@ extension OverviewColumns {
 
 /// One column: its title (renamed in place), a menu to add effects, the effects with their
 /// graphics, one below the other (scrolling).
-private struct OverviewColumnView: View {
+struct OverviewColumnView: View {
     @EnvironmentObject private var model: RouterModel
     let column: OverviewColumn
+    /// A single view in a window of its own (its key: the chain's), not a column of the overview.
+    var standalone: String? = nil
+
+    /// Its settings as kept (in the overview's columns, or as the single view).
+    private var stored: OverviewColumn? {
+        if let standalone { return model.singleViews[standalone] }
+        return model.overviewColumns.first { $0.id == column.id }
+    }
     @Environment(\.overviewAvailableWidth) private var availableWidth
     @Environment(\.overviewAvailableHeight) private var availableHeight
     @State private var targeted = false
@@ -1096,7 +1103,7 @@ private struct OverviewColumnView: View {
                 Image(systemName: column.horizontal ? "rectangle.split.3x1" : "rectangle.split.1x2")
                     .foregroundStyle(.secondary)
                     // Dragged onto another column or row: put before it.
-                    .draggable(OverviewColumn.dragPrefix + column.id.uuidString)
+                    .draggable(standalone == nil ? OverviewColumn.dragPrefix + column.id.uuidString : "")
                     .help(column.horizontal ? Text("A row: its effects side by side – drag to put it elsewhere") : Text("A column: its effects one below the other – drag to put it elsewhere"))
                 TextField("Column", text: Binding(
                     get: { column.title },
@@ -1127,12 +1134,14 @@ private struct OverviewColumnView: View {
                             }
                         }
                     }
-                    let position = model.overviewColumns.firstIndex { $0.id == column.id } ?? 0
-                    Button(column.horizontal ? "Move up" : "Move left") { model.moveOverviewColumn(column.id, by: -1) }
-                        .disabled(position == 0)
-                    Button(column.horizontal ? "Move down" : "Move right") { model.moveOverviewColumn(column.id, by: 1) }
-                        .disabled(position >= model.overviewColumns.count - 1)
-                    Divider()
+                    if standalone == nil {
+                        let position = model.overviewColumns.firstIndex { $0.id == column.id } ?? 0
+                        Button(column.horizontal ? "Move up" : "Move left") { model.moveOverviewColumn(column.id, by: -1) }
+                            .disabled(position == 0)
+                        Button(column.horizontal ? "Move down" : "Move right") { model.moveOverviewColumn(column.id, by: 1) }
+                            .disabled(position >= model.overviewColumns.count - 1)
+                        Divider()
+                    }
                     Button {
                         update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
                     } label: {
@@ -1183,6 +1192,7 @@ private struct OverviewColumnView: View {
                     .controlSize(.small)
                     .help("Show input/output gain and level meters beside each effect of this rack")
                 }
+                if standalone == nil {
                 Button(role: .destructive) {
                     model.overviewColumns.removeAll { $0.id == column.id }
                 } label: {
@@ -1190,6 +1200,7 @@ private struct OverviewColumnView: View {
                 }
                 .buttonStyle(.borderless)
                 .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
+                }
             }
             if column.showsRack, column.horizontal, let pair = rackIndex {
                 OwnerLabel(pair: pair)
@@ -1266,8 +1277,15 @@ private struct OverviewColumnView: View {
         .frame(width: CGFloat(shownWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(
-            targeted ? Color.accentColor : rackIndex.map { model.pairColorValue($0).opacity(0.7) } ?? Color.secondary.opacity(0.25),
+        // A whole chain: marked like its rack, a tint and a frame in its color (single effects
+        // each in the color of their own chain).
+        .background {
+            if let pair = rackIndex {
+                RoundedRectangle(cornerRadius: 8).fill(model.pairColorValue(pair).opacity(0.08))
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
+            targeted ? Color.accentColor : rackIndex.map { model.pairColorValue($0).opacity(0.8) } ?? Color.secondary.opacity(0.25),
             lineWidth: rackIndex == nil ? 1 : 1.5))
         // A drop on the column (not on an effect): at the end.
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
@@ -1279,8 +1297,9 @@ private struct OverviewColumnView: View {
                     .offset(x: CGFloat(dragWidth) - 1)
             }
         }
-        // Its right edge changes its width.
+        // Its right edge changes its width (in the overview).
         .overlay(alignment: .trailing) {
+            if standalone == nil {
             ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click to fit its effects") : Text("Drag to change the column's width; double-click to fit its effects")) { translation in
                 let start = dragStart ?? shownWidth
                 dragStart = start
@@ -1294,15 +1313,16 @@ private struct OverviewColumnView: View {
                 fitWidth()
             }
             .offset(x: 6)
+            }
         }
-        .padding(.trailing, 8)
+        .padding(.trailing, standalone == nil ? 8 : 0)
     }
 
     /// Its width: its own, the overview's whole width, or – none of its own – an even share of
     /// what the columns and rows with their own widths leave.
     private var shownWidth: Double {
         guard availableWidth > 0 else { return column.width ?? column.usualWidth }
-        if column.fillsWidth == true {
+        if column.fillsWidth == true || standalone != nil {
             return max(Double(availableWidth) - 8, OverviewColumn.minWidth)
         }
         if let width = column.width { return width }
@@ -1329,7 +1349,7 @@ private struct OverviewColumnView: View {
     /// The width at which its effects fill the height up to the mixer (room and size allowing);
     /// else an even share. Also on a double-click on its edge.
     private func fitWidth() {
-        guard let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return }
+        guard standalone == nil, let current = stored else { return }
         let rackPair = current.rackChain.flatMap { model.chainIndex(ofSourceChain: $0) } ?? current.rackPair
         let slots = current.showsRack
             ? (rackPair.map { model.chain(for: $0) } ?? [])
@@ -1347,7 +1367,7 @@ private struct OverviewColumnView: View {
 
     /// Whether the column shows nothing yet (no effect, no rack).
     private var isEmpty: Bool {
-        guard let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return false }
+        guard let current = stored else { return false }
         return !current.showsRack && current.slots.isEmpty
     }
 
@@ -1381,6 +1401,12 @@ private struct OverviewColumnView: View {
     }
 
     private func update(_ change: (inout OverviewColumn) -> Void) {
+        if let standalone {
+            guard var view = model.singleViews[standalone] else { return }
+            change(&view)
+            model.singleViews[standalone] = view
+            return
+        }
         guard let index = model.overviewColumns.firstIndex(where: { $0.id == column.id }) else { return }
         change(&model.overviewColumns[index])
     }
@@ -1389,7 +1415,7 @@ private struct OverviewColumnView: View {
     /// fits them.
     private func chooseRack(wasEmpty: Bool, _ change: (inout OverviewColumn) -> Void) {
         update(change)
-        if let column = model.overviewColumns.first(where: { $0.id == column.id }) { model.claimRackInterfaces(column) }
+        if let column = stored { model.claimRackInterfaces(column) }
         fitFirst(wasEmpty: wasEmpty)
     }
 
@@ -1657,4 +1683,38 @@ private struct WindowDragGrip: NSViewRepresentable {
 
     func makeNSView(context: Context) -> GripView { GripView() }
     func updateNSView(_ view: GripView, context: Context) {}
+}
+
+/// A chain in a window of its own – a single view, as a column (its effects one below the other)
+/// or a row (side by side), with everything a column of the overview has. Takes the place of the
+/// former rack windows.
+struct SingleChainView: View {
+    @EnvironmentObject private var model: RouterModel
+    /// The chain's key ("pair-N", "source-…").
+    let key: String
+
+    var body: some View {
+        GeometryReader { geo in
+            if let column = model.singleViews[key] {
+                OverviewColumnView(column: column, standalone: key)
+                    .environment(\.overviewAvailableWidth, geo.size.width - 12)
+                    .environment(\.overviewAvailableHeight, geo.size.height - 12)
+                    .padding(6)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            }
+        }
+        .frame(minWidth: 260, minHeight: 200)
+        .onAppear { model.ensureSingleView(key) }
+    }
+}
+
+extension RouterModel {
+    /// A chain's single view, made with its chain as a column the first time.
+    func ensureSingleView(_ key: String) {
+        guard singleViews[key] == nil else { return }
+        let pair = Self.rackPair(key: key)
+        let chain = Self.rackSourceChain(key: key)
+        let title = chain.flatMap { chainIndex(ofSourceChain: $0) }.map(pairLabel) ?? pair.map(pairLabel) ?? ""
+        singleViews[key] = OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain, fillsWidth: true)
+    }
 }

@@ -378,7 +378,8 @@ struct RackView: View {
                 .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0 + 24 + Self.scrollerReserve) }
             }
         }
-        .frame(minWidth: 300, minHeight: 200)
+        // In the overview as narrow as its column (the plugins get smaller with it).
+        .frame(minWidth: fillsWidth ? 0 : 300, minHeight: fillsWidth ? 0 : 200)
         .environment(\.rackFitHeight, fillsWidth ? 4000 : Self.fitHeight * model.rackFitScale(rackKey))
         .environment(\.rackPlace, place ?? "rack-" + rackKey)
         .environment(\.rackCapsWidth, fillsWidth)

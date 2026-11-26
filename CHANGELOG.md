@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Channel names of the combined device: your own, else the names set on its aggregate device
+  (Audio MIDI Setup), else the interfaces' driver names.
 - Audio Units: asking where the mouse is costs nothing again while no plugin is scaled as a picture
   (plugins ask very often – JUCE ones reacted a little late).
 - Audio Units, interface scaling "Automatic": the standard way for every plugin (JUCE ones too – no

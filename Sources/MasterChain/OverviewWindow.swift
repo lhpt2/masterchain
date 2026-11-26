@@ -27,6 +27,9 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     /// the other.
     var isRow: Bool?
 
+    /// As wide as the overview (dragging its edge gives it a width of its own again).
+    var fillsWidth: Bool?
+
     var horizontal: Bool { isRow == true }
     var usualWidth: Double { horizontal ? Self.defaultRowWidth : Self.defaultWidth }
     static let defaultRowWidth: Double = 720
@@ -42,6 +45,21 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
     var columns: [OverviewColumn]
     var showsMixer: Bool
     var mixerHeight: Double
+}
+
+/// A built-in overview view.
+enum OverviewPreset {
+    case allMixes, allOutputs
+    /// One chain (an output pair's, or a source's or mix's by key) as a full-width row.
+    case channelStrip(pair: Int?, chain: String?, title: String)
+
+    var name: String {
+        switch self {
+        case .allMixes: return String(localized: "All Mixes")
+        case .allOutputs: return String(localized: "All Outputs")
+        case .channelStrip(_, _, let title): return String(localized: "Single Channel Strip: \(title)")
+        }
+    }
 }
 
 extension RouterModel {
@@ -83,6 +101,28 @@ extension RouterModel {
                 claimInterfaces(of: column.slots, place: "overview-\(column.id.uuidString)")
             }
         }
+    }
+
+    /// Built-in views: every mix's rack as a column, every output pair's rack as a column, or one
+    /// chain across the whole width as a row (a single channel strip).
+    func overviewPreset(_ preset: OverviewPreset) -> SavedOverviewView {
+        let columns: [OverviewColumn]
+        switch preset {
+        case .allMixes:
+            columns = inputMixes.enumerated().map { index, mix in
+                OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
+            }
+        case .allOutputs:
+            columns = chainPairs.map { pair in
+                OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
+            }
+        case .channelStrip(let pair, let chain, let title):
+            columns = [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
+                                      isRow: true, fillsWidth: true)]
+        }
+        return SavedOverviewView(name: preset.name, columns: columns,
+                                 showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
+                                 mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380)
     }
 
     func deleteOverviewView(_ id: UUID) {
@@ -138,7 +178,8 @@ extension RouterModel {
     func claimRackInterfaces(_ column: OverviewColumn) {
         let pair = column.rackChain.flatMap { chainIndex(ofSourceChain: $0) } ?? column.rackPair
         guard let pair else { return }
-        claimInterfaces(of: chain(for: pair).map(\.id), place: "overview-rack-\(column.id.uuidString)")
+        claimInterfaces(of: chain(for: pair).map(\.id),
+                        place: column.horizontal ? "overview-\(column.id.uuidString)" : "overview-rack-\(column.id.uuidString)")
     }
 
     func undock(_ slotID: UUID) {
@@ -341,13 +382,16 @@ private struct OverviewColumns: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(model.overviewColumns) { column in
-                            OverviewColumnView(column: column)
+                GeometryReader { geo in
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(model.overviewColumns) { column in
+                                OverviewColumnView(column: column)
+                            }
                         }
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
-                    .frame(maxHeight: .infinity, alignment: .top)
+                    .environment(\.overviewAvailableWidth, geo.size.width)
                 }
             }
         }
@@ -364,6 +408,34 @@ private struct OverviewViewsMenu: View {
     var body: some View {
         let views = model.overviewViews
         Menu {
+            Button(OverviewPreset.allMixes.name) { model.loadOverviewView(model.overviewPreset(.allMixes)) }
+                .disabled(model.inputMixes.isEmpty)
+            Button(OverviewPreset.allOutputs.name) { model.loadOverviewView(model.overviewPreset(.allOutputs)) }
+                .disabled(model.chainPairs.isEmpty)
+            Menu("Single Channel Strip") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: pair, chain: nil, title: title))) }
+                }
+                let sources = model.mixSources
+                if !sources.isEmpty {
+                    Divider()
+                    ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                        let title = model.sourceName(source.kind)
+                        Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: source.chainKey, title: title))) }
+                    }
+                }
+                if !model.inputMixes.isEmpty {
+                    Divider()
+                    ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                        let title = model.mixName(index)
+                        Button(title) {
+                            model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: RouterModel.mixChainKey(mix.id), title: title)))
+                        }
+                    }
+                }
+            }
+            Divider()
             if views.isEmpty { Text("No saved views yet") }
             ForEach(views) { view in
                 Button(view.name) { model.loadOverviewView(view) }
@@ -406,13 +478,17 @@ private struct OverviewViewsMenu: View {
 private struct OverviewColumnView: View {
     @EnvironmentObject private var model: RouterModel
     let column: OverviewColumn
+    @Environment(\.overviewAvailableWidth) private var availableWidth
     @State private var targeted = false
     /// The width while its edge is dragged.
     @State private var dragWidth: Double?
     @State private var dragStart: Double?
 
     var body: some View {
-        let slots = column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
+        // A row with a rack: the chain's effects side by side.
+        let slots = column.showsRack && column.horizontal
+            ? (rackIndex.map { pair in model.chain(for: pair).map { (pair: pair, slot: $0) } } ?? [])
+            : column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: column.horizontal ? "rectangle.split.3x1" : "rectangle.split.1x2")
@@ -447,6 +523,11 @@ private struct OverviewColumnView: View {
                             }
                         }
                     }
+                    Button {
+                        update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
+                    } label: {
+                        if column.fillsWidth == true { Label("Full width", systemImage: "checkmark") } else { Text("Full width") }
+                    }
                     if column.showsRack {
                         Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
                     }
@@ -467,7 +548,7 @@ private struct OverviewColumnView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Add an effect to this column")
-                if column.showsRack {
+                if column.showsRack, !column.horizontal {
                     Toggle(isOn: Binding(get: { !(column.rackCompact ?? model.rackCompact) },
                                          set: { on in update { $0.rackCompact = !on } })) {
                         Image(systemName: "dial.medium")
@@ -491,7 +572,10 @@ private struct OverviewColumnView: View {
                 .buttonStyle(.borderless)
                 .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
             }
-            if column.showsRack {
+            if column.showsRack, column.horizontal, let pair = rackIndex {
+                OwnerLabel(pair: pair)
+            }
+            if column.showsRack, !column.horizontal {
                 // Where the rack belongs, in its color.
                 if let pair = rackIndex { OwnerLabel(pair: pair) }
                 // The whole chain, as in a rack window.
@@ -531,7 +615,7 @@ private struct OverviewColumnView: View {
             }
         }
         .padding(6)
-        .frame(width: CGFloat(dragWidth ?? column.width ?? column.usualWidth))
+        .frame(width: CGFloat(dragWidth ?? shownWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(
@@ -542,26 +626,34 @@ private struct OverviewColumnView: View {
         // Its right edge changes its width.
         .overlay(alignment: .trailing) {
             ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click for its usual width") : Text("Drag to change the column's width; double-click for its usual width")) { translation in
-                let start = dragStart ?? (column.width ?? column.usualWidth)
+                let start = dragStart ?? shownWidth
                 dragStart = start
                 dragWidth = max(start + translation, OverviewColumn.minWidth)
             } onEnd: {
-                if let dragWidth { update { $0.width = dragWidth } }
+                if let dragWidth { update { $0.width = dragWidth; $0.fillsWidth = nil } }
                 dragWidth = nil
                 dragStart = nil
             } onReset: {
-                update { $0.width = nil }
+                update { $0.width = nil; $0.fillsWidth = nil }
             }
             .offset(x: 6)
         }
         .padding(.trailing, 8)
     }
 
+    /// Its width: its own, the usual one, or the overview's whole width.
+    private var shownWidth: Double {
+        if column.fillsWidth == true, availableWidth > 0 {
+            return max(Double(availableWidth) - 8, OverviewColumn.minWidth)
+        }
+        return column.width ?? column.usualWidth
+    }
+
     /// A docked effect, with its own gain staging switch; a drop on it goes before it.
     private func plugin(_ entry: (pair: Int, slot: EffectSlot), maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded) -> some View {
         OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
                        showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true,
-                       maxGraphicsHeight: maxGraphicsHeight) { on in
+                       maxGraphicsHeight: maxGraphicsHeight, docked: !column.showsRack) { on in
             update { column in
                 var ids = column.gainStaging ?? []
                 ids.removeAll { $0 == entry.slot.id }
@@ -637,6 +729,8 @@ private struct OverviewPlugin: View {
     let showsGainStaging: Bool
     /// In a row: no higher than the row.
     var maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded
+    /// Docked (can be taken out), not shown as part of a rack.
+    var docked = true
     let onGainStaging: (Bool) -> Void
 
     var body: some View {
@@ -667,9 +761,11 @@ private struct OverviewPlugin: View {
                 Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
                     .buttonStyle(.borderless)
                     .help("Edit it in the effects window")
-                Button { model.undock(slot.id) } label: { Image(systemName: "xmark.circle") }
-                    .buttonStyle(.borderless)
-                    .help("Take it out of the column (it stays in its chain)")
+                if docked {
+                    Button { model.undock(slot.id) } label: { Image(systemName: "xmark.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Take it out of the column (it stays in its chain)")
+                }
             }
             // Dragged by its name: to another place in a column, or another column.
             .modifier(EffectDragSource(pair: pair, slot: slot, name: model.slotName(slot)))
@@ -742,5 +838,17 @@ private struct OverviewPlugin: View {
             EmptyView()
             #endif
         }
+    }
+}
+
+/// The overview's width for its columns and rows (a full-width row takes it).
+private struct OverviewAvailableWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var overviewAvailableWidth: CGFloat {
+        get { self[OverviewAvailableWidthKey.self] }
+        set { self[OverviewAvailableWidthKey.self] = newValue }
     }
 }

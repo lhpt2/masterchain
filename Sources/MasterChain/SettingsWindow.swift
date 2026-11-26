@@ -654,10 +654,13 @@ private struct InterfaceCombinationSection: View {
                     Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(member.name)
+                        let live = combination.liveChannels(of: member)
+                        let complete = live.map { $0.outputs >= member.outputNames.count && $0.inputs >= member.inputNames.count } ?? false
                         Text(String(localized: "\(member.outputNames.count) outputs, \(member.inputNames.count) inputs")
-                             + (InterfaceCombination.isPresent(member.uid) ? "" : String(localized: " – not there")))
+                             + (live == nil ? String(localized: " – not there (placeholders)")
+                                : complete ? "" : String(localized: " – some not there (placeholders)")))
                             .font(.caption)
-                            .foregroundStyle(InterfaceCombination.isPresent(member.uid) ? Color.secondary : Color.orange)
+                            .foregroundStyle(complete ? Color.secondary : Color.orange)
                     }
                     Spacer()
                     Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
@@ -668,6 +671,11 @@ private struct InterfaceCombinationSection: View {
                         .disabled(index == 0)
                     Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
                         .disabled(index == combination.members.count - 1)
+                    if let live = combination.liveChannels(of: member),
+                       live.outputs != member.outputNames.count || live.inputs != member.inputNames.count {
+                        Button { change { $0.takeChannels(of: member.uid, from: model.devices) } } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                            .help("Take the interface's channels as it has them now (\(live.outputs) outputs, \(live.inputs) inputs) – the channels after it move")
+                    }
                     Button(role: .destructive) { change { $0.members.remove(at: index) } } label: { Image(systemName: "minus.circle") }
                         .help("Take it out of the combination")
                 }

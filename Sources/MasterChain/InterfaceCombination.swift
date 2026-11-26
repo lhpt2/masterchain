@@ -27,6 +27,45 @@ struct InterfaceCombination: Codable, Equatable {
 
     var publishes: Bool { publishesDevice ?? true }
 
+    /// One of the combined device's channels: where it plays (an interface and its channel), or
+    /// nowhere (a placeholder).
+    struct Channel: Codable, Equatable {
+        var device: String?
+        /// 0-based, on that interface.
+        var index: Int?
+    }
+
+    /// The combined device's own outputs and inputs (added and removed in Settings, each put on
+    /// an interface's channel or left a placeholder). Missing (set up before): the interfaces'
+    /// channels in order.
+    var outputChannels: [Channel]?
+    var inputChannels: [Channel]?
+
+    /// Its channels: its own, or the interfaces' in order.
+    func channels(inputs: Bool) -> [Channel] {
+        if let own = inputs ? inputChannels : outputChannels { return own }
+        return Self.inOrder(members, inputs: inputs)
+    }
+
+    /// The interfaces' channels one after the other.
+    static func inOrder(_ members: [Member], inputs: Bool) -> [Channel] {
+        members.flatMap { member in
+            (inputs ? member.inputNames : member.outputNames).indices.map { Channel(device: member.uid, index: $0) }
+        }
+    }
+
+    mutating func setChannels(_ channels: [Channel], inputs: Bool) {
+        if inputs { inputChannels = channels } else { outputChannels = channels }
+    }
+
+    /// The name of an interface's channel as last seen.
+    func channelName(_ channel: Channel, inputs: Bool) -> String? {
+        guard let device = channel.device, let index = channel.index,
+              let member = members.first(where: { $0.uid == device }) else { return nil }
+        let names = inputs ? member.inputNames : member.outputNames
+        return index < names.count ? "\(member.name): \(names[index])" : "\(member.name): \(index + 1)"
+    }
+
     static let uid = "de.masterchain.combined"
     static let name = "MasterChain Combined"
     private static let defaultsKey = "interfaceCombination"
@@ -71,18 +110,16 @@ struct InterfaceCombination: Codable, Equatable {
     /// The members there now, in order.
     var presentUIDs: [String] { members.map(\.uid).filter(Self.isPresent) }
 
-    /// The members' names as they are now (when there). Their numbers of channels stay as they
-    /// were set up – the layout never shifts on its own: channels a member doesn't have (now)
-    /// are placeholders, ones it has beyond them are left out (`takeChannels` sets them anew).
+    /// The interfaces' names and channels as they are now (when there). The combined device's
+    /// own channels stay as they are (set up once from the interfaces, then by hand).
     mutating func refreshMembers(from devices: [OutputDevice]) {
+        if outputChannels == nil { outputChannels = Self.inOrder(members, inputs: false) }
+        if inputChannels == nil { inputChannels = Self.inOrder(members, inputs: true) }
         for index in members.indices {
             guard let device = devices.first(where: { $0.uid == members[index].uid }) else { continue }
             members[index].name = device.name
-            func merged(_ kept: [String], _ live: [String]) -> [String] {
-                kept.indices.map { $0 < live.count ? live[$0] : kept[$0] }
-            }
-            members[index].outputNames = merged(members[index].outputNames, device.channelNames)
-            members[index].inputNames = merged(members[index].inputNames, device.inputNames)
+            members[index].outputNames = device.channelNames
+            members[index].inputNames = device.inputNames
         }
     }
 
@@ -101,35 +138,41 @@ struct InterfaceCombination: Codable, Equatable {
         return (CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput), CA.channelCount(id, scope: kAudioObjectPropertyScopeInput))
     }
 
-    /// The combination's channel names: each member's, "(not there)" for a missing one.
+    /// The combined device's channel names: where each plays; a placeholder, or an interface
+    /// (channel) that isn't there now, marked.
     func channelNames(inputs: Bool) -> [String] {
-        members.flatMap { member -> [String] in
-            let names = inputs ? member.inputNames : member.outputNames
-            // A channel the interface doesn't have (now): a placeholder until it has it.
-            let live = liveChannels(of: member).map { inputs ? $0.inputs : $0.outputs } ?? 0
-            return names.enumerated().map { index, name in
-                if Self.isPlaceholder(member.uid) { return "\(member.name): \(name)" }
-                return index < live ? "\(member.name): \(name)" : String(localized: "\(member.name) (not there): \(name)")
+        channels(inputs: inputs).enumerated().map { number, channel in
+            guard let name = channelName(channel, inputs: inputs) else {
+                return inputs ? String(localized: "Input \(number + 1) (placeholder)") : String(localized: "Output \(number + 1) (placeholder)")
             }
+            return physicalIndex(channel, inputs: inputs) == nil ? String(localized: "\(name) (not there)") : name
         }
     }
 
-    /// For each channel of the combination (outputs or inputs): its channel on the aggregate
-    /// made of the members there (in order), or -1 for a missing member's placeholder.
-    func channelMap(inputs: Bool) -> [Int] {
-        var map: [Int] = []
-        var physical = 0
-        for member in members {
-            let count = inputs ? member.inputNames.count : member.outputNames.count
-            if let id = CA.deviceID(forUID: member.uid) {
-                let live = CA.channelCount(id, scope: inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput)
-                for channel in 0..<count { map.append(channel < live ? physical + channel : -1) }
-                physical += live
-            } else {
-                map.append(contentsOf: Array(repeating: -1, count: count))
-            }
+    /// Where the interfaces there begin in the aggregate MasterChain makes of them (in order).
+    private func offsets(inputs: Bool) -> [String: (offset: Int, count: Int)] {
+        var result: [String: (Int, Int)] = [:]
+        var offset = 0
+        for uid in presentUIDs {
+            guard let id = CA.deviceID(forUID: uid) else { continue }
+            let count = CA.channelCount(id, scope: inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput)
+            result[uid] = (offset, count)
+            offset += count
         }
-        return map
+        return result
+    }
+
+    private func physicalIndex(_ channel: Channel, inputs: Bool, offsets known: [String: (offset: Int, count: Int)]? = nil) -> Int? {
+        guard let device = channel.device, let index = channel.index,
+              let place = (known ?? offsets(inputs: inputs))[device], index < place.count else { return nil }
+        return place.offset + index
+    }
+
+    /// For each channel of the combined device (outputs or inputs): its channel on the aggregate
+    /// made of the interfaces there (in order), or -1 for a placeholder or one not there now.
+    func channelMap(inputs: Bool) -> [Int] {
+        let known = offsets(inputs: inputs)
+        return channels(inputs: inputs).map { physicalIndex($0, inputs: inputs, offsets: known) ?? -1 }
     }
 
     /// Makes (or makes anew) the aggregate device of the members there. Returns an error text.

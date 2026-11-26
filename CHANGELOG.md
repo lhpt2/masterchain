@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: the mixer half fits its height (it slid out at the bottom: it kept the mixer window's
+  smallest size).
 - Mixer bar: no more overlapping when the window is narrow – New mix and the MasterChain devices
   stay, the explanation is a tooltip (ⓘ), and idle devices, the graph, the rules and the audio
   processes went into a "⋯" menu.

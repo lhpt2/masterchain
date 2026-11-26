@@ -11,6 +11,19 @@ version uses too.
 
 ## Unreleased
 
+- The stereo mix is gone: the main mix takes its place – an ordinary mix (with the screen icon)
+  that applications without a rule arrive in, each with a strip of its own, and that plays
+  everything else through its "Everything else" source (what plays in no mix of its own, e.g.
+  system sounds). What the stereo mix had – its sources, chain, routing onto the outputs, volume,
+  pan, mute, name – goes to the main mix once. There is always one mix at least; the main mix is
+  chosen in Settings → Mixer, the rules window or a mix's menu. Engine: the main tap as a mix
+  source.
+- Mixer and audio graph: ⌘ held while dropping a source on a mix gives it a strip there as well
+  (it stays where it was); in the graph "Also in mix" in a source's menu, and applications in no
+  mix are there to drag into one.
+- The middle mouse button held and moved scrolls in every window (single views, mixer, effects,
+  matrix, graph …), not only in the overview.
+- Volume overlay: the level as a percentage too.
 - Mixer: a source also in the main mix and other mixes at once ("Also in mix" lists every mix;
   added to the main mix it stays there while other mixes have it); the main mix has "Add source"
   too. Explanations speak of the main mix (the mix applications without a rule arrive in) instead

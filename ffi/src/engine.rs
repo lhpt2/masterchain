@@ -287,6 +287,7 @@ pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *
                     1 => shared::MixInput::App(index),
                     2 => shared::MixInput::Device(index),
                     3 => shared::MixInput::DevicePair(index),
+                    4 => shared::MixInput::Main,
                     _ => shared::MixInput::None,
                 }
             })

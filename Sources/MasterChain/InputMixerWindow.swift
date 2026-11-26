@@ -384,40 +384,6 @@ private struct SourceDragPreview: View {
     }
 }
 
-/// The stereo mix: a strip per application playing in it (in no input mix) – with its chain
-/// and fader like a mix's sources – and its own strip. Sources dropped here leave their mix.
-private struct StereoMixGroup: View {
-    @EnvironmentObject private var model: RouterModel
-    @State private var targeted = false
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 4) {
-            // Which applications play is checked every two seconds.
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                let apps = model.stereoMixApps()
-                // All of them, side by side, as wide as they are (the panel grows to the left);
-                // MasterChain devices nothing plays to hidden unless asked for.
-                HStack(alignment: .top, spacing: 4) {
-                    ForEach(apps.filter { showsIdleDevices || !model.isIdleDevice($0.kind) }) { source in
-                        SourceStrip(mix: model.stereoMix, source: source)
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
-            }
-            AddSourceStrip(mix: model.stereoMix)
-            MainMixStrip()
-        }
-        .padding(6)
-        .frame(maxHeight: .infinity, alignment: .top)
-        // Framed like the other mixes (it stands among them).
-        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
-        .dropDestination(for: String.self) { items, _ in
-            model.dropInMixer(items, on: nil)
-        } isTargeted: { targeted = $0 }
-    }
-}
 
 private struct StripFaderHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat = 240
@@ -662,8 +628,9 @@ private struct SourceStrip: View {
                     .modifier(RenameOnDoubleClick(rename: deviceRename))
             }
             .contentShape(Rectangle())
-            // Drag it by its head onto another mix, or onto the stereo mix to take it out.
-            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
+            // Drag it by its head onto another mix (⌘: a strip there as well). "Everything else"
+            // stays in the main mix.
+            .draggable(source.kind == .others ? "" : RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
                 SourceDragPreview(kind: source.kind)
             }
             .help(subtitle)
@@ -714,7 +681,7 @@ private struct SourceStrip: View {
             Color.clear.frame(height: stripFooterHeight)
         }
         // In the stereo mix (on the right) its left edge resizes it.
-        .modifier(StripBackground(key: "source-\(source.id.uuidString)", fromLeading: mix.id == model.stereoMix.id))
+        .modifier(StripBackground(key: "source-\(source.id.uuidString)"))
         .contextMenu {
             if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
@@ -726,18 +693,20 @@ private struct SourceStrip: View {
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             // A strip of its own in another mix as well (the same chain).
-            let others = model.mixerOrder.filter { !model.mixes(containing: source.kind.key).contains($0) }
-            if !others.isEmpty {
-                Menu("Also in mix") {
-                    ForEach(others, id: \.self) { other in
-                        Button(model.displayName(ofMix: other)) {
-                            model.copySource(source, from: mix.id, to: other)
+            if source.kind != .others {
+                let others = model.mixerOrder.filter { !model.mixes(containing: source.kind.key).contains($0) }
+                if !others.isEmpty {
+                    Menu("Also in mix") {
+                        ForEach(others, id: \.self) { other in
+                            Button(model.displayName(ofMix: other)) {
+                                model.copySource(source, to: other)
+                            }
                         }
                     }
                 }
+                Divider()
+                Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
             }
-            Divider()
-            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
         }
     }
 
@@ -760,6 +729,8 @@ private struct SourceStrip: View {
         case .device(let uid, _):
             return CA.deviceID(forUID: uid) == nil ? String(localized: "Audio device – not there")
                                                     : String(localized: "Whatever plays to this audio device")
+        case .others:
+            return String(localized: "Everything that plays in no mix of its own (applications that are no source anywhere, system sounds)")
         }
     }
 }
@@ -1053,7 +1024,8 @@ private struct MixStrip: View {
     var body: some View {
         VStack(spacing: 4) {
             StripHeader {
-                Image(systemName: "slider.vertical.3").resizable().scaledToFit()
+                // The main mix (applications arrive here, everything else plays here): a screen.
+                Image(systemName: model.defaultMix == mix.id ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
                     // Dragged onto another mix: put before it (on the stereo mix: at the end).
                     .draggable(RouterModel.mixDragPrefix + mix.id.uuidString)
                     .help("Drag onto another mix to put it there")
@@ -1077,7 +1049,7 @@ private struct MixStrip: View {
                 MuteButton(muted: mix.muted) {
                     model.updateMix(mix.id) { $0.muted.toggle() }
                 }
-                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play (\(model.stereoMixName) plays on)")) {
+                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
                     model.updateMix(mix.id) { $0.solo.toggle() }
                 }
             }
@@ -1115,6 +1087,7 @@ private struct MixStrip: View {
             DefaultMixToggle(mix: mix.id)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
+                .disabled(model.inputMixes.count <= 1)
         }
     }
 
@@ -1126,105 +1099,20 @@ private struct MixStrip: View {
 
 }
 
-/// The stereo mix (the captured sum): every application that is in no input mix. Its volume and
-/// mute apply before the routing, wherever the outputs play it.
-private struct MainMixStrip: View {
-    @EnvironmentObject private var model: RouterModel
 
-    var body: some View {
-        VStack(spacing: 4) {
-            StripHeader {
-                Image(systemName: "desktopcomputer").resizable().scaledToFit()
-                    // Dragged onto another mix: put before it.
-                    .draggable(RouterModel.mixDragPrefix + model.stereoMix.id.uuidString)
-                    .help("Drag onto another mix to put it there")
-            } title: {
-                HStack(spacing: 2) {
-                    PairColorDot(pair: RouterModel.stereoMixChain)
-                    MixNameField(mix: model.stereoMix)
-                }
-            }
-            .help("All applications that are in no other mix, where the outputs' routing plays L, R or L+R")
-            // What new applications come from, below the name of the mix they go to.
-            if model.defaultMix == model.stereoMix.id { NewAppsHeader() }
-            // "All interfaces": applications that also send something to a MasterChain device
-            // have it twice (the stereo mix takes them whole).
-            if model.capturesAllDevices {
-                TimelineView(.periodic(from: .now, by: 2)) { _ in
-                    let doubled = MasterChainDevices.alsoPlayingElsewhere()
-                    if !doubled.isEmpty {
-                        Label(String(localized: "\(doubled.joined(separator: ", ")): also on a MasterChain device – twice in the main mix"),
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .help("With “All interfaces”, the main mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't.")
-                    }
-                }
-            }
-
-            MixFXList(mix: model.stereoMix)
-
-            FaderHeightHandleIfLists()
-            PanControl(pan: model.mainMixPan, stereo: true) { model.mainMixPan = $0 }
-
-            MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }
-
-            FaderArea {
-                VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the mix, before the outputs' effects (double-click: 0 dB)"),
-                              retroAccent: model.pairColor(RouterModel.stereoMixChain) ?? .red) { db in
-                    model.mainMixVolumeDB = db
-                }
-                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
-                    let levels = model.mainMixMeters()
-                    HStack(spacing: 2) {
-                        VerticalLevelMeter(level: levels.left, width: 6)
-                        VerticalLevelMeter(level: levels.right, width: 6)
-                    }
-                }
-                .frame(minHeight: 30)
-            }
-
-            DecibelText(db: model.mainMixVolumeDB)
-
-            // Where it plays, below its fader; what it takes.
-            HStack(spacing: 4) {
-                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .fixedSize()
-                MainOutputsMenu()
-            }
-            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
-        }
-        .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo"))
-        .contextMenu {
-            let index = model.mixerOrder.firstIndex(of: model.stereoMix.id) ?? 0
-            Button("Move left") { model.moveMix(model.stereoMix.id, by: -1) }
-                .disabled(index == 0)
-            Button("Move right") { model.moveMix(model.stereoMix.id, by: 1) }
-                .disabled(index >= model.mixerOrder.count - 1)
-            Divider()
-            DefaultMixToggle(mix: model.stereoMix.id)
-        }
-    }
-}
-
-/// A mix in the mixer by its ID: the stereo mix's group or an input mix's.
+/// A mix in the mixer by its ID.
 private struct MixerMixGroup: View {
     @EnvironmentObject private var model: RouterModel
     let id: UUID
 
     var body: some View {
-        if id == model.stereoMix.id {
-            StereoMixGroup()
-        } else if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
+        if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
             MixGroup(index: index, mix: model.inputMixes[index])
         }
     }
 }
 
-/// The mix new applications go to: what they come from (the stereo mix's capture choice), and
-/// that they come here.
+/// The main mix: where new applications come from (the capture choice), and that they come here.
 private struct NewAppsHeader: View {
     var body: some View {
         VStack(spacing: 1) {
@@ -1235,7 +1123,7 @@ private struct NewAppsHeader: View {
                     .help("Applications that start playing (without a rule of their own) come to this mix")
                 DockToggle()
             }
-            StereoMixCaptureMenu()
+            CaptureSourceMenu()
         }
     }
 }
@@ -1265,17 +1153,17 @@ private struct DefaultMixToggle: View {
     var body: some View {
         let on = model.defaultMix == mix
         Button {
-            model.defaultMixID = on ? nil : (mix == model.stereoMix.id ? nil : mix)
+            model.defaultMixID = mix
         } label: {
             if on { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
         }
-        .disabled(on && mix == model.stereoMix.id)
+        .disabled(on)
     }
 }
 
-/// What the stereo mix takes (the system output, all interfaces, one device), as a menu that
-/// looks like the outputs' menus.
-private struct StereoMixCaptureMenu: View {
+/// Where new applications come from (the system output, all interfaces, one device), as a menu
+/// that looks like the outputs' menus.
+private struct CaptureSourceMenu: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
@@ -1330,7 +1218,7 @@ private struct MixNameField: View {
                 .onExitCommand { editing = false }
                 .onChange(of: focused) { if !focused, editing { commit() } }
         } else {
-            let own = RouterModel.hasOwnName(mix.name, stereo: mix.id == model.stereoMix.id)
+            let own = RouterModel.hasOwnName(mix.name, stereo: false)
             Text(model.displayName(ofMix: mix.id))
                 .foregroundStyle(own ? .primary : .secondary)
                 .lineLimit(1)
@@ -1351,33 +1239,6 @@ private struct MixNameField: View {
     }
 }
 
-/// The output pairs that play the stereo mix (L/R on both channels; the menu bar sets each
-/// channel on its own) – the same as in the menu bar.
-private struct MainOutputsMenu: View {
-    @EnvironmentObject private var model: RouterModel
-
-    var body: some View {
-        let pairs = Array(0..<model.pairCount)
-        Menu {
-            ForEach(pairs, id: \.self) { pair in
-                let on = model.playsMainMix(onPair: pair)
-                Button {
-                    model.setMainMix(onPair: pair, !on)
-                } label: {
-                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
-                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
-                }
-            }
-        } label: {
-            let on = pairs.filter { model.playsMainMix(onPair: $0) }
-            Text(on.isEmpty ? String(localized: "No outputs") : on.map { model.pairLabel($0) }.joined(separator: ", "))
-                .font(.callout)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs that play this mix – through their effect chains (L, R or L+R per channel in the menu bar)")
-    }
-}
 
 /// The output pairs a mix plays on – the same as the mixes button in the menu bar.
 private struct OutputPairsMenu: View {
@@ -1877,6 +1738,8 @@ struct SourceIcon: View {
             Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
         case .device:
             Image(systemName: "hifispeaker.and.appletv").resizable().scaledToFit()
+        case .others:
+            Image(systemName: "ellipsis.circle").resizable().scaledToFit()
         }
     }
 }
@@ -2074,13 +1937,6 @@ private struct PairSourcesMenu: View {
 
     var body: some View {
         Menu {
-            let stereo = model.playsMainMix(onPair: pair)
-            Button {
-                model.setMainMix(onPair: pair, !stereo)
-            } label: {
-                if stereo { Label(model.stereoMixName, systemImage: "checkmark") } else { Text(model.stereoMixName) }
-            }
-            if !model.inputMixes.isEmpty { Divider() }
             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                 let on = mix.outputPairs.contains(pair)
                 Button {
@@ -2106,7 +1962,6 @@ private struct PairSourcesMenu: View {
 
     private var title: String {
         var names: [String] = []
-        if model.playsMainMix(onPair: pair) { names.append(model.stereoMixName) }
         for (index, mix) in model.inputMixes.enumerated() where mix.outputPairs.contains(pair) {
             names.append(model.mixName(index))
         }

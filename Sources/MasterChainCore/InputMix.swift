@@ -155,6 +155,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         /// Whatever plays to an audio device (by UID), e.g. a MasterChain device a browser tab
         /// or an app's output setting is sent to; muted there, it plays through its mixes.
         case device(uid: String, name: String)
+        /// Everything else: what plays in no mix of its own (applications that aren't sources
+        /// anywhere, system sounds) – in the main mix.
+        case others
 
         /// What identifies the source across mixes (its effect chain is stored under it).
         public var key: String {
@@ -163,6 +166,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
             case .input(let channel): return "input:\(channel)"
             case .inputPair(let first): return "inputs:\(first)"
             case .device(let uid, _): return "device:\(uid)"
+            case .others: return "others"
             }
         }
 
@@ -364,7 +368,7 @@ public enum InputMixStorage {
         return sources(mixes).compactMap { source -> String? in
             switch source.kind {
             case .app, .device: return source.kind.key
-            case .input, .inputPair: return nil
+            case .input, .inputPair, .others: return nil
             }
         }
         .filter { seen.insert($0).inserted }

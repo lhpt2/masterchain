@@ -742,10 +742,11 @@ private struct InterfaceCombinationSection: View {
             Section {
                 // Outputs and inputs side by side, equally wide (also when one has fewer).
                 HStack(alignment: .top, spacing: 16) {
-                    CombinedChannelsColumn(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
+                    // Inputs left, outputs right.
+                    CombinedChannelsColumn(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                     Divider()
-                    CombinedChannelsColumn(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
+                    CombinedChannelsColumn(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 Button("Set up from the interfaces in order") {
@@ -792,16 +793,18 @@ private struct ChannelNamesSection: View {
                                                                               model.refreshDevices()
                                                                           }))
                     .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
-                DisclosureGroup(String(localized: "Outputs (\(device.channelNames.count))"), isExpanded: $showsOutputs) {
-                    ForEach(0..<device.channelNames.count, id: \.self) { index in
-                        ChannelNameField(device: device.uid, channel: index + 1, inputs: false)
-                    }
-                }
                 if !device.inputNames.isEmpty {
                     DisclosureGroup(String(localized: "Inputs (\(device.inputNames.count))"), isExpanded: $showsInputs) {
                         ForEach(0..<device.inputNames.count, id: \.self) { index in
                             ChannelNameField(device: device.uid, channel: index + 1, inputs: true)
+                                .id("in\(device.uid)\(index)")
                         }
+                    }
+                }
+                DisclosureGroup(String(localized: "Outputs (\(device.channelNames.count))"), isExpanded: $showsOutputs) {
+                    ForEach(0..<device.channelNames.count, id: \.self) { index in
+                        ChannelNameField(device: device.uid, channel: index + 1, inputs: false)
+                            .id("out\(device.uid)\(index)")
                     }
                 }
             } header: {
@@ -820,21 +823,37 @@ private struct ChannelNameField: View {
     /// Shown while it has no name of its own (default: "Output n" / "Input n").
     var placeholder: String? = nil
     @State private var text = ""
+    @State private var loaded = false
+    @State private var pendingSave: DispatchWorkItem?
+    @FocusState private var focused: Bool
+
+    private var stored: String { ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
 
     var body: some View {
         TextField(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)")), text: $text)
-            .onAppear { text = ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
-            .onSubmit(save)
-            .onChange(of: text) { _, new in
-                pending = new != (ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "")
+            .focused($focused)
+            .onAppear {
+                text = stored
+                loaded = true
             }
-            .onDisappear { if pending { save() } }
+            // Kept as it is typed (a moment after the last key), with Return, and when the field
+            // is left – whichever comes first.
+            .onChange(of: text) { _, new in
+                guard loaded, new != stored else { return }
+                pendingSave?.cancel()
+                let work = DispatchWorkItem { save() }
+                pendingSave = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+            }
+            .onSubmit(save)
+            .onChange(of: focused) { _, isFocused in if !isFocused { save() } }
+            .onDisappear(perform: save)
     }
 
-    @State private var pending = false
-
     private func save() {
-        pending = false
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard loaded, text != stored else { return }
         ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
         ChannelNaming.writeToDevice(device)
         model.refreshDevices()
@@ -862,6 +881,7 @@ private struct CombinedChannelsColumn: View {
                         ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
                                          placeholder: combination.channelName(channel, inputs: inputs)
                                             ?? String(localized: "Placeholder"))
+                            .id("\(inputs ? "in" : "out")\(number)")
                             .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {
                             var all = channels

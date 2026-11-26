@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: its channels don't depend on the interfaces any more – it stays in the list
+  and MasterChain keeps playing on it when none of them is there (on placeholders, with the system
+  output's clock); an interface coming or going sets audio up anew with the channels where they
+  are. MasterChain builds its audio from the combination itself, not from the aggregate device
+  (that one is for other applications).
 - Audio Units "As a picture": a release always reaches the plugin (buttons such as Luftikus's
   frequency switches took one click and then none until the window was focused anew); a place the
   interface has moved away from no longer catches the mouse (the overview's rows); entering is

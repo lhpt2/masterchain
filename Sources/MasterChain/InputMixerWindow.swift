@@ -217,7 +217,19 @@ struct InputMixerView: View {
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                                 MixGroup(index: index, mix: mix)
                             }
-                            if model.mixerShowsOutputs { OutputsGroup() }
+                            if model.mixerShowsOutputs {
+                                // Set apart from the mixes: more room and a double line, like a
+                                // desk's master section.
+                                HStack(spacing: 3) {
+                                    ForEach(0..<2, id: \.self) { _ in
+                                        Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 24)
+                                .frame(maxHeight: .infinity)
+                                OutputsGroup()
+                            }
                         }
                         .padding(.bottom, 8)
                         .padding(.trailing, stereoWidth + 10)
@@ -1885,6 +1897,7 @@ private struct OutputsGroup: View {
     @Environment(RouterModel.self) private var model
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(alignment: .top, spacing: 4) {
             ForEach(model.chainPairs, id: \.self) { pair in
                 OutputStrip(pair: pair)
@@ -1892,9 +1905,25 @@ private struct OutputsGroup: View {
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
-    }
+        .background(shape.fill(model.glassWindows ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.secondary.opacity(0.12))))
+        .overlay(shape.strokeBorder(
+            LinearGradient(colors: [Color.primary.opacity(0.35), Color.primary.opacity(0.12)], startPoint: .top, endPoint: .bottom),
+            lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+        // Its label in the frame's top edge, like a section of a desk (the strips keep the
+        // mixes' height, so the faders line up).
+        .overlay(alignment: .top) {
+            Label("Outputs", systemImage: "hifispeaker.2.fill")
+                .font(.system(size: 9, weight: .bold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
+                .offset(y: -7)
+        }
+        .padding(.top, 4)
 }
 
 /// An output pair's strip: its chain, mute, volume (as the volume keys and the menu set it) and

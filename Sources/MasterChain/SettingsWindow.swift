@@ -243,6 +243,7 @@ private struct AudioSettings: View {
         } header: {
             Text("Interface")
         }
+        InterfaceCombinationSection()
         Section("MasterChain devices") {
             let devices = MasterChainDevices.usable()
             LabeledContent("Devices", value: "\(devices.count) of \(MasterChainDevices.count)")
@@ -510,7 +511,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Output interface", "Stereo mix takes", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Output interface", "Stereo mix takes", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
@@ -632,5 +633,76 @@ private struct InterfaceHeader: View {
                 .foregroundStyle(.secondary)
                 .help("These settings belong to this interface; every interface has its own")
         }
+    }
+}
+
+/// Settings → Audio: several interfaces as one device ("MasterChain Combined"), in an order of
+/// your choice – its outputs and inputs are numbered in that order; one that isn't there keeps
+/// its channels as silent placeholders. Other applications can play to it too.
+private struct InterfaceCombinationSection: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var combination = InterfaceCombination.current ?? InterfaceCombination()
+
+    var body: some View {
+        Section {
+            Text("Several interfaces as one device, numbered in this order (outputs and inputs). An interface that isn't there keeps its channels as silent placeholders, so the others keep their numbers. To play on another interface too, add it here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(Array(combination.members.enumerated()), id: \.element.id) { index, member in
+                HStack {
+                    Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(member.name)
+                        Text(String(localized: "\(member.outputNames.count) outputs, \(member.inputNames.count) inputs")
+                             + (InterfaceCombination.isPresent(member.uid) ? "" : String(localized: " – not there")))
+                            .font(.caption)
+                            .foregroundStyle(InterfaceCombination.isPresent(member.uid) ? Color.secondary : Color.orange)
+                    }
+                    Spacer()
+                    Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
+                                                  set: { if $0 { change { $0.clockUID = member.uid } } }))
+                        .toggleStyle(.checkbox)
+                        .help("The interface whose clock the others follow")
+                    Button { change { $0.members.swapAt(index, index - 1) } } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                    Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == combination.members.count - 1)
+                    Button(role: .destructive) { change { $0.members.remove(at: index) } } label: { Image(systemName: "minus.circle") }
+                        .help("Take it out of the combination")
+                }
+                .buttonStyle(.borderless)
+            }
+            HStack {
+                let available = model.devices.filter { device in
+                    !InterfaceCombination.isCombined(device.uid) && !combination.members.contains { $0.uid == device.uid }
+                }
+                Menu("Add an interface") {
+                    ForEach(available) { device in
+                        Button(device.name) {
+                            change {
+                                $0.members.append(.init(uid: device.uid, name: device.name,
+                                                        outputNames: device.channelNames, inputNames: device.inputNames))
+                            }
+                        }
+                    }
+                    if available.isEmpty { Text("No other interfaces") }
+                }
+                .fixedSize()
+                Spacer()
+                if !combination.members.isEmpty {
+                    Button("Play on it") { model.selectedUID = InterfaceCombination.uid }
+                        .disabled(model.selectedUID == InterfaceCombination.uid || model.devices.allSatisfy { !InterfaceCombination.isCombined($0.uid) })
+                        .help("Make “\(InterfaceCombination.name)” MasterChain's output interface")
+                }
+            }
+        } header: {
+            Text("Combined interfaces")
+        }
+    }
+
+    private func change(_ edit: (inout InterfaceCombination) -> Void) {
+        edit(&combination)
+        if let clock = combination.clockUID, !combination.members.contains(where: { $0.uid == clock }) { combination.clockUID = nil }
+        model.setInterfaceCombination(combination.members.isEmpty ? nil : combination)
     }
 }

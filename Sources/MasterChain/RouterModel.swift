@@ -229,7 +229,7 @@ final class RouterModel: ObservableObject {
 
     private func mixesChanged() {
         guard !changingMixes else { return }
-        // A main mix with "Everything else", whatever changed (a mix removed, the source taken out).
+        // A main mix that plays what plays in no mix of its own, whatever changed (a mix removed).
         ensureMainMix()
         let listening = listenedApps.filter { app in !InputMixStorage.capturedApps(engineMixes).contains(app) }.map { "listen:\($0)" }
         if router.setCapturedApps(InputMixStorage.captures(engineMixes) + listening) {
@@ -1348,7 +1348,7 @@ final class RouterModel: ObservableObject {
     @Published var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init) {
         didSet {
             defaults.set(defaultMixID?.uuidString, forKey: "defaultMixID")
-            // "Everything else" goes along.
+            // What plays in no mix of its own goes along.
             ensureMainMix()
         }
     }
@@ -1395,13 +1395,21 @@ final class RouterModel: ObservableObject {
             }
         }
         moveStereoRoutes(into: main)
-        // "Everything else" in the main mix, there only (with the settings it had).
-        let others = inputMixes.flatMap(\.sources).first { $0.kind == .others }
+        // What plays in no mix of its own plays in the main mix (as it is: no strip of its own,
+        // unity gain), there only.
+        let others: MixSource? = nil
         for mix in inputMixes where mix.id != main && mix.sources.contains(where: { $0.kind == .others }) {
             updateMix(mix.id) { $0.sources.removeAll { $0.kind == .others } }
         }
-        if let index = inputMixes.firstIndex(where: { $0.id == main }), !inputMixes[index].sources.contains(where: { $0.kind == .others }) {
-            updateMix(main) { $0.sources.insert(others ?? MixSource(kind: .others), at: 0) }
+        if let index = inputMixes.firstIndex(where: { $0.id == main }) {
+            let current = inputMixes[index].sources.first { $0.kind == .others }
+            // As it is: no level, pan, mute or chain of its own.
+            if current == nil || current?.gainDB != 0 || current?.pan != 0 || current?.muted == true || current?.solo == true || current?.chain != nil {
+                updateMix(main) { mix in
+                    mix.sources.removeAll { $0.kind == .others }
+                    mix.sources.insert(others ?? MixSource(id: current?.id ?? UUID(), kind: .others), at: 0)
+                }
+            }
         }
     }
 

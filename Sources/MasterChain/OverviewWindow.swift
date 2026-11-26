@@ -1191,8 +1191,10 @@ struct OverviewColumnView: View {
                 .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
                 }
             }
-            // Where the chain belongs, in its color.
-            if column.showsRack, let pair = rackIndex {
+            // Where the chain belongs, in its color – unless its title says so already (or the
+            // window's, for a single view).
+            if column.showsRack, standalone == nil, let pair = rackIndex,
+               ![OwnerLabel.name(model, pair), model.pairLabel(pair)].contains(column.title) {
                 OwnerLabel(pair: pair)
             }
             if column.horizontal {
@@ -1419,9 +1421,13 @@ private struct OwnerLabel: View {
     @EnvironmentObject private var model: RouterModel
     let pair: Int
 
+    static func name(_ model: RouterModel, _ pair: Int) -> String {
+        pair < model.pairCount ? String(localized: "Outputs \(model.pairLabel(pair))") : model.pairLabel(pair)
+    }
+
     var body: some View {
         let color = model.pairColorValue(pair)
-        let name = pair < model.pairCount ? String(localized: "Outputs \(model.pairLabel(pair))") : model.pairLabel(pair)
+        let name = Self.name(model, pair)
         HStack(spacing: 3) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(name)
@@ -1456,8 +1462,9 @@ private struct OverviewPlugin: View {
     var body: some View {
         let color = model.pairColorValue(pair)
         VStack(alignment: .leading, spacing: 4) {
-            // Where it belongs: its strip's, mix's or outputs' name in their color, top left.
-            OwnerLabel(pair: pair)
+            // Where it belongs: its strip's, mix's or outputs' name in their color, top left (in a
+            // whole chain's column the column says it once).
+            if docked { OwnerLabel(pair: pair) }
             HStack(spacing: 4) {
                 EffectPowerButton(pair: pair, slot: slot)
                 Text(model.slotName(slot))

@@ -1124,7 +1124,7 @@ struct EffectTransferMenus: View {
         }
         list.append((-2, ""))
         list += mixes
-        list.append((RouterModel.stereoMixChain, String(localized: "Stereo mix")))
+        list.append((RouterModel.stereoMixChain, model.stereoMixName))
         return list
     }
 }

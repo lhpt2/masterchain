@@ -66,7 +66,10 @@ extension RouterModel {
     func startAppRules() {
         router.setExcludedApps(excludedByRules)
         appRulesTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyAppRules() }
+            MainActor.assumeIsolated {
+                self?.applyAppRules()
+                self?.routeNewApps()
+            }
         }
     }
 

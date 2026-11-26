@@ -866,6 +866,11 @@ final class RouterModel: ObservableObject {
                 self?.isTerminating = true
                 // Plugins aren't processing audio while their state is read.
                 self?.router.stop()
+                // What plays to the MasterChain devices goes on where the stereo mix took it from.
+                if let self {
+                    let stereoMixDevice = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
+                    if let stereoMixDevice { MasterChainDevices.handOver(to: stereoMixDevice) }
+                }
                 self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
                 self?.saveMixesNow()

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 #if AUDIO_UNITS
 @preconcurrency import AudioToolbox
 import AVFoundation
@@ -854,6 +855,7 @@ final class RouterModel: ObservableObject {
         }
         #endif
         urlCommands = URLCommandHandler(model: self)
+        updateOverviewHotKey()
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -1766,10 +1768,33 @@ final class RouterModel: ObservableObject {
     }
 
     let overviewWindow = OverviewWindow()
+    private var overviewHotKey: GlobalHotKey?
 
     /// Columns of plugins with their graphics on top, the mixer below.
     func showOverview() {
         overviewWindow.show(model: self)
+    }
+
+    /// The overview as an overlay over everything (like Spotlight), or hidden again.
+    func toggleOverviewOverlay() {
+        overviewWindow.toggleOverlay(model: self)
+    }
+
+    /// ⌃⌥Space shows and hides the overview overlay, in every application.
+    @Published var overviewHotKeyEnabled: Bool = UserDefaults.standard.object(forKey: "overviewHotKey") as? Bool ?? true {
+        didSet {
+            defaults.set(overviewHotKeyEnabled, forKey: "overviewHotKey")
+            updateOverviewHotKey()
+        }
+    }
+
+    func updateOverviewHotKey() {
+        overviewHotKey?.unregister()
+        overviewHotKey = nil
+        guard overviewHotKeyEnabled else { return }
+        overviewHotKey = GlobalHotKey(keyCode: kVK_Space, modifiers: controlKey | optionKey) { [weak self] in
+            self?.toggleOverviewOverlay()
+        }
     }
 
     func showRules() {

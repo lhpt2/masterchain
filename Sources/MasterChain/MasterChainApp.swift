@@ -689,7 +689,7 @@ struct RoutingView: View {
         if !fromMix.isEmpty {
             let how: String
             if sources == [.left, .right] {
-                how = String(localized: "Stereo mix")
+                how = model.stereoMixName
             } else if fromMix.allSatisfy({ $0 == .mono }) {
                 how = String(localized: "Stereo mix (mono)")
             } else {

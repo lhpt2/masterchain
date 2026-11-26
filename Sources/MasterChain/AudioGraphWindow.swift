@@ -331,7 +331,7 @@ private struct SourceNode: View {
     }
 
     private func mixName(_ id: UUID) -> String {
-        if id == model.stereoMix.id { return String(localized: "Stereo mix") }
+        if id == model.stereoMix.id { return model.stereoMixName }
         return model.inputMixes.firstIndex { $0.id == id }.map { model.mixName($0) } ?? ""
     }
 }
@@ -378,7 +378,7 @@ private struct MixNode: View {
     }
 
     private var title: String {
-        isStereo ? String(localized: "Stereo mix") : (model.inputMixes.firstIndex { $0.id == mix.id }.map { model.mixName($0) } ?? mix.name)
+        model.displayName(ofMix: mix.id)
     }
 
     private var outputs: [Int] {

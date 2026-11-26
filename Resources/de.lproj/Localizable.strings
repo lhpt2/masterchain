@@ -700,3 +700,4 @@
 "Drag to change the column's width; double-click for its usual width" = "Ziehen ändert die Breite der Spalte; Doppelklick für die übliche Breite";
 "Show input/output gain and level meters beside each effect of this rack" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt dieses Racks zeigen";
 "Belongs to %@" = "Gehört zu %@";
+"Show input/output gain and level meters beside each effect (also in the compact rack)" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt zeigen (auch im kompakten Rack)";

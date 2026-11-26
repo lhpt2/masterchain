@@ -1,9 +1,13 @@
 name: CI
 
+# macOS runner minutes count ten times: this edition is built by hand only
+# (Actions → CI → Run workflow).
 on:
-  push:
-    branches: [main, minimal, jsfx-graphics, au_support]
-  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:

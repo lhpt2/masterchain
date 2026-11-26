@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces (Settings → Audio): several interfaces as one device, "MasterChain Combined"
+  (a real aggregate device, also for other applications), in an order of your choice – its outputs
+  and inputs are numbered in that order; the clock interface is chosen there. An interface that
+  isn't there keeps its channels as silent placeholders, so the others keep their numbers (routing,
+  chains, scenes); the device is made anew when interfaces come or go. Playing on another interface
+  too: add it to the combination.
 - Audio Units: JUCE plugins are recognized by all of JUCE's view class names (Luftikus was not:
   drawn unscaled while the mouse went to the scaled places, so buttons and knobs missed); plugin
   windows put their title bar buttons and badge into the bar again once shown (they could be

@@ -47,6 +47,9 @@ final class StereoRouter {
     /// The interface's own input channels in the aggregate (they come first): where the taps'
     /// channels start, also while captures are added or removed live.
     private let deviceInputsPtr = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    /// MasterChain's combination of interfaces: per channel the aggregate's channel, -1 for a
+    /// missing interface's placeholder (outputs, then inputs); the counts (0: no map).
+    private let channelMaps = ChannelMaps()
     private let rustApps = UnsafeMutablePointer<McInput>.allocate(capacity: 2 * StereoRouter.maxApps)
 
     /// What the input mixes capture on their own, by `MixSource.Kind.key`: applications
@@ -137,6 +140,7 @@ final class StereoRouter {
         appTapWidthsPtr.deallocate()
         deviceInputsPtr.deallocate()
         rustApps.deallocate()
+        channelMaps.free()
     }
 
     /// The live settings to the shared engine, if it runs.
@@ -519,7 +523,14 @@ final class StereoRouter {
             readSampleRate()
             effects.setSampleRate(sampleRate)
             observeSampleRate()
-            let channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
+            var channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
+            // The combination: its channels as combined (placeholders for missing interfaces).
+            if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
+                channelMaps.set(outputs: combination.channelMap(inputs: false), inputs: combination.channelMap(inputs: true))
+                channels = min(channelMaps.outputCount.pointee, Self.maxChannels)
+            } else {
+                channelMaps.set(outputs: [], inputs: [])
+            }
             rustEngine = mc_engine_new(channels, nil, nil)
             pushToRustEngine()
             effects.attach(rustEngine)
@@ -1070,6 +1081,7 @@ final class StereoRouter {
         }
         let rustInputs = self.rustInputs
         let rustOutputs = self.rustOutputs
+        let maps = self.channelMaps
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
 
@@ -1081,7 +1093,7 @@ final class StereoRouter {
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
             Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
-                        apps: apps, inputs: rustInputs, outputs: rustOutputs)
+                        apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
@@ -1283,7 +1295,8 @@ final class StereoRouter {
                                tapChannels: Int,
                                apps: AppChannels,
                                inputs: UnsafeMutablePointer<McInput>,
-                               outputs: UnsafeMutablePointer<McOutput>) {
+                               outputs: UnsafeMutablePointer<McOutput>,
+                               maps: ChannelMaps) {
         func described(_ channel: SourceChannel?) -> McInput {
             guard let channel else { return McInput(data: nil, stride: 1, frames: 0) }
             return McInput(data: channel.data, stride: channel.stride, frames: channel.frames)
@@ -1313,21 +1326,77 @@ final class StereoRouter {
         let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)
         let left = described(indices.flatMap { Self.channel(input, $0.left) })
         let right = described(indices.flatMap { Self.channel(input, $0.right) })
-        let deviceInputs = min(Mixer.deviceInputCount(totalInputChannels: inputChannels, tapChannels: tapChannels), maxChannels)
-        for i in 0..<deviceInputs { inputs[i] = described(Self.channel(input, i)) }
+        var deviceInputs = min(Mixer.deviceInputCount(totalInputChannels: inputChannels, tapChannels: tapChannels), maxChannels)
+        let inputCount = maps.inputCount.pointee
+        if maps.outputCount.pointee > 0 {
+            // The combination: its inputs in its numbering (a missing interface's are silent).
+            let physical = deviceInputs
+            deviceInputs = min(inputCount, maxChannels)
+            for i in 0..<deviceInputs {
+                let p = maps.inputs[i]
+                inputs[i] = p >= 0 && p < physical ? described(Self.channel(input, p)) : McInput(data: nil, stride: 1, frames: 0)
+            }
+        } else {
+            for i in 0..<deviceInputs { inputs[i] = described(Self.channel(input, i)) }
+        }
 
         var outputChannels = 0
         for buffer in output { outputChannels += Int(buffer.mNumberChannels) }
-        let count = min(outputChannels, maxChannels)
         var frames = 0
+        let mapped = maps.outputCount.pointee
+        let count = min(mapped > 0 ? mapped : outputChannels, maxChannels)
         for c in 0..<count {
-            if let channel = outputChannel(output, c) {
+            let p = mapped > 0 ? maps.outputs[c] : c
+            if p >= 0, let channel = outputChannel(output, p) {
                 outputs[c] = McOutput(data: channel.data, stride: channel.stride, frames: channel.frames)
                 frames = max(frames, channel.frames)
             } else {
                 outputs[c] = McOutput(data: nil, stride: 1, frames: 0)
             }
         }
+        if mapped > 0 {
+            // A missing interface's channels: written into a buffer nobody plays.
+            for c in 0..<count where outputs[c].data == nil {
+                outputs[c] = McOutput(data: maps.discard, stride: 1, frames: min(frames, ChannelMaps.discardFrames))
+            }
+        }
         mc_engine_process(engine, left, right, inputs, deviceInputs, apps.inputs, appCount, outputs, count, frames)
+    }
+}
+
+/// MasterChain's combination of interfaces as the audio thread sees it (see `channelMaps`):
+/// allocated once; changed only while no audio runs.
+final class ChannelMaps: @unchecked Sendable {
+    static let discardFrames = 8192
+    let outputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    let inputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    let outputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    let inputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    /// Where a missing interface's outputs go.
+    let discard = UnsafeMutablePointer<Float>.allocate(capacity: ChannelMaps.discardFrames)
+
+    init() {
+        outputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
+        inputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
+        outputCount.initialize(to: 0)
+        inputCount.initialize(to: 0)
+        discard.initialize(repeating: 0, count: ChannelMaps.discardFrames)
+    }
+
+    func set(outputs newOutputs: [Int], inputs newInputs: [Int]) {
+        for i in 0..<StereoRouter.maxChannels {
+            outputs[i] = i < newOutputs.count ? newOutputs[i] : -1
+            inputs[i] = i < newInputs.count ? newInputs[i] : -1
+        }
+        outputCount.pointee = min(newOutputs.count, StereoRouter.maxChannels)
+        inputCount.pointee = min(newInputs.count, StereoRouter.maxChannels)
+    }
+
+    func free() {
+        outputs.deallocate()
+        inputs.deallocate()
+        outputCount.deallocate()
+        inputCount.deallocate()
+        discard.deallocate()
     }
 }

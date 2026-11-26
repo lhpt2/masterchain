@@ -122,7 +122,7 @@ struct ContentView: View {
 
             ScenesMenu()
 
-            StereoMixCapturePicker(title: Text("Stereo mix"))
+            StereoMixCapturePicker(title: Text("Redirect from"))
 
             // MasterChain's own outputs (Settings → Audio: their channels and the interfaces
             // behind them).

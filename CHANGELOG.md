@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio: the sample rate of the interface that gives the clock (the output interface,
+  the combination's clock interface, an aggregate's main device); MasterChain follows it live.
 - Volume keys: outputs nothing is routed to (no channel, no mix) keep their volume; Settings →
   General: "Volume keys also change outputs nothing plays to" (off by default).
 - Channel names, the other way round (Settings → Audio → Channel names, "Write the names to the

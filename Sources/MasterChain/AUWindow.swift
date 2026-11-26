@@ -220,10 +220,12 @@ final class AUWindowContentView: NSView {
         }
     }
 
+    /// A JUCE plugin's view: its classes are named after JUCE ("JUCEView_…", "JuceUIViewClass…",
+    /// depending on the JUCE version), the view itself or one inside it.
     private static func isJUCE(_ view: NSView) -> Bool {
         func check(_ view: NSView, depth: Int) -> Bool {
-            if NSStringFromClass(type(of: view)).hasPrefix("JUCE") { return true }
-            guard depth < 3 else { return false }
+            if NSStringFromClass(type(of: view)).lowercased().contains("juce") { return true }
+            guard depth < 5 else { return false }
             return view.subviews.contains { check($0, depth: depth + 1) }
         }
         return check(view, depth: 0)

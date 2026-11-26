@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Opening MasterChain while it runs (Finder, Spotlight, Launchpad, the Dock) shows the overview.
 - Overview overlay: ⌃⌥Space (in any application) shows the overview above every window and in
   every space, also over full-screen apps, on the screen with the mouse – like Spotlight. ⌃⌥Space
   or Esc hides it again (so does switching to another application), and the application you were

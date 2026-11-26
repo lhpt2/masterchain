@@ -4501,6 +4501,7 @@ final class RouterModel: ObservableObject {
 
     func refreshDevices() {
         let previousCount = selectedDevice?.outputChannels
+        syncInterfaceCombination()
         devices = CA.outputDevices()
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
@@ -4553,6 +4554,28 @@ final class RouterModel: ObservableObject {
         if !CA.setDefaultOutputDevice(uid: suggestion.uid) {
             errorMessage = String(localized: "The system output could not be changed. Change it in System Settings → Sound.")
         }
+    }
+
+    /// The combination of interfaces (Settings → Audio): its channels as last seen kept, its
+    /// aggregate device made anew when an interface came or went.
+    func syncInterfaceCombination() {
+        guard var combination = InterfaceCombination.current, !combination.members.isEmpty else { return }
+        let before = combination
+        combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
+        if combination != before { InterfaceCombination.current = combination }
+        if !combination.deviceIsCurrent, let error = combination.apply() { errorMessage = error }
+    }
+
+    /// Settings → Audio: the combination changed – kept, its device made anew, played on.
+    func setInterfaceCombination(_ combination: InterfaceCombination?) {
+        InterfaceCombination.current = combination
+        if let combination, !combination.members.isEmpty {
+            if let error = combination.apply() { errorMessage = error }
+        } else {
+            InterfaceCombination.destroyDevice()
+        }
+        refreshDevices()
+        if isRunning, InterfaceCombination.isCombined(selectedUID) { start() }
     }
 
     private func deviceListChanged() {

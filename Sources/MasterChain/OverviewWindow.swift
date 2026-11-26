@@ -212,6 +212,18 @@ extension RouterModel {
         return max(Double(width), OverviewColumn.minWidth)
     }
 
+    /// The overview's view now, for a scene.
+    func currentOverviewData() -> Data? {
+        try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns,
+                                                     showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
+                                                     mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380))
+    }
+
+    /// A scene's overview view, shown.
+    func loadOverviewData(_ data: Data) {
+        if let view = try? JSONDecoder().decode(SavedOverviewView.self, from: data) { loadOverviewView(view) }
+    }
+
     func deleteOverviewView(_ id: UUID) {
         overviewViews.removeAll { $0.id == id }
     }

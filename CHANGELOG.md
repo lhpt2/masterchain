@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Scenes: the overview's view (columns, rows, mixer half) as a part of its own – checked or not
+  when saving and loading, like the other parts.
 - Overview rows: each effect as high as the row; its width dragged at its right edge (its
   content scales with it, as far as the row's height allows; double-click: a share of the row
   again); wider than the row together, the row scrolls sideways.

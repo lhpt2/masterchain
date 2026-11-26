@@ -278,16 +278,6 @@ final class AUWindowContentView: NSView {
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
     }
 
-    /// A JUCE plugin's view: its classes are named after JUCE ("JUCEView_…", "JuceUIViewClass…",
-    /// depending on the JUCE version), the view itself or one inside it.
-    private static func isJUCE(_ view: NSView) -> Bool {
-        func check(_ view: NSView, depth: Int) -> Bool {
-            if NSStringFromClass(type(of: view)).lowercased().contains("juce") { return true }
-            guard depth < 5 else { return false }
-            return view.subviews.contains { check($0, depth: depth + 1) }
-        }
-        return check(view, depth: 0)
-    }
     var pluginView: NSView? {
         didSet {
             // Only if it's still here: it may have moved to another place meanwhile. A plugin's

@@ -84,9 +84,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         return pairRoutes[String(pair)] ?? RouteBit.straight
     }
 
-    /// Whether it plays on a pair swapped.
-    public func isSwapped(onPair pair: Int) -> Bool { routes(onPair: pair) == RouteBit.swapped }
-
     /// Sets its points on a pair (0: off the pair).
     public mutating func setRoutes(_ bits: Int, onPair pair: Int) {
         let bits = bits & 0b1111

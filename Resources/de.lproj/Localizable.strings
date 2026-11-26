@@ -906,3 +906,5 @@
 "Also in mix" = "Auch in Mix";
 "Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)" = "Fader verknüpft: Er bewegt sich mit den verknüpften Fadern dieser Quelle in den anderen Mixen (Klick: lösen)";
 "Link the fader with this source's linked faders in the other mixes" = "Den Fader mit den verknüpften Fadern dieser Quelle in den anderen Mixen verknüpfen";
+"Nothing" = "Nichts";
+"What these outputs play: the stereo mix and the input mixes (through their effect chain)" = "Was diese Ausgänge spielen: der Stereomix und die Eingangsmixe (durch ihre Effektkette)";

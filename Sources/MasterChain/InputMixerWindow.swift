@@ -1972,6 +1972,8 @@ private struct OutputStrip: View {
                     Text(String(localized: "Outputs \(model.pairLabel(pair))"))
                 }
             }
+            // What it plays, right below its name (like the stereo mix's capture menu).
+            PairSourcesMenu(pair: pair)
 
             StripFXList(chainIndex: pair, effects: model.chain(for: pair), stripID: stripID, place: "mixer-out-\(pair)",
                         rackHelp: Text("The outputs' effect chain in a window of its own (a column or a row)"),
@@ -2016,5 +2018,53 @@ private struct OutputStrip: View {
             .help("The keyboard's volume keys change these outputs")
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+    }
+}
+
+/// What an output pair plays: the stereo mix and the input mixes, each switched on or off here
+/// (the same as the mixes' outputs menus).
+private struct PairSourcesMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        Menu {
+            let stereo = model.playsMainMix(onPair: pair)
+            Button {
+                model.setMainMix(onPair: pair, !stereo)
+            } label: {
+                if stereo { Label("Stereo mix", systemImage: "checkmark") } else { Text("Stereo mix") }
+            }
+            if !model.inputMixes.isEmpty { Divider() }
+            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                let on = mix.outputPairs.contains(pair)
+                Button {
+                    model.updateMix(mix.id) { mix in
+                        if on {
+                            mix.outputPairs.removeAll { $0 == pair }
+                            mix.pairRoutes[String(pair)] = nil
+                        } else {
+                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+                        }
+                    }
+                } label: {
+                    if on { Label(model.mixName(index), systemImage: "checkmark") } else { Text(model.mixName(index)) }
+                }
+            }
+        } label: {
+            Text(title).font(.caption).lineLimit(2)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("What these outputs play: the stereo mix and the input mixes (through their effect chain)")
+    }
+
+    private var title: String {
+        var names: [String] = []
+        if model.playsMainMix(onPair: pair) { names.append(String(localized: "Stereo mix")) }
+        for (index, mix) in model.inputMixes.enumerated() where mix.outputPairs.contains(pair) {
+            names.append(model.mixName(index))
+        }
+        return names.isEmpty ? String(localized: "Nothing") : names.joined(separator: ", ")
     }
 }

@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: the mixes' and the stereo mix's faders have a mixing desk's cap – grooved, with a line in
+  the chain's color; with glass windows a glass cap.
+- Smaller code base: the rack windows' zoom and fit logic (no longer used since the single views),
+  unused functions and settings fields removed; the source icons (mixer, audio graph) and the
+  placement switch (plugin and single view windows) are one view each.
+- Faster build: ysfx (C++, the largest part of the Rust build) compiles in parallel – on four cores
+  about 14 s instead of 39 s; the result is the same.
 - Audio first: a change of values only (gain staging, dry/wet, EQ bands, JSFX sliders – e.g. a
   slider being dragged) goes to the running effects directly; before, every step set up all chains
   anew for the engine and redrew much of the interface. New chains only when the effects

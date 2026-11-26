@@ -50,17 +50,7 @@ struct PluginWindowAccessory: View {
                 PluginReloadButton(slotID: slotID)
                 PluginScaleToggle(slotID: slotID)
             }
-            Picker("Placement", selection: $state.placement) {
-                ForEach(RackPlacement.allCases) { placement in
-                    Image(systemName: placement.symbol)
-                        .help(Text(placement.label))
-                        .tag(placement)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
+            PlacementPicker(selection: $state.placement)
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
@@ -346,5 +336,24 @@ struct InterfaceHereButton: View {
         #if CLAP
         if case .clap = slot.kind { model.claimCLAPInterface(slot.id, place: place) }
         #endif
+    }
+}
+
+/// Where a window sits (normal, always on top, on the desktop), as symbols in its title bar.
+struct PlacementPicker: View {
+    @Binding var selection: RackPlacement
+
+    var body: some View {
+        Picker("Placement", selection: $selection) {
+            ForEach(RackPlacement.allCases) { placement in
+                Image(systemName: placement.symbol)
+                    .help(Text(placement.label))
+                    .tag(placement)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
     }
 }

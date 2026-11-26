@@ -19,14 +19,6 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     private var rackKey: String {
         sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
     }
-    /// While the window is resized by hand: its content size and the plugins' zooms when the
-    /// resize began (the zooms scale with the window).
-    private var resizeStart: (size: NSSize, zooms: [UUID: Double], fitScale: Double)?
-    /// A height or width the content asked for during a resize by hand (applied after it).
-    private var pendingHeight: CGFloat?
-    private var pendingWidth: CGFloat?
-    /// The height the content needs, as last reported.
-    private var contentHeight: CGFloat = 0
 
     /// `pair == nil` and `sourceChain == nil`: all pairs side by side.
     init(model: RouterModel, pair: Int?, sourceChain: String? = nil, onClose: @escaping () -> Void) {
@@ -76,54 +68,6 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
     }
 
-    /// When the width the widest plugins need changes, the window takes that width (at least
-    /// its minimum, at most the screen); otherwise the width is yours. Keeps the left edge.
-    private func fitWidth(to contentWidth: CGFloat) {
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, contentWidth > 0 else { return }
-                // Not while the window is resized by hand (that size wins; it scales the plugins).
-                if self.window.inLiveResize {
-                    self.pendingWidth = contentWidth
-                    return
-                }
-                var frame = self.window.frame
-                let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: max(contentWidth, 300),
-                                                                          height: frame.height)).width
-                let width = min(wanted, self.window.screen?.visibleFrame.width ?? wanted)
-                guard abs(width - frame.width) >= 1 else { return }
-                frame.size.width = width
-                self.window.setFrame(frame, display: true)
-            }
-        }
-    }
-
-    /// The window gets smaller when its content needs less height (e.g. when a plugin's size in
-    /// the rack changes), keeping its top edge; it never grows by itself (higher content
-    /// scrolls). Deferred: never resize during layout.
-    private func fitHeight(to contentHeight: CGFloat) {
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, contentHeight > 0 else { return }
-                self.contentHeight = contentHeight
-                if self.window.inLiveResize {
-                    self.pendingHeight = contentHeight
-                    return
-                }
-                var frame = self.window.frame
-                let wanted = self.window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width,
-                                                                          height: max(contentHeight, 200))).height
-                // Only smaller, never larger: content higher than the window scrolls (sometimes
-                // wanted); a larger window is up to you.
-                let height = min(wanted, frame.height)
-                guard abs(height - frame.height) >= 1 else { return }
-                frame.origin.y += frame.height - height
-                frame.size.height = height
-                self.window.setFrame(frame, display: true)
-            }
-        }
-    }
-
     func windowWillClose(_ notification: Notification) {
         onClose()
     }
@@ -140,53 +84,6 @@ final class RackWindowController: NSObject, NSWindowDelegate {
             title = String(localized: "MasterChain View")
         }
         if window.title != title { window.title = title }
-    }
-
-    // MARK: Resizing by hand scales the plugins
-
-    /// The effects in this rack.
-    private var slotIDs: [UUID] {
-        guard let model else { return [] }
-        let pairs: [Int]
-        if let sourceChain {
-            pairs = model.chainIndex(ofSourceChain: sourceChain).map { [$0] } ?? []
-        } else {
-            pairs = pair.map { [$0] } ?? model.chainPairs
-        }
-        return pairs.flatMap { model.chain(for: $0).map(\.id) }
-    }
-
-    func windowWillStartLiveResize(_ notification: Notification) {
-        guard let model else { return }
-        // Plugins at a fixed zoom (those that fill the rack follow its width anyway; those that
-        // fit it, up to their highest size, which scales too).
-        let zooms = Dictionary(uniqueKeysWithValues: slotIDs.compactMap { id -> (UUID, Double)? in
-            // (A fixed zoom is above 0; fill and fit are 0 and -1.)
-            guard let zoom = model.rackZoom[id], zoom > 0 else { return nil }
-            return (id, zoom)
-        })
-        resizeStart = (window.contentLayoutRect.size, zooms, model.rackFitScale(rackKey))
-        pendingHeight = nil
-        pendingWidth = nil
-    }
-
-    func windowDidResize(_ notification: Notification) {
-        guard window.inLiveResize, let start = resizeStart, start.size.width > 0 else { return }
-        // Everything follows the window's width; the height then follows the content.
-        let factor = window.contentLayoutRect.width / start.size.width
-        model?.scaleRackZooms(start.zooms, by: Double(factor))
-        // Plugins that fit the rack: their highest size too.
-        model?.setRackFitScale(start.fitScale * Double(factor), for: rackKey)
-    }
-
-    func windowDidEndLiveResize(_ notification: Notification) {
-        resizeStart = nil
-        // The height follows what the scaled content needs, only smaller: if the panels don't
-        // need the height (more content scrolls).
-        if let height = pendingHeight ?? (contentHeight > 0 ? contentHeight : nil) { fitHeight(to: height) }
-        if let width = pendingWidth, width > window.contentLayoutRect.width + 1 { fitWidth(to: width) }
-        pendingHeight = nil
-        pendingWidth = nil
     }
 
     func show(placement: RackPlacement, activate: Bool) {
@@ -261,20 +158,10 @@ private struct RackTitleBarAccessory: View {
             }
             .buttonStyle(.borderless)
             .help("Effects window")
-            Picker("Placement", selection: Binding(
+            PlacementPicker(selection: Binding(
                 get: { model.rackPlacement(key: rackKey) },
                 set: { model.setRackPlacement($0, key: rackKey) }
-            )) {
-                ForEach(RackPlacement.allCases) { placement in
-                    Image(systemName: placement.symbol)
-                        .help(Text(placement.label))
-                        .tag(placement)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
+            ))
         }
         .padding(.horizontal, 8)
         .frame(height: 28)

@@ -286,6 +286,14 @@ final class StereoRouter {
         return (left, right)
     }
 
+    /// Main thread: every output channel's peak (after its volume, linear) since the last call.
+    func takeChannelMeters() -> [Float] {
+        guard let rustEngine else { return [] }
+        var peaks = [Float](repeating: 0, count: Self.maxChannels)
+        let n = peaks.withUnsafeMutableBufferPointer { mc_engine_take_channel_meters(rustEngine, $0.baseAddress, $0.count) }
+        return Array(peaks.prefix(n))
+    }
+
     /// Main thread: an input mix's peaks (left, right, linear) since the last call.
     func takeMixMeters(_ index: Int) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }

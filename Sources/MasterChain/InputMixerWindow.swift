@@ -184,6 +184,7 @@ struct InputMixerView: View {
                     .help("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
                 // The less used options.
                 Menu {
+                    Toggle("Show the outputs as strips", isOn: $model.mixerShowsOutputs)
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
                     Button("Graph…") { model.showGraph() }
@@ -216,6 +217,7 @@ struct InputMixerView: View {
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                                 MixGroup(index: index, mix: mix)
                             }
+                            if model.mixerShowsOutputs { OutputsGroup() }
                         }
                         .padding(.bottom, 8)
                         .padding(.trailing, stereoWidth + 10)
@@ -1038,6 +1040,9 @@ private struct MixStrip: View {
         VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "slider.vertical.3").resizable().scaledToFit()
+                    // Dragged onto another mix: put before it (on the stereo mix: at the end).
+                    .draggable(RouterModel.mixDragPrefix + mix.id.uuidString)
+                    .help("Drag onto another mix to put it there")
             } title: {
                 HStack(spacing: 2) {
                     // Its color (any routing entity can have one).
@@ -1085,6 +1090,11 @@ private struct MixStrip: View {
                                   key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
             Button("Rename…") { renameMix() }
+            Divider()
+            Button("Move left") { model.moveMix(mix.id, by: -1) }
+                .disabled(index == 0)
+            Button("Move right") { model.moveMix(mix.id, by: 1) }
+                .disabled(index >= model.inputMixes.count - 1)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
@@ -1828,5 +1838,104 @@ private struct RetroFaderCap: View {
                     }
             }
         }
+    }
+}
+
+/// The outputs as strips (when shown): each pair with its effect chain, mute, volume and meters
+/// (after the volume) – what the outputs play, as at a desk's master section.
+private struct OutputsGroup: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(model.chainPairs, id: \.self) { pair in
+                OutputStrip(pair: pair)
+            }
+        }
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+    }
+}
+
+/// An output pair's strip: its chain, mute, volume (as the volume keys and the menu set it) and
+/// its meters.
+private struct OutputStrip: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
+    private static let range: ClosedRange<Double> = -60...0
+
+    /// A stable ID for the strip's plugin views.
+    private var stripID: UUID {
+        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+    }
+
+    private func db(_ level: Double) -> Double {
+        level <= 0 ? Self.range.lowerBound : max(40 * log10(level), Self.range.lowerBound)
+    }
+
+    private func level(_ db: Double) -> Double {
+        db <= Self.range.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
+    }
+
+    var body: some View {
+        let volume = model.volume(for: pair)
+        let volumeDB = db(volume.level)
+        VStack(spacing: 4) {
+            StripHeader {
+                Image(systemName: "hifispeaker.2").resizable().scaledToFit()
+            } title: {
+                HStack(spacing: 2) {
+                    PairColorDot(pair: pair)
+                    Text(String(localized: "Outputs \(model.pairLabel(pair))"))
+                }
+            }
+
+            StripFXList(chainIndex: pair, effects: model.chain(for: pair), stripID: stripID, place: "mixer-out-\(pair)",
+                        rackHelp: Text("The outputs' effect chain in a window of its own (a column or a row)"),
+                        editorHelp: Text("The outputs' effect chain, in the effects window"),
+                        onRack: { model.showRack(pair: pair) },
+                        onEditor: { model.showEffectsEditor(pair: pair) }) {
+                EmptyView()
+            }
+
+            FaderHeightHandleIfLists()
+
+            MuteButton(muted: volume.muted) {
+                model.updateVolume(for: pair) { $0.muted.toggle() }
+            }
+
+            FaderArea {
+                VerticalFader(db: volumeDB, range: Self.range,
+                              help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
+                              retroAccent: model.pairColorValue(pair)) { db in
+                    let new = level(db)
+                    model.updateVolume(for: pair) { $0.level = new }
+                }
+                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+                    let levels = model.outputMeters(pair)
+                    HStack(spacing: 2) {
+                        VerticalLevelMeter(level: levels.left, width: 6)
+                        VerticalLevelMeter(level: levels.right, width: 6)
+                    }
+                }
+                .frame(minHeight: 120)
+            }
+
+            DecibelText(db: volume.level <= 0 ? -.infinity : volumeDB)
+
+            Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
+                                 set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {
+                Text("Volume keys").font(.caption)
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
+            .help("The keyboard's volume keys change these outputs")
+        }
+        .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
     }
 }

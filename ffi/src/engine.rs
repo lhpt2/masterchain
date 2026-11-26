@@ -406,6 +406,25 @@ pub unsafe extern "C" fn mc_engine_take_mix_meters(engine: *mut McEngine, mix: u
     })
 }
 
+/// Every output channel's peak (after its volume) since the last call (linear), into `peaks`
+/// (`count` of them at most). Returns how many it wrote.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_channel_meters(engine: *mut McEngine, peaks: *mut f32, count: usize) -> usize {
+    guarded(0, || {
+        let Some(engine) = engine.as_ref() else { return 0 };
+        if peaks.is_null() {
+            return 0;
+        }
+        let meters = engine.params.take_meters();
+        let n = meters.len().min(count);
+        std::ptr::copy_nonoverlapping(meters.as_ptr(), peaks, n);
+        n
+    })
+}
+
 /// Hands new chains to the audio thread (main thread); takes `chains` over (also on failure).
 /// The chains they replace are freed here, later (releasing the app's effects in them).
 ///

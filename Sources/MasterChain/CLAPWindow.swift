@@ -18,14 +18,17 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     private let content: CLAPWindowContentView
     private let onClose: () -> Void
     private var observers: [AnyCancellable] = []
+    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
+    private var chrome: PluginWindowChrome?
     private var timer: Timer?
     /// The size last set by us (window resizes we make ourselves aren't passed back).
     private var settingSize = false
     var onChange: (() -> Void)?
 
     init?(title: String, node: CLAPNode, slotID: UUID, model: RouterModel, placement: RackPlacement,
-          showGainStaging: Bool,
+          showPlacementControls: Bool = true, showGainStaging: Bool,
           onPlacementChange: @escaping (RackPlacement) -> Void, onGainStagingChange: @escaping (Bool) -> Void,
+          onHidePlacementControls: @escaping () -> Void = {},
           onClose: @escaping () -> Void, error: inout String?) {
         self.node = node
         self.onClose = onClose
@@ -37,9 +40,7 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         super.init()
         window.title = title
         window.contentView = content
-        window.isReleasedWhenClosed = false
         window.delegate = self
-        CommandDragMovesWindow.install(on: window)
 
         // The plugin's interface into our view.
         switch node.openGUI(in: host) {
@@ -52,35 +53,17 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         }
         window.center()
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: {}).environmentObject(model))
-        bar.frame.size = bar.fittingSize
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = bar
-        accessory.layoutAttribute = .trailing
-        window.addTitlebarAccessoryViewController(accessory)
-
-        // The pair's badge (color, outputs) on the left, as in the other plugin windows.
-        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 92, height: 28)
-        let badgeAccessory = NSTitlebarAccessoryViewController()
-        badgeAccessory.view = badge
-        badgeAccessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(badgeAccessory)
+        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model,
+                                    showPlacementControls: showPlacementControls,
+                                    onHidePlacementControls: onHidePlacementControls,
+                                    onPlacementChange: onPlacementChange,
+                                    onChange: { [weak self] in self?.onChange?() })
 
         // A minimal title bar lets the content reach under it: the plugin stays below it.
         content.onTopInsetChange = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.refit() } }
         }
 
-        placement.apply(to: window)
-        observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                placement.apply(to: self.window)
-                onPlacementChange(placement)
-                self.onChange?()
-            }
-        })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
@@ -88,20 +71,11 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.content.showStrips = show
-                    self.refit()
+                    self.refit(keepingCenter: true)
                     self.onChange?()
                 }
             }
         })
-        let tint = { [weak self, weak model] in
-            guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
-                                 minimal: model.pluginMinimalTitleBar(slotID))
-        }
-        observers.append(model.objectWillChange.sink { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
-        })
-        tint()
 
         // The plugin asking for another size, or closing its window itself.
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -120,11 +94,12 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     /// The window around the plugin's size (plus the strips, if shown).
-    private func setContentSize(_ size: CGSize) {
+    private func setContentSize(_ size: CGSize, keepingCenter: Bool = false) {
         settingSize = true
         content.pluginSize = size
         let top = content.safeAreaInsets.top
-        window.setContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height + top))
+        window.setPluginContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height + top),
+                                    keepingCenter: keepingCenter)
         // Resizable plugins down to a quarter of this size (the plugin adjusts it to what it can be).
         window.contentMinSize = node.guiCanResize
             ? NSSize(width: max(size.width / 4, 80) + content.stripsWidth, height: max(size.height / 4, 60) + top)
@@ -133,8 +108,8 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     /// The window around the plugin's size again (the strips or the title bar changed).
-    private func refit() {
-        setContentSize(content.pluginSize)
+    private func refit(keepingCenter: Bool = false) {
+        setContentSize(content.pluginSize, keepingCenter: keepingCenter)
     }
 
     /// The user resized the window: the plugin gets the size (adjusted to what it can be).
@@ -164,7 +139,9 @@ final class CLAPWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if window.title != title { window.title = title }
     }
 
-    func setPlacementControlsVisible(_ visible: Bool) {}
+    func setPlacementControlsVisible(_ visible: Bool) {
+        chrome?.setPlacementControlsVisible(visible)
+    }
 
     func restoreFrame(_ frame: NSRect) {
         // The position; the size too if the plugin can take it (else it is the plugin's own).

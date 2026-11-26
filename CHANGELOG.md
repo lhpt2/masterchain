@@ -14,8 +14,10 @@ version uses too.
 - Single views replace the rack windows: a chain (output, source, mix, stereo mix) opens in a window
   of its own as a column or a row (switch in the title bar), with everything an overview column has
   (plugin sizes, interface/controls, gain staging); kept per chain.
-- Overview: a column or row with a whole chain is marked like its rack – a tint and a frame in the
-  chain's color; single effects keep the color of their own chain.
+- Overview: a column or row with a whole chain is the rack itself – its effects directly in it (no
+  rack frame inside the column any more), the column marked in the chain's color (tint and frame);
+  single effects keep the color of their own chain. "Open in a window of its own" in its menu opens
+  the chain as a single view.
 - Menu bar: the stereo mix capture is labelled "Redirect from".
 - Overview: columns and rows put in another order – dragged by their icon onto another one, or
   "Move left/right" ("up/down" for rows) in their menu; rows that follow each other stand one below

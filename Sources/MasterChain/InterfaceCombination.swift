@@ -102,7 +102,8 @@ struct InterfaceCombination: Codable, Equatable {
             // A channel the interface doesn't have (now): a placeholder until it has it.
             let live = liveChannels(of: member).map { inputs ? $0.inputs : $0.outputs } ?? 0
             return names.enumerated().map { index, name in
-                index < live ? "\(member.name): \(name)" : String(localized: "\(member.name) (not there): \(name)")
+                if Self.isPlaceholder(member.uid) { return "\(member.name): \(name)" }
+                return index < live ? "\(member.name): \(name)" : String(localized: "\(member.name) (not there): \(name)")
             }
         }
     }

@@ -29,6 +29,11 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
 
     /// As wide as the overview (dragging its edge gives it a width of its own again).
     var fillsWidth: Bool?
+    /// In a column: plugins whose interface is higher than wide, one after the other, side by
+    /// side (missing: yes).
+    var tallSideBySide: Bool?
+
+    var groupsTall: Bool { tallSideBySide ?? true }
 
     var horizontal: Bool { isRow == true }
     var usualWidth: Double { horizontal ? Self.defaultRowWidth : Self.defaultWidth }
@@ -149,10 +154,30 @@ extension RouterModel {
         return nil
     }
 
+    /// Whether an effect's graphics are higher than wide.
+    func overviewIsTall(_ slot: EffectSlot) -> Bool {
+        guard let size = overviewGraphicsSize(slot) else { return false }
+        return size.height > size.width
+    }
+
+    /// A column's effects in groups: tall ones that follow each other side by side (with
+    /// `grouping`), the others alone.
+    func overviewGroups<Entry>(_ entries: [Entry], slot: (Entry) -> EffectSlot, grouping: Bool) -> [[Entry]] {
+        var groups: [[Entry]] = []
+        var lastTall = false
+        for entry in entries {
+            let tall = grouping && overviewIsTall(slot(entry))
+            if tall, lastTall, !groups.isEmpty { groups[groups.count - 1].append(entry) } else { groups.append([entry]) }
+            lastTall = tall
+        }
+        return groups
+    }
+
     /// The width at which a column's (or row's) effects fill the height they have (`height`: the
     /// space for its effects, up to the mixer): nil when that can't be worked out, its graphics
     /// would get too small, or it would be wider than `maxWidth`.
-    func overviewFitWidth(_ slots: [EffectSlot], row: Bool, rack: Bool, height: CGFloat, maxWidth: CGFloat) -> Double? {
+    func overviewFitWidth(_ slots: [EffectSlot], row: Bool, rack: Bool, height: CGFloat, maxWidth: CGFloat,
+                          groupsTall: Bool = false) -> Double? {
         let sizes = slots.map(overviewGraphicsSize)
         guard sizes.contains(where: { $0 != nil }), height > 100 else { return nil }
         // Around each effect: its name line, padding; in a rack its header too.
@@ -167,9 +192,14 @@ extension RouterModel {
             guard graphicsHeight >= 80 else { return nil }
             width = widths.reduce(0, +) + 8 * CGFloat(max(widths.count - 1, 0)) + 12
         } else {
-            // One below the other: the width at which their heights add up to the column's.
-            let fixed = CGFloat(slots.count) * (chrome + 8)
-            let perWidth = sizes.compactMap { $0 }.reduce(CGFloat(0)) { $0 + $1.height / $1.width }
+            // One below the other (tall ones side by side, sharing the width): the width at which
+            // their heights add up to the column's.
+            let groups = overviewGroups(slots, slot: { $0 }, grouping: groupsTall && !rack)
+            let fixed = CGFloat(groups.count) * (chrome + 8)
+            let perWidth = groups.reduce(CGFloat(0)) { sum, group in
+                let ratios = group.compactMap(overviewGraphicsSize).map { $0.height / $0.width }
+                return sum + (ratios.max() ?? 0) / CGFloat(group.count)
+            }
             guard perWidth > 0, height > fixed else { return nil }
             let graphics = (height - fixed) / perWidth
             guard graphics >= minGraphics else { return nil }
@@ -583,6 +613,13 @@ private struct OverviewColumnView: View {
                     } label: {
                         if column.fillsWidth == true { Label("Full width", systemImage: "checkmark") } else { Text("Full width") }
                     }
+                    if !column.horizontal, !column.showsRack {
+                        Button {
+                            update { $0.tallSideBySide = !$0.groupsTall }
+                        } label: {
+                            if column.groupsTall { Label("Tall plugins side by side", systemImage: "checkmark") } else { Text("Tall plugins side by side") }
+                        }
+                    }
                     if column.showsRack {
                         Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
                     }
@@ -662,8 +699,19 @@ private struct OverviewColumnView: View {
             } else {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(slots, id: \.slot.id) { entry in
-                        plugin(entry)
+                    // Tall plugins following each other: side by side, sharing the width.
+                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall)
+                    ForEach(groups, id: \.first!.slot.id) { group in
+                        if group.count == 1 {
+                            plugin(group[0])
+                        } else {
+                            HStack(alignment: .top, spacing: 8) {
+                                ForEach(group, id: \.slot.id) { entry in
+                                    plugin(entry)
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                        }
                     }
                     if slots.isEmpty { emptyHint }
                 }
@@ -735,7 +783,7 @@ private struct OverviewColumnView: View {
             .reduce(0.0) { $0 + ($1.fillsWidth == true ? 0 : ($1.width ?? OverviewColumn.minWidth)) + 8 }
         let room = max(availableWidth - CGFloat(others) - 8, 0)
         let width = model.overviewFitWidth(slots, row: current.horizontal, rack: current.showsRack && !current.horizontal,
-                                           height: height, maxWidth: room)
+                                           height: height, maxWidth: room, groupsTall: current.groupsTall)
         update { $0.width = width }
     }
 

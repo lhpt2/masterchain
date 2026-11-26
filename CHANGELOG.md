@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- JSFX graphics: a click while the graphics had no size yet (a window being laid out) crashed
+  MasterChain (a mouse position that isn't a number); it keeps the last position now.
 - Rules for applications (a window of their own: the mixer's "Rules…", the menu, Settings →
   Windows): leave an application out of the stereo mix (it plays as without MasterChain), or put
   it into a mix – or into the stereo mix with settings of its own – as soon as it plays, with a

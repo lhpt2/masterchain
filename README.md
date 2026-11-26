@@ -392,6 +392,14 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
 
+### Rules for applications
+
+**Rules…** (in the mixer, the menu and Settings → Windows) tells MasterChain what to do with an
+application on its own: *Leave out of the stereo mix* (it plays as without MasterChain), or
+*Into* a mix (or into the stereo mix with settings of its own) as soon as it plays – optionally
+with a saved chain, which it gets when its chain is still empty. A rule acts once per launch of
+the application; taking it out of the mix by hand sticks until it starts again.
+
 ### Input mixer
 
 The **Input mixer** (the mixer button in the menu) makes mixes of **running applications** and the

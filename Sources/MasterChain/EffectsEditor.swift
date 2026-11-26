@@ -1123,7 +1123,6 @@ struct EffectTransferMenus: View {
         }
         list.append((-2, ""))
         list += mixes
-        list.append((RouterModel.stereoMixChain, model.stereoMixName))
         return list
     }
 }

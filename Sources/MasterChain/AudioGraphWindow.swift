@@ -98,8 +98,6 @@ struct AudioGraphView: View {
                         }
                     }
                     column(String(localized: "Mixes")) {
-                        // The stereo mix first: always there (it can't be removed).
-                        MixNode(mix: model.stereoMix)
                         ForEach(model.inputMixes) { mix in MixNode(mix: mix) }
                         Button {
                             model.addMix()
@@ -189,8 +187,12 @@ struct AudioGraphView: View {
         for mix in model.inputMixes {
             for source in mix.sources { add(source, in: mix.id) }
         }
-        for source in model.stereoMixApps() { add(source, in: model.stereoMix.id) }
         var sources = order.compactMap { byKey[$0] }
+        // Applications that play in no mix of their own (in "Everything else" of the main mix):
+        // there to drag into a mix.
+        for source in model.appsInNoMix() where byKey[source.kind.key] == nil {
+            sources.append(GraphSource(kind: source.kind, memberships: []))
+        }
         if showsIdleDevices {
             // Every MasterChain device, also one in no mix (to drag into one).
             for device in MasterChainDevices.usable() {
@@ -217,10 +219,6 @@ struct AudioGraphView: View {
                 edges.insert(GraphEdge(from: "mix:" + mix.id.uuidString, to: "pair:\(pair)", colorKey: model.mixChain(of: mix.id)))
             }
         }
-        for pair in 0..<model.pairCount where model.playsMainMix(onPair: pair) {
-            edges.insert(GraphEdge(from: "mix:" + model.stereoMix.id.uuidString, to: "pair:\(pair)",
-                                   colorKey: RouterModel.stereoMixChain))
-        }
         return edges
     }
 }
@@ -234,7 +232,7 @@ private struct NodeBox<Icon: View>: View {
     let subtitle: String
     var color: Color?
     var targeted = false
-    /// Always there (the stereo mix): a lock and a stronger frame.
+    /// The main mix: a lock and a stronger frame.
     var permanent = false
     /// A double-click on the title renames it (a mix, a MasterChain device).
     var rename: (() -> Void)?
@@ -256,7 +254,7 @@ private struct NodeBox<Icon: View>: View {
                 Image(systemName: "lock.fill")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .help("Always there: this mix takes what plays in no other mix, it can't be removed")
+                    .help("The main mix: applications without a rule arrive here, and everything else plays here")
             }
         }
         .padding(.horizontal, 8)
@@ -316,9 +314,22 @@ private struct SourceNode: View {
                 Button("Effects…") { model.openSourceChain(first.source, in: first.mix) }
             }
             Divider()
-            ForEach(source.memberships.filter { $0.mix != model.stereoMix.id }, id: \.source.id) { membership in
-                Button(String(localized: "Remove from \(mixName(membership.mix))")) {
-                    model.removeSource(membership.source.id, from: membership.mix)
+            // Into further mixes (a strip of its own there, the same chain).
+            let others = model.inputMixes.filter { mix in !source.memberships.contains { $0.mix == mix.id } }
+            if source.kind != .others, !others.isEmpty {
+                Menu("Also in mix") {
+                    ForEach(others) { mix in
+                        Button(model.displayName(ofMix: mix.id)) {
+                            if let first { model.copySource(first.source, to: mix.id) } else { model.addSource(source.kind, to: mix.id) }
+                        }
+                    }
+                }
+            }
+            if source.kind != .others {
+                ForEach(source.memberships, id: \.source.id) { membership in
+                    Button(String(localized: "Remove from \(mixName(membership.mix))")) {
+                        model.removeSource(membership.source.id, from: membership.mix)
+                    }
                 }
             }
         }
@@ -331,8 +342,7 @@ private struct SourceNode: View {
     }
 
     private func mixName(_ id: UUID) -> String {
-        if id == model.stereoMix.id { return model.stereoMixName }
-        return model.inputMixes.firstIndex { $0.id == id }.map { model.mixName($0) } ?? ""
+        model.displayName(ofMix: id)
     }
 }
 
@@ -341,7 +351,8 @@ private struct MixNode: View {
     let mix: InputMix
     @State private var targeted = false
 
-    private var isStereo: Bool { mix.id == model.stereoMix.id }
+    /// The main mix (applications arrive here, everything else plays here).
+    private var isMain: Bool { mix.id == model.defaultMix }
 
     private func renameMix() {
         if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
@@ -352,10 +363,10 @@ private struct MixNode: View {
     var body: some View {
         let chain = model.mixChain(of: mix.id)
         NodeBox(id: "mix:" + mix.id.uuidString, title: title,
-                subtitle: isStereo ? String(localized: "Always there · \(model.effectsLine(chain))") : model.effectsLine(chain),
-                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isStereo,
-                rename: isStereo ? nil : renameMix) {
-            Image(systemName: isStereo ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
+                subtitle: isMain ? String(localized: "Main mix · \(model.effectsLine(chain))") : model.effectsLine(chain),
+                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isMain,
+                rename: renameMix) {
+            Image(systemName: isMain ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
         }
         .draggable(GraphDrag.mixPrefix + mix.id.uuidString)
         .dropDestination(for: String.self) { items, _ in
@@ -369,11 +380,10 @@ private struct MixNode: View {
             ForEach(outputs, id: \.self) { pair in
                 Button(String(localized: "Off outputs \(model.pairLabel(pair))")) { setOutput(pair, false) }
             }
-            if !isStereo {
-                Divider()
-                Button("Rename…") { renameMix() }
-                Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
-            }
+            Divider()
+            Button("Rename…") { renameMix() }
+            Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
+                .disabled(model.inputMixes.count <= 1)
         }
     }
 
@@ -382,18 +392,16 @@ private struct MixNode: View {
     }
 
     private var outputs: [Int] {
-        isStereo ? (0..<model.pairCount).filter { model.playsMainMix(onPair: $0) } : mix.outputPairs.filter { $0 < model.pairCount }
+        mix.outputPairs.filter { $0 < model.pairCount }
     }
 
     private func setOutput(_ pair: Int, _ on: Bool) {
-        if isStereo {
-            model.setMainMix(onPair: pair, on)
-        } else if let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
+        if let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
             model.setMix(index, onPair: pair, on)
         }
     }
 
-    /// A source dropped on it: moved here from its mixes (⌥: added here, kept in the others).
+    /// A source dropped on it: moved here from its mixes (⌘ or ⌥: added here, kept in the others).
     private func take(_ item: String) -> Bool {
         guard item.hasPrefix(GraphDrag.sourcePrefix) else { return false }
         let key = String(item.dropFirst(GraphDrag.sourcePrefix.count))
@@ -401,23 +409,29 @@ private struct MixNode: View {
         for other in model.inputMixes {
             for source in other.sources where source.kind.key == key { memberships.append((other.id, source)) }
         }
-        for source in model.stereoMixApps() where source.kind.key == key { memberships.append((model.stereoMix.id, source)) }
         let others = memberships.filter { $0.mix != mix.id }
         guard let first = others.first else {
-            // A MasterChain device in no mix: added here.
-            guard memberships.isEmpty, !isStereo,
-                  let device = MasterChainDevices.usable().first(where: { MixSource.Kind.device(uid: $0.uid, name: $0.name).key == key })
+            guard memberships.isEmpty else { return false }
+            // In no mix yet (an application playing in "Everything else", a MasterChain device):
+            // added here.
+            if let app = model.appsInNoMix().first(where: { $0.kind.key == key }) {
+                model.addSource(app.kind, to: mix.id)
+                return true
+            }
+            guard let device = MasterChainDevices.usable().first(where: { MixSource.Kind.device(uid: $0.uid, name: $0.name).key == key })
             else { return false }
             model.addSource(.device(uid: device.uid, name: device.name), to: mix.id)
             return true
         }
-        if NSEvent.modifierFlags.contains(.option), !isStereo {
-            model.addSource(first.source.kind, to: mix.id)
+        guard first.source.kind != .others else { return false }
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.command) || flags.contains(.option) {
+            model.copySource(first.source, to: mix.id)
             return true
         }
         // Moved: here, and out of the other mixes it is in.
         model.moveSource(first.source.id, from: first.mix, to: mix.id)
-        for other in others.dropFirst() where other.mix != model.stereoMix.id {
+        for other in others.dropFirst() {
             model.removeSource(other.source.id, from: other.mix)
         }
         return true
@@ -452,9 +466,7 @@ private struct PairNode: View {
         guard item.hasPrefix(GraphDrag.mixPrefix), let id = UUID(uuidString: String(item.dropFirst(GraphDrag.mixPrefix.count))) else {
             return false
         }
-        if id == model.stereoMix.id {
-            model.setMainMix(onPair: pair, true)
-        } else if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
+        if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
             model.setMix(index, onPair: pair, true)
         } else {
             return false

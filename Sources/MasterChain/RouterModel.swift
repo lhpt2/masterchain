@@ -3126,17 +3126,21 @@ final class RouterModel: ObservableObject {
         chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
     }
 
-    /// Audio Units shown at their own size everywhere instead of scaled (for plugins whose
-    /// interface draws wrongly when scaled, e.g. cut off or misplaced).
-    @Published var auUnscaledInterfaces: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "auUnscaledInterfaces") ?? []).compactMap(UUID.init(uuidString:))) {
-        didSet { defaults.set(auUnscaledInterfaces.map(\.uuidString), forKey: "auUnscaledInterfaces") }
+    /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
+    @Published var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: "auInterfaceScaling") as? [String: String]) ?? [:] {
+        didSet { defaults.set(auScalings, forKey: "auInterfaceScaling") }
     }
 
-    func audioUnitScales(_ slotID: UUID) -> Bool { !auUnscaledInterfaces.contains(slotID) }
-
-    func setAudioUnitScales(_ scales: Bool, for slotID: UUID) {
-        if scales { auUnscaledInterfaces.remove(slotID) } else { auUnscaledInterfaces.insert(slotID) }
+    func audioUnitScaling(_ slotID: UUID) -> AUScaling {
+        auScalings[slotID.uuidString].flatMap(AUScaling.init(rawValue:)) ?? .automatic
     }
+
+    func setAudioUnitScaling(_ scaling: AUScaling, for slotID: UUID) {
+        auScalings[slotID.uuidString] = scaling == .automatic ? nil : scaling.rawValue
+    }
+
+    /// Whether the interface is scaled at all (not shown at its own size).
+    func audioUnitScales(_ slotID: UUID) -> Bool { audioUnitScaling(slotID) != .ownSize }
 
     /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).
     func canReloadPlugin(_ slotID: UUID) -> Bool {
@@ -4245,4 +4249,28 @@ enum RackInterfaceMode: String, CaseIterable {
     }
 
     var showsInterface: Bool { self != .controls }
+}
+
+/// How a plugin's interface is scaled to its place.
+enum AUScaling: String, CaseIterable, Identifiable {
+    /// The layer way for plugins known to need it (JUCE), else the standard way.
+    case automatic
+    /// AppKit scales the view (drawing and mouse) – works for most plugins.
+    case standard
+    /// The picture is scaled, the mouse handed on in the plugin's own coordinates – for plugins
+    /// that draw at their own size whatever AppKit says (JUCE's, e.g. Luftikus).
+    case layer
+    /// Not scaled: its own size, cut at the edges.
+    case ownSize
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .automatic: return String(localized: "Automatic")
+        case .standard: return String(localized: "Standard")
+        case .layer: return String(localized: "As a picture (JUCE plugins)")
+        case .ownSize: return String(localized: "Own size (not scaled)")
+        }
+    }
 }

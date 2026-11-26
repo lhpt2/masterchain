@@ -30,7 +30,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
          onClose: @escaping () -> Void) {
         state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
         content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
-        content.scales = model.audioUnitScales(slotID)
+        content.scaling = model.audioUnitScaling(slotID)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
@@ -47,9 +47,10 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                                     onHidePlacementControls: onHidePlacementControls,
                                     onPlacementChange: onPlacementChange,
                                     onChange: { [weak self] in self?.onChange?() })
-        observers.append(model.$auUnscaledInterfaces.map { !$0.contains(slotID) }.removeDuplicates().sink { [weak self] scales in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.content.scales = scales } }
-        })
+        observers.append(model.$auScalings.map { $0[slotID.uuidString].flatMap(AUScaling.init(rawValue:)) ?? .automatic }
+            .removeDuplicates().sink { [weak self] scaling in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.content.scaling = scaling } }
+            })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
@@ -202,10 +203,30 @@ final class AUWindowContentView: NSView {
     private var frameObserver: NSObjectProtocol?
     /// Called when the plugin changed its view's size itself.
     var onPluginResize: (() -> Void)?
-    /// Scaled to the space (default), or at its own size (centered, cut at the edges) – for
-    /// plugins that draw wrongly when scaled.
-    var scales = true {
-        didSet { if scales != oldValue { layoutParts() } }
+    /// How the plugin is scaled to the space (see `AUScaling`).
+    var scaling: AUScaling = .automatic {
+        didSet { if scaling != oldValue { layoutParts() } }
+    }
+    /// Takes the mouse over a plugin scaled as a picture and hands it on in its coordinates.
+    private let forwarder = ScaledEventForwarder()
+
+    /// The layer way: chosen, or automatic for JUCE plugins (their views draw at their own size
+    /// whatever AppKit's scaling says).
+    private var scalesAsPicture: Bool {
+        switch scaling {
+        case .layer: return true
+        case .automatic: return pluginView.map(Self.isJUCE) ?? false
+        case .standard, .ownSize: return false
+        }
+    }
+
+    private static func isJUCE(_ view: NSView) -> Bool {
+        func check(_ view: NSView, depth: Int) -> Bool {
+            if NSStringFromClass(type(of: view)).hasPrefix("JUCE") { return true }
+            guard depth < 3 else { return false }
+            return view.subviews.contains { check($0, depth: depth + 1) }
+        }
+        return check(view, depth: 0)
     }
     var pluginView: NSView? {
         didSet {
@@ -271,8 +292,10 @@ final class AUWindowContentView: NSView {
         autoresizesSubviews = false
         scaler.autoresizesSubviews = false
         addSubview(scaler)
+        addSubview(forwarder)
         addSubview(left)
         addSubview(right)
+        forwarder.isHidden = true
         left.isHidden = !showStrips
         right.isHidden = !showStrips
     }
@@ -299,12 +322,41 @@ final class AUWindowContentView: NSView {
         // The plugin scaled to fit the space between the strips (keeping its proportions), centered.
         let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
         guard pluginSize.width > 0, pluginSize.height > 0 else { return }
-        let scale = scales ? max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01) : 1
+        let scale = scaling == .ownSize ? 1 : max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
         let size = NSSize(width: pluginSize.width * scale, height: pluginSize.height * scale)
-        scaler.frame = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
-                              width: size.width, height: size.height)
-        scaler.bounds = NSRect(origin: .zero, size: pluginSize)
-        if let pluginView, pluginView.superview === scaler { pluginView.frame = NSRect(origin: .zero, size: pluginSize) }
+        let visible = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
+                             width: size.width, height: size.height)
+        scaler.frame = visible
+        let ownView = pluginView.flatMap { $0.superview === scaler ? $0 : nil }
+        if scalesAsPicture, let ownView, abs(scale - 1) > 0.001 {
+            // The picture scaled (the layer's sublayer transform), the view at its own size;
+            // the mouse goes through the forwarder.
+            scaler.bounds = NSRect(origin: .zero, size: size)
+            ownView.frame = NSRect(origin: .zero, size: pluginSize)
+            scaler.wantsLayer = true
+            if let layer = scaler.layer {
+                layer.masksToBounds = true
+                let frame = ownView.layer?.frame ?? NSRect(origin: .zero, size: pluginSize)
+                let anchor = CGPoint(x: layer.anchorPoint.x * layer.bounds.width + layer.bounds.minX,
+                                     y: layer.anchorPoint.y * layer.bounds.height + layer.bounds.minY)
+                // The plugin's layer onto the whole of the scaler: p' = A + S (p − A) + d.
+                let target = CGPoint(x: layer.bounds.minX, y: layer.bounds.minY)
+                let dx = target.x - anchor.x - scale * (frame.minX - anchor.x)
+                let dy = target.y - anchor.y - scale * (frame.minY - anchor.y)
+                layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(scale, scale, 1),
+                                                              CATransform3DMakeTranslation(dx, dy, 0))
+            }
+            forwarder.frame = visible
+            forwarder.scale = scale
+            forwarder.target = ownView
+            forwarder.isHidden = false
+        } else {
+            scaler.layer?.sublayerTransform = CATransform3DIdentity
+            scaler.bounds = NSRect(origin: .zero, size: pluginSize)
+            ownView?.frame = NSRect(origin: .zero, size: pluginSize)
+            forwarder.target = nil
+            forwarder.isHidden = true
+        }
     }
 }
 
@@ -363,5 +415,88 @@ struct AUWindowPreview: View {
             .onTapGesture(perform: onClaim)
             .help("Live preview of the interface shown in another place. Click to use it here.")
         }
+    }
+}
+
+/// Over a plugin scaled as a picture: takes the mouse and hands it on to the plugin's view at the
+/// place it means in the plugin's own (unscaled) coordinates.
+final class ScaledEventForwarder: NSView {
+    weak var target: NSView?
+    var scale: CGFloat = 1
+    /// The view that got the mouse button: drags and the release go to it too.
+    private weak var pressed: NSView?
+
+    override var isFlipped: Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The event's place in the window as the unscaled plugin has it, and the view there.
+    private func translated(_ event: NSEvent) -> (location: NSPoint, view: NSView)? {
+        guard let target, let host = target.superview else { return nil }
+        let local = convert(event.locationInWindow, from: nil)
+        // In the plugin's own coordinates (from its top left).
+        let own = NSPoint(x: local.x / scale, y: local.y / scale)
+        let inTarget = target.isFlipped ? own : NSPoint(x: own.x, y: target.bounds.height - own.y)
+        let inWindow = target.convert(inTarget, to: nil)
+        let view = target.hitTest(host.convert(inWindow, from: nil)) ?? target
+        return (inWindow, view)
+    }
+
+    private func mouseEvent(_ event: NSEvent, at location: NSPoint) -> NSEvent? {
+        NSEvent.mouseEvent(with: event.type, location: location, modifierFlags: event.modifierFlags,
+                           timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                           eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
+    }
+
+    private func press(_ event: NSEvent, _ send: (NSView, NSEvent) -> Void) {
+        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
+        pressed = hit.view
+        send(hit.view, copy)
+    }
+
+    private func follow(_ event: NSEvent, release: Bool, _ send: (NSView, NSEvent) -> Void) {
+        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
+        send(pressed ?? hit.view, copy)
+        if release { pressed = nil }
+    }
+
+    override func mouseDown(with event: NSEvent) { press(event) { $0.mouseDown(with: $1) } }
+    override func mouseDragged(with event: NSEvent) { follow(event, release: false) { $0.mouseDragged(with: $1) } }
+    override func mouseUp(with event: NSEvent) { follow(event, release: true) { $0.mouseUp(with: $1) } }
+    override func rightMouseDown(with event: NSEvent) { press(event) { $0.rightMouseDown(with: $1) } }
+    override func rightMouseDragged(with event: NSEvent) { follow(event, release: false) { $0.rightMouseDragged(with: $1) } }
+    override func rightMouseUp(with event: NSEvent) { follow(event, release: true) { $0.rightMouseUp(with: $1) } }
+    override func otherMouseDown(with event: NSEvent) { press(event) { $0.otherMouseDown(with: $1) } }
+    override func otherMouseDragged(with event: NSEvent) { follow(event, release: false) { $0.otherMouseDragged(with: $1) } }
+    override func otherMouseUp(with event: NSEvent) { follow(event, release: true) { $0.otherMouseUp(with: $1) } }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
+        hit.view.mouseMoved(with: copy)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard let target, let hit = translated(event),
+              let copy = NSEvent.enterExitEvent(with: .mouseExited, location: hit.location, modifierFlags: event.modifierFlags,
+                                                timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                                eventNumber: event.eventNumber, trackingNumber: 0, userData: nil) else { return }
+        target.mouseExited(with: copy)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let hit = translated(event), let window,
+              let cg = event.cgEvent?.copy() else { return }
+        // The scroll event at the plugin's place (screen coordinates, from the top left).
+        let screen = window.convertPoint(toScreen: hit.location)
+        let height = NSScreen.screens.first?.frame.height ?? 0
+        cg.location = CGPoint(x: screen.x, y: height - screen.y)
+        if let moved = NSEvent(cgEvent: cg) { hit.view.scrollWheel(with: moved) }
     }
 }

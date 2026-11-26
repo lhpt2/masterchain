@@ -42,6 +42,8 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     static let defaultRowWidth: Double = 720
 
     static let defaultWidth: Double = 320
+    /// What a column or row is dragged as (by its icon).
+    static let dragPrefix = "masterchain-overview-column:"
     static let minWidth: Double = 180
 }
 
@@ -56,7 +58,7 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
 
 /// A built-in overview view.
 enum OverviewPreset {
-    case allMixes, allMixesAndStereoMix, allOutputs
+    case allMixes, allMixesAndStereoMix, allOutputs, allOutputsAsRows, allMixesAsRows
     /// One chain (an output pair's, or a source's or mix's by key) as a full-width row.
     case channelStrip(pair: Int?, chain: String?, title: String)
 
@@ -65,6 +67,8 @@ enum OverviewPreset {
         case .allMixes: return String(localized: "All Mixes")
         case .allMixesAndStereoMix: return String(localized: "All Mixes + Stereo Mix")
         case .allOutputs: return String(localized: "All Outputs")
+        case .allOutputsAsRows: return String(localized: "All Outputs as Rows")
+        case .allMixesAsRows: return String(localized: "All Mixes as Rows")
         case .channelStrip(_, _, let title): return String(localized: "Single Channel Strip: \(title)")
         }
     }
@@ -130,6 +134,16 @@ extension RouterModel {
             columns = chainPairs.map { pair in
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
             }
+        case .allOutputsAsRows:
+            // One below the other, each across the whole width, its effects side by side.
+            columns = chainPairs.map { pair in
+                OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair, isRow: true, fillsWidth: true)
+            }
+        case .allMixesAsRows:
+            columns = [OverviewColumn(title: String(localized: "Stereo mix"), rackChain: Self.mixChainKey(stereoMix.id), isRow: true, fillsWidth: true)]
+                + inputMixes.enumerated().map { index, mix in
+                    OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id), isRow: true, fillsWidth: true)
+                }
         case .channelStrip(let pair, let chain, let title):
             columns = [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
                                       isRow: true, fillsWidth: true)]
@@ -228,6 +242,22 @@ extension RouterModel {
     /// A scene's overview view, shown.
     func loadOverviewData(_ data: Data) {
         if let view = try? JSONDecoder().decode(SavedOverviewView.self, from: data) { loadOverviewView(view) }
+    }
+
+    /// A column or row one place further (negative: back).
+    func moveOverviewColumn(_ id: UUID, by offset: Int) {
+        guard let index = overviewColumns.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + offset
+        guard overviewColumns.indices.contains(target) else { return }
+        overviewColumns.swapAt(index, target)
+    }
+
+    /// A column or row put before another.
+    func moveOverviewColumn(_ id: UUID, before other: UUID) {
+        guard id != other, let index = overviewColumns.firstIndex(where: { $0.id == id }) else { return }
+        let column = overviewColumns.remove(at: index)
+        let target = overviewColumns.firstIndex { $0.id == other } ?? overviewColumns.count
+        overviewColumns.insert(column, at: target)
     }
 
     func deleteOverviewView(_ id: UUID) {
@@ -906,8 +936,16 @@ private struct OverviewColumns: View {
                 GeometryReader { geo in
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 0) {
-                            ForEach(model.overviewColumns) { column in
-                                OverviewColumnView(column: column)
+                            // Rows that follow each other stand one below the other (sharing the
+                            // height); columns side by side.
+                            ForEach(Self.groups(model.overviewColumns), id: \.first!.id) { group in
+                                if group.count > 1 {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        ForEach(group) { column in OverviewColumnView(column: column) }
+                                    }
+                                } else {
+                                    OverviewColumnView(column: group[0])
+                                }
                             }
                         }
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -964,6 +1002,9 @@ private struct OverviewViewsMenu: View {
             Button(OverviewPreset.allMixesAndStereoMix.name) { model.loadOverviewView(model.overviewPreset(.allMixesAndStereoMix)) }
             Button(OverviewPreset.allOutputs.name) { model.loadOverviewView(model.overviewPreset(.allOutputs)) }
                 .disabled(model.chainPairs.isEmpty)
+            Button(OverviewPreset.allOutputsAsRows.name) { model.loadOverviewView(model.overviewPreset(.allOutputsAsRows)) }
+                .disabled(model.chainPairs.isEmpty)
+            Button(OverviewPreset.allMixesAsRows.name) { model.loadOverviewView(model.overviewPreset(.allMixesAsRows)) }
             Menu("Single Channel Strip") {
                 ForEach(model.chainPairs, id: \.self) { pair in
                     let title = String(localized: "Outputs \(model.pairLabel(pair))")
@@ -1029,6 +1070,21 @@ private struct OverviewViewsMenu: View {
     }
 }
 
+extension OverviewColumns {
+    /// Columns alone, rows following each other together.
+    static func groups(_ columns: [OverviewColumn]) -> [[OverviewColumn]] {
+        var groups: [[OverviewColumn]] = []
+        for column in columns {
+            if column.horizontal, let last = groups.last, last.first?.horizontal == true {
+                groups[groups.count - 1].append(column)
+            } else {
+                groups.append([column])
+            }
+        }
+        return groups
+    }
+}
+
 /// One column: its title (renamed in place), a menu to add effects, the effects with their
 /// graphics, one below the other (scrolling).
 private struct OverviewColumnView: View {
@@ -1050,7 +1106,9 @@ private struct OverviewColumnView: View {
             HStack(spacing: 4) {
                 Image(systemName: column.horizontal ? "rectangle.split.3x1" : "rectangle.split.1x2")
                     .foregroundStyle(.secondary)
-                    .help(column.horizontal ? Text("A row: its effects side by side") : Text("A column: its effects one below the other"))
+                    // Dragged onto another column or row: put before it.
+                    .draggable(OverviewColumn.dragPrefix + column.id.uuidString)
+                    .help(column.horizontal ? Text("A row: its effects side by side – drag to put it elsewhere") : Text("A column: its effects one below the other – drag to put it elsewhere"))
                 TextField("Column", text: Binding(
                     get: { column.title },
                     set: { title in update { $0.title = title } }
@@ -1080,6 +1138,12 @@ private struct OverviewColumnView: View {
                             }
                         }
                     }
+                    let position = model.overviewColumns.firstIndex { $0.id == column.id } ?? 0
+                    Button(column.horizontal ? "Move up" : "Move left") { model.moveOverviewColumn(column.id, by: -1) }
+                        .disabled(position == 0)
+                    Button(column.horizontal ? "Move down" : "Move right") { model.moveOverviewColumn(column.id, by: 1) }
+                        .disabled(position >= model.overviewColumns.count - 1)
+                    Divider()
                     Button {
                         update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
                     } label: {
@@ -1342,6 +1406,11 @@ private struct OverviewColumnView: View {
 
     /// An effect dragged here (from a chain or a column): docked.
     private func drop(_ items: [String], before: UUID?) -> Bool {
+        // A column or row dragged by its icon: put before this one.
+        if let moved = items.lazy.compactMap({ $0.hasPrefix(OverviewColumn.dragPrefix) ? UUID(uuidString: String($0.dropFirst(OverviewColumn.dragPrefix.count))) : nil }).first {
+            model.moveOverviewColumn(moved, before: column.id)
+            return true
+        }
         guard !column.showsRack, let dragged = items.lazy.compactMap(EffectDrag.decode).first else { return false }
         let wasEmpty = isEmpty
         model.dock(dragged.slot, in: column.id, before: before)

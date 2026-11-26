@@ -293,9 +293,17 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var glass: AnyCancellable?
     private weak var model: RouterModel?
+    /// Dragging with the middle mouse button scrolls the column or row under it.
+    private var panMonitor: Any?
+    private var pan: MiddleButtonPan?
 
     func show(model: RouterModel) {
         self.model = model
+        if panMonitor == nil {
+            panMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]) { [weak self] event in
+                MainActor.assumeIsolated { self?.handlePan(event) ?? event }
+            }
+        }
         // Its mixer half needs the mixer's meters running.
         model.setMixerVisible(true)
         if window == nil {
@@ -341,9 +349,84 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         if let window = notification.object as? NSWindow { Self.fitOnScreen(window) }
     }
 
+    /// The middle mouse button in this window: pressed, the scroll views under it are taken; moved,
+    /// they follow the mouse (as if the content were dragged); released, done.
+    private func handlePan(_ event: NSEvent) -> NSEvent? {
+        guard let window, event.window === window, event.buttonNumber == 2 else { return event }
+        switch event.type {
+        case .otherMouseDown:
+            guard let start = MiddleButtonPan(window: window, at: event.locationInWindow) else { return event }
+            pan = start
+            NSCursor.closedHand.push()
+            return nil
+        case .otherMouseDragged:
+            guard pan != nil else { return event }
+            pan?.drag(to: event.locationInWindow)
+            return nil
+        default:
+            guard pan != nil else { return event }
+            pan = nil
+            NSCursor.pop()
+            return nil
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
+        if pan != nil {
+            pan = nil
+            NSCursor.pop()
+        }
         if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
         DockIcon.set(false, for: "overview")
+    }
+}
+
+/// Scrolling by dragging with the middle mouse button: the innermost scroll view under the mouse
+/// that can scroll vertically takes the vertical movement, the one that can scroll horizontally
+/// the horizontal one (a column's list inside the row of columns, a row's effects, a rack).
+@MainActor
+struct MiddleButtonPan {
+    private var last: NSPoint
+    private let vertical: NSScrollView?
+    private let horizontal: NSScrollView?
+
+    init?(window: NSWindow, at point: NSPoint) {
+        guard let content = window.contentView, var view = content.hitTest(point) else { return nil }
+        var vertical: NSScrollView?
+        var horizontal: NSScrollView?
+        while true {
+            if let scroll = view as? NSScrollView, let document = scroll.documentView {
+                let visible = scroll.contentView.bounds.size
+                if vertical == nil, document.frame.height > visible.height + 1 { vertical = scroll }
+                if horizontal == nil, document.frame.width > visible.width + 1 { horizontal = scroll }
+            }
+            guard let parent = view.superview else { break }
+            view = parent
+        }
+        guard vertical != nil || horizontal != nil else { return nil }
+        self.last = point
+        self.vertical = vertical
+        self.horizontal = horizontal
+    }
+
+    mutating func drag(to point: NSPoint) {
+        let (dx, dy) = (point.x - last.x, point.y - last.y)
+        last = point
+        if let scroll = horizontal { Self.move(scroll, dx: -dx, dy: 0) }
+        if let scroll = vertical { Self.move(scroll, dx: 0, dy: dy) }
+    }
+
+    /// Moves what the scroll view shows by (dx, dy) in window terms (y up), within its content.
+    private static func move(_ scroll: NSScrollView, dx: CGFloat, dy: CGFloat) {
+        guard let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        var origin = clip.bounds.origin
+        origin.x += dx
+        origin.y += clip.isFlipped ? dy : -dy
+        origin.x = min(max(origin.x, 0), max(document.frame.width - clip.bounds.width, 0))
+        origin.y = min(max(origin.y, 0), max(document.frame.height - clip.bounds.height, 0))
+        clip.scroll(to: origin)
+        scroll.reflectScrolledClipView(clip)
     }
 }
 

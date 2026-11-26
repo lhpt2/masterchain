@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Racks: the gain staging controls beside each effect (In left, Out right, as in the plugin
+  windows) instead of below it; a rack in an overview column has its own switch for them. In the
+  overview, plugins grow with the column's width (also in a rack there).
 - Overview window (the menu's overview button, Settings → Windows): columns of plugins with their
   graphics on top, the mixer below. Columns are added and removed as you like and hold effects
   dragged in (from the mixer, the effects window, another column) or added with their menu – or a

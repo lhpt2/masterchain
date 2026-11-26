@@ -1770,6 +1770,18 @@ final class RouterModel: ObservableObject {
 
     let rulesWindow = AppRulesWindow()
 
+    /// The overview's columns of docked plugins (see OverviewWindow.swift).
+    @Published var overviewColumns: [OverviewColumn] = RouterModel.loadOverviewColumns() {
+        didSet { saveOverviewColumns() }
+    }
+
+    let overviewWindow = OverviewWindow()
+
+    /// Columns of plugins with their graphics on top, the mixer below.
+    func showOverview() {
+        overviewWindow.show(model: self)
+    }
+
     func showRules() {
         rulesWindow.show(model: self)
     }

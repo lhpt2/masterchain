@@ -1,0 +1,425 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// A column of the overview window: plugins docked into it, shown with their graphics.
+struct OverviewColumn: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var title: String
+    /// The effects shown, by slot ID (ones no longer in a chain are left out when shown).
+    var slots: [UUID] = []
+    /// Its width (dragged at its right edge; missing: the usual one).
+    var width: Double?
+    /// A whole rack instead of single plugins: an output pair's chain …
+    var rackPair: Int?
+    /// … or a mixer source's or mix's chain (its key).
+    var rackChain: String?
+
+    var showsRack: Bool { rackPair != nil || rackChain != nil }
+
+    static let defaultWidth: Double = 320
+    static let minWidth: Double = 180
+}
+
+extension RouterModel {
+    /// The overview's columns, kept.
+    static func loadOverviewColumns() -> [OverviewColumn] {
+        guard let data = UserDefaults.standard.data(forKey: "overviewColumns"),
+              let columns = try? JSONDecoder().decode([OverviewColumn].self, from: data) else {
+            return [OverviewColumn(title: String(localized: "Plugins"))]
+        }
+        return columns
+    }
+
+    func saveOverviewColumns() {
+        if let data = try? JSONEncoder().encode(overviewColumns) { defaults.set(data, forKey: "overviewColumns") }
+    }
+
+    /// Docks an effect into a column (before `before`, nil: at the end); it leaves the column it
+    /// was in.
+    func dock(_ slotID: UUID, in columnID: UUID, before: UUID? = nil) {
+        guard before != slotID else { return }
+        var columns = overviewColumns
+        for index in columns.indices { columns[index].slots.removeAll { $0 == slotID } }
+        guard let index = columns.firstIndex(where: { $0.id == columnID }) else { return }
+        let at = before.flatMap { b in columns[index].slots.firstIndex(of: b) } ?? columns[index].slots.count
+        columns[index].slots.insert(slotID, at: at)
+        overviewColumns = columns
+    }
+
+    func undock(_ slotID: UUID) {
+        overviewColumns = overviewColumns.map { column in
+            var column = column
+            column.slots.removeAll { $0 == slotID }
+            return column
+        }
+    }
+
+    /// Every effect of every chain there is now, with the chain it is in (for the dock menu).
+    var dockableEffects: [(pair: Int, slot: EffectSlot)] {
+        editorPairs.flatMap { pair in chain(for: pair).map { (pair: pair, slot: $0) } }
+    }
+}
+
+/// The overview: columns of plugins with their graphics on top, the mixer below.
+@MainActor
+final class OverviewWindow: NSObject, NSWindowDelegate {
+    private var window: NSWindow?
+    private var glass: AnyCancellable?
+    private weak var model: RouterModel?
+
+    func show(model: RouterModel) {
+        self.model = model
+        // Its mixer half needs the mixer's meters running.
+        model.setMixerVisible(true)
+        if window == nil {
+            let hosting = NSHostingController(rootView: OverviewView().environmentObject(model))
+            hosting.sizingOptions = [.minSize]
+            let window = NSWindow(contentViewController: hosting)
+            window.title = String(localized: "Overview")
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 1100, height: 820))
+            window.setFrameAutosaveName("MasterChainOverview")
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            glass = WindowGlass.follow(window, model: model)
+            self.window = window
+        }
+        DockIcon.set(true, for: "overview")
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
+        DockIcon.set(false, for: "overview")
+    }
+}
+
+struct OverviewView: View {
+    @EnvironmentObject private var model: RouterModel
+    /// The mixer's height (dragged at the bar above it), kept.
+    @AppStorage("overviewMixerHeight") private var mixerHeight: Double = 380
+    @State private var dragStart: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let height = min(max(mixerHeight, 220), max(geo.size.height - 160, 220))
+            VStack(spacing: 0) {
+                OverviewColumns()
+                    .frame(maxHeight: .infinity)
+                ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
+                    let start = dragStart ?? height
+                    dragStart = start
+                    mixerHeight = min(max(start - translation, 220), max(geo.size.height - 160, 220))
+                } onEnd: {
+                    dragStart = nil
+                } onReset: {
+                    mixerHeight = 380
+                }
+                InputMixerView()
+                    .frame(height: height)
+            }
+        }
+        .frame(minWidth: 700, minHeight: 520)
+    }
+}
+
+/// A bar to drag (a column's width, the mixer's height), like the mixer strips' edges: the
+/// cursor shows the direction, a double-click goes back to the usual size.
+private struct ResizeBar: View {
+    enum Axis { case horizontal, vertical }
+    let axis: Axis
+    let help: Text
+    /// The distance dragged (points, right / down positive).
+    let onDrag: (Double) -> Void
+    let onEnd: () -> Void
+    let onReset: () -> Void
+    @State private var hovering = false
+    @State private var dragging = false
+
+    var body: some View {
+        let cursor: NSCursor = axis == .vertical ? .resizeUpDown : .resizeLeftRight
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(hovering || dragging ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: axis == .vertical ? 44 : 3, height: axis == .vertical ? 3 : 44)
+        }
+        .frame(width: axis == .vertical ? nil : 8, height: axis == .vertical ? 8 : nil)
+        .frame(maxWidth: axis == .vertical ? .infinity : nil, maxHeight: axis == .vertical ? nil : .infinity)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                cursor.set()
+            case .ended:
+                hovering = false
+                if !dragging { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                dragging = true
+                cursor.set()
+                onDrag(Double(axis == .vertical ? drag.translation.height : drag.translation.width))
+            }
+            .onEnded { _ in
+                dragging = false
+                onEnd()
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { onReset() }
+        .help(help)
+    }
+}
+
+/// The upper half: the columns side by side, a button to add one.
+private struct OverviewColumns: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Plugins").font(.headline)
+                Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
+                } label: {
+                    Label("Add column", systemImage: "plus")
+                }
+            }
+            if model.overviewColumns.isEmpty {
+                Text("No columns yet.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(model.overviewColumns) { column in
+                            OverviewColumnView(column: column)
+                        }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+/// One column: its title (renamed in place), a menu to add effects, the effects with their
+/// graphics, one below the other (scrolling).
+private struct OverviewColumnView: View {
+    @EnvironmentObject private var model: RouterModel
+    let column: OverviewColumn
+    @State private var targeted = false
+    /// The width while its edge is dragged.
+    @State private var dragWidth: Double?
+    @State private var dragStart: Double?
+
+    var body: some View {
+        let slots = column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                TextField("Column", text: Binding(
+                    get: { column.title },
+                    set: { title in update { $0.title = title } }
+                ))
+                .textFieldStyle(.plain)
+                .font(.callout.weight(.semibold))
+                Menu {
+                    // A whole rack instead of single plugins.
+                    Menu("Show a rack") {
+                        ForEach(model.chainPairs, id: \.self) { pair in
+                            Button(String(localized: "Outputs \(model.pairLabel(pair))")) {
+                                update { $0.rackPair = pair; $0.rackChain = nil }
+                            }
+                        }
+                        let sources = model.mixSources
+                        if !sources.isEmpty {
+                            Divider()
+                            ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                                Button(model.sourceName(source.kind)) { update { $0.rackChain = source.chainKey; $0.rackPair = nil } }
+                            }
+                        }
+                        if !model.inputMixes.isEmpty {
+                            Divider()
+                            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                                Button(model.mixName(index)) { update { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
+                            }
+                        }
+                    }
+                    if column.showsRack {
+                        Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
+                    }
+                    Divider()
+                    let docked = Set(model.overviewColumns.flatMap(\.slots))
+                    let effects = model.dockableEffects
+                    if effects.isEmpty { Text("No effects in the chains yet") }
+                    ForEach(effects, id: \.slot.id) { entry in
+                        // Docked elsewhere already: it moves here.
+                        Button(model.pluginWindowTitle(entry.slot.id) + (docked.contains(entry.slot.id) ? " ✓" : "")) {
+                            model.dock(entry.slot.id, in: column.id)
+                        }
+                        .disabled(column.slots.contains(entry.slot.id))
+                    }
+                } label: {
+                    Image(systemName: "plus.rectangle.on.rectangle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Add an effect to this column")
+                Button(role: .destructive) {
+                    model.overviewColumns.removeAll { $0.id == column.id }
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove the column (the effects stay in their chains)")
+            }
+            if column.showsRack {
+                // The whole chain, as in a rack window.
+                RackView(pair: column.rackPair, sourceChain: column.rackChain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(slots, id: \.slot.id) { entry in
+                        OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)")
+                            .dropDestination(for: String.self) { items, _ in drop(items, before: entry.slot.id) }
+                    }
+                    if slots.isEmpty {
+                        Text("Drop effects here")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            }
+        }
+        .padding(6)
+        .frame(width: CGFloat(dragWidth ?? column.width ?? OverviewColumn.defaultWidth))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.25)))
+        // A drop on the column (not on an effect): at the end.
+        .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
+        // Its right edge changes its width.
+        .overlay(alignment: .trailing) {
+            ResizeBar(axis: .horizontal, help: Text("Drag to change the column's width; double-click for its usual width")) { translation in
+                let start = dragStart ?? (column.width ?? OverviewColumn.defaultWidth)
+                dragStart = start
+                dragWidth = max(start + translation, OverviewColumn.minWidth)
+            } onEnd: {
+                if let dragWidth { update { $0.width = dragWidth } }
+                dragWidth = nil
+                dragStart = nil
+            } onReset: {
+                update { $0.width = nil }
+            }
+            .offset(x: 6)
+        }
+        .padding(.trailing, 8)
+    }
+
+    private func update(_ change: (inout OverviewColumn) -> Void) {
+        guard let index = model.overviewColumns.firstIndex(where: { $0.id == column.id }) else { return }
+        change(&model.overviewColumns[index])
+    }
+
+    /// An effect dragged here (from a chain or a column): docked.
+    private func drop(_ items: [String], before: UUID?) -> Bool {
+        guard !column.showsRack, let dragged = items.lazy.compactMap(EffectDrag.decode).first else { return false }
+        model.dock(dragged.slot, in: column.id, before: before)
+        return true
+    }
+}
+
+/// A docked effect: its name with bypass, its window and "undock", and its graphics below (the
+/// EQ's curve, a JSFX plugin's graphics, an Audio Unit's interface; others as their name).
+private struct OverviewPlugin: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+    let slot: EffectSlot
+    let place: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                EffectPowerButton(pair: pair, slot: slot)
+                Text(model.slotName(slot))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
+                Text(model.pairLabel(pair))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if model.canOpenWindow(slot.id) {
+                    Button { model.openJSFXGraphics(slot.id) } label: { Image(systemName: "macwindow") }
+                        .buttonStyle(.borderless)
+                        .help("Open the effect's own window")
+                }
+                Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(.borderless)
+                    .help("Edit it in the effects window")
+                Button { model.undock(slot.id) } label: { Image(systemName: "xmark.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Take it out of the column (it stays in its chain)")
+            }
+            // Dragged by its name: to another place in a column, or another column.
+            .modifier(EffectDragSource(pair: pair, slot: slot, name: model.slotName(slot)))
+            graphics
+                .opacity(slot.bypassed ? 0.5 : 1)
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+    }
+
+    @ViewBuilder
+    private var graphics: some View {
+        switch slot.kind {
+        case .eq(let profileID):
+            if let profile = model.eqProfile(profileID) {
+                EQCurveView(profile: profile).frame(height: 110)
+            }
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            // Its graphics (several places may show them at once); else its name only.
+            if let renderer = model.graphicsRenderer(slot.id) {
+                JSFXGraphicsPanel(renderer: renderer, maxHeight: 400)
+            }
+            #else
+            EmptyView()
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: 400)
+                    .id(ObjectIdentifier(unit))
+            }
+            #else
+            EmptyView()
+            #endif
+        case .clap:
+            #if CLAP
+            if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
+                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: 400)
+                    .id(ObjectIdentifier(node))
+            }
+            #else
+            EmptyView()
+            #endif
+        }
+    }
+}

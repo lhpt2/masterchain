@@ -559,6 +559,7 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
 /// Embedded graphics with the canvas's aspect ratio, horizontally centered.
 struct JSFXGraphicsPanel<Corner: View>: View {
     @ObservedObject var renderer: JSFXGraphicsRenderer
+    @Environment(\.rackCapsWidth) private var capsWidth
     var maxHeight: CGFloat
     /// `nil`: fit into the available width (up to `maxHeight`). `0`: fill the available width
     /// (any height). Otherwise a fixed zoom of the plugin's canvas (1 = its own size); wider
@@ -582,6 +583,12 @@ struct JSFXGraphicsPanel<Corner: View>: View {
         if zoom == 0 {
             graphics
                 .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+                .frame(maxWidth: .infinity)
+        } else if let zoom, capsWidth {
+            // Its zoom, but no wider than the panel (smaller there, in proportion).
+            graphics
+                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+                .frame(maxWidth: renderer.size.width * zoom, maxHeight: renderer.size.height * zoom)
                 .frame(maxWidth: .infinity)
         } else if let zoom {
             let width = renderer.size.width * zoom

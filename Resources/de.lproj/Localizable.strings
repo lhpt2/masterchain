@@ -759,3 +759,17 @@
 "What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits" = "Was „Beenden“ im Dock (oder ⌘Q in einem Fenster) tut; der Beenden-Knopf im Menü beendet immer";
 "Drag to change the effect's width; double-click for its share of the row" = "Ziehen ändert die Breite des Effekts; Doppelklick für seinen Anteil an der Reihe";
 "Overview (columns, rows and mixer)" = "Overview (Spalten, Reihen und Mixer)";
+"Combined interfaces" = "Kombinierte Interfaces";
+"Several interfaces as one device, numbered in this order (outputs and inputs). An interface that isn't there keeps its channels as silent placeholders, so the others keep their numbers. To play on another interface too, add it here." = "Mehrere Interfaces als ein Gerät, in dieser Reihenfolge nummeriert (Ausgänge und Eingänge). Ein Interface, das nicht da ist, behält seine Kanäle als stumme Platzhalter, damit die anderen ihre Nummern behalten. Um auch auf einem anderen Interface zu spielen, füge es hier hinzu.";
+"%lld outputs, %lld inputs" = "%lld Ausgänge, %lld Eingänge";
+" – not there" = " – nicht da";
+"Clock" = "Takt";
+"The interface whose clock the others follow" = "Das Interface, dessen Takt die anderen folgen";
+"Take it out of the combination" = "Aus der Kombination nehmen";
+"Add an interface" = "Interface hinzufügen";
+"No other interfaces" = "Keine weiteren Interfaces";
+"Play on it" = "Darauf spielen";
+"Make “%@” MasterChain's output interface" = "„%@“ zum Ausgabe-Interface von MasterChain machen";
+"%@ (not there): %@" = "%1$@ (nicht da): %2$@";
+"None of the combined interfaces is there." = "Keines der kombinierten Interfaces ist da.";
+"The combined device couldn't be made (%@)." = "Das kombinierte Gerät konnte nicht erstellt werden (%@).";

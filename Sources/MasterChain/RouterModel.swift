@@ -1795,7 +1795,15 @@ final class RouterModel: ObservableObject {
         overviewWindow.toggleOverlay(model: self)
     }
 
-    /// ⌃⌥Space shows and hides the overview overlay, in every application.
+    /// The shortcut that shows and hides the overview overlay, in every application (⇧⌘M unless
+    /// chosen in Settings → General).
+    @Published var overviewShortcut: KeyShortcut = KeyShortcut.load(key: "overviewShortcut") ?? .overviewDefault {
+        didSet {
+            overviewShortcut.save(key: "overviewShortcut")
+            updateOverviewHotKey()
+        }
+    }
+
     @Published var overviewHotKeyEnabled: Bool = UserDefaults.standard.object(forKey: "overviewHotKey") as? Bool ?? true {
         didSet {
             defaults.set(overviewHotKeyEnabled, forKey: "overviewHotKey")
@@ -1807,7 +1815,7 @@ final class RouterModel: ObservableObject {
         overviewHotKey?.unregister()
         overviewHotKey = nil
         guard overviewHotKeyEnabled else { return }
-        overviewHotKey = GlobalHotKey(keyCode: kVK_Space, modifiers: controlKey | optionKey) { [weak self] in
+        overviewHotKey = GlobalHotKey(keyCode: overviewShortcut.keyCode, modifiers: overviewShortcut.carbonModifiers) { [weak self] in
             self?.toggleOverviewOverlay()
         }
     }

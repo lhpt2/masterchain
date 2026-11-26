@@ -169,8 +169,13 @@ private struct GeneralSettings: View {
         Section("General") {
             Toggle("Launch at login", isOn: $model.launchAtLogin)
             Toggle("Volume keys control MasterChain", isOn: $model.volumeKeysEnabled)
-            Toggle("⌃⌥Space shows the overview over everything", isOn: $model.overviewHotKeyEnabled)
-                .help("The overview as an overlay above every window (like Spotlight), in any application; ⌃⌥Space or Esc hides it again, as does clicking another application.")
+            HStack {
+                Toggle("Shortcut for the overview over everything", isOn: $model.overviewHotKeyEnabled)
+                Spacer()
+                ShortcutRecorder(shortcut: $model.overviewShortcut)
+                    .disabled(!model.overviewHotKeyEnabled)
+            }
+            .help("The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one.")
             Picker("Effects in the menu", selection: $model.menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Label(mode.label, systemImage: mode.symbol).tag(mode)
@@ -517,7 +522,7 @@ struct SettingsEntry: Identifiable {
         func entries(_ category: SettingsCategory, _ titles: [String.LocalizationValue]) -> [SettingsEntry] {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
-        return entries(.general, ["Launch at login", "Volume keys control MasterChain", "⌃⌥Space shows the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
+        return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
             + entries(.audio, ["Output interface", "Stereo mix takes", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
@@ -583,6 +588,7 @@ extension RouterModel {
         case .general:
             volumeKeysEnabled = false
             overviewHotKeyEnabled = true
+            overviewShortcut = .overviewDefault
             menuEffectsMode = .list
             setStartupScene(nil)
             AppLanguage.system.choose()

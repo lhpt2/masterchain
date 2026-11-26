@@ -20,6 +20,8 @@ struct AUEditor: View {
                 Text(component.manufacturerName).foregroundStyle(.secondary)
                 Spacer()
                 AUPresetsMenu(slotID: slotID)
+                // How its interface is scaled (here, in the rack, its window, the overview).
+                PluginScaleToggle(slotID: slotID)
                 // Switching to the interface brings it here (from a plugin window or the rack).
                 Picker("", selection: Binding(
                     get: { showsInterface },

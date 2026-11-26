@@ -332,18 +332,89 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private func hideOverlay() {
         guard isOverlay else { return }
         isOverlay = false
-        if !staysAfterOverlay {
-            window?.orderOut(nil)
+        hideBackdrop()
+        if !staysAfterOverlay, let window {
+            // Fades out, then goes.
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.12
+                window.animator().alphaValue = 0
+            }, completionHandler: {
+                MainActor.assumeIsolated {
+                    guard !self.isOverlay else { return }
+                    window.orderOut(nil)
+                    window.alphaValue = 1
+                    self.restoreNormalWindow()
+                }
+            })
             if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
+        } else {
+            restoreNormalWindow()
         }
-        restoreNormalWindow()
         previousApp?.activate()
         previousApp = nil
     }
 
     private func restoreNormalWindow() {
-        window?.level = .normal
-        window?.collectionBehavior = []
+        guard let window else { return }
+        window.level = .normal
+        window.collectionBehavior = []
+        setOverlayLook(false)
+    }
+
+    /// The overlay's look: no title bar (only the content, on glass, with rounded corners and a
+    /// shadow), moved by its background; back: a normal window.
+    private func setOverlayLook(_ overlay: Bool) {
+        guard let window else { return }
+        window.titleVisibility = overlay ? .hidden : .visible
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = overlay
+        }
+        if overlay {
+            window.styleMask.insert(.fullSizeContentView)
+            WindowGlass.install(in: window, tint: nil)
+        } else {
+            window.styleMask.remove(.fullSizeContentView)
+            if model?.glassWindows != true {
+                WindowGlass.remove(from: window)
+                window.backgroundColor = .windowBackgroundColor
+                window.titlebarAppearsTransparent = false
+            }
+        }
+        window.isMovableByWindowBackground = overlay
+        window.hasShadow = true
+        if let layer = window.contentView?.layer ?? { window.contentView?.wantsLayer = true; return window.contentView?.layer }() {
+            layer.cornerRadius = overlay ? 16 : 0
+            layer.masksToBounds = overlay
+        }
+        window.invalidateShadow()
+    }
+
+    // --- The dimmed screen behind the overlay (a click on it hides the overlay) ---------------
+
+    private var backdrop: OverlayBackdrop?
+
+    private func showBackdrop(on screen: NSScreen) {
+        let backdrop = self.backdrop ?? OverlayBackdrop { [weak self] in self?.hideOverlay() }
+        self.backdrop = backdrop
+        backdrop.setFrame(screen.frame, display: false)
+        backdrop.alphaValue = 0
+        backdrop.orderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            backdrop.animator().alphaValue = 1
+        }
+    }
+
+    private func hideBackdrop() {
+        guard let backdrop else { return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.12
+            backdrop.animator().alphaValue = 0
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                if !self.isOverlay { backdrop.orderOut(nil) }
+            }
+        })
     }
 
     func show(model: RouterModel) {
@@ -405,9 +476,12 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             if overlay {
                 window.level = .floating
                 window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-                // On the screen with the mouse, in its middle.
+                setOverlayLook(true)
+                // On the screen with the mouse, in its middle, over the dimmed screen; fading in.
                 let mouse = NSEvent.mouseLocation
-                if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) {
+                if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main {
+                    showBackdrop(on: screen)
+                    if !window.isVisible { window.alphaValue = 0 }
                     let visible = screen.visibleFrame
                     var frame = window.frame
                     frame.size.width = min(frame.width, visible.width)
@@ -423,6 +497,13 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        if overlay, let window {
+            if let backdrop { window.order(.above, relativeTo: backdrop.windowNumber) }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                window.animator().alphaValue = 1
+            }
+        }
     }
 
     /// Keeps the window within its screen (a kept frame may be from a larger screen).
@@ -471,6 +552,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         if isOverlay {
             isOverlay = false
+            hideBackdrop()
             restoreNormalWindow()
             previousApp = nil
         }
@@ -596,6 +678,28 @@ struct OverviewView: View {
                 }
             }
         }
+    }
+}
+
+/// The screen dimmed behind the overview overlay; a click on it hides the overlay.
+private final class OverlayBackdrop: NSWindow {
+    private let onClick: () -> Void
+
+    init(onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        backgroundColor = NSColor.black.withAlphaComponent(0.28)
+        isOpaque = false
+        hasShadow = false
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        onClick()
     }
 }
 

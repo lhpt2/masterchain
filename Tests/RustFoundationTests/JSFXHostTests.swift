@@ -1,3 +1,4 @@
+import MasterChainCore
 import MasterChainRust
 import XCTest
 
@@ -35,5 +36,22 @@ final class JSFXHostTests: XCTestCase {
         var error = [CChar](repeating: 0, count: 1024)
         XCTAssertNil(mc_jsfx_load(url.path, 48_000, 64, &error, error.count))
         XCTAssertFalse(String(cString: error).isEmpty)
+    }
+
+    /// The scan the app uses (`mc_jsfx_scan`), read as the browser reads it.
+    func testScanThroughTheCInterface() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mc-scan-\(UUID().uuidString)")
+        let sub = root.appendingPathComponent("Utility")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "desc:Gain\n@sample\nspl0*=2;".write(to: sub.appendingPathComponent("gain"), atomically: true, encoding: .utf8)
+        try "desc:Compressor\ntags:dynamics\n@init".write(to: root.appendingPathComponent("Comp.jsfx"), atomically: true, encoding: .utf8)
+        try "desc:Skipped\n@init".write(to: root.appendingPathComponent("lib.jsfx-inc"), atomically: true, encoding: .utf8)
+        let text = try XCTUnwrap(mc_jsfx_scan(root.path + "\n" + root.path, 20_000))
+        defer { mc_string_free(text) }
+        let entries = JSFXScanner.entries(fromScan: String(cString: text))
+        XCTAssertEqual(entries.map(\.name), ["Compressor", "Gain"])
+        XCTAssertEqual(entries.map(\.folder), ["", "Utility"])
+        XCTAssertEqual(entries.first?.tags, ["dynamics"])
     }
 }

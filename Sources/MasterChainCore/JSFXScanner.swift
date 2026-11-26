@@ -43,192 +43,28 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-/// What MasterChain can tell about a JSFX file without compiling it.
-public struct JSFXFileInfo: Equatable, Sendable {
-    public var name: String
-    public var tags: [String]
-    public var visibleSliderCount: Int
-    public var hasGraphics: Bool
-    public var isMIDIOnly: Bool
-    public var isInstrument: Bool
-}
-
-/// Finds JSFX plugins in folders, the way REAPER lists its Effects folder.
+/// JSFX plugins in folders, the way REAPER lists its Effects folder. Finding them (and telling
+/// what each is without compiling it) is the Rust foundation's (`mc_jsfx_scan`, shared with the
+/// Linux app); here: its result read, and the lists the browser shows.
 public enum JSFXScanner {
     /// REAPER's default Effects folder on macOS.
     public static func reaperEffectsFolder(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
         home.appendingPathComponent("Library/Application Support/REAPER/Effects").path
     }
 
-    /// Files with these extensions are never plugins (includes, images, data, docs, …).
-    public static let ignoredExtensions: Set<String> = [
-        "jsfx-inc", "txt", "md", "rtf", "pdf", "html", "htm", "png", "jpg", "jpeg", "gif", "bmp", "svg",
-        "ini", "rpl", "rpp", "wav", "flac", "mp3", "ogg", "aif", "aiff", "zip", "gz", "dll", "dylib", "so",
-        "json", "xml", "lua", "py", "eel", "c", "h", "cpp", "license", "ds_store",
-    ]
-
-    /// Only the start of a file is checked for binary content.
-    static let headerBytes = 8192
-    /// Files larger than this are not JSFX source files.
-    static let maxFileSize = 2_000_000
-
-    /// Name and tags from a JSFX header, or `nil` if the text has no `desc:` line.
-    public static func parseHeader(_ text: String) -> (name: String, tags: [String])? {
-        var name: String?
-        var tags: [String] = []
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            // Header lines come before the first code section (@init, @slider, …).
-            if line.hasPrefix("@") { break }
-            if name == nil, line.lowercased().hasPrefix("desc:") {
-                let value = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-                if !value.isEmpty { name = value }
-            } else if line.lowercased().hasPrefix("tags:") {
-                tags = line.dropFirst(5).split(whereSeparator: { $0 == " " || $0 == "," || $0 == "\t" }).map(String.init)
-            }
+    /// The Rust foundation's scan result (`mc_jsfx_scan`): one line per plugin, fields
+    /// separated by tabs – path, name, folder, tags (separated by spaces), visible sliders, then
+    /// 0/1 for graphics, MIDI only, instrument. Sorted by folder and name.
+    public static func entries(fromScan text: String) -> [JSFXPluginEntry] {
+        text.split(separator: "\n", omittingEmptySubsequences: true).compactMap { line in
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count >= 8, !fields[0].isEmpty else { return nil }
+            return JSFXPluginEntry(path: fields[0], name: fields[1], folder: fields[2],
+                                   tags: fields[3].split(separator: " ").map(String.init),
+                                   visibleSliderCount: Int(fields[4]) ?? 0, hasGraphics: fields[5] == "1",
+                                   isMIDIOnly: fields[6] == "1", isInstrument: fields[7] == "1")
         }
-        return name.map { ($0, tags) }
-    }
-
-    /// Header information plus a quick look at the code: graphics, sliders, MIDI.
-    /// `nil` if the text is no JSFX plugin.
-    public static func analyze(_ text: String) -> JSFXFileInfo? {
-        guard let header = parseHeader(text) else { return nil }
-        var visibleSliders = 0
-        var hasGraphics = false
-        var inHeader = true
-        var touchesAudio = false
-        var readsAudio = false
-        var usesMIDI = false
-        var noAudioInputs = false
-
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("@") {
-                inHeader = false
-                if line.lowercased().hasPrefix("@gfx") { hasGraphics = true }
-                continue
-            }
-            if inHeader {
-                if isVisibleSliderDeclaration(line) { visibleSliders += 1 }
-                // "in_pin:none" declares that the plugin has no audio inputs.
-                if line.lowercased().replacingOccurrences(of: " ", with: "") == "in_pin:none" { noAudioInputs = true }
-                continue
-            }
-            // Ignore line comments ("//"); a single "/" is division.
-            let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
-            let lower = code.lowercased()
-            if !touchesAudio, containsAudioAccess(lower) { touchesAudio = true }
-            if !readsAudio, containsAudioRead(lower) { readsAudio = true }
-            if !usesMIDI, lower.contains("midirecv") || lower.contains("midisend") || lower.contains("midisyx") { usesMIDI = true }
-        }
-        let isMIDIOnly = usesMIDI && !touchesAudio
-        let instrumentTags: Set<String> = ["synth", "synthesis", "synthesizer", "instrument", "generator", "sampler"]
-        let taggedInstrument = header.tags.contains { instrumentTags.contains($0.lowercased()) }
-        // Writes audio but never reads the input (e.g. "spl0 = osc"), or has no inputs at all.
-        let isInstrument = !isMIDIOnly && (taggedInstrument || noAudioInputs || (touchesAudio && !readsAudio))
-        return JSFXFileInfo(name: header.name, tags: header.tags, visibleSliderCount: visibleSliders,
-                            hasGraphics: hasGraphics, isMIDIOnly: isMIDIOnly, isInstrument: isInstrument)
-    }
-
-    /// Whether code *reads* an audio sample: `spl0` used in an expression or with a compound
-    /// assignment (`spl0 *= g`), not just assigned (`spl0 = osc`).
-    static func containsAudioRead(_ code: String) -> Bool {
-        let chars = Array(code)
-        var i = 0
-        while i + 3 <= chars.count {
-            defer { i += 1 }
-            guard chars[i] == "s", chars[i + 1] == "p", chars[i + 2] == "l" else { continue }
-            if i > 0 {
-                let b = chars[i - 1]
-                if b.isLetter || b.isNumber || b == "_" || b == "." { continue }
-            }
-            var end = i + 3
-            if end < chars.count, chars[end].isNumber {
-                while end < chars.count, chars[end].isNumber { end += 1 }
-            } else if end < chars.count, chars[end] == "(" {
-                var depth = 0
-                while end < chars.count {
-                    if chars[end] == "(" { depth += 1 }
-                    if chars[end] == ")" { depth -= 1; if depth == 0 { end += 1; break } }
-                    end += 1
-                }
-            } else {
-                continue // e.g. "splitter"
-            }
-            var j = end
-            while j < chars.count, chars[j] == " " || chars[j] == "\t" { j += 1 }
-            // Plain assignment ("=" but not "==") only writes; anything else reads.
-            let isPlainAssignment = j < chars.count && chars[j] == "=" && !(j + 1 < chars.count && chars[j + 1] == "=")
-            if !isPlainAssignment { return true }
-        }
-        return false
-    }
-
-    /// `sliderN:…` with a name not starting with "-" and not a file slider (`sliderN:/path:…`).
-    static func isVisibleSliderDeclaration(_ line: String) -> Bool {
-        let lower = line.lowercased()
-        guard lower.hasPrefix("slider"), let colon = line.firstIndex(of: ":") else { return false }
-        let number = line[line.index(line.startIndex, offsetBy: 6)..<colon]
-        guard !number.isEmpty, number.allSatisfy(\.isNumber) else { return false }
-        let rest = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        // Range syntax: "default<min,max,step>Name" (optionally "var=default<…>Name").
-        if let close = rest.lastIndex(of: ">"), rest.contains("<") {
-            let name = rest[rest.index(after: close)...].trimmingCharacters(in: .whitespaces)
-            return !name.hasPrefix("-")
-        }
-        // Without a range it is a file slider ("/path:default:Name").
-        return false
-    }
-
-    /// Whether code reads or writes audio samples (`spl0`, `spl12`, `spl(i)`).
-    static func containsAudioAccess(_ code: String) -> Bool {
-        var search = code[...]
-        while let range = search.range(of: "spl") {
-            let before = range.lowerBound == code.startIndex ? nil : code[code.index(before: range.lowerBound)]
-            let after = range.upperBound < code.endIndex ? code[range.upperBound] : nil
-            let startsWord = before.map { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") } ?? true
-            if startsWord, let after, after.isNumber || after == "(" { return true }
-            search = code[range.upperBound...]
-        }
-        return false
-    }
-
-    /// Scans the folders recursively. Missing folders are skipped; each file is listed once.
-    public static func scan(folders: [String], maxFiles: Int = 20_000) -> [JSFXPluginEntry] {
-        let fm = FileManager.default
-        var seen = Set<String>()
-        var result: [JSFXPluginEntry] = []
-        var visited = 0
-
-        for folder in folders {
-            // Resolve symlinks (e.g. /var → /private/var) so relative folder names come out right.
-            let root = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).resolvingSymlinksInPath()
-            guard let enumerator = fm.enumerator(at: root,
-                                                 includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                                 options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
-            for case let url as URL in enumerator {
-                visited += 1
-                if visited > maxFiles { break }
-                guard !ignoredExtensions.contains(url.pathExtension.lowercased()),
-                      let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                      values.isRegularFile == true,
-                      (values.fileSize ?? 0) <= maxFileSize else { continue }
-                let resolved = url.resolvingSymlinksInPath()
-                let path = resolved.path
-                guard !seen.contains(path), let text = readText(resolved), let parsed = analyze(text) else { continue }
-                seen.insert(path)
-                let parent = resolved.deletingLastPathComponent().path
-                let relative = parent.hasPrefix(root.path)
-                    ? parent.dropFirst(root.path.count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                    : ""
-                result.append(JSFXPluginEntry(path: path, name: parsed.name, folder: relative, tags: parsed.tags,
-                                              visibleSliderCount: parsed.visibleSliderCount,
-                                              hasGraphics: parsed.hasGraphics, isMIDIOnly: parsed.isMIDIOnly,
-                                              isInstrument: parsed.isInstrument))
-            }
-        }
-        return result.sorted {
+        .sorted {
             ($0.folder.localizedLowercase, $0.name.localizedLowercase) < ($1.folder.localizedLowercase, $1.name.localizedLowercase)
         }
     }
@@ -242,13 +78,6 @@ public enum JSFXScanner {
                 .joined(separator: " ").lowercased()
             return words.allSatisfy { haystack.contains($0) }
         }
-    }
-
-    private static func readText(_ url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
-        // Binary files contain NUL bytes; JSFX sources don't.
-        guard !data.prefix(headerBytes).contains(0) else { return nil }
-        return String(decoding: data, as: UTF8.self)
     }
 
     /// All categories (lowercase tags) with the number of plugins in each, most common first.

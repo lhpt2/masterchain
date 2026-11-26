@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- JSFX plugins are found by the Rust foundation (`masterchain_core::jsfx`), the same on macOS and
+  Linux: folders searched recursively, each plugin with its name, tags, visible sliders, graphics,
+  MIDI only, instrument – as the Mac did before (its Swift scanner went). On Linux the plugin list
+  now finds plugins the way the Mac does (any file name, includes and other files left out).
 - Mixer: mixes put in another order – dragged by the icon at their strip's top onto another mix
   (onto the stereo mix: to the end), or "Move left/right" in their menu. Their chains, colors and
   routing go with them.

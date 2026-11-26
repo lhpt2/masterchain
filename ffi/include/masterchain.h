@@ -229,6 +229,15 @@ void mc_engine_free(McEngine *engine);
 
 typedef struct McJsfx McJsfx;
 
+/* Finds the JSFX plugins in `folders` (separated by newlines; recursive, at most `max_files`
+ * files looked at). One line per plugin, fields separated by tabs: path, name, folder (relative
+ * to its search folder), tags (separated by spaces), visible sliders, then 0/1 for graphics,
+ * MIDI only, instrument. Sorted by folder and name. Free with mc_string_free; NULL on failure. */
+char *mc_jsfx_scan(const char *folders, size_t max_files);
+
+/* Frees a string this library returned. */
+void mc_string_free(char *text);
+
 /* Loads and compiles a JSFX. NULL on failure, with the plugin's messages in `error`
  * (`error_size` bytes, NUL-terminated; may be NULL). Free with mc_jsfx_free. */
 McJsfx *mc_jsfx_load(const char *path, double sample_rate, size_t block_size, char *error, size_t error_size);

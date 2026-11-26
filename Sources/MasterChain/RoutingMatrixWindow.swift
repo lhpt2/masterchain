@@ -146,7 +146,7 @@ struct InputMatrix: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                column(String(localized: "Stereo mix"), color: model.pairColor(RouterModel.stereoMixChain))
+                column(model.stereoMixName, color: model.pairColor(RouterModel.stereoMixChain))
                 ForEach(model.inputMixes.indices, id: \.self) { index in
                     column(model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
                 }
@@ -261,7 +261,7 @@ struct OutputMatrix: View {
     /// Channels down, sides across: a column pair per entity (its L and R) under its name.
     private var transposedBody: some View {
         let entities: [(title: String, color: Color?, mix: Int?)] =
-            [(String(localized: "Stereo mix"), model.pairColor(RouterModel.stereoMixChain), nil)]
+            [(model.stereoMixName, model.pairColor(RouterModel.stereoMixChain), nil)]
             + mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0) }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {

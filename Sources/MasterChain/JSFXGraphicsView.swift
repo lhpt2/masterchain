@@ -242,9 +242,16 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     func mouseMoved(to point: CGPoint, flags: NSEvent.ModifierFlags, from view: JSFXGraphicsView) {
         activeView = view
-        mouseX = Int32((point.x * scale).rounded())
-        mouseY = Int32((point.y * scale).rounded())
+        // A view of no size (while a window is laid out) gives no finite point: keep the last one.
+        mouseX = Self.coordinate(point.x * scale) ?? mouseX
+        mouseY = Self.coordinate(point.y * scale) ?? mouseY
         mods = Self.translate(flags)
+    }
+
+    /// A mouse coordinate for ysfx, or nil if it isn't a finite number.
+    private static func coordinate(_ value: CGFloat) -> Int32? {
+        guard value.isFinite else { return nil }
+        return Int32(clamping: Int(max(min(value.rounded(), CGFloat(Int32.max)), CGFloat(Int32.min))))
     }
 
     func setButton(_ button: Int, down: Bool) {

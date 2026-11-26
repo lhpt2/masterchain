@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Plugins in a process of their own are marked: an orange ⓘ on their interface (tooltip: why they
+  aren't scaled) and a note in their scaling menu (its icon changes too).
 - Audio Units running in a process of their own (macOS does that for some, e.g. Intel plugins under
   Rosetta; Luftikus here): "Automatic" shows them at their own size – they check where the mouse is
   themselves, so scaled (or as a picture) their buttons missed; they are told anew where their

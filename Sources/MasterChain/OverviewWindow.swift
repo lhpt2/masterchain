@@ -177,8 +177,9 @@ extension RouterModel {
         return size.height > size.width
     }
 
-    /// A column's effects in groups: tall ones that follow each other side by side (with
-    /// `grouping`), the others alone.
+    /// A column's effects in groups: tall ones (higher than wide) that follow each other side by
+    /// side, left to right in the chain's order (with `grouping`), the others alone. The order
+    /// never changes – only where they stand.
     func overviewGroups<Entry>(_ entries: [Entry], slot: (Entry) -> EffectSlot, grouping: Bool) -> [[Entry]] {
         var groups: [[Entry]] = []
         var lastTall = false
@@ -1148,7 +1149,7 @@ struct OverviewColumnView: View {
                     } label: {
                         if column.fillsWidth == true { Label("Full width", systemImage: "checkmark") } else { Text("Full width") }
                     }
-                    if !column.horizontal, !column.showsRack {
+                    if !column.horizontal {
                         Button {
                             update { $0.tallSideBySide = !$0.groupsTall }
                         } label: {
@@ -1231,7 +1232,7 @@ struct OverviewColumnView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
                     // Tall plugins following each other: side by side, sharing the width.
-                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall && !column.showsRack)
+                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall)
                     ForEach(groups, id: \.first!.slot.id) { group in
                         if group.count == 1 {
                             plugin(group[0])
@@ -1339,7 +1340,7 @@ struct OverviewColumnView: View {
             .reduce(0.0) { $0 + ($1.fillsWidth == true ? 0 : ($1.width ?? OverviewColumn.minWidth)) + 8 }
         let room = max(availableWidth - CGFloat(others) - 8, 0)
         let width = model.overviewFitWidth(slots, row: current.horizontal, rack: false,
-                                           height: height, maxWidth: room, groupsTall: current.groupsTall && !current.showsRack)
+                                           height: height, maxWidth: room, groupsTall: current.groupsTall)
         update { $0.width = width }
     }
 

@@ -394,7 +394,7 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    private let router = StereoRouter()
+    let router = StereoRouter()
     private let hud = VolumeHUD()
     private var mediaKeyTap: MediaKeyTap?
     private var permissionTimer: Timer?
@@ -715,7 +715,7 @@ final class RouterModel: ObservableObject {
     /// a plugin's interface off-screen can be slow).
     private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
     #endif
-    private let defaults = UserDefaults.standard
+    let defaults = UserDefaults.standard
 
     private enum Keys {
         static let inputMixes = "inputMixes"
@@ -828,6 +828,7 @@ final class RouterModel: ObservableObject {
         loadEffects()
         loadMixes()
         moveInputRoutesIntoMixes()
+        startAppRules()
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
@@ -1756,6 +1757,22 @@ final class RouterModel: ObservableObject {
     }
 
     let mixerWindow = InputMixerWindow()
+
+    // MARK: Rules for applications (see AppRules.swift)
+
+    /// What MasterChain does with applications on its own (leave out, into a mix with a chain).
+    @Published var appRules: [AppRule] = RouterModel.loadAppRules() {
+        didSet { appRulesChanged() }
+    }
+    /// Launches (bundle ID # process ID) a rule already acted on.
+    var appliedRuleLaunches: Set<String> = []
+    var appRulesTimer: Timer?
+
+    let rulesWindow = AppRulesWindow()
+
+    func showRules() {
+        rulesWindow.show(model: self)
+    }
 
     func showMixer() {
         mixerWindow.show(model: self)

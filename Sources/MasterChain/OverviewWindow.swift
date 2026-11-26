@@ -52,6 +52,33 @@ extension RouterModel {
         let at = before.flatMap { b in columns[index].slots.firstIndex(of: b) } ?? columns[index].slots.count
         columns[index].slots.insert(slotID, at: at)
         overviewColumns = columns
+        // Its interface comes along (shown in the column now).
+        claimInterfaces(of: [slotID], place: "overview-\(columnID.uuidString)")
+    }
+
+    /// Shows the effects' own interfaces (Audio Units) at `place`, taken from where they were.
+    func claimInterfaces(of slotIDs: [UUID], place: String) {
+        // Chosen "controls" there before: the interface now.
+        for id in slotIDs where rackInterfaceMode(id, place: place) == .controls {
+            setRackInterfaceMode(nil, for: id, place: place)
+        }
+        #if AUDIO_UNITS
+        for id in slotIDs where audioUnit(id) != nil {
+            claimAudioUnitInterface(id, place: place)
+        }
+        #endif
+        #if CLAP
+        for id in slotIDs where clapNode(id)?.hasGUI == true {
+            claimCLAPInterface(id, place: place)
+        }
+        #endif
+    }
+
+    /// A column shows a rack now: its effects' interfaces come into it.
+    func claimRackInterfaces(_ column: OverviewColumn) {
+        let pair = column.rackChain.flatMap { chainIndex(ofSourceChain: $0) } ?? column.rackPair
+        guard let pair else { return }
+        claimInterfaces(of: chain(for: pair).map(\.id), place: "overview-rack-\(column.id.uuidString)")
     }
 
     func undock(_ slotID: UUID) {
@@ -81,8 +108,10 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         model.setMixerVisible(true)
         if window == nil {
             let hosting = NSHostingController(rootView: OverviewView().environmentObject(model))
-            hosting.sizingOptions = [.minSize]
+            // Its size is the window's own (the content never grows it past the screen).
+            hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
+            window.contentMinSize = NSSize(width: 700, height: 520)
             window.title = String(localized: "Overview")
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 1100, height: 820))
@@ -93,9 +122,31 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             glass = WindowGlass.follow(window, model: model)
             self.window = window
         }
+        if let window { Self.fitOnScreen(window) }
         DockIcon.set(true, for: "overview")
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Keeps the window within its screen (a kept frame may be from a larger screen).
+    private static func fitOnScreen(_ window: NSWindow) {
+        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var frame = window.frame
+        frame.size.height = min(frame.height, visible.height)
+        frame.size.width = min(frame.width, visible.width)
+        frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+        frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+        if frame != window.frame { window.setFrame(frame, display: true) }
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        // Never higher than the screen.
+        guard let visible = (sender.screen ?? NSScreen.main)?.visibleFrame else { return frameSize }
+        return NSSize(width: frameSize.width, height: min(frameSize.height, visible.height))
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        if let window = notification.object as? NSWindow { Self.fitOnScreen(window) }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -114,8 +165,10 @@ struct OverviewView: View {
         GeometryReader { geo in
             let height = min(max(mixerHeight, 220), max(geo.size.height - 160, 220))
             VStack(spacing: 0) {
+                // The columns take what the mixer leaves (they scroll); never push it out.
                 OverviewColumns()
-                    .frame(maxHeight: .infinity)
+                    .frame(minHeight: 0, maxHeight: .infinity)
+                    .clipped()
                 ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
                     let start = dragStart ?? height
                     dragStart = start
@@ -127,7 +180,10 @@ struct OverviewView: View {
                 }
                 InputMixerView()
                     .frame(height: height)
+                    .clipped()
+                    .layoutPriority(1)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .frame(minWidth: 700, minHeight: 520)
     }
@@ -247,19 +303,20 @@ private struct OverviewColumnView: View {
                         ForEach(model.chainPairs, id: \.self) { pair in
                             Button(String(localized: "Outputs \(model.pairLabel(pair))")) {
                                 update { $0.rackPair = pair; $0.rackChain = nil }
+                                claimRack()
                             }
                         }
                         let sources = model.mixSources
                         if !sources.isEmpty {
                             Divider()
                             ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
-                                Button(model.sourceName(source.kind)) { update { $0.rackChain = source.chainKey; $0.rackPair = nil } }
+                                Button(model.sourceName(source.kind)) { update { $0.rackChain = source.chainKey; $0.rackPair = nil }; claimRack() }
                             }
                         }
                         if !model.inputMixes.isEmpty {
                             Divider()
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                                Button(model.mixName(index)) { update { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
+                                Button(model.mixName(index)) { update { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil }; claimRack() }
                             }
                         }
                     }
@@ -378,6 +435,11 @@ private struct OverviewColumnView: View {
     private func update(_ change: (inout OverviewColumn) -> Void) {
         guard let index = model.overviewColumns.firstIndex(where: { $0.id == column.id }) else { return }
         change(&model.overviewColumns[index])
+    }
+
+    /// The rack just chosen: its effects' interfaces come here.
+    private func claimRack() {
+        if let column = model.overviewColumns.first(where: { $0.id == column.id }) { model.claimRackInterfaces(column) }
     }
 
     /// An effect dragged here (from a chain or a column): docked.

@@ -3061,6 +3061,22 @@ final class RouterModel: ObservableObject {
         return widths.max().map { $0 + 24 } ?? 0
     }
 
+    /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
+    /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
+    /// comes here), else the controls.
+    @Published var rackInterfaceModes: [String: String] =
+        (UserDefaults.standard.dictionary(forKey: "rackInterfaceModes") as? [String: String]) ?? [:] {
+        didSet { defaults.set(rackInterfaceModes, forKey: "rackInterfaceModes") }
+    }
+
+    func rackInterfaceMode(_ slotID: UUID, place: String) -> RackInterfaceMode? {
+        rackInterfaceModes["\(place)|\(slotID.uuidString)"].flatMap(RackInterfaceMode.init(rawValue:))
+    }
+
+    func setRackInterfaceMode(_ mode: RackInterfaceMode?, for slotID: UUID, place: String) {
+        rackInterfaceModes["\(place)|\(slotID.uuidString)"] = mode?.rawValue
+    }
+
     /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
     func setRackZoom(_ zoom: Double?, for slotID: UUID) {
         rackZoom[slotID] = zoom
@@ -4458,3 +4474,18 @@ final class WeakController {
     init(_ value: NSViewController) { self.value = value }
 }
 #endif
+
+/// What a rack shows of an effect with an interface of its own.
+enum RackInterfaceMode: String, CaseIterable {
+    case interface, controls, both
+
+    var title: String {
+        switch self {
+        case .interface: return String(localized: "Interface")
+        case .controls: return String(localized: "Controls")
+        case .both: return String(localized: "Interface and controls")
+        }
+    }
+
+    var showsInterface: Bool { self != .controls }
+}

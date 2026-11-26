@@ -763,3 +763,5 @@
 "Drag to change the row's width; double-click to fit its effects" = "Ziehen ändert die Breite der Reihe; Doppelklick passt sie an ihre Effekte an";
 "Drag to change the column's width; double-click to fit its effects" = "Ziehen ändert die Breite der Spalte; Doppelklick passt sie an ihre Effekte an";
 "All Mixes + Stereo Mix" = "Alle Mixe + Stereomix";
+"⌃⌥Space shows the overview over everything" = "⌃⌥Leertaste zeigt das Overview über allem";
+"The overview as an overlay above every window (like Spotlight), in any application; ⌃⌥Space or Esc hides it again, as does clicking another application." = "Das Overview als Overlay über allen Fenstern (wie Spotlight), aus jeder App heraus; ⌃⌥Leertaste oder Esc blendet es wieder aus, ebenso ein Klick in eine andere App.";

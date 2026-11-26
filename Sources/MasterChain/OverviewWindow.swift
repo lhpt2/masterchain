@@ -134,6 +134,12 @@ extension RouterModel {
             return auInterfaceSizes[slot.id] ?? CGSize(width: 400, height: 300)
         }
         #endif
+        #if CLAP
+        // Its size is known once it is shown: a usual one.
+        if case .clap = slot.kind, !reduceGraphics, clapNode(slot.id)?.hasGUI == true {
+            return CGSize(width: 400, height: 300)
+        }
+        #endif
         #if JSFX_GRAPHICS
         if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
            renderer.size.width > 0, renderer.size.height > 0 {

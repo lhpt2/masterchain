@@ -20,6 +20,12 @@ struct InterfaceCombination: Codable, Equatable {
     var members: [Member] = []
     /// The interface that gives the clock (nil: the first one there).
     var clockUID: String?
+    /// Also an aggregate device for other applications (of the interfaces there, as Core Audio
+    /// has them). MasterChain itself plays on the combination as set up, either way: its own
+    /// channels (counts, placeholders) don't depend on that device.
+    var publishesDevice: Bool?
+
+    var publishes: Bool { publishesDevice ?? true }
 
     static let uid = "de.masterchain.combined"
     static let name = "MasterChain Combined"
@@ -130,6 +136,7 @@ struct InterfaceCombination: Codable, Equatable {
     @discardableResult
     func apply() -> String? {
         Self.destroyDevice()
+        guard publishes else { return nil }
         let uids = presentUIDs
         // None there: no device for other applications; MasterChain plays on placeholders.
         guard !uids.isEmpty else { return nil }
@@ -151,7 +158,8 @@ struct InterfaceCombination: Codable, Equatable {
 
     /// Whether the aggregate device is made of exactly the members there (else it is made anew).
     var deviceIsCurrent: Bool {
-        CA.aggregateSubDevices(ofUID: Self.uid)?.uids == presentUIDs
+        guard publishes else { return CA.deviceID(forUID: Self.uid) == nil }
+        return CA.aggregateSubDevices(ofUID: Self.uid)?.uids == presentUIDs
     }
 
     static func destroyDevice() {

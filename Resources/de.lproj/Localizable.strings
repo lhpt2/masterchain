@@ -706,3 +706,11 @@
 "Show the plugin's interface here (it is shown in another place now)" = "Die Oberfläche des Plugins hier zeigen (sie wird gerade an anderer Stelle gezeigt)";
 "Show the plugin's interface here (it leaves the place that shows it now)" = "Die Oberfläche des Plugins hier zeigen (sie verlässt die Stelle, an der sie gerade ist)";
 "Interface and controls" = "Oberfläche und Regler";
+"Add row" = "Reihe hinzufügen";
+"Row %lld" = "Reihe %lld";
+"Remove the row (the effects stay in their chains)" = "Reihe entfernen (die Effekte bleiben in ihren Ketten)";
+"Drag to change the row's width; double-click for its usual width" = "Ziehen ändert die Breite der Reihe; Doppelklick für die übliche Breite";
+"A row: its effects side by side" = "Eine Reihe: ihre Effekte nebeneinander";
+"A column: its effects one below the other" = "Eine Spalte: ihre Effekte untereinander";
+"A row: its effects side by side, as high as the space above the mixer" = "Eine Reihe: ihre Effekte nebeneinander, so hoch wie der Platz über dem Mixer";
+"Show the mixer in the lower half" = "Mixer in der unteren Hälfte zeigen";

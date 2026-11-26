@@ -823,3 +823,6 @@
 "Type a name of your own into a channel's field to rename it – it is used in the routing, the mixer and the menus instead of the driver's (shown grey). Empty: the driver's name again." = "Gib einen eigenen Namen in das Feld eines Kanals ein, um ihn umzubenennen – er wird in Routing, Mixer und Menüs statt des Treibernamens (grau) verwendet. Leer: wieder der Treibername.";
 "Channel names of “%@”" = "Kanalnamen von „%@“";
 "Output routing, volumes and channel names" = "Ausgangs-Routing, Lautstärken und Kanalnamen";
+"Changes not applied yet – audio is set up anew once, when they are." = "Änderungen noch nicht übernommen – der Ton wird einmal neu aufgebaut, wenn sie übernommen werden.";
+"Revert" = "Verwerfen";
+"Apply" = "Übernehmen";

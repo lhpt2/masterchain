@@ -222,7 +222,8 @@ final class AUWindowContentView: NSView {
         if let pluginView, Self.isRemote(pluginView) { return false }
         switch scaling {
         case .layer: return true
-        case .automatic: return pluginView.map(Self.isJUCE) ?? false
+        // Automatic: AppKit's scaling (it scales JUCE plugins too, and their clicks stay right).
+        case .automatic: return false
         case .standard, .ownSize: return false
         }
     }

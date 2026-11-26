@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a source (application, input, device) in several mixes, each with a strip of its own
+  (level, pan, mute; the same effect chain, it runs once) – "Also in mix" in its strip's menu (or
+  "Add source" in the other mix). Its faders can be linked with the chain button below its mute
+  and solo: linked faders move together.
 - The interface follows the model with Swift's Observation (`@Observable`) instead of
   `ObservableObject`: a view is drawn anew only when what it shows changes, not at every change
   anywhere (dragging a fader in the mixer no longer redraws the effects window, the overview and

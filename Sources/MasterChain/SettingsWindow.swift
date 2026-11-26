@@ -79,7 +79,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var keywords: [String] {
         switch self {
         case .general: ["login", "launch", "start", "volume keys", "menu", "anmeldung", "start", "lautstärketasten", "menü"]
-        case .audio: ["interface", "device", "output", "capture", "stereo mix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
+        case .audio: ["interface", "device", "output", "capture", "stereo mix", "main mix", "hauptmix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
@@ -237,7 +237,7 @@ private struct AudioSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ClockSampleRatePicker()
-            StereoMixCapturePicker(title: Text("Stereo mix takes"))
+            StereoMixCapturePicker(title: Text("New applications come from"))
             HStack {
                 Text(model.isRunning ? "MasterChain plays" : "MasterChain is stopped")
                     .foregroundStyle(.secondary)
@@ -318,7 +318,7 @@ private struct MixerSettings: View {
                     Text(model.displayName(ofMix: id)).tag(id)
                 }
             }
-            Text("Applications that start playing without a rule of their own. The stereo mix's \"takes\" choice (which applications) shows below that mix's name.")
+            Text("The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Dock that mix on the mixer's left", isOn: $model.mixerDocksDefaultMix)
@@ -535,7 +535,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices"])

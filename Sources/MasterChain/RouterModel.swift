@@ -1351,6 +1351,36 @@ final class RouterModel: ObservableObject {
         checkInputAccess()
     }
 
+    /// The input mixes a source (by `MixSource.Kind.key`) is in.
+    func mixes(containing key: String) -> [InputMix] {
+        inputMixes.filter { $0.sources.contains { $0.kind.key == key } }
+    }
+
+    /// A source also in another mix: a strip of its own there (its level, pan, mute), the same
+    /// effect chain (it runs once).
+    func copySource(_ source: MixSource, to target: UUID) {
+        updateMix(target) { mix in
+            guard !mix.sources.contains(where: { $0.kind.key == source.kind.key }) else { return }
+            var copy = source
+            copy.id = UUID()
+            copy.solo = false
+            mix.sources.append(copy)
+        }
+    }
+
+    /// Links a source's fader with the same source's linked faders in other mixes (or unlinks
+    /// it). Linked, it takes their level.
+    func setGainLinked(_ linked: Bool, source: UUID, in mix: UUID) {
+        let key = (inputMixes + [stereoMix]).first { $0.id == mix }?.sources.first { $0.id == source }?.kind.key
+        let level = key.flatMap { key in
+            (inputMixes + [stereoMix]).flatMap(\.sources).first { $0.kind.key == key && $0.linkedGain && $0.id != source }?.gainDB
+        }
+        updateSource(source, in: mix) { source in
+            source.linkedGain = linked
+            if linked, let level { source.gainDB = level }
+        }
+    }
+
     func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
         // A stereo mix application without settings yet: it gets them now (and is captured on
         // its own from now on).
@@ -1358,9 +1388,24 @@ final class RouterModel: ObservableObject {
            let shown = stereoMixApps().first(where: { $0.id == source }) {
             stereoMix.sources.append(shown)
         }
+        var changed: MixSource?
+        var before: MixSource?
         updateMix(mix) { mix in
             guard let index = mix.sources.firstIndex(where: { $0.id == source }) else { return }
+            before = mix.sources[index]
             change(&mix.sources[index])
+            changed = mix.sources[index]
+        }
+        // A linked fader moves the same source's linked faders in the other mixes.
+        if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
+            for other in (inputMixes + [stereoMix]) where other.id != mix {
+                guard other.sources.contains(where: { $0.kind.key == changed.kind.key && $0.linkedGain && $0.gainDB != changed.gainDB }) else { continue }
+                updateMix(other.id) { other in
+                    for index in other.sources.indices where other.sources[index].kind.key == changed.kind.key && other.sources[index].linkedGain {
+                        other.sources[index].gainDB = changed.gainDB
+                    }
+                }
+            }
         }
     }
 

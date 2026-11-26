@@ -17,7 +17,8 @@ version uses too.
 - Overview: a column or row with a whole chain is the rack itself – its effects directly in it (no
   rack frame inside the column any more), the column marked in the chain's color (tint and frame);
   single effects keep the color of their own chain. "Open in a window of its own" in its menu opens
-  the chain as a single view.
+  the chain as a single view. Tall plugins (higher than wide) that follow each other stand side by
+  side there too, left to right in the chain's order (the order never changes).
 - Menu bar: the stereo mix capture is labelled "Redirect from".
 - Overview: columns and rows put in another order – dragged by their icon onto another one, or
   "Move left/right" ("up/down" for rows) in their menu; rows that follow each other stand one below

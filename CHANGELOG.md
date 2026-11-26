@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.7 – 2026-11-25
 
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
   (up = more, ⌥ for fine steps).

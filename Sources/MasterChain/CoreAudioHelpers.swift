@@ -428,6 +428,24 @@ enum CA {
         .sorted { ($0.bundleID, $0.pid) < ($1.bundleID, $1.pid) }
     }
 
+    /// Sets a UInt32 property (e.g. a device's buffer size); true if it was taken.
+    @discardableResult
+    static func setUInt32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: UInt32) -> Bool {
+        var addr = address(selector)
+        var value = value
+        return AudioObjectSetPropertyData(object, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
+    }
+
+    /// The buffer sizes a device takes (frames).
+    static func bufferFrameRange(_ object: AudioObjectID) -> ClosedRange<UInt32>? {
+        var addr = address(kAudioDevicePropertyBufferFrameSizeRange)
+        var range = AudioValueRange()
+        var size = UInt32(MemoryLayout<AudioValueRange>.size)
+        guard AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &range) == noErr,
+              range.mMinimum > 0, range.mMaximum >= range.mMinimum else { return nil }
+        return UInt32(range.mMinimum)...UInt32(range.mMaximum)
+    }
+
     static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
         var addr = address(selector)
         var value: UInt32 = 0

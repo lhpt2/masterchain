@@ -120,8 +120,8 @@ final class RouterModel: ObservableObject {
     /// (Called profiles for historical reasons: EQs used to share named profiles.)
     @Published var eqProfiles: [EQProfile] {
         didSet {
-            if let data = EQStorage.encodeProfiles(eqProfiles) { defaults.set(data, forKey: Keys.eqProfiles) }
-            pushEffects()
+            scheduleEQSave()
+            effectsChanged()
         }
     }
 
@@ -151,7 +151,7 @@ final class RouterModel: ObservableObject {
     @Published var pairEffects: [[EffectSlot]] = [] {
         didSet {
             // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
-            if !capturingStates { pushEffects() }
+            if !capturingStates { effectsChanged() }
             scheduleEffectsSave()
         }
     }
@@ -274,7 +274,7 @@ final class RouterModel: ObservableObject {
     @Published var sourceChains: [SourceChain] = [] {
         didSet {
             pushAutoGain()
-            if !capturingStates { pushEffects() }
+            if !capturingStates { effectsChanged() }
             scheduleMixesSave()
         }
     }
@@ -898,6 +898,7 @@ final class RouterModel: ObservableObject {
                 self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
                 self?.saveMixesNow()
+                self?.eqSaveWork?.perform()
             }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
@@ -3289,6 +3290,8 @@ final class RouterModel: ObservableObject {
     /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with
     /// the chains, scenes and between launches (like the Audio Units' states).
     func captureJSFXStates() {
+        capturingStates = true
+        defer { capturingStates = false }
         for (id, node) in effectNodes {
             guard let jsfx = node as? JSFXNode, let found = locateSlot(id),
                   let data = jsfx.savedState()?.data, !data.isEmpty, data != found.slot.jsfxData else { continue }
@@ -4219,6 +4222,78 @@ final class RouterModel: ObservableObject {
     }
 
     /// Builds the live effect nodes for every pair and hands them to the audio thread.
+    /// The chains' structure as last handed to the engine (which effects, in which order, on or
+    /// off): while it stays, a change only of values goes to the running effects directly.
+    private var pushedStructure: [String] = []
+
+    private func chainStructure() -> [String] {
+        let chainIndices = Array(0..<pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        var result = ["rate \(router.sampleRate)"]
+        for pair in chainIndices {
+            result.append("chain \(pair) \(isChainBypassed(pair))")
+            for slot in chain(for: pair) {
+                // (if/else, not a switch: the editions have different kinds of effects.)
+                let tag: String
+                if case .eq(let id) = slot.kind {
+                    tag = "eq \(id) \(eqProfile(id) != nil)"
+                } else if case .jsfx(let path, _) = slot.kind {
+                    tag = "jsfx " + path
+                } else {
+                    tag = String(describing: slot.kind)
+                }
+                result.append("\(slot.id) \(tag) \(slot.bypassed) \(effectNodes[slot.id] != nil)")
+            }
+        }
+        return result
+    }
+
+    /// The chains changed. Only values (gain staging, dry/wet, EQ bands, JSFX sliders): they go to
+    /// the running effects right away – no new chains for the engine, nothing loaded anew (UI
+    /// changes, dragged sliders, must never disturb the audio). Anything else: new chains.
+    private func effectsChanged() {
+        #if AUDIO_UNITS
+        let pendingAUs = !auReloads.isEmpty || !loadedAUs.isEmpty
+        #else
+        let pendingAUs = false
+        #endif
+        guard !pendingAUs, !pushedStructure.isEmpty, chainStructure() == pushedStructure else {
+            pushEffects()
+            return
+        }
+        let sampleRate = router.sampleRate
+        let chainIndices = Array(0..<pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        for pair in chainIndices {
+            for slot in chain(for: pair) {
+                guard let node = effectNodes[slot.id] else { continue }
+                node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
+                node.setWet(slot.wet)
+                if case .eq(let id) = slot.kind, let profile = eqProfile(id) {
+                    (node as? EQNode)?.update(profile: profile, sampleRate: sampleRate)
+                }
+                #if JSFX
+                if case .jsfx(_, let sliders) = slot.kind {
+                    (node as? JSFXNode)?.setSliders(sliders, immediately: !isRunning)
+                }
+                #endif
+            }
+        }
+    }
+
+    private var eqSaveWork: DispatchWorkItem?
+
+    /// The EQ settings saved a moment after the last change (not at every step of a drag).
+    private func scheduleEQSave() {
+        eqSaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let data = EQStorage.encodeProfiles(self.eqProfiles) else { return }
+                self.defaults.set(data, forKey: Keys.eqProfiles)
+            }
+        }
+        eqSaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
     private func pushEffects() {
         let sampleRate = router.sampleRate
         var nodes: [UUID: EffectNode] = [:]
@@ -4344,6 +4419,7 @@ final class RouterModel: ObservableObject {
         }
         #endif
         router.effects.setChains(chains)
+        pushedStructure = chainStructure()
         #if AUDIO_UNITS
         // Windows of units that weren't loaded yet when the app started.
         DispatchQueue.main.async { [weak self] in
@@ -4464,6 +4540,40 @@ final class RouterModel: ObservableObject {
 
     /// A sample rate change sets audio up anew (default, the safer way) instead of being followed
     /// live.
+    /// Real-time mode: a small audio buffer (low latency) and fewer screen updates (meters, plugin
+    /// graphics) – audio first.
+    @Published var realtimeMode: Bool = UserDefaults.standard.bool(forKey: GraphicsLoad.realtimeKey) {
+        didSet {
+            defaults.set(realtimeMode, forKey: GraphicsLoad.realtimeKey)
+            if isRunning { scheduleRestart(reason: "real-time mode") }
+        }
+    }
+
+    /// The real-time mode's buffer (frames).
+    @Published var realtimeBufferFrames: Int = {
+        let saved = UserDefaults.standard.integer(forKey: "realtimeBufferFrames")
+        return saved > 0 ? saved : 128
+    }() {
+        didSet {
+            defaults.set(realtimeBufferFrames, forKey: "realtimeBufferFrames")
+            if isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
+        }
+    }
+
+    /// The I/O buffer as it runs (frames; 0 while stopped).
+    var runningBufferFrames: Int { isRunning ? Int(router.bufferFrames) : 0 }
+
+    /// The plugins with a latency of their own (frames at the current rate), most first.
+    var latentPlugins: [(id: UUID, frames: Int)] {
+        appliedLatencies.filter { $0.value > 0 }.map { (id: $0.key, frames: $0.value) }.sorted { $0.frames > $1.frames }
+    }
+
+    /// The latency of the longest chain's plugins together (frames).
+    var longestChainLatency: Int {
+        let chains = pairEffects + sourceChains.map(\.effects)
+        return chains.map { chain in chain.filter { !$0.bypassed }.reduce(0) { $0 + (appliedLatencies[$1.id] ?? 0) } }.max() ?? 0
+    }
+
     @Published var sampleRateRestarts: Bool = UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
         didSet { defaults.set(sampleRateRestarts, forKey: "sampleRateRestarts") }
     }

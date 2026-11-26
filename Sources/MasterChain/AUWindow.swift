@@ -15,15 +15,18 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
     private let content: AUWindowContentView
     private let onClose: () -> Void
     private var observers: [AnyCancellable] = []
+    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
+    private var chrome: PluginWindowChrome?
     private var viewController: NSViewController?
     /// The unit whose interface this window shows.
     let unit: AUAudioUnit
     var onChange: (() -> Void)?
 
     init(title: String, unit: AUAudioUnit, slotID: UUID, model: RouterModel,
-         placement: RackPlacement, showGainStaging: Bool,
+         placement: RackPlacement, showPlacementControls: Bool = true, showGainStaging: Bool,
          onPlacementChange: @escaping (RackPlacement) -> Void,
          onGainStagingChange: @escaping (Bool) -> Void,
+         onHidePlacementControls: @escaping () -> Void = {},
          onClose: @escaping () -> Void) {
         state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
         content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
@@ -36,35 +39,13 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.title = title
         window.contentView = content
         window.contentMinSize = NSSize(width: 200, height: 120)
-        window.isReleasedWhenClosed = false
         window.delegate = self
-        // ⌘-drag moves the window (its content may reach under a minimal title bar).
-        CommandDragMovesWindow.install(on: window)
         window.center()
-
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: {}).environmentObject(model))
-        bar.frame.size = bar.fittingSize
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = bar
-        accessory.layoutAttribute = .trailing
-        window.addTitlebarAccessoryViewController(accessory)
-
-        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 92, height: 28)
-        let badgeAccessory = NSTitlebarAccessoryViewController()
-        badgeAccessory.view = badge
-        badgeAccessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(badgeAccessory)
-
-        placement.apply(to: window)
-        observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                placement.apply(to: self.window)
-                onPlacementChange(placement)
-                self.onChange?()
-            }
-        })
+        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model,
+                                    showPlacementControls: showPlacementControls,
+                                    onHidePlacementControls: onHidePlacementControls,
+                                    onPlacementChange: onPlacementChange,
+                                    onChange: { [weak self] in self?.onChange?() })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
@@ -72,21 +53,11 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.content.showStrips = show
-                    self.fitWindow()
+                    self.fitWindow(keepingCenter: true)
                     self.onChange?()
                 }
             }
         })
-
-        let tint = { [weak self, weak model] in
-            guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
-                                 minimal: model.pluginMinimalTitleBar(slotID))
-        }
-        observers.append(model.objectWillChange.sink { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
-        })
-        tint()
 
         self.model = model
         self.slotID = slotID
@@ -159,14 +130,14 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     /// Window exactly around the plugin's own size (plus the strips, below the title bar).
-    private func fitWindow() {
+    private func fitWindow(keepingCenter: Bool = false) {
         let size = content.pluginSize
         let strips = content.showStrips ? 2 * GainStagingSideStrip.width : 0
         let top = content.safeAreaInsets.top
         let contentSize = NSSize(width: size.width + strips, height: size.height + top)
         // Resizing scales the plugin (down to a quarter of its size).
         window.contentMinSize = NSSize(width: size.width / 4 + strips, height: size.height / 4 + top)
-        window.setContentSize(contentSize)
+        window.setPluginContentSize(contentSize, keepingCenter: keepingCenter)
     }
 
     var windowState: ChainPreset.WindowState {
@@ -188,7 +159,9 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         if window.title != title { window.title = title }
     }
 
-    func setPlacementControlsVisible(_ visible: Bool) {}
+    func setPlacementControlsVisible(_ visible: Bool) {
+        chrome?.setPlacementControlsVisible(visible)
+    }
 
     func restoreFrame(_ frame: NSRect) {
         let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }

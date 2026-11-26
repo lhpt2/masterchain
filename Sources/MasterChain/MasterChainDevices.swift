@@ -151,10 +151,18 @@ enum MasterChainDevices {
         for device in existing() {
             guard let id = CA.deviceID(forUID: device.uid) else { continue }
             let noOutputs = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) == 0
-            let onInterface = CA.aggregateSubDevices(ofUID: device.uid)?.main == outputUID && interfaceUID != outputUID
-            guard noOutputs || onInterface else { continue }
-            NSLog("MasterChain: %@ %@, making it anew", device.name, noOutputs ? "has no outputs" : "is on the interface")
+            guard noOutputs else { continue }
+            NSLog("MasterChain: %@ has no outputs, making it anew", device.name)
             AudioHardwareDestroyAggregateDevice(id)
+        }
+        // Handed to the stereo mix's device when MasterChain quit last (`handOver`): back on
+        // their own device.
+        for device in existing() {
+            // (Also one on the interface: what plays to it would be captured twice.)
+            guard let id = CA.deviceID(forUID: device.uid), let main = CA.aggregateSubDevices(ofUID: device.uid)?.main,
+                  main != interfaceUID else { continue }
+            NSLog("MasterChain: %@ is on %@; back on %@", device.name, main, interfaceUID)
+            setSubDevice(interfaceUID, on: id)
         }
         let there = Set(existing().map(\.uid))
         for number in numbers where !there.contains(uid(number)) {
@@ -213,6 +221,20 @@ enum MasterChainDevices {
         return (candidates.first { $0.builtIn }
             ?? candidates.first { $0.name.localizedCaseInsensitiveContains("BlackHole") }
             ?? candidates.first)?.uid ?? interfaceUID
+    }
+
+    /// MasterChain quits: what plays to its devices goes on to the device the stereo mix took it
+    /// from (it plays there as if MasterChain had never been in between), not to the device they
+    /// wait on while it runs. At the next start they go back (`create`).
+    static func handOver(to deviceUID: String) {
+        let target = CA.aggregateSubDevices(ofUID: deviceUID)?.main ?? deviceUID
+        guard !target.hasPrefix(uidPrefix), !target.hasPrefix(StereoRouter.aggregateUIDPrefix),
+              CA.deviceID(forUID: target) != nil else { return }
+        for device in existing() {
+            guard let id = CA.deviceID(forUID: device.uid), CA.aggregateSubDevices(ofUID: device.uid)?.main != target else { continue }
+            NSLog("MasterChain: quitting – %@ goes on to %@", device.name, target)
+            setSubDevice(target, on: id)
+        }
     }
 
     /// Removes all MasterChain devices.

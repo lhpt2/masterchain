@@ -737,6 +737,8 @@ private struct RackSlotView: View {
                     // Its interface takes the plugin's own size: only what to show here.
                     Menu {
                         interfaceModeButtons
+                        Divider()
+                        reloadButton
                     } label: {
                         Image(systemName: "plus.magnifyingglass")
                     }

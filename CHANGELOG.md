@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview: resizing no longer freezes MasterChain – dragging a column's or row's edge or the
+  mixer's bar shows a line with the new size, applied when the mouse is let go; while the window
+  is resized, its content keeps its size and is laid out anew at the end.
 - Opening MasterChain while it runs (Finder, Spotlight, Launchpad, the Dock) shows the overview.
 - Overview overlay: ⇧⌘M (in any application) shows the overview above every window and in every
   space, also over full-screen apps, on the screen with the mouse – like Spotlight. The shortcut

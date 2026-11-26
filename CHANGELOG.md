@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio → Channel names: clearer – inputs and outputs side by side, each channel an
+  editable field (the driver's name grey in it), an explanation; not shown for the combined
+  device (its channels are named in its own lists).
 - Settings → Audio: inputs left, outputs right (combined device), inputs first (channel names);
   channel names are kept as they are typed, with Return and when the field is left (they could
   get lost before).

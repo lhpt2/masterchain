@@ -136,7 +136,10 @@ struct CLAPInterfacePanel: View {
     /// "effects", "rack", a mixer strip's place.
     let place: String
     var maxHeight: CGFloat = 600
+    /// The plugin's size (its own, or the one it took).
     @State private var size = CGSize(width: 400, height: 240)
+    /// The width the place has for it.
+    @State private var width: CGFloat = 0
     @State private var error: String?
 
     var body: some View {
@@ -144,12 +147,19 @@ struct CLAPInterfacePanel: View {
         if let error {
             Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.caption)
         } else if owner == place {
-            ScrollView([.horizontal, .vertical]) {
-                CLAPInterfaceEmbed(node: node, slotID: slotID, place: place, model: model,
-                                   onSize: { size = $0 }, onError: { error = $0 })
-                    .frame(width: size.width, height: size.height)
-            }
-            .frame(height: min(size.height, maxHeight) + 2)
+            // Fills the width (keeping its proportions, up to `maxHeight`): a resizable plugin
+            // gets that size, the others are scaled to it.
+            let scale = width > 0 ? min(width / max(size.width, 1), maxHeight / max(size.height, 1)) : 1
+            CLAPInterfaceEmbed(node: node, slotID: slotID, place: place, model: model, pluginSize: size,
+                               onSize: { size = $0 }, onError: { error = $0 })
+                .frame(width: size.width * scale, height: size.height * scale)
+                .frame(maxWidth: .infinity)
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { width = geo.size.width }
+                        .onChange(of: geo.size.width) { width = geo.size.width; fitResizable() }
+                })
+                .onChange(of: size) { fitResizable() }
         } else if owner == nil {
             // Free: it comes here.
             Color.clear.frame(height: 30)
@@ -169,11 +179,45 @@ struct CLAPInterfacePanel: View {
     }
 }
 
+/// The view a CLAP plugin's interface is put into in a place: its bounds are the plugin's size,
+/// its frame the place's – AppKit scales the plugin's drawing and mouse to it (plugins that draw
+/// with the GPU may not follow).
+final class ScaledPluginView: NSView {
+    var pluginSize = CGSize(width: 400, height: 240) {
+        didSet { if pluginSize != oldValue { applyScale() } }
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        applyScale()
+    }
+
+    private func applyScale() {
+        guard pluginSize.width > 0, pluginSize.height > 0, bounds.size != pluginSize else { return }
+        setBoundsSize(pluginSize)
+    }
+}
+
+extension CLAPInterfacePanel {
+    /// A resizable plugin takes the width there is (its height adjusted to what it can be).
+    private func fitResizable() {
+        guard width > 10, node.guiCanResize, model.clapGUIOwners[slotID] == place else { return }
+        let target = CGSize(width: width, height: min(maxHeight, width * size.height / max(size.width, 1)))
+        guard abs(target.width - size.width) > 2 || abs(target.height - size.height) > 2 else { return }
+        if let taken = node.setGUISize(target), taken != size { size = taken }
+    }
+}
+
 private struct CLAPInterfaceEmbed: NSViewRepresentable {
     let node: CLAPNode
     let slotID: UUID
     let place: String
     let model: RouterModel
+    /// The plugin's own size: the view's bounds (its frame is what the place gives it, so the
+    /// plugin is scaled to it).
+    let pluginSize: CGSize
     let onSize: (CGSize) -> Void
     let onError: (String) -> Void
 
@@ -184,8 +228,9 @@ private struct CLAPInterfaceEmbed: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> FlippedView {
-        let view = FlippedView()
+    func makeNSView(context: Context) -> ScaledPluginView {
+        let view = ScaledPluginView()
+        view.pluginSize = pluginSize
         let (node, onSize, onError) = (self.node, self.onSize, self.onError)
         // Never inside the SwiftUI update that makes the view.
         DispatchQueue.main.async {
@@ -212,9 +257,11 @@ private struct CLAPInterfaceEmbed: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: FlippedView, context: Context) {}
+    func updateNSView(_ view: ScaledPluginView, context: Context) {
+        view.pluginSize = pluginSize
+    }
 
-    static func dismantleNSView(_ view: FlippedView, coordinator: Coordinator) {
+    static func dismantleNSView(_ view: ScaledPluginView, coordinator: Coordinator) {
         coordinator.timer?.invalidate()
         coordinator.timer = nil
         MainActor.assumeIsolated { coordinator.release?() }

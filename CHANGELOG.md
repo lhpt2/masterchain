@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
+  width there is: resizable plugins get that size, the others are scaled (keeping their
+  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
+  drawn by MasterChain, stay in several places at once).
 - Plugin windows alike across formats (EQ, JSFX, Audio Units): one shared part for the title bar
   buttons (placement controls hideable in all of them), the pair's badge, the tint, the
   placement and ⌘-drag; the gain staging strips come on both sides with the plugin staying where

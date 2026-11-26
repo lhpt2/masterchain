@@ -430,13 +430,20 @@ final class ScaledEventForwarder: NSView {
     /// The view that got the mouse button: drags and the release go to it too.
     private weak var pressed: NSView?
     /// A button is held (the mouse position is mapped also outside it while dragging).
-    var isPressed: Bool { pressed != nil }
+    var isPressed: Bool { pressed != nil && NSEvent.pressedMouseButtons != 0 }
+
+    /// The plugin's view, as long as it is still shown here (it may have moved to another place
+    /// meanwhile: then this one hands nothing on).
+    private var shownTarget: NSView? {
+        guard let target, target.superview != nil, target.superview === superview?.subviews.first(where: { $0 !== self && target.isDescendant(of: $0) }) else { return nil }
+        return target
+    }
 
     override var isFlipped: Bool { true }
 
     /// A point in the window (where it is shown) → where the unscaled plugin has it in the window.
     func pluginWindowPoint(_ windowPoint: NSPoint) -> NSPoint? {
-        guard let target, !isHidden, window != nil else { return nil }
+        guard let target = shownTarget, !isHidden, window != nil else { return nil }
         let local = convert(windowPoint, from: nil)
         let own = NSPoint(x: local.x / scale, y: local.y / scale)
         let inTarget = target.isFlipped ? own : NSPoint(x: own.x, y: target.bounds.height - own.y)
@@ -445,7 +452,7 @@ final class ScaledEventForwarder: NSView {
 
     /// Whether a screen point is over it.
     func covers(screenPoint: NSPoint) -> Bool {
-        guard let window, !isHidden, target != nil else { return false }
+        guard let window, !isHidden, shownTarget != nil else { return false }
         let rect = window.convertToScreen(convert(bounds, to: nil))
         return rect.contains(screenPoint)
     }
@@ -461,7 +468,8 @@ final class ScaledEventForwarder: NSView {
 
     /// The event's place in the window as the unscaled plugin has it, and the view there.
     private func translated(_ event: NSEvent) -> (location: NSPoint, view: NSView)? {
-        guard let target, let host = target.superview, let inWindow = pluginWindowPoint(event.locationInWindow) else { return nil }
+        guard let target = shownTarget, let host = target.superview, let inWindow = pluginWindowPoint(event.locationInWindow) else { return nil }
+        lastLocation = inWindow
         let view = target.hitTest(host.convert(inWindow, from: nil)) ?? target
         return (inWindow, view)
     }
@@ -474,14 +482,29 @@ final class ScaledEventForwarder: NSView {
 
     private func press(_ event: NSEvent, _ send: (NSView, NSEvent) -> Void) {
         guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
+        lastLocation = hit.location
         pressed = hit.view
         send(hit.view, copy)
     }
 
     private func follow(_ event: NSEvent, release: Bool, _ send: (NSView, NSEvent) -> Void) {
-        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
-        send(pressed ?? hit.view, copy)
-        if release { pressed = nil }
+        // The release always ends the press here (else the plugin would think the button is
+        // still down and take no further clicks).
+        defer { if release { pressed = nil } }
+        guard let copy = mouseEvent(event, at: translated(event)?.location ?? lastLocation) else { return }
+        guard let view = pressed ?? translated(event)?.view else { return }
+        send(view, copy)
+    }
+
+    /// Where the plugin had the mouse last (for a release outside it).
+    private var lastLocation = NSPoint.zero
+
+    override func mouseEntered(with event: NSEvent) {
+        guard let target = shownTarget, let hit = translated(event),
+              let copy = NSEvent.enterExitEvent(with: .mouseEntered, location: hit.location, modifierFlags: event.modifierFlags,
+                                                timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                                eventNumber: event.eventNumber, trackingNumber: 0, userData: nil) else { return }
+        target.mouseEntered(with: copy)
     }
 
     override func mouseDown(with event: NSEvent) { press(event) { $0.mouseDown(with: $1) } }
@@ -500,7 +523,7 @@ final class ScaledEventForwarder: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
-        guard let target, let hit = translated(event),
+        guard let target = shownTarget, let hit = translated(event),
               let copy = NSEvent.enterExitEvent(with: .mouseExited, location: hit.location, modifierFlags: event.modifierFlags,
                                                 timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
                                                 eventNumber: event.eventNumber, trackingNumber: 0, userData: nil) else { return }

@@ -30,6 +30,41 @@ struct OutputDevice: Identifiable, Hashable {
     var outputChannels: Int { channelNames.count }
 }
 
+/// Names of your own for an interface's outputs and inputs (Settings → Audio), per interface
+/// and channel; they replace the driver's names everywhere.
+enum ChannelNaming {
+    private static let key = "channelNames"
+
+    private static var all: [String: [String: String]] {
+        get { UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    private static func channelKey(_ channel: Int, inputs: Bool) -> String { (inputs ? "in" : "out") + String(channel) }
+
+    /// The name given to a channel (1-based), if any.
+    static func name(device: String, channel: Int, inputs: Bool) -> String? {
+        all[device]?[channelKey(channel, inputs: inputs)]
+    }
+
+    /// Sets (or, empty, removes) a channel's own name.
+    static func set(_ name: String, device: String, channel: Int, inputs: Bool) {
+        var names = all
+        var device_ = names[device] ?? [:]
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        device_[channelKey(channel, inputs: inputs)] = trimmed.isEmpty ? nil : trimmed
+        names[device] = device_.isEmpty ? nil : device_
+        all = names
+    }
+
+    /// The names with the ones given replacing the driver's ("3: Kick").
+    static func apply(_ names: [String], device: String, inputs: Bool) -> [String] {
+        names.enumerated().map { index, original in
+            name(device: device, channel: index + 1, inputs: inputs).map { "\(index + 1): \($0)" } ?? original
+        }
+    }
+}
+
 enum CA {
     static let system = AudioObjectID(kAudioObjectSystemObject)
 
@@ -133,10 +168,12 @@ enum CA {
             // MasterChain's combination of interfaces: its channels as combined, missing
             // interfaces' ones included (they keep their places).
             if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
-                return OutputDevice(id: id, uid: uid, name: name, channelNames: combination.channelNames(inputs: false),
-                                    inputNames: combination.channelNames(inputs: true))
+                return OutputDevice(id: id, uid: uid, name: name,
+                                    channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: uid, inputs: false),
+                                    inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: uid, inputs: true))
             }
-            return OutputDevice(id: id, uid: uid, name: name, channelNames: names, inputNames: inputNames)
+            return OutputDevice(id: id, uid: uid, name: name, channelNames: ChannelNaming.apply(names, device: uid, inputs: false),
+                                inputNames: ChannelNaming.apply(inputNames, device: uid, inputs: true))
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

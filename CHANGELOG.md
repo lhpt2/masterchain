@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Rules for applications (a window of their own: the mixer's "Rules…", the menu, Settings →
+  Windows): leave an application out of the stereo mix (it plays as without MasterChain), or put
+  it into a mix – or into the stereo mix with settings of its own – as soon as it plays, with a
+  saved chain if you like (when its chain is still empty). A rule acts once per launch of the
+  application, so taking it out by hand sticks.
 - Plugin windows alike across formats (EQ, JSFX, Audio Units): one shared part for the title bar
   buttons (placement controls hideable in all of them), the pair's badge, the tint, the
   placement and ⌘-drag; the gain staging strips come on both sides with the plugin staying where

@@ -618,7 +618,29 @@ final class StereoRouter {
     /// The processes the main tap leaves out: ourselves and the captured applications'.
     private func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
-        return own + (appProcesses.flatMap { $0 } + onMasterChainDevices()).sorted()
+        // And the applications rules leave out of the stereo mix.
+        let processes = excludedApps.isEmpty ? [] : CA.audioProcesses()
+        let ruled = excludedApps.flatMap { CA.processObjects(ofApp: $0, in: processes) }
+        return own + Array(Set(appProcesses.flatMap { $0 } + onMasterChainDevices() + ruled)).sorted()
+    }
+
+    /// Applications (bundle IDs) rules leave out of the stereo mix: they play as without
+    /// MasterChain. Live.
+    private var excludedApps: Set<String> = []
+
+    func setExcludedApps(_ apps: Set<String>) {
+        guard apps != excludedApps else { return }
+        excludedApps = apps
+        refreshExclusions()
+    }
+
+    /// The stereo mix's tap leaves out what it should now (live).
+    private func refreshExclusions() {
+        guard isRunning, tapID != kAudioObjectUnknown else { return }
+        let excluded = excludedProcesses(mutedCaptureProcesses)
+        if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
+            mainTapExcluded = excluded
+        }
     }
 
     /// Capturing every interface: the processes that play only to MasterChain devices (a
@@ -1188,6 +1210,8 @@ final class StereoRouter {
         listen(CA.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
             guard let self, self.aggregateID == aggregate else { return }
             if !self.appTaps.isEmpty { self.followAppProcesses() }
+            // A left-out application that started (or opened a helper): out of the stereo mix too.
+            if !self.excludedApps.isEmpty { self.refreshExclusions() }
             self.scheduleDormantTapsForNewApps()
         }
         // Repeated overloads in the first minute: the device wasn't settled yet when it was set

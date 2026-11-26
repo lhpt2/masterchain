@@ -171,6 +171,12 @@ struct InputMixerView: View {
                 }
                 .help("The audio flow as a graph: sources → mixes → outputs; drag to reroute")
                 Button {
+                    model.showRules()
+                } label: {
+                    Label("Rules…", systemImage: "list.bullet.rectangle")
+                }
+                .help("Rules for applications: leave them out of the stereo mix, or put them into a mix (with a chain) as soon as they play")
+                Button {
                     showsProcesses = true
                 } label: {
                     Label("Audio processes…", systemImage: "list.bullet.rectangle")

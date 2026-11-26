@@ -12,10 +12,26 @@ enum GraphicsLoad {
         UserDefaults.standard.bool(forKey: defaultsKey) || UserDefaults.standard.bool(forKey: realtimeKey)
     }
 
-    /// Frames per second for plugin graphics that ask for `requested` (at most 30: more costs the
-    /// Mac a lot and shows little).
-    static func frameRate(requested: Int) -> Int { min(requested, reduced ? 15 : 30) }
+    /// Settings → Windows: how often meters refresh, and at most plugin graphics (per second).
+    static let meterRateKey = "meterFrameRate"
+    static let graphicsRateKey = "graphicsFrameRate"
+    static let defaultMeterRate = 20
+    static let defaultGraphicsRate = 30
 
-    /// Refresh interval of level meters (20 a second is smooth enough; audio comes first).
-    static var meterInterval: Double { reduced ? 1.0 / 10 : 1.0 / 20 }
+    static var meterRate: Int {
+        let saved = UserDefaults.standard.integer(forKey: meterRateKey)
+        return saved > 0 ? saved : defaultMeterRate
+    }
+
+    static var graphicsRate: Int {
+        let saved = UserDefaults.standard.integer(forKey: graphicsRateKey)
+        return saved > 0 ? saved : defaultGraphicsRate
+    }
+
+    /// Frames per second for plugin graphics that ask for `requested` (at most as set; reduced:
+    /// at most 15).
+    static func frameRate(requested: Int) -> Int { max(1, min(requested, reduced ? min(graphicsRate, 15) : graphicsRate)) }
+
+    /// Refresh interval of level meters (as set; reduced: at most 10 a second).
+    static var meterInterval: Double { 1.0 / Double(max(1, reduced ? min(meterRate, 10) : meterRate)) }
 }

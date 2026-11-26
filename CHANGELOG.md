@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: a double-click on a column's or row's edge fits its width to its effects (as for the
+  first effect), else gives it its even share.
 - Overview columns: plugins whose interface is higher than wide, docked one after the other, stand
   side by side and share the column's width (column menu: "Tall plugins side by side", on by
   default); the width fit counts them so.

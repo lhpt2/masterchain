@@ -30,6 +30,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
          onClose: @escaping () -> Void) {
         state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
         content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
+        content.scales = model.audioUnitScales(slotID)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
@@ -46,6 +47,9 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                                     onHidePlacementControls: onHidePlacementControls,
                                     onPlacementChange: onPlacementChange,
                                     onChange: { [weak self] in self?.onChange?() })
+        observers.append(model.$auUnscaledInterfaces.map { !$0.contains(slotID) }.removeDuplicates().sink { [weak self] scales in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.content.scales = scales } }
+        })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
@@ -198,6 +202,11 @@ final class AUWindowContentView: NSView {
     private var frameObserver: NSObjectProtocol?
     /// Called when the plugin changed its view's size itself.
     var onPluginResize: (() -> Void)?
+    /// Scaled to the space (default), or at its own size (centered, cut at the edges) – for
+    /// plugins that draw wrongly when scaled.
+    var scales = true {
+        didSet { if scales != oldValue { layoutParts() } }
+    }
     var pluginView: NSView? {
         didSet {
             // Only if it's still here: it may have moved to another place meanwhile. A plugin's
@@ -256,6 +265,9 @@ final class AUWindowContentView: NSView {
         right = rightHost
         self.showStrips = showStrips
         super.init(frame: .zero)
+        // Nothing drawn outside (an unscaled plugin larger than its place).
+        wantsLayer = true
+        layer?.masksToBounds = true
         autoresizesSubviews = false
         scaler.autoresizesSubviews = false
         addSubview(scaler)
@@ -287,7 +299,7 @@ final class AUWindowContentView: NSView {
         // The plugin scaled to fit the space between the strips (keeping its proportions), centered.
         let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
         guard pluginSize.width > 0, pluginSize.height > 0 else { return }
-        let scale = max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
+        let scale = scales ? max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01) : 1
         let size = NSSize(width: pluginSize.width * scale, height: pluginSize.height * scale)
         scaler.frame = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
                               width: size.width, height: size.height)

@@ -856,6 +856,9 @@ final class RouterModel: ObservableObject {
         #endif
         urlCommands = URLCommandHandler(model: self)
         updateOverviewHotKey()
+        reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showOverview() }
+        }
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -1769,6 +1772,8 @@ final class RouterModel: ObservableObject {
 
     let overviewWindow = OverviewWindow()
     private var overviewHotKey: GlobalHotKey?
+    /// MasterChain opened again while it runs: the overview.
+    private var reopenObserver: NSObjectProtocol?
 
     /// Columns of plugins with their graphics on top, the mixer below.
     func showOverview() {

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: a docked Audio Unit whose interface is shown elsewhere has a button to bring it here.
 - Racks: each rack (window or overview column) is a place of its own for Audio Unit interfaces;
   the compact rack offers "Show interface here" when the interface is shown elsewhere (it hid the
   unit before), the full rack its live preview to click.

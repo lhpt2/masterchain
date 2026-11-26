@@ -761,6 +761,13 @@ private struct ChannelNamesSection: View {
                 Text("Names of your own for “\(device.name)”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Write the names to the device too", isOn: Binding(get: { ChannelNaming.writesToDevice },
+                                                                          set: { on in
+                                                                              ChannelNaming.writesToDevice = on
+                                                                              if on { ChannelNaming.writeToDevice(device.uid) }
+                                                                              model.refreshDevices()
+                                                                          }))
+                    .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
                 DisclosureGroup(String(localized: "Outputs (\(device.channelNames.count))"), isExpanded: $showsOutputs) {
                     ForEach(0..<device.channelNames.count, id: \.self) { index in
                         ChannelNameField(device: device.uid, channel: index + 1, inputs: false)
@@ -805,6 +812,7 @@ private struct ChannelNameField: View {
     private func save() {
         pending = false
         ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
+        ChannelNaming.writeToDevice(device)
         model.refreshDevices()
     }
 }

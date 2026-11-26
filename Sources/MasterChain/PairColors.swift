@@ -111,7 +111,7 @@ private struct PairColorPicker: View {
             Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                 .toggleStyle(.checkbox)
                 .disabled(!model.colorCodePairs)
-                .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
+                .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
             HStack(spacing: 8) {
                 ForEach(PairColor.allCases) { choice in
                     Button {

@@ -55,7 +55,7 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
         if let pair { selection.pair = pair }
         if let slot { selection.slotID = slot }
         if window == nil {
-            let view = EffectsEditorView(selection: selection).environmentObject(model)
+            let view = EffectsEditorView(selection: selection).environment(model)
             let hosting = NSHostingController(rootView: view)
             hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
@@ -67,7 +67,7 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
             window.delegate = self
             window.center()
             // Gain staging in the title bar, like the rack and plugin windows.
-            let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environmentObject(model))
+            let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environment(model))
             bar.frame.size = bar.fittingSize
             let accessory = NSTitlebarAccessoryViewController()
             accessory.view = bar
@@ -75,12 +75,11 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
             window.addTitlebarAccessoryViewController(accessory)
             self.window = window
             // Tinted in the color of the selected pair (when color coding is on).
-            for publisher in [model.objectWillChange.eraseToAnyPublisher(), selection.objectWillChange.eraseToAnyPublisher()] {
-                tintObservers.append(publisher.sink { [weak self] _ in
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTint() } }
-                })
-            }
-            updateTint()
+            // (The model is followed by what the tint reads; the selection is an ObservableObject.)
+            tintObservers.append(ModelObservation.applying { [weak self] in self?.updateTint() })
+            tintObservers.append(selection.objectWillChange.sink { [weak self] _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTint() } }
+            })
         }
         showInDock(true)
         NSApp.activate()
@@ -95,10 +94,10 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
 
 /// Effects window title bar: the gain staging toggle (same button as in the rack).
 private struct EffectsTitleBarAccessory: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
-        Toggle(isOn: $model.showGainStaging) {
+        Toggle(isOn: Bindable(model).showGainStaging) {
             Image(systemName: "gauge.with.needle")
         }
         .toggleStyle(.button)
@@ -147,7 +146,7 @@ enum JSFXBrowserMode: Identifiable, Equatable {
 
 /// Chain editor for one output pair, plus the settings of the selected effect.
 struct EffectsEditorView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @ObservedObject var selection: EffectsSelection
 
     private var chain: [EffectSlot] { model.chain(for: selection.pair) }
@@ -196,7 +195,7 @@ struct EffectsEditorView: View {
             } onCancel: {
                 selection.jsfxBrowser = nil
             }
-            .environmentObject(model)
+            .environment(model)
         }
         #endif
     }
@@ -324,7 +323,7 @@ struct EffectsEditorView: View {
                 }
                 Spacer()
                 // The same toggle as in the title bar, next to the chain's menu.
-                Toggle(isOn: $model.showGainStaging) {
+                Toggle(isOn: Bindable(model).showGainStaging) {
                     Image(systemName: "gauge.with.needle")
                 }
                 .toggleStyle(.button)
@@ -537,7 +536,7 @@ struct EffectsEditorView: View {
 
 /// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
 struct ChainsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     var compact = false
 
@@ -601,10 +600,10 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
-            Toggle("Save FX window positions with the chain", isOn: $model.saveWindowsWithChains)
-            Toggle("Restore FX window positions when loading", isOn: $model.restoreWindowsWithChains)
+            Toggle("Save FX window positions with the chain", isOn: Bindable(model).saveWindowsWithChains)
+            Toggle("Restore FX window positions when loading", isOn: Bindable(model).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: $model.rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
             #endif
             Divider()
             Button("Show chains folder") { model.revealChainsFolder() }
@@ -620,7 +619,7 @@ struct ChainsMenu: View {
 /// Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): the built-in
 /// curves as factory presets, your own, save and delete.
 struct EQPresetsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let profileID: UUID
     var compact = false
 
@@ -677,7 +676,7 @@ extension EQCurve {
 /// The bands of an EQ profile (gain fader and Q knob each) and the preamp.
 /// Used in the effects editor and, `compact`, in the rack.
 struct EQBandControls: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let profileID: UUID
     var compact = false
 
@@ -769,7 +768,7 @@ struct EQBandControls: View {
 
 /// Editor for one EQ's settings: curve, band sliders, preamp.
 struct EQProfileEditor: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let profileID: UUID
     /// Height of the EQ curve in the effects window.
     @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
@@ -1027,7 +1026,7 @@ struct EffectDragSource: ViewModifier {
 /// Where a dragged effect can be dropped: before an effect, or at a chain's end; a line shows
 /// where it goes.
 struct EffectDropTarget: ViewModifier {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int?
     let before: UUID?
     @State private var targeted = false
@@ -1089,7 +1088,7 @@ struct ScrollWheelCatcher: NSViewRepresentable {
 /// "Move to ▸" and "Duplicate to ▸" for an effect: every chain there is – the outputs', the
 /// sources', the mixes', the stereo mix's (at its end).
 struct EffectTransferMenus: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     /// The chain it is in.
     let from: Int

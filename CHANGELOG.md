@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- The interface follows the model with Swift's Observation (`@Observable`) instead of
+  `ObservableObject`: a view is drawn anew only when what it shows changes, not at every change
+  anywhere (dragging a fader in the mixer no longer redraws the effects window, the overview and
+  the settings). AppKit windows follow what they show the same way (`ModelObservation`).
 - JSFX plugins are found by the Rust foundation (`masterchain_core::jsfx`), the same on macOS and
   Linux: folders searched recursively, each plugin with its name, tags, visible sliders, graphics,
   MIDI only, instrument – as the Mac did before (its Swift scanner went). On Linux the plugin list

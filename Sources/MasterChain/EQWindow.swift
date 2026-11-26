@@ -24,7 +24,7 @@ extension JSFXGraphicsWindowController: EffectWindow {}
 /// Contents of a 10-band EQ's own window: the curve, and – with the gain staging button – the
 /// In/Out strips left and right and the band controls below the curve.
 private struct EQWindowContent: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @ObservedObject var state: PluginWindowState
     let slotID: UUID
 
@@ -89,7 +89,7 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         self.onClose = onClose
         super.init()
         window.title = title
-        let content = NSHostingView(rootView: EQWindowContent(state: state, slotID: slotID).environmentObject(model))
+        let content = NSHostingView(rootView: EQWindowContent(state: state, slotID: slotID).environment(model))
         // The window decides the size; the curve fills it.
         content.sizingOptions = []
         window.contentView = content

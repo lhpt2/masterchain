@@ -6,7 +6,7 @@ import SwiftUI
 
 /// An Audio Unit in the effects window: name, state, its window, and its parameters.
 struct AUEditor: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @Environment(\.effectsDetailHeight) private var detailHeight
     /// Show the plugin's own interface here instead of the parameter sliders.
     @AppStorage("auEditorShowsInterface") private var showsInterface = true
@@ -131,7 +131,7 @@ struct AUParameterList: View {
 /// several can show it at once. If the unit hands out only one, a place without it shows a
 /// button that brings the interface there.
 struct AUInterfacePanel: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @Environment(\.rackCapsWidth) private var capsWidth
     let unit: AUAudioUnit
     let slotID: UUID
@@ -328,7 +328,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
 
 /// Presets of an Audio Unit: its own (factory) presets and your `.aupreset` files.
 struct AUPresetsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     var compact = false
 

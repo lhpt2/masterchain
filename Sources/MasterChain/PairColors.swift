@@ -63,7 +63,7 @@ final class ColorPanelTarget: NSObject {
 
 /// A pair's color dot; a menu to change the color.
 struct PairColorDot: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     @State private var showsPicker = false
 
@@ -91,14 +91,14 @@ struct PairColorDot: View {
               : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
-                .environmentObject(model)
+                .environment(model)
         }
     }
 }
 
 /// The pair color choices: on/off, eight colors, a custom color, reset.
 private struct PairColorPicker: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     let onDone: () -> Void
 
@@ -106,9 +106,9 @@ private struct PairColorPicker: View {
         VStack(alignment: .leading, spacing: 10) {
             (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
                 .font(.headline)
-            Toggle("Color by output pair", isOn: $model.colorCodePairs)
+            Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
                 .toggleStyle(.checkbox)
-            Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+            Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
                 .toggleStyle(.checkbox)
                 .disabled(!model.colorCodePairs)
                 .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
@@ -150,7 +150,7 @@ private struct PairColorPicker: View {
 
 /// A thin bar in the pair's color, to mark effects (nothing if color coding is off).
 struct PairColorBar: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     var width: CGFloat = 3
 
@@ -165,7 +165,7 @@ struct PairColorBar: View {
 
 /// Title bar badge of a plugin window: the outputs it belongs to, in their color.
 struct PluginPairBadge: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {

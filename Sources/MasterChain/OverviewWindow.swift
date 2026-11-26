@@ -472,7 +472,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         // Its mixer half needs the mixer's meters running.
         model.setMixerVisible(true)
         if window == nil {
-            let hosting = NSHostingController(rootView: OverviewView().environmentObject(model).environmentObject(liveResize))
+            let hosting = NSHostingController(rootView: OverviewView().environment(model).environmentObject(liveResize))
             // Its size is the window's own (the content never grows it past the screen).
             hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
@@ -657,7 +657,7 @@ struct MiddleButtonPan {
 }
 
 struct OverviewView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// The mixer's height (dragged at the bar above it), kept.
     @AppStorage("overviewMixerHeight") private var mixerHeight: Double = 380
     /// The mixer half (hidden: the columns and rows reach the window's bottom).
@@ -876,7 +876,7 @@ private struct ResizeBar: View {
 
 /// The upper half: the columns side by side, a button to add one.
 private struct OverviewColumns: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("overviewShowsMixer") private var showsMixer = true
 
     var body: some View {
@@ -945,7 +945,7 @@ private struct OverviewColumns: View {
 
 /// MasterChain's other windows, from the overview (the overlay goes first, it would cover them).
 private struct OverviewWindowsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Menu {
@@ -973,7 +973,7 @@ private struct OverviewWindowsMenu: View {
 
 /// Saved views of the overview: load one, save the current one (named), delete one.
 private struct OverviewViewsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @State private var naming = false
     @State private var name = ""
 
@@ -1071,7 +1071,7 @@ extension OverviewColumns {
 /// One column: its title (renamed in place), a menu to add effects, the effects with their
 /// graphics, one below the other (scrolling).
 struct OverviewColumnView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let column: OverviewColumn
     /// A single view in a window of its own (its key: the chain's), not a column of the overview.
     var standalone: String? = nil
@@ -1412,7 +1412,7 @@ struct OverviewColumnView: View {
 /// Where an effect (or a rack) belongs – an output pair, a mixer strip (source), a mix – small,
 /// in its color.
 private struct OwnerLabel: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     static func name(_ model: RouterModel, _ pair: Int) -> String {
@@ -1439,7 +1439,7 @@ private struct OwnerLabel: View {
 /// A docked effect: its name with bypass, its window and "undock", and its graphics below (the
 /// EQ's curve, a JSFX plugin's graphics, an Audio Unit's interface; others as their name).
 private struct OverviewPlugin: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     let slot: EffectSlot
     let place: String
@@ -1669,7 +1669,7 @@ private struct WindowDragGrip: NSViewRepresentable {
 /// or a row (side by side), with everything a column of the overview has. Takes the place of the
 /// former rack windows.
 struct SingleChainView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// The chain's key ("pair-N", "source-…").
     let key: String
 

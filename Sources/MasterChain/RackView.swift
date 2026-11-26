@@ -255,8 +255,7 @@ private struct RackTitleBarAccessory: View {
             }
             .toggleStyle(.button)
             .controlSize(.small)
-            .disabled(model.rackCompact)
-            .help("Show input/output gain and level meters for each effect")
+            .help("Show input/output gain and level meters beside each effect (also in the compact rack)")
             Button {
                 model.showEffectsEditor(pair: sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair)
             } label: {
@@ -524,10 +523,29 @@ private struct RackSlotView: View {
 
     var body: some View {
         if model.rackCompact {
-            compactBody
+            // Compact too: the gain staging beside the graphics when it is on.
+            if showsGainStaging, !slot.bypassed {
+                withGainStaging(compactBody)
+            } else {
+                compactBody
+            }
         } else {
             fullBody
         }
+    }
+
+    /// The rack's own choice (overview columns), else the global setting.
+    private var showsGainStaging: Bool { ownGainStaging ?? model.showGainStaging }
+
+    /// In left, Out right of the effect, as in the plugin windows.
+    private func withGainStaging(_ effect: some View) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            GainStagingSideStrip(slotID: slot.id, side: .input)
+            effect
+                .frame(maxWidth: .infinity)
+            GainStagingSideStrip(slotID: slot.id, side: .output)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Compact rack: only the graphics (plugin UI or EQ curve), the name as a tooltip;
@@ -651,15 +669,8 @@ private struct RackSlotView: View {
             }
             // A bypassed effect is just its line; graphics and controls come back when it's on.
             if !slot.bypassed {
-                if ownGainStaging ?? model.showGainStaging {
-                    // In left, Out right of the plugin, as in the plugin windows.
-                    HStack(alignment: .top, spacing: 4) {
-                        GainStagingSideStrip(slotID: slot.id, side: .input)
-                        content
-                            .frame(maxWidth: .infinity)
-                        GainStagingSideStrip(slotID: slot.id, side: .output)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+                if showsGainStaging {
+                    withGainStaging(content)
                 } else {
                     content
                 }

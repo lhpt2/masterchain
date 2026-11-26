@@ -125,6 +125,60 @@ extension RouterModel {
                                  mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380)
     }
 
+    /// The natural size of an effect's graphics in the overview (its aspect counts); nil: only
+    /// its name line.
+    func overviewGraphicsSize(_ slot: EffectSlot) -> CGSize? {
+        if case .eq = slot.kind { return CGSize(width: 300, height: 100) }
+        #if AUDIO_UNITS
+        if case .audioUnit = slot.kind, !reduceGraphics, audioUnit(slot.id) != nil {
+            return auInterfaceSizes[slot.id] ?? CGSize(width: 400, height: 300)
+        }
+        #endif
+        #if CLAP
+        // Its size is known once it is shown: a usual one.
+        if case .clap = slot.kind, !reduceGraphics, clapNode(slot.id)?.hasGUI == true {
+            return CGSize(width: 400, height: 300)
+        }
+        #endif
+        #if JSFX_GRAPHICS
+        if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
+           renderer.size.width > 0, renderer.size.height > 0 {
+            return renderer.size
+        }
+        #endif
+        return nil
+    }
+
+    /// The width at which a column's (or row's) effects fill the height they have (`height`: the
+    /// space for its effects, up to the mixer): nil when that can't be worked out, its graphics
+    /// would get too small, or it would be wider than `maxWidth`.
+    func overviewFitWidth(_ slots: [EffectSlot], row: Bool, rack: Bool, height: CGFloat, maxWidth: CGFloat) -> Double? {
+        let sizes = slots.map(overviewGraphicsSize)
+        guard sizes.contains(where: { $0 != nil }), height > 100 else { return nil }
+        // Around each effect: its name line, padding; in a rack its header too.
+        let chrome: CGFloat = rack ? 66 : 50
+        let inset: CGFloat = rack ? 48 : 24
+        let minGraphics: CGFloat = 200
+        let width: CGFloat
+        if row {
+            // Side by side: each as wide as its graphics are at the row's height.
+            let graphicsHeight = max(height - 70, 60)
+            let widths = sizes.map { size in size.map { graphicsHeight * $0.width / $0.height + inset } ?? CGFloat(OverviewColumn.minWidth) }
+            guard graphicsHeight >= 80 else { return nil }
+            width = widths.reduce(0, +) + 8 * CGFloat(max(widths.count - 1, 0)) + 12
+        } else {
+            // One below the other: the width at which their heights add up to the column's.
+            let fixed = CGFloat(slots.count) * (chrome + 8)
+            let perWidth = sizes.compactMap { $0 }.reduce(CGFloat(0)) { $0 + $1.height / $1.width }
+            guard perWidth > 0, height > fixed else { return nil }
+            let graphics = (height - fixed) / perWidth
+            guard graphics >= minGraphics else { return nil }
+            width = graphics + inset + 12
+        }
+        guard width <= maxWidth else { return nil }
+        return max(Double(width), OverviewColumn.minWidth)
+    }
+
     func deleteOverviewView(_ id: UUID) {
         overviewViews.removeAll { $0.id == id }
     }
@@ -392,6 +446,7 @@ private struct OverviewColumns: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
                     .environment(\.overviewAvailableWidth, geo.size.width)
+                    .environment(\.overviewAvailableHeight, geo.size.height)
                 }
             }
         }
@@ -479,6 +534,7 @@ private struct OverviewColumnView: View {
     @EnvironmentObject private var model: RouterModel
     let column: OverviewColumn
     @Environment(\.overviewAvailableWidth) private var availableWidth
+    @Environment(\.overviewAvailableHeight) private var availableHeight
     @State private var targeted = false
     /// The width while its edge is dragged.
     @State private var dragWidth: Double?
@@ -505,21 +561,20 @@ private struct OverviewColumnView: View {
                     Menu("Show a rack") {
                         ForEach(model.chainPairs, id: \.self) { pair in
                             Button(String(localized: "Outputs \(model.pairLabel(pair))")) {
-                                update { $0.rackPair = pair; $0.rackChain = nil }
-                                claimRack()
+                                chooseRack(wasEmpty: isEmpty) { $0.rackPair = pair; $0.rackChain = nil }
                             }
                         }
                         let sources = model.mixSources
                         if !sources.isEmpty {
                             Divider()
                             ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
-                                Button(model.sourceName(source.kind)) { update { $0.rackChain = source.chainKey; $0.rackPair = nil }; claimRack() }
+                                Button(model.sourceName(source.kind)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = source.chainKey; $0.rackPair = nil } }
                             }
                         }
                         if !model.inputMixes.isEmpty {
                             Divider()
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                                Button(model.mixName(index)) { update { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil }; claimRack() }
+                                Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
                             }
                         }
                     }
@@ -538,7 +593,9 @@ private struct OverviewColumnView: View {
                     ForEach(effects, id: \.slot.id) { entry in
                         // Docked elsewhere already: it moves here.
                         Button(model.pluginWindowTitle(entry.slot.id) + (docked.contains(entry.slot.id) ? " ✓" : "")) {
+                            let wasEmpty = isEmpty
                             model.dock(entry.slot.id, in: column.id)
+                            fitFirst(wasEmpty: wasEmpty)
                         }
                         .disabled(column.slots.contains(entry.slot.id))
                     }
@@ -641,12 +698,51 @@ private struct OverviewColumnView: View {
         .padding(.trailing, 8)
     }
 
-    /// Its width: its own, the usual one, or the overview's whole width.
+    /// Its width: its own, the overview's whole width, or – none of its own – an even share of
+    /// what the columns and rows with their own widths leave.
     private var shownWidth: Double {
-        if column.fillsWidth == true, availableWidth > 0 {
+        guard availableWidth > 0 else { return column.width ?? column.usualWidth }
+        if column.fillsWidth == true {
             return max(Double(availableWidth) - 8, OverviewColumn.minWidth)
         }
-        return column.width ?? column.usualWidth
+        if let width = column.width { return width }
+        return evenWidth
+    }
+
+    /// An even share of the width the columns and rows with their own widths leave.
+    private var evenWidth: Double {
+        let columns = model.overviewColumns
+        let own = columns.filter { $0.width != nil && $0.fillsWidth != true }
+        let shared = max(columns.count - own.count, 1)
+        let left = Double(availableWidth) - own.reduce(0) { $0 + ($1.width ?? 0) + 8 } - 8 * Double(shared)
+        return max(left / Double(shared), OverviewColumn.minWidth)
+    }
+
+    /// The first effect (or a rack) in an empty column: it gets the width at which its effects
+    /// fill the height up to the mixer, when there is room for that and their graphics don't get
+    /// too small; else it keeps its even share.
+    private func fitFirst(wasEmpty: Bool) {
+        guard wasEmpty, column.fillsWidth != true,
+              let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return }
+        let rackPair = current.rackChain.flatMap { model.chainIndex(ofSourceChain: $0) } ?? current.rackPair
+        let slots = current.showsRack
+            ? (rackPair.map { model.chain(for: $0) } ?? [])
+            : current.slots.compactMap { model.locateSlot($0)?.slot }
+        // The space for its effects: below its header and its owner label.
+        let height = availableHeight - 12 - 32 - (current.showsRack ? 20 : 0)
+        // Room: what the others leave, those without a width of their own at their narrowest.
+        let others = model.overviewColumns.filter { $0.id != column.id }
+            .reduce(0.0) { $0 + ($1.fillsWidth == true ? 0 : ($1.width ?? OverviewColumn.minWidth)) + 8 }
+        let room = max(availableWidth - CGFloat(others) - 8, 0)
+        let width = model.overviewFitWidth(slots, row: current.horizontal, rack: current.showsRack && !current.horizontal,
+                                           height: height, maxWidth: room)
+        update { $0.width = width }
+    }
+
+    /// Whether the column shows nothing yet (no effect, no rack).
+    private var isEmpty: Bool {
+        guard let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return false }
+        return !current.showsRack && current.slots.isEmpty
     }
 
     /// A docked effect, with its own gain staging switch; a drop on it goes before it.
@@ -682,15 +778,20 @@ private struct OverviewColumnView: View {
         change(&model.overviewColumns[index])
     }
 
-    /// The rack just chosen: its effects' interfaces come here.
-    private func claimRack() {
+    /// A rack chosen (from `wasEmpty`: an empty column): its effects' interfaces come here, its width
+    /// fits them.
+    private func chooseRack(wasEmpty: Bool, _ change: (inout OverviewColumn) -> Void) {
+        update(change)
         if let column = model.overviewColumns.first(where: { $0.id == column.id }) { model.claimRackInterfaces(column) }
+        fitFirst(wasEmpty: wasEmpty)
     }
 
     /// An effect dragged here (from a chain or a column): docked.
     private func drop(_ items: [String], before: UUID?) -> Bool {
         guard !column.showsRack, let dragged = items.lazy.compactMap(EffectDrag.decode).first else { return false }
+        let wasEmpty = isEmpty
         model.dock(dragged.slot, in: column.id, before: before)
+        fitFirst(wasEmpty: wasEmpty)
         return true
     }
 }
@@ -846,9 +947,19 @@ private struct OverviewAvailableWidthKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+/// The height the columns and rows have (up to the mixer, or the window's bottom).
+private struct OverviewAvailableHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
 extension EnvironmentValues {
     var overviewAvailableWidth: CGFloat {
         get { self[OverviewAvailableWidthKey.self] }
         set { self[OverviewAvailableWidthKey.self] = newValue }
+    }
+
+    var overviewAvailableHeight: CGFloat {
+        get { self[OverviewAvailableHeightKey.self] }
+        set { self[OverviewAvailableHeightKey.self] = newValue }
     }
 }

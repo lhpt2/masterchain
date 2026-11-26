@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Overview widths: columns and rows without a width of their own share the window's width evenly.
+  The first effect or rack in an empty one makes it as wide as needed for its effects to fill the
+  height up to the mixer – if there is room and their graphics don't get too small; else it keeps
+  its even share.
 - Overview views built in: All Mixes and All Outputs (every mix's or output pair's rack as a
   column, side by side) and Single Channel Strip (one chain across the whole width as a row, its
   effects side by side). Any column or row can take the full width; a row can show a rack.

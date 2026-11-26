@@ -1267,32 +1267,17 @@ impl Service {
     }
 }
 
-/// JSFX effects in the folders (recursive), as (name relative to its folder, path).
+/// JSFX effects in the folders (recursive), as (name relative to its folder, path) – found as
+/// the macOS app finds them (`masterchain_core::jsfx`).
 pub fn jsfx_files(folders: &[PathBuf]) -> Vec<(String, String)> {
-    fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<(String, String)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-        entries.sort();
-        for path in entries {
-            let hidden = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
-            if hidden {
-                continue;
-            }
-            if path.is_dir() {
-                if depth < 4 {
-                    walk(&path, root, depth + 1, out);
-                }
-            } else if masterchain_ysfx::is_jsfx_file(&path) {
-                let name = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().into_owned();
-                out.push((name, path.to_string_lossy().into_owned()));
-            }
-        }
-    }
-    let mut files = Vec::new();
-    for folder in folders {
-        walk(folder, folder, 0, &mut files);
-    }
-    files
+    masterchain_core::jsfx::scan(folders, 20_000)
+        .into_iter()
+        .map(|entry| {
+            let file = Path::new(&entry.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = if entry.folder.is_empty() { file } else { format!("{}/{}", entry.folder, file) };
+            (name, entry.path)
+        })
+        .collect()
 }
 
 /// What a window shows of a loaded JSFX.

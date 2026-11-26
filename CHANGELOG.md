@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Overview window (the menu's overview button, Settings → Windows): columns of plugins with their
+  graphics on top, the mixer below. Columns are added and removed as you like and hold effects
+  dragged in (from the mixer, the effects window, another column) or added with their menu – or a
+  whole rack (an output pair's, a source's or a mix's chain). Column widths and the mixer's
+  height are dragged at their edges (double-click: usual size) and kept.
 - JSFX graphics: a click while the graphics had no size yet (a window being laid out) crashed
   MasterChain (a mouse position that isn't a number); it keeps the last position now.
 - Rules for applications (a window of their own: the mixer's "Rules…", the menu, Settings →

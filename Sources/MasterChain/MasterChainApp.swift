@@ -200,6 +200,12 @@ struct EffectsSummaryView: View {
             .buttonStyle(.borderless)
             .help("Audio graph: sources → mixes → outputs; drag to reroute")
 
+            Button { model.showOverview() } label: {
+                Image(systemName: "rectangle.split.3x1")
+            }
+            .buttonStyle(.borderless)
+            .help("Overview: columns of plugins with their graphics, the mixer below")
+
             Menu {
                 Button("Settings…") { model.showSettings() }
                     .keyboardShortcut(",", modifiers: .command)

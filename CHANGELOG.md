@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview views built in: All Mixes and All Outputs (every mix's or output pair's rack as a
+  column, side by side) and Single Channel Strip (one chain across the whole width as a row, its
+  effects side by side). Any column or row can take the full width; a row can show a rack.
 - Overview views: save the columns and rows (with their effects and racks) and the mixer half under
   a name, show a saved view again, replace or delete it.
 - Overview: rows besides columns – their effects side by side, as high as the space above the mixer

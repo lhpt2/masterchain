@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units: JUCE plugins are recognized by all of JUCE's view class names (Luftikus was not:
+  drawn unscaled while the mouse went to the scaled places, so buttons and knobs missed); plugin
+  windows put their title bar buttons and badge into the bar again once shown (they could be
+  missing outside the minimal title bar).
 - Scenes: the overview's view (columns, rows, mixer half) as a part of its own – checked or not
   when saving and loading, like the other parts.
 - Overview rows: each effect as high as the row; its width dragged at its right edge (its

@@ -252,7 +252,7 @@ struct EffectsSummaryView: View {
             .help("Compact summary, list of all effects, or one plugin at a time")
 
             #if !MINIMAL
-            // A rack per chain: the outputs', the stereo mix's, the mixes'.
+            // A single view per chain: the outputs', the mixes'.
             Menu {
                 Section("Outputs") {
                     ForEach(model.chainPairs, id: \.self) { pair in
@@ -260,7 +260,6 @@ struct EffectsSummaryView: View {
                     }
                 }
                 Section("Mixes") {
-                    Button(model.pairLabel(RouterModel.stereoMixChain)) { model.showMixRack(model.stereoMix.id) }
                     ForEach(model.inputMixes) { mix in
                         Button(model.mixChain(of: mix.id).map { model.pairLabel($0) } ?? mix.name) { model.showMixRack(mix.id) }
                     }
@@ -689,11 +688,11 @@ struct RoutingView: View {
         if !fromMix.isEmpty {
             let how: String
             if sources == [.left, .right] {
-                how = model.stereoMixName
+                how = String(localized: "Main tap")
             } else if fromMix.allSatisfy({ $0 == .mono }) {
-                how = String(localized: "\(model.stereoMixName) (mono)")
+                how = String(localized: "Main tap (mono)")
             } else {
-                how = model.stereoMixName + " (" + sources.map { short($0) }.joined(separator: "/") + ")"
+                how = String(localized: "Main tap") + " (" + sources.map { short($0) }.joined(separator: "/") + ")"
             }
             parts.append(how)
         }

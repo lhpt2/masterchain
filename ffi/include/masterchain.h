@@ -169,7 +169,8 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 #define MC_MAIN_MIX 16
 
 /* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
- * inputs `index` and `index` + 1 (stereo). */
+ * inputs `index` and `index` + 1 (stereo), 4 what the main tap captures (everything that plays
+ * in no mix of its own; `index` unused). */
 typedef struct {
     uint8_t kind;
     uint32_t index;

@@ -40,20 +40,22 @@ extension RouterModel {
         guard !rules.isEmpty else { return }
         let processes = CA.audioProcesses()
         for rule in rules {
-            guard case .mix(let mixID) = rule.action,
+            guard case .mix(let ruleMix) = rule.action,
                   let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
                   !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty else { continue }
             let launch = "\(rule.bundleID)#\(app.processIdentifier)"
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
             let key = "app:\(rule.bundleID)"
-            guard !(inputMixes + [stereoMix]).contains(where: { $0.sources.contains { $0.kind.key == key } }),
-                  inputMixes.contains(where: { $0.id == mixID }) || mixID == stereoMix.id else { continue }
+            // (A rule into the stereo mix of before: into the main mix.)
+            let mixID = ruleMix == stereoMix.id ? defaultMix : ruleMix
+            guard !inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }),
+                  inputMixes.contains(where: { $0.id == mixID }) else { continue }
             NSLog("MasterChain: rule – %@ into a mix", rule.bundleID)
             addSource(.app(bundleID: rule.bundleID, name: app.localizedName ?? rule.name), to: mixID)
             // Its chain, if it has none yet.
             if let chain = rule.chain,
-               let source = (inputMixes + [stereoMix]).first(where: { $0.id == mixID })?.sources.first(where: { $0.kind.key == key }),
+               let source = inputMixes.first(where: { $0.id == mixID })?.sources.first(where: { $0.kind.key == key }),
                let index = sourceChain(of: source), self.chain(for: index).isEmpty {
                 let url = chainsFolder.appendingPathComponent(chain)
                 if FileManager.default.fileExists(atPath: url.path) { loadChain(url, into: index, append: false) }
@@ -160,7 +162,7 @@ struct AppRulesView: View {
                     .fontWeight(.semibold)
                     .frame(width: 180, alignment: .leading)
                 Picker("", selection: Binding(get: { model.defaultMix },
-                                              set: { model.defaultMixID = $0 == model.stereoMix.id ? nil : $0 })) {
+                                              set: { model.defaultMixID = $0 })) {
                     ForEach(model.mixerOrder, id: \.self) { id in
                         Text(String(localized: "Into “\(model.displayName(ofMix: id))”")).tag(id)
                     }
@@ -232,12 +234,11 @@ private struct AppRuleRow: View {
             Picker("", selection: $rule.action) {
                 Text("Leave out of MasterChain").tag(AppRule.Action.exclude)
                 Divider()
-                Text(String(localized: "Into “\(model.stereoMixName)” (with its own settings)")).tag(AppRule.Action.mix(model.stereoMix.id))
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                     Text(String(localized: "Into “\(model.mixName(index))”")).tag(AppRule.Action.mix(mix.id))
                 }
                 // A mix that was deleted meanwhile.
-                if case .mix(let id) = rule.action, id != model.stereoMix.id, !model.inputMixes.contains(where: { $0.id == id }) {
+                if case .mix(let id) = rule.action, !model.inputMixes.contains(where: { $0.id == id }) {
                     Text("– mix deleted –").tag(rule.action)
                 }
             }

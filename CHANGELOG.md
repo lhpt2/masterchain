@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Quitting MasterChain: what plays to the MasterChain devices (browser tabs …) goes on to the device
+  the stereo mix took it from, not to the device they wait on while MasterChain runs; at the next
+  start they are set back (moved, not made anew – applications keep them).
 - Effects window: an Audio Unit's interface scaling (and "Copy diagnostics") next to its presets.
 - Audio Units: "Copy diagnostics" in a plugin window's scaling menu (events handed on, the views and
   their layers – for interfaces that don't take clicks); a scaled plugin's own place starts at the

@@ -514,6 +514,12 @@ final class ScaledEventForwarder: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// Shown (handing the mouse on): counted, so `NSEvent.mouseLocation` costs nothing while no
+    /// plugin is scaled as a picture.
+    override var isHidden: Bool {
+        didSet { MouseLocationMapping.setActive(self, !isHidden) }
+    }
+
     /// A point in the window (where it is shown) → where the unscaled plugin has it in the window.
     func pluginWindowPoint(_ windowPoint: NSPoint) -> NSPoint? {
         guard let target = shownTarget, !isHidden, window != nil else { return nil }
@@ -630,6 +636,17 @@ final class ScaledEventForwarder: NSView {
 enum MouseLocationMapping {
     private static let forwarders = NSHashTable<ScaledEventForwarder>.weakObjects()
     private static var installed = false
+    /// Forwarders shown now (none: the mouse location goes through untouched, at once).
+    private static var active = Set<ObjectIdentifier>()
+    nonisolated(unsafe) static var anyActive = false
+
+    static func setActive(_ forwarder: ScaledEventForwarder, _ on: Bool) {
+        if on { active.insert(ObjectIdentifier(forwarder)) } else { active.remove(ObjectIdentifier(forwarder)) }
+        // Ones gone meanwhile don't count.
+        let live = Set(forwarders.allObjects.map(ObjectIdentifier.init))
+        active.formIntersection(live.union(on ? [ObjectIdentifier(forwarder)] : []))
+        anyActive = !active.isEmpty
+    }
 
     static func register(_ forwarder: ScaledEventForwarder) {
         forwarders.add(forwarder)
@@ -643,6 +660,7 @@ enum MouseLocationMapping {
 
     static func map(_ screenPoint: NSPoint) -> NSPoint {
         PluginDiagnostics.mouseLocationCalls += 1
+        guard !active.isEmpty else { return screenPoint }
         // While a button is held, the forwarder that got it; else the one under the mouse.
         let all = forwarders.allObjects
         guard let forwarder = all.first(where: { $0.isPressed }) ?? all.first(where: { $0.covers(screenPoint: screenPoint) }),
@@ -656,7 +674,7 @@ extension NSEvent {
     /// After the exchange: answers `mouseLocation` (calling this selector reaches the original).
     @objc class var mc_mappedMouseLocation: NSPoint {
         let real = self.mc_mappedMouseLocation
-        guard Thread.isMainThread else { return real }
+        guard MouseLocationMapping.anyActive, Thread.isMainThread else { return real }
         return MainActor.assumeIsolated { MouseLocationMapping.map(real) }
     }
 }

@@ -497,6 +497,13 @@ private struct OverviewPlugin: View {
             #else
             return false
             #endif
+        case .clap:
+            #if CLAP
+            if let owner = model.clapGUIOwners[slot.id] { return owner != place }
+            return false
+            #else
+            return false
+            #endif
         default:
             return false
         }
@@ -505,6 +512,9 @@ private struct OverviewPlugin: View {
     private func claimInterface() {
         #if AUDIO_UNITS
         if case .audioUnit = slot.kind { model.claimAudioUnitInterface(slot.id, place: place) }
+        #endif
+        #if CLAP
+        if case .clap = slot.kind { model.claimCLAPInterface(slot.id, place: place) }
         #endif
     }
 

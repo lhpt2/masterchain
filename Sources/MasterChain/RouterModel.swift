@@ -2026,6 +2026,7 @@ final class RouterModel: ObservableObject {
         if !choice.parts.contains(.display) { state.display = nil }
         if !choice.parts.contains(.mixer) { state.mixer = nil }
         if !choice.parts.contains(.capture) { state.capture = nil }
+        if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
@@ -2232,6 +2233,7 @@ final class RouterModel: ObservableObject {
             showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
+        if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
         if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
             for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
@@ -2279,6 +2281,7 @@ final class RouterModel: ObservableObject {
         case .colors: return String(localized: "Colors")
         case .display: return String(localized: "Display settings")
         case .windows: return String(localized: "Window positions (plugin and rack windows)")
+        case .overview: return String(localized: "Overview (columns, rows and mixer)")
         }
     }
 

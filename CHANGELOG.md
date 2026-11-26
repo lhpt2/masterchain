@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Effects window: an Audio Unit's interface scaling (and "Copy diagnostics") next to its presets.
 - Audio Units: "Copy diagnostics" in a plugin window's scaling menu (events handed on, the views and
   their layers – for interfaces that don't take clicks); a scaled plugin's own place starts at the
   top left of where it is shown.

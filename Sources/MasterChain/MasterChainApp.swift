@@ -203,6 +203,7 @@ struct EffectsSummaryView: View {
             Menu {
                 Button("Settings…") { model.showSettings() }
                     .keyboardShortcut(",", modifiers: .command)
+                Button("Rules for applications…") { model.showRules() }
                 Divider()
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: $model.distinctColors)

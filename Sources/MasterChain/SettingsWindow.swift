@@ -468,6 +468,7 @@ private struct AdvancedSettings: View {
             Button("Input mixer…") { model.showMixer() }
             Button("Audio graph…") { model.showGraph() }
             Button("Routing matrix…") { model.showRoutingMatrix() }
+            Button("Rules for applications…") { model.showRules() }
         }
     }
 }

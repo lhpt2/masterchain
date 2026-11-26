@@ -82,6 +82,14 @@ struct PluginScaleToggle: View {
                     ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.inline)
+                Divider()
+                Button("Copy diagnostics") {
+                    // Every place the plugin's view is in (one shows it, the others are empty).
+                    let roots = AUWindowContentView.all.allObjects.filter { $0.window != nil }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(roots.map { PluginDiagnostics.report(for: $0) }.joined(separator: "\n\n"), forType: .string)
+                }
+                .help("Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)")
             } label: {
                 Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
             }

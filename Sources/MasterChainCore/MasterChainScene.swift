@@ -16,6 +16,8 @@ public enum ScenePart: String, CaseIterable, Codable, Sendable {
     case windows
     /// The overview window's columns, rows and mixer half (the view it shows).
     case overview
+    /// Your own names for the interfaces' channels.
+    case channelNames
 }
 
 /// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
@@ -75,6 +77,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         if capture == nil { saved.remove(.capture) }
         if display == nil { saved.remove(.display) }
         if overview == nil { saved.remove(.overview) }
+        if channelNames == nil { saved.remove(.channelNames) }
         if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
         return saved
     }

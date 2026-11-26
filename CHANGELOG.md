@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units, interface scaling "Automatic": the standard way for every plugin (JUCE ones too – no
+  longer as a picture); one running in a process of its own at its own size.
 - Overview: an Audio Unit shows its interface, its controls or both (one below the other), chosen
   per effect in its header; Controls frees the interface for other places.
 - Plugins in a process of their own are marked: an orange ⓘ on their interface (tooltip: why they

@@ -818,3 +818,5 @@
 "Sample rate (clock: %@)" = "Samplerate (Takt: %@)";
 "The interface that gives the clock plays at this rate; MasterChain and the plugins follow it" = "Das Interface, das den Takt gibt, spielt mit dieser Rate; MasterChain und die Plugins folgen ihr";
 "Sample rate" = "Samplerate";
+"Sample rate changes set audio up anew" = "Samplerate-Wechsel bauen den Ton neu auf";
+"On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well)." = "An (sicherer): Ein Samplerate-Wechsel – hier oder anderswo, z. B. in der Audio-MIDI-Konfiguration – stoppt den Ton und baut ihn mit der neuen Rate neu auf. Aus: MasterChain folgt live (ohne Lücke, aber manche Interfaces und Plugins vertragen das nicht gut).";

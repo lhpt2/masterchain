@@ -16,9 +16,10 @@ version uses too.
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay
   (and the dimmed screen) are at the normal window level now, so these windows come above it
   instead of opening behind it and holding on to the mouse.
-- Audio Units: "Scale the interface" per plugin (rack zoom menu; 1× button in its window's title
-  bar) – off, its interface is shown at its own size everywhere, for plugins that draw wrongly
-  when scaled (cut off or misplaced, e.g. Luftikus).
+- Audio Units: interface scaling per plugin (rack zoom menu; a button in its window's title bar) –
+  Automatic, Standard, As a picture, Own size. "As a picture" scales what the plugin draws and
+  hands the mouse on in its own coordinates, for plugins that keep drawing at their own size when
+  scaled (JUCE plugins such as Luftikus: chosen automatically for them).
 - Overview: the mixer is at least a fifth of the window high (and never lower than its strips
   need); low mixers get short faders instead of strips cut at the bottom.
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide

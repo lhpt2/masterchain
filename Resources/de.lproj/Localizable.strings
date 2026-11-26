@@ -777,3 +777,6 @@
 "Names of your own for “%@”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name." = "Eigene Namen für die Kanäle von „%@“ – in Routing, Mixer und Menüs. Leer: der Name des Treibers.";
 "Outputs (%lld)" = "Ausgänge (%lld)";
 "Inputs (%lld)" = "Eingänge (%lld)";
+" – not there (placeholders)" = " – nicht da (Platzhalter)";
+" – some not there (placeholders)" = " – teils nicht da (Platzhalter)";
+"Take the interface's channels as it has them now (%lld outputs, %lld inputs) – the channels after it move" = "Die Kanäle des Interfaces so übernehmen, wie es sie jetzt hat (%lld Ausgänge, %lld Eingänge) – die Kanäle danach verschieben sich";

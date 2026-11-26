@@ -333,7 +333,10 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         self.model = model
         if panMonitor == nil {
             panMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]) { [weak self] event in
-                MainActor.assumeIsolated { self?.handlePan(event) ?? event }
+                // Only whether it was used crosses into the main actor (NSEvent isn't Sendable).
+                nonisolated(unsafe) let event = event
+                let used = MainActor.assumeIsolated { self?.handlePan(event) ?? false }
+                return used ? nil : event
             }
         }
         // Its mixer half needs the mixer's meters running.
@@ -357,11 +360,13 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         if keyMonitor == nil {
             // Esc closes the overlay (not the normal window).
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self, self.isOverlay, event.window === self.window, event.keyCode == 53 else { return event }
+                nonisolated(unsafe) let event = event
+                let used = MainActor.assumeIsolated { () -> Bool in
+                    guard let self, self.isOverlay, event.window === self.window, event.keyCode == 53 else { return false }
                     self.hideOverlay()
-                    return nil
+                    return true
                 }
+                return used ? nil : event
             }
             resignObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
@@ -422,23 +427,23 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
 
     /// The middle mouse button in this window: pressed, the scroll views under it are taken; moved,
     /// they follow the mouse (as if the content were dragged); released, done.
-    private func handlePan(_ event: NSEvent) -> NSEvent? {
-        guard let window, event.window === window, event.buttonNumber == 2 else { return event }
+    private func handlePan(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, event.buttonNumber == 2 else { return false }
         switch event.type {
         case .otherMouseDown:
-            guard let start = MiddleButtonPan(window: window, at: event.locationInWindow) else { return event }
+            guard let start = MiddleButtonPan(window: window, at: event.locationInWindow) else { return false }
             pan = start
             NSCursor.closedHand.push()
-            return nil
+            return true
         case .otherMouseDragged:
-            guard pan != nil else { return event }
+            guard pan != nil else { return false }
             pan?.drag(to: event.locationInWindow)
-            return nil
+            return true
         default:
-            guard pan != nil else { return event }
+            guard pan != nil else { return false }
             pan = nil
             NSCursor.pop()
-            return nil
+            return true
         }
     }
 

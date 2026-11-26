@@ -1682,7 +1682,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "masterchain"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "base64",
  "cson_edit",
@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-clap"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-core"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "base64",
  "cson_edit",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-engine"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "masterchain-core",
  "rtrb",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-ffi"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "masterchain-clap",
  "masterchain-core",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-lv2"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "libloading 0.8.9",
  "x11-dl",
@@ -1751,7 +1751,7 @@ dependencies = [
 
 [[package]]
 name = "masterchain-ysfx"
-version = "1.8.0"
+version = "1.8.2"
 dependencies = [
  "cc",
 ]

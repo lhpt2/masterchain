@@ -818,3 +818,5 @@
 "Add channels without an interface" = "Kanäle ohne Interface hinzufügen";
 "Channels of their own, without an interface (silent until an interface takes their place)" = "Eigene Kanäle ohne Interface (stumm, bis ein Interface ihren Platz einnimmt)";
 "Placeholders" = "Platzhalter";
+"Also as a device for other applications" = "Auch als Gerät für andere Apps";
+"An aggregate device “%@” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device." = "Ein Aggregat-Gerät „%@“ aus den vorhandenen Interfaces, so wie Core Audio sie hat. MasterChain selbst spielt in jedem Fall auf der Kombination wie hier eingerichtet – ihre Kanäle, Platzhalter und Kanalzahlen hängen nicht von diesem Gerät ab.";

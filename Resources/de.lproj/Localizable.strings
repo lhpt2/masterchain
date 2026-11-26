@@ -870,3 +870,15 @@
 "A column: its effects one below the other – drag to put it elsewhere" = "Eine Spalte: ihre Effekte untereinander – ziehen, um sie woanders hinzusetzen";
 "Move left" = "Nach links";
 "Move right" = "Nach rechts";
+
+/* Single views (in place of the rack windows) */
+"MasterChain View" = "MasterChain-Ansicht";
+"View – %@" = "Ansicht – %@";
+"Single view…" = "Einzelansicht …";
+"Layout" = "Anordnung";
+"Column: the effects one below the other" = "Spalte: die Effekte untereinander";
+"Row: the effects side by side" = "Reihe: die Effekte nebeneinander";
+"Open this chain in a window of its own (a column or a row)" = "Diese Kette in einem eigenen Fenster öffnen (als Spalte oder Reihe)";
+"The source's effect chain in a window of its own (a column or a row)" = "Die Effektkette der Quelle in einem eigenen Fenster (als Spalte oder Reihe)";
+"The mix's effect chain in a window of its own (a column or a row)" = "Die Effektkette des Mixes in einem eigenen Fenster (als Spalte oder Reihe)";
+"Redirect from" = "Umleiten von";

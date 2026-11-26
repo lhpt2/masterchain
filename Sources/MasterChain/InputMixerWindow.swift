@@ -717,7 +717,7 @@ private struct SourceStrip: View {
             }
             Button("Effects…") { openChain() }
             #if !MINIMAL
-            Button("Rack…") { model.showSourceRack(source, in: mix.id) }
+            Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             Divider()
@@ -758,7 +758,7 @@ private struct SourceFXList: View {
     var body: some View {
         StripFXList(chainIndex: model.sourceChain(of: source), effects: model.sourceChainEntry(source.chainKey).effects,
                     stripID: source.id, place: "mixer-\(mix.id.uuidString)",
-                    rackHelp: Text("The source's effect chain in a rack window of its own"),
+                    rackHelp: Text("The source's effect chain in a window of its own (a column or a row)"),
                     editorHelp: Text("The source's effect chain, in the effects window"),
                     onRack: { model.showSourceRack(source, in: mix.id) },
                     onEditor: { model.openSourceChain(source, in: mix.id) }) {
@@ -788,7 +788,7 @@ private struct MixFXList: View {
     var body: some View {
         StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
                     stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
-                    rackHelp: Text("The mix's effect chain in a rack window of its own"),
+                    rackHelp: Text("The mix's effect chain in a window of its own (a column or a row)"),
                     editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
                     onRack: { model.showMixRack(mix.id) },
                     onEditor: { model.openMixChain(mix.id) }) {

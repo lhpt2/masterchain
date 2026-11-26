@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Sample rate changes set audio up anew by default (safer than following live; Settings → Audio:
+  "Sample rate changes set audio up anew"). Changed in Settings: audio stops, the rate is set, and
+  it starts again once the interface runs at it.
 - Settings → Audio: the sample rate of the interface that gives the clock (the output interface,
   the combination's clock interface, an aggregate's main device); MasterChain follows it live.
 - Volume keys: outputs nothing is routed to (no channel, no mix) keep their volume; Settings →

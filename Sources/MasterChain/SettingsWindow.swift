@@ -535,7 +535,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Output interface", "Sample rate", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Output interface", "Sample rate", "Sample rate changes set audio up anew", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
@@ -927,8 +927,8 @@ private struct ClockSampleRatePicker: View {
             let name = CA.string(id, kAudioObjectPropertyName) ?? uid
             if rates.count > 1 {
                 Picker(String(localized: "Sample rate (clock: \(name))"), selection: Binding(get: { current }, set: { rate in
-                    CA.setDouble(id, kAudioDevicePropertyNominalSampleRate, rate)
-                    refresh += 1
+                    model.setClockSampleRate(rate, deviceID: id)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { refresh += 1 }
                 })) {
                     ForEach(rates, id: \.self) { rate in
                         Text(rate.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(rate / 1000)) kHz" : String(format: "%.1f kHz", rate / 1000)).tag(rate)
@@ -937,6 +937,8 @@ private struct ClockSampleRatePicker: View {
                 .id(refresh)
                 .help("The interface that gives the clock plays at this rate; MasterChain and the plugins follow it")
             }
+            Toggle("Sample rate changes set audio up anew", isOn: $model.sampleRateRestarts)
+                .help("On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well).")
         }
     }
 }

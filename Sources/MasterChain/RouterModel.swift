@@ -4404,6 +4404,35 @@ final class RouterModel: ObservableObject {
         return true
     }
 
+    /// A sample rate change sets audio up anew (default, the safer way) instead of being followed
+    /// live.
+    @Published var sampleRateRestarts: Bool = UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+        didSet { defaults.set(sampleRateRestarts, forKey: "sampleRateRestarts") }
+    }
+
+    /// Settings → Audio: the clock interface to this rate – audio stopped, the rate set, set
+    /// up anew once the interface runs at it (or followed live, if so set).
+    func setClockSampleRate(_ rate: Double, deviceID: AudioObjectID) {
+        guard CA.double(deviceID, kAudioDevicePropertyNominalSampleRate) != rate else { return }
+        guard isRunning, sampleRateRestarts else {
+            CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
+            return
+        }
+        router.stop()
+        CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
+        // Started again once the interface is at the rate (at most two seconds).
+        var tries = 0
+        func startWhenReady() {
+            tries += 1
+            if CA.double(deviceID, kAudioDevicePropertyNominalSampleRate) == rate || tries >= 20 {
+                start()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { startWhenReady() } }
+            }
+        }
+        startWhenReady()
+    }
+
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
     @Published var volumeKeysChangeIdleOutputs: Bool = UserDefaults.standard.bool(forKey: "volumeKeysChangeIdleOutputs") {
         didSet { defaults.set(volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs") }

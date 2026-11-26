@@ -1227,6 +1227,11 @@ final class StereoRouter {
                     restart("sample rate of \(uid)")
                     return
                 }
+                // Set to set audio up anew on a rate change (the safer way): so be it.
+                if UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+                    restart("sample rate of \(uid)")
+                    return
+                }
                 self.followInterfaceRate(now, of: uid, aggregate: aggregate, restart: restart)
             }
             let channels = CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput)

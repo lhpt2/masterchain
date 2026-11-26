@@ -64,6 +64,8 @@ private struct GraphEdge: Hashable {
 
 struct AudioGraphView: View {
     @EnvironmentObject private var model: RouterModel
+    /// The mixer's "Show idle MasterChain devices": here too.
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     /// The graph's size at 100 %.
     @State private var graphSize: CGSize = .zero
 
@@ -188,7 +190,18 @@ struct AudioGraphView: View {
             for source in mix.sources { add(source, in: mix.id) }
         }
         for source in model.stereoMixApps() { add(source, in: model.stereoMix.id) }
-        return order.compactMap { byKey[$0] }
+        var sources = order.compactMap { byKey[$0] }
+        if showsIdleDevices {
+            // Every MasterChain device, also one in no mix (to drag into one).
+            for device in MasterChainDevices.usable() {
+                let kind = MixSource.Kind.device(uid: device.uid, name: device.name)
+                if byKey[kind.key] == nil { sources.append(GraphSource(kind: kind, memberships: [])) }
+            }
+        } else {
+            // As in the mixer: MasterChain devices nothing plays to are left out.
+            sources.removeAll { model.isIdleDevice($0.kind) }
+        }
+        return sources
     }
 
     private func graphEdges(_ sources: [GraphSource]) -> Set<GraphEdge> {
@@ -412,7 +425,14 @@ private struct MixNode: View {
         }
         for source in model.stereoMixApps() where source.kind.key == key { memberships.append((model.stereoMix.id, source)) }
         let others = memberships.filter { $0.mix != mix.id }
-        guard let first = others.first else { return false }
+        guard let first = others.first else {
+            // A MasterChain device in no mix: added here.
+            guard memberships.isEmpty, !isStereo,
+                  let device = MasterChainDevices.usable().first(where: { MixSource.Kind.device(uid: $0.uid, name: $0.name).key == key })
+            else { return false }
+            model.addSource(.device(uid: device.uid, name: device.name), to: mix.id)
+            return true
+        }
         if NSEvent.modifierFlags.contains(.option), !isStereo {
             model.addSource(first.source.kind, to: mix.id)
             return true

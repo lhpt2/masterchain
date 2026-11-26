@@ -50,7 +50,7 @@ extension RouterModel {
         case "restart-audio":
             stop()
             start()
-        case "quit": NSApp.terminate(nil)
+        case "quit": AppDelegate.quit()
         case "scene", "state":
             guard let name = value("name"), let scene = savedScenes().first(where: { $0.name.lowercased() == name.lowercased() }) else {
                 errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")

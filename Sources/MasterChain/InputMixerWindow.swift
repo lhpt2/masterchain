@@ -63,7 +63,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
 /// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
 /// outputs and what it takes; nothing in a source's), so all faders line up.
-private let stripFooterHeight: CGFloat = 36
+private let stripFooterHeight: CGFloat = 24
 
 /// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
 /// ends, or nil when cancelled.
@@ -488,8 +488,11 @@ private struct FaderArea<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        // Its height when there is room; in a low mixer shorter, so nothing runs out at the
+        // bottom (it goes before the effects list, which yields first).
         HStack(alignment: .bottom, spacing: 4) { content }
-            .frame(height: height)
+            .frame(minHeight: 30, maxHeight: height)
+            .layoutPriority(1)
     }
 }
 
@@ -797,6 +800,11 @@ private struct StripFXList<Link: View>: View {
     let onEditor: () -> Void
     /// Next to "FX" (a source's choice of chain).
     @ViewBuilder let link: () -> Link
+    @Environment(\.stripPanelHeight) private var panelHeight
+
+    /// Below this panel height the effects list is hidden (only the FX bar with the chain's
+    /// power button stays): the faders get the room.
+    static var listHiddenBelow: CGFloat { 420 }
 
     var body: some View {
         // The whole chain bypassed: all its effects grayed out, like bypassed ones.
@@ -820,6 +828,7 @@ private struct StripFXList<Link: View>: View {
                 .buttonStyle(.borderless)
                 .help(editorHelp)
             }
+            if panelHeight >= Self.listHiddenBelow {
             GeometryReader { geo in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -913,6 +922,7 @@ private struct StripFXList<Link: View>: View {
                         .onTapGesture(count: 2) { if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } }
                 )
                 .modifier(EffectDropTarget(pair: chainIndex, before: nil))
+            }
             }
             }
         }
@@ -1050,8 +1060,9 @@ private struct MixStrip: View {
             DecibelText(db: mix.volumeDB)
 
             // Where it plays, below its fader (as high in every strip: the faders line up).
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .fixedSize()
                 OutputPairsMenu(mix: mix)
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
@@ -1126,14 +1137,15 @@ private struct MainMixStrip: View {
                         VerticalLevelMeter(level: levels.right, width: 6)
                     }
                 }
-                .frame(minHeight: 120)
+                .frame(minHeight: 30)
             }
 
             DecibelText(db: model.mainMixVolumeDB)
 
             // Where it plays, below its fader; what it takes.
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .fixedSize()
                 MainOutputsMenu()
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)

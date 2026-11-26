@@ -22,11 +22,87 @@ struct MasterChainApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let reopened = Notification.Name("MasterChainReopened")
 
+    /// MasterChain's own "Quit" (menu, settings, command line): quits without asking.
+    private static var quitting = false
+
+    @MainActor
+    static func quit() {
+        quitting = true
+        NSApp.terminate(nil)
+    }
+
+    /// "Quit" from the Dock (or ⌘Q in a window): as set in Settings → General – close the
+    /// windows and keep running in the menu bar, ask, or quit.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Self.quitting { return .terminateNow }
+        // Logging out, restarting, shutting down: always.
+        if NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: kAEQuitReason) != nil {
+            return .terminateNow
+        }
+        return MainActor.assumeIsolated {
+            switch DockQuitBehavior.current {
+            case .quit:
+                return .terminateNow
+            case .keepRunning:
+                Self.closeWindows()
+                return .terminateCancel
+            case .ask:
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Keep MasterChain running in the menu bar?")
+                alert.informativeText = String(localized: "Its windows close; the audio and the menu bar icon stay. (Settings → General: what Quit in the Dock does.)")
+                alert.addButton(withTitle: String(localized: "Keep running"))
+                alert.addButton(withTitle: String(localized: "Quit"))
+                alert.showsSuppressionButton = true
+                alert.suppressionButton?.title = String(localized: "Don't ask again")
+                let keep = alert.runModal() == .alertFirstButtonReturn
+                if alert.suppressionButton?.state == .on {
+                    DockQuitBehavior.current = keep ? .keepRunning : .quit
+                }
+                if keep {
+                    Self.closeWindows()
+                    return .terminateCancel
+                }
+                return .terminateNow
+            }
+        }
+    }
+
+    /// Every window closes (the Dock icon goes with them); the menu bar icon stays.
+    @MainActor
+    private static func closeWindows() {
+        for window in NSApp.windows where window.isVisible && window.styleMask.contains(.titled) {
+            window.performClose(nil)
+            if window.isVisible { window.close() }
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         NotificationCenter.default.post(name: Self.reopened, object: nil)
         return false
     }
 }
+
+
+/// What "Quit" in the Dock does.
+enum DockQuitBehavior: String, CaseIterable, Identifiable {
+    case ask, keepRunning, quit
+
+    var id: String { rawValue }
+
+    static var current: DockQuitBehavior {
+        get { UserDefaults.standard.string(forKey: "dockQuitBehavior").flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "dockQuitBehavior") }
+    }
+
+    var title: String {
+        switch self {
+        case .ask: return String(localized: "Ask")
+        case .keepRunning: return String(localized: "Close the windows, keep running in the menu bar")
+        case .quit: return String(localized: "Quit MasterChain")
+        }
+    }
+}
+
 
 struct ContentView: View {
     @EnvironmentObject private var model: RouterModel
@@ -95,7 +171,7 @@ struct ContentView: View {
                 Button("About") { AboutWindow.show() }
                 Button("Quit") {
                     model.stop()
-                    NSApplication.shared.terminate(nil)
+                    AppDelegate.quit()
                 }
             }
         }

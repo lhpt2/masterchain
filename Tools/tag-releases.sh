@@ -25,6 +25,13 @@ tags=(
   "v1.6-jsfx-graphics 1938de2 MasterChain 1.6 (Graphics) on the Rust foundation"
   "v1.6-main 9b5cf29 MasterChain 1.6 (Basic) on the Rust foundation"
   "v1.0.2-minimal 8186fca MasterChain 1.0.2 (Minimal)"
+  "v1.7 1264cc8 MasterChain 1.7: effects by drag and drop in the mixer, Audio Unit interfaces moving between places, scene parts, sample rate followed live"
+  "v1.8 3d6965d MasterChain 1.8: overview window, rules for applications, plugin windows alike across formats, interface or controls per place"
+  "v1.8-au_support 3d1d7b9 MasterChain 1.8 (Full) on the Rust foundation"
+  "v1.8-jsfx-graphics 0b4867c MasterChain 1.8 (Graphics) on the Rust foundation"
+  "v1.8-main b693407 MasterChain 1.8 (Basic) on the Rust foundation"
+  "v1.8.1-firefox-tabs 6ddbb42 MasterChain 1.8.1: 1.8 with the Firefox extension"
+  "v1.8.2-clap 28459e6 MasterChain 1.8.2: 1.8 with CLAP effects on clack-host"
 )
 
 names=()

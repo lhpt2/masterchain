@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Effects' context menus (effects window, mixer, rack, overview): "Move to" and "Duplicate to" any
+  chain – outputs, sources, mixes, stereo mix.
 - Combined interfaces: interfaces and channels (added, removed, put elsewhere, the clock) are edited
   without setting audio up anew at every step – "Apply" (or closing the settings) takes all of it at
   once; "Revert" drops the changes.

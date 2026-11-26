@@ -285,8 +285,51 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     /// Dragging with the middle mouse button scrolls the column or row under it.
     private var panMonitor: Any?
     private var pan: MiddleButtonPan?
+    /// Shown as an overlay (over every window, in every space, like Spotlight); hidden again with
+    /// the shortcut, Esc, or when MasterChain loses focus.
+    private(set) var isOverlay = false
+    private var previousApp: NSRunningApplication?
+    /// The window was open as a normal window before: it stays, as such, when the overlay goes.
+    private var staysAfterOverlay = false
+    private var keyMonitor: Any?
+    private var resignObserver: NSObjectProtocol?
+
+    var isShown: Bool { window?.isVisible == true }
+
+    /// The overlay: shown (on the screen with the mouse, above everything), or hidden again.
+    func toggleOverlay(model: RouterModel) {
+        if isOverlay, window?.isVisible == true, NSApp.isActive {
+            hideOverlay()
+            return
+        }
+        staysAfterOverlay = !isOverlay && window?.isVisible == true
+        let front = NSWorkspace.shared.frontmostApplication
+        previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+        show(model: model, overlay: true)
+    }
+
+    private func hideOverlay() {
+        guard isOverlay else { return }
+        isOverlay = false
+        if !staysAfterOverlay {
+            window?.orderOut(nil)
+            if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
+        }
+        restoreNormalWindow()
+        previousApp?.activate()
+        previousApp = nil
+    }
+
+    private func restoreNormalWindow() {
+        window?.level = .normal
+        window?.collectionBehavior = []
+    }
 
     func show(model: RouterModel) {
+        show(model: model, overlay: false)
+    }
+
+    private func show(model: RouterModel, overlay: Bool) {
         self.model = model
         if panMonitor == nil {
             panMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]) { [weak self] event in
@@ -311,8 +354,47 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             glass = WindowGlass.follow(window, model: model)
             self.window = window
         }
-        if let window { Self.fitOnScreen(window) }
-        DockIcon.set(true, for: "overview")
+        if keyMonitor == nil {
+            // Esc closes the overlay (not the normal window).
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, self.isOverlay, event.window === self.window, event.keyCode == 53 else { return event }
+                    self.hideOverlay()
+                    return nil
+                }
+            }
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    // Another application came to the front: the overlay goes, as Spotlight does.
+                    guard let self, self.isOverlay else { return }
+                    self.previousApp = nil
+                    self.hideOverlay()
+                }
+            }
+        }
+        isOverlay = overlay
+        if let window {
+            if overlay {
+                window.level = .floating
+                window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                // On the screen with the mouse, in its middle.
+                let mouse = NSEvent.mouseLocation
+                if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) {
+                    let visible = screen.visibleFrame
+                    var frame = window.frame
+                    frame.size.width = min(frame.width, visible.width)
+                    frame.size.height = min(frame.height, visible.height)
+                    frame.origin = NSPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2)
+                    window.setFrame(frame, display: true)
+                }
+            } else {
+                restoreNormalWindow()
+                DockIcon.set(true, for: "overview")
+            }
+            Self.fitOnScreen(window)
+        }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
@@ -361,6 +443,11 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if isOverlay {
+            isOverlay = false
+            restoreNormalWindow()
+            previousApp = nil
+        }
         if pan != nil {
             pan = nil
             NSCursor.pop()

@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Overview overlay: ⌃⌥Space (in any application) shows the overview above every window and in
+  every space, also over full-screen apps, on the screen with the mouse – like Spotlight. ⌃⌥Space
+  or Esc hides it again (so does switching to another application), and the application you were
+  in comes back to the front. Switchable in Settings → General; also `masterchain://overview`.
 - Rack: "Interface" in the zoom menu shows only the interface (no "Controls" below it any more;
   "Interface and controls" shows both).
 - Overview: dragging with the middle mouse button scrolls the column, row or rack under the mouse

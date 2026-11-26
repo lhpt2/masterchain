@@ -35,7 +35,60 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     static let minWidth: Double = 180
 }
 
+/// A saved view of the overview: its columns and rows, and its mixer half.
+struct SavedOverviewView: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var columns: [OverviewColumn]
+    var showsMixer: Bool
+    var mixerHeight: Double
+}
+
 extension RouterModel {
+    /// The saved overview views, by name.
+    var overviewViews: [SavedOverviewView] {
+        get {
+            guard let data = defaults.data(forKey: "overviewViews"),
+                  let views = try? JSONDecoder().decode([SavedOverviewView].self, from: data) else { return [] }
+            return views
+        }
+        set {
+            objectWillChange.send()
+            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "overviewViews") }
+        }
+    }
+
+    /// Saves what the overview shows now under `name` (one of that name is replaced).
+    func saveOverviewView(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        var views = overviewViews
+        let view = SavedOverviewView(id: views.first { $0.name == name }?.id ?? UUID(), name: name,
+                                     columns: overviewColumns,
+                                     showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
+                                     mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380)
+        if let index = views.firstIndex(where: { $0.name == name }) { views[index] = view } else { views.append(view) }
+        overviewViews = views
+    }
+
+    /// Shows a saved view: its columns and rows (their interfaces come into them), its mixer half.
+    func loadOverviewView(_ view: SavedOverviewView) {
+        overviewColumns = view.columns
+        defaults.set(view.showsMixer, forKey: "overviewShowsMixer")
+        defaults.set(view.mixerHeight, forKey: "overviewMixerHeight")
+        for column in view.columns {
+            if column.showsRack {
+                claimRackInterfaces(column)
+            } else {
+                claimInterfaces(of: column.slots, place: "overview-\(column.id.uuidString)")
+            }
+        }
+    }
+
+    func deleteOverviewView(_ id: UUID) {
+        overviewViews.removeAll { $0.id == id }
+    }
+
     /// The overview's columns, kept.
     static func loadOverviewColumns() -> [OverviewColumn] {
         guard let data = UserDefaults.standard.data(forKey: "overviewColumns"),
@@ -271,6 +324,7 @@ private struct OverviewColumns: View {
                     Label("Add row", systemImage: "rectangle.split.3x1")
                 }
                 .help("A row: its effects side by side, as high as the space above the mixer")
+                OverviewViewsMenu()
                 Toggle(isOn: $showsMixer) {
                     Label("Mixer", systemImage: "slider.vertical.3")
                 }
@@ -293,6 +347,52 @@ private struct OverviewColumns: View {
             }
         }
         .padding(10)
+    }
+}
+
+/// Saved views of the overview: load one, save the current one (named), delete one.
+private struct OverviewViewsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var naming = false
+    @State private var name = ""
+
+    var body: some View {
+        let views = model.overviewViews
+        Menu {
+            if views.isEmpty { Text("No saved views yet") }
+            ForEach(views) { view in
+                Button(view.name) { model.loadOverviewView(view) }
+            }
+            Divider()
+            Button("Save current view…") {
+                name = ""
+                naming = true
+            }
+            if !views.isEmpty {
+                Menu("Replace") {
+                    ForEach(views) { view in
+                        Button(view.name) { model.saveOverviewView(named: view.name) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(views) { view in
+                        Button(view.name, role: .destructive) { model.deleteOverviewView(view.id) }
+                    }
+                }
+            }
+        } label: {
+            Label("Views", systemImage: "rectangle.stack")
+        }
+        .fixedSize()
+        .help("Save the columns, rows and mixer as a view, or show a saved one")
+        .alert("Save view", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Save") { model.saveOverviewView(named: name) }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The columns and rows with their effects and racks, and the mixer half.")
+        }
     }
 }
 

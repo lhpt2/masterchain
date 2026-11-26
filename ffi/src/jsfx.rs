@@ -19,6 +19,43 @@ impl masterchain_engine::Plugin for JsfxPlugin {
     }
 }
 
+/// Finds the JSFX plugins in `folders` (separated by newlines; recursive, at most `max_files`
+/// files looked at) – see `masterchain_core::jsfx`. Returns them as text (one line each, fields
+/// separated by tabs: path, name, folder, tags, visible sliders, graphics, MIDI only,
+/// instrument), to be freed with `mc_string_free`; null on failure.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_jsfx_scan(folders: *const c_char, max_files: usize) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        if folders.is_null() {
+            return std::ptr::null_mut();
+        }
+        let folders: Vec<std::path::PathBuf> = CStr::from_ptr(folders)
+            .to_string_lossy()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(std::path::PathBuf::from)
+            .collect();
+        let text = masterchain_core::jsfx::encode(&masterchain_core::jsfx::scan(&folders, max_files));
+        std::ffi::CString::new(text).map_or(std::ptr::null_mut(), |c| c.into_raw())
+    })
+}
+
+/// Frees a string this library returned.
+///
+/// # Safety
+/// `text` must come from this library (or be null), and not be used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn mc_string_free(text: *mut c_char) {
+    guarded((), || {
+        if !text.is_null() {
+            drop(std::ffi::CString::from_raw(text));
+        }
+    })
+}
+
 /// Loads and compiles the JSFX at `path`. On failure returns null and writes the plugin's error
 /// messages to `error` (`error_size` bytes, NUL-terminated; may be null). Free with
 /// `mc_jsfx_free`.

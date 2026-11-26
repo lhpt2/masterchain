@@ -769,3 +769,7 @@
 "Drag to move the window (⌘-drag anywhere works too)" = "Ziehen verschiebt das Fenster (⌘-Ziehen geht überall)";
 "Reload the plugin (its settings stay) – when its interface is drawn wrongly" = "Plugin neu laden (seine Einstellungen bleiben) – wenn seine Oberfläche falsch gezeichnet wird";
 "Reload plugin" = "Plugin neu laden";
+"Routing matrix" = "Routing-Matrix";
+"Audio graph" = "Audio-Graph";
+"Rules for applications" = "Regeln für Apps";
+"Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings" = "Effektfenster, Rack, Mixer, Routing-Matrix, Audio-Graph, Regeln oder Einstellungen öffnen";

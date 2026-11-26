@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: a "Windows" menu – effects window, rack, input mixer, routing matrix, audio graph,
+  rules for applications, settings (from the overlay, the overlay goes first).
 - Plugin windows: a reload button in the title bar ("Reload plugin" also in the rack's zoom menu,
   the compact rack's context menu and the mixer's effect menu) loads the plugin anew with its settings – for interfaces drawn wrongly after moving between
   places or scaling (Audio Units, JSFX).

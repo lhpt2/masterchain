@@ -54,6 +54,7 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
 
 /// A built-in overview view.
 enum OverviewPreset {
+    /// (`allMixesAndStereoMix`: of before, the same as `allMixes` now.)
     case allMixes, allMixesAndStereoMix, allOutputs, allOutputsAsRows, allMixesAsRows
     /// One chain (an output pair's, or a source's or mix's by key) as a full-width row.
     case channelStrip(pair: Int?, chain: String?, title: String)
@@ -61,7 +62,7 @@ enum OverviewPreset {
     var name: String {
         switch self {
         case .allMixes: return String(localized: "All Mixes")
-        case .allMixesAndStereoMix: return String(localized: "All Mixes with the Main Mix First")
+        case .allMixesAndStereoMix: return String(localized: "All Mixes")
         case .allOutputs: return String(localized: "All Outputs")
         case .allOutputsAsRows: return String(localized: "All Outputs as Rows")
         case .allMixesAsRows: return String(localized: "All Mixes as Rows")
@@ -121,11 +122,10 @@ extension RouterModel {
                 OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
             }
         case .allMixesAndStereoMix:
-            // The stereo mix's chain first, then every mix's.
-            columns = [OverviewColumn(title: stereoMixName, rackChain: Self.mixChainKey(stereoMix.id))]
-                + inputMixes.enumerated().map { index, mix in
-                    OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
-                }
+            // (Once: the stereo mix first. Now the same as all mixes.)
+            columns = inputMixes.enumerated().map { index, mix in
+                OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
+            }
         case .allOutputs:
             columns = chainPairs.map { pair in
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
@@ -136,8 +136,7 @@ extension RouterModel {
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair, isRow: true, fillsWidth: true)
             }
         case .allMixesAsRows:
-            columns = [OverviewColumn(title: stereoMixName, rackChain: Self.mixChainKey(stereoMix.id), isRow: true, fillsWidth: true)]
-                + inputMixes.enumerated().map { index, mix in
+            columns = inputMixes.enumerated().map { index, mix in
                     OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id), isRow: true, fillsWidth: true)
                 }
         case .channelStrip(let pair, let chain, let title):
@@ -461,14 +460,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
 
     private func show(model: RouterModel, overlay: Bool) {
         self.model = model
-        if panMonitor == nil {
-            panMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]) { [weak self] event in
-                // Only whether it was used crosses into the main actor (NSEvent isn't Sendable).
-                nonisolated(unsafe) let event = event
-                let used = MainActor.assumeIsolated { self?.handlePan(event) ?? false }
-                return used ? nil : event
-            }
-        }
+        // (Scrolling with the middle mouse button: in every window, see MiddleButtonScrolling.)
         // Its mixer half needs the mixer's meters running.
         model.setMixerVisible(true)
         if window == nil {
@@ -611,6 +603,45 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
 /// that can scroll vertically takes the vertical movement, the one that can scroll horizontally
 /// the horizontal one (a column's list inside the row of columns, a row's effects, a rack).
 @MainActor
+/// The middle mouse button held and moved scrolls what is under it, in every window of
+/// MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were
+/// dragged.
+@MainActor
+enum MiddleButtonScrolling {
+    private static var monitor: Any?
+    private static var pan: MiddleButtonPan?
+
+    static func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]) { event in
+            // Only whether it was used crosses into the main actor (NSEvent isn't Sendable).
+            nonisolated(unsafe) let event = event
+            let used = MainActor.assumeIsolated { handle(event) }
+            return used ? nil : event
+        }
+    }
+
+    private static func handle(_ event: NSEvent) -> Bool {
+        guard event.buttonNumber == 2 else { return false }
+        switch event.type {
+        case .otherMouseDown:
+            guard let window = event.window, let start = MiddleButtonPan(window: window, at: event.locationInWindow) else { return false }
+            pan = start
+            NSCursor.closedHand.push()
+            return true
+        case .otherMouseDragged:
+            guard pan != nil else { return false }
+            pan?.drag(to: event.locationInWindow)
+            return true
+        default:
+            guard pan != nil else { return false }
+            pan = nil
+            NSCursor.pop()
+            return true
+        }
+    }
+}
+
 struct MiddleButtonPan {
     private var last: NSPoint
     private let vertical: NSScrollView?
@@ -982,7 +1013,6 @@ private struct OverviewViewsMenu: View {
         Menu {
             Button(OverviewPreset.allMixes.name) { model.loadOverviewView(model.overviewPreset(.allMixes)) }
                 .disabled(model.inputMixes.isEmpty)
-            Button(OverviewPreset.allMixesAndStereoMix.name) { model.loadOverviewView(model.overviewPreset(.allMixesAndStereoMix)) }
             Button(OverviewPreset.allOutputs.name) { model.loadOverviewView(model.overviewPreset(.allOutputs)) }
                 .disabled(model.chainPairs.isEmpty)
             Button(OverviewPreset.allOutputsAsRows.name) { model.loadOverviewView(model.overviewPreset(.allOutputsAsRows)) }
@@ -1002,10 +1032,6 @@ private struct OverviewViewsMenu: View {
                     }
                 }
                 Divider()
-                Button(model.stereoMixName) {
-                    let title = model.stereoMixName
-                    model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: RouterModel.mixChainKey(model.stereoMix.id), title: title)))
-                }
                 if !model.inputMixes.isEmpty {
                     ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                         let title = model.mixName(index)
@@ -1123,7 +1149,6 @@ struct OverviewColumnView: View {
                             }
                         }
                         Divider()
-                        Button(model.stereoMixName) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(model.stereoMix.id); $0.rackPair = nil } }
                         if !model.inputMixes.isEmpty {
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                                 Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }

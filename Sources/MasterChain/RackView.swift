@@ -645,6 +645,20 @@ private struct RackSlotView: View {
         }
         .opacity(slot.bypassed ? 0.45 : 1)
         .help(slot.bypassed ? Text("Bypassed") : Text(model.slotName(slot)))
+        .contextMenu {
+            Button("Open") { model.openJSFXGraphics(slot.id) }
+                .disabled(!model.canOpenWindow(slot.id))
+            reloadButton
+        }
+    }
+
+    /// Loads the plugin anew (its settings stay) – for an interface drawn wrongly; then a divider.
+    @ViewBuilder
+    private var reloadButton: some View {
+        if model.canReloadPlugin(slot.id) {
+            Button("Reload plugin") { model.reloadPlugin(slot.id) }
+            Divider()
+        }
     }
 
     /// A JSFX plugin without graphics in the compact rack: one line; double-click to edit.
@@ -862,6 +876,7 @@ private struct RackSlotView: View {
                 }
                 Divider()
             }
+            reloadButton
             Button {
                 model.setRackZoom(RouterModel.fitRack, for: slot.id)
             } label: {

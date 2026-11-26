@@ -3096,7 +3096,9 @@ final class RouterModel: ObservableObject {
             return nil
             #endif
         }
-        return widths.max().map { $0 + 24 } ?? 0
+        // With the gain staging strips beside each effect, they need their room too.
+        let strips = showGainStaging ? 2 * (GainStagingSideStrip.width + 4) : 0
+        return widths.max().map { $0 + 24 + strips } ?? 0
     }
 
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the

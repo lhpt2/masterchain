@@ -12,8 +12,9 @@ version uses too.
 ## Unreleased
 
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide
-  as its column, a plugin at a fixed zoom is at most as wide as it (smaller there, in proportion),
-  and columns and rows clip what they show.
+  as its column, a plugin at a fixed zoom is at most as wide as the column leaves it – with the gain
+  staging strips beside it, less (smaller there, in proportion) – and columns and rows clip what
+  they show. Rack windows count the strips in the width a plugin at a fixed zoom needs.
 - Gain staging strips in the rack: the ring meter no longer overlaps the Out knob and dry/wet (it
   has room of its own; in tight space it gets smaller).
 - Overview: the mixer half fits its height (it slid out at the bottom: it kept the mixer window's

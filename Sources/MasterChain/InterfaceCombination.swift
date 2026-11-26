@@ -110,7 +110,8 @@ struct InterfaceCombination: Codable, Equatable {
     func apply() -> String? {
         Self.destroyDevice()
         let uids = presentUIDs
-        guard !uids.isEmpty else { return members.isEmpty ? nil : String(localized: "None of the combined interfaces is there.") }
+        // None there: no device for other applications; MasterChain plays on placeholders.
+        guard !uids.isEmpty else { return nil }
         let clock = clockUID.flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: Self.name,

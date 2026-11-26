@@ -4454,6 +4454,7 @@ final class RouterModel: ObservableObject {
             return
         }
         do {
+            combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
             try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
             capturing = captureKey
             pushEffects() // filters depend on the device's sample rate
@@ -4503,6 +4504,15 @@ final class RouterModel: ObservableObject {
         let previousCount = selectedDevice?.outputChannels
         syncInterfaceCombination()
         devices = CA.outputDevices()
+        // The combination is there even when none of its interfaces is (its channels are
+        // placeholders then): MasterChain keeps playing on it.
+        if let combination = InterfaceCombination.current, !combination.members.isEmpty,
+           !devices.contains(where: { InterfaceCombination.isCombined($0.uid) }) {
+            devices.append(OutputDevice(id: AudioObjectID(kAudioObjectUnknown), uid: InterfaceCombination.uid,
+                                        name: InterfaceCombination.name,
+                                        channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: InterfaceCombination.uid, inputs: false),
+                                        inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: InterfaceCombination.uid, inputs: true)))
+        }
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
             loadVolumes()
@@ -4566,6 +4576,9 @@ final class RouterModel: ObservableObject {
         if !combination.deviceIsCurrent, let error = combination.apply() { errorMessage = error }
     }
 
+    /// The combination's interfaces there when audio was set up last.
+    var combinationPresentAtStart: [String] = []
+
     /// Settings → Audio: the combination changed – kept, its device made anew, played on.
     func setInterfaceCombination(_ combination: InterfaceCombination?) {
         InterfaceCombination.current = combination
@@ -4580,6 +4593,15 @@ final class RouterModel: ObservableObject {
 
     private func deviceListChanged() {
         refreshDevices()
+        // Playing on the combination: an interface of it came or went – audio set up anew (the
+        // channels stay where they are, the missing ones placeholders).
+        if isRunning, InterfaceCombination.isCombined(selectedUID) {
+            let present = InterfaceCombination.current?.presentUIDs ?? []
+            if present != combinationPresentAtStart {
+                start()
+                return
+            }
+        }
         // Interface unplugged → stop cleanly; plugged back in → resume automatically.
         if isRunning, selectedDevice == nil {
             router.stop()

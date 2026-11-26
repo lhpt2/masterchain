@@ -517,7 +517,7 @@ final class StereoRouter {
             capturedUID = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
             try createAggregate(outputDeviceUID: outputDeviceUID)
             // The interface's own inputs (of each sub-device of a chosen aggregate).
-            let interfaces = CA.aggregateSubDevices(ofUID: outputDeviceUID)?.uids ?? [outputDeviceUID]
+            let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
             deviceInputsPtr.pointee = interfaces.compactMap { CA.deviceID(forUID: $0) }
                 .reduce(0) { $0 + CA.channelCount($1, scope: kAudioObjectPropertyScopeInput) }
             readSampleRate()
@@ -1038,6 +1038,28 @@ final class StereoRouter {
         if restart { onRestartNeeded?("applications of the input mixes") }
     }
 
+    /// The interfaces MasterChain plays on for an output device: an aggregate's sub-devices,
+    /// the combination's interfaces that are there – or, none of them there, the system output
+    /// only for its clock (every channel of the combination is a placeholder then) – or nil for
+    /// an ordinary device.
+    static func subDevices(of uid: String) -> (uids: [String], main: String)? {
+        if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
+            var uids = combination.presentUIDs
+            if uids.isEmpty {
+                let fallback = CA.defaultOutputDeviceUID().flatMap { candidate -> String? in
+                    guard !InterfaceCombination.isCombined(candidate), CA.aggregateSubDevices(ofUID: candidate) == nil,
+                          !candidate.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
+                    return candidate
+                } ?? CA.outputDevices().first { !InterfaceCombination.isCombined($0.uid) && CA.aggregateSubDevices(ofUID: $0.uid) == nil }?.uid
+                guard let fallback else { return nil }
+                uids = [fallback]
+            }
+            let main = combination.clockUID.flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
+            return (uids, main)
+        }
+        return CA.aggregateSubDevices(ofUID: uid)
+    }
+
     private func createAggregate(outputDeviceUID: String) throws {
         // An aggregate device can't contain another one: if the chosen device is an aggregate
         // (e.g. interface + BlackHole), use its sub-devices directly, in the same order (so the
@@ -1045,7 +1067,7 @@ final class StereoRouter {
         // the others.
         let subDevices: [[String: Any]]
         let main: String
-        if let aggregate = CA.aggregateSubDevices(ofUID: outputDeviceUID) {
+        if let aggregate = Self.subDevices(of: outputDeviceUID) {
             main = aggregate.main
             subDevices = aggregate.uids.map { uid in
                 [kAudioSubDeviceUIDKey: uid, kAudioSubDeviceDriftCompensationKey: uid != aggregate.main]
@@ -1187,7 +1209,7 @@ final class StereoRouter {
             guard let self, self.aggregateID == aggregate else { return }
             self.onRestartNeeded?(reason)
         }
-        let interfaces = CA.aggregateSubDevices(ofUID: outputDeviceUID)?.uids ?? [outputDeviceUID]
+        let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
         var watched = Set(interfaces)
         if let captured = capturedUID { watched.insert(captured) } // the tapped one
         for uid in watched {

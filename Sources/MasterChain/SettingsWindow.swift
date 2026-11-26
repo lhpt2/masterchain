@@ -55,7 +55,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .mixer: "Mixer"
         case .effects: "Effects & plugins"
         case .chains: "Chains & presets"
-        case .racks: "Racks & windows"
+        case .racks: "Windows"
         case .scenes: "Scenes"
         case .advanced: "Advanced"
         }
@@ -79,7 +79,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var keywords: [String] {
         switch self {
         case .general: ["login", "launch", "start", "volume keys", "menu", "anmeldung", "start", "lautstärketasten", "menü"]
-        case .audio: ["interface", "device", "output", "capture", "stereo mix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte"]
+        case .audio: ["interface", "device", "output", "capture", "stereo mix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
@@ -247,6 +247,7 @@ private struct AudioSettings: View {
         } header: {
             Text("Interface")
         }
+        RealtimeSection()
         InterfaceCombinationSection()
         ChannelNamesSection()
         Section("MasterChain devices") {
@@ -388,7 +389,7 @@ private struct ChainSettings: View {
             Toggle("Save the effects' window positions with the chain", isOn: $model.saveWindowsWithChains)
             Toggle("Restore the effects' window positions when loading", isOn: $model.restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the rack window and plugin sizes in the rack", isOn: $model.rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: $model.rackWindowsWithChains)
             #endif
             Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
                 .font(.caption)
@@ -430,9 +431,8 @@ private struct RackSettings: View {
     @EnvironmentObject private var model: RouterModel
 
     var body: some View {
-        Section("Racks") {
-            Toggle("Compact racks (only the plugins' graphics and the EQ curves)", isOn: $model.rackCompact)
-            Toggle("Save and open racks with chains", isOn: $model.rackWindowsWithChains)
+        Section("Single views") {
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: $model.rackWindowsWithChains)
         }
         Section("Windows") {
             Toggle("Glass windows", isOn: $model.glassWindows)
@@ -524,10 +524,11 @@ struct SettingsEntry: Identifiable {
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
-                                "Save and restore the rack window and plugin sizes in the rack", "At launch (this interface)", "Show chains folder"])
-            + entries(.racks, ["Compact racks (only the plugins' graphics and the EQ curves)", "Save and open racks with chains",
+                                "Save and restore the chain's single view (window, layout)", "At launch (this interface)", "Show chains folder"])
+            + entries(.racks, ["Save and restore the chain's single view (window, layout)",
                                "Glass windows", "Minimal title bars", "Reduce graphics load"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
+            + entries(.audio, ["Real-time mode", "Buffer"])
             + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Effects window…", "Input mixer…"])
     }
 }
@@ -980,6 +981,51 @@ private struct ClockSampleRatePicker: View {
             }
             Toggle("Sample rate changes set audio up anew", isOn: $model.sampleRateRestarts)
                 .help("On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well).")
+        }
+    }
+}
+
+/// Real-time mode: a small audio buffer (low latency) and fewer screen updates; what adds
+/// latency besides (the plugins' own).
+private struct RealtimeSection: View {
+    @EnvironmentObject private var model: RouterModel
+
+    private func ms(_ frames: Int) -> String {
+        let rate = model.router.sampleRate > 0 ? model.router.sampleRate : 48_000
+        return String(format: "%.1f ms", Double(frames) / rate * 1000)
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Real-time mode", isOn: $model.realtimeMode)
+            Text("A small audio buffer for low latency (playing live, monitoring). Meters and plugin graphics then refresh less often, so the Mac has its time for the audio. If it crackles, take a larger buffer.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if model.realtimeMode {
+                Picker("Buffer", selection: $model.realtimeBufferFrames) {
+                    ForEach([32, 64, 128, 256, 512], id: \.self) { frames in
+                        Text("\(frames) – \(ms(frames))").tag(frames)
+                    }
+                }
+            }
+            if model.runningBufferFrames > 0 {
+                LabeledContent("Buffer now") {
+                    Text("\(model.runningBufferFrames) – \(ms(model.runningBufferFrames))")
+                }
+            }
+            let plugins = model.latentPlugins
+            if !plugins.isEmpty {
+                LabeledContent("Plugin latency (longest chain)") { Text(ms(model.longestChainLatency)) }
+                ForEach(plugins.prefix(6), id: \.id) { plugin in
+                    LabeledContent(model.pluginWindowTitle(plugin.id)) { Text(ms(plugin.frames)) }
+                        .font(.caption)
+                }
+                Text("These plugins delay the sound themselves (lookahead, linear phase …). For the lowest latency, choose their low-latency setting or bypass them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Real-time")
         }
     }
 }

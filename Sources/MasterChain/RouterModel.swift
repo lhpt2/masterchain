@@ -1360,7 +1360,7 @@ final class RouterModel {
     }
 
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    @Published var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
+    var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
         didSet { defaults.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }
     }
 

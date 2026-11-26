@@ -1212,7 +1212,7 @@ private struct MainMixStrip: View {
 
 /// A mix in the mixer by its ID: the stereo mix's group or an input mix's.
 private struct MixerMixGroup: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let id: UUID
 
     var body: some View {
@@ -1243,7 +1243,7 @@ private struct NewAppsHeader: View {
 
 /// Whether the mix for new applications is docked on the mixer's left.
 private struct DockToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Button {

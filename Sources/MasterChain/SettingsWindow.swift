@@ -323,7 +323,7 @@ private struct MixerSettings: View {
             Text("Applications that start playing without a rule of their own. The stereo mix's \"takes\" choice (which applications) shows below that mix's name.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Toggle("Dock that mix on the mixer's left", isOn: $model.mixerDocksDefaultMix)
+            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model).mixerDocksDefaultMix)
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: Bindable(model).mixerFaderShare, in: RouterModel.mixerFaderShareRange)

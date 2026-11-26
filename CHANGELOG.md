@@ -9,6 +9,10 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as
+  columns); the stereo mix's chain also as a column's rack and as a single channel strip.
 ## 1.8.2 – 2026-11-26 (`feature-clap`)
 
 1.8 plus CLAP effects (Full edition): the CLAP host in the shared engine, now on clack-host.

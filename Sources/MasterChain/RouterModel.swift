@@ -3578,6 +3578,11 @@ final class RouterModel: ObservableObject {
         return image
     }
 
+    /// The place that shows the slot's interface now (nil: none).
+    func audioUnitInterfaceOwner(_ slotID: UUID) -> String? {
+        auInterfaceOwners[slotID]
+    }
+
     /// Whether another place than `place` shows the slot's interface right now.
     func audioUnitInterfaceShownElsewhere(_ slotID: UUID, place: String) -> Bool {
         guard auControllers[slotID] != nil, let owner = auInterfaceOwners[slotID] else { return false }

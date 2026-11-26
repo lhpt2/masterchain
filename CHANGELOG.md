@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- "Show interface here" on every Audio Unit in a rack (full and compact) and in an overview column
+  whenever that place doesn't show its interface – not only when it is known to be shown
+  elsewhere (an interface waiting or put aside had no way to be brought).
 - Overview: a docked Audio Unit whose interface is shown elsewhere has a button to bring it here.
 - Racks: each rack (window or overview column) is a place of its own for Audio Unit interfaces;
   the compact rack offers "Show interface here" when the interface is shown elsewhere (it hid the

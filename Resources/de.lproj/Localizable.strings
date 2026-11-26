@@ -304,7 +304,7 @@
 "%lld plugins" = "%lld Plugins";
 "JSFX search folders" = "JSFX-Suchordner";
 "Other JSFX file…" = "Andere JSFX-Datei…";
-"Show interface here" = "Oberfläche hierher holen";
+"Show interface here" = "Oberfläche hier zeigen";
 "Preview – click to use the interface here" = "Vorschau – klicken, um die Oberfläche hier zu nutzen";
 "Live preview of the interface shown in another place. Click to use it here." = "Live-Vorschau der Oberfläche, die an anderer Stelle gezeigt wird. Klicken, um sie hier zu nutzen.";
 "States" = "States";
@@ -737,3 +737,4 @@
 "Input/output gain and level meters beside this effect" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben diesem Effekt";
 "Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Bedienelemente dieses Racks zeigen (aus: kompakt – nur die Grafiken der Plugins und die EQ-Kurven)";
 "Show the plugin's interface here (it is shown in another place now)" = "Die Oberfläche des Plugins hier zeigen (sie wird gerade an anderer Stelle gezeigt)";
+"Show the plugin's interface here (it leaves the place that shows it now)" = "Die Oberfläche des Plugins hier zeigen (sie verlässt die Stelle, an der sie gerade ist)";

@@ -40,6 +40,26 @@ struct InterfaceCombination: Codable, Equatable {
 
     static func isCombined(_ uid: String) -> Bool { uid == Self.uid }
 
+    /// Channels without an interface (placeholders only, until you put an interface there).
+    static let placeholderPrefix = "de.masterchain.placeholder."
+
+    static func isPlaceholder(_ uid: String) -> Bool { uid.hasPrefix(placeholderPrefix) }
+
+    /// A member's number of outputs or inputs set anew: names kept, new ones "Output n"/"Input n".
+    mutating func setChannelCount(_ count: Int, of uid: String, inputs: Bool) {
+        guard let index = members.firstIndex(where: { $0.uid == uid }) else { return }
+        var names = inputs ? members[index].inputNames : members[index].outputNames
+        let count = min(max(count, 0), 128)
+        if count < names.count {
+            names.removeLast(names.count - count)
+        } else {
+            for channel in names.count..<count {
+                names.append(inputs ? String(localized: "Input \(channel + 1)") : String(localized: "Output \(channel + 1)"))
+            }
+        }
+        if inputs { members[index].inputNames = names } else { members[index].outputNames = names }
+    }
+
     static func isPresent(_ uid: String) -> Bool { CA.deviceID(forUID: uid) != nil }
 
     /// The members there now, in order.

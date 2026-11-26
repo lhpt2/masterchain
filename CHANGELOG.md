@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: each interface's number of outputs and inputs set by hand (more than it has:
+  placeholders; fewer: the rest left out), and channels without any interface ("Add channels
+  without an interface"), placed anywhere in the order.
 - Combined interfaces: its channels don't depend on the interfaces any more – it stays in the list
   and MasterChain keeps playing on it when none of them is there (on placeholders, with the system
   output's clock); an interface coming or going sets audio up anew with the channels where they

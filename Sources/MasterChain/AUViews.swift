@@ -150,19 +150,9 @@ struct AUInterfacePanel: View {
         let aspect = pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6
         Group {
             if !available && hidesWhenUnavailable {
-                // Shown elsewhere: one small line to bring it here (no preview); kept embedded
-                // (invisible), so a freed interface can come back.
-                if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {
-                    Button { model.claimAudioUnitInterface(slotID, place: place) } label: {
-                        Label("Show interface here", systemImage: "rectangle.and.hand.point.up.left")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(embed.frame(width: 1, height: 1).opacity(0).allowsHitTesting(false))
-                } else {
-                    embed.frame(width: 1, height: 1).opacity(0).allowsHitTesting(false)
-                }
+                // Kept (invisible), so a freed interface can come back (the rack offers
+                // "Show interface here" itself).
+                embed.frame(width: 1, height: 1).opacity(0).allowsHitTesting(false)
             } else if !available {
                 VStack(spacing: 6) {
                     if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {

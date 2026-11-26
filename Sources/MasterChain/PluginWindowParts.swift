@@ -225,3 +225,45 @@ extension NSWindow {
         setFrame(new, display: true)
     }
 }
+
+/// "Show interface here": brings an Audio Unit's (or CLAP effect's) interface to this place,
+/// wherever it is now – shown whenever this place doesn't show it (a plugin has one interface).
+struct InterfaceHereButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let slot: EffectSlot
+    let place: String
+    var compact = false
+
+    var body: some View {
+        if canComeHere {
+            Button {
+                bringHere()
+            } label: {
+                Label("Show interface here", systemImage: "rectangle.and.hand.point.up.left")
+                    .font(compact ? .caption2 : .caption)
+            }
+            .buttonStyle(.borderless)
+            .help("Show the plugin's interface here (it leaves the place that shows it now)")
+        }
+    }
+
+    /// The plugin has an interface, and this place doesn't show it.
+    private var canComeHere: Bool {
+        switch slot.kind {
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return model.audioUnit(slot.id) != nil && !model.reduceGraphics && model.audioUnitInterfaceOwner(slot.id) != place
+            #else
+            return false
+            #endif
+        default:
+            return false
+        }
+    }
+
+    private func bringHere() {
+        #if AUDIO_UNITS
+        if case .audioUnit = slot.kind { model.claimAudioUnitInterface(slot.id, place: place) }
+        #endif
+    }
+}

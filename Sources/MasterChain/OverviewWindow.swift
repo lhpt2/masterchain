@@ -311,7 +311,8 @@ private struct OverviewColumnView: View {
                 // Where the rack belongs, in its color.
                 if let pair = rackIndex { OwnerLabel(pair: pair) }
                 // The whole chain, as in a rack window.
-                RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true)
+                RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true,
+                         place: "overview-rack-\(column.id.uuidString)")
                     .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
                     .environment(\.rackShowsCompact, column.rackCompact ?? model.rackCompact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

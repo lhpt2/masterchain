@@ -423,12 +423,32 @@ struct AUWindowPreview: View {
 /// Over a plugin scaled as a picture: takes the mouse and hands it on to the plugin's view at the
 /// place it means in the plugin's own (unscaled) coordinates.
 final class ScaledEventForwarder: NSView {
-    weak var target: NSView?
+    weak var target: NSView? {
+        didSet { if target != nil { MouseLocationMapping.register(self) } }
+    }
     var scale: CGFloat = 1
     /// The view that got the mouse button: drags and the release go to it too.
     private weak var pressed: NSView?
+    /// A button is held (the mouse position is mapped also outside it while dragging).
+    var isPressed: Bool { pressed != nil }
 
     override var isFlipped: Bool { true }
+
+    /// A point in the window (where it is shown) → where the unscaled plugin has it in the window.
+    func pluginWindowPoint(_ windowPoint: NSPoint) -> NSPoint? {
+        guard let target, !isHidden, window != nil else { return nil }
+        let local = convert(windowPoint, from: nil)
+        let own = NSPoint(x: local.x / scale, y: local.y / scale)
+        let inTarget = target.isFlipped ? own : NSPoint(x: own.x, y: target.bounds.height - own.y)
+        return target.convert(inTarget, to: nil)
+    }
+
+    /// Whether a screen point is over it.
+    func covers(screenPoint: NSPoint) -> Bool {
+        guard let window, !isHidden, target != nil else { return false }
+        let rect = window.convertToScreen(convert(bounds, to: nil))
+        return rect.contains(screenPoint)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -441,12 +461,7 @@ final class ScaledEventForwarder: NSView {
 
     /// The event's place in the window as the unscaled plugin has it, and the view there.
     private func translated(_ event: NSEvent) -> (location: NSPoint, view: NSView)? {
-        guard let target, let host = target.superview else { return nil }
-        let local = convert(event.locationInWindow, from: nil)
-        // In the plugin's own coordinates (from its top left).
-        let own = NSPoint(x: local.x / scale, y: local.y / scale)
-        let inTarget = target.isFlipped ? own : NSPoint(x: own.x, y: target.bounds.height - own.y)
-        let inWindow = target.convert(inTarget, to: nil)
+        guard let target, let host = target.superview, let inWindow = pluginWindowPoint(event.locationInWindow) else { return nil }
         let view = target.hitTest(host.convert(inWindow, from: nil)) ?? target
         return (inWindow, view)
     }
@@ -500,5 +515,43 @@ final class ScaledEventForwarder: NSView {
         let height = NSScreen.screens.first?.frame.height ?? 0
         cg.location = CGPoint(x: screen.x, y: height - screen.y)
         if let moved = NSEvent(cgEvent: cg) { hit.view.scrollWheel(with: moved) }
+    }
+}
+
+/// Plugins (JUCE's) also read where the mouse is from `NSEvent.mouseLocation` – for hovering,
+/// for which control is under the mouse when a button is let go, for dragging knobs. Over a
+/// plugin scaled as a picture, that place is handed on as the unscaled plugin has it (as its
+/// events are), so it matches what it gets in its events.
+@MainActor
+enum MouseLocationMapping {
+    private static let forwarders = NSHashTable<ScaledEventForwarder>.weakObjects()
+    private static var installed = false
+
+    static func register(_ forwarder: ScaledEventForwarder) {
+        forwarders.add(forwarder)
+        guard !installed else { return }
+        installed = true
+        if let original = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mouseLocation)),
+           let mapped = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mc_mappedMouseLocation)) {
+            method_exchangeImplementations(original, mapped)
+        }
+    }
+
+    static func map(_ screenPoint: NSPoint) -> NSPoint {
+        // While a button is held, the forwarder that got it; else the one under the mouse.
+        let all = forwarders.allObjects
+        guard let forwarder = all.first(where: { $0.isPressed }) ?? all.first(where: { $0.covers(screenPoint: screenPoint) }),
+              let window = forwarder.window,
+              let mapped = forwarder.pluginWindowPoint(window.convertPoint(fromScreen: screenPoint)) else { return screenPoint }
+        return window.convertPoint(toScreen: mapped)
+    }
+}
+
+extension NSEvent {
+    /// After the exchange: answers `mouseLocation` (calling this selector reaches the original).
+    @objc class var mc_mappedMouseLocation: NSPoint {
+        let real = self.mc_mappedMouseLocation
+        guard Thread.isMainThread else { return real }
+        return MainActor.assumeIsolated { MouseLocationMapping.map(real) }
     }
 }

@@ -64,6 +64,9 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 /// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
 /// outputs and what it takes; nothing in a source's), so all faders line up.
 private let stripFooterHeight: CGFloat = 24
+/// Below this panel height the strips' effects lists are hidden (the FX bar with the chain's
+/// power button stays) and the faders take all the room up to it.
+private let stripListsHiddenBelow: CGFloat = 420
 
 /// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
 /// ends, or nil when cancelled.
@@ -485,13 +488,14 @@ struct RenameOnDoubleClick: ViewModifier {
 /// controls around it).
 private struct FaderArea<Content: View>: View {
     @Environment(\.stripTopHeight) private var height
+    @Environment(\.stripPanelHeight) private var panelHeight
     @ViewBuilder let content: Content
 
     var body: some View {
-        // Its height when there is room; in a low mixer shorter, so nothing runs out at the
-        // bottom (it goes before the effects list, which yields first).
+        // Its height when there is room; in a low mixer (effects lists hidden) all the room up
+        // to the FX bar, so nothing runs out at the bottom.
         HStack(alignment: .bottom, spacing: 4) { content }
-            .frame(minHeight: 30, maxHeight: height)
+            .frame(minHeight: 30, maxHeight: panelHeight < stripListsHiddenBelow ? .infinity : height)
             .layoutPriority(1)
     }
 }
@@ -548,6 +552,16 @@ private struct FaderHeightHandle: View {
     }
 
     private var active: Bool { hovering || dragStart != nil }
+}
+
+/// The fader height handle only when the effects lists are shown (else the faders take all the
+/// room anyway).
+private struct FaderHeightHandleIfLists: View {
+    @Environment(\.stripPanelHeight) private var panelHeight
+
+    var body: some View {
+        if panelHeight >= stripListsHiddenBelow { FaderHeightHandle() }
+    }
 }
 
 /// A strip's top part (effects and their views, outputs): what the fader leaves.
@@ -667,7 +681,7 @@ private struct SourceStrip: View {
             SourceInputGain(chainKey: source.chainKey)
             SourceFXList(mix: mix, source: source)
 
-            FaderHeightHandle()
+            FaderHeightHandleIfLists()
             PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
                 model.updateSource(source.id, in: mix.id) { $0.pan = pan }
             }
@@ -802,10 +816,6 @@ private struct StripFXList<Link: View>: View {
     @ViewBuilder let link: () -> Link
     @Environment(\.stripPanelHeight) private var panelHeight
 
-    /// Below this panel height the effects list is hidden (only the FX bar with the chain's
-    /// power button stays): the faders get the room.
-    static var listHiddenBelow: CGFloat { 420 }
-
     var body: some View {
         // The whole chain bypassed: all its effects grayed out, like bypassed ones.
         let chainOff = chainIndex.map { model.isChainBypassed($0) } ?? false
@@ -828,7 +838,7 @@ private struct StripFXList<Link: View>: View {
                 .buttonStyle(.borderless)
                 .help(editorHelp)
             }
-            if panelHeight >= Self.listHiddenBelow {
+            if panelHeight >= stripListsHiddenBelow {
             GeometryReader { geo in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -1035,7 +1045,7 @@ private struct MixStrip: View {
 
             MixFXList(mix: mix)
 
-            FaderHeightHandle()
+            FaderHeightHandleIfLists()
             PanControl(pan: mix.pan, stereo: true) { pan in
                 model.updateMix(mix.id) { $0.pan = pan }
             }
@@ -1120,7 +1130,7 @@ private struct MainMixStrip: View {
 
             MixFXList(mix: model.stereoMix)
 
-            FaderHeightHandle()
+            FaderHeightHandleIfLists()
             PanControl(pan: model.mainMixPan, stereo: true) { model.mainMixPan = $0 }
 
             MuteButton(muted: model.mainMixMuted) { model.mainMixMuted.toggle() }

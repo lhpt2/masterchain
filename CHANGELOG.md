@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units "As a picture": operable – where the mouse is (as plugins read it themselves, e.g.
+  JUCE's for hovering, buttons and knobs) is handed on in the plugin's own coordinates too, like
+  its events.
+- Mixer, effects lists hidden (low mixer): no fader height handle, the faders reach up to the FX
+  bar.
+- Overview columns: gain staging strips over the effect's whole height, as in rows.
 - Combined interfaces (Settings → Audio): several interfaces as one device, "MasterChain Combined"
   (a real aggregate device, also for other applications), in an order of your choice – its outputs
   and inputs are numbered in that order; the clock interface is chosen there. An interface that

@@ -1,23 +1,32 @@
 name: CI
 
+# macOS runner minutes count ten times, so the Mac job runs sparingly:
+# - automatically only for pushes to rust-foundation (the main line; the edition branches get the
+#   same code by merges) that change code, not just documentation;
+# - on any branch by hand (Actions → CI → Run workflow);
+# - only after the Rust tests passed on Linux;
+# - an older run of the same branch still going is cancelled by a newer one.
 on:
   push:
-    branches: [main, minimal, jsfx-graphics, au_support, rust-foundation]
-  pull_request:
+    branches: [rust-foundation]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE*'
+      - 'Screenshots/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    runs-on: macos-15
+  rust-tests:
+    # The shared core, the engine and the app's C interface build and test on Linux too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch submodules (ysfx and its dr_libs; not in the minimal version)
-        run: |
-          if [ -f .gitmodules ]; then
-            git submodule update --init ThirdParty/ysfx
-            git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
-          fi
-      - name: Swift and Rust versions
-        run: swift --version && cargo --version
       - name: Cache Rust builds
         uses: actions/cache@v4
         with:
@@ -28,6 +37,30 @@ jobs:
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Rust tests (shared core and the app's C interface)
         run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi
+
+  build-and-test:
+    needs: rust-tests
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch submodules (ysfx and its dr_libs; not in the minimal version)
+        run: |
+          if [ -f .gitmodules ]; then
+            git submodule update --init ThirdParty/ysfx
+            git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
+          fi
+      - name: Cache Rust and Swift builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            .build
+          key: build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            build-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Package.swift') }}-
       - name: Rust foundation for the app
         run: make rust
       - name: Lint Info.plist and localizations

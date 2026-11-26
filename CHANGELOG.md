@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Racks: each rack (window or overview column) is a place of its own for Audio Unit interfaces;
+  the compact rack offers "Show interface here" when the interface is shown elsewhere (it hid the
+  unit before), the full rack its live preview to click.
 - Overview: a rack in a column has its own compact switch (next to its gain staging switch).
 - Overview: each docked effect has its own gain staging switch (the strips beside its graphics, for
   it alone), kept with the column.

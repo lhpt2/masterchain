@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: dragging with the middle mouse button scrolls the column, row or rack under the mouse
+  (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as
   columns); the stereo mix's chain also as a column's rack and as a single channel strip.
 

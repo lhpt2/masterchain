@@ -63,7 +63,8 @@ private struct EQWindowContent: View {
 final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
     private let window: NSWindow
     private let state: PluginWindowState
-    private let accessory: NSTitlebarAccessoryViewController
+    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
+    private var chrome: PluginWindowChrome?
     private let onClose: () -> Void
     private var observers: [AnyCancellable] = []
     var onChange: (() -> Void)?
@@ -85,7 +86,6 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        accessory = NSTitlebarAccessoryViewController()
         self.onClose = onClose
         super.init()
         window.title = title
@@ -94,46 +94,28 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
         content.sizingOptions = []
         window.contentView = content
         window.contentMinSize = NSSize(width: 240, height: 120)
-        window.isReleasedWhenClosed = false
         window.delegate = self
-        // ⌘-drag moves the window (its content may reach under a minimal title bar).
-        CommandDragMovesWindow.install(on: window)
         window.center()
-
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
-        bar.frame.size = bar.fittingSize
-        accessory.view = bar
-        accessory.layoutAttribute = .trailing
-        accessory.isHidden = !showPlacementControls
-        window.addTitlebarAccessoryViewController(accessory)
-
-        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 92, height: 28)
-        let badgeAccessory = NSTitlebarAccessoryViewController()
-        badgeAccessory.view = badge
-        badgeAccessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(badgeAccessory)
-
-        placement.apply(to: window)
-        observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                placement.apply(to: self.window)
-                onPlacementChange(placement)
-                self.onChange?()
-            }
-        })
+        // A lighter tint than the plugins' (the EQ's curve is colored already).
+        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model, tint: .subtle,
+                                    showPlacementControls: showPlacementControls,
+                                    onHidePlacementControls: onHidePlacementControls,
+                                    onPlacementChange: onPlacementChange,
+                                    onChange: { [weak self] in self?.onChange?() })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    // Grow or shrink by the controls, keeping the top-left corner in place.
+                    // Grow or shrink by the controls: the top stays, and the middle (the strips
+                    // come on both sides, as in every plugin window).
                     var frame = self.window.frame
                     let dw = show ? Self.controlsExtra.width : -Self.controlsExtra.width
                     let dh = show ? Self.controlsExtra.height : -Self.controlsExtra.height
-                    frame.size.width = max(frame.size.width + dw, self.window.minSize.width)
+                    let newWidth = max(frame.size.width + dw, self.window.minSize.width)
+                    frame.origin.x += (frame.size.width - newWidth) / 2
+                    frame.size.width = newWidth
                     let newHeight = max(frame.size.height + dh, self.window.minSize.height)
                     frame.origin.y += frame.size.height - newHeight
                     frame.size.height = newHeight
@@ -143,16 +125,6 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
             }
         })
 
-        // Tinted in the color of its outputs, like the plugin windows.
-        let tint = { [weak self, weak model] in
-            guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .subtle,
-                                 minimal: model.pluginMinimalTitleBar(slotID))
-        }
-        observers.append(model.objectWillChange.sink { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
-        })
-        tint()
     }
 
     var windowState: ChainPreset.WindowState {
@@ -175,7 +147,7 @@ final class EQWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     func setPlacementControlsVisible(_ visible: Bool) {
-        accessory.isHidden = !visible
+        chrome?.setPlacementControlsVisible(visible)
     }
 
     func restoreFrame(_ frame: NSRect) {

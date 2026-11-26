@@ -1,6 +1,6 @@
 [package]
 name = "masterchain-clap-clack"
-description = "CLAP effects for MasterChain on clack-host (a test alternative to masterchain-clap on clap-sys, same API)"
+description = "CLAP effects for MasterChain on clack-host "
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,5 +11,9 @@ name = "masterchain_clap"
 
 [dependencies]
 clack-host = "0.2"
-clack-extensions = { version = "0.2", features = ["clack-host", "params", "state", "latency", "audio-ports"] }
+clack-extensions = { version = "0.2", features = ["clack-host", "params", "state", "latency", "audio-ports", "gui", "log", "thread-check", "timer", "posix-fd"] }
 libc = "0.2"
+
+# Plugin windows on Linux (X11); on macOS the app embeds them.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+x11-dl = "2"

@@ -1,6 +1,8 @@
 //! The CLAP main thread: on macOS the app's main thread (GCD), elsewhere a thread of its own
-//! with a small loop. Plugins' main-thread callbacks they ask for are answered there
-//! ([`wake`]: the loop looks at the instances' flags).
+//! with an event loop – as plugins on Linux (DPF, JUCE, …) need it. There, the loop waits (poll)
+//! on a wake-up pipe, the file descriptors plugins registered and the X11 connection of the
+//! plugin windows, and fires the plugins' timers. Callbacks plugins ask for are answered on the
+//! main thread ([`wake`]).
 
 /// Raw values that are only used on the main thread.
 pub(crate) struct Send_<T>(pub T);
@@ -60,14 +62,15 @@ mod platform {
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
-    use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+    use crate::linux;
+    use std::sync::mpsc::{channel, Receiver, Sender};
     use std::sync::{Mutex, OnceLock};
-    use std::time::Duration;
 
     type Job = Box<dyn FnOnce() + Send>;
 
     struct Handle {
-        jobs: Mutex<Sender<Option<Job>>>,
+        jobs: Mutex<Sender<Job>>,
+        wake: i32,
         thread: std::thread::ThreadId,
     }
 
@@ -75,24 +78,21 @@ mod platform {
 
     fn handle() -> &'static Handle {
         MAIN.get_or_init(|| {
-            let (tx, rx) = channel::<Option<Job>>();
+            let mut fds = [0i32; 2];
+            unsafe {
+                libc::pipe2(fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC);
+            }
+            let (tx, rx) = channel::<Job>();
             let (id_tx, id_rx) = channel();
+            let wake_read = fds[0];
             std::thread::Builder::new()
                 .name("clap-main".into())
                 .spawn(move || {
                     let _ = id_tx.send(std::thread::current().id());
-                    loop {
-                        // Jobs, and every 20 ms the plugins' callback requests.
-                        match rx.recv_timeout(Duration::from_millis(20)) {
-                            Ok(Some(job)) => job(),
-                            Ok(None) | Err(RecvTimeoutError::Timeout) => {}
-                            Err(RecvTimeoutError::Disconnected) => break,
-                        }
-                        crate::answer_callbacks();
-                    }
+                    event_loop(rx, wake_read);
                 })
                 .expect("CLAP main thread");
-            Handle { jobs: Mutex::new(tx), thread: id_rx.recv().expect("CLAP main thread id") }
+            Handle { jobs: Mutex::new(tx), wake: fds[1], thread: id_rx.recv().expect("CLAP main thread id") }
         })
     }
 
@@ -100,23 +100,50 @@ mod platform {
         MAIN.get().is_some_and(|h| h.thread == std::thread::current().id())
     }
 
+    fn poke(h: &Handle) {
+        unsafe {
+            libc::write(h.wake, [1u8].as_ptr() as *const _, 1);
+        }
+    }
+
     pub(crate) fn run<R: Send + 'static, F: FnOnce() -> R + Send + 'static>(f: F) -> R {
         if is_main_thread() {
             return f();
         }
+        let h = handle();
         let (tx, rx) = channel();
         let job: Job = Box::new(move || {
             let _ = tx.send(f());
         });
-        handle().jobs.lock().unwrap().send(Some(job)).expect("CLAP main thread gone");
+        h.jobs.lock().unwrap().send(job).expect("CLAP main thread gone");
+        poke(h);
         rx.recv().expect("CLAP main thread job")
     }
 
+    /// Plugins asked for callbacks (or a window wants resizing): the loop looks soon.
     pub(crate) fn wake() {
         if let Some(h) = MAIN.get() {
-            let _ = h.jobs.lock().unwrap().send(None);
+            poke(h);
+        }
+    }
+
+    fn event_loop(jobs: Receiver<Job>, wake: i32) {
+        loop {
+            // What to wait for: the wake-up pipe, plugins' file descriptors, the X11 connection.
+            let (mut pollfds, timeout) = linux::poll_set(wake);
+            unsafe {
+                libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, timeout);
+            }
+            let mut buffer = [0u8; 64];
+            while unsafe { libc::read(wake, buffer.as_mut_ptr() as *mut _, buffer.len()) } > 0 {}
+            // Jobs from other threads.
+            while let Ok(job) = jobs.try_recv() {
+                job();
+            }
+            linux::after_poll(&pollfds[1..]);
+            crate::answer_callbacks();
         }
     }
 }
 
-pub(crate) use platform::{run, wake};
+pub(crate) use platform::{is_main_thread, run, wake};

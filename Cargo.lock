@@ -1718,6 +1718,7 @@ dependencies = [
  "clack-extensions",
  "clack-host",
  "libc",
+ "x11-dl",
 ]
 
 [[package]]

@@ -5,9 +5,13 @@
 //! thread (`main_thread`) and then shared with the audio thread: parameter changes go through
 //! atomics and reach the plugin as events at the start of the next block; changes the plugin
 //! makes itself come back the same way. Its whole state can be saved and restored, its latency
-//! read. Not here (yet): the plugins' own windows, timers and file descriptors (Linux).
+//! read. Its window: embedded into a view of the app on macOS, an X11 window (ours or its own)
+//! elsewhere; there the main thread also serves the plugins' timers and file descriptors.
 
 use clack_extensions::audio_ports::{AudioPortInfoBuffer, PluginAudioPorts};
+use clack_extensions::gui::{GuiSize, HostGui, HostGuiImpl, PluginGui};
+use clack_extensions::log::{HostLog, HostLogImpl, LogSeverity};
+use clack_extensions::thread_check::{HostThreadCheck, HostThreadCheckImpl};
 use clack_extensions::latency::PluginLatency;
 use clack_extensions::params::{ParamInfoBuffer, ParamInfoFlags, PluginParams};
 use clack_extensions::state::PluginState;
@@ -22,6 +26,8 @@ use std::sync::{Arc, Mutex};
 
 mod main_thread;
 use main_thread::{run, Send_};
+#[cfg(not(target_os = "macos"))]
+mod linux;
 
 /// A plugin as listed in the browser.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,9 +184,23 @@ impl Clap {
 
 // --- Host side --------------------------------------------------------------------------
 
-/// What a plugin instance can ask of us.
+/// What a plugin's window asked for (any thread), looked at on the main thread.
+#[derive(Default)]
+pub(crate) struct GuiFlags {
+    /// The size it asked for (width << 32 | height; 0: none).
+    pub(crate) resize_request: AtomicU64,
+    /// It closed its window itself.
+    pub(crate) closed: AtomicBool,
+}
+
+thread_local! {
+    static AUDIO_THREAD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What a plugin instance can ask of us (any thread).
 pub(crate) struct Shared {
     callback: Arc<AtomicBool>,
+    gui: Arc<GuiFlags>,
 }
 
 impl<'a> SharedHandler<'a> for Shared {
@@ -192,12 +212,117 @@ impl<'a> SharedHandler<'a> for Shared {
     }
 }
 
+impl HostGuiImpl for Shared {
+    fn resize_hints_changed(&self) {}
+
+    fn request_resize(&self, size: GuiSize) -> Result<(), HostError> {
+        self.gui.resize_request.store(((size.width as u64) << 32) | size.height as u64, Ordering::Relaxed);
+        main_thread::wake();
+        Ok(())
+    }
+
+    fn request_show(&self) -> Result<(), HostError> {
+        Ok(())
+    }
+
+    fn request_hide(&self) -> Result<(), HostError> {
+        Ok(())
+    }
+
+    fn closed(&self, _was_destroyed: bool) {
+        self.gui.closed.store(true, Ordering::Relaxed);
+        main_thread::wake();
+    }
+}
+
+impl HostLogImpl for Shared {
+    fn log(&self, severity: LogSeverity, message: &str) {
+        if !AUDIO_THREAD.with(Cell::get) {
+            eprintln!("CLAP plugin ({severity:?}): {message}");
+        }
+    }
+}
+
+impl HostThreadCheckImpl for Shared {
+    fn is_main_thread(&self) -> bool {
+        main_thread::is_main_thread()
+    }
+
+    fn is_audio_thread(&self) -> bool {
+        AUDIO_THREAD.with(Cell::get)
+    }
+}
+
+/// What a plugin instance asks of us on the main thread: timers and file descriptors (Linux).
+pub(crate) struct Main {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    key: u64,
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    index: usize,
+}
+
+impl<'a> MainThreadHandler<'a> for Main {}
+
+#[cfg(not(target_os = "macos"))]
+impl clack_extensions::timer::HostTimerImpl for Main {
+    fn register_timer(&self, period_ms: u32) -> Result<clack_extensions::timer::TimerId, HostError> {
+        Ok(clack_extensions::timer::TimerId(linux::register_timer(self.key, self.index, period_ms)))
+    }
+
+    fn unregister_timer(&self, timer_id: clack_extensions::timer::TimerId) -> Result<(), HostError> {
+        linux::unregister_timer(self.key, self.index, timer_id.0);
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+impl clack_extensions::posix_fd::HostPosixFdImpl for Main {
+    fn register_fd(&self, fd: i32, flags: clack_extensions::posix_fd::FdFlags) -> Result<(), HostError> {
+        linux::register_fd(self.key, self.index, fd, flags);
+        Ok(())
+    }
+
+    fn modify_fd(&self, fd: i32, flags: clack_extensions::posix_fd::FdFlags) -> Result<(), HostError> {
+        linux::modify_fd(self.key, self.index, fd, flags);
+        Ok(())
+    }
+
+    fn unregister_fd(&self, fd: i32) -> Result<(), HostError> {
+        linux::unregister_fd(self.key, self.index, fd);
+        Ok(())
+    }
+}
+
 pub(crate) struct Host;
 
 impl HostHandlers for Host {
     type Shared<'a> = Shared;
-    type MainThread<'a> = ();
+    type MainThread<'a> = Main;
     type AudioProcessor<'a> = ();
+
+    fn declare_extensions(builder: &mut HostExtensions<Self>, _shared: &Self::Shared<'_>) {
+        builder.register::<HostGui>().register::<HostLog>().register::<HostThreadCheck>();
+        #[cfg(not(target_os = "macos"))]
+        builder.register::<clack_extensions::timer::HostTimer>().register::<clack_extensions::posix_fd::HostPosixFd>();
+    }
+}
+
+/// Main thread: `f` with one of a plugin's instances (None: it isn't there).
+pub(crate) fn with_instance<R>(key: u64, index: usize, f: impl FnOnce(&mut PluginInstance<Host>) -> R) -> Option<R> {
+    // Taken out while the plugin runs, so it may call back into us.
+    let mut instance = REGISTRY.with(|r| {
+        let mut r = r.borrow_mut();
+        let list = r.instances.get_mut(&key)?;
+        (index < list.len()).then(|| list.remove(index))
+    })?;
+    let result = f(&mut instance);
+    REGISTRY.with(|r| {
+        if let Some(list) = r.borrow_mut().instances.get_mut(&key) {
+            let at = index.min(list.len());
+            list.insert(at, instance);
+        }
+    });
+    Some(result)
 }
 
 /// Main thread: the instances that asked for a callback get it.
@@ -244,6 +369,8 @@ pub struct Plugin {
     audio: UnsafeCell<Vec<Audio>>,
     events: UnsafeCell<(EventBuffer, EventBuffer)>,
     steady_time: Cell<u64>,
+    /// What its window asked for.
+    gui: Arc<GuiFlags>,
 }
 
 // Used by one thread at a time for processing (the audio thread); everything else is atomics
@@ -260,8 +387,10 @@ impl Plugin {
         let host_info = HostInfo::new("MasterChain", "MasterChain", "", "0.1").map_err(|e| e.to_string())?;
         let key = NEXT_KEY.fetch_add(1, Ordering::Relaxed);
 
-        let make = |flag: Arc<AtomicBool>| -> Result<PluginInstance<Host>, String> {
-            PluginInstance::<Host>::new(|_| Shared { callback: flag }, |_| (), &entry, &plugin_id, &host_info)
+        let gui = Arc::new(GuiFlags::default());
+        let make = |flag: Arc<AtomicBool>, index: usize| -> Result<PluginInstance<Host>, String> {
+            let gui = gui.clone();
+            PluginInstance::<Host>::new(move |_| Shared { callback: flag, gui }, move |_| Main { key, index }, &entry, &plugin_id, &host_info)
                 .map_err(|e| format!("{} couldn't be started ({e:?}).", description.name))
         };
         let ports = |instance: &mut PluginInstance<Host>, input: bool| -> Vec<u32> {
@@ -272,7 +401,7 @@ impl Plugin {
         };
 
         let first_flag = Arc::new(AtomicBool::new(false));
-        let mut first = make(first_flag.clone())?;
+        let mut first = make(first_flag.clone(), 0)?;
         let (input_ports, output_ports) = (ports(&mut first, true), ports(&mut first, false));
         let (inputs, outputs) = (input_ports.first().copied().unwrap_or(0), output_ports.first().copied().unwrap_or(0));
         if inputs == 0 || outputs == 0 {
@@ -281,7 +410,7 @@ impl Plugin {
         let mut instances = vec![(first, first_flag)];
         if inputs == 1 && outputs == 1 {
             let flag = Arc::new(AtomicBool::new(false));
-            instances.push((make(flag.clone())?, flag)); // mono: one per channel
+            instances.push((make(flag.clone(), 1)?, flag)); // mono: one per channel
         }
 
         // Its state, then the parameters as they are now.
@@ -369,6 +498,7 @@ impl Plugin {
             audio: UnsafeCell::new(audio),
             events: UnsafeCell::new((EventBuffer::with_capacity(512), EventBuffer::with_capacity(512))),
             steady_time: Cell::new(0),
+            gui,
         };
         // Saved values (without a state) go to the plugin with the first block.
         if state.is_none() {
@@ -425,49 +555,108 @@ impl Plugin {
         })
     }
 
-    /// Plugin windows: not in this variant.
+    /// Whether the plugin has a window MasterChain can show (macOS: embedded; else X11).
     pub fn has_gui(&self) -> bool {
-        false
+        let key = self.key;
+        run(move || {
+            with_instance(key, 0, |instance| {
+                let handle = instance.plugin_handle();
+                let Some(gui) = handle.get_extension::<PluginGui>() else { return false };
+                #[cfg(target_os = "macos")]
+                return gui.is_api_supported(&handle, clack_extensions::gui::GuiConfiguration { api_type: clack_extensions::gui::GuiApiType::COCOA, is_floating: false });
+                #[cfg(not(target_os = "macos"))]
+                return linux::has_gui(&gui, &handle);
+            })
+            .unwrap_or(false)
+        })
     }
 
-    pub fn open_gui(&self, _title: &str) -> Result<(), String> {
-        Err("Plugin windows aren't supported by the clack-host variant.".into())
+    /// Opens the plugin's window (not on macOS: there it is embedded, see `open_gui_in`).
+    pub fn open_gui(&self, title: &str) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        {
+            let _ = title;
+            Err("On macOS a CLAP plugin's window is embedded into a view of the app.".into())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let (key, title, flags) = (self.key, title.to_string(), self.gui.clone());
+            run(move || linux::open_gui(key, &title, flags))
+        }
     }
 
-    pub fn close_gui(&self) {}
+    pub fn close_gui(&self) {
+        let key = self.key;
+        #[cfg(target_os = "macos")]
+        run(move || mac::close_gui(key));
+        #[cfg(not(target_os = "macos"))]
+        run(move || linux::close_gui(key));
+    }
 
     pub fn gui_open(&self) -> bool {
-        false
+        let key = self.key;
+        #[cfg(target_os = "macos")]
+        return run(move || mac::gui_open(key));
+        #[cfg(not(target_os = "macos"))]
+        return run(move || linux::gui_open(key));
     }
 
-    /// macOS: plugin windows aren't in this variant yet (the same API as masterchain-clap).
+    /// macOS: puts the plugin's window into `parent` (an NSView, main thread) and shows it;
+    /// returns its size in points.
     #[cfg(target_os = "macos")]
-    pub fn open_gui_in(&self, _parent: *mut std::ffi::c_void) -> Result<(u32, u32), String> {
-        Err("Plugin windows aren't supported by the clack-host variant.".into())
+    pub fn open_gui_in(&self, parent: *mut std::ffi::c_void) -> Result<(u32, u32), String> {
+        let (key, parent, flags) = (self.key, Send_(parent), self.gui.clone());
+        run(move || {
+            let parent = parent;
+            mac::open_gui_in(key, parent.0, flags)
+        })
     }
 
+    /// macOS: whether the user may resize the plugin's window.
     #[cfg(target_os = "macos")]
     pub fn gui_can_resize(&self) -> bool {
-        false
+        let key = self.key;
+        run(move || {
+            with_instance(key, 0, |instance| {
+                let handle = instance.plugin_handle();
+                handle.get_extension::<PluginGui>().is_some_and(|gui| gui.can_resize(&handle))
+            })
+            .unwrap_or(false)
+        })
     }
 
+    /// macOS: asks the plugin's window for this size; the size it took, or None.
     #[cfg(target_os = "macos")]
-    pub fn set_gui_size(&self, _width: u32, _height: u32) -> Option<(u32, u32)> {
-        None
+    pub fn set_gui_size(&self, width: u32, height: u32) -> Option<(u32, u32)> {
+        let key = self.key;
+        run(move || {
+            with_instance(key, 0, |instance| {
+                let handle = instance.plugin_handle();
+                let gui = handle.get_extension::<PluginGui>()?;
+                let wanted = GuiSize { width, height };
+                let size = gui.adjust_size(&handle, wanted).unwrap_or(wanted);
+                gui.set_size(&handle, size).ok().map(|_| (size.width, size.height))
+            })
+            .flatten()
+        })
     }
 
+    /// macOS: the size the plugin asked its window to have since the last call.
     #[cfg(target_os = "macos")]
     pub fn take_gui_resize_request(&self) -> Option<(u32, u32)> {
-        None
+        let packed = self.gui.resize_request.swap(0, Ordering::Relaxed);
+        (packed != 0).then(|| ((packed >> 32) as u32, packed as u32))
     }
 
+    /// macOS: whether the plugin closed its window itself since the last call.
     #[cfg(target_os = "macos")]
     pub fn take_gui_closed(&self) -> bool {
-        false
+        self.gui.closed.swap(false, Ordering::Relaxed)
     }
 
     /// Audio thread only: processes a stereo block in place.
     pub fn process(&self, left: &mut [f32], right: &mut [f32]) {
+        AUDIO_THREAD.with(|a| a.set(true));
         let frames = left.len().min(right.len());
         // SAFETY: only the audio thread processes.
         let (audio, (events_in, events_out)) = unsafe { (&mut *self.audio.get(), &mut *self.events.get()) };
@@ -550,6 +739,14 @@ impl Drop for Plugin {
         let key = self.key;
         run(move || {
             let processors = processors;
+            // Its window first, then its timers and file descriptors.
+            #[cfg(target_os = "macos")]
+            mac::close_gui(key);
+            #[cfg(not(target_os = "macos"))]
+            {
+                linux::close_gui(key);
+                linux::forget(key);
+            }
             let mut instances = REGISTRY.with(|r| {
                 let mut r = r.borrow_mut();
                 r.callbacks.remove(&key);
@@ -560,6 +757,60 @@ impl Drop for Plugin {
                 instance.deactivate(processor.into_stopped());
             }
         });
+    }
+}
+
+/// macOS: the plugin's window embedded into a view of the app.
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use clack_extensions::gui::{GuiApiType, GuiConfiguration, Window};
+    use std::collections::HashSet;
+
+    thread_local! {
+        /// Plugins whose window is open (main thread).
+        static OPEN: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
+    }
+
+    pub(crate) fn open_gui_in(key: u64, parent: *mut std::ffi::c_void, flags: Arc<GuiFlags>) -> Result<(u32, u32), String> {
+        if gui_open(key) {
+            close_gui(key);
+        }
+        let size = with_instance(key, 0, |instance| -> Result<(u32, u32), String> {
+            let handle = instance.plugin_handle();
+            let gui = handle.get_extension::<PluginGui>().ok_or("The plugin has no window.")?;
+            gui.create(&handle, GuiConfiguration { api_type: GuiApiType::COCOA, is_floating: false })
+                .map_err(|_| "The plugin's window couldn't be made.".to_string())?;
+            let size = gui.get_size(&handle).unwrap_or(GuiSize { width: 400, height: 300 });
+            // SAFETY: the view stays until the window is closed (`close_gui`), as the app ensures.
+            if unsafe { gui.set_parent(&handle, Window::from_cocoa_nsview(parent)) }.is_err() {
+                gui.destroy(&handle);
+                return Err("The plugin's window couldn't be put into the window.".into());
+            }
+            let _ = gui.show(&handle);
+            Ok((size.width.max(1), size.height.max(1)))
+        })
+        .ok_or("The plugin isn't loaded.")??;
+        flags.closed.store(false, Ordering::Relaxed);
+        OPEN.with(|o| o.borrow_mut().insert(key));
+        Ok(size)
+    }
+
+    pub(crate) fn close_gui(key: u64) {
+        if !OPEN.with(|o| o.borrow_mut().remove(&key)) {
+            return;
+        }
+        with_instance(key, 0, |instance| {
+            let handle = instance.plugin_handle();
+            if let Some(gui) = handle.get_extension::<PluginGui>() {
+                let _ = gui.hide(&handle);
+                gui.destroy(&handle);
+            }
+        });
+    }
+
+    pub(crate) fn gui_open(key: u64) -> bool {
+        OPEN.with(|o| o.borrow().contains(&key))
     }
 }
 
@@ -623,6 +874,35 @@ mod tests {
         let (mut l, mut r) = (vec![0.5f32; 4096], vec![0.5f32; 4096]);
         third.process(&mut l, &mut r);
         assert!((l[4000] - 0.25).abs() < 0.03, "{}", l[4000]);
+    }
+
+    /// Its window (when there's a display), with its timers running meanwhile.
+    #[test]
+    fn three_band_eq_window() {
+        let mut clap = Clap::new();
+        let Some(eq) = clap.effects().into_iter().find(|d| d.name == "3 Band EQ") else {
+            eprintln!("3 Band EQ not installed – skipped");
+            return;
+        };
+        let plugin = clap.instantiate(&eq.id, 48_000.0, 256, &[], None).unwrap();
+        assert!(plugin.has_gui());
+        if std::env::var_os("DISPLAY").is_none() {
+            eprintln!("no display – window skipped");
+            return;
+        }
+        plugin.open_gui("3 Band EQ – test").unwrap();
+        for _ in 0..10 {
+            let (mut l, mut r) = (vec![0.5f32; 512], vec![0.5f32; 512]);
+            plugin.process(&mut l, &mut r);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(plugin.gui_open());
+        plugin.close_gui();
+        assert!(!plugin.gui_open());
+        // Open again, then dropped with the window open.
+        plugin.open_gui("3 Band EQ – again").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(plugin);
     }
 }
 

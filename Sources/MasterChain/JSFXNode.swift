@@ -51,6 +51,34 @@ final class JSFXNode: EffectNode {
         super.init()
     }
 
+    /// The plugin's whole state (sliders and its own `@serialize` data), as ysfx saves it.
+    func savedState() -> (sliders: [Int: Double], data: Data)? {
+        guard let state = ysfx_save_state(fx) else { return nil }
+        defer { ysfx_state_free(state) }
+        var sliders: [Int: Double] = [:]
+        for i in 0..<Int(state.pointee.slider_count) {
+            let slider = state.pointee.sliders[i]
+            sliders[Int(slider.index)] = slider.value
+        }
+        let data = state.pointee.data.map { Data(bytes: $0, count: Int(state.pointee.data_size)) } ?? Data()
+        return (sliders, data)
+    }
+
+    /// Loads a whole state (its `@serialize` data – the settings of plugins like ReEQ – too).
+    func loadState(sliders: [Int: Double], data: Data) {
+        let entries = sliders.sorted { $0.key < $1.key }.map { ysfx_state_slider_t(index: UInt32($0.key), value: $0.value) }
+        var bytes = [UInt8](data)
+        entries.withUnsafeBufferPointer { buffer in
+            bytes.withUnsafeMutableBufferPointer { raw in
+                var state = ysfx_state_t(sliders: UnsafeMutablePointer(mutating: buffer.baseAddress),
+                                         slider_count: UInt32(buffer.count),
+                                         data: raw.isEmpty ? nil : raw.baseAddress, data_size: raw.count)
+                _ = ysfx_load_state(fx, &state)
+            }
+        }
+        for (index, value) in sliders { sentValues[index] = value }
+    }
+
     deinit {
         // Main thread; a chain that still runs the effect keeps it until it is replaced.
         mc_jsfx_free(jsfx)

@@ -466,6 +466,9 @@ struct EffectsEditorView: View {
                 .disabled(index == 0)
             Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
                 .disabled(index == chain.count - 1)
+            #if !MINIMAL
+            EffectTransferMenus(slotID: slot.id, from: pair)
+            #endif
             Divider()
             #if MINIMAL
             if slot.eqProfileID == nil {
@@ -1080,5 +1083,48 @@ struct ScrollWheelCatcher: NSViewRepresentable {
 
     func updateNSView(_ view: CatcherView, context: Context) {
         view.action = action
+    }
+}
+
+/// "Move to ▸" and "Duplicate to ▸" for an effect: every chain there is – the outputs', the
+/// sources', the mixes', the stereo mix's (at its end).
+struct EffectTransferMenus: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+    /// The chain it is in.
+    let from: Int
+
+    var body: some View {
+        Menu("Move to") { targets(copy: false) }
+        Menu("Duplicate to") { targets(copy: true) }
+    }
+
+    @ViewBuilder
+    private func targets(copy: Bool) -> some View {
+        let chains = allChains
+        ForEach(Array(chains.enumerated()), id: \.offset) { _, entry in
+            if entry.index < 0 {
+                Divider()
+            } else {
+                Button(entry.name) { model.transferSlot(slotID, from: from, to: entry.index, before: nil, copy: copy) }
+                    .disabled(!copy && entry.index == from)
+            }
+        }
+    }
+
+    /// The chains, grouped (a negative index: a divider between the groups).
+    private var allChains: [(index: Int, name: String)] {
+        var list: [(Int, String)] = model.chainPairs.map { ($0, String(localized: "Outputs \(model.pairLabel($0))")) }
+        let sources = model.mixSources.compactMap { source in
+            model.chainIndex(ofSourceChain: source.chainKey).map { ($0, model.sourceName(source.kind)) }
+        }
+        if !sources.isEmpty { list.append((-1, "")); list += sources }
+        let mixes = model.inputMixes.enumerated().compactMap { index, mix in
+            model.mixChain(of: mix.id).map { ($0, model.mixName(index)) }
+        }
+        list.append((-2, ""))
+        list += mixes
+        list.append((RouterModel.stereoMixChain, String(localized: "Stereo mix")))
+        return list
     }
 }

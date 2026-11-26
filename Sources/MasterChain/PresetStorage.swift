@@ -1,10 +1,12 @@
 import Foundation
 import MasterChainCore
 
-/// A JSFX preset: a name and slider values.
+/// A JSFX preset: a name, slider values and the plugin's own saved data (`@serialize` – where
+/// plugins like ReEQ keep their settings; empty for most).
 struct JSFXPreset: Identifiable, Hashable {
     var name: String
     var sliders: [Int: Double]
+    var data: Data = Data()
     var id: String { name }
 }
 

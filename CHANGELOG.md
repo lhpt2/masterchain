@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- JSFX: the plugin's own saved data (`@serialize` – where plugins like ReEQ keep their settings) is
+  saved with presets and loaded from them, and kept with the effect (chains, scenes, between
+  launches); before, ReEQ's presets saved and loaded nothing.
 - Effects' context menus (effects window, mixer, rack, overview): "Move to" and "Duplicate to" any
   chain – outputs, sources, mixes, stereo mix.
 - Combined interfaces: interfaces and channels (added, removed, put elsewhere, the clock) are edited

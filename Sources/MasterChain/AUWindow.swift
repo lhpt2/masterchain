@@ -199,10 +199,15 @@ final class AUWindowContentView: NSView {
     /// size and is scaled instead: it sits in a container whose bounds are this size while its
     /// frame follows the window (AppKit scales drawing and mouse coordinates accordingly).
     var pluginSize = NSSize(width: 480, height: 320)
-    private let scaler = NSView()
+    /// Flipped: the plugin's own place starts at the top left (as shown), so scaled down it
+    /// reaches down into the window, not up out of it (plugins check that they are in a window).
+    private let scaler = TopLeftView()
     private var frameObserver: NSObjectProtocol?
     /// Called when the plugin changed its view's size itself.
     var onPluginResize: (() -> Void)?
+
+    /// The last plugin places made (for "Copy diagnostics").
+    static let all = NSHashTable<AUWindowContentView>.weakObjects()
     /// How the plugin is scaled to the space (see `AUScaling`).
     var scaling: AUScaling = .automatic {
         didSet { if scaling != oldValue { layoutParts() } }
@@ -288,6 +293,7 @@ final class AUWindowContentView: NSView {
         right = rightHost
         self.showStrips = showStrips
         super.init(frame: .zero)
+        Self.all.add(self)
         // Nothing drawn outside (an unscaled plugin larger than its place).
         wantsLayer = true
         layer?.masksToBounds = true
@@ -481,7 +487,11 @@ final class ScaledEventForwarder: NSView {
     }
 
     private func press(_ event: NSEvent, _ send: (NSView, NSEvent) -> Void) {
-        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
+        guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else {
+            PluginDiagnostics.note("press \(event.type.rawValue) at \(event.locationInWindow): NOT translated (target \(target.map { String(describing: type(of: $0)) } ?? "nil"), shown \(shownTarget != nil))")
+            return
+        }
+        PluginDiagnostics.note("press \(event.type.rawValue) at \(event.locationInWindow) → \(hit.location) on \(type(of: hit.view)), scale \(scale)")
         lastLocation = hit.location
         pressed = hit.view
         send(hit.view, copy)
@@ -492,7 +502,11 @@ final class ScaledEventForwarder: NSView {
         // still down and take no further clicks).
         defer { if release { pressed = nil } }
         guard let copy = mouseEvent(event, at: translated(event)?.location ?? lastLocation) else { return }
-        guard let view = pressed ?? translated(event)?.view else { return }
+        guard let view = pressed ?? translated(event)?.view else {
+            PluginDiagnostics.note("follow \(event.type.rawValue): no view")
+            return
+        }
+        if release { PluginDiagnostics.note("release \(event.type.rawValue) → \(copy.locationInWindow) on \(type(of: view))") }
         send(view, copy)
     }
 
@@ -561,6 +575,7 @@ enum MouseLocationMapping {
     }
 
     static func map(_ screenPoint: NSPoint) -> NSPoint {
+        PluginDiagnostics.mouseLocationCalls += 1
         // While a button is held, the forwarder that got it; else the one under the mouse.
         let all = forwarders.allObjects
         guard let forwarder = all.first(where: { $0.isPressed }) ?? all.first(where: { $0.covers(screenPoint: screenPoint) }),
@@ -577,4 +592,44 @@ extension NSEvent {
         guard Thread.isMainThread else { return real }
         return MainActor.assumeIsolated { MouseLocationMapping.map(real) }
     }
+}
+
+/// What happened with a plugin scaled as a picture (to find out why it doesn't take a click):
+/// the last events handed on, how often the plugin asked where the mouse is, the views and
+/// their layers. Copied by "Copy diagnostics" in a plugin window's scaling menu.
+@MainActor
+enum PluginDiagnostics {
+    private static var lines: [String] = []
+    static var mouseLocationCalls = 0
+
+    static func note(_ line: String) {
+        lines.append(line)
+        if lines.count > 40 { lines.removeFirst(lines.count - 40) }
+    }
+
+    /// The report for a view (the plugin's place): its views with frames, bounds and layers.
+    static func report(for root: NSView?) -> String {
+        var out = ["MasterChain plugin diagnostics", "mouseLocation asked (mapped): \(mouseLocationCalls)", "--- events"]
+        out += lines
+        out.append("--- views")
+        func walk(_ view: NSView, _ depth: Int) {
+            let layer = view.layer
+            let indent = String(repeating: "  ", count: depth)
+            out.append("\(indent)\(type(of: view)) frame \(view.frame) bounds \(view.bounds) flipped \(view.isFlipped) hidden \(view.isHidden)"
+                       + (layer.map { " layer \(type(of: $0)) frame \($0.frame) bounds \($0.bounds) anchor \($0.anchorPoint) transform \($0.affineTransform()) sublayerT \(CATransform3DIsIdentity($0.sublayerTransform) ? "id" : "set")" } ?? ""))
+            if depth < 8 { for sub in view.subviews { walk(sub, depth + 1) } }
+        }
+        if let root { walk(root, 0) }
+        return out.joined(separator: "\n")
+    }
+
+    static func copy(for root: NSView?) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report(for: root), forType: .string)
+    }
+}
+
+/// A view with its origin at the top left.
+final class TopLeftView: NSView {
+    override var isFlipped: Bool { true }
 }

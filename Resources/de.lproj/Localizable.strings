@@ -839,3 +839,5 @@
 "All channels of the interfaces, one after the other (replaces both lists)" = "Alle Kanäle der Interfaces nacheinander (ersetzt beide Listen)";
 "The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere. A name of your own replaces the interface's everywhere." = "Die eigenen Kanäle des kombinierten Geräts, nummeriert wie aufgelistet – egal, was die Interfaces haben. Ein Platzhalter oder ein Interface-Kanal, der nicht da ist, spielt nirgends. Ein eigener Name ersetzt den des Interfaces überall.";
 "Placeholder" = "Platzhalter";
+"Copy diagnostics" = "Diagnose kopieren";
+"Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)" = "Kopiert, was mit der Oberfläche des Plugins passiert ist (um herauszufinden, warum sie keine Klicks annimmt)";

@@ -400,12 +400,22 @@ The plugin browser lists the CLAP effects in `~/Library/Audio/Plug-Ins/CLAP`,
 version: bypass, gain staging, dry/wet with their latency, Out = In. Their parameters are sliders
 (menus for named values) in the effects window and under *Controls* in the rack; their whole
 state (CLAP state extension) is saved with the slot, chains and scenes – in the Linux version's
-format, so chains move between the two. Not yet on the Mac: the plugins' own windows.
+format, so chains move between the two. Their own interfaces show in their window, in the
+effects window (*Interface | Controls*), the rack and the mixer – one place at a time (CLAP gives
+a plugin one interface), filling the width there (resizable ones take it, the others are scaled).
 
 A plugin installed both as Audio Unit and as CLAP can switch format in place (*Use the CLAP
 version* / *Use the Audio Unit version* in the effect's context menu; offered in the effects
 window when the plugin of a loaded chain or scene isn't installed here, but its other format is).
 Its whole state carries over for plugins made with JUCE, else its parameters by name.
+
+### Rules for applications
+
+**Rules…** (in the mixer, the menu and Settings → Windows) tells MasterChain what to do with an
+application on its own: *Leave out of the stereo mix* (it plays as without MasterChain), or
+*Into* a mix (or into the stereo mix with settings of its own) as soon as it plays – optionally
+with a saved chain, which it gets when its chain is still empty. A rule acts once per launch of
+the application; taking it out of the mix by hand sticks until it starts again.
 
 ### Input mixer
 

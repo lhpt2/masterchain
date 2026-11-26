@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Rules for applications (a window of their own: the mixer's "Rules…", the menu, Settings →
+  Windows): leave an application out of the stereo mix (it plays as without MasterChain), or put
+  it into a mix – or into the stereo mix with settings of its own – as soon as it plays, with a
+  saved chain if you like (when its chain is still empty). A rule acts once per launch of the
+  application, so taking it out by hand sticks.
 - CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
   width there is: resizable plugins get that size, the others are scaled (keeping their
   proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,

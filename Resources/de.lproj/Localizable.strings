@@ -802,3 +802,7 @@
 "Input %lld (placeholder)" = "Eingang %lld (Platzhalter)";
 "Output %lld (placeholder)" = "Ausgang %lld (Platzhalter)";
 "%@ (not there)" = "%@ (nicht da)";
+"Channels of the combined device" = "Kanäle des kombinierten Geräts";
+"All channels of the interfaces, one after the other (replaces both lists)" = "Alle Kanäle der Interfaces nacheinander (ersetzt beide Listen)";
+"The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere. A name of your own replaces the interface's everywhere." = "Die eigenen Kanäle des kombinierten Geräts, nummeriert wie aufgelistet – egal, was die Interfaces haben. Ein Platzhalter oder ein Interface-Kanal, der nicht da ist, spielt nirgends. Ein eigener Name ersetzt den des Interfaces überall.";
+"Placeholder" = "Platzhalter";

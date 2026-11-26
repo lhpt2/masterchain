@@ -474,7 +474,10 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         isOverlay = overlay
         if let window {
             if overlay {
-                window.level = .floating
+                // A normal level (in front because MasterChain comes to the front): plugins' own
+                // pop-up menus and dialogs (separate windows, e.g. JUCE's) must come above it –
+                // at a raised level they opened behind it and held on to the mouse.
+                window.level = .normal
                 window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
                 setOverlayLook(true)
                 // On the screen with the mouse, in its middle, over the dimmed screen; fading in.
@@ -693,7 +696,7 @@ private final class OverlayBackdrop: NSWindow {
         backgroundColor = NSColor.black.withAlphaComponent(0.28)
         isOpaque = false
         hasShadow = false
-        level = .floating
+        level = .normal
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isReleasedWhenClosed = false
     }

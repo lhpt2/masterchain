@@ -76,13 +76,19 @@ struct PluginScaleToggle: View {
     var body: some View {
         #if AUDIO_UNITS
         if case .audioUnit = model.locateSlot(slotID)?.slot.kind {
-            Toggle(isOn: Binding(get: { !model.audioUnitScales(slotID) },
-                                 set: { model.setAudioUnitScales(!$0, for: slotID) })) {
-                Image(systemName: "1.magnifyingglass")
+            Menu {
+                Picker("Interface scaling", selection: Binding(get: { model.audioUnitScaling(slotID) },
+                                                               set: { model.setAudioUnitScaling($0, for: slotID) })) {
+                    ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
             }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Show the plugin's interface at its own size, not scaled (for plugins that draw wrongly when scaled)")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("How the plugin's interface is scaled (for plugins that draw wrongly when scaled)")
         }
         #endif
     }

@@ -774,6 +774,10 @@
 "Rules for applications" = "Regeln für Apps";
 "Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings" = "Effektfenster, Rack, Mixer, Routing-Matrix, Audio-Graph, Regeln oder Einstellungen öffnen";
 "More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)" = "Mehr: ruhende MasterChain-Geräte, Graph, Regeln für Apps, Audioprozesse (Diagnose)";
-"Scale the interface" = "Oberfläche skalieren";
-"Off: the plugin's interface at its own size everywhere (for plugins that draw wrongly when scaled)" = "Aus: die Oberfläche des Plugins überall in ihrer eigenen Größe (für Plugins, die skaliert falsch zeichnen)";
-"Show the plugin's interface at its own size, not scaled (for plugins that draw wrongly when scaled)" = "Oberfläche des Plugins in ihrer eigenen Größe zeigen, nicht skaliert (für Plugins, die skaliert falsch zeichnen)";
+"Interface scaling" = "Skalierung der Oberfläche";
+"Automatic" = "Automatisch";
+"Standard" = "Standard";
+"As a picture (JUCE plugins)" = "Als Bild (JUCE-Plugins)";
+"Own size (not scaled)" = "Eigene Größe (nicht skaliert)";
+"How the plugin's interface is scaled: Automatic chooses; As a picture for plugins that draw at their own size when scaled (JUCE ones); Own size: not at all" = "Wie die Oberfläche des Plugins skaliert wird: Automatisch wählt selbst; Als Bild für Plugins, die skaliert trotzdem in ihrer eigenen Größe zeichnen (JUCE-Plugins); Eigene Größe: gar nicht";
+"How the plugin's interface is scaled (for plugins that draw wrongly when scaled)" = "Wie die Oberfläche des Plugins skaliert wird (für Plugins, die skaliert falsch zeichnen)";

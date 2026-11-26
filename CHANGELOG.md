@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview: rows besides columns – their effects side by side, as high as the space above the mixer
+  (or the window's bottom without it), their width dragged like a column's. The mixer half can be
+  hidden.
 - Rack zoom menu (magnifier): Interface, Controls, or Interface and controls (one below the
   other) per effect and place. Not chosen: the interface where it is shown or first loads, else the
   controls. Interface takes the interface there; Controls frees it for other places (Full).

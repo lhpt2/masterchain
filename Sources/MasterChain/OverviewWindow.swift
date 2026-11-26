@@ -19,6 +19,8 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     var showsRack: Bool { rackPair != nil || rackChain != nil }
     /// The rack's gain staging strips (In left, Out right of each effect): its own switch.
     var rackGainStaging: Bool?
+    /// The docked effects that show their gain staging strips (each its own switch).
+    var gainStaging: [UUID]?
 
     static let defaultWidth: Double = 320
     static let minWidth: Double = 180
@@ -307,7 +309,15 @@ private struct OverviewColumnView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(slots, id: \.slot.id) { entry in
-                        OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)")
+                        OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
+                                       showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true) { on in
+                            update { column in
+                                var ids = column.gainStaging ?? []
+                                ids.removeAll { $0 == entry.slot.id }
+                                if on { ids.append(entry.slot.id) }
+                                column.gainStaging = ids
+                            }
+                        }
                             .dropDestination(for: String.self) { items, _ in drop(items, before: entry.slot.id) }
                     }
                     if slots.isEmpty {
@@ -397,6 +407,9 @@ private struct OverviewPlugin: View {
     let pair: Int
     let slot: EffectSlot
     let place: String
+    /// Its In/Out strips beside the graphics (its own switch in the column).
+    let showsGainStaging: Bool
+    let onGainStaging: (Bool) -> Void
 
     var body: some View {
         let color = model.pairColorValue(pair)
@@ -410,6 +423,12 @@ private struct OverviewPlugin: View {
                     .lineLimit(1)
                     .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
                 Spacer(minLength: 0)
+                Toggle(isOn: Binding(get: { showsGainStaging }, set: { onGainStaging($0) })) {
+                    Image(systemName: "gauge.with.needle")
+                }
+                .toggleStyle(.button)
+                .controlSize(.mini)
+                .help("Input/output gain and level meters beside this effect")
                 if model.canOpenWindow(slot.id) {
                     Button { model.openJSFXGraphics(slot.id) } label: { Image(systemName: "macwindow") }
                         .buttonStyle(.borderless)
@@ -424,8 +443,20 @@ private struct OverviewPlugin: View {
             }
             // Dragged by its name: to another place in a column, or another column.
             .modifier(EffectDragSource(pair: pair, slot: slot, name: model.slotName(slot)))
-            graphics
-                .opacity(slot.bypassed ? 0.5 : 1)
+            if showsGainStaging {
+                // In left, Out right, as in the plugin windows.
+                HStack(alignment: .top, spacing: 4) {
+                    GainStagingSideStrip(slotID: slot.id, side: .input)
+                    graphics
+                        .opacity(slot.bypassed ? 0.5 : 1)
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                    GainStagingSideStrip(slotID: slot.id, side: .output)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                graphics
+                    .opacity(slot.bypassed ? 0.5 : 1)
+            }
         }
         .padding(6)
         .padding(.leading, 3)

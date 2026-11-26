@@ -1986,6 +1986,7 @@ final class RouterModel: ObservableObject {
                                                                        reduceGraphics: reduceGraphics, rackCompact: rackCompact,
                                                                        showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue))
         scene.settings = currentSettings()
+        scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
         do {
             try scene.encoded().write(to: url, options: .atomic)
@@ -2031,6 +2032,8 @@ final class RouterModel: ObservableObject {
         if !choice.parts.contains(.display) { state.display = nil }
         if !choice.parts.contains(.mixer) { state.mixer = nil }
         if !choice.parts.contains(.capture) { state.capture = nil }
+        // Your channel names go with the outputs (always kept explicitly).
+        if choice.parts.contains(.outputs) { state.channelNames = ChannelNaming.exported }
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
@@ -2186,6 +2189,10 @@ final class RouterModel: ObservableObject {
         // A settings scene: only the settings (the setup stays as it is).
         if state.settingsOnly == true {
             applySettings(from: state)
+            if let names = state.channelNames {
+                ChannelNaming.imported(names)
+                refreshDevices()
+            }
             return
         }
         var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
@@ -2239,6 +2246,10 @@ final class RouterModel: ObservableObject {
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
         if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
+        if parts.contains(.outputs), let names = state.channelNames {
+            ChannelNaming.imported(names)
+            refreshDevices()
+        }
         if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
             for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
@@ -2279,7 +2290,7 @@ final class RouterModel: ObservableObject {
     /// A scene part's name in the dialogs.
     private static func title(of part: ScenePart) -> String {
         switch part {
-        case .outputs: return String(localized: "Output routing and volumes")
+        case .outputs: return String(localized: "Output routing, volumes and channel names")
         case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
         case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
         case .capture: return String(localized: "What the stereo mix takes")

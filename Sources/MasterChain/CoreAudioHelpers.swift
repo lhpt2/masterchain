@@ -42,6 +42,17 @@ enum ChannelNaming {
 
     private static func channelKey(_ channel: Int, inputs: Bool) -> String { (inputs ? "in" : "out") + String(channel) }
 
+    /// All names given (for scenes).
+    static var exported: [String: [String: String]] { all }
+
+    /// Names from a scene: they replace the ones of the interfaces it names (others stay).
+    static func imported(_ names: [String: [String: String]]) {
+        var current = all
+        for (device, channels) in names { current[device] = channels.isEmpty ? nil : channels }
+        all = current
+        for device in names.keys { writeToDevice(device) }
+    }
+
     /// The name given to a channel (1-based), if any.
     static func name(device: String, channel: Int, inputs: Bool) -> String? {
         all[device]?[channelKey(channel, inputs: inputs)]

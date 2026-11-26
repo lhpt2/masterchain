@@ -130,6 +130,7 @@ struct AUParameterList: View {
 /// button that brings the interface there.
 struct AUInterfacePanel: View {
     @EnvironmentObject private var model: RouterModel
+    @Environment(\.rackCapsWidth) private var capsWidth
     let unit: AUAudioUnit
     let slotID: UUID
     /// Where it is shown ("effects", "rack"); each place has an interface of its own.
@@ -167,6 +168,12 @@ struct AUInterfacePanel: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
                 // Still embedded (hidden), so a freed interface can come back.
                 .background(embed.opacity(0).allowsHitTesting(false))
+            } else if let zoom, zoom > 0, let size = pluginSize, capsWidth {
+                // Its zoom, but no wider than the panel (smaller there, in proportion).
+                embed
+                    .aspectRatio(aspect, contentMode: .fit)
+                    .frame(maxWidth: size.width * zoom, maxHeight: size.height * zoom)
+                    .frame(maxWidth: .infinity)
             } else if let zoom, zoom > 0, let size = pluginSize {
                 embed
                     .frame(width: size.width * zoom, height: size.height * zoom)

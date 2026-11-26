@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: interfaces and channels (added, removed, put elsewhere, the clock) are edited
+  without setting audio up anew at every step – "Apply" (or closing the settings) takes all of it at
+  once; "Revert" drops the changes.
 - Your own channel names come first everywhere and are saved with scenes (a part of their own,
   checked or not when saving and loading) and with settings exports; loading puts them back (also
   onto the device, if set so).

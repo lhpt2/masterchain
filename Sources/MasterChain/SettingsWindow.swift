@@ -723,7 +723,11 @@ private struct InterfaceCombinationSection: View {
                     }
                 }
                 .help("Channels of their own, without an interface (silent until an interface takes their place)")
-                Spacer()
+            }
+            if !combination.members.isEmpty {
+                Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
+                                                                                 set: { on in change { $0.publishesDevice = on } }))
+                    .help("An aggregate device “\(InterfaceCombination.name)” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device.")
                 if !combination.members.isEmpty {
                     Button("Play on it") { model.selectedUID = InterfaceCombination.uid }
                         .disabled(model.selectedUID == InterfaceCombination.uid || model.devices.allSatisfy { !InterfaceCombination.isCombined($0.uid) })

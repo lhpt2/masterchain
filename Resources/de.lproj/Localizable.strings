@@ -705,3 +705,4 @@
 "Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Bedienelemente dieses Racks zeigen (aus: kompakt – nur die Grafiken der Plugins und die EQ-Kurven)";
 "Show the plugin's interface here (it is shown in another place now)" = "Die Oberfläche des Plugins hier zeigen (sie wird gerade an anderer Stelle gezeigt)";
 "Show the plugin's interface here (it leaves the place that shows it now)" = "Die Oberfläche des Plugins hier zeigen (sie verlässt die Stelle, an der sie gerade ist)";
+"Interface and controls" = "Oberfläche und Regler";

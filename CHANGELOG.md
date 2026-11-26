@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Rack zoom menu (magnifier): Interface, Controls, or Interface and controls (one below the
+  other) per effect and place. Not chosen: the interface where it is shown or first loads, else the
+  controls. Interface takes the interface there; Controls frees it for other places (Full).
+- Overview: choosing a rack for a column or docking an effect takes its Audio Units' interfaces into
+  the column. The mixer half is no longer pushed out of the window, and the window never grows
+  higher than the screen.
 - "Show interface here" on every Audio Unit in a rack (full and compact) and in an overview column
   whenever that place doesn't show its interface – not only when it is known to be shown
   elsewhere (an interface waiting or put aside had no way to be brought).

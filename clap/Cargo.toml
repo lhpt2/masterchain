@@ -1,13 +1,17 @@
 [package]
-name = "masterchain-clap"
-description = "CLAP effects for MasterChain (Linux and macOS)"
+name = "masterchain-clap-clack"
+description = "CLAP effects for MasterChain on clack-host "
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+# The same name as masterchain-clap: the app and the C interface switch with one line.
+name = "masterchain_clap"
+
 [dependencies]
-clap-sys = "0.5"
-libloading = "0.8"
+clack-host = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-host", "params", "state", "latency", "audio-ports", "gui", "log", "thread-check", "timer", "posix-fd"] }
 libc = "0.2"
 
 # Plugin windows on Linux (X11); on macOS the app embeds them.

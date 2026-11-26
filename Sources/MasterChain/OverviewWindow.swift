@@ -318,6 +318,14 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         show(model: model, overlay: true)
     }
 
+    /// Another of MasterChain's windows is opened from the overlay: the overlay goes (it would
+    /// cover it), MasterChain stays in front.
+    func endOverlay() {
+        guard isOverlay else { return }
+        previousApp = nil
+        hideOverlay()
+    }
+
     private func hideOverlay() {
         guard isOverlay else { return }
         isOverlay = false
@@ -812,6 +820,7 @@ private struct OverviewColumns: View {
                 }
                 .help("A row: its effects side by side, as high as the space above the mixer")
                 OverviewViewsMenu()
+                OverviewWindowsMenu()
                 Toggle(isOn: $showsMixer) {
                     Label("Mixer", systemImage: "slider.vertical.3")
                 }
@@ -838,6 +847,35 @@ private struct OverviewColumns: View {
             }
         }
         .padding(10)
+    }
+}
+
+/// MasterChain's other windows, from the overview (the overlay goes first, it would cover them).
+private struct OverviewWindowsMenu: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Menu {
+            Button("Effects window") { open { model.showEffectsEditor() } }
+            Button("Rack") { open { model.showRack() } }
+            Button("Input mixer") { open { model.showMixer() } }
+            Divider()
+            Button("Routing matrix") { open { model.showRoutingMatrix() } }
+            Button("Audio graph") { open { model.showGraph() } }
+            Button("Rules for applications") { open { model.showRules() } }
+            Divider()
+            Button("Settings…") { open { model.showSettings() } }
+        } label: {
+            Label("Windows", systemImage: "macwindow.on.rectangle")
+        }
+        .fixedSize()
+        .help("Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings")
+    }
+
+    private func open(_ show: @escaping () -> Void) {
+        model.overviewWindow.endOverlay()
+        // After the overlay has gone (so the window comes in front of everything).
+        DispatchQueue.main.async { show() }
     }
 }
 

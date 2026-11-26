@@ -719,7 +719,7 @@ private struct OverviewColumnView: View {
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
         // Its right edge changes its width.
         .overlay(alignment: .trailing) {
-            ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click for its usual width") : Text("Drag to change the column's width; double-click for its usual width")) { translation in
+            ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click to fit its effects") : Text("Drag to change the column's width; double-click to fit its effects")) { translation in
                 let start = dragStart ?? shownWidth
                 dragStart = start
                 dragWidth = max(start + translation, OverviewColumn.minWidth)
@@ -729,6 +729,7 @@ private struct OverviewColumnView: View {
                 dragStart = nil
             } onReset: {
                 update { $0.width = nil; $0.fillsWidth = nil }
+                fitWidth()
             }
             .offset(x: 6)
         }
@@ -759,8 +760,14 @@ private struct OverviewColumnView: View {
     /// fill the height up to the mixer, when there is room for that and their graphics don't get
     /// too small; else it keeps its even share.
     private func fitFirst(wasEmpty: Bool) {
-        guard wasEmpty, column.fillsWidth != true,
-              let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return }
+        guard wasEmpty, column.fillsWidth != true else { return }
+        fitWidth()
+    }
+
+    /// The width at which its effects fill the height up to the mixer (room and size allowing);
+    /// else an even share. Also on a double-click on its edge.
+    private func fitWidth() {
+        guard let current = model.overviewColumns.first(where: { $0.id == column.id }) else { return }
         let rackPair = current.rackChain.flatMap { model.chainIndex(ofSourceChain: $0) } ?? current.rackPair
         let slots = current.showsRack
             ? (rackPair.map { model.chain(for: $0) } ?? [])

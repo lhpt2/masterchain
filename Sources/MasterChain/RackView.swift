@@ -298,6 +298,8 @@ struct RackView: View {
     /// The plugins as wide as the rack, however high that makes them (the overview's columns);
     /// else up to the rack's fit height.
     var fillsWidth = false
+    /// Its name as a place for plugin interfaces (nil: "rack-" and its key).
+    var place: String?
 
     /// The chain shown alone: the pair's, or the mixer source's (nil: all chains, or a source
     /// in no mix any more).
@@ -375,6 +377,7 @@ struct RackView: View {
         }
         .frame(minWidth: 300, minHeight: 200)
         .environment(\.rackFitHeight, fillsWidth ? 4000 : Self.fitHeight * model.rackFitScale(rackKey))
+        .environment(\.rackPlace, place ?? "rack-" + rackKey)
         .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
@@ -402,6 +405,16 @@ extension EnvironmentValues {
         get { self[RackShowsCompactKey.self] }
         set { self[RackShowsCompactKey.self] = newValue }
     }
+
+    var rackPlace: String {
+        get { self[RackPlaceKey.self] }
+        set { self[RackPlaceKey.self] = newValue }
+    }
+}
+
+/// Which rack shows a plugin's interface (Audio Units, CLAP: one place at a time).
+private struct RackPlaceKey: EnvironmentKey {
+    static let defaultValue = "rack"
 }
 
 private struct RackFitHeightKey: EnvironmentKey {
@@ -524,6 +537,9 @@ private struct RackSlotView: View {
     /// A rack of its own choice (the overview's columns); else the global setting.
     @Environment(\.rackShowsGainStaging) private var ownGainStaging
     @Environment(\.rackShowsCompact) private var ownCompact
+    /// This rack as a place for plugin interfaces (each rack its own: one shows an interface,
+    /// another one offers to bring it).
+    @Environment(\.rackPlace) private var rackPlace
     let pair: Int
     let slot: EffectSlot
     @State private var showControls = false
@@ -591,7 +607,7 @@ private struct RackSlotView: View {
                 // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
                 if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
                     // The Audio Unit's own interface, scaled to the rack's width.
-                    AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
                                      zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
                                      hidesWhenUnavailable: true)
@@ -875,7 +891,7 @@ private struct RackSlotView: View {
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
                 if !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: "rack", maxHeight: fitHeight,
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
                                      zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                     .id(ObjectIdentifier(unit))

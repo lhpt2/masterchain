@@ -1063,9 +1063,12 @@ private struct RackSlotView: View {
                     CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
                         .id(ObjectIdentifier(node))
                     if interfaceMode == .both {
-                        // Both: its controls right below the interface (Interface: the interface only).
-                        CLAPParameterList(slotID: slot.id, node: node, compact: true)
-                            .font(.caption)
+                        // Both: its controls below the interface, folded as "Controls".
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
                     }
                 } else {
                     CLAPParameterList(slotID: slot.id, node: node, compact: true)

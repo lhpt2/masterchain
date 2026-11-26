@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Your own channel names come first everywhere and are saved with scenes (with the output routing
+  part) and with settings exports; loading puts them back (also onto the device, if set so).
 - Combined device: a channel on an interface's channel has that channel's name – one name, set in
   either place (only placeholders have names of their own).
 - Settings → Audio → Channel names: clearer – inputs and outputs side by side, each channel an

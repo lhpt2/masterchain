@@ -664,7 +664,7 @@ struct OverviewView: View {
                 } onReset: {
                     mixerHeight = 380
                 }
-                InputMixerView()
+                InputMixerView(embedded: true)
                     .frame(height: height)
                     .clipped()
                     .layoutPriority(1)

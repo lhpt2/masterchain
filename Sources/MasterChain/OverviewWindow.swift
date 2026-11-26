@@ -297,6 +297,8 @@ private struct OverviewColumnView: View {
                 .help("Remove the column (the effects stay in their chains)")
             }
             if column.showsRack {
+                // Where the rack belongs, in its color.
+                if let pair = rackIndex { OwnerLabel(pair: pair) }
                 // The whole chain, as in a rack window.
                 RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true)
                     .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
@@ -323,7 +325,9 @@ private struct OverviewColumnView: View {
         .frame(width: CGFloat(dragWidth ?? column.width ?? OverviewColumn.defaultWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.25)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(
+            targeted ? Color.accentColor : rackIndex.map { model.pairColorValue($0).opacity(0.7) } ?? Color.secondary.opacity(0.25),
+            lineWidth: rackIndex == nil ? 1 : 1.5))
         // A drop on the column (not on an effect): at the end.
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
         // Its right edge changes its width.
@@ -344,6 +348,12 @@ private struct OverviewColumnView: View {
         .padding(.trailing, 8)
     }
 
+    /// The chain index of the column's rack (nil: no rack, or its source is in no mix now).
+    private var rackIndex: Int? {
+        if let pair = column.rackPair { return pair }
+        return column.rackChain.flatMap { model.chainIndex(ofSourceChain: $0) }
+    }
+
     private func update(_ change: (inout OverviewColumn) -> Void) {
         guard let index = model.overviewColumns.firstIndex(where: { $0.id == column.id }) else { return }
         change(&model.overviewColumns[index])
@@ -357,6 +367,29 @@ private struct OverviewColumnView: View {
     }
 }
 
+/// Where an effect (or a rack) belongs – an output pair, a mixer strip (source), a mix – small,
+/// in its color.
+private struct OwnerLabel: View {
+    @EnvironmentObject private var model: RouterModel
+    let pair: Int
+
+    var body: some View {
+        let color = model.pairColorValue(pair)
+        let name = pair < model.pairCount ? String(localized: "Outputs \(model.pairLabel(pair))") : model.pairLabel(pair)
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(name)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Capsule().fill(color.opacity(0.22)))
+        .help(String(localized: "Belongs to \(name)"))
+    }
+}
+
 /// A docked effect: its name with bypass, its window and "undock", and its graphics below (the
 /// EQ's curve, a JSFX plugin's graphics, an Audio Unit's interface; others as their name).
 private struct OverviewPlugin: View {
@@ -366,16 +399,16 @@ private struct OverviewPlugin: View {
     let place: String
 
     var body: some View {
+        let color = model.pairColorValue(pair)
         VStack(alignment: .leading, spacing: 4) {
+            // Where it belongs: its strip's, mix's or outputs' name in their color, top left.
+            OwnerLabel(pair: pair)
             HStack(spacing: 4) {
                 EffectPowerButton(pair: pair, slot: slot)
                 Text(model.slotName(slot))
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
                     .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
-                Text(model.pairLabel(pair))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 if model.canOpenWindow(slot.id) {
                     Button { model.openJSFXGraphics(slot.id) } label: { Image(systemName: "macwindow") }
@@ -395,7 +428,16 @@ private struct OverviewPlugin: View {
                 .opacity(slot.bypassed ? 0.5 : 1)
         }
         .padding(6)
+        .padding(.leading, 3)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
+        // Marked in the color of where it belongs: a tint, a frame, a bar on the left.
+        .background(RoundedRectangle(cornerRadius: 6).fill(color.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(color.opacity(0.7), lineWidth: 1.5))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6)
+                .fill(color)
+                .frame(width: 4)
+        }
     }
 
     /// The graphics follow the column's width (no height limit: a wide column, big graphics).

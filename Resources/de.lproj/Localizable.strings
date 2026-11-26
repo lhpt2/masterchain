@@ -732,3 +732,4 @@
 "Drag to change the mixer's height; double-click for its usual height" = "Ziehen ändert die Höhe des Mixers; Doppelklick für die übliche Höhe";
 "Drag to change the column's width; double-click for its usual width" = "Ziehen ändert die Breite der Spalte; Doppelklick für die übliche Breite";
 "Show input/output gain and level meters beside each effect of this rack" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt dieses Racks zeigen";
+"Belongs to %@" = "Gehört zu %@";

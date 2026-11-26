@@ -632,7 +632,7 @@ private struct RackSlotView: View {
                 #if CLAP
                 // Its interface (not with "Reduce graphics load"); else one line.
                 if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
-                    CLAPInterfacePanel(slotID: slot.id, node: node, place: "rack", maxHeight: fitHeight)
+                    CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
                         .id(ObjectIdentifier(node))
                 } else {
                     jsfxLine
@@ -932,7 +932,7 @@ private struct RackSlotView: View {
                     .lineLimit(2)
             } else if let node = model.clapNode(slot.id) {
                 if node.hasGUI, !model.reduceGraphics {
-                    CLAPInterfacePanel(slotID: slot.id, node: node, place: "rack", maxHeight: fitHeight)
+                    CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
                         .id(ObjectIdentifier(node))
                 }
                 DisclosureGroup("Controls", isExpanded: $showControls) {

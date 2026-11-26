@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Plugin windows: a reload button in the title bar (and "Reload plugin" in the mixer's effect
+  menu) loads the plugin anew with its settings – for interfaces drawn wrongly after moving between
+  places or scaling (Audio Units, JSFX).
 - Overview overlay: the mixer's height and the columns' widths can be dragged again and again
   (the overlay was moved by its background, which took those drags); it moves by the grip at the
   top left or ⌘-drag.

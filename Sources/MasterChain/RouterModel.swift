@@ -3123,6 +3123,31 @@ final class RouterModel: ObservableObject {
         chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
     }
 
+    /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).
+    func canReloadPlugin(_ slotID: UUID) -> Bool {
+        #if AUDIO_UNITS
+        if effectNodes[slotID] is AUNode { return true }
+        #endif
+        return effectNodes[slotID] is JSFXNode
+    }
+
+    /// Loads an effect's plugin anew with its current state – for a plugin whose interface got
+    /// stuck (drawn wrongly after moving between places or scaling). Its window opens again with
+    /// it; the other places show the new one.
+    func reloadPlugin(_ slotID: UUID) {
+        #if AUDIO_UNITS
+        if effectNodes[slotID] is AUNode {
+            let windowOpen = jsfxGraphicsWindows[slotID] != nil
+            auReloads.remove(slotID)
+            if reloadAudioUnitForInterface(slotID, place: windowOpen ? "window" : "reload") {
+                auInterfaceOwners[slotID] = nil
+            }
+            return
+        }
+        #endif
+        if effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
+    }
+
     /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
     func reloadJSFX(_ slotID: UUID) {
         effectNodes[slotID] = nil

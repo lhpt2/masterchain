@@ -892,6 +892,9 @@ private struct StripFXList<Link: View>: View {
                                     if model.canReloadPlugin(slot.id) {
                                         Button("Reload plugin") { model.reloadPlugin(slot.id) }
                                     }
+                                    #if !MINIMAL
+                                    EffectTransferMenus(slotID: slot.id, from: chainIndex)
+                                    #endif
                                     Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
                                     Divider()
                                 }

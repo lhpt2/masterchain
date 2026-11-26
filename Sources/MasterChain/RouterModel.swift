@@ -1493,6 +1493,13 @@ final class RouterModel: ObservableObject {
     /// did something.
     @discardableResult
     func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        // A mix dragged by its strip's top: before the mix it is dropped on (on the stereo mix:
+        // at the end).
+        if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
+           let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {
+            moveMix(moved, before: target == stereoMix.id ? nil : target)
+            return true
+        }
         let target = target ?? stereoMix.id
         var done = false
         for item in items {
@@ -1545,6 +1552,46 @@ final class RouterModel: ObservableObject {
     private var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
+    /// The output channels' peaks, taken once for all strips (the engine resets them when read).
+    private var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
+
+    /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
+    func outputMeters(_ pair: Int) -> (left: Float, right: Float) {
+        let now = Date()
+        if now.timeIntervalSince(channelPeaks.time) > 0.015 {
+            channelPeaks = (router.takeChannelMeters(), now)
+        }
+        let peaks = channelPeaks.peaks
+        let left = 2 * pair < peaks.count ? peaks[2 * pair] : 0
+        let right = 2 * pair + 1 < peaks.count ? peaks[2 * pair + 1] : left
+        return falling((left, right), key: "out-\(pair)")
+    }
+
+    /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
+    @Published var mixerShowsOutputs: Bool = UserDefaults.standard.bool(forKey: "mixerShowsOutputs") {
+        didSet { defaults.set(mixerShowsOutputs, forKey: "mixerShowsOutputs") }
+    }
+
+    /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes).
+    func moveMix(_ id: UUID, by step: Int) {
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + step
+        guard target >= 0, target < inputMixes.count else { return }
+        inputMixes.swapAt(index, target)
+    }
+
+    /// A mix put before another one (nil: at the end).
+    func moveMix(_ id: UUID, before other: UUID?) {
+        guard id != other, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        var mixes = inputMixes
+        let mix = mixes.remove(at: index)
+        let target = other.flatMap { o in mixes.firstIndex { $0.id == o } } ?? mixes.endIndex
+        mixes.insert(mix, at: target)
+        if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
+    }
+
+    static let mixDragPrefix = "masterchain-mix:"
+
     private func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
         let now = Date()
         let last = mixMeterLevels[key] ?? (0, 0, now)

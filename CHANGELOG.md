@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: mixes put in another order – dragged by the icon at their strip's top onto another mix
+  (onto the stereo mix: to the end), or "Move left/right" in their menu. Their chains, colors and
+  routing go with them.
+- Mixer: the outputs as strips ("…" → "Show the outputs as strips"): each output pair with its
+  effect chain, mute, volume (the same as the volume keys and the menu set), its meters (after the
+  volume) and whether the volume keys change it.
 - Mixer: the mixes' and the stereo mix's faders have a mixing desk's cap – grooved, with a line in
   the chain's color; with glass windows a glass cap.
 - Smaller code base: the rack windows' zoom and fit logic (no longer used since the single views),

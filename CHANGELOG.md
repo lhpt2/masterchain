@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Audio graph: follows the mixer's "Show idle MasterChain devices" – off, devices nothing plays to
+  are left out (as in the mixer); on, every MasterChain device is there, also one in no mix (drag
+  it onto a mix to add it).
 - Mixer: "Outputs" stands left of its menu (one line); in a low mixer (the overview's) the strips'
   effects lists are hidden – the FX bar with the chain's power button stays – and the faders get
   shorter instead of the strips running out at the bottom.

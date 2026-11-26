@@ -4660,6 +4660,20 @@ final class RouterModel: ObservableObject {
     /// The combination's interfaces there when audio was set up last.
     var combinationPresentAtStart: [String] = []
 
+    /// Settings → Audio: the combination as being edited (applied in one go with "Apply" or when
+    /// the settings close – audio isn't set up anew at every step).
+    @Published var editedInterfaceCombination: InterfaceCombination?
+
+    var interfaceCombinationEdited: Bool {
+        editedInterfaceCombination.map { $0 != (InterfaceCombination.current ?? InterfaceCombination()) } ?? false
+    }
+
+    func applyEditedInterfaceCombination() {
+        guard let edited = editedInterfaceCombination, interfaceCombinationEdited else { return }
+        setInterfaceCombination(edited.members.isEmpty ? nil : edited)
+        editedInterfaceCombination = nil
+    }
+
     /// Settings → Audio: the combination changed – kept, its device made anew, played on.
     func setInterfaceCombination(_ combination: InterfaceCombination?) {
         InterfaceCombination.current = combination

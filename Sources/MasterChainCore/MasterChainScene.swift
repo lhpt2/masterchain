@@ -64,6 +64,9 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var parts: [String]?
     /// The overview's view (its columns and rows, the app's own format), if saved with it.
     public var overview: Data?
+    /// Your own channel names, per interface (UID → "out3"/"in1" → name); missing in scenes of
+    /// earlier versions (then the names stay as they are).
+    public var channelNames: [String: [String: String]]?
 
     /// The parts it holds.
     public var savedParts: Set<ScenePart> {

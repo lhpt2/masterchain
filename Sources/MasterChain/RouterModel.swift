@@ -1661,7 +1661,8 @@ final class RouterModel: ObservableObject {
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
         let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
-        return max(120, panel * CGFloat(share) - faderControlsHeight)
+        // Low panels (the overview's mixer) get short faders rather than strips cut at the bottom.
+        return max(40, panel * CGFloat(share) - faderControlsHeight)
     }
 
     /// The share that gives a fader this height in a panel of this height.

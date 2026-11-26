@@ -105,9 +105,6 @@ struct InputMixerView: View {
     /// In the overview: as high as the part it is given (its own window has a smallest size).
     var embedded = false
 
-    /// The height the strips need at least (their tops, the smallest faders, pan and mute/solo).
-    static let smallestStripsHeight: CGFloat = 380
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let error = model.errorMessage {
@@ -198,11 +195,6 @@ struct InputMixerView: View {
                 .fixedSize()
                 .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
             }
-            // Lower than the strips need (in the overview): they keep that height and scroll,
-            // instead of being cut at the bottom.
-            GeometryReader { outer in
-            let needed = max(outer.size.height, Self.smallestStripsHeight)
-            ScrollView(.vertical) {
             GeometryReader { geo in
             // The stereo mix on the right, above the mixes (it grows to the left as its strips
             // get wider; the mixes scroll beneath it, with room at their end to scroll each
@@ -243,10 +235,6 @@ struct InputMixerView: View {
             .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
                                                                         share: model.mixerFaderDragShare ?? model.mixerFaderShare))
             .environment(\.stripPanelHeight, geo.size.height - 28)
-            }
-            .frame(height: needed)
-            }
-            .scrollDisabled(needed <= outer.size.height)
             }
         }
         .padding(embedded ? 8 : 14)

@@ -17,10 +17,6 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     var rackChain: String?
 
     var showsRack: Bool { rackPair != nil || rackChain != nil }
-    /// The rack's gain staging strips (In left, Out right of each effect): its own switch.
-    var rackGainStaging: Bool?
-    /// The rack compact (only the plugins' graphics and the EQ curves): its own switch.
-    var rackCompact: Bool?
     /// The docked effects that show their gain staging strips (each its own switch).
     var gainStaging: [UUID]?
     /// A row: its effects side by side (as high as the space above the mixer), not one below
@@ -348,8 +344,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private var staysAfterOverlay = false
     private var keyMonitor: Any?
     private var resignObserver: NSObjectProtocol?
-
-    var isShown: Bool { window?.isVisible == true }
 
     /// The overlay: shown (on the screen with the mouse, above everything), or hidden again.
     func toggleOverlay(model: RouterModel) {

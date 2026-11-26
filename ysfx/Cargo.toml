@@ -8,4 +8,4 @@ links = "ysfx"
 build = "build.rs"
 
 [build-dependencies]
-cc = "1"
+cc = { version = "1", features = ["parallel"] }

@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Plugin windows alike across formats (EQ, JSFX, Audio Units): one shared part for the title bar
+  buttons (placement controls hideable in all of them), the pair's badge, the tint, the
+  placement and ⌘-drag; the gain staging strips come on both sides with the plugin staying where
+  it is, and a plugin's own size change keeps the top-left corner – in every window. Each format
+  keeps its own ways (JSFX: plugin follows the window size or zooms; Audio Units: zoom; EQ: a
+  lighter tint, its controls below).
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
   (up = more, ⌥ for fine steps).
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category

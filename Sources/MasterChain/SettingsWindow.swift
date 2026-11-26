@@ -233,14 +233,9 @@ private struct AudioSettings: View {
 
     var body: some View {
         Section {
-            Text("Kept per interface: the outputs' routing, volumes and chains, what each interface starts with (marked with the interface's name). Everything else applies to all interfaces.")
+            Text("MasterChain plays on outputs of its own – the channels below, each on an interface's channel (or a placeholder). Routing, volumes, chains, scenes and names belong to these outputs, so they stay where they are whatever the hardware does.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Picker("Output interface", selection: $model.selectedUID) {
-                ForEach(model.devices) { device in
-                    Text(device.name).tag(device.uid)
-                }
-            }
             ClockSampleRatePicker()
             StereoMixCapturePicker(title: Text("Stereo mix takes"))
             HStack {
@@ -521,7 +516,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Output interface", "Sample rate", "Sample rate changes set audio up anew", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
@@ -718,11 +713,6 @@ private struct InterfaceCombinationSection: View {
                 Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
                                                                                  set: { on in change { $0.publishesDevice = on } }))
                     .help("An aggregate device “\(InterfaceCombination.name)” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device.")
-                if !combination.members.isEmpty {
-                    Button("Play on it") { model.selectedUID = InterfaceCombination.uid }
-                        .disabled(model.selectedUID == InterfaceCombination.uid || model.devices.allSatisfy { !InterfaceCombination.isCombined($0.uid) })
-                        .help("Make “\(InterfaceCombination.name)” MasterChain's output interface")
-                }
             }
         } header: {
             Text("Combined interfaces")

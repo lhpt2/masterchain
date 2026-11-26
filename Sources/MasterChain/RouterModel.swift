@@ -812,6 +812,9 @@ final class RouterModel: ObservableObject {
         if selectedUID.isEmpty, let firstMulti = devices.first(where: { $0.outputChannels >= 4 }) ?? devices.first {
             selectedUID = firstMulti.uid
         }
+        // MasterChain plays on outputs of its own (the combination's channels): the interface
+        // chosen until now becomes their first interface, its settings theirs (once).
+        moveToOwnOutputs()
         #if AUDIO_UNITS
         // Audio Units of the extra folders, before the chains load them.
         registerExtraAudioUnits()
@@ -1570,7 +1573,9 @@ final class RouterModel: ObservableObject {
             errorMessage = String(localized: "Please select an output device.")
             return
         }
-        if let error = MasterChainDevices.create(on: interface) { errorMessage = error }
+        // The interface behind MasterChain's outputs (their clock interface).
+        let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
+        if let error = MasterChainDevices.create(on: hardware) { errorMessage = error }
         refreshDevices()
     }
 
@@ -1590,7 +1595,7 @@ final class RouterModel: ObservableObject {
             errorMessage = String(localized: "Please select an output device.")
             return
         }
-        if let error = MasterChainDevices.add(on: interface) { errorMessage = error }
+        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { errorMessage = error }
         refreshDevices()
     }
 
@@ -4344,6 +4349,46 @@ final class RouterModel: ObservableObject {
         combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
         if combination != before { InterfaceCombination.current = combination }
         if !combination.deviceIsCurrent, let error = combination.apply() { errorMessage = error }
+    }
+
+    /// MasterChain's outputs are its own – the channel list of the combination (Settings →
+    /// Audio), with interfaces behind them. Set up once from the interface chosen before: it
+    /// becomes the combination's interface, its channels the outputs, and what was kept for it
+    /// (routing, volumes, chains, scenes) is kept for the outputs.
+    private func moveToOwnOutputs() {
+        let old = selectedUID
+        guard !InterfaceCombination.isCombined(old) else { return }
+        if InterfaceCombination.current?.members.isEmpty ?? true {
+            var combination = InterfaceCombination()
+            if let device = devices.first(where: { $0.uid == old }) {
+                combination.members = [.init(uid: device.uid, name: device.name,
+                                             outputNames: device.channelNames, inputNames: device.inputNames)]
+                combination.outputChannels = InterfaceCombination.inOrder(combination.members, inputs: false)
+                combination.inputChannels = InterfaceCombination.inOrder(combination.members, inputs: true)
+            }
+            // One interface: no extra device for other applications.
+            combination.publishesDevice = false
+            InterfaceCombination.current = combination
+        }
+        let combined = InterfaceCombination.uid
+        if !old.isEmpty {
+            for key in [Keys.routes, Keys.volumes, Keys.effects, Keys.chainBypass, Keys.chainAutoGain, Keys.eqAssignments,
+                        Keys.currentStates, Keys.sceneFingerprints, Keys.startupStates, Keys.startupChains,
+                        Keys.loadedChains, Keys.menuSelectedSlots] {
+                guard var all = defaults.dictionary(forKey: key), let value = all[old], all[combined] == nil else { continue }
+                all[combined] = value
+                defaults.set(all, forKey: key)
+            }
+            // Your names of the interface's channels stay its own (the outputs show them).
+            // What was read already: for the outputs too.
+            if startupChains[combined] == nil, let value = startupChains[old] { startupChains[combined] = value }
+            if loadedChains[combined] == nil, let value = loadedChains[old] { loadedChains[combined] = value }
+            if menuSelectedSlots[combined] == nil, let value = menuSelectedSlots[old] { menuSelectedSlots[combined] = value }
+        }
+        selectedUID = combined
+        defaults.set(combined, forKey: Keys.device)
+        refreshDevices()
+        NSLog("MasterChain: playing on its own outputs (from %@)", old)
     }
 
     /// The combination's interfaces there when audio was set up last.

@@ -34,11 +34,11 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         self.model = model
         self.pair = pair
         self.sourceChain = sourceChain
-        var fit: ((CGFloat) -> Void)?
-        var fitWidth: ((CGFloat) -> Void)?
-        let hosting = NSHostingController(rootView: RackView(pair: pair, sourceChain: sourceChain, onContentHeight: { fit?($0) },
-                                                             onNeededWidth: { fitWidth?($0) }).environmentObject(model))
-        hosting.sizingOptions = [.minSize]
+        // The chain as a single view (a column or a row – it took the place of the rack).
+        let key = sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
+        model.ensureSingleView(key)
+        let hosting = NSHostingController(rootView: SingleChainView(key: key).environmentObject(model))
+        hosting.sizingOptions = []
         window = NSWindow(contentViewController: hosting)
         super.init()
         updateTitle()
@@ -74,8 +74,6 @@ final class RackWindowController: NSObject, NSWindowDelegate {
             }
         }
         PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
-        fit = { [weak self] height in self?.fitHeight(to: height) }
-        fitWidth = { [weak self] width in self?.fitWidth(to: width) }
     }
 
     /// When the width the widest plugins need changes, the window takes that width (at least
@@ -134,12 +132,12 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         guard let model else { return }
         let title: String
         if let sourceChain {
-            title = model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "Rack – \(model.pairLabel($0))") }
-                ?? String(localized: "Rack")
+            title = model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "View – \(model.pairLabel($0))") }
+                ?? String(localized: "View")
         } else if let pair {
-            title = String(localized: "Rack – \(model.pairLabel(pair))")
+            title = String(localized: "View – \(model.pairLabel(pair))")
         } else {
-            title = String(localized: "MasterChain Rack")
+            title = String(localized: "MasterChain View")
         }
         if window.title != title { window.title = title }
     }
@@ -244,18 +242,18 @@ private struct RackTitleBarAccessory: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Toggle(isOn: Binding(get: { !model.rackCompact }, set: { model.rackCompact = !$0 })) {
-                Image(systemName: "dial.medium")
+            // A column (effects one below the other) or a row (side by side).
+            Picker("Layout", selection: Binding(
+                get: { model.singleViews[rackKey]?.isRow == true },
+                set: { row in model.singleViews[rackKey]?.isRow = row }
+            )) {
+                Image(systemName: "rectangle.split.1x2").help(Text("Column: the effects one below the other")).tag(false)
+                Image(systemName: "rectangle.split.3x1").help(Text("Row: the effects side by side")).tag(true)
             }
-            .toggleStyle(.button)
+            .pickerStyle(.segmented)
+            .labelsHidden()
             .controlSize(.small)
-            .help("Show all controls (off: compact – only the plugins' graphics and the EQ curves)")
-            Toggle(isOn: $model.showGainStaging) {
-                Image(systemName: "gauge.with.needle")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Show input/output gain and level meters beside each effect (also in the compact rack)")
+            .fixedSize()
             Button {
                 model.showEffectsEditor(pair: sourceChain.map { model.chainIndex(ofSourceChain: $0) } ?? pair)
             } label: {
@@ -493,7 +491,7 @@ private struct RackPairView: View {
                             Image(systemName: "rectangle.portrait.on.rectangle.portrait")
                         }
                         .buttonStyle(.borderless)
-                        .help("Open this chain in a rack window of its own")
+                        .help("Open this chain in a window of its own (a column or a row)")
                     }
                 }
                 HStack {

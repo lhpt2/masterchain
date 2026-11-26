@@ -464,7 +464,7 @@ private struct PairNode: View {
         .contextMenu {
             Button("Effects…") { model.showEffectsEditor(pair: pair) }
             #if !MINIMAL
-            Button("Rack…") { model.showRack(pair: pair) }
+            Button("Single view…") { model.showRack(pair: pair) }
             #endif
         }
     }

@@ -12,6 +12,7 @@ import MasterChainCore
 ///     masterchain://effects?action=show|hide|toggle[&output=3/4]   (no action: toggle)
 ///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: 1/2)
 ///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
+///     masterchain://overview[?action=show|overlay]                 (no action: the overlay, toggled)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
 ///     masterchain://restart-audio                                 (audio set up anew)
 ///     masterchain://quit                                          (MasterChain quits)
@@ -98,6 +99,11 @@ extension RouterModel {
             default: MenuBarMenu.click()
             }
         #if !MINIMAL
+        case "overview":
+            switch value("action")?.lowercased() {
+            case "show": showOverview()
+            default: toggleOverviewOverlay()
+            }
         case "rack":
             // One chain per rack: without an output, 1/2's.
             let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)

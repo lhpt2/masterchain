@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: an Audio Unit shows its interface, its controls or both (one below the other), chosen
+  per effect in its header; Controls frees the interface for other places.
 - Plugins in a process of their own are marked: an orange ⓘ on their interface (tooltip: why they
   aren't scaled) and a note in their scaling menu (its icon changes too).
 - Audio Units running in a process of their own (macOS does that for some, e.g. Intel plugins under

@@ -1393,6 +1393,7 @@ private struct OverviewPlugin: View {
                 Spacer(minLength: 0)
                 // Its interface elsewhere (a plugin has one): bring it here.
                 InterfaceHereButton(slot: slot, place: place, compact: true)
+                interfaceModeMenu
                 Toggle(isOn: Binding(get: { showsGainStaging }, set: { onGainStaging($0) })) {
                     Image(systemName: "gauge.with.needle")
                 }
@@ -1461,6 +1462,45 @@ private struct OverviewPlugin: View {
     /// The graphics follow the column's width (no height limit: a wide column, big graphics).
     static let unbounded: CGFloat = 4000
 
+    /// What it shows here: as chosen, else its interface when that is here or free, else its controls.
+    private var interfaceMode: RackInterfaceMode {
+        #if AUDIO_UNITS
+        return model.rackInterfaceMode(slot.id, place: place)
+            ?? (model.audioUnitInterfaceOwner(slot.id).map { $0 == place } ?? true ? .interface : .controls)
+        #else
+        return .interface
+        #endif
+    }
+
+    /// Interface, controls or both – for effects with an interface of their own (Audio Units).
+    @ViewBuilder
+    private var interfaceModeMenu: some View {
+        #if AUDIO_UNITS
+        if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+            Menu {
+                ForEach(RackInterfaceMode.allCases, id: \.self) { mode in
+                    Button {
+                        model.setRackInterfaceMode(mode, for: slot.id, place: place)
+                        if mode.showsInterface {
+                            model.claimAudioUnitInterface(slot.id, place: place)
+                        } else {
+                            model.releaseAudioUnitInterface(slot.id, place: place)
+                        }
+                    } label: {
+                        if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
+                    }
+                }
+            } label: {
+                Image(systemName: interfaceMode == .controls ? "slider.horizontal.below.rectangle" : "rectangle.on.rectangle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Show its interface, its controls, or both")
+        }
+        #endif
+    }
+
     @ViewBuilder
     private var graphics: some View {
         switch slot.kind {
@@ -1483,8 +1523,20 @@ private struct OverviewPlugin: View {
         case .audioUnit:
             #if AUDIO_UNITS
             if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxGraphicsHeight)
-                    .id(ObjectIdentifier(unit))
+                // Its interface, its controls, or both (one below the other) – as chosen here.
+                VStack(alignment: .leading, spacing: 6) {
+                    if interfaceMode.showsInterface {
+                        AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxGraphicsHeight)
+                            .id(ObjectIdentifier(unit))
+                    }
+                    if interfaceMode != .interface {
+                        ScrollView(.vertical) {
+                            AUParameterList(unit: unit)
+                                .font(.caption)
+                        }
+                        .frame(maxHeight: interfaceMode == .controls ? maxGraphicsHeight : 300)
+                    }
+                }
             }
             #else
             EmptyView()

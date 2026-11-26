@@ -94,7 +94,7 @@ struct AboutView: View {
                 }
             }
 
-            Text("Plays your Mac's stereo mix on several outputs of an audio interface at the same time, with an effect chain and volume per output pair.")
+            Text("Plays your Mac's sound on several outputs of an audio interface at the same time – in mixes, with an effect chain and volume per output pair.")
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 4) {

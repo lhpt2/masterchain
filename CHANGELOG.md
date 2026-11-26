@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Channel names, the other way round (Settings → Audio → Channel names, "Write the names to the
+  device too"): your names are set on the device itself where its driver gives only standard names
+  ("Output 3") and allows it – for the combination, on the interfaces' channels they play on.
 - Channel names of the combined device: your own, else the names set on its aggregate device
   (Audio MIDI Setup), else the interfaces' driver names.
 - Audio Units: asking where the mouse is costs nothing again while no plugin is scaled as a picture

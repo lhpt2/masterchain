@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- CLAP (branch `feature-clap`): the host runs on clack-host instead of clap-sys – the same
+  effects, windows (embedded on the Mac, X11 on Linux), timers and file descriptors, with far less
+  `unsafe` code; host log and thread check for the plugins.
 - Overview: a double-click on a column's or row's edge fits its width to its effects (as for the
   first effect), else gives it its even share.
 - Overview columns: plugins whose interface is higher than wide, docked one after the other, stand

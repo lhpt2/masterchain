@@ -1,5 +1,4 @@
-//! CLAP effects on clack-host – a test alternative to `masterchain-clap` (on `clap-sys`) with the
-//! same API, so the app and the C interface switch with one line in their `Cargo.toml`.
+//! CLAP effects for MasterChain (Linux and macOS), on clack-host.
 //!
 //! A [`Clap`] finds the installed effects and loads them. A [`Plugin`] is made on the CLAP main
 //! thread (`main_thread`) and then shared with the audio thread: parameter changes go through

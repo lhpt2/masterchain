@@ -1691,7 +1691,7 @@ dependencies = [
  "eframe",
  "jack",
  "libc",
- "masterchain-clap-clack",
+ "masterchain-clap",
  "masterchain-core",
  "masterchain-engine",
  "masterchain-lv2",
@@ -1703,16 +1703,6 @@ dependencies = [
 
 [[package]]
 name = "masterchain-clap"
-version = "1.6.0"
-dependencies = [
- "clap-sys",
- "libc",
- "libloading 0.8.9",
- "x11-dl",
-]
-
-[[package]]
-name = "masterchain-clap-clack"
 version = "1.6.0"
 dependencies = [
  "clack-extensions",
@@ -1744,7 +1734,7 @@ dependencies = [
 name = "masterchain-ffi"
 version = "1.6.0"
 dependencies = [
- "masterchain-clap-clack",
+ "masterchain-clap",
  "masterchain-core",
  "masterchain-engine",
  "masterchain-ysfx",

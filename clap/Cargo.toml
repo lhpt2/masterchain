@@ -1,13 +1,9 @@
 [package]
-name = "masterchain-clap-clack"
-description = "CLAP effects for MasterChain on clack-host "
+name = "masterchain-clap"
+description = "CLAP effects for MasterChain (Linux and macOS), on clack-host"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-
-[lib]
-# The same name as masterchain-clap: the app and the C interface switch with one line.
-name = "masterchain_clap"
 
 [dependencies]
 clack-host = "0.2"

@@ -11,10 +11,6 @@
 
 ## Both
 
-- **clack-host instead of clap-sys** (test branch `feature-clap-clack`: crate `clap-clack`, the same
-  API, all effects run) – missing there: plugin windows, timers and file descriptors; with
-  `clack-extensions` (gui, timer, posix-fd) they could follow. Switch if that works as well as the
-  clap-sys host (far less `unsafe` code).
 - **CLAP interfaces on the Mac – what's left** (branch `feature-clap`) – plugins that draw with
   the GPU may not follow the scaling of fixed-size interfaces; one place at a time (CLAP gives a
   plugin instance one interface).

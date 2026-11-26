@@ -777,15 +777,20 @@ private struct InterfaceCombinationSection: View {
 /// driver's name or "Output n").
 private struct ChannelNamesSection: View {
     @EnvironmentObject private var model: RouterModel
-    @State private var showsOutputs = false
-    @State private var showsInputs = false
 
     var body: some View {
-        if let device = model.selectedDevice {
+        // The combined device's channels are named with its channel lists (above).
+        if let device = model.selectedDevice, !InterfaceCombination.isCombined(device.uid) {
             Section {
-                Text("Names of your own for “\(device.name)”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name.")
+                Text("Type a name of your own into a channel's field to rename it – it is used in the routing, the mixer and the menus instead of the driver's (shown grey). Empty: the driver's name again.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // Inputs left, outputs right – as for the combined device.
+                HStack(alignment: .top, spacing: 16) {
+                    column(title: String(localized: "Inputs: \(device.inputNames.count)"), names: device.inputNames, device: device.uid, inputs: true)
+                    Divider()
+                    column(title: String(localized: "Outputs: \(device.channelNames.count)"), names: device.channelNames, device: device.uid, inputs: false)
+                }
                 Toggle("Write the names to the device too", isOn: Binding(get: { ChannelNaming.writesToDevice },
                                                                           set: { on in
                                                                               ChannelNaming.writesToDevice = on
@@ -793,24 +798,29 @@ private struct ChannelNamesSection: View {
                                                                               model.refreshDevices()
                                                                           }))
                     .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
-                if !device.inputNames.isEmpty {
-                    DisclosureGroup(String(localized: "Inputs (\(device.inputNames.count))"), isExpanded: $showsInputs) {
-                        ForEach(0..<device.inputNames.count, id: \.self) { index in
-                            ChannelNameField(device: device.uid, channel: index + 1, inputs: true)
-                                .id("in\(device.uid)\(index)")
-                        }
-                    }
-                }
-                DisclosureGroup(String(localized: "Outputs (\(device.channelNames.count))"), isExpanded: $showsOutputs) {
-                    ForEach(0..<device.channelNames.count, id: \.self) { index in
-                        ChannelNameField(device: device.uid, channel: index + 1, inputs: false)
-                            .id("out\(device.uid)\(index)")
-                    }
-                }
             } header: {
-                Text("Channel names")
+                Text("Channel names of “\(device.name)”")
             }
         }
+    }
+
+    private func column(title: String, names: [String], device: String, inputs: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            ForEach(names.indices, id: \.self) { index in
+                HStack(spacing: 4) {
+                    Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                    ChannelNameField(device: device, channel: index + 1, inputs: inputs,
+                                     placeholder: CA.deviceID(forUID: device).flatMap {
+                                         CA.channelName($0, channel: index + 1, scope: inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput)
+                                     } ?? (inputs ? String(localized: "Input \(index + 1)") : String(localized: "Output \(index + 1)")))
+                        .textFieldStyle(.roundedBorder)
+                        .id("\(inputs ? "in" : "out")\(device)\(index)")
+                }
+            }
+            if names.isEmpty { Text("None").foregroundStyle(.tertiary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 

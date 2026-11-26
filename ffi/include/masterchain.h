@@ -212,6 +212,10 @@ void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, 
 /* The mix's peaks since the last call (linear). */
 void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
 
+/* Every output channel's peak (after its volume) since the last call (linear), into `peaks`
+ * (at most `count`); returns how many it wrote. Main thread. */
+size_t mc_engine_take_channel_meters(McEngine *engine, float *peaks, size_t count);
+
 /* One I/O cycle (audio thread). `apps`: the captured applications, left and right of each
  * (2 × app_count entries, app_count ≤ MC_MAX_APPS). Output channels beyond the engine's are
  * silenced. */

@@ -896,3 +896,10 @@
 "Plugin graphics at most" = "Plugin-Grafiken höchstens";
 "%lld fps" = "%lld fps";
 "Fewer frames leave the Mac more time for the audio. \"Reduce graphics load\" and the real-time mode lower them further (meters 10, plugin graphics 15)." = "Weniger Bilder lassen dem Mac mehr Zeit für das Audio. „Grafik schonen“ und der Echtzeit-Modus senken sie weiter (Pegel 10, Plugin-Grafiken 15).";
+"Volume keys" = "Lautstärketasten";
+"Show the outputs as strips" = "Ausgänge als Kanalzüge zeigen";
+"Drag onto another mix to put it there" = "Auf einen anderen Mix ziehen, um ihn dort einzuordnen";
+"The outputs' effect chain in a window of its own (a column or a row)" = "Die Effektkette der Ausgänge in einem eigenen Fenster (als Spalte oder Reihe)";
+"The outputs' effect chain, in the effects window" = "Die Effektkette der Ausgänge im Effektfenster";
+"Volume of the outputs (as the volume keys set it; double-click: 0 dB)" = "Lautstärke der Ausgänge (wie die Lautstärketasten sie setzen; Doppelklick: 0 dB)";
+"The keyboard's volume keys change these outputs" = "Die Lautstärketasten der Tastatur ändern diese Ausgänge";

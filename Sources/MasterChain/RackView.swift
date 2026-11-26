@@ -553,6 +553,8 @@ private struct RackSlotView: View {
 
     var body: some View {
         if ownCompact ?? model.rackCompact {
+            // Its interface elsewhere: a small line to bring it into this rack.
+            InterfaceHereButton(slot: slot, place: rackPlace, compact: true)
             // Compact too: the gain staging beside the graphics when it is on.
             if showsGainStaging, !slot.bypassed {
                 withGainStaging(compactBody)
@@ -657,6 +659,8 @@ private struct RackSlotView: View {
                     .truncationMode(.middle)
                     .foregroundStyle(slot.bypassed ? .secondary : .primary)
                 Spacer()
+                // Its interface elsewhere: bring it into this rack.
+                InterfaceHereButton(slot: slot, place: rackPlace)
                 #if JSFX
                 if case .jsfx = slot.kind, model.jsfxInfo(slot.id) != nil {
                     JSFXPresetsMenu(slotID: slot.id, pair: pair, compact: true)

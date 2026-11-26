@@ -237,6 +237,19 @@ enum MasterChainDevices {
         }
     }
 
+    /// MasterChain starts playing on this device: its devices back on the device they wait on (after
+    /// `handOver` at the last quit, or one that ended up on the interface).
+    static func takeBack(playingOn chosenUID: String) {
+        let outputUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
+        let base = baseDevice(avoiding: outputUID)
+        for device in existing() {
+            guard let id = CA.deviceID(forUID: device.uid), let main = CA.aggregateSubDevices(ofUID: device.uid)?.main,
+                  main != base else { continue }
+            NSLog("MasterChain: %@ is on %@; back on %@", device.name, main, base)
+            setSubDevice(base, on: id)
+        }
+    }
+
     /// Removes all MasterChain devices.
     static func remove() {
         for device in existing() {

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview overlay looks like one: no title bar (only the content on glass, rounded, with a
+  shadow; moved by its background), the screen dimmed behind it (a click there hides it), fading
+  in and out. As a normal window again, it gets its title bar back.
 - Overview: resizing no longer freezes MasterChain – dragging a column's or row's edge or the
   mixer's bar shows a line with the new size, applied when the mouse is let go; while the window
   is resized, its content keeps its size and is laid out anew at the end.

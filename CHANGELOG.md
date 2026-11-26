@@ -18,6 +18,8 @@ version uses too.
   (Settings → Mixer, or "New applications come here" in a mix's menu); that mix shows "New apps"
   with the choice of what they come from (system output, all interfaces, a device) below its
   name. In another mix than the stereo mix, each such application gets a strip of its own there.
+  That mix is docked on the mixer's left (the others scroll beside it, nothing overlaps); the pin
+  next to "New apps" (or Settings → Mixer) puts it among the other mixes instead.
 - Mixer: a source (application, input, device) in several mixes, each with a strip of its own
   (level, pan, mute; the same effect chain, it runs once) – "Also in mix" in its strip's menu (or
   "Add source" in the other mix). Its faders can be linked with the chain button below its mute

@@ -301,7 +301,7 @@ private struct SourceNode: View {
         let first = source.memberships.first
         NodeBox(id: source.id, title: model.sourceName(source.kind),
                 subtitle: subtitle(first?.source), rename: deviceRename) {
-            GraphSourceIcon(kind: source.kind)
+            SourceIcon(kind: source.kind, dimsStopped: false)
         }
         .draggable(GraphDrag.sourcePrefix + source.kind.key)
         .onTapGesture(count: 2) {
@@ -333,28 +333,6 @@ private struct SourceNode: View {
     private func mixName(_ id: UUID) -> String {
         if id == model.stereoMix.id { return String(localized: "Stereo mix") }
         return model.inputMixes.firstIndex { $0.id == id }.map { model.mixName($0) } ?? ""
-    }
-}
-
-private struct GraphSourceIcon: View {
-    @EnvironmentObject private var model: RouterModel
-    let kind: MixSource.Kind
-
-    var body: some View {
-        switch kind {
-        case .app(let bundleID, _):
-            if let image = model.appIcon(bundleID) {
-                Image(nsImage: image).resizable()
-            } else {
-                Image(systemName: "app.dashed").resizable().scaledToFit()
-            }
-        case .input:
-            Image(systemName: "mic").resizable().scaledToFit()
-        case .inputPair:
-            Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
-        case .device:
-            Image(systemName: "hifispeaker.and.appletv").resizable().scaledToFit()
-        }
     }
 }
 

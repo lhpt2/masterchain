@@ -102,7 +102,6 @@ final class EQNode: EffectNode {
 /// changes. Chains the engine replaces are freed by it later, on the main thread – nodes stay
 /// alive as long as a chain uses them.
 final class EffectEngine {
-    static let maxPairs = StereoRouter.maxChannels / 2
     /// The mix sources' chains (input mixer) come after the pairs' (from this index on).
     static let sourceChainBase = Int(MC_SOURCE_CHAIN_BASE)
     /// The input mixes' chains after the sources' (from this index on), the stereo mix's last.

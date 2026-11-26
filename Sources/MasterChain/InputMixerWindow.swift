@@ -1739,15 +1739,18 @@ private struct MixMeters: View {
     }
 }
 
-private struct SourceIcon: View {
+/// A mix source's icon: the application's (faded while it isn't running, with `dimsStopped`) or
+/// a symbol for an input or a device. Mixer and audio graph.
+struct SourceIcon: View {
     @EnvironmentObject private var model: RouterModel
     let kind: MixSource.Kind
+    var dimsStopped = true
 
     var body: some View {
         switch kind {
         case .app(let bundleID, _):
             if let image = model.appIcon(bundleID) {
-                Image(nsImage: image).resizable().opacity(model.isAppRunning(bundleID) ? 1 : 0.4)
+                Image(nsImage: image).resizable().opacity(!dimsStopped || model.isAppRunning(bundleID) ? 1 : 0.4)
             } else {
                 Image(systemName: "app.dashed").resizable().scaledToFit()
             }

@@ -1438,13 +1438,16 @@ private struct OverviewPlugin: View {
                 }
                 .frame(maxHeight: .infinity)
             } else if showsGainStaging {
-                // In left, Out right, as in the plugin windows.
+                // In a column: as in a row, the strips over the effect's whole height (down to
+                // the next one), the plugin at the top between them.
                 HStack(alignment: .top, spacing: 4) {
                     GainStagingSideStrip(slotID: slot.id, side: .input)
+                        .frame(maxHeight: .infinity)
                     graphics
                         .opacity(slot.bypassed ? 0.5 : 1)
-                        .frame(maxWidth: .infinity, minHeight: 150)
+                        .frame(maxWidth: .infinity, minHeight: 150, alignment: .top)
                     GainStagingSideStrip(slotID: slot.id, side: .output)
+                        .frame(maxHeight: .infinity)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } else {

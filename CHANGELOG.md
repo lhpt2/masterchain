@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: each docked effect (and a column's rack) is marked in the color of where it belongs
+  (its strip, mix or outputs) – a bar, frame and tint – with a small label top left naming it.
 - Racks: the gain staging controls beside each effect (In left, Out right, as in the plugin
   windows) instead of below it; a rack in an overview column has its own switch for them. In the
   overview, plugins grow with the column's width (also in a rack there).

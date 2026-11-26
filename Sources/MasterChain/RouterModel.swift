@@ -1183,7 +1183,7 @@ final class RouterModel: ObservableObject {
 
     /// The mixes whose sources run through a chain, by name.
     func mixNames(using chainKey: String) -> String {
-        var names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
+        let names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
             .map { mixName($0.offset) }
         return names.joined(separator: ", ")
     }

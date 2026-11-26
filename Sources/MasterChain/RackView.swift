@@ -607,13 +607,21 @@ private struct RackSlotView: View {
             case .audioUnit:
                 #if AUDIO_UNITS
                 // With "Reduce graphics load", the rack shows Audio Units as a line (no live interface).
-                if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                    // The Audio Unit's own interface, scaled to the rack's width.
-                    AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
-                                     zoom: dragZoom ?? model.rackPluginZoom(slot.id),
-                                     corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
-                                     hidesWhenUnavailable: true)
-                        .id(ObjectIdentifier(unit))
+                if let unit = model.audioUnit(slot.id), !model.reduceGraphics, interfaceMode == .controls {
+                    // Its controls (chosen in the zoom menu, or its interface is elsewhere).
+                    AUParameterList(unit: unit)
+                } else if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+                    // The Audio Unit's own interface, scaled to the rack's width (its controls below).
+                    VStack(alignment: .leading, spacing: 6) {
+                        AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
+                                         zoom: dragZoom ?? model.rackPluginZoom(slot.id),
+                                         corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)),
+                                         hidesWhenUnavailable: true)
+                            .id(ObjectIdentifier(unit))
+                        if interfaceMode == .both {
+                            AUParameterList(unit: unit)
+                        }
+                    }
                 } else {
                 // One line; double-click opens the Audio Unit's window.
                 HStack(spacing: 6) {
@@ -854,6 +862,15 @@ private struct RackSlotView: View {
     private var zoomMenu: some View {
         let zoom = model.rackPluginZoom(slot.id)
         return Menu {
+            if hasInterface {
+                // Its interface or its controls here.
+                ForEach(RackInterfaceMode.allCases, id: \.self) { mode in
+                    Button { chooseInterface(mode) } label: {
+                        if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
+                    }
+                }
+                Divider()
+            }
             Button {
                 model.setRackZoom(RouterModel.fitRack, for: slot.id)
             } label: {
@@ -885,6 +902,55 @@ private struct RackSlotView: View {
         .help(zoomDescription(zoom))
     }
 
+    /// Whether the effect has an interface of its own that can be shown here (Audio Units; CLAP).
+    private var hasInterface: Bool {
+        switch slot.kind {
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return model.audioUnit(slot.id) != nil
+            #else
+            return false
+            #endif
+        default:
+            return false
+        }
+    }
+
+    /// The place that shows the effect's interface now (nil: none).
+    private var interfaceOwner: String? {
+        switch slot.kind {
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return model.audioUnitInterfaceOwner(slot.id)
+            #else
+            return nil
+            #endif
+        default:
+            return nil
+        }
+    }
+
+    /// What it shows here: as chosen in the zoom menu, or – not chosen – its interface when that is
+    /// here or comes here first, else its controls.
+    private var interfaceMode: RackInterfaceMode {
+        model.rackInterfaceMode(slot.id, place: rackPlace)
+            ?? (interfaceOwner == nil || interfaceOwner == rackPlace ? .interface : .controls)
+    }
+
+    /// Interface (or both): it comes here. Controls: shown here, the interface free for other places.
+    private func chooseInterface(_ mode: RackInterfaceMode) {
+        model.setRackInterfaceMode(mode, for: slot.id, place: rackPlace)
+        #if AUDIO_UNITS
+        if case .audioUnit = slot.kind {
+            if mode.showsInterface {
+                model.claimAudioUnitInterface(slot.id, place: rackPlace)
+            } else {
+                model.releaseAudioUnitInterface(slot.id, place: rackPlace)
+            }
+        }
+        #endif
+    }
+
     @ViewBuilder
     private var content: some View {
         switch slot.kind {
@@ -906,17 +972,27 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let unit = model.audioUnit(slot.id) {
-                if !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
+                if !model.reduceGraphics, interfaceMode.showsInterface {
+                    AUInterfacePanel(unit: unit, slotID: slot.id, place: rackPlace, maxHeight: fitHeight,
                                      zoom: dragZoom ?? model.rackPluginZoom(slot.id),
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
-                    .id(ObjectIdentifier(unit))
-                }
-                DisclosureGroup("Controls", isExpanded: $showControls) {
+                        .id(ObjectIdentifier(unit))
+                    if interfaceMode == .both {
+                        // Both: its controls right below the interface.
+                        AUParameterList(unit: unit)
+                            .font(.caption)
+                    } else {
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            AUParameterList(unit: unit)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
+                    }
+                } else {
+                    // Its controls (chosen in the zoom menu, or its interface is elsewhere).
                     AUParameterList(unit: unit)
-                        .padding(.top, 4)
+                        .font(.caption)
                 }
-                .font(.caption)
             } else {
                 Text("Loading…")
                     .font(.caption)

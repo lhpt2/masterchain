@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview views: save the columns and rows (with their effects and racks) and the mixer half under
+  a name, show a saved view again, replace or delete it.
 - Overview: rows besides columns – their effects side by side, as high as the space above the mixer
   (or the window's bottom without it), their width dragged like a column's. The mixer half can be
   hidden.

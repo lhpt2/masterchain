@@ -230,6 +230,18 @@ final class PluginWindowChrome {
         badgeAccessory.view = badge
         badgeAccessory.layoutAttribute = .leading
         window.addTitlebarAccessoryViewController(badgeAccessory)
+        // Once the window is laid out: measured again and put into the bar anew (AppKit
+        // sometimes leaves accessories added before the window was shown out of sight).
+        DispatchQueue.main.async { [weak window, accessory] in
+            MainActor.assumeIsolated {
+                guard let window else { return }
+                bar.frame.size = bar.fittingSize
+                let accessories = window.titlebarAccessoryViewControllers
+                for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
+                for item in accessories { window.addTitlebarAccessoryViewController(item) }
+                _ = accessory
+            }
+        }
 
         state.placement.apply(to: window)
         observers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak window] placement in

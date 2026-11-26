@@ -1669,7 +1669,8 @@ final class RouterModel: ObservableObject {
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
         let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
-        return max(120, panel * CGFloat(share) - faderControlsHeight)
+        // Low panels (the overview's mixer) get short faders rather than strips cut at the bottom.
+        return max(40, panel * CGFloat(share) - faderControlsHeight)
     }
 
     /// The share that gives a fader this height in a panel of this height.
@@ -3160,6 +3161,18 @@ final class RouterModel: ObservableObject {
     /// JSFX slots with graphics in a pair's chain (for the menu and the rack).
     func graphicsSlots(for pair: Int) -> [EffectSlot] {
         chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
+    }
+
+    /// Audio Units shown at their own size everywhere instead of scaled (for plugins whose
+    /// interface draws wrongly when scaled, e.g. cut off or misplaced).
+    @Published var auUnscaledInterfaces: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "auUnscaledInterfaces") ?? []).compactMap(UUID.init(uuidString:))) {
+        didSet { defaults.set(auUnscaledInterfaces.map(\.uuidString), forKey: "auUnscaledInterfaces") }
+    }
+
+    func audioUnitScales(_ slotID: UUID) -> Bool { !auUnscaledInterfaces.contains(slotID) }
+
+    func setAudioUnitScales(_ scales: Bool, for slotID: UUID) {
+        if scales { auUnscaledInterfaces.remove(slotID) } else { auUnscaledInterfaces.insert(slotID) }
     }
 
     /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).

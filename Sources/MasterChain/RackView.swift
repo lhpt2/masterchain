@@ -922,6 +922,14 @@ private struct RackSlotView: View {
                 Divider()
             }
             reloadButton
+            #if AUDIO_UNITS
+            if case .audioUnit = slot.kind {
+                Toggle("Scale the interface", isOn: Binding(get: { model.audioUnitScales(slot.id) },
+                                                             set: { model.setAudioUnitScales($0, for: slot.id) }))
+                    .help("Off: the plugin's interface at its own size everywhere (for plugins that draw wrongly when scaled)")
+                Divider()
+            }
+            #endif
             Button {
                 model.setRackZoom(RouterModel.fitRack, for: slot.id)
             } label: {

@@ -774,3 +774,6 @@
 "Rules for applications" = "Regeln für Apps";
 "Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings" = "Effektfenster, Rack, Mixer, Routing-Matrix, Audio-Graph, Regeln oder Einstellungen öffnen";
 "More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)" = "Mehr: ruhende MasterChain-Geräte, Graph, Regeln für Apps, Audioprozesse (Diagnose)";
+"Scale the interface" = "Oberfläche skalieren";
+"Off: the plugin's interface at its own size everywhere (for plugins that draw wrongly when scaled)" = "Aus: die Oberfläche des Plugins überall in ihrer eigenen Größe (für Plugins, die skaliert falsch zeichnen)";
+"Show the plugin's interface at its own size, not scaled (for plugins that draw wrongly when scaled)" = "Oberfläche des Plugins in ihrer eigenen Größe zeigen, nicht skaliert (für Plugins, die skaliert falsch zeichnen)";

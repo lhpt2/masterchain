@@ -11,8 +11,11 @@ version uses too.
 
 ## Unreleased
 
-- Mixer (also in the overview): lower than its strips need, they keep their smallest height and
-  scroll up and down instead of being cut at the bottom.
+- Audio Units: "Scale the interface" per plugin (rack zoom menu; 1× button in its window's title
+  bar) – off, its interface is shown at its own size everywhere, for plugins that draw wrongly
+  when scaled (cut off or misplaced, e.g. Luftikus).
+- Overview: the mixer is at least a fifth of the window high (and never lower than its strips
+  need); low mixers get short faders instead of strips cut at the bottom.
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide
   as its column, a plugin at a fixed zoom is at most as wide as the column leaves it – with the gain
   staging strips beside it, less (smaller there, in proportion) – and columns and rows clip what

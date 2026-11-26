@@ -655,8 +655,10 @@ struct OverviewView: View {
     }
 
     private func content(size: CGSize) -> some View {
-        let limit = max(Double(size.height) - 160, 220)
-        let height = min(max(mixerHeight, 220), limit)
+        // The mixer: at least a fifth of the overview (and what its strips need at the least).
+        let smallest = max(Double(size.height) * 0.2, 260)
+        let limit = max(Double(size.height) - 160, smallest)
+        let height = min(max(mixerHeight, smallest), limit)
         return Group {
             VStack(spacing: 0) {
                 // The columns take what the mixer leaves (they scroll); never push it out.
@@ -667,7 +669,7 @@ struct OverviewView: View {
                 ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
                     let start = dragStart ?? height
                     dragStart = start
-                    dragHeight = min(max(start - translation, 220), limit)
+                    dragHeight = min(max(start - translation, smallest), limit)
                 } onEnd: {
                     if let dragHeight { mixerHeight = dragHeight }
                     dragHeight = nil

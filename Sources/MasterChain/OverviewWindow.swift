@@ -58,6 +58,10 @@ extension RouterModel {
 
     /// Shows the effects' own interfaces (Audio Units) at `place`, taken from where they were.
     func claimInterfaces(of slotIDs: [UUID], place: String) {
+        // Chosen "controls" there before: the interface now.
+        for id in slotIDs where rackInterfaceMode(id, place: place) == .controls {
+            setRackInterfaceMode(nil, for: id, place: place)
+        }
         #if AUDIO_UNITS
         for id in slotIDs where audioUnit(id) != nil {
             claimAudioUnitInterface(id, place: place)

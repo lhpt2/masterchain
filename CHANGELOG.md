@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units running in a process of their own (macOS does that for some, e.g. Intel plugins under
+  Rosetta; Luftikus here): "Automatic" shows them at their own size – they check where the mouse is
+  themselves, so scaled (or as a picture) their buttons missed; they are told anew where their
+  interface is after it moved between places, and when its window moves or is activated (its
+  buttons then took a click only after the window was activated anew).
 - Quitting MasterChain: what plays to the MasterChain devices (browser tabs …) goes on to the device
   the stereo mix took it from, not to the device they wait on while MasterChain runs; at the next
   start they are set back (moved, not made anew – applications keep them).

@@ -848,3 +848,6 @@
 "Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it." = "Wo der Treiber nur Standardnamen hat („Output 3“) und das Setzen erlaubt, werden deine Namen im Gerät selbst gesetzt – auch andere Apps sehen sie dann. Die meisten Treiber erlauben das nicht.";
 "Volume keys also change outputs nothing plays to" = "Lautstärketasten ändern auch Ausgänge, auf die nichts geroutet ist";
 "Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed" = "Aus: Ausgänge, auf die nichts geroutet ist (kein Kanal, kein Mix), behalten ihre Lautstärke, wenn die Lautstärketasten gedrückt werden";
+"Sample rate (clock: %@)" = "Samplerate (Takt: %@)";
+"The interface that gives the clock plays at this rate; MasterChain and the plugins follow it" = "Das Interface, das den Takt gibt, spielt mit dieser Rate; MasterChain und die Plugins folgen ihr";
+"Sample rate" = "Samplerate";

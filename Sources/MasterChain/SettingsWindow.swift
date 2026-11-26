@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreAudio
 import MasterChainCore
 import SwiftUI
 
@@ -236,6 +237,7 @@ private struct AudioSettings: View {
                     Text(device.name).tag(device.uid)
                 }
             }
+            ClockSampleRatePicker()
             StereoMixCapturePicker(title: Text("Stereo mix takes"))
             HStack {
                 Text(model.isRunning ? "MasterChain plays" : "MasterChain is stopped")
@@ -533,7 +535,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Output interface", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Output interface", "Sample rate", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
@@ -903,5 +905,38 @@ private struct CombinedChannelsColumn: View {
         let parts = tag.split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2, let index = Int(parts[1]) else { return .init() }
         return .init(device: parts[0], index: index)
+    }
+}
+
+/// The sample rate of the interface that gives the clock (the output interface, the
+/// combination's clock interface, an aggregate's main device). MasterChain follows it live.
+private struct ClockSampleRatePicker: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var refresh = 0
+
+    private var clockUID: String? {
+        let uid = model.selectedUID
+        if InterfaceCombination.isCombined(uid) { return StereoRouter.subDevices(of: uid)?.main }
+        return CA.aggregateSubDevices(ofUID: uid)?.main ?? uid
+    }
+
+    var body: some View {
+        if let uid = clockUID, let id = CA.deviceID(forUID: uid) {
+            let rates = CA.availableSampleRates(id)
+            let current = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
+            let name = CA.string(id, kAudioObjectPropertyName) ?? uid
+            if rates.count > 1 {
+                Picker(String(localized: "Sample rate (clock: \(name))"), selection: Binding(get: { current }, set: { rate in
+                    CA.setDouble(id, kAudioDevicePropertyNominalSampleRate, rate)
+                    refresh += 1
+                })) {
+                    ForEach(rates, id: \.self) { rate in
+                        Text(rate.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(rate / 1000)) kHz" : String(format: "%.1f kHz", rate / 1000)).tag(rate)
+                    }
+                }
+                .id(refresh)
+                .help("The interface that gives the clock plays at this rate; MasterChain and the plugins follow it")
+            }
+        }
     }
 }

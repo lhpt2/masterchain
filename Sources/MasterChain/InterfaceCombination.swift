@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import MasterChainCore
 
 /// Several audio interfaces as one output device of MasterChain's own ("MasterChain Combined"),
 /// in the order chosen in Settings → Audio – the order its outputs and inputs are numbered in.

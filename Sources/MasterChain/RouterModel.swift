@@ -4660,7 +4660,7 @@ enum RackInterfaceMode: String, CaseIterable {
 
 /// How a plugin's interface is scaled to its place.
 enum AUScaling: String, CaseIterable, Identifiable {
-    /// The layer way for plugins known to need it (JUCE), else the standard way.
+    /// The standard way; a plugin in a process of its own at its own size.
     case automatic
     /// AppKit scales the view (drawing and mouse) – works for most plugins.
     case standard

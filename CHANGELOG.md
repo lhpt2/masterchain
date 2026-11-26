@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a source (application, input, device) in several mixes, each with a strip of its own
+  (level, pan, mute; the same effect chain, it runs once) – "Also in mix" in its strip's menu (or
+  "Add source" in the other mix). Its faders can be linked with the chain button below its mute
+  and solo: linked faders move together.
 - JSFX plugins are found by the Rust foundation (`masterchain_core::jsfx`), the same on macOS and
   Linux: folders searched recursively, each plugin with its name, tags, visible sliders, graphics,
   MIDI only, instrument – as the Mac did before (its Swift scanner went). On Linux the plugin list

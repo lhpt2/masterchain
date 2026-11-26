@@ -508,7 +508,7 @@ struct OutputMatrix: View {
 
 /// Marks the main mix (where applications without a rule arrive).
 struct FirstContactBadge: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {

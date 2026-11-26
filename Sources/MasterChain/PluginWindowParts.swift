@@ -82,6 +82,10 @@ struct PluginScaleToggle: View {
                     ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.inline)
+                if model.remoteAudioUnits.contains(slotID) {
+                    Divider()
+                    Text("Runs in a process of its own – shown at its own size (scaled, its buttons would miss).")
+                }
                 Divider()
                 Button("Copy diagnostics") {
                     // Every place the plugin's view is in (one shows it, the others are empty).
@@ -91,7 +95,7 @@ struct PluginScaleToggle: View {
                 }
                 .help("Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)")
             } label: {
-                Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+                Image(systemName: model.remoteAudioUnits.contains(slotID) ? "exclamationmark.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

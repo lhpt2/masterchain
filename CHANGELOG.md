@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Gain staging strips in the rack: the ring meter no longer overlaps the Out knob and dry/wet (it
+  has room of its own; in tight space it gets smaller).
 - Overview: the mixer half fits its height (it slid out at the bottom: it kept the mixer window's
   smallest size).
 - Mixer bar: no more overlapping when the window is narrow – New mix and the MasterChain devices

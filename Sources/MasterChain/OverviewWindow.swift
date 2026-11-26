@@ -380,7 +380,9 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
                 window.titlebarAppearsTransparent = false
             }
         }
-        window.isMovableByWindowBackground = overlay
+        // Moved by the grip at the top left or ⌘-drag – not by its background: that took the
+        // drags of the mixer's bar and the columns' edges.
+        window.isMovableByWindowBackground = false
         window.hasShadow = true
         if let layer = window.contentView?.layer ?? { window.contentView?.wantsLayer = true; return window.contentView?.layer }() {
             layer.cornerRadius = overlay ? 16 : 0
@@ -447,6 +449,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             window.delegate = self
             window.center()
             glass = WindowGlass.follow(window, model: model)
+            CommandDragMovesWindow.install(on: window)
             self.window = window
         }
         if keyMonitor == nil {
@@ -797,6 +800,10 @@ private struct OverviewColumns: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
+                // Moves the window (the overlay has no title bar).
+                WindowDragGrip()
+                    .frame(width: 18, height: 18)
+                    .help("Drag to move the window (⌘-drag anywhere works too)")
                 Text("Plugins").font(.headline)
                 Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
                     .font(.caption)
@@ -1392,4 +1399,26 @@ extension EnvironmentValues {
         get { self[OverviewAvailableHeightKey.self] }
         set { self[OverviewAvailableHeightKey.self] = newValue }
     }
+}
+
+/// A grip that moves its window when dragged.
+private struct WindowDragGrip: NSViewRepresentable {
+    final class GripView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .openHand)
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
+            NSColor.secondaryLabelColor.set()
+            image?.withSymbolConfiguration(.init(paletteColors: [.secondaryLabelColor]))?.draw(in: bounds.insetBy(dx: 2, dy: 4))
+        }
+    }
+
+    func makeNSView(context: Context) -> GripView { GripView() }
+    func updateNSView(_ view: GripView, context: Context) {}
 }

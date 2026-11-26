@@ -766,3 +766,6 @@
 "Shortcut for the overview over everything" = "Kürzel für das Overview über allem";
 "The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one." = "Das Overview als Overlay über allen Fenstern (wie Spotlight), aus jeder App heraus; das Kürzel oder Esc blendet es wieder aus, ebenso ein Klick in eine andere App. Ein Klick auf das Kürzel nimmt ein anderes auf.";
 "Press keys…" = "Tasten drücken …";
+"Drag to move the window (⌘-drag anywhere works too)" = "Ziehen verschiebt das Fenster (⌘-Ziehen geht überall)";
+"Reload the plugin (its settings stay) – when its interface is drawn wrongly" = "Plugin neu laden (seine Einstellungen bleiben) – wenn seine Oberfläche falsch gezeichnet wird";
+"Reload plugin" = "Plugin neu laden";

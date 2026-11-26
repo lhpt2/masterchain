@@ -867,6 +867,9 @@ private struct StripFXList<Link: View>: View {
                                     #if CLAP && AUDIO_UNITS
                                     OtherFormatButton(slotID: slot.id)
                                     #endif
+                                    if model.canReloadPlugin(slot.id) {
+                                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
+                                    }
                                     Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
                                     Divider()
                                 }

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: the layout stays as set up – an interface's number of channels is kept even
+  when it has fewer now (also gaps: those channels play into placeholders until it has them) or
+  more (left out); "take its channels now" (in Settings) changes it on purpose.
 - Settings → Audio → Channel names: names of your own for the interface's outputs and inputs (per
   interface, also for the combined one); they replace the driver's names in the routing, the mixer
   and the menus.

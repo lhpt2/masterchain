@@ -292,12 +292,17 @@ struct GainStagingSideStrip: View {
                             }
                             .frame(width: geo.size.width, height: geo.size.height)
                         } else {
+                            let side = min(44, geo.size.width, geo.size.height)
                             CircularLevelMeter(level: level)
-                                .frame(width: 44, height: 44)
+                                .frame(width: side, height: side)
                                 .frame(width: geo.size.width, height: geo.size.height)
                         }
                     }
                 }
+                // Room at least for the ring meter (in a rack the strip is only as high as its
+                // contents: the meter overlapped the dry/wet knob then).
+                .frame(minHeight: 48)
+                .layoutPriority(1)
 
                 // "Out = In" with the input (it sets the output from what comes in), dry/wet
                 // with the output.

@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Overview: columns and rows put in another order – dragged by their icon onto another one, or
+  "Move left/right" ("up/down" for rows) in their menu; rows that follow each other stand one below
+  the other; built-in views "All Outputs as Rows" and "All Mixes as Rows" (each chain across the
+  whole width, its effects side by side).
 - MasterChain plays on outputs of its own: the channel list in Settings → Audio (each channel on an
   interface's channel or a placeholder), with the interfaces behind it – no output interface to
   choose any more. Routing, volumes, chains, scenes and names belong to these outputs. Set up once

@@ -11,8 +11,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     /// Follows "Glass windows".
     private var glass: AnyCancellable?
+    private weak var model: RouterModel?
 
     func show(model: RouterModel) {
+        self.model = model
         if window == nil {
             let hosting = NSHostingController(rootView: SettingsView().environmentObject(model))
             hosting.sizingOptions = [.minSize]
@@ -33,6 +35,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // Channel and interface changes of the combination: applied now, in one go.
+        model?.applyEditedInterfaceCombination()
         DockIcon.set(false, for: "settings")
     }
 }
@@ -648,7 +652,10 @@ private struct InterfaceHeader: View {
 /// its channels as silent placeholders. Other applications can play to it too.
 private struct InterfaceCombinationSection: View {
     @EnvironmentObject private var model: RouterModel
-    @State private var combination = InterfaceCombination.current ?? InterfaceCombination()
+    /// What is being edited (the model's; applied in one go).
+    private var combination: InterfaceCombination {
+        model.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
+    }
 
     var body: some View {
         Section {
@@ -720,6 +727,18 @@ private struct InterfaceCombinationSection: View {
         } header: {
             Text("Combined interfaces")
         }
+        if model.interfaceCombinationEdited {
+            Section {
+                HStack {
+                    Label("Changes not applied yet – audio is set up anew once, when they are.", systemImage: "pencil.circle")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Revert") { model.editedInterfaceCombination = nil }
+                    Button("Apply") { model.applyEditedInterfaceCombination() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+        }
         if !combination.members.isEmpty {
             Section {
                 // Outputs and inputs side by side, equally wide (also when one has fewer).
@@ -748,10 +767,12 @@ private struct InterfaceCombinationSection: View {
         }
     }
 
+    /// An edit: kept as edited – applied in one go with "Apply" or when the settings close.
     private func change(_ edit: (inout InterfaceCombination) -> Void) {
-        edit(&combination)
-        if let clock = combination.clockUID, !combination.members.contains(where: { $0.uid == clock }) { combination.clockUID = nil }
-        model.setInterfaceCombination(combination.members.isEmpty ? nil : combination)
+        var edited = combination
+        edit(&edited)
+        if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) { edited.clockUID = nil }
+        model.editedInterfaceCombination = edited
     }
 }
 

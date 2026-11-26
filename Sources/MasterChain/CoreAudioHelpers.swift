@@ -168,9 +168,21 @@ enum CA {
             // MasterChain's combination of interfaces: its channels as combined, missing
             // interfaces' ones included (they keep their places).
             if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
-                return OutputDevice(id: id, uid: uid, name: name,
-                                    channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: uid, inputs: false),
-                                    inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: uid, inputs: true))
+                // Names: your own, else the ones set on the aggregate device (Audio MIDI Setup),
+                // else the interfaces' (driver) names.
+                func names(inputs: Bool) -> [String] {
+                    let scope = inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput
+                    let map = combination.channelMap(inputs: inputs)
+                    let base = combination.channelNames(inputs: inputs)
+                    let fromAggregate = base.enumerated().map { number, original -> String in
+                        guard number < map.count, map[number] >= 0,
+                              let set = channelName(id, channel: map[number] + 1, scope: scope)?.trimmingCharacters(in: .whitespaces),
+                              !set.isEmpty else { return original }
+                        return "\(number + 1): \(set)"
+                    }
+                    return ChannelNaming.apply(fromAggregate, device: uid, inputs: inputs)
+                }
+                return OutputDevice(id: id, uid: uid, name: name, channelNames: names(inputs: false), inputNames: names(inputs: true))
             }
             return OutputDevice(id: id, uid: uid, name: name, channelNames: ChannelNaming.apply(names, device: uid, inputs: false),
                                 inputNames: ChannelNaming.apply(inputNames, device: uid, inputs: true))

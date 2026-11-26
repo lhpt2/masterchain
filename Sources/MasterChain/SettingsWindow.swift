@@ -244,6 +244,7 @@ private struct AudioSettings: View {
             Text("Interface")
         }
         InterfaceCombinationSection()
+        ChannelNamesSection()
         Section("MasterChain devices") {
             let devices = MasterChainDevices.usable()
             LabeledContent("Devices", value: "\(devices.count) of \(MasterChainDevices.count)")
@@ -511,7 +512,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Output interface", "Stereo mix takes", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Output interface", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
@@ -704,5 +705,64 @@ private struct InterfaceCombinationSection: View {
         edit(&combination)
         if let clock = combination.clockUID, !combination.members.contains(where: { $0.uid == clock }) { combination.clockUID = nil }
         model.setInterfaceCombination(combination.members.isEmpty ? nil : combination)
+    }
+}
+
+/// Settings → Audio: names of your own for the interface's outputs and inputs (empty: the
+/// driver's name or "Output n").
+private struct ChannelNamesSection: View {
+    @EnvironmentObject private var model: RouterModel
+    @State private var showsOutputs = false
+    @State private var showsInputs = false
+
+    var body: some View {
+        if let device = model.selectedDevice {
+            Section {
+                Text("Names of your own for “\(device.name)”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                DisclosureGroup(String(localized: "Outputs (\(device.channelNames.count))"), isExpanded: $showsOutputs) {
+                    ForEach(0..<device.channelNames.count, id: \.self) { index in
+                        ChannelNameField(device: device.uid, channel: index + 1, inputs: false)
+                    }
+                }
+                if !device.inputNames.isEmpty {
+                    DisclosureGroup(String(localized: "Inputs (\(device.inputNames.count))"), isExpanded: $showsInputs) {
+                        ForEach(0..<device.inputNames.count, id: \.self) { index in
+                            ChannelNameField(device: device.uid, channel: index + 1, inputs: true)
+                        }
+                    }
+                }
+            } header: {
+                Text("Channel names")
+            }
+        }
+    }
+}
+
+/// One channel's own name; taken when the field is left or Return is pressed.
+private struct ChannelNameField: View {
+    @EnvironmentObject private var model: RouterModel
+    let device: String
+    let channel: Int
+    let inputs: Bool
+    @State private var text = ""
+
+    var body: some View {
+        TextField(inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"), text: $text)
+            .onAppear { text = ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
+            .onSubmit(save)
+            .onChange(of: text) { _, new in
+                pending = new != (ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "")
+            }
+            .onDisappear { if pending { save() } }
+    }
+
+    @State private var pending = false
+
+    private func save() {
+        pending = false
+        ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
+        model.refreshDevices()
     }
 }

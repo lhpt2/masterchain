@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: each docked effect has its own gain staging switch (the strips beside its graphics, for
+  it alone), kept with the column.
 - Rack: the gain staging switch works in the compact rack too (the strips beside the graphics).
 - Overview: each docked effect (and a column's rack) is marked in the color of where it belongs
   (its strip, mix or outputs) – a bar, frame and tint – with a small label top left naming it.

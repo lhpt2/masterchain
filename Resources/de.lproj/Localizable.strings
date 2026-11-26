@@ -914,3 +914,6 @@
 "Applications that start playing (without a rule of their own) come to this mix" = "Apps, die (ohne eigene Regel) zu spielen beginnen, kommen in diesen Mix";
 "New applications come here" = "Neue Apps kommen hierher";
 "All applications that are in no other mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem anderen Mix sind, dort wo das Routing der Ausgänge L, R oder L+R spielt";
+"Dock that mix on the mixer's left" = "Diesen Mix links im Mixer andocken";
+"Docked on the mixer's left (click: among the other mixes)" = "Links im Mixer angedockt (Klick: zwischen den anderen Mixen)";
+"Among the other mixes (click: dock it on the mixer's left)" = "Zwischen den anderen Mixen (Klick: links im Mixer andocken)";

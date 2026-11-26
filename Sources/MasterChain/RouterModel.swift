@@ -1365,6 +1365,11 @@ final class RouterModel: ObservableObject {
         }
     }
 
+    /// The mix for new applications docked on the mixer's left (else among the other mixes).
+    @Published var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
+        didSet { defaults.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }
+    }
+
     /// The mix new applications go to (the stereo mix when the one chosen is gone).
     var defaultMix: UUID {
         defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? stereoMix.id

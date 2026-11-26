@@ -1171,7 +1171,7 @@ final class RouterModel {
     func mixNames(using chainKey: String) -> String {
         var names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
             .map { mixName($0.offset) }
-        if effectiveStereoMix.sources.contains(where: { $0.chainKey == chainKey }) { names.append(String(localized: "Stereo mix")) }
+        if effectiveStereoMix.sources.contains(where: { $0.chainKey == chainKey }) { names.append(stereoMixName) }
         return names.joined(separator: ", ")
     }
 
@@ -1304,8 +1304,91 @@ final class RouterModel {
 
     /// A mix's name (as in the routing).
     func mixName(_ index: Int) -> String {
-        let name = index < inputMixes.count ? inputMixes[index].name.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        return name.isEmpty ? String(localized: "Mix \(index + 1)") : name
+        guard index < inputMixes.count else { return String(localized: "Mix \(index + 1)") }
+        return displayName(ofMix: inputMixes[index].id)
+    }
+
+    /// Where the stereo mix stands among the mixes in the mixer (0: first) – it is a mix like the
+    /// others there (its own name, "Mix 1" until it has one).
+    var stereoMixPosition: Int = UserDefaults.standard.integer(forKey: "stereoMixPosition") {
+        didSet { defaults.set(stereoMixPosition, forKey: "stereoMixPosition") }
+    }
+
+    /// The mixes in the mixer's order, the stereo mix among them.
+    var mixerOrder: [UUID] {
+        var ids = inputMixes.map(\.id)
+        ids.insert(stereoMix.id, at: min(max(stereoMixPosition, 0), ids.count))
+        return ids
+    }
+
+    /// A mix's name: its own, or "Mix n" by its place in the mixer.
+    func displayName(ofMix id: UUID) -> String {
+        let mix = id == stereoMix.id ? stereoMix : inputMixes.first { $0.id == id }
+        let name = mix?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if Self.hasOwnName(name, stereo: id == stereoMix.id) { return name }
+        return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
+    }
+
+    /// Whether a mix's name is its own: not empty, not "Mix n" (mixes were given that once; the
+    /// number is their place now), not the stereo mix's name of old.
+    static func hasOwnName(_ name: String, stereo: Bool) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || (stereo && name == "Stereo mix") { return false }
+        return name.range(of: #"^Mix \d+$"#, options: .regularExpression) == nil
+    }
+
+    /// The stereo mix's name (the mix that takes what plays in no other mix).
+    var stereoMixName: String { displayName(ofMix: stereoMix.id) }
+
+    /// The mixes in a new order (the stereo mix among them).
+    private func setMixerOrder(_ ids: [UUID]) {
+        let position = ids.firstIndex(of: stereoMix.id) ?? 0
+        let mixes = ids.compactMap { id in inputMixes.first { $0.id == id } }
+        if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
+        if position != stereoMixPosition { stereoMixPosition = position }
+    }
+
+    /// The mix new applications go to (without a rule of their own); nil: the stereo mix, which
+    /// takes whatever plays in no mix. Another mix gets each application that starts playing
+    /// (as the stereo mix would take it) as a source of its own.
+    var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init) {
+        didSet {
+            defaults.set(defaultMixID?.uuidString, forKey: "defaultMixID")
+            // Only applications starting from now on: those playing go on where they are.
+            markPlayingAppsSeen()
+        }
+    }
+
+    /// The mix new applications go to (the stereo mix when the one chosen is gone).
+    var defaultMix: UUID {
+        defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? stereoMix.id
+    }
+
+    private func launchKey(_ bundleID: String) -> String {
+        let pid = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }?.processIdentifier ?? 0
+        return "default:\(bundleID)#\(pid)"
+    }
+
+    private func markPlayingAppsSeen() {
+        for source in stereoMixApps() {
+            if let bundleID = source.bundleID { appliedRuleLaunches.insert(launchKey(bundleID)) }
+        }
+    }
+
+    /// Applications that started playing (in no mix, without a rule) go to the default mix –
+    /// once per launch (taken out there, they stay in the stereo mix).
+    func routeNewApps() {
+        let target = defaultMix
+        guard target != stereoMix.id else { return }
+        let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
+        let configured = Set(stereoMix.sources.map(\.id))
+        for source in stereoMixApps() where !configured.contains(source.id) {
+            guard case .app(let bundleID, let name) = source.kind, !ruled.contains(bundleID) else { continue }
+            let launch = launchKey(bundleID)
+            guard !appliedRuleLaunches.contains(launch) else { continue }
+            appliedRuleLaunches.insert(launch)
+            addSource(.app(bundleID: bundleID, name: name), to: target)
+        }
     }
 
     /// Every change of a mix goes through here (names without spaces at their ends).
@@ -1326,7 +1409,8 @@ final class RouterModel {
     @discardableResult
     func addMix() -> UUID? {
         guard inputMixes.count < InputMix.maxMixes else { return nil }
-        let mix = InputMix(name: String(localized: "Mix \(inputMixes.count + 1)"))
+        // No name of its own: "Mix n" by its place in the mixer.
+        let mix = InputMix(name: "")
         inputMixes.append(mix)
         return mix.id
     }
@@ -1540,11 +1624,10 @@ final class RouterModel {
     /// did something.
     @discardableResult
     func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
-        // A mix dragged by its strip's top: before the mix it is dropped on (on the stereo mix:
-        // at the end).
+        // A mix dragged by its strip's top: before the mix it is dropped on.
         if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
            let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {
-            moveMix(moved, before: target == stereoMix.id ? nil : target)
+            moveMix(moved, before: target ?? stereoMix.id)
             return true
         }
         let target = target ?? stereoMix.id
@@ -1619,22 +1702,25 @@ final class RouterModel {
         didSet { defaults.set(mixerShowsOutputs, forKey: "mixerShowsOutputs") }
     }
 
-    /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes).
+    /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes);
+    /// the stereo mix too.
     func moveMix(_ id: UUID, by step: Int) {
-        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        var ids = mixerOrder
+        guard let index = ids.firstIndex(of: id) else { return }
         let target = index + step
-        guard target >= 0, target < inputMixes.count else { return }
-        inputMixes.swapAt(index, target)
+        guard target >= 0, target < ids.count else { return }
+        ids.swapAt(index, target)
+        setMixerOrder(ids)
     }
 
     /// A mix put before another one (nil: at the end).
     func moveMix(_ id: UUID, before other: UUID?) {
-        guard id != other, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
-        var mixes = inputMixes
-        let mix = mixes.remove(at: index)
-        let target = other.flatMap { o in mixes.firstIndex { $0.id == o } } ?? mixes.endIndex
-        mixes.insert(mix, at: target)
-        if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
+        var ids = mixerOrder
+        guard id != other, let index = ids.firstIndex(of: id) else { return }
+        ids.remove(at: index)
+        let target = other.flatMap { ids.firstIndex(of: $0) } ?? ids.endIndex
+        ids.insert(id, at: target)
+        setMixerOrder(ids)
     }
 
     static let mixDragPrefix = "masterchain-mix:"
@@ -4131,7 +4217,7 @@ final class RouterModel {
     /// "1/2", "3/4", …; a mix source's chain by the source's name.
     func pairLabel(_ pair: Int) -> String {
         if let mix = mix(ofChain: pair) {
-            return mix.id == stereoMix.id ? String(localized: "Stereo mix") : mixName(inputMixes.firstIndex { $0.id == mix.id } ?? 0)
+            return displayName(ofMix: mix.id)
         }
         if let index = sourceIndex(ofChain: pair) {
             let source = mixSources[index]

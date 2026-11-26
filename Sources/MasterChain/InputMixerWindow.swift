@@ -94,15 +94,8 @@ func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterMode
     }
 }
 
-/// The stereo mix panel's width (the mixes leave room for it at their end).
-private struct StereoWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
-
 struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
-    @State private var stereoWidth: CGFloat = 0
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
     /// In the overview: as high as the part it is given (its own window has a smallest size).
@@ -200,53 +193,34 @@ struct InputMixerView: View {
                 .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
             }
             GeometryReader { geo in
-            // The stereo mix on the right, above the mixes (it grows to the left as its strips
-            // get wider; the mixes scroll beneath it, with room at their end to scroll each
-            // into view).
-            ZStack(alignment: .topTrailing) {
-                if model.inputMixes.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
-                        Text("No input mixes yet.").foregroundStyle(.secondary)
-                        Button("Create a mix") { model.addMix() }
+            // All mixes side by side in their order – the stereo mix among them, a mix like the
+            // others (it takes what plays in no other mix) – and the outputs.
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(model.mixerOrder, id: \.self) { id in
+                        if id == model.stereoMix.id {
+                            StereoMixGroup()
+                        } else if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
+                            MixGroup(index: index, mix: model.inputMixes[index])
+                        }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 14) {
-                            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                                MixGroup(index: index, mix: mix)
-                            }
-                            if model.mixerShowsOutputs {
-                                // Set apart from the mixes: more room and a double line, like a
-                                // desk's master section.
-                                HStack(spacing: 3) {
-                                    ForEach(0..<2, id: \.self) { _ in
-                                        Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
-                                    }
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 24)
-                                .frame(maxHeight: .infinity)
-                                OutputsGroup()
+                    if model.mixerShowsOutputs {
+                        // Set apart from the mixes: more room and a double line, like a desk's
+                        // master section.
+                        HStack(spacing: 3) {
+                            ForEach(0..<2, id: \.self) { _ in
+                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
                             }
                         }
-                        .padding(.bottom, 8)
-                        .padding(.trailing, stereoWidth + 10)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 24)
+                        .frame(maxHeight: .infinity)
+                        OutputsGroup()
                     }
                 }
-                // Always on the right, like a master section: the stereo mix with its
-                // applications – as wide as its strips, in front.
-                StereoMixGroup()
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.bottom, 8)
-                    .background(GeometryReader { panel in
-                        Color.clear.preference(key: StereoWidthKey.self, value: panel.size.width)
-                    })
-                    .zIndex(1)
+                .padding(.bottom, 8)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .onPreferenceChange(StereoWidthKey.self) { stereoWidth = $0 }
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.
             .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
@@ -430,12 +404,9 @@ private struct StereoMixGroup: View {
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
-        // Opaque: the mixes may scroll beneath it.
+        // Framed like the other mixes (it stands among them).
         .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
-        // In front of the mixes scrolling under it: opaque, or frosted with glass windows.
-        .background(RoundedRectangle(cornerRadius: 8).fill(model.glassWindows ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color(nsColor: .windowBackgroundColor))))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
-        .shadow(color: .black.opacity(0.15), radius: 4, x: -2)
         .dropDestination(for: String.self) { items, _ in
             model.dropInMixer(items, on: nil)
         } isTargeted: { targeted = $0 }
@@ -1089,6 +1060,7 @@ private struct MixStrip: View {
                     MixNameField(mix: mix)
                 }
             }
+            if model.defaultMix == mix.id { NewAppsHeader() }
 
             MixFXList(mix: mix)
 
@@ -1130,10 +1102,13 @@ private struct MixStrip: View {
         .contextMenu {
             Button("Rename…") { renameMix() }
             Divider()
+            let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }
-                .disabled(index == 0)
+                .disabled(position == 0)
             Button("Move right") { model.moveMix(mix.id, by: 1) }
-                .disabled(index >= model.inputMixes.count - 1)
+                .disabled(position >= model.mixerOrder.count - 1)
+            Divider()
+            DefaultMixToggle(mix: mix.id)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
         }
@@ -1156,15 +1131,18 @@ private struct MainMixStrip: View {
         VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "desktopcomputer").resizable().scaledToFit()
+                    // Dragged onto another mix: put before it.
+                    .draggable(RouterModel.mixDragPrefix + model.stereoMix.id.uuidString)
+                    .help("Drag onto another mix to put it there")
             } title: {
                 HStack(spacing: 2) {
                     PairColorDot(pair: RouterModel.stereoMixChain)
-                    Text("Stereo mix")
+                    MixNameField(mix: model.stereoMix)
                 }
             }
-            .help("All applications that are in no mix, where the outputs' routing plays L, R or L+R")
-            // What it takes, right below its name (like a mix's outputs menu).
-            StereoMixCaptureMenu()
+            .help("All applications that are in no other mix, where the outputs' routing plays L, R or L+R")
+            // What new applications come from, below the name of the mix they go to.
+            if model.defaultMix == model.stereoMix.id { NewAppsHeader() }
             // "All interfaces": applications that also send something to a MasterChain device
             // have it twice (the stereo mix takes them whole).
             if model.capturesAllDevices {
@@ -1214,7 +1192,46 @@ private struct MainMixStrip: View {
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
-        .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo", fromLeading: true))
+        .modifier(StripBackground(highlighted: true, tint: model.pairColor(RouterModel.stereoMixChain), key: "stereo"))
+        .contextMenu {
+            let index = model.mixerOrder.firstIndex(of: model.stereoMix.id) ?? 0
+            Button("Move left") { model.moveMix(model.stereoMix.id, by: -1) }
+                .disabled(index == 0)
+            Button("Move right") { model.moveMix(model.stereoMix.id, by: 1) }
+                .disabled(index >= model.mixerOrder.count - 1)
+            Divider()
+            DefaultMixToggle(mix: model.stereoMix.id)
+        }
+    }
+}
+
+/// The mix new applications go to: what they come from (the stereo mix's capture choice), and
+/// that they come here.
+private struct NewAppsHeader: View {
+    var body: some View {
+        VStack(spacing: 1) {
+            Label("New apps", systemImage: "tray.and.arrow.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .help("Applications that start playing (without a rule of their own) come to this mix")
+            StereoMixCaptureMenu()
+        }
+    }
+}
+
+/// "New applications come here" for a mix (in its menu).
+private struct DefaultMixToggle: View {
+    @Environment(RouterModel.self) private var model
+    let mix: UUID
+
+    var body: some View {
+        let on = model.defaultMix == mix
+        Button {
+            model.defaultMixID = on ? nil : (mix == model.stereoMix.id ? nil : mix)
+        } label: {
+            if on { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
+        }
+        .disabled(on && mix == model.stereoMix.id)
     }
 }
 
@@ -1275,13 +1292,14 @@ private struct MixNameField: View {
                 .onExitCommand { editing = false }
                 .onChange(of: focused) { if !focused, editing { commit() } }
         } else {
-            Text(mix.name.isEmpty ? String(localized: "Name") : mix.name)
-                .foregroundStyle(mix.name.isEmpty ? .secondary : .primary)
+            let own = RouterModel.hasOwnName(mix.name, stereo: mix.id == model.stereoMix.id)
+            Text(model.displayName(ofMix: mix.id))
+                .foregroundStyle(own ? .primary : .secondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
-                    draft = mix.name
+                    draft = own ? mix.name : ""
                     editing = true
                 }
                 .help("Double-click to rename")
@@ -2021,7 +2039,7 @@ private struct PairSourcesMenu: View {
             Button {
                 model.setMainMix(onPair: pair, !stereo)
             } label: {
-                if stereo { Label("Stereo mix", systemImage: "checkmark") } else { Text("Stereo mix") }
+                if stereo { Label(model.stereoMixName, systemImage: "checkmark") } else { Text(model.stereoMixName) }
             }
             if !model.inputMixes.isEmpty { Divider() }
             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
@@ -2049,7 +2067,7 @@ private struct PairSourcesMenu: View {
 
     private var title: String {
         var names: [String] = []
-        if model.playsMainMix(onPair: pair) { names.append(String(localized: "Stereo mix")) }
+        if model.playsMainMix(onPair: pair) { names.append(model.stereoMixName) }
         for (index, mix) in model.inputMixes.enumerated() where mix.outputPairs.contains(pair) {
             names.append(model.mixName(index))
         }

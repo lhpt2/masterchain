@@ -122,7 +122,7 @@ extension RouterModel {
             }
         case .allMixesAndStereoMix:
             // The stereo mix's chain first, then every mix's.
-            columns = [OverviewColumn(title: String(localized: "Stereo mix"), rackChain: Self.mixChainKey(stereoMix.id))]
+            columns = [OverviewColumn(title: stereoMixName, rackChain: Self.mixChainKey(stereoMix.id))]
                 + inputMixes.enumerated().map { index, mix in
                     OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
                 }
@@ -136,7 +136,7 @@ extension RouterModel {
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair, isRow: true, fillsWidth: true)
             }
         case .allMixesAsRows:
-            columns = [OverviewColumn(title: String(localized: "Stereo mix"), rackChain: Self.mixChainKey(stereoMix.id), isRow: true, fillsWidth: true)]
+            columns = [OverviewColumn(title: stereoMixName, rackChain: Self.mixChainKey(stereoMix.id), isRow: true, fillsWidth: true)]
                 + inputMixes.enumerated().map { index, mix in
                     OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id), isRow: true, fillsWidth: true)
                 }
@@ -1002,8 +1002,8 @@ private struct OverviewViewsMenu: View {
                     }
                 }
                 Divider()
-                Button(String(localized: "Stereo mix")) {
-                    let title = String(localized: "Stereo mix")
+                Button(model.stereoMixName) {
+                    let title = model.stereoMixName
                     model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: RouterModel.mixChainKey(model.stereoMix.id), title: title)))
                 }
                 if !model.inputMixes.isEmpty {
@@ -1123,7 +1123,7 @@ struct OverviewColumnView: View {
                             }
                         }
                         Divider()
-                        Button("Stereo mix") { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(model.stereoMix.id); $0.rackPair = nil } }
+                        Button(model.stereoMixName) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(model.stereoMix.id); $0.rackPair = nil } }
                         if !model.inputMixes.isEmpty {
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                                 Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }

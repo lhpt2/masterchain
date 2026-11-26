@@ -304,7 +304,7 @@ struct EffectsEditorView: View {
                       systemImage: "square.stack.3d.up")
             }
             .fixedSize()
-            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix")
+            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader)")
             PairColorDot(pair: selection.pair)
             AutoGainToggle(pair: selection.pair)
         }

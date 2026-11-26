@@ -147,10 +147,31 @@ struct AppRulesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What MasterChain does with an application on its own: leave it out of the stereo mix (it plays as without MasterChain), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks.")
+            Text("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the main mix.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            // The rule for all others: always there.
+            HStack(spacing: 10) {
+                Image(systemName: "tray.and.arrow.down.fill")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                Text("All other applications")
+                    .fontWeight(.semibold)
+                    .frame(width: 180, alignment: .leading)
+                Picker("", selection: Binding(get: { model.defaultMix },
+                                              set: { model.defaultMixID = $0 == model.stereoMix.id ? nil : $0 })) {
+                    ForEach(model.mixerOrder, id: \.self) { id in
+                        Text(String(localized: "Into “\(model.displayName(ofMix: id))”")).tag(id)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 240)
+                .help("The main mix: applications that start playing without a rule of their own come here (also in Settings → Mixer)")
+                Spacer()
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
             if model.appRules.isEmpty {
                 Text("No rules yet.")
                     .foregroundStyle(.secondary)
@@ -209,9 +230,9 @@ private struct AppRuleRow: View {
                 .frame(width: 140, alignment: .leading)
                 .help(rule.bundleID)
             Picker("", selection: $rule.action) {
-                Text("Leave out of the stereo mix").tag(AppRule.Action.exclude)
+                Text("Leave out of MasterChain").tag(AppRule.Action.exclude)
                 Divider()
-                Text("Into the stereo mix (with its own settings)").tag(AppRule.Action.mix(model.stereoMix.id))
+                Text(String(localized: "Into “\(model.stereoMixName)” (with its own settings)")).tag(AppRule.Action.mix(model.stereoMix.id))
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                     Text(String(localized: "Into “\(model.mixName(index))”")).tag(AppRule.Action.mix(mix.id))
                 }

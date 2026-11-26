@@ -174,7 +174,7 @@ struct InputMixerView: View {
                 // How mixes work: a tooltip, not a paragraph in the bar.
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
-                    .help("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                    .help("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
                 // The less used options.
                 Menu {
                     Toggle("Show the outputs as strips", isOn: Bindable(model).mixerShowsOutputs)
@@ -278,7 +278,7 @@ private struct AudioProcessesView: View {
                 let diagnosis = model.captureDiagnosis()
                 VStack(alignment: .leading, spacing: 2) {
                     let layout = diagnosis.layoutVerified.map { $0 ? " – channel order as expected" : " – channel order DIFFERENT (see Console)" } ?? ""
-                    Text("MasterChain: \(diagnosis.inputChannels) input channels – stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\(layout)")
+                    Text("MasterChain: \(diagnosis.inputChannels) input channels – main tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\(layout)")
                         .font(.callout.monospacedDigit())
                     ForEach(diagnosis.captures) { capture in
                         let levels = model.captureLevel(capture.key)
@@ -312,7 +312,7 @@ private struct AudioProcessesView: View {
                     HStack {
                         Button("Copy as text") {
                             let diagnosis = model.captureDiagnosis()
-                            let head = "MasterChain: \(diagnosis.inputChannels) input channels, stereo mix tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
+                            let head = "MasterChain: \(diagnosis.inputChannels) input channels, main tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
                                 + diagnosis.captures.map { capture in
                                     let running = capture.deviceRunning.map { $0 ? "\tdevice plays" : "\tdevice idle" } ?? ""
                                     return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
@@ -405,6 +405,7 @@ private struct StereoMixGroup: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
+            AddSourceStrip(mix: model.stereoMix)
             MainMixStrip()
         }
         .padding(6)
@@ -684,7 +685,7 @@ private struct SourceStrip: View {
                     model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
                 }
                 // In several mixes: its fader linked with theirs (those linked too).
-                if mix.id != model.stereoMix.id, model.mixes(containing: source.kind.key).count > 1 {
+                if model.mixes(containing: source.kind.key).count > 1 {
                     Button {
                         model.setGainLinked(!source.linkedGain, source: source.id, in: mix.id)
                     } label: {
@@ -725,14 +726,12 @@ private struct SourceStrip: View {
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             // A strip of its own in another mix as well (the same chain).
-            let others = model.inputMixes.filter { other in
-                other.id != mix.id && !other.sources.contains { $0.kind.key == source.kind.key }
-            }
+            let others = model.mixerOrder.filter { !model.mixes(containing: source.kind.key).contains($0) }
             if !others.isEmpty {
                 Menu("Also in mix") {
-                    ForEach(others) { other in
-                        Button(model.mixName(model.inputMixes.firstIndex { $0.id == other.id } ?? 0)) {
-                            model.copySource(source, to: other.id)
+                    ForEach(others, id: \.self) { other in
+                        Button(model.displayName(ofMix: other)) {
+                            model.copySource(source, from: mix.id, to: other)
                         }
                     }
                 }
@@ -1078,7 +1077,7 @@ private struct MixStrip: View {
                 MuteButton(muted: mix.muted) {
                     model.updateMix(mix.id) { $0.muted.toggle() }
                 }
-                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play (the stereo mix plays on)")) {
+                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play (\(model.stereoMixName) plays on)")) {
                     model.updateMix(mix.id) { $0.solo.toggle() }
                 }
             }
@@ -1154,12 +1153,12 @@ private struct MainMixStrip: View {
                 TimelineView(.periodic(from: .now, by: 2)) { _ in
                     let doubled = MasterChainDevices.alsoPlayingElsewhere()
                     if !doubled.isEmpty {
-                        Label(String(localized: "\(doubled.joined(separator: ", ")): also on a MasterChain device – twice in the stereo mix"),
+                        Label(String(localized: "\(doubled.joined(separator: ", ")): also on a MasterChain device – twice in the main mix"),
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.caption2)
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
-                            .help("With “All interfaces”, the stereo mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't.")
+                            .help("With “All interfaces”, the main mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't.")
                     }
                 }
             }
@@ -1173,7 +1172,7 @@ private struct MainMixStrip: View {
 
             FaderArea {
                 VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)"),
+                              help: Text("Volume of the mix, before the outputs' effects (double-click: 0 dB)"),
                               retroAccent: model.pairColor(RouterModel.stereoMixChain) ?? .red) { db in
                     model.mainMixVolumeDB = db
                 }
@@ -1230,7 +1229,7 @@ private struct NewAppsHeader: View {
     var body: some View {
         VStack(spacing: 1) {
             HStack(spacing: 3) {
-                Label("New apps", systemImage: "tray.and.arrow.down")
+                Label("Main mix", systemImage: "tray.and.arrow.down.fill")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .help("Applications that start playing (without a rule of their own) come to this mix")
@@ -1291,7 +1290,7 @@ private struct StereoMixCaptureMenu: View {
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-        .help("What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
+        .help("Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
     }
 
     private func item(_ title: String, uid: String) -> some View {
@@ -1376,7 +1375,7 @@ private struct MainOutputsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs that play the stereo mix – through their effect chains (L, R or L+R per channel in the menu bar)")
+        .help("Output pairs that play this mix – through their effect chains (L, R or L+R per channel in the menu bar)")
     }
 }
 
@@ -1408,7 +1407,7 @@ private struct OutputPairsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs the mix plays on – through their effect chains, like the stereo mix")
+        .help("Output pairs the mix plays on – through their effect chains")
     }
 
     private var outputsTitle: String {
@@ -1450,7 +1449,7 @@ private struct AddSourceStrip: View {
         let menu = NSMenu()
         func add(_ kind: MixSource.Kind, _ title: String) {
             let item = ClosureMenuItem(title: title) { model.addSource(kind, to: mix.id) }
-            item.isEnabled = !mix.sources.contains { $0.kind.key == kind.key }
+            item.isEnabled = !model.mixes(containing: kind.key).contains(mix.id)
             menu.addItem(item)
         }
         menu.autoenablesItems = false
@@ -2102,7 +2101,7 @@ private struct PairSourcesMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("What these outputs play: the stereo mix and the input mixes (through their effect chain)")
+        .help("What these outputs play: the mixes (through the outputs' effect chain)")
     }
 
     private var title: String {

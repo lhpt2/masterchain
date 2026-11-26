@@ -691,7 +691,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     private var sizeObserver: AnyCancellable?
     private var stateObservers: [AnyCancellable] = []
     private let state: PluginWindowState
-    private let accessory: NSTitlebarAccessoryViewController
+    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
+    private var chrome: PluginWindowChrome?
     /// Width the gain staging strips add to the window (both sides).
     private static let stripsWidth = 2 * PluginWindowContentView.stripWidth
     private let content: PluginWindowContentView
@@ -710,7 +711,6 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         self.onClose = onClose
-        accessory = NSTitlebarAccessoryViewController()
         content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging, reflow: reflow)
         self.renderer = renderer
         super.init()
@@ -718,47 +718,14 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         // The window decides the size; the plugin's canvas follows it.
         window.contentView = content
         window.contentMinSize = NSSize(width: 100, height: 60)
-        window.isReleasedWhenClosed = false
         window.delegate = self
-        // ⌘-drag moves the window (its content may reach under a minimal title bar).
-        CommandDragMovesWindow.install(on: window)
         window.center()
+        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model,
+                                    showPlacementControls: showPlacementControls,
+                                    onHidePlacementControls: onHidePlacementControls,
+                                    onPlacementChange: onPlacementChange,
+                                    onChange: { [weak self] in self?.onChange?() })
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
-        bar.frame.size = bar.fittingSize
-        accessory.view = bar
-        accessory.layoutAttribute = .trailing
-        accessory.isHidden = !showPlacementControls
-        window.addTitlebarAccessoryViewController(accessory)
-
-        // Window tinted in the color of the plugin's outputs (follows color changes and moves).
-        let tint = { [weak self, weak model] in
-            guard let self, let model else { return }
-            PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: self.window, style: .strong,
-                                 minimal: model.pluginMinimalTitleBar(slotID))
-        }
-        stateObservers.append(model.objectWillChange.sink { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
-        })
-        tint()
-
-        // Which outputs the plugin is on, in their color (follows moves between pairs).
-        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
-        badge.frame.size = NSSize(width: 92, height: 28)
-        let badgeAccessory = NSTitlebarAccessoryViewController()
-        badgeAccessory.view = badge
-        badgeAccessory.layoutAttribute = .leading
-        window.addTitlebarAccessoryViewController(badgeAccessory)
-        placement.apply(to: window)
-
-        stateObservers.append(state.$placement.dropFirst().removeDuplicates().sink { [weak self] placement in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                placement.apply(to: self.window)
-                onPlacementChange(placement)
-                self.onChange?()
-            }
-        })
         stateObservers.append(state.$reflow.dropFirst().removeDuplicates().sink { [weak self] reflow in
             onReflowChange(reflow)
             DispatchQueue.main.async {
@@ -781,12 +748,9 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                     // Widen or narrow the window by the strips, so the plugin keeps its size.
                     let canvasWidth = self.content.graphics.frame.width
                     self.content.showStrips = show
-                    var frame = self.window.frame
-                    let contentWidth = canvasWidth + (show ? Self.stripsWidth : 0)
-                    let delta = contentWidth - self.window.contentRect(forFrameRect: frame).width
-                    frame.origin.x -= delta / 2
-                    frame.size.width += delta
-                    self.window.setFrame(frame, display: true, animate: false)
+                    var size = self.window.contentRect(forFrameRect: self.window.frame).size
+                    size.width = canvasWidth + (show ? Self.stripsWidth : 0)
+                    self.window.setPluginContentSize(size, keepingCenter: true)
                     self.onChange?()
                 }
             }
@@ -808,7 +772,7 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
     }
 
     func setPlacementControlsVisible(_ visible: Bool) {
-        accessory.isHidden = !visible
+        chrome?.setPlacementControlsVisible(visible)
     }
 
     /// Position, size and options of this window, to save with a chain.
@@ -846,12 +810,8 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         let size = CGSize(width: canvas.width + (content.showStrips ? Self.stripsWidth : 0), height: canvas.height)
         let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }
-        // Keep the top-left corner in place.
-        let top = window.frame.maxY
-        window.setContentSize(size)
-        var frame = window.frame
-        frame.origin.y = top - frame.height
-        window.setFrame(frame, display: true)
+        // The top-left corner stays, as in every plugin window.
+        window.setPluginContentSize(size)
     }
 
     func show() {

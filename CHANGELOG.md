@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Plugin windows alike across formats (EQ, JSFX, Audio Units): one shared part for the title bar
+  buttons (placement controls hideable in all of them), the pair's badge, the tint, the
+  placement and ⌘-drag; the gain staging strips come on both sides with the plugin staying where
+  it is, and a plugin's own size change keeps the top-left corner – in every window. Each format
+  keeps its own ways (JSFX: plugin follows the window size or zooms; Audio Units: zoom; EQ: a
+  lighter tint, its controls below).
 - CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
   bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
 - CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and

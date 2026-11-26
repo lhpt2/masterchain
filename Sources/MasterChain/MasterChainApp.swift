@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct MasterChainApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = RouterModel()
 
     var body: some Scene {
@@ -14,6 +15,16 @@ struct MasterChainApp: App {
             Image(systemName: model.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Opening MasterChain again while it runs (Finder, Spotlight, the Dock): the overview comes.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let reopened = Notification.Name("MasterChainReopened")
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        NotificationCenter.default.post(name: Self.reopened, object: nil)
+        return false
     }
 }
 

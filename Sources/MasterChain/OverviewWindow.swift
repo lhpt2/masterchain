@@ -54,13 +54,14 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
 
 /// A built-in overview view.
 enum OverviewPreset {
-    case allMixes, allOutputs
+    case allMixes, allMixesAndStereoMix, allOutputs
     /// One chain (an output pair's, or a source's or mix's by key) as a full-width row.
     case channelStrip(pair: Int?, chain: String?, title: String)
 
     var name: String {
         switch self {
         case .allMixes: return String(localized: "All Mixes")
+        case .allMixesAndStereoMix: return String(localized: "All Mixes + Stereo Mix")
         case .allOutputs: return String(localized: "All Outputs")
         case .channelStrip(_, _, let title): return String(localized: "Single Channel Strip: \(title)")
         }
@@ -117,6 +118,12 @@ extension RouterModel {
             columns = inputMixes.enumerated().map { index, mix in
                 OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
             }
+        case .allMixesAndStereoMix:
+            // The stereo mix's chain first, then every mix's.
+            columns = [OverviewColumn(title: String(localized: "Stereo mix"), rackChain: Self.mixChainKey(stereoMix.id))]
+                + inputMixes.enumerated().map { index, mix in
+                    OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
+                }
         case .allOutputs:
             columns = chainPairs.map { pair in
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
@@ -484,6 +491,7 @@ private struct OverviewViewsMenu: View {
         Menu {
             Button(OverviewPreset.allMixes.name) { model.loadOverviewView(model.overviewPreset(.allMixes)) }
                 .disabled(model.inputMixes.isEmpty)
+            Button(OverviewPreset.allMixesAndStereoMix.name) { model.loadOverviewView(model.overviewPreset(.allMixesAndStereoMix)) }
             Button(OverviewPreset.allOutputs.name) { model.loadOverviewView(model.overviewPreset(.allOutputs)) }
                 .disabled(model.chainPairs.isEmpty)
             Menu("Single Channel Strip") {
@@ -499,8 +507,12 @@ private struct OverviewViewsMenu: View {
                         Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: source.chainKey, title: title))) }
                     }
                 }
+                Divider()
+                Button(String(localized: "Stereo mix")) {
+                    let title = String(localized: "Stereo mix")
+                    model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: RouterModel.mixChainKey(model.stereoMix.id), title: title)))
+                }
                 if !model.inputMixes.isEmpty {
-                    Divider()
                     ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                         let title = model.mixName(index)
                         Button(title) {
@@ -590,8 +602,9 @@ private struct OverviewColumnView: View {
                                 Button(model.sourceName(source.kind)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = source.chainKey; $0.rackPair = nil } }
                             }
                         }
+                        Divider()
+                        Button("Stereo mix") { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(model.stereoMix.id); $0.rackPair = nil } }
                         if !model.inputMixes.isEmpty {
-                            Divider()
                             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                                 Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
                             }

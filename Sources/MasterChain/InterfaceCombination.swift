@@ -62,6 +62,8 @@ struct InterfaceCombination: Codable, Equatable {
     func channelName(_ channel: Channel, inputs: Bool) -> String? {
         guard let device = channel.device, let index = channel.index,
               let member = members.first(where: { $0.uid == device }) else { return nil }
+        // The interface channel's own name (Settings → Channel names) – one name for both.
+        if let own = ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) { return own }
         let names = inputs ? member.inputNames : member.outputNames
         return index < names.count ? "\(member.name): \(names[index])" : "\(member.name): \(index + 1)"
     }

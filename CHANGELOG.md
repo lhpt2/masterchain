@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Combined device: a channel on an interface's channel has that channel's name – one name, set in
+  either place (only placeholders have names of their own).
 - Settings → Audio → Channel names: clearer – inputs and outputs side by side, each channel an
   editable field (the driver's name grey in it), an explanation; not shown for the combined
   device (its channels are named in its own lists).

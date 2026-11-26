@@ -947,3 +947,11 @@
 "All Mixes with the Main Mix First" = "Alle Mixe, Hauptmix zuerst";
 
 "The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Die Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ (offene Kette) nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
+"Everything else" = "Alles andere";
+"Everything that plays in no mix of its own (applications that are no source anywhere, system sounds)" = "Alles, was in keinem eigenen Mix spielt (Apps, die nirgends Quelle sind, Systemklänge)";
+"Main tap" = "Hauptabgriff";
+"Main tap (mono)" = "Hauptabgriff (mono)";
+"Main mix · %@" = "Hauptmix · %@";
+"The main mix: applications without a rule arrive here, and everything else plays here" = "Der Hauptmix: Apps ohne Regel kommen hier an, und alles andere spielt hier";
+"Muted" = "Stumm";
+"Solo: only the soloed mixes play" = "Solo: Nur die Mixe auf Solo spielen";

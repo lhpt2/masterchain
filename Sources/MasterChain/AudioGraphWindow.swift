@@ -185,7 +185,7 @@ struct AudioGraphView: View {
             byKey[key]?.memberships.append((mix, source))
         }
         for mix in model.inputMixes {
-            for source in mix.sources { add(source, in: mix.id) }
+            for source in mix.sources where source.kind != .others { add(source, in: mix.id) }
         }
         var sources = order.compactMap { byKey[$0] }
         // Applications that play in no mix of their own (in "Everything else" of the main mix):

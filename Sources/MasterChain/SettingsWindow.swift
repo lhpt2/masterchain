@@ -469,6 +469,7 @@ private struct AdvancedSettings: View {
             Button("Audio graph…") { model.showGraph() }
             Button("Routing matrix…") { model.showRoutingMatrix() }
             Button("Rules for applications…") { model.showRules() }
+            Button("Overview…") { model.showOverview() }
         }
     }
 }

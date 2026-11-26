@@ -16,7 +16,7 @@ version uses too.
   anew for the engine and redrew much of the interface. New chains only when the effects
   themselves change. EQ settings saved once after a run of changes; the JSFX data copied every
   30 s no longer sets up the chains anew. Meters refresh 20 times a second (was 30), plugin graphics
-  at most 30 frames a second.
+  at most 30 frames a second – both set in Settings → Windows.
 - Real-time mode (Settings → Audio): a small audio buffer (32–512 frames) for low latency, with
   fewer screen updates; shows the buffer as it runs and the plugins that add latency of their own
   (and the longest chain's together).

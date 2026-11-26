@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units: "Copy diagnostics" in a plugin window's scaling menu (events handed on, the views and
+  their layers – for interfaces that don't take clicks); a scaled plugin's own place starts at the
+  top left of where it is shown.
 - Combined interfaces: MasterChain's channels (counts, placeholders) are its own, apart from the
   aggregate device; that one is optional ("Also as a device for other applications").
 - Combined interfaces: the combined device's outputs and inputs are its own – added and removed in

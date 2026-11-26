@@ -703,3 +703,4 @@
 "Show input/output gain and level meters beside each effect (also in the compact rack)" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt zeigen (auch im kompakten Rack)";
 "Input/output gain and level meters beside this effect" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben diesem Effekt";
 "Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Bedienelemente dieses Racks zeigen (aus: kompakt – nur die Grafiken der Plugins und die EQ-Kurven)";
+"Show the plugin's interface here (it is shown in another place now)" = "Die Oberfläche des Plugins hier zeigen (sie wird gerade an anderer Stelle gezeigt)";

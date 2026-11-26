@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio → Channel names: names of your own for the interface's outputs and inputs (per
+  interface, also for the combined one); they replace the driver's names in the routing, the mixer
+  and the menus.
 - Audio Units "As a picture": operable – where the mouse is (as plugins read it themselves, e.g.
   JUCE's for hovering, buttons and knobs) is handed on in the plugin's own coordinates too, like
   its events.

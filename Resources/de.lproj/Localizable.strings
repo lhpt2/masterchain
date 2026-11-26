@@ -806,3 +806,7 @@
 "%@ (not there): %@" = "%1$@ (nicht da): %2$@";
 "None of the combined interfaces is there." = "Keines der kombinierten Interfaces ist da.";
 "The combined device couldn't be made (%@)." = "Das kombinierte Gerät konnte nicht erstellt werden (%@).";
+"Channel names" = "Kanalnamen";
+"Names of your own for “%@”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name." = "Eigene Namen für die Kanäle von „%@“ – in Routing, Mixer und Menüs. Leer: der Name des Treibers.";
+"Outputs (%lld)" = "Ausgänge (%lld)";
+"Inputs (%lld)" = "Eingänge (%lld)";

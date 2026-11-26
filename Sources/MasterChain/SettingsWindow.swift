@@ -321,6 +321,7 @@ private struct MixerSettings: View {
             Text("Applications that start playing without a rule of their own. The stereo mix's \"takes\" choice (which applications) shows below that mix's name.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Toggle("Dock that mix on the mixer's left", isOn: $model.mixerDocksDefaultMix)
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: $model.mixerFaderShare, in: RouterModel.mixerFaderShareRange)
@@ -537,7 +538,7 @@ struct SettingsEntry: Identifiable {
             + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
-            + entries(.mixer, ["New applications go to", "Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
+            + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])

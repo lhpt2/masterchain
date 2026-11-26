@@ -381,6 +381,7 @@ struct RackView: View {
         .frame(minWidth: 300, minHeight: 200)
         .environment(\.rackFitHeight, fillsWidth ? 4000 : Self.fitHeight * model.rackFitScale(rackKey))
         .environment(\.rackPlace, place ?? "rack-" + rackKey)
+        .environment(\.rackCapsWidth, fillsWidth)
         .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
@@ -398,6 +399,12 @@ private struct RackShowsCompactKey: EnvironmentKey {
     static let defaultValue: Bool? = nil
 }
 
+/// Plugins at a fixed zoom are at most as wide as the panel (the overview's racks); else they
+/// keep their size and the rack gets wider.
+private struct RackCapsWidthKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var rackShowsGainStaging: Bool? {
         get { self[RackShowsGainStagingKey.self] }
@@ -407,6 +414,11 @@ extension EnvironmentValues {
     var rackShowsCompact: Bool? {
         get { self[RackShowsCompactKey.self] }
         set { self[RackShowsCompactKey.self] = newValue }
+    }
+
+    var rackCapsWidth: Bool {
+        get { self[RackCapsWidthKey.self] }
+        set { self[RackCapsWidthKey.self] = newValue }
     }
 
     var rackPlace: String {

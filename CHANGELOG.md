@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay
+  (and the dimmed screen) are at the normal window level now, so these windows come above it
+  instead of opening behind it and holding on to the mouse.
 - Audio Units: "Scale the interface" per plugin (rack zoom menu; 1× button in its window's title
   bar) – off, its interface is shown at its own size everywhere, for plugins that draw wrongly
   when scaled (cut off or misplaced, e.g. Luftikus).

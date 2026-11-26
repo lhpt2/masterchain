@@ -9,7 +9,11 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.8.1 – 2026-11-26 (`feature-firefox-tabs`)
+
+1.8 plus the Firefox extension MasterChain Tabs 1.8.1 (`Extensions/firefox`, `make firefox`).
+
+## 1.8 – 2026-11-26
 
 - Overview: a double-click on a column's or row's edge fits its width to its effects (as for the
   first effect), else gives it its even share.
@@ -68,6 +72,9 @@ version uses too.
   it is, and a plugin's own size change keeps the top-left corner – in every window. Each format
   keeps its own ways (JSFX: plugin follows the window size or zooms; Audio Units: zoom; EQ: a
   lighter tint, its controls below).
+
+## 1.7 – 2026-11-25
+
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
   (up = more, ⌥ for fine steps).
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category

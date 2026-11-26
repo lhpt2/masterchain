@@ -684,6 +684,7 @@ private struct RackSlotView: View {
             Button("Open") { model.openJSFXGraphics(slot.id) }
                 .disabled(!model.canOpenWindow(slot.id))
             reloadButton
+            EffectTransferMenus(slotID: slot.id, from: pair)
         }
     }
 

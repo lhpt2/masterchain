@@ -1427,6 +1427,7 @@ private struct OverviewPlugin: View {
             }
             // Dragged by its name: to another place in a column, or another column.
             .modifier(EffectDragSource(pair: pair, slot: slot, name: model.slotName(slot)))
+            .contextMenu { EffectTransferMenus(slotID: slot.id, from: pair) }
             if showsGainStaging, fillsHeight {
                 // In a row: the strips over the whole height, the plugin as large as it fits
                 // between them.

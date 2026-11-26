@@ -864,6 +864,10 @@ final class RouterModel: ObservableObject {
         #endif
         urlCommands = URLCommandHandler(model: self)
         updateOverviewHotKey()
+        // JSFX plugins' own data (ReEQ's bands …) copied into their slots now and then.
+        jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.captureJSFXStates() }
+        }
         reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showOverview() }
         }
@@ -874,6 +878,7 @@ final class RouterModel: ObservableObject {
                 self?.isTerminating = true
                 // Plugins aren't processing audio while their state is read.
                 self?.router.stop()
+                self?.captureJSFXStates()
                 // What plays to the MasterChain devices goes on where the stereo mix took it from.
                 if let self {
                     let stereoMixDevice = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
@@ -2028,6 +2033,7 @@ final class RouterModel: ObservableObject {
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
         captureAudioUnitStates()
+        captureJSFXStates()
         var state = sceneSnapshot(name: name, deviceName: device.name, withWindows: choice.parts.contains(.windows))
         if !choice.parts.contains(.display) { state.display = nil }
         if !choice.parts.contains(.mixer) { state.mixer = nil }
@@ -2397,6 +2403,7 @@ final class RouterModel: ObservableObject {
     func saveChain(of pair: Int) {
         guard !chain(for: pair).isEmpty else { return }
         captureAudioUnitStates()
+        captureJSFXStates()
         guard let name = Self.askForName(title: String(localized: "Save effect chain"),
                                          message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
                                          defaultName: chainSummary(for: pair)) else { return }
@@ -2594,6 +2601,10 @@ final class RouterModel: ObservableObject {
     }
 
     func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
+        // Its own data (plugins like ReEQ keep their settings there): loaded into the plugin.
+        if !preset.data.isEmpty, let node = effectNodes[slotID] as? JSFXNode {
+            node.loadState(sliders: preset.sliders, data: preset.data)
+        }
         updateSlot(slotID, in: pair) { slot in
             guard case .jsfx(let path, _) = slot.kind else { return }
             slot.kind = .jsfx(path: path, sliders: preset.sliders)
@@ -2611,11 +2622,13 @@ final class RouterModel: ObservableObject {
         let bank = JSFXPresets.userBankPath(forPlugin: node.path)
         if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
-        // Store every slider, so the preset is complete even if defaults change.
+        // Store every slider, so the preset is complete even if defaults change – and the
+        // plugin's own data (`@serialize`), where plugins like ReEQ keep their settings.
         var sliders: [Int: Double] = [:]
         for slider in node.info.sliders { sliders[slider.index] = values[slider.index] ?? slider.defaultValue }
+        let saved = node.savedState()
         do {
-            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders), toBank: bank, bankName: node.info.name)
+            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), toBank: bank, bankName: node.info.name)
             objectWillChange.send() // menus list the presets
         } catch {
             errorMessage = error.localizedDescription
@@ -3253,6 +3266,18 @@ final class RouterModel: ObservableObject {
         if effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
     }
 
+    private var jsfxStateTimer: Timer?
+
+    /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with
+    /// the chains, scenes and between launches (like the Audio Units' states).
+    func captureJSFXStates() {
+        for (id, node) in effectNodes {
+            guard let jsfx = node as? JSFXNode, let found = locateSlot(id),
+                  let data = jsfx.savedState()?.data, !data.isEmpty, data != found.slot.jsfxData else { continue }
+            updateSlot(id, in: found.pair) { $0.jsfxData = data }
+        }
+    }
+
     /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
     func reloadJSFX(_ slotID: UUID) {
         effectNodes[slotID] = nil
@@ -3289,6 +3314,8 @@ final class RouterModel: ObservableObject {
         }
         do {
             let node = try JSFXNode(path: path, sampleRate: sampleRate, blockSize: EffectEngine.maxFrames)
+            // Its own saved data first (plugins like ReEQ keep their settings there), then the sliders.
+            if let data = slot.jsfxData, !data.isEmpty { node.loadState(sliders: sliders, data: data) }
             node.setSliders(sliders, immediately: true) // not running yet: set them right away
             jsfxErrors[slot.id] = nil
             failedJSFX[slot.id] = nil
@@ -3908,6 +3935,7 @@ final class RouterModel: ObservableObject {
         node.unit.currentPreset = preset
         node.notifyParametersChanged()
         captureAudioUnitStates()
+        captureJSFXStates()
     }
 
     func applyAudioUnitPreset(file url: URL, slot slotID: UUID) {
@@ -3920,6 +3948,7 @@ final class RouterModel: ObservableObject {
         node.unit.fullState = state
         node.notifyParametersChanged() // so the plugin's interface shows the new values
         captureAudioUnitStates()
+        captureJSFXStates()
     }
 
     /// Asks for a name and saves the unit's current settings as an `.aupreset` file.

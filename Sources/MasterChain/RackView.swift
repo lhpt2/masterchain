@@ -296,6 +296,9 @@ struct RackView: View {
     var onContentHeight: ((CGFloat) -> Void)?
     /// Width the widest plugins need, when it changes (so the window can follow it).
     var onNeededWidth: ((CGFloat) -> Void)?
+    /// The plugins as wide as the rack, however high that makes them (the overview's columns);
+    /// else up to the rack's fit height.
+    var fillsWidth = false
 
     /// The chain shown alone: the pair's, or the mixer source's (nil: all chains, or a source
     /// in no mix any more).
@@ -372,10 +375,23 @@ struct RackView: View {
             }
         }
         .frame(minWidth: 300, minHeight: 200)
-        .environment(\.rackFitHeight, Self.fitHeight * model.rackFitScale(rackKey))
+        .environment(\.rackFitHeight, fillsWidth ? 4000 : Self.fitHeight * model.rackFitScale(rackKey))
         .onChange(of: neededWidth) { onNeededWidth?(neededWidth) }
         // With minimal title bars, the rack reaches under the title bar.
         .ignoresSafeArea(.container, edges: model.minimalTitleBars ? .top : [])
+    }
+}
+
+/// A rack's own choice whether its effects show the gain staging strips (nil: the global
+/// "show gain staging").
+private struct RackShowsGainStagingKey: EnvironmentKey {
+    static let defaultValue: Bool? = nil
+}
+
+extension EnvironmentValues {
+    var rackShowsGainStaging: Bool? {
+        get { self[RackShowsGainStagingKey.self] }
+        set { self[RackShowsGainStagingKey.self] = newValue }
     }
 }
 
@@ -493,6 +509,8 @@ private struct RackSlotView: View {
     @EnvironmentObject private var model: RouterModel
     /// Highest size of plugins that fit the rack (it grows with the rack window).
     @Environment(\.rackFitHeight) private var fitHeight
+    /// A rack of its own choice (the overview's columns); else the global setting.
+    @Environment(\.rackShowsGainStaging) private var ownGainStaging
     let pair: Int
     let slot: EffectSlot
     @State private var showControls = false
@@ -645,9 +663,17 @@ private struct RackSlotView: View {
             }
             // A bypassed effect is just its line; graphics and controls come back when it's on.
             if !slot.bypassed {
-                content
-                if model.showGainStaging {
-                    GainStagingStrip(slot: slot, pair: pair, compact: true)
+                if ownGainStaging ?? model.showGainStaging {
+                    // In left, Out right of the plugin, as in the plugin windows.
+                    HStack(alignment: .top, spacing: 4) {
+                        GainStagingSideStrip(slotID: slot.id, side: .input)
+                        content
+                            .frame(maxWidth: .infinity)
+                        GainStagingSideStrip(slotID: slot.id, side: .output)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    content
                 }
             }
         }

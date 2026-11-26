@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio: inputs left, outputs right (combined device), inputs first (channel names);
+  channel names are kept as they are typed, with Return and when the field is left (they could
+  get lost before).
 - Sample rate changes set audio up anew by default (safer than following live; Settings → Audio:
   "Sample rate changes set audio up anew"). Changed in Settings: audio stops, the rate is set, and
   it starts again once the interface runs at it.

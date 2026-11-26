@@ -4382,16 +4382,38 @@ final class RouterModel: ObservableObject {
 
     /// Returns whether the key was handled (and should not change the system volume).
     private func handleVolumeKey(_ key: VolumeKey, isDown: Bool, fine: Bool) -> Bool {
+        // Outputs nothing is routed to stay as they are (unless set otherwise in Settings).
+        var following = pairVolumes
+        if !volumeKeysChangeIdleOutputs {
+            for pair in following.indices where !pairReceivesAudio(pair) { following[pair].followsVolumeKeys = false }
+        }
         // Only take over the keys while MasterChain plays and at least one pair follows them.
-        guard isRunning, Volume.summary(pairVolumes) != nil else { return false }
+        guard isRunning, Volume.summary(following) != nil else { return false }
         guard isDown else { return true }
 
-        pairVolumes = Volume.apply(key, fine: fine, to: pairVolumes)
-        if let summary = Volume.summary(pairVolumes) {
-            let labels = pairVolumes.indices.filter { pairVolumes[$0].followsVolumeKeys }.map(pairLabel)
+        let changed = Volume.apply(key, fine: fine, to: following)
+        pairVolumes = changed.indices.map { pair in
+            var volume = changed[pair]
+            volume.followsVolumeKeys = pairVolumes[pair].followsVolumeKeys
+            return volume
+        }
+        if let summary = Volume.summary(changed) {
+            let labels = changed.indices.filter { changed[$0].followsVolumeKeys }.map(pairLabel)
             hud.show(level: summary.level, muted: summary.muted, label: labels.joined(separator: " · "))
         }
         return true
+    }
+
+    /// Whether the volume keys also change outputs nothing is routed to (default: no).
+    @Published var volumeKeysChangeIdleOutputs: Bool = UserDefaults.standard.bool(forKey: "volumeKeysChangeIdleOutputs") {
+        didSet { defaults.set(volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs") }
+    }
+
+    /// Whether anything is routed to a pair: one of its channels plays something, or a mix
+    /// plays on it.
+    func pairReceivesAudio(_ pair: Int) -> Bool {
+        let channels = [2 * pair, 2 * pair + 1].filter { $0 < routes.count }
+        return channels.contains { routes[$0] != .off } || !mixes(onPair: pair).isEmpty
     }
 
     // MARK: Presets

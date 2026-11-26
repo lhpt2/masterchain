@@ -169,6 +169,9 @@ private struct GeneralSettings: View {
         Section("General") {
             Toggle("Launch at login", isOn: $model.launchAtLogin)
             Toggle("Volume keys control MasterChain", isOn: $model.volumeKeysEnabled)
+            Toggle("Volume keys also change outputs nothing plays to", isOn: $model.volumeKeysChangeIdleOutputs)
+                .disabled(!model.volumeKeysEnabled)
+                .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
             Picker("Quit in the Dock", selection: Binding(get: { DockQuitBehavior.current },
                                                             set: { DockQuitBehavior.current = $0; model.objectWillChange.send() })) {
                 ForEach(DockQuitBehavior.allCases) { Text($0.title).tag($0) }
@@ -529,7 +532,7 @@ struct SettingsEntry: Identifiable {
         func entries(_ category: SettingsCategory, _ titles: [String.LocalizationValue]) -> [SettingsEntry] {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
-        return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
+        return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
             + entries(.audio, ["Output interface", "Stereo mix takes", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
@@ -594,6 +597,7 @@ extension RouterModel {
         switch category {
         case .general:
             volumeKeysEnabled = false
+            volumeKeysChangeIdleOutputs = false
             DockQuitBehavior.current = .ask
             overviewHotKeyEnabled = true
             overviewShortcut = .overviewDefault

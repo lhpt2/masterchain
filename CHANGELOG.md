@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Volume keys: outputs nothing is routed to (no channel, no mix) keep their volume; Settings →
+  General: "Volume keys also change outputs nothing plays to" (off by default).
 - Channel names, the other way round (Settings → Audio → Channel names, "Write the names to the
   device too"): your names are set on the device itself where its driver gives only standard names
   ("Output 3") and allows it – for the combination, on the interfaces' channels they play on.

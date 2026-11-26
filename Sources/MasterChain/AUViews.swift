@@ -200,6 +200,12 @@ struct AUInterfacePanel: View {
         .overlay(alignment: .bottomTrailing) {
             if available, let corner { corner }
         }
+        // A plugin in a process of its own: a note why it isn't scaled.
+        .overlay(alignment: .topTrailing) {
+            if available, model.remoteAudioUnits.contains(slotID) {
+                RemotePluginBadge()
+            }
+        }
     }
 
     /// A picture of the interface where it is shown, refreshed a few times a second (not
@@ -363,5 +369,16 @@ struct AUPresetsMenu: View {
         .fixedSize()
         .disabled(model.audioUnit(slotID) == nil)
         .help("Presets")
+    }
+}
+
+/// A small note on a plugin that runs in a process of its own (shown at its own size).
+struct RemotePluginBadge: View {
+    var body: some View {
+        Image(systemName: "info.circle.fill")
+            .font(.caption)
+            .foregroundStyle(.white, Color.orange)
+            .padding(4)
+            .help(RouterModel.remoteAudioUnitNote)
     }
 }

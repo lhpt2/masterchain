@@ -296,6 +296,16 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     /// Dragging with the middle mouse button scrolls the column or row under it.
     private var panMonitor: Any?
     private var pan: MiddleButtonPan?
+    /// Live resizing: the content keeps its size until the mouse is let go.
+    private let liveResize = OverviewLiveResize()
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        liveResize.active = true
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        liveResize.active = false
+    }
     /// Shown as an overlay (over every window, in every space, like Spotlight); hidden again with
     /// the shortcut, Esc, or when MasterChain loses focus.
     private(set) var isOverlay = false
@@ -353,7 +363,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         // Its mixer half needs the mixer's meters running.
         model.setMixerVisible(true)
         if window == nil {
-            let hosting = NSHostingController(rootView: OverviewView().environmentObject(model))
+            let hosting = NSHostingController(rootView: OverviewView().environmentObject(model).environmentObject(liveResize))
             // Its size is the window's own (the content never grows it past the screen).
             hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
@@ -529,10 +539,32 @@ struct OverviewView: View {
     /// The mixer half (hidden: the columns and rows reach the window's bottom).
     @AppStorage("overviewShowsMixer") private var showsMixer = true
     @State private var dragStart: Double?
+    /// The mixer's height while its bar is dragged (applied when the mouse is let go).
+    @State private var dragHeight: Double?
+    @EnvironmentObject private var liveResize: OverviewLiveResize
+    /// The size laid out last; kept while the window is resized live.
+    @State private var laidOut: CGSize?
 
     var body: some View {
         GeometryReader { geo in
-            let height = min(max(mixerHeight, 220), max(geo.size.height - 160, 220))
+            // While the window is resized live, the content keeps its size (laid out anew once
+            // the mouse is let go): plugin interfaces are slow to lay out at every step.
+            let size = liveResize.active ? (laidOut ?? geo.size) : geo.size
+            content(size: size)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .clipped()
+                .onAppear { laidOut = geo.size }
+                .onChange(of: geo.size) { _, new in if !liveResize.active { laidOut = new } }
+                .onChange(of: liveResize.active) { _, active in if !active { laidOut = geo.size } }
+        }
+        .frame(minWidth: 700, minHeight: 520)
+    }
+
+    private func content(size: CGSize) -> some View {
+        let limit = max(Double(size.height) - 160, 220)
+        let height = min(max(mixerHeight, 220), limit)
+        return Group {
             VStack(spacing: 0) {
                 // The columns take what the mixer leaves (they scroll); never push it out.
                 OverviewColumns()
@@ -542,8 +574,10 @@ struct OverviewView: View {
                 ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
                     let start = dragStart ?? height
                     dragStart = start
-                    mixerHeight = min(max(start - translation, 220), max(geo.size.height - 160, 220))
+                    dragHeight = min(max(start - translation, 220), limit)
                 } onEnd: {
+                    if let dragHeight { mixerHeight = dragHeight }
+                    dragHeight = nil
                     dragStart = nil
                 } onReset: {
                     mixerHeight = 380
@@ -554,9 +588,50 @@ struct OverviewView: View {
                     .layoutPriority(1)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .bottom) {
+                if let dragHeight {
+                    ResizeGuide(axis: .vertical, size: dragHeight)
+                        .offset(y: -CGFloat(dragHeight) - 4)
+                }
+            }
         }
-        .frame(minWidth: 700, minHeight: 520)
+    }
+}
+
+/// Whether the overview window is being resized live (its content waits for the end).
+@MainActor
+final class OverviewLiveResize: ObservableObject {
+    @Published var active = false
+}
+
+/// Where an edge being dragged will go: a line in the accent color, with the size.
+private struct ResizeGuide: View {
+    let axis: ResizeBar.Axis
+    let size: Double
+
+    var body: some View {
+        let label = Text("\(Int(size.rounded())) pt")
+            .font(.caption2.monospacedDigit())
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color.accentColor))
+            .foregroundStyle(.white)
+        if axis == .horizontal {
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(width: 2)
+                .frame(maxHeight: .infinity)
+                .overlay(alignment: .top) { label.fixedSize().offset(y: 4) }
+                .allowsHitTesting(false)
+        } else {
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(height: 2)
+                .frame(maxWidth: .infinity)
+                .overlay { label.fixedSize() }
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -908,7 +983,7 @@ private struct OverviewColumnView: View {
             }
         }
         .padding(6)
-        .frame(width: CGFloat(dragWidth ?? shownWidth))
+        .frame(width: CGFloat(shownWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(
@@ -916,6 +991,14 @@ private struct OverviewColumnView: View {
             lineWidth: rackIndex == nil ? 1 : 1.5))
         // A drop on the column (not on an effect): at the end.
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
+        // While its edge is dragged: where it will be (applied when the mouse is let go – laying
+        // the plugins out anew at every step is too slow).
+        .overlay(alignment: .leading) {
+            if let dragWidth {
+                ResizeGuide(axis: .horizontal, size: dragWidth)
+                    .offset(x: CGFloat(dragWidth) - 1)
+            }
+        }
         // Its right edge changes its width.
         .overlay(alignment: .trailing) {
             ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click to fit its effects") : Text("Drag to change the column's width; double-click to fit its effects")) { translation in

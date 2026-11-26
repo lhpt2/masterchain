@@ -896,6 +896,7 @@ private struct CombinedChannelsColumn: View {
                         Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
                         // On an interface's channel: that channel's name (the same everywhere);
                         // a placeholder: a name of its own.
+                        Group {
                         if let device = channel.device, let index = channel.index {
                             ChannelNameField(device: device, channel: index + 1, inputs: inputs,
                                              placeholder: combination.members.first { $0.uid == device }.map { member in
@@ -907,6 +908,7 @@ private struct CombinedChannelsColumn: View {
                             ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
                                              placeholder: String(localized: "Placeholder"))
                                 .id("\(inputs ? "in" : "out")\(number)")
+                        }
                         }
                             .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {

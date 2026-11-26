@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer (also in the overview): lower than its strips need, they keep their smallest height and
+  scroll up and down instead of being cut at the bottom.
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide
   as its column, a plugin at a fixed zoom is at most as wide as the column leaves it – with the gain
   staging strips beside it, less (smaller there, in proportion) – and columns and rows clip what

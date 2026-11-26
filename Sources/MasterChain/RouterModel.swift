@@ -486,6 +486,16 @@ final class RouterModel: ObservableObject {
         didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
     }
     /// See `GraphicsLoad`.
+    /// How often meters refresh (per second) – Settings → Windows.
+    @Published var meterFrameRate: Int = GraphicsLoad.meterRate {
+        didSet { defaults.set(meterFrameRate, forKey: GraphicsLoad.meterRateKey) }
+    }
+
+    /// At most this many frames per second for plugin graphics.
+    @Published var graphicsFrameRate: Int = GraphicsLoad.graphicsRate {
+        didSet { defaults.set(graphicsFrameRate, forKey: GraphicsLoad.graphicsRateKey) }
+    }
+
     @Published var reduceGraphics: Bool {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }

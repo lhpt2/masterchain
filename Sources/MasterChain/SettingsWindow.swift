@@ -456,6 +456,15 @@ private struct RackSettings: View {
             Toggle("Glass windows", isOn: $model.glassWindows)
             Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
             Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
+            Picker("Meters refresh", selection: $model.meterFrameRate) {
+                ForEach([5, 10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+            }
+            Picker("Plugin graphics at most", selection: $model.graphicsFrameRate) {
+                ForEach([10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+            }
+            Text("Fewer frames leave the Mac more time for the audio. \"Reduce graphics load\" and the real-time mode lower them further (meters 10, plugin graphics 15).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         ResetSection(category: .racks)
     }
@@ -544,7 +553,7 @@ struct SettingsEntry: Identifiable {
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
                                 "Save and restore the chain's single view (window, layout)", "At launch (this interface)", "Show chains folder"])
             + entries(.racks, ["Save and restore the chain's single view (window, layout)",
-                               "Glass windows", "Minimal title bars", "Reduce graphics load"])
+                               "Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
             + entries(.audio, ["Real-time mode", "Buffer"])
             + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Effects window…", "Input mixer…"])
@@ -635,6 +644,8 @@ extension RouterModel {
             glassWindows = false
             minimalTitleBars = false
             reduceGraphics = false
+            meterFrameRate = GraphicsLoad.defaultMeterRate
+            graphicsFrameRate = GraphicsLoad.defaultGraphicsRate
         case .scenes:
             sceneIncludesWindows = true
             sceneIncludesDisplay = true

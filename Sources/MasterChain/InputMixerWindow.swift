@@ -1070,7 +1070,7 @@ private struct MixStrip: View {
             FaderArea {
                 VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
                               help: Text("Volume of the mix (double-click: 0 dB)"),
-                              retroAccent: model.mixChain(of: mix.id).map { model.pairColorValue($0) } ?? .white) { db in
+                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
                 MixMeters(index: index)
@@ -1152,7 +1152,7 @@ private struct MainMixStrip: View {
             FaderArea {
                 VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
                               help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)"),
-                              retroAccent: model.pairColorValue(RouterModel.stereoMixChain)) { db in
+                              retroAccent: model.pairColor(RouterModel.stereoMixChain) ?? .red) { db in
                     model.mainMixVolumeDB = db
                 }
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
@@ -1442,7 +1442,7 @@ private struct VerticalFader: View {
     private let scaleWidth: CGFloat = 18
     private let trackWidth: CGFloat = 26
 
-    private var thumbHeight: CGFloat { retroAccent == nil ? 14 : 24 }
+    private var thumbHeight: CGFloat { retroAccent == nil ? 14 : 42 }
     /// How far around the knob a grab still counts.
     private let grabSlop: CGFloat = 3
 
@@ -1475,7 +1475,7 @@ private struct VerticalFader: View {
                     Group {
                         if let retroAccent {
                             RetroFaderCap(accent: retroAccent, glass: model.glassWindows)
-                                .frame(width: 26, height: thumbHeight)
+                                .frame(width: 28, height: thumbHeight)
                         } else {
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(Color(nsColor: .controlColor))
@@ -1786,55 +1786,66 @@ struct SourceIcon: View {
     }
 }
 
-/// A mixing desk's fader cap, as on older consoles: a grooved cap with a line across its middle
-/// in the strip's color. With glass windows a glass one (the window shows through, a light edge
-/// and sheen); else dark with a metal sheen.
+/// A mixing desk's fader cap, as on older consoles: long, light, shaped for the fingertip (two
+/// hollows, falling towards a line across its middle – red, or the strip's color with color
+/// coding). With glass windows a glass one (the window shows through, white-tinted).
 private struct RetroFaderCap: View {
     let accent: Color
     let glass: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         ZStack {
             if glass {
                 shape.fill(.ultraThinMaterial)
-                shape.fill(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05), .white.opacity(0.18)],
-                                          startPoint: .top, endPoint: .bottom))
+                shape.fill(Color.white.opacity(0.35))
             } else {
-                shape.fill(LinearGradient(colors: [Color(white: 0.42), Color(white: 0.16), Color(white: 0.24), Color(white: 0.10)],
-                                          startPoint: .top, endPoint: .bottom))
+                shape.fill(Color(white: 0.93))
             }
-            // The grooves above and below the line.
+            // The two hollows: light at the cap's ends, darker towards the middle (where the
+            // finger rests), lit again right at the line.
             VStack(spacing: 0) {
-                grooves
-                Spacer(minLength: 0)
-                grooves
+                LinearGradient(colors: [.white.opacity(glass ? 0.75 : 0.9), Color(white: 0.55).opacity(glass ? 0.35 : 0.55)],
+                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color(white: 0.5).opacity(glass ? 0.35 : 0.55), .white.opacity(glass ? 0.6 : 0.85)],
+                               startPoint: .top, endPoint: .bottom)
             }
-            .padding(.vertical, 3)
-            .padding(.horizontal, 4)
-            // The line across: where the value is read.
-            Capsule()
+            .clipShape(shape)
+            // Ribs across each hollow.
+            VStack(spacing: 0) {
+                ribs
+                Spacer(minLength: 6)
+                ribs
+            }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 3)
+            // The line: where the value is read.
+            Rectangle()
                 .fill(accent)
-                .frame(height: 2)
-                .padding(.horizontal, 2)
-                .shadow(color: accent.opacity(0.8), radius: glass ? 2 : 1)
+                .frame(height: 2.5)
+                .shadow(color: accent.opacity(0.6), radius: glass ? 2 : 0.5)
         }
-        .overlay(shape.strokeBorder(glass ? Color.white.opacity(0.5) : Color.black.opacity(0.7), lineWidth: 0.8))
+        // Rounded sides, like a cap seen from the front.
+        .overlay(
+            LinearGradient(colors: [.black.opacity(0.18), .clear, .clear, .black.opacity(0.22)],
+                           startPoint: .leading, endPoint: .trailing)
+                .clipShape(shape)
+        )
+        .overlay(shape.strokeBorder(glass ? Color.white.opacity(0.7) : Color.black.opacity(0.35), lineWidth: 0.8))
         .overlay(alignment: .top) {
-            // A highlight on the cap's top edge.
-            Capsule().fill(Color.white.opacity(glass ? 0.7 : 0.35)).frame(height: 1).padding(.horizontal, 3).padding(.top, 1)
+            Capsule().fill(Color.white.opacity(0.9)).frame(height: 1).padding(.horizontal, 3).padding(.top, 1)
         }
-        .shadow(color: .black.opacity(glass ? 0.25 : 0.5), radius: 1.5, y: 1.5)
+        .shadow(color: .black.opacity(glass ? 0.25 : 0.4), radius: 2, y: 2)
     }
 
-    private var grooves: some View {
-        VStack(spacing: 2) {
-            ForEach(0..<2, id: \.self) { _ in
+    private var ribs: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
                 Rectangle()
-                    .fill(glass ? Color.white.opacity(0.35) : Color.black.opacity(0.55))
-                    .frame(height: 1)
+                    .fill(Color.black.opacity(glass ? 0.12 : 0.15))
+                    .frame(height: 0.8)
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(Color.white.opacity(glass ? 0.1 : 0.12)).frame(height: 0.5).offset(y: 0.75)
+                        Rectangle().fill(Color.white.opacity(0.6)).frame(height: 0.5).offset(y: 0.8)
                     }
             }
         }
@@ -1911,7 +1922,7 @@ private struct OutputStrip: View {
             FaderArea {
                 VerticalFader(db: volumeDB, range: Self.range,
                               help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
-                              retroAccent: model.pairColorValue(pair)) { db in
+                              retroAccent: model.pairColor(pair) ?? .red) { db in
                     let new = level(db)
                     model.updateVolume(for: pair) { $0.level = new }
                 }

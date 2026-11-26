@@ -61,7 +61,7 @@ enum OverviewPreset {
     var name: String {
         switch self {
         case .allMixes: return String(localized: "All Mixes")
-        case .allMixesAndStereoMix: return String(localized: "All Mixes + Stereo Mix")
+        case .allMixesAndStereoMix: return String(localized: "All Mixes with the Main Mix First")
         case .allOutputs: return String(localized: "All Outputs")
         case .allOutputsAsRows: return String(localized: "All Outputs as Rows")
         case .allMixesAsRows: return String(localized: "All Mixes as Rows")

@@ -91,7 +91,7 @@ struct RoutingMatrixView: View {
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Input routing").font(.headline)
-                    Text("Applications, inputs and MasterChain devices into the mixes and the stereo mix (an application in no mix plays in the stereo mix).")
+                    Text("Applications, inputs and MasterChain devices into the mixes (an application in no mix plays in the main mix; the tray marks the main mix, where applications without a rule arrive).")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     InputMatrix()
                     Divider()
@@ -100,7 +100,7 @@ struct RoutingMatrixView: View {
                         Spacer()
                         StereoLinkButton(unlinked: $singlePoints)
                     }
-                    Text("The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
+                    Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if channels == 0 {
                         Text("Select an output device first.").foregroundStyle(.secondary)
@@ -146,9 +146,9 @@ struct InputMatrix: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                column(model.stereoMixName, color: model.pairColor(RouterModel.stereoMixChain))
+                column(model.stereoMixName, color: model.pairColor(RouterModel.stereoMixChain), mix: model.stereoMix.id)
                 ForEach(model.inputMixes.indices, id: \.self) { index in
-                    column(model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
+                    column(model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index), mix: model.inputMixes[index].id)
                 }
             }
             .padding(.bottom, 4)
@@ -161,7 +161,7 @@ struct InputMatrix: View {
                         .frame(width: labelWidth, alignment: .leading)
                     let inStereo = playsInStereoMix(kind)
                     cellButton(on: inStereo, color: model.pairColor(RouterModel.stereoMixChain)) { toStereoMix(kind, on: inStereo) }
-                        .help(inStereo ? Text("In the stereo mix") : Text("Into the stereo mix (out of its mixes)"))
+                        .help(inStereo ? Text("In \(model.stereoMixName) (it takes what plays in no other mix)") : Text("Into \(model.stereoMixName) (out of its mixes)"))
                     ForEach(model.inputMixes.indices, id: \.self) { index in
                         let mix = model.inputMixes[index]
                         let on = mix.sources.contains { $0.kind.key == kind.key }
@@ -179,9 +179,10 @@ struct InputMatrix: View {
         }
     }
 
-    private func column(_ title: String, color: Color?) -> some View {
+    private func column(_ title: String, color: Color?, mix: UUID) -> some View {
         HStack(spacing: 3) {
             if let color { Circle().fill(color).frame(width: 7, height: 7) }
+            FirstContactBadge(mix: mix)
             Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
         }
         .frame(width: columnWidth)
@@ -260,15 +261,16 @@ struct OutputMatrix: View {
 
     /// Channels down, sides across: a column pair per entity (its L and R) under its name.
     private var transposedBody: some View {
-        let entities: [(title: String, color: Color?, mix: Int?)] =
-            [(model.stereoMixName, model.pairColor(RouterModel.stereoMixChain), nil)]
-            + mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0) }
+        let entities: [(title: String, color: Color?, mix: Int?, id: UUID)] =
+            [(model.stereoMixName, model.pairColor(RouterModel.stereoMixChain), nil, model.stereoMix.id)]
+            + mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0, model.inputMixes[$0].id) }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(entities.indices, id: \.self) { i in
                     HStack(spacing: 2) {
                         if let color = entities[i].color { Circle().fill(color).frame(width: 6, height: 6) }
+                        FirstContactBadge(mix: entities[i].id)
                         Text(entities[i].title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     }
                     .frame(width: 2 * cell)
@@ -356,10 +358,11 @@ struct OutputMatrix: View {
 
     /// The stereo mix's left or right side: a cell per channel (both on a channel: L+R).
     private func stereoRow(right: Bool) -> some View {
-        let title = right ? String(localized: "Stereo mix R") : String(localized: "Stereo mix L")
+        let title = model.stereoMixName + (right ? " R" : " L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 if let color = model.pairColor(RouterModel.stereoMixChain) { Circle().fill(color).frame(width: 7, height: 7) }
+                FirstContactBadge(mix: model.stereoMix.id)
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1)
             }
             .frame(width: labelWidth, alignment: .leading)
@@ -371,7 +374,7 @@ struct OutputMatrix: View {
 
     /// The stereo mix's side on a channel.
     private func stereoCell(right: Bool, channel: Int, groupStart: Bool) -> some View {
-        let title = right ? String(localized: "Stereo mix R") : String(localized: "Stereo mix L")
+        let title = model.stereoMixName + (right ? " R" : " L")
         let on = Self.sides(model.source(for: channel)).contains(right)
         return matrixCell(on: on, color: model.pairColor(RouterModel.stereoMixChain), pairStart: groupStart) {
             stereoClick(right: right, channel: channel, on: on)
@@ -428,6 +431,7 @@ struct OutputMatrix: View {
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 if let color { Circle().fill(color).frame(width: 7, height: 7) }
+                if index < model.inputMixes.count { FirstContactBadge(mix: model.inputMixes[index].id) }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
             }
             .frame(width: labelWidth, alignment: .leading)
@@ -438,7 +442,18 @@ struct OutputMatrix: View {
     }
 
     /// A mix's side on a channel: one of its four points on the channel's pair.
+    /// (A mix that is gone meanwhile – the list of mixes shown may lag a moment behind: an empty
+    /// cell.)
+    @ViewBuilder
     private func mixCell(_ index: Int, right: Bool, channel: Int, groupStart: Bool) -> some View {
+        if index < model.inputMixes.count {
+            liveMixCell(index, right: right, channel: channel, groupStart: groupStart)
+        } else {
+            Color.clear.frame(width: cell, height: cell)
+        }
+    }
+
+    private func liveMixCell(_ index: Int, right: Bool, channel: Int, groupStart: Bool) -> some View {
         let mix = model.inputMixes[index]
         let color = model.pairColor(RouterModel.mixChainBase + index)
         let title = model.mixName(index) + (right ? " R" : " L")
@@ -488,5 +503,20 @@ struct OutputMatrix: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Marks the main mix (where applications without a rule arrive).
+struct FirstContactBadge: View {
+    @EnvironmentObject private var model: RouterModel
+    let mix: UUID
+
+    var body: some View {
+        if model.defaultMix == mix {
+            Image(systemName: "tray.and.arrow.down.fill")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .help("Main mix: applications without a rule arrive here")
+        }
     }
 }

@@ -1040,7 +1040,7 @@ final class StereoRouter {
             if Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
                 mainTapExcluded = excluded
             } else {
-                NSLog("MasterChain: the stereo mix tap could not follow the captured processes")
+                NSLog("MasterChain: the main tap could not follow the captured processes")
                 restart = true
             }
         }

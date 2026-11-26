@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a source also in the main mix and other mixes at once ("Also in mix" lists every mix;
+  added to the main mix it stays there while other mixes have it); the main mix has "Add source"
+  too. Explanations speak of the main mix (the mix applications without a rule arrive in) instead
+  of the stereo mix; the rules window shows the rule for all other applications (which mix they go
+  to) at its top; the routing matrix marks the main mix with a tray.
+- Fix: the routing matrix could crash when a mix was removed or the mixes reordered while it was
+  open.
 - Mixer: the stereo mix is a mix like the others – among them in their order (dragged, "Move
   left/right"), with a name of its own ("Mix 1" until it has one; mixes without a name are
   numbered by their place). It still takes what plays in no other mix.

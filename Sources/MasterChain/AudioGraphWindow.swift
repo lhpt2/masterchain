@@ -256,7 +256,7 @@ private struct NodeBox<Icon: View>: View {
                 Image(systemName: "lock.fill")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .help("Always there: the stereo mix can't be removed")
+                    .help("Always there: this mix takes what plays in no other mix, it can't be removed")
             }
         }
         .padding(.horizontal, 8)

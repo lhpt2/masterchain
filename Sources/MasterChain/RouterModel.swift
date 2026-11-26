@@ -171,9 +171,9 @@ final class RouterModel: ObservableObject {
     /// The stereo mix's own sources as the engine runs them: applications in no input mix.
     var effectiveStereoMix: InputMix {
         var mix = stereoMix
-        // What an input mix takes plays there, not here.
+        // What an input mix takes plays there, not here – unless it stays here too.
         let inMixes = Set(inputMixes.flatMap(\.sources).map(\.kind.key))
-        mix.sources.removeAll { inMixes.contains($0.kind.key) }
+        mix.sources.removeAll { inMixes.contains($0.kind.key) && !$0.staysInMainMix }
         return mix
     }
 
@@ -1432,28 +1432,47 @@ final class RouterModel: ObservableObject {
     }
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
+        let main = mix == stereoMix.id
         updateMix(mix) { mix in
             guard !mix.sources.contains(where: { $0.kind.key == kind.key }) else { return }
-            mix.sources.append(MixSource(kind: kind))
+            // Into the main mix: there also while other mixes have it.
+            mix.sources.append(MixSource(kind: kind, staysInMainMix: main))
         }
         if case .app = kind { return }
         checkInputAccess()
     }
 
-    /// The input mixes a source (by `MixSource.Kind.key`) is in.
-    func mixes(containing key: String) -> [InputMix] {
-        inputMixes.filter { $0.sources.contains { $0.kind.key == key } }
+    /// The mixes a source (by `MixSource.Kind.key`) plays in – the main mix among them.
+    func mixes(containing key: String) -> [UUID] {
+        var ids = inputMixes.filter { $0.sources.contains { $0.kind.key == key } }.map(\.id)
+        // An application plays in the stereo mix while in no other mix, or when it stays there
+        // (no look at what plays now: this is asked while drawing).
+        let stays = stereoMix.sources.contains { $0.kind.key == key && $0.staysInMainMix }
+        if key.hasPrefix("app:") ? (ids.isEmpty || stays) : effectiveStereoMix.sources.contains(where: { $0.kind.key == key }) {
+            ids.append(stereoMix.id)
+        }
+        return ids
     }
 
     /// A source also in another mix: a strip of its own there (its level, pan, mute), the same
-    /// effect chain (it runs once).
-    func copySource(_ source: MixSource, to target: UUID) {
+    /// effect chain (it runs once). It stays where it is (in the main mix too).
+    func copySource(_ source: MixSource, from mix: UUID, to target: UUID) {
+        var copy = source
+        copy.id = UUID()
+        copy.solo = false
+        copy.staysInMainMix = target == stereoMix.id
         updateMix(target) { mix in
             guard !mix.sources.contains(where: { $0.kind.key == source.kind.key }) else { return }
-            var copy = source
-            copy.id = UUID()
-            copy.solo = false
             mix.sources.append(copy)
+        }
+        // From the main mix: it stays there (with its settings).
+        if mix == stereoMix.id {
+            var stays = stereoMix.sources.first { $0.id == source.id } ?? source
+            stays.staysInMainMix = true
+            updateMix(stereoMix.id) { mix in
+                mix.sources.removeAll { $0.id == source.id || $0.kind.key == source.kind.key }
+                mix.sources.append(stays)
+            }
         }
     }
 
@@ -1509,8 +1528,10 @@ final class RouterModel: ObservableObject {
             process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
         }.map(\.bundleID)
         let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
+        let staying = Set(stereoMix.sources.filter(\.staysInMainMix).compactMap(\.bundleID))
         return runningApps().filter { app in
-            !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+            (!inMixes.contains(app.bundleID) || staying.contains(app.bundleID))
+                && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
         }
         .map { app in
             stereoMix.sources.first { $0.bundleID == app.bundleID }
@@ -2487,7 +2508,7 @@ final class RouterModel: ObservableObject {
         case .outputs: return String(localized: "Output routing and volumes")
         case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
         case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
-        case .capture: return String(localized: "What the stereo mix takes")
+        case .capture: return String(localized: "Where new applications come from")
         case .colors: return String(localized: "Colors")
         case .display: return String(localized: "Display settings")
         case .windows: return String(localized: "Window positions (plugin and rack windows)")

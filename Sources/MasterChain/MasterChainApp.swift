@@ -306,7 +306,7 @@ struct EffectsSummaryView: View {
                 Toggle("Color by output pair", isOn: $model.colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                     .disabled(!model.colorCodePairs)
-                    .help("Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different")
+                    .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
@@ -691,9 +691,9 @@ struct RoutingView: View {
             if sources == [.left, .right] {
                 how = model.stereoMixName
             } else if fromMix.allSatisfy({ $0 == .mono }) {
-                how = String(localized: "Stereo mix (mono)")
+                how = String(localized: "\(model.stereoMixName) (mono)")
             } else {
-                how = String(localized: "Stereo mix (\(sources.map { short($0) }.joined(separator: "/")))")
+                how = model.stereoMixName + " (" + sources.map { short($0) }.joined(separator: "/") + ")"
             }
             parts.append(how)
         }
@@ -843,6 +843,6 @@ struct StereoMixCapturePicker: View {
         } label: {
             title
         }
-        .help("What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
+        .help("Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
     }
 }

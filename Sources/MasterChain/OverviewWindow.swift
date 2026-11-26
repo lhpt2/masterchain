@@ -432,7 +432,7 @@ private struct OverviewPlugin: View {
         case .clap:
             #if CLAP
             if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
-                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: 400)
+                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: Self.unbounded)
                     .id(ObjectIdentifier(node))
             }
             #else

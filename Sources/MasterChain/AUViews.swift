@@ -235,7 +235,7 @@ struct AUInterfacePanel: View {
                              model.setAudioUnitInterfaceSize(size, for: slotID)
                          },
                          onAvailable: { available = $0 },
-                         scales: model.audioUnitScales(slotID))
+                         scaling: model.audioUnitScaling(slotID))
             // An interface moved between places: ask again.
             .id(model.auInterfaceRevision)
     }
@@ -262,7 +262,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     let model: RouterModel
     let onSize: (CGSize) -> Void
     let onAvailable: (Bool) -> Void
-    var scales = true
+    var scaling: AUScaling = .automatic
 
     final class Coordinator {
         var viewController: NSViewController?
@@ -272,7 +272,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
 
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
-        content.scales = scales
+        content.scaling = scaling
         let report = onSize
         let available = onAvailable
         model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
@@ -306,7 +306,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AUWindowContentView, context: Context) {
-        view.scales = scales
+        view.scaling = scaling
     }
 
     /// Gone (the interface moved elsewhere, the place closed): lets go of the interface, so the

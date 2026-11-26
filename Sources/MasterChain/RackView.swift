@@ -895,9 +895,11 @@ private struct RackSlotView: View {
             reloadButton
             #if AUDIO_UNITS
             if case .audioUnit = slot.kind {
-                Toggle("Scale the interface", isOn: Binding(get: { model.audioUnitScales(slot.id) },
-                                                             set: { model.setAudioUnitScales($0, for: slot.id) }))
-                    .help("Off: the plugin's interface at its own size everywhere (for plugins that draw wrongly when scaled)")
+                Picker("Interface scaling", selection: Binding(get: { model.audioUnitScaling(slot.id) },
+                                                               set: { model.setAudioUnitScaling($0, for: slot.id) })) {
+                    ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
+                }
+                .help("How the plugin's interface is scaled: Automatic chooses; As a picture for plugins that draw at their own size when scaled (JUCE ones); Own size: not at all")
                 Divider()
             }
             #endif

@@ -47,6 +47,53 @@ enum ChannelNaming {
         all[device]?[channelKey(channel, inputs: inputs)]
     }
 
+    /// "Write channel names to the device": your names also go to the device itself, where its
+    /// driver gives only standard names and lets them be set.
+    static var writesToDevice: Bool {
+        get { UserDefaults.standard.bool(forKey: "channelNamesToDevice") }
+        set { UserDefaults.standard.set(newValue, forKey: "channelNamesToDevice") }
+    }
+
+    /// Your names onto the device (see `writesToDevice`); for the combination, onto the
+    /// interfaces' channels they play on. Returns how many it took.
+    @discardableResult
+    static func writeToDevice(_ uid: String) -> Int {
+        guard writesToDevice else { return 0 }
+        var written = 0
+        for inputs in [false, true] {
+            let scope = inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput
+            let names = all[uid] ?? [:]
+            for (key, name) in names where key.hasPrefix(inputs ? "in" : "out") {
+                guard let channel = Int(key.dropFirst(inputs ? 2 : 3)) else { continue }
+                // Where it is on hardware: the device's own channel, or the combination's.
+                var targets: [(String, Int)] = []
+                if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current {
+                    let channels = combination.channels(inputs: inputs)
+                    if channel - 1 < channels.count, let device = channels[channel - 1].device, let index = channels[channel - 1].index {
+                        targets.append((device, index + 1))
+                    }
+                } else {
+                    targets.append((uid, channel))
+                }
+                for (deviceUID, number) in targets {
+                    let writtenKey = "\(deviceUID)|\(inputs ? "in" : "out")|\(number)"
+                    var ours = UserDefaults.standard.dictionary(forKey: "channelNamesWritten") as? [String: String] ?? [:]
+                    guard let id = CA.deviceID(forUID: deviceUID) else { continue }
+                    let current = CA.channelName(id, channel: number, scope: scope)
+                    // Only over a standard name, or one written here before.
+                    guard CA.isStandardChannelName(current, channel: number) || (current != nil && current == ours[writtenKey]),
+                          current != name, CA.canSetChannelName(id, channel: number, scope: scope) else { continue }
+                    if CA.setChannelName(id, channel: number, scope: scope, name) {
+                        written += 1
+                        ours[writtenKey] = name
+                        UserDefaults.standard.set(ours, forKey: "channelNamesWritten")
+                    }
+                }
+            }
+        }
+        return written
+    }
+
     /// Sets (or, empty, removes) a channel's own name.
     static func set(_ name: String, device: String, channel: Int, inputs: Bool) {
         var names = all
@@ -195,6 +242,32 @@ enum CA {
         let addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
         guard let name = string(device, addr)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
         return name
+    }
+
+    /// Whether a channel's name can be set on the device (most drivers don't allow it).
+    static func canSetChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> Bool {
+        var addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
+        guard AudioObjectHasProperty(device, &addr) else { return false }
+        var settable: DarwinBoolean = false
+        return AudioObjectIsPropertySettable(device, &addr, &settable) == noErr && settable.boolValue
+    }
+
+    /// Sets a channel's name on the device; true if it took it.
+    @discardableResult
+    static func setChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope, _ name: String) -> Bool {
+        var addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
+        var value = name as CFString
+        return withUnsafeMutablePointer(to: &value) {
+            AudioObjectSetPropertyData(device, &addr, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
+        } == noErr
+    }
+
+    /// A channel name a driver gives when it has none of its own ("", "3", "Output 3", "Out 3" …).
+    static func isStandardChannelName(_ name: String?, channel: Int) -> Bool {
+        let name = (name ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        if name.isEmpty || name == String(channel) { return true }
+        let standard = ["output", "out", "input", "in", "channel", "ch", "ausgang", "eingang", "kanal"]
+        return standard.contains { name == "\($0) \(channel)" || name == "\($0)\(channel)" }
     }
 
     /// UID of the device macOS plays system audio to (System Settings → Sound → Output).

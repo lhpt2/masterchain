@@ -45,7 +45,10 @@ struct PluginWindowAccessory: View {
             .toggleStyle(.button)
             .controlSize(.small)
             .help("Show gain staging: input/output gain, meters and Match, left and right of the plugin")
-            if let slotID { PluginMinimalTitleBarToggle(slotID: slotID) }
+            if let slotID {
+                PluginMinimalTitleBarToggle(slotID: slotID)
+                PluginReloadButton(slotID: slotID)
+            }
             Picker("Placement", selection: $state.placement) {
                 ForEach(RackPlacement.allCases) { placement in
                     Image(systemName: placement.symbol)
@@ -60,6 +63,22 @@ struct PluginWindowAccessory: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
+    }
+}
+
+/// Loads the plugin anew (its state kept) – when its interface is drawn wrongly.
+struct PluginReloadButton: View {
+    @EnvironmentObject private var model: RouterModel
+    let slotID: UUID
+
+    var body: some View {
+        if model.canReloadPlugin(slotID) {
+            Button { model.reloadPlugin(slotID) } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .controlSize(.small)
+            .help("Reload the plugin (its settings stay) – when its interface is drawn wrongly")
+        }
     }
 }
 

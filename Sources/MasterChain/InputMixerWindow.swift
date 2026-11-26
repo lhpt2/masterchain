@@ -864,6 +864,9 @@ private struct StripFXList<Link: View>: View {
                                     #if !MINIMAL
                                     Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
                                     #endif
+                                    if model.canReloadPlugin(slot.id) {
+                                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
+                                    }
                                     Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
                                     Divider()
                                 }

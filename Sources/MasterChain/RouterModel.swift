@@ -4460,6 +4460,9 @@ final class RouterModel: ObservableObject {
         }
         do {
             combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+            // The MasterChain devices back where they wait while MasterChain runs (handed to the
+            // stereo mix's device when it quit).
+            MasterChainDevices.takeBack(playingOn: StereoRouter.subDevices(of: device.uid)?.main ?? device.uid)
             try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
             capturing = captureKey
             pushEffects() // filters depend on the device's sample rate

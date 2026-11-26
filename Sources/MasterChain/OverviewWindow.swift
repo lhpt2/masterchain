@@ -1081,6 +1081,8 @@ private struct OverviewColumnView: View {
                     .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
                     .environment(\.rackShowsCompact, column.rackCompact ?? model.rackCompact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Nothing reaches out of the column (a plugin's interface or graphics).
+                    .clipped()
             } else if column.horizontal {
                 // A row: side by side, sharing its width (scrolling when narrower than they need),
                 // as high as the space it has.
@@ -1099,6 +1101,7 @@ private struct OverviewColumnView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+                .clipped()
             } else {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -1120,6 +1123,7 @@ private struct OverviewColumnView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .clipped()
             }
         }
         .padding(6)

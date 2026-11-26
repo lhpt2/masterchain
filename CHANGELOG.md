@@ -24,7 +24,8 @@ version uses too.
   routing go with them.
 - Mixer: the outputs as strips ("…" → "Show the outputs as strips"): each output pair with its
   effect chain, mute, volume (the same as the volume keys and the menu set), its meters (after the
-  volume) and whether the volume keys change it.
+  volume) and whether the volume keys change it. Set apart from the mixes by a double line and a frame of their
+  own with an "Outputs" label.
 - Mixer: the mixes', the stereo mix's and the outputs' faders have a mixing desk's cap – long,
   light, shaped for the fingertip, with a red line across (the strip's color with color coding);
   with glass windows a white-tinted glass cap.

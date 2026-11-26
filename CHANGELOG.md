@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Mixer bar: no more overlapping when the window is narrow – New mix and the MasterChain devices
+  stay, the explanation is a tooltip (ⓘ), and idle devices, the graph, the rules and the audio
+  processes went into a "⋯" menu.
 - Overview: a "Windows" menu – effects window, rack, input mixer, routing matrix, audio graph,
   rules for applications, settings (from the overlay, the overlay goes first).
 - Plugin windows: a reload button in the title bar ("Reload plugin" also in the rack's zoom menu,

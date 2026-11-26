@@ -908,3 +908,9 @@
 "Link the fader with this source's linked faders in the other mixes" = "Den Fader mit den verknüpften Fadern dieser Quelle in den anderen Mixen verknüpfen";
 "Nothing" = "Nichts";
 "What these outputs play: the stereo mix and the input mixes (through their effect chain)" = "Was diese Ausgänge spielen: der Stereomix und die Eingangsmixe (durch ihre Effektkette)";
+"New applications go to" = "Neue Apps kommen in";
+"Applications that start playing without a rule of their own. The stereo mix's \"takes\" choice (which applications) shows below that mix's name." = "Apps, die ohne eigene Regel zu spielen beginnen. Die Auswahl, welche Apps es sind, steht unter dem Namen dieses Mix.";
+"New apps" = "Neue Apps";
+"Applications that start playing (without a rule of their own) come to this mix" = "Apps, die (ohne eigene Regel) zu spielen beginnen, kommen in diesen Mix";
+"New applications come here" = "Neue Apps kommen hierher";
+"All applications that are in no other mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem anderen Mix sind, dort wo das Routing der Ausgänge L, R oder L+R spielt";

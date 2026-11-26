@@ -3152,11 +3152,14 @@ final class RouterModel: ObservableObject {
     /// is itself, so scaled its buttons would miss.
     func audioUnitScales(_ slotID: UUID) -> Bool {
         let scaling = audioUnitScaling(slotID)
-        return scaling != .ownSize && !(scaling == .automatic && Self.remoteAudioUnits.contains(slotID))
+        return scaling != .ownSize && !(scaling == .automatic && remoteAudioUnits.contains(slotID))
     }
 
     /// Audio Units whose interface comes from a process of their own (seen when it was shown).
-    @MainActor static var remoteAudioUnits: Set<UUID> = []
+    @Published var remoteAudioUnits: Set<UUID> = []
+
+    /// The note for such a plugin, where its interface is shown.
+    static let remoteAudioUnitNote = String(localized: "This plugin runs in a process of its own (macOS does that for some plugins, e.g. Intel ones under Rosetta). It checks where the mouse is itself, so it is shown at its own size – scaled, its buttons would miss.")
 
     /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).
     func canReloadPlugin(_ slotID: UUID) -> Bool {

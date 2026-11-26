@@ -1064,7 +1064,8 @@ private struct MixStrip: View {
 
             FaderArea {
                 VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the mix (double-click: 0 dB)")) { db in
+                              help: Text("Volume of the mix (double-click: 0 dB)"),
+                              retroAccent: model.mixChain(of: mix.id).map { model.pairColorValue($0) } ?? .white) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
                 MixMeters(index: index)
@@ -1140,7 +1141,8 @@ private struct MainMixStrip: View {
 
             FaderArea {
                 VerticalFader(db: model.mainMixVolumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)")) { db in
+                              help: Text("Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)"),
+                              retroAccent: model.pairColorValue(RouterModel.stereoMixChain)) { db in
                     model.mainMixVolumeDB = db
                 }
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
@@ -1416,10 +1418,13 @@ final class ClosureMenuItem: NSMenuItem {
 /// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB. A dB scale
 /// at its left; its tooltip shows the value.
 private struct VerticalFader: View {
+    @EnvironmentObject private var model: RouterModel
     let db: Double
     let range: ClosedRange<Double>
     /// What it sets (the tooltip, after the value).
     var help: Text = Text(verbatim: "")
+    /// A desk's fader cap (mixes, stereo mix) with its line in this color; nil: a plain one.
+    var retroAccent: Color? = nil
     let onChange: (Double) -> Void
 
     /// The scale's marks (those in the range; the bottom one is -∞).
@@ -1427,7 +1432,7 @@ private struct VerticalFader: View {
     private let scaleWidth: CGFloat = 18
     private let trackWidth: CGFloat = 26
 
-    private let thumbHeight: CGFloat = 14
+    private var thumbHeight: CGFloat { retroAccent == nil ? 14 : 24 }
     /// How far around the knob a grab still counts.
     private let grabSlop: CGFloat = 3
 
@@ -1457,13 +1462,20 @@ private struct VerticalFader: View {
                         .fill(Color.secondary.opacity(0.6))
                         .frame(width: 16, height: 1)
                         .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color(nsColor: .controlColor))
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
-                        .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
-                        .frame(width: 24, height: thumbHeight)
-                        .shadow(radius: 1, y: 1)
-                        .offset(y: -travel * position)
+                    Group {
+                        if let retroAccent {
+                            RetroFaderCap(accent: retroAccent, glass: model.glassWindows)
+                                .frame(width: 26, height: thumbHeight)
+                        } else {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color(nsColor: .controlColor))
+                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
+                                .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
+                                .frame(width: 24, height: thumbHeight)
+                                .shadow(radius: 1, y: 1)
+                        }
+                    }
+                    .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
                     if case .knob(_, let startDB) = drag {
                         Text(Self.valueText(db, range: range) + " dB  Δ " + Self.changeText(from: startDB, to: db, range: range) + " dB")
@@ -1739,15 +1751,18 @@ private struct MixMeters: View {
     }
 }
 
-private struct SourceIcon: View {
+/// A mix source's icon: the application's (faded while it isn't running, with `dimsStopped`) or
+/// a symbol for an input or a device. Mixer and audio graph.
+struct SourceIcon: View {
     @EnvironmentObject private var model: RouterModel
     let kind: MixSource.Kind
+    var dimsStopped = true
 
     var body: some View {
         switch kind {
         case .app(let bundleID, _):
             if let image = model.appIcon(bundleID) {
-                Image(nsImage: image).resizable().opacity(model.isAppRunning(bundleID) ? 1 : 0.4)
+                Image(nsImage: image).resizable().opacity(!dimsStopped || model.isAppRunning(bundleID) ? 1 : 0.4)
             } else {
                 Image(systemName: "app.dashed").resizable().scaledToFit()
             }
@@ -1757,6 +1772,61 @@ private struct SourceIcon: View {
             Image(systemName: "mic.and.signal.meter").resizable().scaledToFit()
         case .device:
             Image(systemName: "hifispeaker.and.appletv").resizable().scaledToFit()
+        }
+    }
+}
+
+/// A mixing desk's fader cap, as on older consoles: a grooved cap with a line across its middle
+/// in the strip's color. With glass windows a glass one (the window shows through, a light edge
+/// and sheen); else dark with a metal sheen.
+private struct RetroFaderCap: View {
+    let accent: Color
+    let glass: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        ZStack {
+            if glass {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05), .white.opacity(0.18)],
+                                          startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(LinearGradient(colors: [Color(white: 0.42), Color(white: 0.16), Color(white: 0.24), Color(white: 0.10)],
+                                          startPoint: .top, endPoint: .bottom))
+            }
+            // The grooves above and below the line.
+            VStack(spacing: 0) {
+                grooves
+                Spacer(minLength: 0)
+                grooves
+            }
+            .padding(.vertical, 3)
+            .padding(.horizontal, 4)
+            // The line across: where the value is read.
+            Capsule()
+                .fill(accent)
+                .frame(height: 2)
+                .padding(.horizontal, 2)
+                .shadow(color: accent.opacity(0.8), radius: glass ? 2 : 1)
+        }
+        .overlay(shape.strokeBorder(glass ? Color.white.opacity(0.5) : Color.black.opacity(0.7), lineWidth: 0.8))
+        .overlay(alignment: .top) {
+            // A highlight on the cap's top edge.
+            Capsule().fill(Color.white.opacity(glass ? 0.7 : 0.35)).frame(height: 1).padding(.horizontal, 3).padding(.top, 1)
+        }
+        .shadow(color: .black.opacity(glass ? 0.25 : 0.5), radius: 1.5, y: 1.5)
+    }
+
+    private var grooves: some View {
+        VStack(spacing: 2) {
+            ForEach(0..<2, id: \.self) { _ in
+                Rectangle()
+                    .fill(glass ? Color.white.opacity(0.35) : Color.black.opacity(0.55))
+                    .frame(height: 1)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Color.white.opacity(glass ? 0.1 : 0.12)).frame(height: 0.5).offset(y: 0.75)
+                    }
+            }
         }
     }
 }

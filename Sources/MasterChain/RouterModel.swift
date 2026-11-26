@@ -1274,12 +1274,6 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// Lets an input mix play on a pair swapped (its right on the pair's left) or not; it plays
-    /// there then too.
-    func setMixSwapped(_ index: Int, onPair pair: Int, _ swapped: Bool) {
-        setMixRoutes(index, onPair: pair, swapped ? InputMix.RouteBit.swapped : InputMix.RouteBit.straight)
-    }
-
     /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
     func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
         guard index < inputMixes.count else { return }
@@ -3089,43 +3083,6 @@ final class RouterModel: ObservableObject {
         pluginWindowPlacements[slotID] = placement
     }
 
-    /// Zoom levels offered for plugin graphics in the rack.
-    static let rackZoomLevels: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
-    /// Rack zoom value meaning "fill the rack's width".
-    static let fillRackWidth = 0.0
-    /// Rack zoom value meaning "fit to the rack" (chosen; nothing set means "fill the width").
-    static let fitRack = -1.0
-
-    /// A plugin's size in the rack as the views take it: `nil` fit, `fillRackWidth` fill the
-    /// width (also when nothing is set: the default), otherwise a fixed zoom.
-    func rackPluginZoom(_ slotID: UUID) -> Double? {
-        switch rackZoom[slotID] {
-        case nil: return Self.fillRackWidth
-        case Self.fitRack?: return nil
-        case let zoom?: return zoom
-        }
-    }
-
-    /// Width a pair's rack column needs for its widest plugin shown at a fixed zoom (plugins
-    /// that fit the rack adapt to any width), including the column's padding; 0 if none.
-    func rackNeededWidth(pair: Int) -> CGFloat {
-        let widths = chain(for: pair).compactMap { slot -> CGFloat? in
-            guard !slot.bypassed, let zoom = rackPluginZoom(slot.id), zoom > 0 else { return nil }
-            #if AUDIO_UNITS
-            if case .audioUnit = slot.kind, let size = auInterfaceSizes[slot.id] { return size.width * zoom }
-            #endif
-            #if JSFX_GRAPHICS
-            guard jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id) else { return nil }
-            return renderer.size.width * zoom
-            #else
-            return nil
-            #endif
-        }
-        // With the gain staging strips beside each effect, they need their room too.
-        let strips = showGainStaging ? 2 * (GainStagingSideStrip.width + 4) : 0
-        return widths.max().map { $0 + 24 + strips } ?? 0
-    }
-
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
@@ -3140,51 +3097,6 @@ final class RouterModel: ObservableObject {
 
     func setRackInterfaceMode(_ mode: RackInterfaceMode?, for slotID: UUID, place: String) {
         rackInterfaceModes["\(place)|\(slotID.uuidString)"] = mode?.rawValue
-    }
-
-    /// Sets a plugin's zoom in the rack; `nil` fits it to the rack's width.
-    func setRackZoom(_ zoom: Double?, for slotID: UUID) {
-        rackZoom[slotID] = zoom
-    }
-
-    /// Per rack ("pair-n", "all"): the scale of its plugins' highest size where they fit the
-    /// rack (resizing the rack window by hand changes it).
-    @Published private(set) var rackFitScales: [String: Double] =
-        UserDefaults.standard.dictionary(forKey: "rackFitScales") as? [String: Double] ?? [:] {
-        didSet { defaults.set(rackFitScales, forKey: "rackFitScales") }
-    }
-
-    func rackFitScale(_ rack: String) -> Double { rackFitScales[rack] ?? 1 }
-
-    func setRackFitScale(_ scale: Double, for rack: String) {
-        let scale = (min(max(scale, 0.25), 4) * 100).rounded() / 100
-        guard rackFitScales[rack] != scale else { return }
-        rackFitScales[rack] = scale == 1 ? nil : scale
-    }
-
-    /// Zooms scaled together (a rack window resized by hand): `zooms` as they were when the
-    /// resize began, times `factor`, within 25 … 400 %.
-    func scaleRackZooms(_ zooms: [UUID: Double], by factor: Double) {
-        var all = rackZoom
-        for (id, zoom) in zooms { all[id] = (min(max(zoom * factor, 0.25), 4) * 100).rounded() / 100 }
-        guard all != rackZoom else { return }
-        rackZoom = all
-    }
-
-    /// One zoom level up (`+1`) or down (`-1`); from "fit", starts at 100 %.
-    func stepRackZoom(_ slotID: UUID, by step: Int) {
-        let levels = Self.rackZoomLevels
-        guard let current = rackZoom[slotID], current > 0 else {
-            rackZoom[slotID] = 1
-            return
-        }
-        let index = levels.firstIndex { $0 >= current - 0.001 } ?? levels.count - 1
-        rackZoom[slotID] = levels[min(max(index + step, 0), levels.count - 1)]
-    }
-
-    /// JSFX slots with graphics in a pair's chain (for the menu and the rack).
-    func graphicsSlots(for pair: Int) -> [EffectSlot] {
-        chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
     }
 
     /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
@@ -3702,10 +3614,6 @@ final class RouterModel: ObservableObject {
         let folder = auPresetFolder(node.component)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(folder)
-    }
-
-    func isLoadingAudioUnit(_ slotID: UUID) -> Bool {
-        loadingAUs[slotID] != nil
     }
 
 

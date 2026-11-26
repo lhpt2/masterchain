@@ -53,7 +53,6 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private var wheel: Double = 0
     private var hwheel: Double = 0
     private var mouseInside = false
-    private var selectedMenuItem: Int32 = 0
 
     /// Draws the plugin's embedded view (mixer slots): `gfx_ext_flags` is 1, and the canvas
     /// has the size of the place it is shown in, so plugins that support it draw a compact view.

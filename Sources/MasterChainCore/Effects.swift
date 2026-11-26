@@ -49,6 +49,9 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     /// Dry/wet: how much of the effect is in the result, 0 (only the dry input) … 1 (only the
     /// effect), before the output gain.
     public var wet: Double
+    /// A JSFX plugin's own saved data (`@serialize`, where plugins like ReEQ keep their settings);
+    /// nil for others and for plugins without any.
+    public var jsfxData: Data?
 
     public static let gainRange: ClosedRange<Double> = -24...24
 
@@ -62,7 +65,7 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
         self.wet = wet
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain, wet }
+    private enum CodingKeys: String, CodingKey { case id, kind, bypassed, inputGain, outputGain, wet, jsfxData }
 
     /// Slots saved before gain staging existed load with 0 dB.
     public init(from decoder: Decoder) throws {
@@ -73,6 +76,7 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
         inputGain = try c.decodeIfPresent(Double.self, forKey: .inputGain) ?? 0
         outputGain = try c.decodeIfPresent(Double.self, forKey: .outputGain) ?? 0
         wet = min(max(try c.decodeIfPresent(Double.self, forKey: .wet) ?? 1, 0), 1)
+        jsfxData = try c.decodeIfPresent(Data.self, forKey: .jsfxData)
     }
 
     public var eqProfileID: UUID? {

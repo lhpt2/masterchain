@@ -966,15 +966,9 @@ private struct RackSlotView: View {
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                         .id(ObjectIdentifier(unit))
                     if interfaceMode == .both {
-                        // Both: its controls right below the interface.
+                        // Both: its controls right below the interface (Interface: the interface only).
                         AUParameterList(unit: unit)
                             .font(.caption)
-                    } else {
-                        DisclosureGroup("Controls", isExpanded: $showControls) {
-                            AUParameterList(unit: unit)
-                                .padding(.top, 4)
-                        }
-                        .font(.caption)
                     }
                 } else {
                     // Its controls (chosen in the zoom menu, or its interface is elsewhere).

@@ -2953,6 +2953,11 @@ final class RouterModel: ObservableObject {
         return mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
     }
 
+    /// Opens a chain's single view (an output's, a source's or a mix's chain).
+    func showSingleView(rackPair: Int?, rackChain: String?) {
+        showRack(key: rackChain.map { Self.rackKey(sourceChain: $0) } ?? Self.rackKey(pair: rackPair))
+    }
+
     /// Opens the rack window of a mix's own chain.
     func showMixRack(_ mixID: UUID) {
         showRack(key: Self.rackKey(sourceChain: Self.mixChainKey(mixID)))

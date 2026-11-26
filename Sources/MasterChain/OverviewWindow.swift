@@ -303,7 +303,7 @@ extension RouterModel {
         let pair = column.rackChain.flatMap { chainIndex(ofSourceChain: $0) } ?? column.rackPair
         guard let pair else { return }
         claimInterfaces(of: chain(for: pair).map(\.id),
-                        place: column.horizontal ? "overview-\(column.id.uuidString)" : "overview-rack-\(column.id.uuidString)")
+                        place: "overview-\(column.id.uuidString)")
     }
 
     func undock(_ slotID: UUID) {
@@ -1094,8 +1094,9 @@ struct OverviewColumnView: View {
     @State private var dragStart: Double?
 
     var body: some View {
-        // A row with a rack: the chain's effects side by side.
-        let slots = column.showsRack && column.horizontal
+        // A whole chain: its effects (side by side in a row, one below the other in a column) –
+        // the column itself is the rack, marked in the chain's color.
+        let slots = column.showsRack
             ? (rackIndex.map { pair in model.chain(for: pair).map { (pair: pair, slot: $0) } } ?? [])
             : column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
         VStack(alignment: .leading, spacing: 6) {
@@ -1155,6 +1156,9 @@ struct OverviewColumnView: View {
                         }
                     }
                     if column.showsRack {
+                        if standalone == nil {
+                            Button("Open in a window of its own") { model.showSingleView(rackPair: column.rackPair, rackChain: column.rackChain) }
+                        }
                         Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
                     }
                     Divider()
@@ -1176,22 +1180,6 @@ struct OverviewColumnView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Add an effect to this column")
-                if column.showsRack, !column.horizontal {
-                    Toggle(isOn: Binding(get: { !(column.rackCompact ?? model.rackCompact) },
-                                         set: { on in update { $0.rackCompact = !on } })) {
-                        Image(systemName: "dial.medium")
-                    }
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .help("Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)")
-                    Toggle(isOn: Binding(get: { column.rackGainStaging ?? model.showGainStaging },
-                                         set: { on in update { $0.rackGainStaging = on } })) {
-                        Image(systemName: "gauge.with.needle")
-                    }
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .help("Show input/output gain and level meters beside each effect of this rack")
-                }
                 if standalone == nil {
                 Button(role: .destructive) {
                     model.overviewColumns.removeAll { $0.id == column.id }
@@ -1202,21 +1190,11 @@ struct OverviewColumnView: View {
                 .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
                 }
             }
-            if column.showsRack, column.horizontal, let pair = rackIndex {
+            // Where the chain belongs, in its color.
+            if column.showsRack, let pair = rackIndex {
                 OwnerLabel(pair: pair)
             }
-            if column.showsRack, !column.horizontal {
-                // Where the rack belongs, in its color.
-                if let pair = rackIndex { OwnerLabel(pair: pair) }
-                // The whole chain, as in a rack window.
-                RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true,
-                         place: "overview-rack-\(column.id.uuidString)")
-                    .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
-                    .environment(\.rackShowsCompact, column.rackCompact ?? model.rackCompact)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Nothing reaches out of the column (a plugin's interface or graphics).
-                    .clipped()
-            } else if column.horizontal {
+            if column.horizontal {
                 // A row: side by side, sharing its width (scrolling when narrower than they need),
                 // as high as the space it has.
                 // Each effect as high as the row; its width its own (dragged at its right edge)
@@ -1253,7 +1231,7 @@ struct OverviewColumnView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
                     // Tall plugins following each other: side by side, sharing the width.
-                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall)
+                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall && !column.showsRack)
                     ForEach(groups, id: \.first!.slot.id) { group in
                         if group.count == 1 {
                             plugin(group[0])
@@ -1360,8 +1338,8 @@ struct OverviewColumnView: View {
         let others = model.overviewColumns.filter { $0.id != column.id }
             .reduce(0.0) { $0 + ($1.fillsWidth == true ? 0 : ($1.width ?? OverviewColumn.minWidth)) + 8 }
         let room = max(availableWidth - CGFloat(others) - 8, 0)
-        let width = model.overviewFitWidth(slots, row: current.horizontal, rack: current.showsRack && !current.horizontal,
-                                           height: height, maxWidth: room, groupsTall: current.groupsTall)
+        let width = model.overviewFitWidth(slots, row: current.horizontal, rack: false,
+                                           height: height, maxWidth: room, groupsTall: current.groupsTall && !current.showsRack)
         update { $0.width = width }
     }
 

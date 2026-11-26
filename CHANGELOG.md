@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Audio Units: asking where the mouse is costs nothing again while no plugin is scaled as a picture
+  (plugins ask very often – JUCE ones reacted a little late).
 - Audio Units, interface scaling "Automatic": the standard way for every plugin (JUCE ones too – no
   longer as a picture); one running in a process of its own at its own size.
 - Overview: an Audio Unit shows its interface, its controls or both (one below the other), chosen

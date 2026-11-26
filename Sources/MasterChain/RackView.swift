@@ -573,8 +573,11 @@ private struct RackSlotView: View {
     private func withGainStaging(_ effect: some View) -> some View {
         HStack(alignment: .top, spacing: 4) {
             GainStagingSideStrip(slotID: slot.id, side: .input)
-            effect
-                .frame(maxWidth: .infinity)
+            // Its parts (interface, controls) one below the other, between the strips.
+            VStack(alignment: .leading, spacing: 6) {
+                effect
+            }
+            .frame(maxWidth: .infinity)
             GainStagingSideStrip(slotID: slot.id, side: .output)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -1025,9 +1028,13 @@ private struct RackSlotView: View {
                                      corner: AnyView(resizeHandle(canvasWidth: model.auInterfaceSizes[slot.id]?.width ?? 400)))
                         .id(ObjectIdentifier(unit))
                     if interfaceMode == .both {
-                        // Both: its controls right below the interface (Interface: the interface only).
-                        AUParameterList(unit: unit)
-                            .font(.caption)
+                        // Both: its controls below the interface, folded as "Controls" (Interface:
+                        // the interface only).
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            AUParameterList(unit: unit)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
                     }
                 } else {
                     // Its controls (chosen in the zoom menu, or its interface is elsewhere).

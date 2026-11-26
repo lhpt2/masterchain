@@ -843,3 +843,4 @@
 "Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)" = "Kopiert, was mit der Oberfläche des Plugins passiert ist (um herauszufinden, warum sie keine Klicks annimmt)";
 "This plugin runs in a process of its own (macOS does that for some plugins, e.g. Intel ones under Rosetta). It checks where the mouse is itself, so it is shown at its own size – scaled, its buttons would miss." = "Dieses Plugin läuft in einem eigenen Prozess (macOS macht das bei manchen Plugins, z. B. Intel-Plugins unter Rosetta). Es prüft selbst, wo die Maus ist, deshalb wird es in seiner eigenen Größe gezeigt – skaliert würden seine Knöpfe danebenliegen.";
 "Runs in a process of its own – shown at its own size (scaled, its buttons would miss)." = "Läuft in einem eigenen Prozess – in eigener Größe gezeigt (skaliert würden seine Knöpfe danebenliegen).";
+"Show its interface, its controls, or both" = "Seine Oberfläche, seine Regler oder beides zeigen";

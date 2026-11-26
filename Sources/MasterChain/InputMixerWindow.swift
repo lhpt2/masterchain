@@ -195,14 +195,18 @@ struct InputMixerView: View {
             GeometryReader { geo in
             // All mixes side by side in their order – the stereo mix among them, a mix like the
             // others (it takes what plays in no other mix) – and the outputs.
+            // The mix new applications go to: docked on the left (unless switched off), the
+            // others scroll beside it.
+            HStack(alignment: .top, spacing: 10) {
+            if model.mixerDocksDefaultMix {
+                MixerMixGroup(id: model.defaultMix)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.bottom, 8)
+            }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
-                    ForEach(model.mixerOrder, id: \.self) { id in
-                        if id == model.stereoMix.id {
-                            StereoMixGroup()
-                        } else if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
-                            MixGroup(index: index, mix: model.inputMixes[index])
-                        }
+                    ForEach(model.mixerOrder.filter { !(model.mixerDocksDefaultMix && $0 == model.defaultMix) }, id: \.self) { id in
+                        MixerMixGroup(id: id)
                     }
                     if model.mixerShowsOutputs {
                         // Set apart from the mixes: more room and a double line, like a desk's
@@ -220,6 +224,7 @@ struct InputMixerView: View {
                 }
                 .padding(.bottom, 8)
                 .frame(maxHeight: .infinity, alignment: .top)
+            }
             }
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.
@@ -1205,17 +1210,51 @@ private struct MainMixStrip: View {
     }
 }
 
+/// A mix in the mixer by its ID: the stereo mix's group or an input mix's.
+private struct MixerMixGroup: View {
+    @EnvironmentObject private var model: RouterModel
+    let id: UUID
+
+    var body: some View {
+        if id == model.stereoMix.id {
+            StereoMixGroup()
+        } else if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
+            MixGroup(index: index, mix: model.inputMixes[index])
+        }
+    }
+}
+
 /// The mix new applications go to: what they come from (the stereo mix's capture choice), and
 /// that they come here.
 private struct NewAppsHeader: View {
     var body: some View {
         VStack(spacing: 1) {
-            Label("New apps", systemImage: "tray.and.arrow.down")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .help("Applications that start playing (without a rule of their own) come to this mix")
+            HStack(spacing: 3) {
+                Label("New apps", systemImage: "tray.and.arrow.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .help("Applications that start playing (without a rule of their own) come to this mix")
+                DockToggle()
+            }
             StereoMixCaptureMenu()
         }
+    }
+}
+
+/// Whether the mix for new applications is docked on the mixer's left.
+private struct DockToggle: View {
+    @EnvironmentObject private var model: RouterModel
+
+    var body: some View {
+        Button {
+            model.mixerDocksDefaultMix.toggle()
+        } label: {
+            Image(systemName: model.mixerDocksDefaultMix ? "pin.fill" : "pin")
+                .font(.caption2)
+        }
+        .buttonStyle(.borderless)
+        .help(model.mixerDocksDefaultMix ? Text("Docked on the mixer's left (click: among the other mixes)")
+                                         : Text("Among the other mixes (click: dock it on the mixer's left)"))
     }
 }
 

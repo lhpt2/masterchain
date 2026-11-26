@@ -168,6 +168,12 @@ struct AUInterfacePanel: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
                 // Still embedded (hidden), so a freed interface can come back.
                 .background(embed.opacity(0).allowsHitTesting(false))
+            } else if !model.audioUnitScales(slotID), let size = pluginSize {
+                // At its own size (it draws wrongly when scaled), cut at the panel's edges.
+                embed
+                    .frame(width: size.width, height: size.height)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
             } else if let zoom, zoom > 0, let size = pluginSize, capsWidth {
                 // Its zoom, but no wider than the panel (smaller there, in proportion).
                 embed
@@ -228,7 +234,8 @@ struct AUInterfacePanel: View {
                              pluginSize = size
                              model.setAudioUnitInterfaceSize(size, for: slotID)
                          },
-                         onAvailable: { available = $0 })
+                         onAvailable: { available = $0 },
+                         scales: model.audioUnitScales(slotID))
             // An interface moved between places: ask again.
             .id(model.auInterfaceRevision)
     }
@@ -255,6 +262,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
     let model: RouterModel
     let onSize: (CGSize) -> Void
     let onAvailable: (Bool) -> Void
+    var scales = true
 
     final class Coordinator {
         var viewController: NSViewController?
@@ -264,6 +272,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
 
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
+        content.scales = scales
         let report = onSize
         let available = onAvailable
         model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
@@ -296,7 +305,9 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
         return content
     }
 
-    func updateNSView(_ view: AUWindowContentView, context: Context) {}
+    func updateNSView(_ view: AUWindowContentView, context: Context) {
+        view.scales = scales
+    }
 
     /// Gone (the interface moved elsewhere, the place closed): lets go of the interface, so the
     /// unit can close it and give out a new one.

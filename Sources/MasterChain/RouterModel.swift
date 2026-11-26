@@ -3126,6 +3126,18 @@ final class RouterModel: ObservableObject {
         chain(for: pair).filter { jsfxInfo($0.id)?.hasGraphics == true }
     }
 
+    /// Audio Units shown at their own size everywhere instead of scaled (for plugins whose
+    /// interface draws wrongly when scaled, e.g. cut off or misplaced).
+    @Published var auUnscaledInterfaces: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "auUnscaledInterfaces") ?? []).compactMap(UUID.init(uuidString:))) {
+        didSet { defaults.set(auUnscaledInterfaces.map(\.uuidString), forKey: "auUnscaledInterfaces") }
+    }
+
+    func audioUnitScales(_ slotID: UUID) -> Bool { !auUnscaledInterfaces.contains(slotID) }
+
+    func setAudioUnitScales(_ scales: Bool, for slotID: UUID) {
+        if scales { auUnscaledInterfaces.remove(slotID) } else { auUnscaledInterfaces.insert(slotID) }
+    }
+
     /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).
     func canReloadPlugin(_ slotID: UUID) -> Bool {
         #if AUDIO_UNITS

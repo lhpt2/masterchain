@@ -109,6 +109,7 @@ extension RouterModel {
 }
 
 /// The rules in a window of their own.
+@MainActor
 final class AppRulesWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var glass: AnyCancellable?

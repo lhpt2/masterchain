@@ -111,18 +111,17 @@ struct InputMixerView: View {
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .firstTextBaseline) {
+            // One line that never overlaps: the main actions, then the rest in a menu; texts
+            // shorten instead of running into each other.
+            HStack(alignment: .center, spacing: 10) {
                 Button {
                     model.addMix()
                 } label: {
                     Label("New mix", systemImage: "plus")
+                        .lineLimit(1)
                 }
+                .fixedSize()
                 .disabled(model.inputMixes.count >= InputMix.maxMixes)
-                if !model.isRunning {
-                    Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                }
                 // MasterChain's own devices (for browser tabs, apps' output settings): whether
                 // they are there.
                 TimelineView(.periodic(from: .now, by: 2)) { _ in
@@ -152,42 +151,47 @@ struct InputMixerView: View {
                         } label: {
                             Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
                         }
+                        .menuStyle(.borderlessButton)
                         .fixedSize()
                         .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
                         if count < MasterChainDevices.count {
                             Button("Create") { model.createMasterChainDevices() }
+                                .controlSize(.small)
+                                .fixedSize()
                         }
                     }
                     .font(.callout)
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
                 }
-                Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
-                    .toggleStyle(.checkbox)
-                    .help("Strips of MasterChain devices nothing plays to are hidden; show them to change their settings")
-                Button {
-                    model.showGraph()
-                } label: {
-                    Label("Graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                .fixedSize()
+                if !model.isRunning {
+                    Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(-1)
                 }
-                .help("The audio flow as a graph: sources → mixes → outputs; drag to reroute")
-                Button {
-                    model.showRules()
-                } label: {
-                    Label("Rules…", systemImage: "list.bullet.rectangle")
-                }
-                .help("Rules for applications: leave them out of the stereo mix, or put them into a mix (with a chain) as soon as they play")
-                Button {
-                    showsProcesses = true
-                } label: {
-                    Label("Audio processes…", systemImage: "list.bullet.rectangle")
-                }
-                .help("Diagnosis: every process that uses audio, and whether it plays now")
-                Spacer()
-                Text("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
-                    .font(.caption)
+                Spacer(minLength: 0)
+                // How mixes work: a tooltip, not a paragraph in the bar.
+                Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 420, alignment: .trailing)
+                    .help("Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                // The less used options.
+                Menu {
+                    Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+                    Divider()
+                    Button("Graph…") { model.showGraph() }
+                    Button("Rules for applications…") { model.showRules() }
+                    Divider()
+                    Button("Audio processes…") { showsProcesses = true }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
             }
             GeometryReader { geo in
             // The stereo mix on the right, above the mixes (it grows to the left as its strips

@@ -221,7 +221,13 @@ enum CA {
                     let scope = inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput
                     let map = combination.channelMap(inputs: inputs)
                     let base = combination.channelNames(inputs: inputs)
+                    let channels = combination.channels(inputs: inputs)
                     let fromAggregate = base.enumerated().map { number, original -> String in
+                        // The interface channel's own name comes first.
+                        if number < channels.count, let device = channels[number].device, let index = channels[number].index,
+                           ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) != nil {
+                            return "\(number + 1): \(original)"
+                        }
                         guard number < map.count, map[number] >= 0,
                               let set = channelName(id, channel: map[number] + 1, scope: scope)?.trimmingCharacters(in: .whitespaces),
                               !set.isEmpty else { return original }

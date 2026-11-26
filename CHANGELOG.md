@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- "Quit" in the Dock (and ⌘Q in a window) asks whether MasterChain keeps running in the menu bar
+  (its windows close) – or does one of the two without asking (Settings → General). The Quit
+  button in the menu, the command line and logging out quit as before.
 - Audio graph: follows the mixer's "Show idle MasterChain devices" – off, devices nothing plays to
   are left out (as in the mixer); on, every MasterChain device is there, also one in no mix (drag
   it onto a mix to add it).

@@ -748,3 +748,12 @@
 "Own size (not scaled)" = "Eigene Größe (nicht skaliert)";
 "How the plugin's interface is scaled: Automatic chooses; As a picture for plugins that draw at their own size when scaled (JUCE ones); Own size: not at all" = "Wie die Oberfläche des Plugins skaliert wird: Automatisch wählt selbst; Als Bild für Plugins, die skaliert trotzdem in ihrer eigenen Größe zeichnen (JUCE-Plugins); Eigene Größe: gar nicht";
 "How the plugin's interface is scaled (for plugins that draw wrongly when scaled)" = "Wie die Oberfläche des Plugins skaliert wird (für Plugins, die skaliert falsch zeichnen)";
+"Keep MasterChain running in the menu bar?" = "MasterChain in der Menüleiste weiterlaufen lassen?";
+"Its windows close; the audio and the menu bar icon stay. (Settings → General: what Quit in the Dock does.)" = "Die Fenster schließen sich; der Ton und das Symbol in der Menüleiste bleiben. (Einstellungen → Allgemein: was Beenden im Dock tut.)";
+"Keep running" = "Weiterlaufen";
+"Don't ask again" = "Nicht mehr fragen";
+"Ask" = "Fragen";
+"Close the windows, keep running in the menu bar" = "Fenster schließen, in der Menüleiste weiterlaufen";
+"Quit MasterChain" = "MasterChain beenden";
+"Quit in the Dock" = "Beenden im Dock";
+"What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits" = "Was „Beenden“ im Dock (oder ⌘Q in einem Fenster) tut; der Beenden-Knopf im Menü beendet immer";

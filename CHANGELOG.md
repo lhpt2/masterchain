@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
+  it (it kept the rack window's smallest width and was cut at the column's edge).
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay
   (and the dimmed screen) are at the normal window level now, so these windows come above it
   instead of opening behind it and holding on to the mouse.

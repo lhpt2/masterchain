@@ -308,7 +308,10 @@ final class AUWindowContentView: NSView {
                 }
                 // A plugin in a process of its own: noted (shown at its own size when automatic),
                 // and told where it is now.
-                if Self.isRemote(pluginView) { RouterModel.remoteAudioUnits.insert(slotID) }
+                if Self.isRemote(pluginView), model?.remoteAudioUnits.contains(slotID) == false {
+                    let id = slotID
+                    DispatchQueue.main.async { [weak model] in MainActor.assumeIsolated { _ = model?.remoteAudioUnits.insert(id) } }
+                }
                 DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
             }
             layoutParts()
@@ -342,10 +345,12 @@ final class AUWindowContentView: NSView {
     }
 
     private let slotID: UUID
+    private weak var model: RouterModel?
     private var windowObservers: [NSObjectProtocol] = []
 
     init(slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.slotID = slotID
+        self.model = model
         let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
         let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
         leftHost.sizingOptions = []

@@ -855,4 +855,3 @@
 "On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well)." = "An (sicherer): Ein Samplerate-Wechsel – hier oder anderswo, z. B. in der Audio-MIDI-Konfiguration – stoppt den Ton und baut ihn mit der neuen Rate neu auf. Aus: MasterChain folgt live (ohne Lücke, aber manche Interfaces und Plugins vertragen das nicht gut).";
 "Type a name of your own into a channel's field to rename it – it is used in the routing, the mixer and the menus instead of the driver's (shown grey). Empty: the driver's name again." = "Gib einen eigenen Namen in das Feld eines Kanals ein, um ihn umzubenennen – er wird in Routing, Mixer und Menüs statt des Treibernamens (grau) verwendet. Leer: wieder der Treibername.";
 "Channel names of “%@”" = "Kanalnamen von „%@“";
-"None" = "Keine";

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: a rack in a column has its own compact switch (next to its gain staging switch).
 - Overview: each docked effect has its own gain staging switch (the strips beside its graphics, for
   it alone), kept with the column.
 - Rack: the gain staging switch works in the compact rack too (the strips beside the graphics).

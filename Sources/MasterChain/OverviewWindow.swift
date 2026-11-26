@@ -19,6 +19,8 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     var showsRack: Bool { rackPair != nil || rackChain != nil }
     /// The rack's gain staging strips (In left, Out right of each effect): its own switch.
     var rackGainStaging: Bool?
+    /// The rack compact (only the plugins' graphics and the EQ curves): its own switch.
+    var rackCompact: Bool?
     /// The docked effects that show their gain staging strips (each its own switch).
     var gainStaging: [UUID]?
 
@@ -282,6 +284,13 @@ private struct OverviewColumnView: View {
                 .fixedSize()
                 .help("Add an effect to this column")
                 if column.showsRack {
+                    Toggle(isOn: Binding(get: { !(column.rackCompact ?? model.rackCompact) },
+                                         set: { on in update { $0.rackCompact = !on } })) {
+                        Image(systemName: "dial.medium")
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .help("Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)")
                     Toggle(isOn: Binding(get: { column.rackGainStaging ?? model.showGainStaging },
                                          set: { on in update { $0.rackGainStaging = on } })) {
                         Image(systemName: "gauge.with.needle")
@@ -304,6 +313,7 @@ private struct OverviewColumnView: View {
                 // The whole chain, as in a rack window.
                 RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true)
                     .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
+                    .environment(\.rackShowsCompact, column.rackCompact ?? model.rackCompact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
             ScrollView(.vertical) {

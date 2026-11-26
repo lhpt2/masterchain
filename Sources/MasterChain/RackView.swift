@@ -387,10 +387,20 @@ private struct RackShowsGainStagingKey: EnvironmentKey {
     static let defaultValue: Bool? = nil
 }
 
+/// A rack's own choice whether it is compact (nil: the global "compact rack").
+private struct RackShowsCompactKey: EnvironmentKey {
+    static let defaultValue: Bool? = nil
+}
+
 extension EnvironmentValues {
     var rackShowsGainStaging: Bool? {
         get { self[RackShowsGainStagingKey.self] }
         set { self[RackShowsGainStagingKey.self] = newValue }
+    }
+
+    var rackShowsCompact: Bool? {
+        get { self[RackShowsCompactKey.self] }
+        set { self[RackShowsCompactKey.self] = newValue }
     }
 }
 
@@ -412,6 +422,9 @@ private struct RackPairView: View {
     let pair: Int
     /// In the rack with all chains: offer to open this chain in a rack of its own.
     let inAllChainsRack: Bool
+    /// A rack of its own choice (the overview's columns); else the global setting.
+    @Environment(\.rackShowsCompact) private var ownCompact
+    private var compact: Bool { ownCompact ?? model.rackCompact }
     /// The panel (its colored frame) is at least this high: the rack window's height, so it
     /// grows and shrinks with the window.
     var fillHeight: CGFloat = 0
@@ -438,7 +451,7 @@ private struct RackPairView: View {
         let volume = model.volume(for: pair)
         VStack(alignment: .leading, spacing: 8) {
             // The compact rack shows only the effects; the chain's color frame marks the pair.
-            if !model.rackCompact {
+            if !compact {
                 HStack {
                     ChainBypassToggle(pair: pair)
                     if model.sourceIndex(ofChain: pair) == nil { PairColorDot(pair: pair) }
@@ -471,14 +484,14 @@ private struct RackPairView: View {
                 Text("No effects")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if model.rackCompact && chain.allSatisfy(\.bypassed) {
+            } else if compact && chain.allSatisfy(\.bypassed) {
                 Text("All effects bypassed")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             // The compact rack leaves bypassed effects out completely.
             // The compact rack leaves out bypassed effects and Audio Units without a live interface.
-            ForEach(chain.filter { !(model.rackCompact && ($0.bypassed || !showsInCompactRack($0))) }) { slot in
+            ForEach(chain.filter { !(compact && ($0.bypassed || !showsInCompactRack($0))) }) { slot in
                 RackSlotView(pair: pair, slot: slot)
             }
         }
@@ -510,6 +523,7 @@ private struct RackSlotView: View {
     @Environment(\.rackFitHeight) private var fitHeight
     /// A rack of its own choice (the overview's columns); else the global setting.
     @Environment(\.rackShowsGainStaging) private var ownGainStaging
+    @Environment(\.rackShowsCompact) private var ownCompact
     let pair: Int
     let slot: EffectSlot
     @State private var showControls = false
@@ -522,7 +536,7 @@ private struct RackSlotView: View {
     @State private var dragStartHeight: CGFloat?
 
     var body: some View {
-        if model.rackCompact {
+        if ownCompact ?? model.rackCompact {
             // Compact too: the gain staging beside the graphics when it is on.
             if showsGainStaging, !slot.bypassed {
                 withGainStaging(compactBody)

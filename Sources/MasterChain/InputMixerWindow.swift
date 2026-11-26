@@ -102,6 +102,8 @@ struct InputMixerView: View {
     @State private var stereoWidth: CGFloat = 0
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
+    /// In the overview: as high as the part it is given (its own window has a smallest size).
+    var embedded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -235,8 +237,8 @@ struct InputMixerView: View {
             .environment(\.stripPanelHeight, geo.size.height - 28)
             }
         }
-        .padding(14)
-        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity, alignment: .topLeading)
+        .padding(embedded ? 8 : 14)
+        .frame(minWidth: embedded ? 0 : 520, maxWidth: .infinity, minHeight: embedded ? 0 : 440, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $showsProcesses) {
             AudioProcessesView { showsProcesses = false }
                 .environmentObject(model)

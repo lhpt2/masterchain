@@ -850,3 +850,12 @@
 "The mix's effect chain in a window of its own (a column or a row)" = "Die Effektkette des Mixes in einem eigenen Fenster (als Spalte oder Reihe)";
 "Redirect from" = "Umleiten von";
 "Open in a window of its own" = "In eigenem Fenster öffnen";
+"Save and restore the chain's single view (window, layout)" = "Einzelansicht der Kette mitspeichern und wiederherstellen (Fenster, Anordnung)";
+"Real-time mode" = "Echtzeit-Modus";
+"A small audio buffer for low latency (playing live, monitoring). Meters and plugin graphics then refresh less often, so the Mac has its time for the audio. If it crackles, take a larger buffer." = "Ein kleiner Audiopuffer für geringe Latenz (live spielen, abhören). Pegelanzeigen und Plugin-Grafiken werden dann seltener aufgefrischt, damit der Mac seine Zeit für das Audio hat. Knackst es, einen größeren Puffer wählen.";
+"Buffer" = "Puffer";
+"Buffer now" = "Puffer jetzt";
+"Plugin latency (longest chain)" = "Plugin-Latenz (längste Kette)";
+"These plugins delay the sound themselves (lookahead, linear phase …). For the lowest latency, choose their low-latency setting or bypass them." = "Diese Plugins verzögern den Klang selbst (Lookahead, linearphasig …). Für die geringste Latenz ihre Low-Latency-Einstellung wählen oder sie umgehen.";
+"Real-time" = "Echtzeit";
+"Single views" = "Einzelansichten";

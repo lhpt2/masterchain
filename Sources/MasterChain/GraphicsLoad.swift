@@ -5,11 +5,17 @@ import Foundation
 enum GraphicsLoad {
     static let defaultsKey = "reduceGraphics"
 
-    static var reduced: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
+    /// The real-time mode (Settings → Audio) reduces them too: audio first.
+    static let realtimeKey = "realtimeMode"
 
-    /// Frames per second for plugin graphics that ask for `requested`.
-    static func frameRate(requested: Int) -> Int { reduced ? min(requested, 15) : requested }
+    static var reduced: Bool {
+        UserDefaults.standard.bool(forKey: defaultsKey) || UserDefaults.standard.bool(forKey: realtimeKey)
+    }
 
-    /// Refresh interval of level meters.
-    static var meterInterval: Double { reduced ? 1.0 / 10 : 1.0 / 30 }
+    /// Frames per second for plugin graphics that ask for `requested` (at most 30: more costs the
+    /// Mac a lot and shows little).
+    static func frameRate(requested: Int) -> Int { min(requested, reduced ? 15 : 30) }
+
+    /// Refresh interval of level meters (20 a second is smooth enough; audio comes first).
+    static var meterInterval: Double { reduced ? 1.0 / 10 : 1.0 / 20 }
 }

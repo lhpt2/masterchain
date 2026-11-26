@@ -11,6 +11,18 @@ version uses too.
 
 ## Unreleased
 
+- Audio first: a change of values only (gain staging, dry/wet, EQ bands, JSFX sliders – e.g. a
+  slider being dragged) goes to the running effects directly; before, every step set up all chains
+  anew for the engine and redrew much of the interface. New chains only when the effects
+  themselves change. EQ settings saved once after a run of changes; the JSFX data copied every
+  30 s no longer sets up the chains anew. Meters refresh 20 times a second (was 30), plugin graphics
+  at most 30 frames a second.
+- Real-time mode (Settings → Audio): a small audio buffer (32–512 frames) for low latency, with
+  fewer screen updates; shows the buffer as it runs and the plugins that add latency of their own
+  (and the longest chain's together).
+- Unused rack code removed (the single views took its place); the "Compact racks" setting went
+  with it. In an overview column with a whole chain, the chain's name is shown once (not again on
+  every effect, nor when the column's title already says it).
 - Single views replace the rack windows: a chain (output, source, mix, stereo mix) opens in a window
   of its own as a column or a row (switch in the title bar), with everything an overview column has
   (plugin sizes, interface/controls, gain staging); kept per chain.

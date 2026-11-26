@@ -822,7 +822,13 @@ private struct ChannelNameField: View {
     private var stored: String { ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
 
     var body: some View {
-        TextField(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)")), text: $text)
+        // No label (in a form it would push the text to the right): the default name as prompt,
+        // the text from the left.
+        TextField("", text: $text,
+                  prompt: Text(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"))))
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity)
             .focused($focused)
             .onAppear {
                 text = stored

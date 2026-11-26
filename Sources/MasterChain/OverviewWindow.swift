@@ -434,6 +434,12 @@ private struct OverviewPlugin: View {
                     .lineLimit(1)
                     .foregroundStyle(slot.bypassed ? Color.secondary : Color.primary)
                 Spacer(minLength: 0)
+                // Its interface is shown elsewhere (a plugin has one): bring it here.
+                if interfaceElsewhere {
+                    Button { claimInterface() } label: { Image(systemName: "rectangle.and.hand.point.up.left") }
+                        .buttonStyle(.borderless)
+                        .help("Show the plugin's interface here (it is shown in another place now)")
+                }
                 Toggle(isOn: Binding(get: { showsGainStaging }, set: { onGainStaging($0) })) {
                     Image(systemName: "gauge.with.needle")
                 }
@@ -480,6 +486,26 @@ private struct OverviewPlugin: View {
                 .fill(color)
                 .frame(width: 4)
         }
+    }
+
+    /// Whether the plugin's interface (Audio Unit, CLAP) is shown in another place now.
+    private var interfaceElsewhere: Bool {
+        switch slot.kind {
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return model.audioUnitInterfaceShownElsewhere(slot.id, place: place)
+            #else
+            return false
+            #endif
+        default:
+            return false
+        }
+    }
+
+    private func claimInterface() {
+        #if AUDIO_UNITS
+        if case .audioUnit = slot.kind { model.claimAudioUnitInterface(slot.id, place: place) }
+        #endif
     }
 
     /// The graphics follow the column's width (no height limit: a wide column, big graphics).

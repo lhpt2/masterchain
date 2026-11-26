@@ -218,11 +218,63 @@ final class AUWindowContentView: NSView {
     /// The layer way: chosen, or automatic for JUCE plugins (their views draw at their own size
     /// whatever AppKit's scaling says).
     private var scalesAsPicture: Bool {
+        // A plugin in a process of its own can't be handed the mouse (see `isRemote`).
+        if let pluginView, Self.isRemote(pluginView) { return false }
         switch scaling {
         case .layer: return true
         case .automatic: return pluginView.map(Self.isJUCE) ?? false
         case .standard, .ownSize: return false
         }
+    }
+
+    /// Not scaled: chosen, or automatic for a plugin in a process of its own (it checks where
+    /// the mouse is itself, on the real screen: scaled, its buttons would miss).
+    private var showsOwnSize: Bool {
+        scaling == .ownSize || (scaling == .automatic && (pluginView.map(Self.isRemote) ?? false))
+    }
+
+    /// The interface comes from a process of its own (macOS runs some plugins out of process –
+    /// e.g. Intel ones under Rosetta): its view is a remote view.
+    static func isRemote(_ view: NSView) -> Bool {
+        func check(_ view: NSView, depth: Int) -> Bool {
+            if NSStringFromClass(type(of: view)).contains("RemoteView") { return true }
+            guard depth < 4 else { return false }
+            return view.subviews.contains { check($0, depth: depth + 1) }
+        }
+        return check(view, depth: 0)
+    }
+
+    /// The other process is told anew where its interface is (after it moved between windows
+    /// or places, it may still think it is where it was – its buttons then miss until the
+    /// window is activated anew): its frame nudged and set back.
+    private func resyncRemote() {
+        guard let pluginView, pluginView.superview === scaler, window != nil, Self.isRemote(pluginView) else { return }
+        let frame = pluginView.frame
+        pluginView.setFrameOrigin(NSPoint(x: frame.minX + 1, y: frame.minY))
+        pluginView.setFrameOrigin(frame.origin)
+        for view in remoteViews(in: pluginView) {
+            view.setFrameOrigin(NSPoint(x: view.frame.minX + 1, y: view.frame.minY))
+            view.setFrameOrigin(NSPoint(x: view.frame.minX - 1, y: view.frame.minY))
+        }
+    }
+
+    private func remoteViews(in view: NSView) -> [NSView] {
+        (NSStringFromClass(type(of: view)).contains("RemoteView") ? [view] : []) + view.subviews.flatMap(remoteViews)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
+        windowObservers = []
+        if let window {
+            // Moved or activated: the other process told where its interface is now.
+            for name in [NSWindow.didMoveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didEndLiveResizeNotification] {
+                windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.resyncRemote() }
+                })
+            }
+        }
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
     }
 
     /// A JUCE plugin's view: its classes are named after JUCE ("JUCEView_…", "JuceUIViewClass…",
@@ -254,6 +306,10 @@ final class AUWindowContentView: NSView {
                 ) { [weak self] _ in
                     MainActor.assumeIsolated { self?.pluginFrameChanged() }
                 }
+                // A plugin in a process of its own: noted (shown at its own size when automatic),
+                // and told where it is now.
+                if Self.isRemote(pluginView) { RouterModel.remoteAudioUnits.insert(slotID) }
+                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
             }
             layoutParts()
         }
@@ -275,6 +331,7 @@ final class AUWindowContentView: NSView {
 
     deinit {
         if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
     }
     var showStrips: Bool {
         didSet {
@@ -284,7 +341,11 @@ final class AUWindowContentView: NSView {
         }
     }
 
+    private let slotID: UUID
+    private var windowObservers: [NSObjectProtocol] = []
+
     init(slotID: UUID, model: RouterModel, showStrips: Bool) {
+        self.slotID = slotID
         let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
         let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
         leftHost.sizingOptions = []
@@ -330,7 +391,7 @@ final class AUWindowContentView: NSView {
         // The plugin scaled to fit the space between the strips (keeping its proportions), centered.
         let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
         guard pluginSize.width > 0, pluginSize.height > 0 else { return }
-        let scale = scaling == .ownSize ? 1 : max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
+        let scale = showsOwnSize ? 1 : max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
         let size = NSSize(width: pluginSize.width * scale, height: pluginSize.height * scale)
         let visible = NSRect(x: space.midX - size.width / 2, y: space.midY - size.height / 2,
                              width: size.width, height: size.height)

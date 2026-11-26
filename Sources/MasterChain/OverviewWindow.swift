@@ -684,7 +684,7 @@ struct OverviewView: View {
             .frame(width: size.width, height: size.height)
             .overlay(alignment: .bottom) {
                 if let dragHeight {
-                    ResizeGuide(axis: .vertical, size: dragHeight)
+                    ResizeGuide(axis: .vertical, size: dragHeight, total: Double(size.height))
                         .offset(y: -CGFloat(dragHeight) - 4)
                 }
             }
@@ -720,13 +720,15 @@ final class OverviewLiveResize: ObservableObject {
     @Published var active = false
 }
 
-/// Where an edge being dragged will go: a line in the accent color, with the size.
+/// Where an edge being dragged will go: a line in the accent color, with the size as a share of
+/// the whole (the overview's width for a column, its height for the mixer).
 private struct ResizeGuide: View {
     let axis: ResizeBar.Axis
     let size: Double
+    let total: Double
 
     var body: some View {
-        let label = Text("\(Int(size.rounded())) pt")
+        let label = Text(total > 0 ? "\(Int((size / total * 100).rounded())) %" : "")
             .font(.caption2.monospacedDigit())
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
@@ -1144,7 +1146,7 @@ private struct OverviewColumnView: View {
         // the plugins out anew at every step is too slow).
         .overlay(alignment: .leading) {
             if let dragWidth {
-                ResizeGuide(axis: .horizontal, size: dragWidth)
+                ResizeGuide(axis: .horizontal, size: dragWidth, total: Double(availableWidth))
                     .offset(x: CGFloat(dragWidth) - 1)
             }
         }

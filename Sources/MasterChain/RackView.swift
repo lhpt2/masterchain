@@ -345,7 +345,10 @@ struct RackView: View {
                         // The panel fills the window's height (its content as high as it needs).
                         RackPairView(pair: pair, inAllChainsRack: false, fillHeight: geo.size.height - 24)
                             .padding(12)
-                            .frame(width: max(geo.size.width - Self.scrollerReserve, model.rackNeededWidth(pair: pair) + 24, 100))
+                            // In the overview, as wide as its column (plugins at a fixed zoom are
+                            // cut there instead of reaching into the next column).
+                            .frame(width: fillsWidth ? max(geo.size.width - Self.scrollerReserve, 100)
+                                       : max(geo.size.width - Self.scrollerReserve, model.rackNeededWidth(pair: pair) + 24, 100))
                     }
                 }
                 .onPreferenceChange(RackContentHeightKey.self) { onContentHeight?($0 + 24) }

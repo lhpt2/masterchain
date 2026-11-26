@@ -17,8 +17,9 @@ version uses too.
 - Mixer: the outputs as strips ("…" → "Show the outputs as strips"): each output pair with its
   effect chain, mute, volume (the same as the volume keys and the menu set), its meters (after the
   volume) and whether the volume keys change it.
-- Mixer: the mixes' and the stereo mix's faders have a mixing desk's cap – grooved, with a line in
-  the chain's color; with glass windows a glass cap.
+- Mixer: the mixes', the stereo mix's and the outputs' faders have a mixing desk's cap – long,
+  light, shaped for the fingertip, with a red line across (the strip's color with color coding);
+  with glass windows a white-tinted glass cap.
 - Smaller code base: the rack windows' zoom and fit logic (no longer used since the single views),
   unused functions and settings fields removed; the source icons (mixer, audio graph) and the
   placement switch (plugin and single view windows) are one view each.

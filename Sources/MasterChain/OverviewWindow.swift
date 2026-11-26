@@ -17,6 +17,8 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     var rackChain: String?
 
     var showsRack: Bool { rackPair != nil || rackChain != nil }
+    /// The rack's gain staging strips (In left, Out right of each effect): its own switch.
+    var rackGainStaging: Bool?
 
     static let defaultWidth: Double = 320
     static let minWidth: Double = 180
@@ -277,6 +279,15 @@ private struct OverviewColumnView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Add an effect to this column")
+                if column.showsRack {
+                    Toggle(isOn: Binding(get: { column.rackGainStaging ?? model.showGainStaging },
+                                         set: { on in update { $0.rackGainStaging = on } })) {
+                        Image(systemName: "gauge.with.needle")
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .help("Show input/output gain and level meters beside each effect of this rack")
+                }
                 Button(role: .destructive) {
                     model.overviewColumns.removeAll { $0.id == column.id }
                 } label: {
@@ -287,7 +298,8 @@ private struct OverviewColumnView: View {
             }
             if column.showsRack {
                 // The whole chain, as in a rack window.
-                RackView(pair: column.rackPair, sourceChain: column.rackChain)
+                RackView(pair: column.rackPair, sourceChain: column.rackChain, fillsWidth: true)
+                    .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
             ScrollView(.vertical) {
@@ -386,18 +398,24 @@ private struct OverviewPlugin: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor).opacity(0.6)))
     }
 
+    /// The graphics follow the column's width (no height limit: a wide column, big graphics).
+    static let unbounded: CGFloat = 4000
+
     @ViewBuilder
     private var graphics: some View {
         switch slot.kind {
         case .eq(let profileID):
             if let profile = model.eqProfile(profileID) {
-                EQCurveView(profile: profile).frame(height: 110)
+                // As high as a third of the column's width (it grows with the column).
+                EQCurveView(profile: profile)
+                    .aspectRatio(3, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
             }
         case .jsfx:
             #if JSFX_GRAPHICS
             // Its graphics (several places may show them at once); else its name only.
             if let renderer = model.graphicsRenderer(slot.id) {
-                JSFXGraphicsPanel(renderer: renderer, maxHeight: 400)
+                JSFXGraphicsPanel(renderer: renderer, maxHeight: Self.unbounded)
             }
             #else
             EmptyView()
@@ -405,7 +423,7 @@ private struct OverviewPlugin: View {
         case .audioUnit:
             #if AUDIO_UNITS
             if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: 400)
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: Self.unbounded)
                     .id(ObjectIdentifier(unit))
             }
             #else
@@ -414,7 +432,7 @@ private struct OverviewPlugin: View {
         case .clap:
             #if CLAP
             if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
-                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: 400)
+                CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: Self.unbounded)
                     .id(ObjectIdentifier(node))
             }
             #else

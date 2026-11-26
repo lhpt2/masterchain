@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: "Outputs" stands left of its menu (one line); in a low mixer (the overview's) the strips'
+  effects lists are hidden – the FX bar with the chain's power button stays – and the faders get
+  shorter instead of the strips running out at the bottom.
 - Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
   it (it kept the rack window's smallest width and was cut at the column's edge).
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay

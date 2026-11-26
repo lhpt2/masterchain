@@ -646,7 +646,7 @@ private struct InterfaceCombinationSection: View {
 
     var body: some View {
         Section {
-            Text("Several interfaces as one device, numbered in this order (outputs and inputs). An interface that isn't there keeps its channels as silent placeholders, so the others keep their numbers. To play on another interface too, add it here.")
+            Text("Several interfaces as one device. Its outputs and inputs are its own (below): each on an interface's channel or a placeholder – they keep their numbers whatever the interfaces have or whether they are there. The order here is the aggregate device's (for other applications); the clock interface sets the timing.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach(Array(combination.members.enumerated()), id: \.element.id) { index, member in
@@ -655,12 +655,10 @@ private struct InterfaceCombinationSection: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(member.name)
                         let live = combination.liveChannels(of: member)
-                        let complete = live.map { $0.outputs >= member.outputNames.count && $0.inputs >= member.inputNames.count } ?? false
-                        Text(String(localized: "\(member.outputNames.count) outputs, \(member.inputNames.count) inputs")
-                             + (live == nil ? String(localized: " – not there (placeholders)")
-                                : complete ? "" : String(localized: " – some not there (placeholders)")))
+                        Text(live.map { String(localized: "\($0.outputs) outputs, \($0.inputs) inputs") }
+                             ?? String(localized: "not there – its channels play nowhere"))
                             .font(.caption)
-                            .foregroundStyle(complete ? Color.secondary : Color.orange)
+                            .foregroundStyle(live == nil ? Color.orange : Color.secondary)
                     }
                     Spacer()
                     if !InterfaceCombination.isPlaceholder(member.uid) {
@@ -673,31 +671,11 @@ private struct InterfaceCombinationSection: View {
                         .disabled(index == 0)
                     Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
                         .disabled(index == combination.members.count - 1)
-                    if let live = combination.liveChannels(of: member),
-                       live.outputs != member.outputNames.count || live.inputs != member.inputNames.count {
-                        Button { change { $0.takeChannels(of: member.uid, from: model.devices) } } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-                            .help("Take the interface's channels as it has them now (\(live.outputs) outputs, \(live.inputs) inputs) – the channels after it move")
-                    }
                     Button(role: .destructive) { change { $0.members.remove(at: index) } } label: { Image(systemName: "minus.circle") }
-                        .help("Take it out of the combination")
+                        .help("Take it out of the combination (the combined device's channels on it play nowhere then)")
                 }
                 .buttonStyle(.borderless)
-                // Its channels, whatever the interface has: more (placeholders until it has
-                // them) or fewer (the rest left out).
-                HStack(spacing: 16) {
-                    Stepper(value: Binding(get: { member.outputNames.count },
-                                           set: { count in change { $0.setChannelCount(count, of: member.uid, inputs: false) } }),
-                            in: 0...128) {
-                        Text("Outputs: \(member.outputNames.count)").monospacedDigit()
-                    }
-                    Stepper(value: Binding(get: { member.inputNames.count },
-                                           set: { count in change { $0.setChannelCount(count, of: member.uid, inputs: true) } }),
-                            in: 0...128) {
-                        Text("Inputs: \(member.inputNames.count)").monospacedDigit()
-                    }
-                }
-                .font(.caption)
-                .padding(.leading, 24)
+
             }
             HStack {
                 let available = model.devices.filter { device in
@@ -707,22 +685,21 @@ private struct InterfaceCombinationSection: View {
                     ForEach(available) { device in
                         Button(device.name) {
                             change {
-                                $0.members.append(.init(uid: device.uid, name: device.name,
-                                                        outputNames: device.channelNames, inputNames: device.inputNames))
+                                let member = InterfaceCombination.Member(uid: device.uid, name: device.name,
+                                                                         outputNames: device.channelNames, inputNames: device.inputNames)
+                                // Its channels at the end of the combined device's (remove what you don't need).
+                                let outputs = $0.channels(inputs: false) + InterfaceCombination.inOrder([member], inputs: false)
+                                let inputs = $0.channels(inputs: true) + InterfaceCombination.inOrder([member], inputs: true)
+                                $0.members.append(member)
+                                $0.setChannels(outputs, inputs: false)
+                                $0.setChannels(inputs, inputs: true)
                             }
                         }
                     }
                     if available.isEmpty { Text("No other interfaces") }
                 }
                 .fixedSize()
-                Button("Add channels without an interface") {
-                    change {
-                        $0.members.append(.init(uid: InterfaceCombination.placeholderPrefix + UUID().uuidString,
-                                                name: String(localized: "Placeholders"),
-                                                outputNames: (1...2).map { String(localized: "Output \($0)") }, inputNames: []))
-                    }
-                }
-                .help("Channels of their own, without an interface (silent until an interface takes their place)")
+
             }
             if !combination.members.isEmpty {
                 Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
@@ -736,6 +713,10 @@ private struct InterfaceCombinationSection: View {
             }
         } header: {
             Text("Combined interfaces")
+        }
+        if !combination.members.isEmpty {
+            CombinedChannelsSection(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
+            CombinedChannelsSection(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
         }
     }
 
@@ -802,5 +783,78 @@ private struct ChannelNameField: View {
         pending = false
         ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
         model.refreshDevices()
+    }
+}
+
+/// The combined device's own outputs (or inputs): added and removed here, each on an
+/// interface's channel or a placeholder – the numbers stay whatever the interfaces have.
+private struct CombinedChannelsSection: View {
+    let combination: InterfaceCombination
+    let inputs: Bool
+    let onChange: ([InterfaceCombination.Channel]) -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        let channels = combination.channels(inputs: inputs)
+        Section {
+            DisclosureGroup(isExpanded: $expanded) {
+                ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
+                    HStack {
+                        Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 28, alignment: .trailing)
+                        Picker("", selection: Binding(get: { tag(channel) }, set: { new in
+                            var all = channels
+                            all[number] = Self.channel(from: new)
+                            onChange(all)
+                        })) {
+                            Text("Placeholder (plays nowhere)").tag("")
+                            ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
+                                let names = inputs ? member.inputNames : member.outputNames
+                                if !names.isEmpty {
+                                    Divider()
+                                    ForEach(names.indices, id: \.self) { index in
+                                        Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                    }
+                                }
+                            }
+                        }
+                        .labelsHidden()
+                        Button(role: .destructive) {
+                            var all = channels
+                            all.remove(at: number)
+                            onChange(all)
+                        } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove this channel (the ones after it move up)")
+                    }
+                }
+                HStack {
+                    Button(inputs ? "Add an input" : "Add an output") { onChange(channels + [.init()]) }
+                    Spacer()
+                    Button("Set up from the interfaces in order") {
+                        onChange(InterfaceCombination.inOrder(combination.members, inputs: inputs))
+                    }
+                    .help("All channels of the interfaces, one after the other (replaces this list)")
+                }
+            } label: {
+                Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(channels.count)"))
+            }
+        } header: {
+            Text(inputs ? "Inputs of the combined device" : "Outputs of the combined device")
+        } footer: {
+            Text("The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func tag(_ channel: InterfaceCombination.Channel) -> String {
+        guard let device = channel.device, let index = channel.index else { return "" }
+        return "\(device)|\(index)"
+    }
+
+    private static func channel(from tag: String) -> InterfaceCombination.Channel {
+        let parts = tag.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let index = Int(parts[1]) else { return .init() }
+        return .init(device: parts[0], index: index)
     }
 }

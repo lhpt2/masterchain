@@ -23,6 +23,13 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     var rackCompact: Bool?
     /// The docked effects that show their gain staging strips (each its own switch).
     var gainStaging: [UUID]?
+    /// A row: its effects side by side (as high as the space above the mixer), not one below
+    /// the other.
+    var isRow: Bool?
+
+    var horizontal: Bool { isRow == true }
+    var usualWidth: Double { horizontal ? Self.defaultRowWidth : Self.defaultWidth }
+    static let defaultRowWidth: Double = 720
 
     static let defaultWidth: Double = 320
     static let minWidth: Double = 180
@@ -154,6 +161,8 @@ struct OverviewView: View {
     @EnvironmentObject private var model: RouterModel
     /// The mixer's height (dragged at the bar above it), kept.
     @AppStorage("overviewMixerHeight") private var mixerHeight: Double = 380
+    /// The mixer half (hidden: the columns and rows reach the window's bottom).
+    @AppStorage("overviewShowsMixer") private var showsMixer = true
     @State private var dragStart: Double?
 
     var body: some View {
@@ -164,6 +173,7 @@ struct OverviewView: View {
                 OverviewColumns()
                     .frame(minHeight: 0, maxHeight: .infinity)
                     .clipped()
+                if showsMixer {
                 ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
                     let start = dragStart ?? height
                     dragStart = start
@@ -177,6 +187,7 @@ struct OverviewView: View {
                     .frame(height: height)
                     .clipped()
                     .layoutPriority(1)
+                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -237,6 +248,7 @@ private struct ResizeBar: View {
 /// The upper half: the columns side by side, a button to add one.
 private struct OverviewColumns: View {
     @EnvironmentObject private var model: RouterModel
+    @AppStorage("overviewShowsMixer") private var showsMixer = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -250,8 +262,20 @@ private struct OverviewColumns: View {
                 Button {
                     model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
                 } label: {
-                    Label("Add column", systemImage: "plus")
+                    Label("Add column", systemImage: "rectangle.split.1x2")
                 }
+                .help("A column: its effects one below the other")
+                Button {
+                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
+                } label: {
+                    Label("Add row", systemImage: "rectangle.split.3x1")
+                }
+                .help("A row: its effects side by side, as high as the space above the mixer")
+                Toggle(isOn: $showsMixer) {
+                    Label("Mixer", systemImage: "slider.vertical.3")
+                }
+                .toggleStyle(.button)
+                .help("Show the mixer in the lower half")
             }
             if model.overviewColumns.isEmpty {
                 Text("No columns yet.")
@@ -286,6 +310,9 @@ private struct OverviewColumnView: View {
         let slots = column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
+                Image(systemName: column.horizontal ? "rectangle.split.3x1" : "rectangle.split.1x2")
+                    .foregroundStyle(.secondary)
+                    .help(column.horizontal ? Text("A row: its effects side by side") : Text("A column: its effects one below the other"))
                 TextField("Column", text: Binding(
                     get: { column.title },
                     set: { title in update { $0.title = title } }
@@ -357,7 +384,7 @@ private struct OverviewColumnView: View {
                     Image(systemName: "xmark")
                 }
                 .buttonStyle(.borderless)
-                .help("Remove the column (the effects stay in their chains)")
+                .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
             }
             if column.showsRack {
                 // Where the rack belongs, in its color.
@@ -368,34 +395,38 @@ private struct OverviewColumnView: View {
                     .environment(\.rackShowsGainStaging, column.rackGainStaging ?? model.showGainStaging)
                     .environment(\.rackShowsCompact, column.rackCompact ?? model.rackCompact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if column.horizontal {
+                // A row: side by side, sharing its width (scrolling when narrower than they need),
+                // as high as the space it has.
+                GeometryReader { geo in
+                    let count = CGFloat(max(slots.count, 1))
+                    let itemWidth = max((geo.size.width - 8 * (count - 1)) / count, CGFloat(OverviewColumn.minWidth))
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(slots, id: \.slot.id) { entry in
+                                plugin(entry, maxGraphicsHeight: max(geo.size.height - 70, 60))
+                                    .frame(width: itemWidth)
+                            }
+                            if slots.isEmpty { emptyHint }
+                        }
+                        .frame(minWidth: geo.size.width, maxHeight: geo.size.height, alignment: .topLeading)
+                    }
+                }
+                .frame(maxHeight: .infinity)
             } else {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(slots, id: \.slot.id) { entry in
-                        OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
-                                       showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true) { on in
-                            update { column in
-                                var ids = column.gainStaging ?? []
-                                ids.removeAll { $0 == entry.slot.id }
-                                if on { ids.append(entry.slot.id) }
-                                column.gainStaging = ids
-                            }
-                        }
-                            .dropDestination(for: String.self) { items, _ in drop(items, before: entry.slot.id) }
+                        plugin(entry)
                     }
-                    if slots.isEmpty {
-                        Text("Drop effects here")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, minHeight: 60)
-                    }
+                    if slots.isEmpty { emptyHint }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             }
         }
         .padding(6)
-        .frame(width: CGFloat(dragWidth ?? column.width ?? OverviewColumn.defaultWidth))
+        .frame(width: CGFloat(dragWidth ?? column.width ?? column.usualWidth))
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(targeted ? 0.16 : 0.07)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(
@@ -405,8 +436,8 @@ private struct OverviewColumnView: View {
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
         // Its right edge changes its width.
         .overlay(alignment: .trailing) {
-            ResizeBar(axis: .horizontal, help: Text("Drag to change the column's width; double-click for its usual width")) { translation in
-                let start = dragStart ?? (column.width ?? OverviewColumn.defaultWidth)
+            ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click for its usual width") : Text("Drag to change the column's width; double-click for its usual width")) { translation in
+                let start = dragStart ?? (column.width ?? column.usualWidth)
                 dragStart = start
                 dragWidth = max(start + translation, OverviewColumn.minWidth)
             } onEnd: {
@@ -419,6 +450,28 @@ private struct OverviewColumnView: View {
             .offset(x: 6)
         }
         .padding(.trailing, 8)
+    }
+
+    /// A docked effect, with its own gain staging switch; a drop on it goes before it.
+    private func plugin(_ entry: (pair: Int, slot: EffectSlot), maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded) -> some View {
+        OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
+                       showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true,
+                       maxGraphicsHeight: maxGraphicsHeight) { on in
+            update { column in
+                var ids = column.gainStaging ?? []
+                ids.removeAll { $0 == entry.slot.id }
+                if on { ids.append(entry.slot.id) }
+                column.gainStaging = ids
+            }
+        }
+        .dropDestination(for: String.self) { items, _ in drop(items, before: entry.slot.id) }
+    }
+
+    private var emptyHint: some View {
+        Text("Drop effects here")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity, minHeight: 60)
     }
 
     /// The chain index of the column's rack (nil: no rack, or its source is in no mix now).
@@ -477,6 +530,8 @@ private struct OverviewPlugin: View {
     let place: String
     /// Its In/Out strips beside the graphics (its own switch in the column).
     let showsGainStaging: Bool
+    /// In a row: no higher than the row.
+    var maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded
     let onGainStaging: (Bool) -> Void
 
     var body: some View {
@@ -552,13 +607,13 @@ private struct OverviewPlugin: View {
                 // As high as a third of the column's width (it grows with the column).
                 EQCurveView(profile: profile)
                     .aspectRatio(3, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: maxGraphicsHeight)
             }
         case .jsfx:
             #if JSFX_GRAPHICS
             // Its graphics (several places may show them at once); else its name only.
             if let renderer = model.graphicsRenderer(slot.id) {
-                JSFXGraphicsPanel(renderer: renderer, maxHeight: Self.unbounded)
+                JSFXGraphicsPanel(renderer: renderer, maxHeight: maxGraphicsHeight)
             }
             #else
             EmptyView()
@@ -566,7 +621,7 @@ private struct OverviewPlugin: View {
         case .audioUnit:
             #if AUDIO_UNITS
             if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: Self.unbounded)
+                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxGraphicsHeight)
                     .id(ObjectIdentifier(unit))
             }
             #else

@@ -2012,7 +2012,7 @@ private struct OutputStrip: View {
 /// What an output pair plays: the stereo mix and the input mixes, each switched on or off here
 /// (the same as the mixes' outputs menus).
 private struct PairSourcesMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {

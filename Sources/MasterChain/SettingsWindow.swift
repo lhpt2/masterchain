@@ -663,10 +663,12 @@ private struct InterfaceCombinationSection: View {
                             .foregroundStyle(complete ? Color.secondary : Color.orange)
                     }
                     Spacer()
+                    if !InterfaceCombination.isPlaceholder(member.uid) {
                     Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
                                                   set: { if $0 { change { $0.clockUID = member.uid } } }))
                         .toggleStyle(.checkbox)
                         .help("The interface whose clock the others follow")
+                    }
                     Button { change { $0.members.swapAt(index, index - 1) } } label: { Image(systemName: "chevron.up") }
                         .disabled(index == 0)
                     Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
@@ -680,6 +682,22 @@ private struct InterfaceCombinationSection: View {
                         .help("Take it out of the combination")
                 }
                 .buttonStyle(.borderless)
+                // Its channels, whatever the interface has: more (placeholders until it has
+                // them) or fewer (the rest left out).
+                HStack(spacing: 16) {
+                    Stepper(value: Binding(get: { member.outputNames.count },
+                                           set: { count in change { $0.setChannelCount(count, of: member.uid, inputs: false) } }),
+                            in: 0...128) {
+                        Text("Outputs: \(member.outputNames.count)").monospacedDigit()
+                    }
+                    Stepper(value: Binding(get: { member.inputNames.count },
+                                           set: { count in change { $0.setChannelCount(count, of: member.uid, inputs: true) } }),
+                            in: 0...128) {
+                        Text("Inputs: \(member.inputNames.count)").monospacedDigit()
+                    }
+                }
+                .font(.caption)
+                .padding(.leading, 24)
             }
             HStack {
                 let available = model.devices.filter { device in
@@ -697,6 +715,14 @@ private struct InterfaceCombinationSection: View {
                     if available.isEmpty { Text("No other interfaces") }
                 }
                 .fixedSize()
+                Button("Add channels without an interface") {
+                    change {
+                        $0.members.append(.init(uid: InterfaceCombination.placeholderPrefix + UUID().uuidString,
+                                                name: String(localized: "Placeholders"),
+                                                outputNames: (1...2).map { String(localized: "Output \($0)") }, inputNames: []))
+                    }
+                }
+                .help("Channels of their own, without an interface (silent until an interface takes their place)")
                 Spacer()
                 if !combination.members.isEmpty {
                     Button("Play on it") { model.selectedUID = InterfaceCombination.uid }

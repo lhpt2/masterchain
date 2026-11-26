@@ -780,3 +780,8 @@
 " – not there (placeholders)" = " – nicht da (Platzhalter)";
 " – some not there (placeholders)" = " – teils nicht da (Platzhalter)";
 "Take the interface's channels as it has them now (%lld outputs, %lld inputs) – the channels after it move" = "Die Kanäle des Interfaces so übernehmen, wie es sie jetzt hat (%lld Ausgänge, %lld Eingänge) – die Kanäle danach verschieben sich";
+"Outputs: %lld" = "Ausgänge: %lld";
+"Inputs: %lld" = "Eingänge: %lld";
+"Add channels without an interface" = "Kanäle ohne Interface hinzufügen";
+"Channels of their own, without an interface (silent until an interface takes their place)" = "Eigene Kanäle ohne Interface (stumm, bis ein Interface ihren Platz einnimmt)";
+"Placeholders" = "Platzhalter";

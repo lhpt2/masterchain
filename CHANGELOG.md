@@ -17,8 +17,8 @@ version uses too.
   or Esc hides it again (so does switching to another application), and the application you were
   in comes back to the front. Settings → General: on or off, and another shortcut (click it, press
   the keys); also `masterchain://overview`.
-- Rack: "Interface" in the zoom menu shows only the interface (no "Controls" below it any more;
-  "Interface and controls" shows both).
+- Rack: "Interface" in the zoom menu shows only the interface; "Interface and controls" puts the
+  folding "Controls" below it – also with the gain staging strips (they came beside it there).
 - Overview: dragging with the middle mouse button scrolls the column, row or rack under the mouse
   (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as

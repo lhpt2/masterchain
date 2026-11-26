@@ -64,6 +64,8 @@ pub enum MixInput {
     Device(usize),
     /// Two input channels of the device (this one and the next), stereo.
     DevicePair(usize),
+    /// What the main tap captures (everything that plays in no mix of its own), stereo.
+    Main,
 }
 
 impl MixInput {
@@ -73,6 +75,7 @@ impl MixInput {
             Self::App(i) => (1, i),
             Self::Device(i) => (2, i),
             Self::DevicePair(i) => (3, i),
+            Self::Main => (4, 0),
         };
         (kind << 16) | (index.min(0xFFFF) as u32)
     }
@@ -83,6 +86,7 @@ impl MixInput {
             1 => Self::App(index),
             2 => Self::Device(index),
             3 => Self::DevicePair(index),
+            4 => Self::Main,
             _ => Self::None,
         }
     }
@@ -902,6 +906,7 @@ impl Core {
                     (Some(a), None) => (slice(a, offset, n), slice(a, offset, n)),
                     _ => continue,
                 },
+                MixInput::Main => (slice(inputs.left(), offset, n), slice(inputs.right(), offset, n)),
             };
             let [l, r] = &mut self.source_buffers[k];
             let (l, r) = (&mut l[..n], &mut r[..n]);

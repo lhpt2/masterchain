@@ -95,6 +95,9 @@ final class RouterModel: ObservableObject {
     @Published var routes: [ChannelSource] = [] {
         didSet {
             router.setRoutes(routes)
+            // Channels that play the main tap themselves (from a scene of before): the main mix
+            // plays there instead.
+            if routes.contains(where: { [ChannelSource.left, .right, .mono].contains($0) }) { ensureMainMix() }
             // Only save while the device is present – otherwise an empty routing would
             // overwrite the saved one (e.g. interface not yet connected at launch).
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
@@ -218,7 +221,7 @@ final class RouterModel: ObservableObject {
 
     private func updateListenedApps() {
         let own = Set(stereoMix.sources.compactMap(\.bundleID))
-        let apps = stereoMixApps().compactMap(\.bundleID).filter { !own.contains($0) }.sorted()
+        let apps = appsInNoMix().compactMap(\.bundleID).filter { !own.contains($0) }.sorted()
         guard apps != listenedApps else { return }
         listenedApps = apps
         mixesChanged()
@@ -226,6 +229,8 @@ final class RouterModel: ObservableObject {
 
     private func mixesChanged() {
         guard !changingMixes else { return }
+        // A main mix with "Everything else", whatever changed (a mix removed, the source taken out).
+        ensureMainMix()
         let listening = listenedApps.filter { app in !InputMixStorage.capturedApps(engineMixes).contains(app) }.map { "listen:\($0)" }
         if router.setCapturedApps(InputMixStorage.captures(engineMixes) + listening) {
             scheduleRestart(reason: "applications of the input mixes")
@@ -325,6 +330,8 @@ final class RouterModel: ObservableObject {
         mainMixVolumeDB = setup.mainVolumeDB
         mainMixMuted = setup.mainMuted
         mainMixPan = setup.mainPan
+        mixesLoaded = true
+        ensureMainMix()
     }
 
     private func scheduleMixesSave() {
@@ -779,6 +786,7 @@ final class RouterModel: ObservableObject {
 
     init() {
         LegacyMigration.runOnce()
+        MiddleButtonScrolling.start()
         let defaults = UserDefaults.standard
         selectedUID = defaults.string(forKey: Keys.device) ?? ""
         captureUID = defaults.string(forKey: Keys.capture) ?? ""
@@ -946,7 +954,7 @@ final class RouterModel: ObservableObject {
         let mixesUseInputs = mixSources.contains { source in
             switch source.kind {
             case .input, .inputPair: return true
-            case .app, .device: return false
+            case .app, .device, .others: return false
             }
         }
         guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
@@ -1169,7 +1177,6 @@ final class RouterModel: ObservableObject {
     func mixNames(using chainKey: String) -> String {
         var names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
             .map { mixName($0.offset) }
-        if effectiveStereoMix.sources.contains(where: { $0.chainKey == chainKey }) { names.append(stereoMixName) }
         return names.joined(separator: ", ")
     }
 
@@ -1251,6 +1258,7 @@ final class RouterModel: ObservableObject {
         case .input(let channel): return input(channel)
         case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
         case .device(_, let name): return name
+        case .others: return String(localized: "Everything else")
         }
     }
 
@@ -1306,18 +1314,8 @@ final class RouterModel: ObservableObject {
         return displayName(ofMix: inputMixes[index].id)
     }
 
-    /// Where the stereo mix stands among the mixes in the mixer (0: first) – it is a mix like the
-    /// others there (its own name, "Mix 1" until it has one).
-    @Published var stereoMixPosition: Int = UserDefaults.standard.integer(forKey: "stereoMixPosition") {
-        didSet { defaults.set(stereoMixPosition, forKey: "stereoMixPosition") }
-    }
-
-    /// The mixes in the mixer's order, the stereo mix among them.
-    var mixerOrder: [UUID] {
-        var ids = inputMixes.map(\.id)
-        ids.insert(stereoMix.id, at: min(max(stereoMixPosition, 0), ids.count))
-        return ids
-    }
+    /// The mixes in the mixer's order.
+    var mixerOrder: [UUID] { inputMixes.map(\.id) }
 
     /// A mix's name: its own, or "Mix n" by its place in the mixer.
     func displayName(ofMix id: UUID) -> String {
@@ -1335,15 +1333,13 @@ final class RouterModel: ObservableObject {
         return name.range(of: #"^Mix \d+$"#, options: .regularExpression) == nil
     }
 
-    /// The stereo mix's name (the mix that takes what plays in no other mix).
-    var stereoMixName: String { displayName(ofMix: stereoMix.id) }
+    /// The main mix's name (the mix applications without a rule arrive in).
+    var mainMixName: String { displayName(ofMix: defaultMix) }
 
-    /// The mixes in a new order (the stereo mix among them).
+    /// The mixes in a new order.
     private func setMixerOrder(_ ids: [UUID]) {
-        let position = ids.firstIndex(of: stereoMix.id) ?? 0
         let mixes = ids.compactMap { id in inputMixes.first { $0.id == id } }
         if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
-        if position != stereoMixPosition { stereoMixPosition = position }
     }
 
     /// The mix new applications go to (without a rule of their own); nil: the stereo mix, which
@@ -1352,8 +1348,8 @@ final class RouterModel: ObservableObject {
     @Published var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init) {
         didSet {
             defaults.set(defaultMixID?.uuidString, forKey: "defaultMixID")
-            // Only applications starting from now on: those playing go on where they are.
-            markPlayingAppsSeen()
+            // "Everything else" goes along.
+            ensureMainMix()
         }
     }
 
@@ -1364,7 +1360,100 @@ final class RouterModel: ObservableObject {
 
     /// The mix new applications go to (the stereo mix when the one chosen is gone).
     var defaultMix: UUID {
-        defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? stereoMix.id
+        defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? inputMixes.first?.id ?? stereoMix.id
+    }
+
+    // MARK: The main mix
+
+    /// Whether the mixes are loaded (the main mix is set up from then on).
+    private var mixesLoaded = false
+    private var ensuringMainMix = false
+
+    /// The main mix – a mix like the others, which applications without a rule arrive in and
+    /// which plays everything else (what plays in no mix of its own: the "Everything else"
+    /// source). It took the place of the stereo mix: what that had (its sources, chain, routing,
+    /// volume) goes to the main mix once. There is always one mix at least.
+    func ensureMainMix() {
+        guard mixesLoaded, !ensuringMainMix else { return }
+        ensuringMainMix = true
+        defer { ensuringMainMix = false }
+        if inputMixes.isEmpty { inputMixes = [InputMix(name: "")] }
+        let main = defaultMix
+        if !defaults.bool(forKey: "stereoMixMovedToMainMix") {
+            defaults.set(true, forKey: "stereoMixMovedToMainMix")
+            moveStereoMix(into: main)
+        }
+        // Sources the stereo mix still has (e.g. from a scene of before): to the main mix.
+        if !stereoMix.sources.isEmpty {
+            let moved = stereoMix.sources
+            stereoMix.sources = []
+            updateMix(main) { mix in
+                for var source in moved where !mix.sources.contains(where: { $0.kind.key == source.kind.key }) {
+                    source.staysInMainMix = false
+                    mix.sources.append(source)
+                }
+            }
+        }
+        moveStereoRoutes(into: main)
+        // "Everything else" in the main mix, there only (with the settings it had).
+        let others = inputMixes.flatMap(\.sources).first { $0.kind == .others }
+        for mix in inputMixes where mix.id != main && mix.sources.contains(where: { $0.kind == .others }) {
+            updateMix(mix.id) { $0.sources.removeAll { $0.kind == .others } }
+        }
+        if let index = inputMixes.firstIndex(where: { $0.id == main }), !inputMixes[index].sources.contains(where: { $0.kind == .others }) {
+            updateMix(main) { $0.sources.insert(others ?? MixSource(kind: .others), at: 0) }
+        }
+    }
+
+    /// The stereo mix's name, volume, pan, mute, sources and chain to the main mix (once).
+    private func moveStereoMix(into main: UUID) {
+        let chainOld = Self.mixChainKey(stereoMix.id)
+        let chainNew = Self.mixChainKey(main)
+        updateMix(main) { mix in
+            if !Self.hasOwnName(mix.name, stereo: false), Self.hasOwnName(stereoMix.name, stereo: true) { mix.name = stereoMix.name }
+            if mix.volumeDB == 0 { mix.volumeDB = mainMixVolumeDB }
+            if mix.pan == 0 { mix.pan = mainMixPan }
+            mix.muted = mix.muted || mainMixMuted
+        }
+        // Its chain, unless the main mix has one already.
+        if sourceChains.contains(where: { $0.key == chainOld && !$0.effects.isEmpty }),
+           !sourceChains.contains(where: { $0.key == chainNew && !$0.effects.isEmpty }) {
+            var chains = sourceChains.filter { $0.key != chainNew }
+            if let index = chains.firstIndex(where: { $0.key == chainOld }) { chains[index].key = chainNew }
+            sourceChains = chains
+        }
+        mainMixVolumeDB = 0
+        mainMixMuted = false
+        mainMixPan = 0
+    }
+
+    /// Output channels that played the stereo mix (L, R, L+R): the main mix plays there now, the
+    /// same sides; the channels themselves go off.
+    private func moveStereoRoutes(into main: UUID) {
+        let stereo: Set<ChannelSource> = [.left, .right, .mono]
+        guard routes.contains(where: { stereo.contains($0) }) else { return }
+        var changed = routes
+        for pair in 0..<pairCount {
+            let left = 2 * pair
+            let right = left + 1
+            var bits = 0
+            func add(_ source: ChannelSource, toRight: Bool) {
+                switch source {
+                case .left: bits |= toRight ? InputMix.RouteBit.leftToRight : InputMix.RouteBit.leftToLeft
+                case .right: bits |= toRight ? InputMix.RouteBit.rightToRight : InputMix.RouteBit.rightToLeft
+                case .mono:
+                    bits |= toRight ? InputMix.RouteBit.leftToRight | InputMix.RouteBit.rightToRight
+                                    : InputMix.RouteBit.leftToLeft | InputMix.RouteBit.rightToLeft
+                default: break
+                }
+            }
+            if left < routes.count { add(routes[left], toRight: false) }
+            if right < routes.count { add(routes[right], toRight: true) }
+            guard bits != 0 else { continue }
+            updateMix(main) { mix in mix.setRoutes(mix.routes(onPair: pair) | bits, onPair: pair) }
+            for channel in [left, right] where channel < changed.count && stereo.contains(changed[channel]) { changed[channel] = .off }
+        }
+        if changed != routes { routes = changed }
     }
 
     private func launchKey(_ bundleID: String) -> String {
@@ -1372,20 +1461,15 @@ final class RouterModel: ObservableObject {
         return "default:\(bundleID)#\(pid)"
     }
 
-    private func markPlayingAppsSeen() {
-        for source in stereoMixApps() {
-            if let bundleID = source.bundleID { appliedRuleLaunches.insert(launchKey(bundleID)) }
-        }
-    }
 
     /// Applications that started playing (in no mix, without a rule) go to the default mix –
     /// once per launch (taken out there, they stay in the stereo mix).
     func routeNewApps() {
         let target = defaultMix
-        guard target != stereoMix.id else { return }
+        guard inputMixes.contains(where: { $0.id == target }) else { return }
         let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
         let configured = Set(stereoMix.sources.map(\.id))
-        for source in stereoMixApps() where !configured.contains(source.id) {
+        for source in appsInNoMix() where !configured.contains(source.id) {
             guard case .app(let bundleID, let name) = source.kind, !ruled.contains(bundleID) else { continue }
             let launch = launchKey(bundleID)
             guard !appliedRuleLaunches.contains(launch) else { continue }
@@ -1419,7 +1503,8 @@ final class RouterModel: ObservableObject {
     }
 
     func removeMix(_ id: UUID) {
-        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        // The last mix stays (there is always a main mix).
+        guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
         // Routes that played this mix go off; later mixes move up one place.
         let shifted = routes.map { source -> ChannelSource in
             guard let side = source.mixSide else { return source }
@@ -1432,47 +1517,29 @@ final class RouterModel: ObservableObject {
     }
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
-        let main = mix == stereoMix.id
         updateMix(mix) { mix in
             guard !mix.sources.contains(where: { $0.kind.key == kind.key }) else { return }
-            // Into the main mix: there also while other mixes have it.
-            mix.sources.append(MixSource(kind: kind, staysInMainMix: main))
+            mix.sources.append(MixSource(kind: kind))
         }
         if case .app = kind { return }
         checkInputAccess()
     }
 
-    /// The mixes a source (by `MixSource.Kind.key`) plays in – the main mix among them.
+    /// The mixes a source (by `MixSource.Kind.key`) is in.
     func mixes(containing key: String) -> [UUID] {
-        var ids = inputMixes.filter { $0.sources.contains { $0.kind.key == key } }.map(\.id)
-        // An application plays in the stereo mix while in no other mix, or when it stays there
-        // (no look at what plays now: this is asked while drawing).
-        let stays = stereoMix.sources.contains { $0.kind.key == key && $0.staysInMainMix }
-        if key.hasPrefix("app:") ? (ids.isEmpty || stays) : effectiveStereoMix.sources.contains(where: { $0.kind.key == key }) {
-            ids.append(stereoMix.id)
-        }
-        return ids
+        inputMixes.filter { $0.sources.contains { $0.kind.key == key } }.map(\.id)
     }
 
     /// A source also in another mix: a strip of its own there (its level, pan, mute), the same
-    /// effect chain (it runs once). It stays where it is (in the main mix too).
-    func copySource(_ source: MixSource, from mix: UUID, to target: UUID) {
+    /// effect chain (it runs once). It stays where it is.
+    func copySource(_ source: MixSource, to target: UUID) {
+        guard source.kind != .others else { return }
         var copy = source
         copy.id = UUID()
         copy.solo = false
-        copy.staysInMainMix = target == stereoMix.id
         updateMix(target) { mix in
             guard !mix.sources.contains(where: { $0.kind.key == source.kind.key }) else { return }
             mix.sources.append(copy)
-        }
-        // From the main mix: it stays there (with its settings).
-        if mix == stereoMix.id {
-            var stays = stereoMix.sources.first { $0.id == source.id } ?? source
-            stays.staysInMainMix = true
-            updateMix(stereoMix.id) { mix in
-                mix.sources.removeAll { $0.id == source.id || $0.kind.key == source.kind.key }
-                mix.sources.append(stays)
-            }
         }
     }
 
@@ -1493,7 +1560,7 @@ final class RouterModel: ObservableObject {
         // A stereo mix application without settings yet: it gets them now (and is captured on
         // its own from now on).
         if mix == stereoMix.id, !stereoMix.sources.contains(where: { $0.id == source }),
-           let shown = stereoMixApps().first(where: { $0.id == source }) {
+           let shown = appsInNoMix().first(where: { $0.id == source }) {
             stereoMix.sources.append(shown)
         }
         var changed: MixSource?
@@ -1517,28 +1584,20 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    /// The applications playing in the stereo mix now (in no input mix), with their settings:
-    /// the stereo mix's own ones, or new ones (an ID that stays the same per application).
-    func stereoMixApps() -> [MixSource] {
-        // Playing to the output the stereo mix captures (not only to a MasterChain device, as
-        // a browser whose tabs all play there).
-        // (Capturing every interface: wherever they play.)
+    /// The applications playing now that are in no mix (they play in "Everything else" of the
+    /// main mix), each with an ID that stays the same per application.
+    func appsInNoMix() -> [MixSource] {
+        // Playing to the output that is captured (not only to a MasterChain device, as a browser
+        // whose tabs all play there). (Capturing every interface: wherever they play.)
         let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
         let playing = CA.audioProcessInfos().filter { process in
             process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
         }.map(\.bundleID)
         let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
-        let staying = Set(stereoMix.sources.filter(\.staysInMainMix).compactMap(\.bundleID))
         return runningApps().filter { app in
-            (!inMixes.contains(app.bundleID) || staying.contains(app.bundleID))
-                && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+            !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
         }
-        .map { app in
-            stereoMix.sources.first { $0.bundleID == app.bundleID }
-                ?? MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name))
-        }
-        // Devices and inputs moved into the stereo mix (they play there while in no mix).
-        + effectiveStereoMix.sources.filter { $0.bundleID == nil }
+        .map { app in MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name)) }
     }
 
     /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
@@ -1592,7 +1651,7 @@ final class RouterModel: ObservableObject {
         guard target != mix else { return }
         let fromStereo = mix == stereoMix.id
         let moved = fromStereo
-            ? (stereoMix.sources.first { $0.id == source } ?? stereoMixApps().first { $0.id == source })
+            ? (stereoMix.sources.first { $0.id == source } ?? appsInNoMix().first { $0.id == source })
             : inputMixes.first { $0.id == mix }?.sources.first { $0.id == source }
         guard let moved else { return }
         var mixes = inputMixes
@@ -1648,22 +1707,27 @@ final class RouterModel: ObservableObject {
     /// did something.
     @discardableResult
     func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        let target = target ?? defaultMix
         // A mix dragged by its strip's top: before the mix it is dropped on.
         if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
            let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {
-            moveMix(moved, before: target ?? stereoMix.id)
+            moveMix(moved, before: target)
             return true
         }
-        let target = target ?? stereoMix.id
+        // ⌘ held while dropping: the source gets a strip there as well (it stays where it was).
+        let duplicates = NSEvent.modifierFlags.contains(.command)
         var done = false
         for item in items {
             switch MixerDrag(item) {
             case .source(let mix, let source):
                 guard mix != target else { continue }
-                moveSource(source, from: mix, to: target)
+                if duplicates, let found = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) {
+                    copySource(found, to: target)
+                } else {
+                    moveSource(source, from: mix, to: target)
+                }
                 done = true
             case .app(let bundleID, let name):
-                guard target != stereoMix.id else { continue }
                 addSource(.app(bundleID: bundleID, name: name), to: target)
                 done = true
             case nil:
@@ -4433,6 +4497,7 @@ final class RouterModel: ObservableObject {
         let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
         moveInputRoutesIntoMixes()
+        ensureMainMix()
     }
 
     /// Inputs reach the outputs only through a mix. A channel that plays an input itself (set

@@ -164,6 +164,9 @@ final class StereoRouter {
                 return McSourceInput(kind: 2, index: UInt32(max(0, channel)))
             case .inputPair(let first):
                 return McSourceInput(kind: 3, index: UInt32(max(0, first)))
+            case .others:
+                // The main tap: what plays in no mix of its own.
+                return McSourceInput(kind: 4, index: 0)
             }
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)

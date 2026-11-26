@@ -2022,8 +2022,7 @@ final class RouterModel: ObservableObject {
         if !choice.parts.contains(.display) { state.display = nil }
         if !choice.parts.contains(.mixer) { state.mixer = nil }
         if !choice.parts.contains(.capture) { state.capture = nil }
-        // Your channel names go with the outputs (always kept explicitly).
-        if choice.parts.contains(.outputs) { state.channelNames = ChannelNaming.exported }
+        if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
@@ -2234,7 +2233,7 @@ final class RouterModel: ObservableObject {
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
         if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
-        if parts.contains(.outputs), let names = state.channelNames {
+        if parts.contains(.channelNames), let names = state.channelNames {
             ChannelNaming.imported(names)
             refreshDevices()
         }
@@ -2278,7 +2277,7 @@ final class RouterModel: ObservableObject {
     /// A scene part's name in the dialogs.
     private static func title(of part: ScenePart) -> String {
         switch part {
-        case .outputs: return String(localized: "Output routing, volumes and channel names")
+        case .outputs: return String(localized: "Output routing and volumes")
         case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
         case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
         case .capture: return String(localized: "What the stereo mix takes")
@@ -2286,6 +2285,7 @@ final class RouterModel: ObservableObject {
         case .display: return String(localized: "Display settings")
         case .windows: return String(localized: "Window positions (plugin and rack windows)")
         case .overview: return String(localized: "Overview (columns, rows and mixer)")
+        case .channelNames: return String(localized: "Channel names")
         }
     }
 

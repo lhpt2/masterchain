@@ -757,3 +757,4 @@
 "Quit MasterChain" = "MasterChain beenden";
 "Quit in the Dock" = "Beenden im Dock";
 "What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits" = "Was „Beenden“ im Dock (oder ⌘Q in einem Fenster) tut; der Beenden-Knopf im Menü beendet immer";
+"Drag to change the effect's width; double-click for its share of the row" = "Ziehen ändert die Breite des Effekts; Doppelklick für seinen Anteil an der Reihe";

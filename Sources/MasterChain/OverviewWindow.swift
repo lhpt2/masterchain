@@ -26,6 +26,8 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     /// A row: its effects side by side (as high as the space above the mixer), not one below
     /// the other.
     var isRow: Bool?
+    /// In a row: the effects' own widths (by slot ID; missing: a share of the row's width).
+    var itemWidths: [String: Double]?
 
     /// As wide as the overview (dragging its edge gives it a width of its own again).
     var fillsWidth: Bool?
@@ -708,6 +710,45 @@ private final class OverlayBackdrop: NSWindow {
     }
 }
 
+/// An effect in a row: as high as the row, its width dragged at its right edge (applied when the
+/// mouse is let go, a guide meanwhile; double-click: back to a share of the row).
+private struct RowItem<Content: View>: View {
+    let width: CGFloat
+    let height: CGFloat
+    /// The row's width (the guide shows the share of it).
+    let total: CGFloat
+    @ViewBuilder let content: () -> Content
+    let onWidth: (Double?) -> Void
+    @State private var dragWidth: Double?
+    @State private var dragStart: Double?
+
+    var body: some View {
+        content()
+            .frame(width: width, height: height, alignment: .top)
+            .clipped()
+            .overlay(alignment: .leading) {
+                if let dragWidth {
+                    ResizeGuide(axis: .horizontal, size: dragWidth, total: Double(total))
+                        .offset(x: CGFloat(dragWidth) - 1)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                ResizeBar(axis: .horizontal, help: Text("Drag to change the effect's width; double-click for its share of the row")) { translation in
+                    let start = dragStart ?? Double(width)
+                    dragStart = start
+                    dragWidth = max(start + translation, OverviewColumn.minWidth)
+                } onEnd: {
+                    if let dragWidth { onWidth(dragWidth) }
+                    dragWidth = nil
+                    dragStart = nil
+                } onReset: {
+                    onWidth(nil)
+                }
+                .offset(x: 6)
+            }
+    }
+}
+
 /// Whether the overview window is being resized live (its content waits for the end).
 @MainActor
 final class OverviewLiveResize: ObservableObject {
@@ -1091,14 +1132,28 @@ private struct OverviewColumnView: View {
             } else if column.horizontal {
                 // A row: side by side, sharing its width (scrolling when narrower than they need),
                 // as high as the space it has.
+                // Each effect as high as the row; its width its own (dragged at its right edge)
+                // or a share of what the others leave. Wider than the row together: it scrolls.
                 GeometryReader { geo in
-                    let count = CGFloat(max(slots.count, 1))
-                    let itemWidth = max((geo.size.width - 8 * (count - 1)) / count, CGFloat(OverviewColumn.minWidth))
+                    let own = column.itemWidths ?? [:]
+                    let fixed = slots.compactMap { own[$0.slot.id.uuidString] }.reduce(0, +)
+                    let shared = slots.filter { own[$0.slot.id.uuidString] == nil }.count
+                    let spacing = 8 * CGFloat(max(slots.count - 1, 0))
+                    let share = shared == 0 ? 0 : max((geo.size.width - spacing - CGFloat(fixed)) / CGFloat(shared), CGFloat(OverviewColumn.minWidth))
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 8) {
                             ForEach(slots, id: \.slot.id) { entry in
-                                plugin(entry, maxGraphicsHeight: max(geo.size.height - 70, 60))
-                                    .frame(width: itemWidth)
+                                let key = entry.slot.id.uuidString
+                                let width = own[key].map { CGFloat($0) } ?? share
+                                RowItem(width: width, height: geo.size.height, total: geo.size.width) {
+                                    plugin(entry, maxGraphicsHeight: max(geo.size.height - 70, 60), fillsHeight: true)
+                                } onWidth: { new in
+                                    update { column in
+                                        var widths = column.itemWidths ?? [:]
+                                        widths[key] = new
+                                        column.itemWidths = widths
+                                    }
+                                }
                             }
                             if slots.isEmpty { emptyHint }
                         }
@@ -1221,10 +1276,11 @@ private struct OverviewColumnView: View {
     }
 
     /// A docked effect, with its own gain staging switch; a drop on it goes before it.
-    private func plugin(_ entry: (pair: Int, slot: EffectSlot), maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded) -> some View {
+    private func plugin(_ entry: (pair: Int, slot: EffectSlot), maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded,
+                        fillsHeight: Bool = false) -> some View {
         OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
                        showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true,
-                       maxGraphicsHeight: maxGraphicsHeight, docked: !column.showsRack) { on in
+                       maxGraphicsHeight: maxGraphicsHeight, docked: !column.showsRack, fillsHeight: fillsHeight) { on in
             update { column in
                 var ids = column.gainStaging ?? []
                 ids.removeAll { $0 == entry.slot.id }
@@ -1307,6 +1363,8 @@ private struct OverviewPlugin: View {
     var maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded
     /// Docked (can be taken out), not shown as part of a rack.
     var docked = true
+    /// In a row: as high as the row (its box too).
+    var fillsHeight = false
     let onGainStaging: (Bool) -> Void
 
     var body: some View {
@@ -1360,6 +1418,7 @@ private struct OverviewPlugin: View {
                     .opacity(slot.bypassed ? 0.5 : 1)
             }
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .padding(6)
         .padding(.leading, 3)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor).opacity(0.6)))

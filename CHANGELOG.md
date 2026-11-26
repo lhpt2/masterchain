@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Overview rows: each effect as high as the row; its width dragged at its right edge (its
+  content scales with it, as far as the row's height allows; double-click: a share of the row
+  again); wider than the row together, the row scrolls sideways.
 - "Quit" in the Dock (and ⌘Q in a window) asks whether MasterChain keeps running in the menu bar
   (its windows close) – or does one of the two without asking (Settings → General). The Quit
   button in the menu, the command line and logging out quit as before.

@@ -45,24 +45,44 @@ struct InterfaceCombination: Codable, Equatable {
     /// The members there now, in order.
     var presentUIDs: [String] { members.map(\.uid).filter(Self.isPresent) }
 
-    /// Each member's channels as they are now (when there) – the names are taken over.
+    /// The members' names as they are now (when there). Their numbers of channels stay as they
+    /// were set up – the layout never shifts on its own: channels a member doesn't have (now)
+    /// are placeholders, ones it has beyond them are left out (`takeChannels` sets them anew).
     mutating func refreshMembers(from devices: [OutputDevice]) {
         for index in members.indices {
-            if let device = devices.first(where: { $0.uid == members[index].uid }) {
-                members[index].name = device.name
-                members[index].outputNames = device.channelNames
-                members[index].inputNames = device.inputNames
+            guard let device = devices.first(where: { $0.uid == members[index].uid }) else { continue }
+            members[index].name = device.name
+            func merged(_ kept: [String], _ live: [String]) -> [String] {
+                kept.indices.map { $0 < live.count ? live[$0] : kept[$0] }
             }
+            members[index].outputNames = merged(members[index].outputNames, device.channelNames)
+            members[index].inputNames = merged(members[index].inputNames, device.inputNames)
         }
+    }
+
+    /// A member's channels as the interface has them now (its layout changes: the channels after
+    /// it move).
+    mutating func takeChannels(of uid: String, from devices: [OutputDevice]) {
+        guard let index = members.firstIndex(where: { $0.uid == uid }),
+              let device = devices.first(where: { $0.uid == uid }) else { return }
+        members[index].outputNames = device.channelNames
+        members[index].inputNames = device.inputNames
+    }
+
+    /// How many of a member's channels the interface has now (outputs, inputs); nil: not there.
+    func liveChannels(of member: Member) -> (outputs: Int, inputs: Int)? {
+        guard let id = CA.deviceID(forUID: member.uid) else { return nil }
+        return (CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput), CA.channelCount(id, scope: kAudioObjectPropertyScopeInput))
     }
 
     /// The combination's channel names: each member's, "(not there)" for a missing one.
     func channelNames(inputs: Bool) -> [String] {
         members.flatMap { member -> [String] in
             let names = inputs ? member.inputNames : member.outputNames
-            let present = Self.isPresent(member.uid)
-            return names.map { name in
-                present ? "\(member.name): \(name)" : String(localized: "\(member.name) (not there): \(name)")
+            // A channel the interface doesn't have (now): a placeholder until it has it.
+            let live = liveChannels(of: member).map { inputs ? $0.inputs : $0.outputs } ?? 0
+            return names.enumerated().map { index, name in
+                index < live ? "\(member.name): \(name)" : String(localized: "\(member.name) (not there): \(name)")
             }
         }
     }

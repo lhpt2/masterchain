@@ -14,6 +14,8 @@ public enum ScenePart: String, CaseIterable, Codable, Sendable {
     case display
     /// Plugin and rack windows.
     case windows
+    /// The overview window's columns, rows and mixer half (the view it shows).
+    case overview
 }
 
 /// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
@@ -60,6 +62,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// The parts saved with it (`ScenePart` raw values); missing (scenes of earlier versions):
     /// all of them.
     public var parts: [String]?
+    /// The overview's view (its columns and rows, the app's own format), if saved with it.
+    public var overview: Data?
 
     /// The parts it holds.
     public var savedParts: Set<ScenePart> {
@@ -67,6 +71,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         if mixer == nil { saved.remove(.mixer) }
         if capture == nil { saved.remove(.capture) }
         if display == nil { saved.remove(.display) }
+        if overview == nil { saved.remove(.overview) }
         if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
         return saved
     }

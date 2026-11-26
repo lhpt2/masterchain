@@ -11,6 +11,20 @@ version uses too.
 
 ## Unreleased
 
+- Scenes: the overview's view (columns, rows, mixer half) as a part of its own – checked or not
+  when saving and loading, like the other parts.
+- Overview rows: each effect as high as the row; its width dragged at its right edge (its
+  content scales with it, as far as the row's height allows; double-click: a share of the row
+  again); wider than the row together, the row scrolls sideways.
+- "Quit" in the Dock (and ⌘Q in a window) asks whether MasterChain keeps running in the menu bar
+  (its windows close) – or does one of the two without asking (Settings → General). The Quit
+  button in the menu, the command line and logging out quit as before.
+- Audio graph: follows the mixer's "Show idle MasterChain devices" – off, devices nothing plays to
+  are left out (as in the mixer); on, every MasterChain device is there, also one in no mix (drag
+  it onto a mix to add it).
+- Mixer: "Outputs" stands left of its menu (one line); in a low mixer (the overview's) the strips'
+  effects lists are hidden – the FX bar with the chain's power button stays – and the faders get
+  shorter instead of the strips running out at the bottom.
 - Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
   it (it kept the rack window's smallest width and was cut at the column's edge).
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay

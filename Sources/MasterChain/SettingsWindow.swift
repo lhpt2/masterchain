@@ -715,8 +715,29 @@ private struct InterfaceCombinationSection: View {
             Text("Combined interfaces")
         }
         if !combination.members.isEmpty {
-            CombinedChannelsSection(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
-            CombinedChannelsSection(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
+            Section {
+                // Outputs and inputs side by side, equally wide (also when one has fewer).
+                HStack(alignment: .top, spacing: 16) {
+                    CombinedChannelsColumn(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    Divider()
+                    CombinedChannelsColumn(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                Button("Set up from the interfaces in order") {
+                    change {
+                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: false), inputs: false)
+                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: true), inputs: true)
+                    }
+                }
+                .help("All channels of the interfaces, one after the other (replaces both lists)")
+            } header: {
+                Text("Channels of the combined device")
+            } footer: {
+                Text("The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere. A name of your own replaces the interface's everywhere.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -765,10 +786,12 @@ private struct ChannelNameField: View {
     let device: String
     let channel: Int
     let inputs: Bool
+    /// Shown while it has no name of its own (default: "Output n" / "Input n").
+    var placeholder: String? = nil
     @State private var text = ""
 
     var body: some View {
-        TextField(inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"), text: $text)
+        TextField(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)")), text: $text)
             .onAppear { text = ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
             .onSubmit(save)
             .onChange(of: text) { _, new in
@@ -787,37 +810,27 @@ private struct ChannelNameField: View {
 }
 
 /// The combined device's own outputs (or inputs): added and removed here, each on an
-/// interface's channel or a placeholder – the numbers stay whatever the interfaces have.
-private struct CombinedChannelsSection: View {
+/// interface's channel or a placeholder, with a name of your own – the numbers stay whatever the
+/// interfaces have.
+private struct CombinedChannelsColumn: View {
+    @EnvironmentObject private var model: RouterModel
     let combination: InterfaceCombination
     let inputs: Bool
     let onChange: ([InterfaceCombination.Channel]) -> Void
-    @State private var expanded = false
 
     var body: some View {
         let channels = combination.channels(inputs: inputs)
-        Section {
-            DisclosureGroup(isExpanded: $expanded) {
-                ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
-                    HStack {
-                        Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 28, alignment: .trailing)
-                        Picker("", selection: Binding(get: { tag(channel) }, set: { new in
-                            var all = channels
-                            all[number] = Self.channel(from: new)
-                            onChange(all)
-                        })) {
-                            Text("Placeholder (plays nowhere)").tag("")
-                            ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
-                                let names = inputs ? member.inputNames : member.outputNames
-                                if !names.isEmpty {
-                                    Divider()
-                                    ForEach(names.indices, id: \.self) { index in
-                                        Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
-                                    }
-                                }
-                            }
-                        }
-                        .labelsHidden()
+        VStack(alignment: .leading, spacing: 6) {
+            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(channels.count)"))
+                .font(.headline)
+            ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                        ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
+                                         placeholder: combination.channelName(channel, inputs: inputs)
+                                            ?? String(localized: "Placeholder"))
+                            .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {
                             var all = channels
                             all.remove(at: number)
@@ -826,24 +839,28 @@ private struct CombinedChannelsSection: View {
                         .buttonStyle(.borderless)
                         .help("Remove this channel (the ones after it move up)")
                     }
-                }
-                HStack {
-                    Button(inputs ? "Add an input" : "Add an output") { onChange(channels + [.init()]) }
-                    Spacer()
-                    Button("Set up from the interfaces in order") {
-                        onChange(InterfaceCombination.inOrder(combination.members, inputs: inputs))
+                    Picker("", selection: Binding(get: { tag(channel) }, set: { new in
+                        var all = channels
+                        all[number] = Self.channel(from: new)
+                        onChange(all)
+                    })) {
+                        Text("Placeholder (plays nowhere)").tag("")
+                        ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
+                            let names = inputs ? member.inputNames : member.outputNames
+                            if !names.isEmpty {
+                                Divider()
+                                ForEach(names.indices, id: \.self) { index in
+                                    Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                }
+                            }
+                        }
                     }
-                    .help("All channels of the interfaces, one after the other (replaces this list)")
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .padding(.leading, 28)
                 }
-            } label: {
-                Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(channels.count)"))
             }
-        } header: {
-            Text(inputs ? "Inputs of the combined device" : "Outputs of the combined device")
-        } footer: {
-            Text("The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Button(inputs ? "Add an input" : "Add an output") { onChange(channels + [.init()]) }
         }
     }
 

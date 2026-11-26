@@ -721,3 +721,8 @@
 "Save view" = "Ansicht speichern";
 "Save the columns, rows and mixer as a view, or show a saved one" = "Spalten, Reihen und Mixer als Ansicht speichern oder eine gespeicherte zeigen";
 "The columns and rows with their effects and racks, and the mixer half." = "Die Spalten und Reihen mit ihren Effekten und Racks sowie die Mixerhälfte.";
+"All Mixes" = "Alle Mixe";
+"All Outputs" = "Alle Ausgänge";
+"Single Channel Strip" = "Einzelner Kanalzug";
+"Single Channel Strip: %@" = "Einzelner Kanalzug: %@";
+"Full width" = "Volle Breite";

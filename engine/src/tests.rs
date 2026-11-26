@@ -323,8 +323,25 @@ fn input_mixes_added_to_output_pairs_before_their_chains() {
 }
 
 #[test]
+fn the_main_tap_as_a_source_of_a_mix() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let params = handle.params().clone();
+    // The outputs play no tap themselves: only the mix that has it as a source.
+    params.set_routes(&[Off, Off]);
+    let inputs = signal(2);
+    params.set_sources(&[MixInput::Main]);
+    params.set_mix(0, true, 1.0, 0b1, &[source(0, 1.0, 1.0)]);
+    let _ = &mut handle;
+    let out = run(&mut core, &inputs, 2, 2);
+    // signal(): left 1, 2 and right -1, -2.
+    assert!((out[0][1] - 2.0).abs() < 1e-5, "{}", out[0][1]);
+    assert!((out[1][1] + 2.0).abs() < 1e-5, "{}", out[1][1]);
+}
+
+#[test]
 fn mix_sources_round_trip_and_mix_routes_are_stored_from_128() {
-    for input in [MixInput::None, MixInput::App(3), MixInput::Device(7), MixInput::DevicePair(2)] {
+    for input in [MixInput::None, MixInput::App(3), MixInput::Device(7), MixInput::DevicePair(2), MixInput::Main] {
         assert_eq!(MixInput::decode(input.encode()), input);
     }
     let source = ChannelSource::Mix { mix: 2, right: true };

@@ -88,10 +88,17 @@ final class VolumeHUD {
                     }
                 }
                 .frame(height: 6)
-                Text(state.label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(state.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    // The level as a number too.
+                    Text(state.muted ? String(localized: "Muted") : "\(Int((state.level * 100).rounded())) %")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                }
             }
             .padding(16)
             .frame(width: 220, height: 110)

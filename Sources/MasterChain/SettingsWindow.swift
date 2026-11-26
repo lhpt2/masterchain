@@ -278,7 +278,6 @@ private struct RoutingSettings: View {
             Toggle("Distinct colors automatically", isOn: $model.distinctColors)
                 .disabled(!model.colorCodePairs)
             if model.colorCodePairs {
-                colorRow(model.stereoMixName, chain: RouterModel.stereoMixChain)
                 ForEach(model.inputMixes.indices, id: \.self) { index in
                     colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
                 }
@@ -313,7 +312,7 @@ private struct MixerSettings: View {
     var body: some View {
         Section("Mixer") {
             Picker("New applications go to", selection: Binding(get: { model.defaultMix },
-                                                                 set: { model.defaultMixID = $0 == model.stereoMix.id ? nil : $0 })) {
+                                                                 set: { model.defaultMixID = $0 })) {
                 ForEach(model.mixerOrder, id: \.self) { id in
                     Text(model.displayName(ofMix: id)).tag(id)
                 }

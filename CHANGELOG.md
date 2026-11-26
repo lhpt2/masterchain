@@ -9,11 +9,53 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.8.2 – 2026-11-26 (`feature-clap`)
+
+1.8 plus CLAP effects (Full edition): the CLAP host in the shared engine, now on clack-host.
 
 - CLAP (branch `feature-clap`): the host runs on clack-host instead of clap-sys – the same
   effects, windows (embedded on the Mac, X11 on Linux), timers and file descriptors, with far less
   `unsafe` code; host log and thread check for the plugins.
+- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
+  width there is: resizable plugins get that size, the others are scaled (keeping their
+  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
+  drawn by MasterChain, stay in several places at once).
+- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
+  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
+- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
+  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
+
+- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
+  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
+  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
+  their size (at launch, with chains and scenes).
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
+- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
+  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
+  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
+  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
+  file descriptor extensions.
+- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
+  it looked when it found none; one reload button for all formats.
+- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
+  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
+  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
+  plugin is recognized by name and vendor; its whole state carries over for plugins made with
+  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
+  when it was loaded). A note says what was taken over.
+- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
+  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
+  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
+  parameters as sliders and menus in the effects window and the rack, their whole state saved
+  with chains and scenes (the same format as on Linux, so chains move between the two), their
+  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
+
+## 1.8 – 2026-11-26
+
 - Overview: a double-click on a column's or row's edge fits its width to its effects (as for the
   first effect), else gives it its even share.
 - Overview columns: plugins whose interface is higher than wide, docked one after the other, stand
@@ -65,52 +107,19 @@ version uses too.
   it into a mix – or into the stereo mix with settings of its own – as soon as it plays, with a
   saved chain if you like (when its chain is still empty). A rule acts once per launch of the
   application, so taking it out by hand sticks.
-- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
-  width there is: resizable plugins get that size, the others are scaled (keeping their
-  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
-  drawn by MasterChain, stay in several places at once).
 - Plugin windows alike across formats (EQ, JSFX, Audio Units): one shared part for the title bar
   buttons (placement controls hideable in all of them), the pair's badge, the tint, the
   placement and ⌘-drag; the gain staging strips come on both sides with the plugin staying where
   it is, and a plugin's own size change keeps the top-left corner – in every window. Each format
   keeps its own ways (JSFX: plugin follows the window size or zooms; Audio Units: zoom; EQ: a
   lighter tint, its controls below).
-- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
-  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
-- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
-  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
+
+## 1.7 – 2026-11-25
+
 - Knobs (gain, dry/wet, input gain, …): the scroll wheel or two fingers on the trackpad turn them
   (up = more, ⌥ for fine steps).
-- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
-  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
-  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
-  their size (at launch, with chains and scenes).
-- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
-  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
-  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
-  following the plugin when it resizes itself; placement and the pair's tint as in the other
-  plugin windows.
-- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
-  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
-  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
-  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
-  file descriptor extensions.
-- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
-  it looked when it found none; one reload button for all formats.
 - Plugin browser: favorites (a star on each plugin, or its context menu) in their own category
   at the top; one reload button for everything; the Audio Unit options next to the JSFX ones.
-- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
-  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
-  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
-  plugin is recognized by name and vendor; its whole state carries over for plugins made with
-  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
-  when it was loaded). A note says what was taken over.
-- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
-  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
-  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
-  parameters as sliders and menus in the effects window and the rack, their whole state saved
-  with chains and scenes (the same format as on Linux, so chains move between the two), their
-  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
 - Audio Units (Full): more folders to find them in (Settings → Effects): AUv2 plugins
   (`.component`) there are registered for MasterChain while it runs and listed in the browser
   with the ones macOS knows (AUv3 plugins still come with their app).

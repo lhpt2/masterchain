@@ -1993,6 +1993,7 @@ private struct OutputsGroup: View {
                 .offset(y: -7)
         }
         .padding(.top, 4)
+    }
 }
 
 /// An output pair's strip: its chain, mute, volume (as the volume keys and the menu set it) and

@@ -130,6 +130,12 @@ enum CA {
                                    driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeInput),
                                    fallback: { String(localized: "Input \($0)") })
             } : []
+            // MasterChain's combination of interfaces: its channels as combined, missing
+            // interfaces' ones included (they keep their places).
+            if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
+                return OutputDevice(id: id, uid: uid, name: name, channelNames: combination.channelNames(inputs: false),
+                                    inputNames: combination.channelNames(inputs: true))
+            }
             return OutputDevice(id: id, uid: uid, name: name, channelNames: names, inputNames: inputNames)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

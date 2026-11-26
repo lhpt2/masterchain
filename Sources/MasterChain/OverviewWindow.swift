@@ -600,10 +600,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     }
 }
 
-/// Scrolling by dragging with the middle mouse button: the innermost scroll view under the mouse
-/// that can scroll vertically takes the vertical movement, the one that can scroll horizontally
-/// the horizontal one (a column's list inside the row of columns, a row's effects, a rack).
-@MainActor
 /// The middle mouse button held and moved scrolls what is under it, in every window of
 /// MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were
 /// dragged.
@@ -643,6 +639,10 @@ enum MiddleButtonScrolling {
     }
 }
 
+/// Scrolling by dragging with the middle mouse button: the innermost scroll view under the mouse
+/// that can scroll vertically takes the vertical movement, the one that can scroll horizontally
+/// the horizontal one (a column's list inside the row of columns, a row's effects, a rack).
+@MainActor
 struct MiddleButtonPan {
     private var last: NSPoint
     private let vertical: NSScrollView?

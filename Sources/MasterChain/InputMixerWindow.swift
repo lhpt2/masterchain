@@ -695,6 +695,20 @@ private struct SourceStrip: View {
                 SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
                     model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
                 }
+                // In several mixes: its fader linked with theirs (those linked too).
+                if mix.id != model.stereoMix.id, model.mixes(containing: source.kind.key).count > 1 {
+                    Button {
+                        model.setGainLinked(!source.linkedGain, source: source.id, in: mix.id)
+                    } label: {
+                        Image(systemName: source.linkedGain ? "link" : "link.badge.plus")
+                            .font(.caption)
+                            .foregroundStyle(source.linkedGain ? Color.accentColor : Color.secondary)
+                            .frame(width: 18, height: 18)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
+                                            : Text("Link the fader with this source's linked faders in the other mixes"))
+                }
             }
 
             FaderArea {
@@ -722,6 +736,19 @@ private struct SourceStrip: View {
             Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
+            // A strip of its own in another mix as well (the same chain).
+            let others = model.inputMixes.filter { other in
+                other.id != mix.id && !other.sources.contains { $0.kind.key == source.kind.key }
+            }
+            if !others.isEmpty {
+                Menu("Also in mix") {
+                    ForEach(others) { other in
+                        Button(model.mixName(model.inputMixes.firstIndex { $0.id == other.id } ?? 0)) {
+                            model.copySource(source, to: other.id)
+                        }
+                    }
+                }
+            }
             Divider()
             Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
         }

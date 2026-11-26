@@ -903,3 +903,6 @@
 "The outputs' effect chain, in the effects window" = "Die Effektkette der Ausgänge im Effektfenster";
 "Volume of the outputs (as the volume keys set it; double-click: 0 dB)" = "Lautstärke der Ausgänge (wie die Lautstärketasten sie setzen; Doppelklick: 0 dB)";
 "The keyboard's volume keys change these outputs" = "Die Lautstärketasten der Tastatur ändern diese Ausgänge";
+"Also in mix" = "Auch in Mix";
+"Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)" = "Fader verknüpft: Er bewegt sich mit den verknüpften Fadern dieser Quelle in den anderen Mixen (Klick: lösen)";
+"Link the fader with this source's linked faders in the other mixes" = "Den Fader mit den verknüpften Fadern dieser Quelle in den anderen Mixen verknüpfen";

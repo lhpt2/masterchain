@@ -185,11 +185,14 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// another chain of the same source (`Kind.key` + "#" + an ID) – of this mix alone, or
     /// shared with other mixes that chose it. Each chain runs once.
     public var chain: String?
+    /// Its fader linked with the same source's in other mixes (those linked too): moving one
+    /// moves them all.
+    public var linkedGain: Bool
 
     public static let gainRange: ClosedRange<Double> = -60...12
 
     public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false,
-                solo: Bool = false, chain: String? = nil) {
+                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false) {
         self.id = id
         self.kind = kind
         self.gainDB = gainDB
@@ -197,11 +200,12 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         self.muted = muted
         self.solo = solo
         self.chain = chain
+        self.linkedGain = linkedGain
     }
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain
     }
 
     public init(from decoder: Decoder) throws {
@@ -213,6 +217,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         chain = try c.decodeIfPresent(String.self, forKey: .chain)
+        linkedGain = try c.decodeIfPresent(Bool.self, forKey: .linkedGain) ?? false
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

@@ -2080,12 +2080,12 @@ final class RouterModel {
 
     /// Bumped when files or saved settings that views list change (scenes, presets): what reads
     /// them reads this too, so it follows.
-    private(set) var fileRevision = 0
+    var fileRevision = 0
 
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
     var currentScene: String? {
         _ = fileRevision
-        (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
+        return (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
     }
 
     private func setCurrentScene(_ name: String?) {
@@ -2551,7 +2551,7 @@ final class RouterModel {
     /// state (then the pairs' launch chains apply).
     var startupScene: String? {
         _ = fileRevision
-        (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
+        return (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
     }
 
     func setStartupScene(_ fileName: String?) {

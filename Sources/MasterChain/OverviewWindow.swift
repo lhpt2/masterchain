@@ -74,12 +74,13 @@ extension RouterModel {
     /// The saved overview views, by name.
     var overviewViews: [SavedOverviewView] {
         get {
+            _ = fileRevision
             guard let data = defaults.data(forKey: "overviewViews"),
                   let views = try? JSONDecoder().decode([SavedOverviewView].self, from: data) else { return [] }
             return views
         }
         set {
-            objectWillChange.send()
+            fileRevision += 1
             if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "overviewViews") }
         }
     }

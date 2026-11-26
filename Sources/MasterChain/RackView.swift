@@ -641,9 +641,16 @@ private struct RackSlotView: View {
             case .clap:
                 #if CLAP
                 // Its interface (not with "Reduce graphics load"); else one line.
-                if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
-                    CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
-                        .id(ObjectIdentifier(node))
+                if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics, interfaceMode == .controls {
+                    CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                } else if let node = model.clapNode(slot.id), node.hasGUI, !model.reduceGraphics {
+                    VStack(alignment: .leading, spacing: 6) {
+                        CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
+                            .id(ObjectIdentifier(node))
+                        if interfaceMode == .both {
+                            CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                        }
+                    }
                 } else {
                     jsfxLine
                 }
@@ -708,6 +715,19 @@ private struct RackSlotView: View {
                 if case .eq = slot.kind {
                     eqZoomMenu
                 }
+                #if CLAP
+                if case .clap = slot.kind, hasInterface {
+                    // Its interface takes the plugin's own size: only what to show here.
+                    Menu {
+                        interfaceModeButtons
+                    } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Interface or controls")
+                }
+                #endif
                 if model.canOpenWindow(slot.id) {
                     Button { model.openJSFXGraphics(slot.id) } label: {
                         Image(systemName: "macwindow")
@@ -864,11 +884,7 @@ private struct RackSlotView: View {
         return Menu {
             if hasInterface {
                 // Its interface or its controls here.
-                ForEach(RackInterfaceMode.allCases, id: \.self) { mode in
-                    Button { chooseInterface(mode) } label: {
-                        if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
-                    }
-                }
+                interfaceModeButtons
                 Divider()
             }
             Button {
@@ -902,12 +918,28 @@ private struct RackSlotView: View {
         .help(zoomDescription(zoom))
     }
 
+    /// Interface, controls, both: the one shown checked.
+    @ViewBuilder
+    private var interfaceModeButtons: some View {
+        ForEach(RackInterfaceMode.allCases, id: \.self) { mode in
+            Button { chooseInterface(mode) } label: {
+                if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
+            }
+        }
+    }
+
     /// Whether the effect has an interface of its own that can be shown here (Audio Units; CLAP).
     private var hasInterface: Bool {
         switch slot.kind {
         case .audioUnit:
             #if AUDIO_UNITS
             return model.audioUnit(slot.id) != nil
+            #else
+            return false
+            #endif
+        case .clap:
+            #if CLAP
+            return model.clapNode(slot.id)?.hasGUI == true
             #else
             return false
             #endif
@@ -922,6 +954,12 @@ private struct RackSlotView: View {
         case .audioUnit:
             #if AUDIO_UNITS
             return model.audioUnitInterfaceOwner(slot.id)
+            #else
+            return nil
+            #endif
+        case .clap:
+            #if CLAP
+            return model.clapGUIOwners[slot.id]
             #else
             return nil
             #endif
@@ -946,6 +984,15 @@ private struct RackSlotView: View {
                 model.claimAudioUnitInterface(slot.id, place: rackPlace)
             } else {
                 model.releaseAudioUnitInterface(slot.id, place: rackPlace)
+            }
+        }
+        #endif
+        #if CLAP
+        if case .clap = slot.kind {
+            if mode.showsInterface {
+                model.claimCLAPInterface(slot.id, place: rackPlace)
+            } else {
+                model.releaseCLAPInterface(slot.id, place: rackPlace)
             }
         }
         #endif
@@ -1011,15 +1058,24 @@ private struct RackSlotView: View {
                     .foregroundStyle(.orange)
                     .lineLimit(2)
             } else if let node = model.clapNode(slot.id) {
-                if node.hasGUI, !model.reduceGraphics {
+                if node.hasGUI, !model.reduceGraphics, interfaceMode.showsInterface {
                     CLAPInterfacePanel(slotID: slot.id, node: node, place: rackPlace, maxHeight: fitHeight)
                         .id(ObjectIdentifier(node))
-                }
-                DisclosureGroup("Controls", isExpanded: $showControls) {
+                    if interfaceMode == .both {
+                        // Both: its controls right below the interface.
+                        CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                            .font(.caption)
+                    } else {
+                        DisclosureGroup("Controls", isExpanded: $showControls) {
+                            CLAPParameterList(slotID: slot.id, node: node, compact: true)
+                                .padding(.top, 4)
+                        }
+                        .font(.caption)
+                    }
+                } else {
                     CLAPParameterList(slotID: slot.id, node: node, compact: true)
-                        .padding(.top, 4)
+                        .font(.caption)
                 }
-                .font(.caption)
             } else {
                 Text("Loading…")
                     .font(.caption)

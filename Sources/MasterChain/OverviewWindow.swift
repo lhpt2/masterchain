@@ -63,6 +63,11 @@ extension RouterModel {
             claimAudioUnitInterface(id, place: place)
         }
         #endif
+        #if CLAP
+        for id in slotIDs where clapNode(id)?.hasGUI == true {
+            claimCLAPInterface(id, place: place)
+        }
+        #endif
     }
 
     /// A column shows a rack now: its effects' interfaces come into it.

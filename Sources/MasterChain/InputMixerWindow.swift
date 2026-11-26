@@ -348,7 +348,9 @@ private struct MixGroup: View {
             // MasterChain devices nothing plays to are hidden (unless asked for); checked every
             // two seconds.
             TimelineView(.periodic(from: .now, by: 2)) { _ in
-                let shown = showsIdleDevices ? mix.sources : mix.sources.filter { !model.isIdleDevice($0.kind) }
+                // (What plays in no mix of its own plays in the main mix as it is: no strip.)
+                let sources = mix.sources.filter { $0.kind != .others }
+                let shown = showsIdleDevices ? sources : sources.filter { !model.isIdleDevice($0.kind) }
                 HStack(alignment: .top, spacing: 4) {
                     ForEach(shown) { source in
                         SourceStrip(mix: mix, source: source)

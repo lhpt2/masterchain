@@ -13,8 +13,7 @@ version uses too.
 
 - The stereo mix is gone: the main mix takes its place – an ordinary mix (with the screen icon)
   that applications without a rule arrive in, each with a strip of its own, and that plays
-  everything else through its "Everything else" source (what plays in no mix of its own, e.g.
-  system sounds). What the stereo mix had – its sources, chain, routing onto the outputs, volume,
+  everything else directly (what plays in no mix of its own, e.g. system sounds – no strip). What the stereo mix had – its sources, chain, routing onto the outputs, volume,
   pan, mute, name – goes to the main mix once. There is always one mix at least; the main mix is
   chosen in Settings → Mixer, the rules window or a mix's menu. Engine: the main tap as a mix
   source.

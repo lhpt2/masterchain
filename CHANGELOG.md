@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain plays on outputs of its own: the channel list in Settings → Audio (each channel on an
+  interface's channel or a placeholder), with the interfaces behind it – no output interface to
+  choose any more. Routing, volumes, chains, scenes and names belong to these outputs. Set up once
+  from the interface chosen before (its channels become the outputs, what was kept for it is kept
+  for them). The menu shows the outputs and their interfaces ("Interfaces…" opens the settings).
 - JSFX: the plugin's own saved data (`@serialize` – where plugins like ReEQ keep their settings) is
   saved with presets and loaded from them, and kept with the effect (chains, scenes, between
   launches); before, ReEQ's presets saved and loaded nothing.

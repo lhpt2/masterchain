@@ -124,13 +124,18 @@ struct ContentView: View {
 
             StereoMixCapturePicker(title: Text("Stereo mix"))
 
-            Picker("Output", selection: $model.selectedUID) {
-                if model.selectedDevice == nil {
-                    Text("– no device –").tag(model.selectedUID)
-                }
-                ForEach(model.devices) { device in
-                    Text("\(device.name) (\(device.outputChannels) channels)").tag(device.uid)
-                }
+            // MasterChain's own outputs (Settings → Audio: their channels and the interfaces
+            // behind them).
+            HStack {
+                let interfaces = InterfaceCombination.current?.members.filter { !InterfaceCombination.isPlaceholder($0.uid) } ?? []
+                Text(String(localized: "Outputs: \(model.outputChannelCount) channels"))
+                Text(interfaces.map(\.name).joined(separator: " + "))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Button("Interfaces…") { model.showSettings() }
+                    .controlSize(.small)
             }
 
             if let device = model.selectedDevice {

@@ -861,3 +861,6 @@
 "Apply" = "Übernehmen";
 "Move to" = "Verschieben nach";
 "Duplicate to" = "Duplizieren nach";
+"MasterChain plays on outputs of its own – the channels below, each on an interface's channel (or a placeholder). Routing, volumes, chains, scenes and names belong to these outputs, so they stay where they are whatever the hardware does." = "MasterChain spielt auf eigenen Ausgängen – den Kanälen unten, jeder auf dem Kanal eines Interfaces (oder ein Platzhalter). Routing, Lautstärken, Ketten, Szenen und Namen gehören zu diesen Ausgängen und bleiben, wo sie sind, egal was die Hardware tut.";
+"Outputs: %lld channels" = "Ausgänge: %lld Kanäle";
+"Interfaces…" = "Interfaces …";

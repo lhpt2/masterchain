@@ -244,6 +244,25 @@ enum CA {
         return name
     }
 
+    /// The sample rates a device can run at (each range's ends and the usual rates in between).
+    static func availableSampleRates(_ device: AudioDeviceID) -> [Double] {
+        var addr = address(kAudioDevicePropertyAvailableNominalSampleRates)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ranges = [AudioValueRange](repeating: AudioValueRange(), count: Int(size) / MemoryLayout<AudioValueRange>.size)
+        guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &ranges) == noErr else { return [] }
+        let usual: [Double] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000]
+        var rates = Set<Double>()
+        for range in ranges {
+            if range.mMinimum == range.mMaximum {
+                rates.insert(range.mMinimum)
+            } else {
+                for rate in usual where rate >= range.mMinimum && rate <= range.mMaximum { rates.insert(rate) }
+            }
+        }
+        return rates.sorted()
+    }
+
     /// Whether a channel's name can be set on the device (most drivers don't allow it).
     static func canSetChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> Bool {
         var addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))

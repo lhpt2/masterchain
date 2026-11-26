@@ -523,6 +523,7 @@ final class StereoRouter {
             readSampleRate()
             effects.setSampleRate(sampleRate)
             observeSampleRate()
+            applyBufferSize()
             var channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
             // The combination: its channels as combined (placeholders for missing interfaces).
             if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
@@ -1119,6 +1120,24 @@ final class StereoRouter {
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
+    }
+
+    // MARK: - Buffer size
+
+    /// The I/O buffer as it runs (frames).
+    private(set) var bufferFrames: UInt32 = 0
+
+    /// Real-time mode (Settings → Audio): the small buffer chosen there – low latency, more work
+    /// per second for the Mac. Otherwise the device's own.
+    private func applyBufferSize() {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
+            let wanted = UInt32(clamping: max(defaults.integer(forKey: "realtimeBufferFrames"), 0))
+            let frames = wanted > 0 ? wanted : 128
+            let range = CA.bufferFrameRange(aggregateID) ?? frames...frames
+            CA.setUInt32(aggregateID, kAudioDevicePropertyBufferFrameSize, min(max(frames, range.lowerBound), range.upperBound))
+        }
+        bufferFrames = CA.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize)
     }
 
     // MARK: - Sample rate

@@ -23,7 +23,8 @@ version uses too.
   missing outside the minimal title bar).
 - Scenes: the overview's view (columns, rows, mixer half) as a part of its own – checked or not
   when saving and loading, like the other parts.
-- Overview rows: each effect as high as the row; its width dragged at its right edge (its
+- Overview rows: each effect as high as the row (its gain staging strips too, the plugin as large as
+  fits between them); its width dragged at its right edge (its
   content scales with it, as far as the row's height allows; double-click: a share of the row
   again); wider than the row together, the row scrolls sideways.
 - "Quit" in the Dock (and ⌘Q in a window) asks whether MasterChain keeps running in the menu bar

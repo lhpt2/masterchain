@@ -1415,7 +1415,18 @@ private struct OverviewPlugin: View {
             }
             // Dragged by its name: to another place in a column, or another column.
             .modifier(EffectDragSource(pair: pair, slot: slot, name: model.slotName(slot)))
-            if showsGainStaging {
+            if showsGainStaging, fillsHeight {
+                // In a row: the strips over the whole height, the plugin as large as it fits
+                // between them.
+                HStack(alignment: .top, spacing: 4) {
+                    GainStagingSideStrip(slotID: slot.id, side: .input)
+                    graphics
+                        .opacity(slot.bypassed ? 0.5 : 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    GainStagingSideStrip(slotID: slot.id, side: .output)
+                }
+                .frame(maxHeight: .infinity)
+            } else if showsGainStaging {
                 // In left, Out right, as in the plugin windows.
                 HStack(alignment: .top, spacing: 4) {
                     GainStagingSideStrip(slotID: slot.id, side: .input)

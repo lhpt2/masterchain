@@ -21,8 +21,60 @@ enum DockIcon {
 @MainActor
 final class InputMixerWindow: AppWindow {
     init() {
-        super.init(title: String(localized: "Input Mixer"), autosaveName: "MasterChainInputMixer", dockKey: "mixer",
-                   size: NSSize(width: 900, height: 520)) { InputMixerView() }
+        super.init(title: String(localized: "Mixer"), autosaveName: "MasterChainInputMixer", dockKey: "mixer",
+                   size: NSSize(width: 900, height: 520)) { MixerWindowView() }
+    }
+}
+
+/// What the mixer window shows: the mixer, or the same routing as a matrix or a graph, or the
+/// rules for applications – one window for all of them.
+enum MixerTab: String, CaseIterable, Identifiable {
+    case mixer, matrix, graph, rules
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .mixer: "Mixer"
+        case .matrix: "Matrix"
+        case .graph: "Graph"
+        case .rules: "Rules"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .mixer: "slider.vertical.3"
+        case .matrix: "square.grid.3x3"
+        case .graph: "point.3.connected.trianglepath.dotted"
+        case .rules: "list.bullet.rectangle"
+        }
+    }
+}
+
+struct MixerWindowView: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("View", selection: Bindable(model).mixerTab) {
+                ForEach(MixerTab.allCases) { tab in
+                    Label(tab.title, systemImage: tab.symbol).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, 8)
+            .help("The mixer, the routing as a matrix or a graph, the rules for applications")
+            Divider()
+            switch model.mixerTab {
+            case .mixer: InputMixerView()
+            case .matrix: RoutingMatrixView()
+            case .graph: AudioGraphView()
+            case .rules: AppRulesView()
+            }
+        }
     }
 }
 

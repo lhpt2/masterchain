@@ -8,13 +8,6 @@ import SwiftUI
 /// chain runs. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto an
 /// output pair to play it there; the nodes' menus take connections away again.
 @MainActor
-final class AudioGraphWindow: AppWindow {
-    init() {
-        super.init(title: String(localized: "Audio Graph"), autosaveName: "MasterChainAudioGraph", dockKey: "graph",
-                   size: NSSize(width: 860, height: 520)) { AudioGraphView() }
-    }
-}
-
 /// Where each node is drawn (by its ID), for the connections between them.
 private struct NodeBoundsKey: PreferenceKey {
     static let defaultValue: [String: Anchor<CGRect>] = [:]

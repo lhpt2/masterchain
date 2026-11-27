@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Fewer windows: the routing matrix, the audio graph and the rules for applications are views of
+  the mixer window (Mixer · Matrix · Graph · Rules at its top); the menu's buttons open it at
+  that view.
 - Settings tidied: no second "Windows" section (the window buttons under Advanced went – the
   menu opens them), the chain's single view only once (Chains & presets), "Make all MasterChain
   devices anew" under Advanced.

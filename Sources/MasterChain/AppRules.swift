@@ -114,13 +114,6 @@ extension RouterModel {
 
 /// The rules in a window of their own.
 @MainActor
-final class AppRulesWindow: AppWindow {
-    init() {
-        super.init(title: String(localized: "Rules"), autosaveName: "MasterChainRules", dockKey: "rules",
-                   size: NSSize(width: 720, height: 360)) { AppRulesView() }
-    }
-}
-
 struct AppRulesView: View {
     @Environment(RouterModel.self) private var model
 

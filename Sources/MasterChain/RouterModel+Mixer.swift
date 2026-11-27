@@ -671,10 +671,12 @@ extension RouterModel {
     }
 
     func showRules() {
-        rulesWindow.show(model: self)
+        showMixer(.rules)
     }
 
-    func showMixer() {
+    /// The mixer window, showing `tab` (else what it showed last).
+    func showMixer(_ tab: MixerTab? = nil) {
+        if let tab { mixerTab = tab }
         mixerWindow.show(model: self)
     }
 
@@ -685,12 +687,12 @@ extension RouterModel {
 
     /// The routing as a matrix (as in REAPER): sources down, output channels across.
     func showRoutingMatrix() {
-        matrixWindow.show(model: self)
+        showMixer(.matrix)
     }
 
     /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
     func showGraph() {
-        graphWindow.show(model: self)
+        showMixer(.graph)
     }
 
     /// Current input and output peak levels (linear) of a running effect.

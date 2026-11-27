@@ -50,13 +50,6 @@ struct StereoLinkButton: View {
 /// right together, or – with every point on its own – just that point; ⇄ swaps a pair's left
 /// and right). Inputs reach the outputs only through a mix.
 @MainActor
-final class RoutingMatrixWindow: AppWindow {
-    init() {
-        super.init(title: String(localized: "Routing Matrix"), autosaveName: "MasterChainRoutingMatrix", dockKey: "matrix",
-                   sizing: [.preferredContentSize]) { RoutingMatrixView() }
-    }
-}
-
 struct RoutingMatrixView: View {
     @Environment(RouterModel.self) private var model
     /// Every point on its own; otherwise a click sets a pair's left and right together (as they

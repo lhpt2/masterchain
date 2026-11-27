@@ -996,6 +996,10 @@ final class RouterModel {
     @ObservationIgnored var latencyTimer: Timer?
 
     let mixerWindow = InputMixerWindow()
+    /// What the mixer window shows (mixer, matrix, graph, rules).
+    var mixerTab: MixerTab = MixerTab(rawValue: Stored.string("mixerTab")) ?? .mixer {
+        didSet { defaults.set(mixerTab.rawValue, forKey: "mixerTab") }
+    }
 
     // MARK: Rules for applications (see AppRules.swift)
 
@@ -1006,8 +1010,6 @@ final class RouterModel {
     /// Launches (bundle ID # process ID) a rule already acted on.
     @ObservationIgnored var appliedRuleLaunches: Set<String> = []
     @ObservationIgnored var appRulesTimer: Timer?
-
-    let rulesWindow = AppRulesWindow()
 
     /// The overview's columns of docked plugins (see OverviewWindow.swift).
     var overviewColumns: [OverviewColumn] = RouterModel.loadOverviewColumns() {
@@ -1037,9 +1039,7 @@ final class RouterModel {
 
     let settingsWindow = SettingsWindow()
 
-    let matrixWindow = RoutingMatrixWindow()
 
-    let graphWindow = AudioGraphWindow()
 
     /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
     /// and the display settings – when saving and when loading.

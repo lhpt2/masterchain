@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// A window of MasterChain's own (settings, mixer, routing matrix, graph, rules): made when first
+/// A window of MasterChain's own (settings, the mixer with its matrix, graph and rules): made when first
 /// shown, its frame kept between launches, glass as set, a Dock icon while it is open.
 @MainActor
 class AppWindow: NSObject, NSWindowDelegate {

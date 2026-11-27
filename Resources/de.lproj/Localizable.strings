@@ -747,3 +747,7 @@
 "Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip" = "Unter den Fadern: die Kurzzeit-Lautheit (EBU R 128, 3 s); die momentane (400 ms) im Tooltip";
 "Loudness (EBU R 128): short-term (3 s) %@ LUFS, momentary (400 ms) %@ LUFS" = "Lautheit (EBU R 128): kurzzeitig (3 s) %@ LUFS, momentan (400 ms) %@ LUFS";
 "Removes MasterChain's devices and creates them again (when applications no longer find them)" = "Entfernt MasterChains Geräte und legt sie neu an (wenn Programme sie nicht mehr finden)";
+
+/* Mixer window tabs */
+"Graph" = "Graph";
+"The mixer, the routing as a matrix or a graph, the rules for applications" = "Der Mixer, das Routing als Matrix oder Graph, die Regeln für Programme";

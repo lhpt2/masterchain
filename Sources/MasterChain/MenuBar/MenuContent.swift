@@ -48,7 +48,9 @@ struct ContentView: View {
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let suggestion = model.audioState.suggestedSystemOutput {
                     Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
                         .controlSize(.small)

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar: notices keep the menu's width – a message shows at most three lines (“More” for the
+  rest, all of it in the tooltip, selectable), the safety mute a short line with its button
+  below, the aggregate-device warning at most four lines.
 - Tests: presets (REAPER libraries), chains and scenes through real files – saved, read back,
   saved over, read again; scenes with every part (mixer, input gains, channel names, overview,
   display, capture), with chosen parts, and from earlier versions; broken and missing files.

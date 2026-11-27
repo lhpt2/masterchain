@@ -9,21 +9,29 @@ struct SafetyMuteBanner: View {
     var body: some View {
         let pairs = model.safetyMutedPairs()
         if !pairs.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            let outputs = pairs.map { model.outputPairName($0) ?? model.pairLabel($0) }.joined(separator: ", ")
+            let limit = String(format: "%+.0f", model.safetyLimitDB)
+            let full = Text("Outputs \(outputs) muted for safety: the level went over \(limit) dBFS (feedback? a plugin?). Find the cause, then let them play again.")
+            // In the menu: the short version, the button below it (the menu keeps its width).
+            let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
                 Label {
-                    Text("Outputs \(pairs.map { model.pairLabel($0) }.joined(separator: ", ")) muted for safety: the level went over \(String(format: "%+.0f", model.safetyLimitDB)) dBFS (feedback? a plugin?). Find the cause, then let them play again.")
+                    (compact ? Text("Outputs \(outputs) muted for safety (over \(limit) dBFS).") : full)
+                        .lineLimit(compact ? 2 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "exclamationmark.octagon.fill")
                 }
                 .font(compact ? .caption : .callout)
                 .foregroundStyle(.red)
-                Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(full)
                 Button("Let play again") { model.releaseSafetyMute() }
                     .controlSize(compact ? .small : .regular)
                     .help("Let the outputs play again (they go silent again if the level goes over the limit)")
             }
             .padding(compact ? 6 : 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.red.opacity(0.12)))
         }
     }

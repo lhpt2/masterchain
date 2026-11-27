@@ -794,3 +794,6 @@
 "In %@, silent: it would feed back – click: out" = "In %@, stumm: würde zurückspeisen – Klick: heraus";
 "%@ – would feed back" = "%@ – würde zurückspeisen";
 "A loopback device's input (BlackHole, a MasterChain device …) that MasterChain also plays on: it would feed MasterChain back into itself." = "Ein Eingang eines Loopback-Geräts (BlackHole, ein MasterChain-Gerät …), auf dem MasterChain auch spielt: Er würde MasterChain in sich selbst zurückspeisen.";
+"Outputs %@ muted for safety (over %@ dBFS)." = "Ausgänge %@ zur Sicherheit stumm (über %@ dBFS).";
+"More" = "Mehr";
+"Less" = "Weniger";

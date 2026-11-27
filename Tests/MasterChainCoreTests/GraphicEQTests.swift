@@ -4,56 +4,47 @@ import XCTest
 final class GraphicEQTests: XCTestCase {
     private let sampleRate = 48_000.0
 
-    func testZeroGainIsIdentity() {
-        XCTAssertEqual(GraphicEQ.peaking(frequency: 1000, gainDB: 0, sampleRate: sampleRate), .identity)
-        XCTAssertTrue(GraphicEQ.sections(gains: [], sampleRate: sampleRate).allSatisfy { $0 == .identity })
+    // The filters are the Rust foundation's (tested there, core/src/eq.rs); here the curve the
+    // app draws from them.
+
+    private func curve(_ profile: EQProfile, _ frequencies: [Double], sampleRate: Double = 48_000) -> [Double] {
+        GraphicEQ.curve(profile, at: frequencies, sampleRate: sampleRate)
     }
 
-    func testPeakingGainAtCenterFrequency() {
-        for gain in [-12.0, -6, 3, 12] {
-            let filter = GraphicEQ.peaking(frequency: 1000, gainDB: gain, sampleRate: sampleRate)
-            XCTAssertEqual(filter.magnitudeDB(at: 1000, sampleRate: sampleRate), gain, accuracy: 0.01)
-        }
+    func testFlatIsZero() {
+        XCTAssertTrue(curve(EQProfile(name: "x"), [20, 1000, 16000]).allSatisfy { abs($0) < 1e-9 })
     }
 
-    func testPeakingLeavesDistantFrequenciesAlone() {
-        let filter = GraphicEQ.peaking(frequency: 1000, gainDB: 12, sampleRate: sampleRate)
-        XCTAssertEqual(filter.magnitudeDB(at: 20, sampleRate: sampleRate), 0, accuracy: 0.2)
-        XCTAssertEqual(filter.magnitudeDB(at: 16000, sampleRate: sampleRate), 0, accuracy: 0.5)
+    func testGainAtTheBandCenterAndThePreamp() {
+        var gains = Array(repeating: 0.0, count: GraphicEQ.bandCount)
+        gains[5] = 12 // 1 kHz
+        let response = curve(EQProfile(name: "x", gains: gains, preamp: -3), [1000, 20])
+        XCTAssertEqual(response[0], 9, accuracy: 0.05)
+        XCTAssertEqual(response[1], -3, accuracy: 0.2)
     }
 
     func testGainsAreClamped() {
-        let clamped = GraphicEQ.sections(gains: [40], sampleRate: sampleRate)
-        XCTAssertEqual(clamped[0].magnitudeDB(at: 31, sampleRate: sampleRate), 12, accuracy: 0.05)
-    }
-
-    func testTopBandIsStableAtLowSampleRates() {
-        // 16 kHz is Nyquist at 32 kHz; the filter must still be valid.
-        let filter = GraphicEQ.peaking(frequency: 16000, gainDB: 6, sampleRate: 32_000)
-        XCTAssertTrue([filter.b0, filter.b1, filter.b2, filter.a1, filter.a2].allSatisfy(\.isFinite))
-        // Poles inside the unit circle: |a2| < 1 and |a1| < 1 + a2.
-        XCTAssertLessThan(abs(filter.a2), 1)
-        XCTAssertLessThan(abs(filter.a1), 1 + filter.a2)
+        var gains = Array(repeating: 0.0, count: GraphicEQ.bandCount)
+        gains[0] = 40
+        XCTAssertEqual(curve(EQProfile(name: "x", gains: gains), [31])[0], 12, accuracy: 0.1)
     }
 
     func testHigherQIsNarrower() {
-        // Half an octave above 1 kHz, a narrow filter has much less effect than a wide one.
-        let wide = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 0.5, sampleRate: sampleRate)
-        let narrow = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 6, sampleRate: sampleRate)
+        var gains = Array(repeating: 0.0, count: GraphicEQ.bandCount)
+        gains[5] = 12
+        var wide = EQProfile(name: "w", gains: gains)
+        wide.qs[5] = 0.5
+        var narrow = EQProfile(name: "n", gains: gains)
+        narrow.qs[5] = 6
         let f = 1000 * pow(2, 0.5)
-        XCTAssertGreaterThan(wide.magnitudeDB(at: f, sampleRate: sampleRate), 9)
-        XCTAssertLessThan(narrow.magnitudeDB(at: f, sampleRate: sampleRate), 3)
-        // Both still reach the full gain at the center.
-        XCTAssertEqual(narrow.magnitudeDB(at: 1000, sampleRate: sampleRate), 12, accuracy: 0.01)
+        XCTAssertGreaterThan(curve(wide, [f])[0], 9)
+        XCTAssertLessThan(curve(narrow, [f])[0], 3)
     }
 
-    func testSectionsUseQPerBandAndClampIt() {
-        var qs = GraphicEQ.defaultQs
-        qs[5] = 100 // clamped to 8
-        let gains = [0, 0, 0, 0, 0, 12, 0, 0, 0, 0.0]
-        let sections = GraphicEQ.sections(gains: gains, qs: qs, sampleRate: sampleRate)
-        let expected = GraphicEQ.peaking(frequency: 1000, gainDB: 12, q: 8, sampleRate: sampleRate)
-        XCTAssertEqual(sections[5], expected)
+    func testTopBandAtALowSampleRate() {
+        var gains = Array(repeating: 0.0, count: GraphicEQ.bandCount)
+        gains[9] = 6
+        XCTAssertTrue(curve(EQProfile(name: "x", gains: gains), [1000, 10000, 15000], sampleRate: 32_000).allSatisfy(\.isFinite))
     }
 
     func testBandwidthInOctaves() {

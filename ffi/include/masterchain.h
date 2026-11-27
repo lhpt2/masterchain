@@ -42,6 +42,14 @@ void mc_eq_process(McEq *eq, float *left, float *right, size_t frames);
 /* Releases the app's handle; chains that still use the EQ keep it until they are replaced. */
 void mc_eq_free(McEq *eq);
 
+/* The EQ's response in dB, its preamp included, at `count` frequencies (into `out`): its curve.
+ * `gains`/`qs`: `bands` values each (NULL or missing bands: flat, default Q). */
+void mc_eq_curve(const double *gains, const double *qs, size_t bands, double preamp, double sample_rate,
+                 const double *frequencies, double *out, size_t count);
+
+/* A volume slider's level (0…1) as a linear gain: squared (0.5 ≈ -12 dB). */
+float mc_volume_gain(double level);
+
 /* --- Effect chains ------------------------------------------------------------------------
  * Per effect: its gain staging and meters (a stage the app keeps and reads), and what it is –
  * an EQ or JSFX effect of this library, or the app's own processing (Audio Units). */

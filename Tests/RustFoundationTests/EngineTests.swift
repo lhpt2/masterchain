@@ -76,11 +76,10 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(left, 0.1, accuracy: 1e-4)
     }
 
-    func testChainWithEQStageAndAuxOutput() throws {
+    func testChainWithEQStage() throws {
         let engine = try XCTUnwrap(mc_engine_new(channels, nil, nil))
         defer { mc_engine_free(engine) }
         mc_engine_set_routes(engine, [ChannelSource.left.rawValue, ChannelSource.right.rawValue, 0, 0], channels)
-        mc_engine_set_follows(engine, [-1, 0] as [Int16], 2) // 3/4 follows 1/2
         mc_engine_set_sample_rate(engine, 48_000)
         let eq = try XCTUnwrap(mc_eq_new(nil, nil, 0, 48_000)) // flat
         let stage = try XCTUnwrap(mc_stage_new(-6, 0))
@@ -92,7 +91,6 @@ final class EngineTests: XCTestCase {
         let out = run(engine)
         let gain = GraphicEQ.decibelsToGain(-6)
         XCTAssertEqual(out[0][0], 0.5 * gain, accuracy: 1e-5)
-        XCTAssertEqual(out[2][0], 0.5 * gain, accuracy: 1e-5) // the aux output, after the chain
         XCTAssertEqual(mc_stage_input_peak(stage), 0.5 * gain, accuracy: 1e-5)
     }
 }
@@ -105,7 +103,7 @@ final class EQTests: XCTestCase {
         let qs = GraphicEQ.defaultQs
         let eq = try XCTUnwrap(mc_eq_new(gains, qs, 0, sampleRate))
         defer { mc_eq_free(eq) }
-        let sections = GraphicEQ.sections(gains: gains, qs: qs, sampleRate: sampleRate)
+        let profile = EQProfile(name: "x", gains: gains, qs: qs)
         for frequency in [63.0, 1000, 4000] {
             let n = Int(sampleRate) // 1 s: settled in the second half
             var left = (0..<n).map { Float(sin(2 * Double.pi * frequency * Double($0) / sampleRate)) }
@@ -114,7 +112,7 @@ final class EQTests: XCTestCase {
             // The amplitude from the RMS (sampled peaks miss the crest at high frequencies).
             let settled = left[(n / 2)...]
             let rms = sqrt(settled.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(settled.count))
-            let expected = GraphicEQ.magnitudeDB(sections, at: frequency, sampleRate: sampleRate)
+            let expected = GraphicEQ.curve(profile, at: [frequency], sampleRate: sampleRate)[0]
             XCTAssertEqual(20 * log10(rms * 2.0.squareRoot()), expected, accuracy: 0.05, "\(frequency) Hz")
         }
     }

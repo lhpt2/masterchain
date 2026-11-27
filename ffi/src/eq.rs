@@ -120,6 +120,44 @@ pub unsafe extern "C" fn mc_eq_free(eq: *mut McEq) {
     })
 }
 
+/// The EQ's response in dB, its preamp included, at `count` frequencies (into `out`): what the
+/// app draws as its curve. `gains`/`qs`: `bands` values each (missing bands flat).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_eq_curve(
+    gains: *const f64,
+    qs: *const f64,
+    bands: usize,
+    preamp: f64,
+    sample_rate: f64,
+    frequencies: *const f64,
+    out: *mut f64,
+    count: usize,
+) {
+    guarded((), || {
+        if frequencies.is_null() || out.is_null() || sample_rate <= 0.0 {
+            return;
+        }
+        let values = |p: *const f64| if p.is_null() { Vec::new() } else { std::slice::from_raw_parts(p, bands.min(BAND_COUNT)).to_vec() };
+        let mut profile = EqProfile::flat(uuid::Uuid::nil());
+        profile.gains = values(gains);
+        let qs = values(qs);
+        if !qs.is_empty() {
+            profile.qs = qs;
+        }
+        profile.preamp = preamp;
+        let sections = profile.sections(sample_rate);
+        let frequencies = std::slice::from_raw_parts(frequencies, count);
+        let out = std::slice::from_raw_parts_mut(out, count);
+        for (value, frequency) in out.iter_mut().zip(frequencies) {
+            *value = sections.iter().map(|s| s.magnitude_db(*frequency, sample_rate)).sum::<f64>() + preamp;
+        }
+    })
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,3 +198,24 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod curve_tests {
+    use super::*;
+
+    #[test]
+    fn the_curve_has_the_gains_at_the_band_centers_and_the_preamp() {
+        let mut gains = [0.0; BAND_COUNT];
+        gains[5] = 12.0; // 1 kHz
+        gains[0] = 40.0; // clamped to 12
+        let frequencies = [31.0, 1000.0, 20.0];
+        let mut out = [0.0; 3];
+        unsafe { mc_eq_curve(gains.as_ptr(), std::ptr::null(), BAND_COUNT, -3.0, 48_000.0, frequencies.as_ptr(), out.as_mut_ptr(), 3) };
+        assert!((out[0] - 9.0).abs() < 0.2, "{out:?}");
+        assert!((out[1] - 9.0).abs() < 0.2, "{out:?}");
+        unsafe { mc_eq_curve(std::ptr::null(), std::ptr::null(), 0, 0.0, 48_000.0, frequencies.as_ptr(), out.as_mut_ptr(), 3) };
+        assert!(out.iter().all(|v| v.abs() < 1e-9));
+        assert!((crate::mc_volume_gain(0.5) - 0.25).abs() < 1e-6);
+    }
+}
+

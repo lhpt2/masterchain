@@ -1,28 +1,5 @@
 import Foundation
-
-/// Coefficients of one second-order IIR section (normalized, a0 = 1).
-public struct Biquad: Equatable, Sendable {
-    public var b0, b1, b2, a1, a2: Double
-
-    public init(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {
-        (self.b0, self.b1, self.b2, self.a1, self.a2) = (b0, b1, b2, a1, a2)
-    }
-
-    /// Passes the signal through unchanged.
-    public static let identity = Biquad(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0)
-
-    /// Magnitude response in dB at `frequency`.
-    public func magnitudeDB(at frequency: Double, sampleRate: Double) -> Double {
-        let w = 2 * Double.pi * frequency / sampleRate
-        // H(e^jw) = (b0 + b1 e^-jw + b2 e^-2jw) / (1 + a1 e^-jw + a2 e^-2jw)
-        let numRe = b0 + b1 * cos(w) + b2 * cos(2 * w)
-        let numIm = -(b1 * sin(w) + b2 * sin(2 * w))
-        let denRe = 1 + a1 * cos(w) + a2 * cos(2 * w)
-        let denIm = -(a1 * sin(w) + a2 * sin(2 * w))
-        let magnitude = sqrt((numRe * numRe + numIm * numIm) / (denRe * denRe + denIm * denIm))
-        return 20 * log10(max(magnitude, 1e-12))
-    }
-}
+import MasterChainRust
 
 /// A 10-band graphic equalizer: one peaking filter per octave band.
 public enum GraphicEQ {
@@ -40,42 +17,21 @@ public enum GraphicEQ {
         q.isFinite ? min(max(q, qRange.lowerBound), qRange.upperBound) : Self.q
     }
 
-    /// Peaking filter from Robert Bristow-Johnson's "Audio EQ Cookbook".
-    public static func peaking(frequency: Double, gainDB: Double, q: Double = q, sampleRate: Double) -> Biquad {
-        guard gainDB != 0, sampleRate > 0 else { return .identity }
-        // Keep the center frequency safely below Nyquist (e.g. 16 kHz band at 32 kHz).
-        let f = min(frequency, sampleRate * 0.45)
-        let a = pow(10, gainDB / 40)
-        let w0 = 2 * Double.pi * f / sampleRate
-        let alpha = sin(w0) / (2 * q)
-        let cosW0 = cos(w0)
-        let a0 = 1 + alpha / a
-        return Biquad(b0: (1 + alpha * a) / a0,
-                      b1: (-2 * cosW0) / a0,
-                      b2: (1 - alpha * a) / a0,
-                      a1: (-2 * cosW0) / a0,
-                      a2: (1 - alpha / a) / a0)
-    }
-
-    /// One section per band. Missing gains count as 0 dB, missing Qs as the default Q;
-    /// values are clamped to `gainRange` and `qRange`.
-    public static func sections(gains: [Double], qs: [Double] = defaultQs, sampleRate: Double) -> [Biquad] {
-        (0..<bandCount).map { band in
-            let gain = band < gains.count ? min(max(gains[band], gainRange.lowerBound), gainRange.upperBound) : 0
-            let q = band < qs.count ? clampQ(qs[band]) : Self.q
-            return peaking(frequency: frequencies[band], gainDB: gain, q: q, sampleRate: sampleRate)
+    /// The response in dB, the preamp included, at these frequencies – the curve drawn. The
+    /// filters are the Rust foundation's (`masterchain_core::eq`), the same that run.
+    public static func curve(_ profile: EQProfile, at frequencies: [Double], sampleRate: Double) -> [Double] {
+        var out = [Double](repeating: 0, count: frequencies.count)
+        out.withUnsafeMutableBufferPointer { buffer in
+            mc_eq_curve(profile.gains, profile.qs, min(profile.gains.count, profile.qs.count), profile.preamp,
+                        sampleRate, frequencies, buffer.baseAddress, frequencies.count)
         }
+        return out
     }
 
     /// Bandwidth in octaves for a peaking filter's Q (for display).
     public static func bandwidthInOctaves(q: Double) -> Double {
         // From Q = sqrt(2^N) / (2^N - 1), solved for N.
         2 / log(2) * asinh(1 / (2 * clampQ(q)))
-    }
-
-    /// Overall magnitude response in dB (sum of all sections), e.g. to draw the curve.
-    public static func magnitudeDB(_ sections: [Biquad], at frequency: Double, sampleRate: Double) -> Double {
-        sections.reduce(0) { $0 + $1.magnitudeDB(at: frequency, sampleRate: sampleRate) }
     }
 
     /// Linear gain of a level in dB.

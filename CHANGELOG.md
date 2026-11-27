@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- The EQ's curve and the volume sliders' gain come from the Rust foundation (`mc_eq_curve`,
+  `mc_volume_gain`): the filters drawn are the ones that run; the Swift copy of the filter math
+  (biquads, sections, response) is gone. The Swift tests call a function the cleanup had removed
+  no more (`mc_engine_set_follows`).
 - What the mixer does to the mixes as values in `MasterChainCore` (`MixOperations.swift`: move a
   source, order, a mix on a pair, sources without doubles, linked faders, routes when a mix
   goes), with tests; the model applies the result. One `Debouncer` for the delayed saves, the

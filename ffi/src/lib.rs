@@ -26,6 +26,12 @@ pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)
 }
 
+/// A volume slider's level (0…1) as a linear gain (`masterchain_core::volume`: squared).
+#[no_mangle]
+pub extern "C" fn mc_volume_gain(level: f64) -> f32 {
+    guarded(0.0, || masterchain_core::volume::gain_for_level(level))
+}
+
 /// The library's version (static string).
 #[no_mangle]
 pub extern "C" fn mc_version() -> *const c_char {

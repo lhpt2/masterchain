@@ -938,12 +938,12 @@ struct EQCurveView: View {
             }
 
             // Response curve (including preamp).
-            let sections = GraphicEQ.sections(gains: profile.gains, qs: profile.qs, sampleRate: sampleRate)
-            var curve = Path()
             let steps = 200
-            for i in 0...steps {
-                let f = 20 * pow(1000, Double(i) / Double(steps))
-                let db = GraphicEQ.magnitudeDB(sections, at: f, sampleRate: sampleRate) + profile.preamp
+            let frequencies = (0...steps).map { 20 * pow(1000, Double($0) / Double(steps)) }
+            let response = GraphicEQ.curve(profile, at: frequencies, sampleRate: sampleRate)
+            var curve = Path()
+            for (i, f) in frequencies.enumerated() {
+                let db = response[i]
                 let point = CGPoint(x: x(f), y: y(min(max(db, -range), range)))
                 if i == 0 { curve.move(to: point) } else { curve.addLine(to: point) }
             }

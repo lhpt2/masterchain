@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainRust
 
 /// Volume settings of one output pair (1/2, 3/4, …; an odd last channel is its own "pair").
 public struct PairVolume: Codable, Equatable, Sendable {
@@ -27,8 +28,7 @@ public enum Volume {
     /// Maps a slider level to a linear gain. Squared, so the slider feels roughly even
     /// to the ear (0.5 ≈ -12 dB) instead of doing almost nothing in its upper half.
     public static func gain(forLevel level: Double) -> Float {
-        let l = min(max(level, 0), 1)
-        return Float(l * l)
+        mc_volume_gain(level)
     }
 
     public static func pairCount(channelCount: Int) -> Int {

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: deleting a rule in the rules window crashed MasterChain.
 - Faders: ⌥ or ⇧ while dragging moves them ten times finer (from where they are); a detent at
   0 dB (not while fine).
 - VoiceOver: faders, pan and balance, knobs (gains, dry/wet, EQ Q) and sliders (EQ bands, JSFX

@@ -233,7 +233,9 @@ private struct AppRuleRow: View {
             .help("A saved chain the application gets in the mix (when its chain is still empty)")
             Spacer(minLength: 0)
             Button(role: .destructive) {
-                model.appRules.removeAll { $0.id == rule.id }
+                // The ID first: `rule` reads the rules (a binding into them) while they change.
+                let id = rule.id
+                model.appRules.removeAll { $0.id == id }
             } label: {
                 Image(systemName: "trash")
             }

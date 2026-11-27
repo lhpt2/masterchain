@@ -415,7 +415,7 @@ private struct PairNode: View {
     @State private var targeted = false
 
     var body: some View {
-        NodeBox(id: "pair:\(pair)", title: String(localized: "Outputs \(model.pairLabel(pair))"),
+        NodeBox(id: "pair:\(pair)", title: model.outputPairTitle(pair),
                 subtitle: model.effectsLine(pair), color: model.pairColor(pair), targeted: targeted) {
             Image(systemName: "hifispeaker.2").resizable().scaledToFit()
         }

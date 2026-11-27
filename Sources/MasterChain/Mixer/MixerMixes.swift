@@ -305,7 +305,7 @@ struct OutputPairsMenu: View {
                         }
                     }
                 } label: {
-                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    let title = model.outputPairName(pair).map { "\($0) (\(model.pairLabel(pair)))" } ?? String(localized: "Outputs \(model.pairLabel(pair))")
                     if on { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
             }
@@ -320,6 +320,6 @@ struct OutputPairsMenu: View {
     private var outputsTitle: String {
         let pairs = mix.outputPairs.filter { $0 < model.pairCount }
         if pairs.isEmpty { return String(localized: "No outputs") }
-        return pairs.map { model.pairLabel($0) }.joined(separator: ", ")
+        return pairs.map { model.outputPairName($0) ?? model.pairLabel($0) }.joined(separator: ", ")
     }
 }

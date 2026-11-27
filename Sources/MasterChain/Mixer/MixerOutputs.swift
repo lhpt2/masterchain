@@ -70,7 +70,8 @@ struct OutputStrip: View {
             } title: {
                 HStack(spacing: 2) {
                     PairColorDot(pair: pair)
-                    Text(String(localized: "Outputs \(model.pairLabel(pair))"))
+                    Text(model.outputPairTitle(pair))
+                        .help(Text("Outputs \(model.pairLabel(pair))"))
                 }
             }
             // What it plays, right below its name (like the stereo mix's capture menu).
@@ -116,7 +117,7 @@ struct OutputStrip: View {
             FaderArea {
                 VerticalFader(db: volumeDB, range: Self.range,
                               help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
-                              name: String(localized: "Outputs \(model.pairLabel(pair))"),
+                              name: model.outputPairTitle(pair),
                               retroAccent: model.pairColor(pair) ?? .red) { db in
                     let new = level(db)
                     model.updateVolume(for: pair) { $0.level = new }

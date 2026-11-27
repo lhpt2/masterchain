@@ -1,0 +1,403 @@
+import AppKit
+import Carbon.HIToolbox
+import AVFoundation
+import CoreAudio
+import CryptoKit
+import Foundation
+import Observation
+import MasterChainCore
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension RouterModel {
+
+    // MARK: Volume
+
+    var pairCount: Int { Volume.pairCount(channelCount: channelCount) }
+
+    /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
+    /// in the menu, the effects window and the rack (their settings are kept).
+    var activePairs: [Int] {
+        // Routed, or an input mix plays on it.
+        let routed = (0..<pairCount).map { pair in
+            source(for: 2 * pair) != .off || source(for: 2 * pair + 1) != .off || !mixes(onPair: pair).isEmpty
+        }
+        return (0..<pairCount).filter { routed[$0] }
+    }
+
+    /// The pairs with an effect chain shown (the active ones).
+    var chainPairs: [Int] { activePairs }
+
+    /// "1/2", "3/4", …; a mix source's chain by the source's name.
+    func pairLabel(_ pair: Int) -> String {
+        if let mix = mix(ofChain: pair) {
+            return displayName(ofMix: mix.id)
+        }
+        if let index = sourceIndex(ofChain: pair) {
+            let source = mixSources[index]
+            let name = sourceName(source.kind)
+            // A chain of its own: with the mixes it is in.
+            return source.chainKey == source.kind.key ? name : "\(name) (\(mixNames(using: source.chainKey)))"
+        }
+        return Volume.pairLabel(pair: pair, channelCount: channelCount)
+    }
+
+    func volume(for pair: Int) -> PairVolume {
+        pair < pairVolumes.count ? pairVolumes[pair] : PairVolume()
+    }
+
+    func updateVolume(for pair: Int, _ change: (inout PairVolume) -> Void) {
+        ensureRoutes()
+        guard pair < pairVolumes.count else { return }
+        change(&pairVolumes[pair])
+    }
+
+    func loadVolumes() {
+        let saved = (defaults.dictionary(forKey: Keys.volumes) as? [String: Data])?[selectedUID]
+        pairVolumes = Volume.decode(saved, pairCount: pairCount)
+    }
+
+    // MARK: Volume keys
+
+    func openAccessibilitySettings() {
+        MediaKeyTap.requestAccessibilityPermission()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func updateMediaKeyTap(prompt: Bool) {
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+
+        guard volumeKeysEnabled else {
+            mediaKeyTap?.stop()
+            mediaKeyTap = nil
+            needsAccessibilityPermission = false
+            return
+        }
+
+        let tap = mediaKeyTap ?? MediaKeyTap { [weak self] key, isDown, fine in
+            self?.handleVolumeKey(key, isDown: isDown, fine: fine) ?? false
+        }
+        mediaKeyTap = tap
+        if tap.start() {
+            needsAccessibilityPermission = false
+            return
+        }
+
+        // No Accessibility permission yet: ask once, then retry until it is granted.
+        needsAccessibilityPermission = true
+        if prompt { MediaKeyTap.requestAccessibilityPermission() }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.volumeKeysEnabled, MediaKeyTap.hasAccessibilityPermission else { return }
+                self.updateMediaKeyTap(prompt: false)
+            }
+        }
+    }
+
+    /// Returns whether the key was handled (and should not change the system volume).
+    func handleVolumeKey(_ key: VolumeKey, isDown: Bool, fine: Bool) -> Bool {
+        // Outputs nothing is routed to stay as they are (unless set otherwise in Settings).
+        var following = pairVolumes
+        if !volumeKeysChangeIdleOutputs {
+            for pair in following.indices where !pairReceivesAudio(pair) { following[pair].followsVolumeKeys = false }
+        }
+        // Only take over the keys while MasterChain plays and at least one pair follows them.
+        guard isRunning, Volume.summary(following) != nil else { return false }
+        guard isDown else { return true }
+
+        let changed = Volume.apply(key, fine: fine, to: following)
+        pairVolumes = changed.indices.map { pair in
+            var volume = changed[pair]
+            volume.followsVolumeKeys = pairVolumes[pair].followsVolumeKeys
+            return volume
+        }
+        if let summary = Volume.summary(changed) {
+            let labels = changed.indices.filter { changed[$0].followsVolumeKeys }.map(pairLabel)
+            hud.show(level: summary.level, muted: summary.muted, label: labels.joined(separator: " · "))
+        }
+        return true
+    }
+
+    /// The I/O buffer as it runs (frames; 0 while stopped).
+    var runningBufferFrames: Int { isRunning ? Int(router.bufferFrames) : 0 }
+
+    /// The plugins with a latency of their own (frames at the current rate), most first.
+    var latentPlugins: [(id: UUID, frames: Int)] {
+        appliedLatencies.filter { $0.value > 0 }.map { (id: $0.key, frames: $0.value) }.sorted { $0.frames > $1.frames }
+    }
+
+    /// The latency of the longest chain's plugins together (frames).
+    var longestChainLatency: Int {
+        let chains = pairEffects + sourceChains.map(\.effects)
+        return chains.map { chain in chain.filter { !$0.bypassed }.reduce(0) { $0 + (appliedLatencies[$1.id] ?? 0) } }.max() ?? 0
+    }
+
+    /// Settings → Audio: the clock interface to this rate – audio stopped, the rate set, set
+    /// up anew once the interface runs at it (or followed live, if so set).
+    func setClockSampleRate(_ rate: Double, deviceID: AudioObjectID) {
+        guard CA.double(deviceID, kAudioDevicePropertyNominalSampleRate) != rate else { return }
+        guard isRunning, sampleRateRestarts else {
+            CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
+            return
+        }
+        router.stop()
+        CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
+        // Started again once the interface is at the rate (at most two seconds).
+        var tries = 0
+        func startWhenReady() {
+            tries += 1
+            if CA.double(deviceID, kAudioDevicePropertyNominalSampleRate) == rate || tries >= 20 {
+                start()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { startWhenReady() } }
+            }
+        }
+        startWhenReady()
+    }
+
+    /// Whether anything is routed to a pair: one of its channels plays something, or a mix
+    /// plays on it.
+    func pairReceivesAudio(_ pair: Int) -> Bool {
+        let channels = [2 * pair, 2 * pair + 1].filter { $0 < routes.count }
+        return channels.contains { routes[$0] != .off } || !mixes(onPair: pair).isEmpty
+    }
+
+    // MARK: Presets
+
+    /// Where the main mix plays (the other mixes stay where they are).
+    func apply(_ preset: RoutingPreset) {
+        updateMix(defaultMix) { mix in
+            for pair in 0..<pairCount { mix.setRoutes(preset.routes(onPair: pair), onPair: pair) }
+        }
+    }
+
+    var channelCount: Int { min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels) }
+
+    /// The selected interface's output channels MasterChain plays on.
+    var outputChannelCount: Int { channelCount }
+
+    /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
+    func swapChannels(ofPair pair: Int) {
+        let left = 2 * pair
+        let right = left + 1
+        guard right < channelCount else { return }
+        // Each plays what the other did (stereo mix L/R, mono, inputs).
+        let a = source(for: left)
+        let b = source(for: right)
+        setSource(b, for: left)
+        setSource(a, for: right)
+        // The mixes' points: what went to the pair's left goes to its right, and back.
+        for index in mixes(onPair: pair) {
+            let bits = inputMixes[index].routes(onPair: pair)
+            typealias Bit = InputMix.RouteBit
+            var swapped = 0
+            if bits & Bit.leftToLeft != 0 { swapped |= Bit.leftToRight }
+            if bits & Bit.leftToRight != 0 { swapped |= Bit.leftToLeft }
+            if bits & Bit.rightToLeft != 0 { swapped |= Bit.rightToRight }
+            if bits & Bit.rightToRight != 0 { swapped |= Bit.rightToLeft }
+            setMixRoutes(index, onPair: pair, swapped)
+        }
+    }
+
+    func loadRoutes() {
+        let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
+        routes = RoutingStorage.decode(saved, channelCount: channelCount)
+    }
+
+    func toggleRunning() { isRunning ? stop() : start() }
+
+    func start() {
+        errorMessage = nil
+        guard let device = selectedDevice else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        do {
+            combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+            // The MasterChain devices back where they wait while MasterChain runs (handed to the
+            // stereo mix's device when it quit).
+            MasterChainDevices.takeBack(playingOn: StereoRouter.subDevices(of: device.uid)?.main ?? device.uid)
+            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
+            capturing = captureKey
+            pushEffects() // filters depend on the device's sample rate
+            isRunning = true
+            defaults.set(true, forKey: Keys.running)
+            checkSystemOutput()
+            checkInputAccess()
+        } catch {
+            isRunning = false
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func scheduleRestart(reason: String) {
+        if reason == "overloads" {
+            let now = Date()
+            overloadRestarts = overloadRestarts.filter { now.timeIntervalSince($0) < 300 }
+            guard overloadRestarts.count < 2 else { return }
+            overloadRestarts.append(now)
+        }
+        pendingRestart?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isRunning else { return }
+                NSLog("MasterChain: restarting audio (%@)", reason)
+                self.start()
+            }
+        }
+        pendingRestart = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
+    func stop() {
+        pendingRestart?.cancel()
+        router.stop()
+        isRunning = false
+        defaults.set(false, forKey: Keys.running)
+    }
+
+    func refreshDevices() {
+        let previousCount = selectedDevice?.outputChannels
+        syncInterfaceCombination()
+        var devices = CA.outputDevices()
+        // The combination is there even when none of its interfaces is (its channels are
+        // placeholders then): MasterChain keeps playing on it.
+        if let combination = InterfaceCombination.current, !combination.members.isEmpty,
+           !devices.contains(where: { InterfaceCombination.isCombined($0.uid) }) {
+            devices.append(OutputDevice(id: AudioObjectID(kAudioObjectUnknown), uid: InterfaceCombination.uid,
+                                        name: InterfaceCombination.name,
+                                        channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: InterfaceCombination.uid, inputs: false),
+                                        inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: InterfaceCombination.uid, inputs: true)))
+        }
+        // Set only when changed: every setting redraws the whole interface.
+        if devices != self.devices { self.devices = devices }
+        if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
+            loadRoutes()
+            loadVolumes()
+            loadEffects()
+        }
+    }
+
+    func observeDeviceList() {
+        var addr = CA.address(kAudioHardwarePropertyDevices)
+        AudioObjectAddPropertyListenerBlock(CA.system, &addr, .main) { [weak self] _, _ in
+            Task { @MainActor in self?.deviceListChanged() }
+        }
+        // The tap listens to the system output device; follow it when it changes.
+        var output = CA.address(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectAddPropertyListenerBlock(CA.system, &output, .main) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.checkSystemOutput()
+                // Only while following the system output; a chosen device stays.
+                if self.isRunning, self.captureDevice == nil { self.start() }
+            }
+        }
+        checkSystemOutput()
+    }
+
+    func checkSystemOutput() {
+        let sub = CA.defaultOutputDeviceUID().flatMap { CA.aggregateSubDevices(ofUID: $0) }
+        let aggregate = sub != nil
+        if systemOutputIsAggregate != aggregate { systemOutputIsAggregate = aggregate }
+        let candidates = (sub?.uids ?? []).compactMap { uid -> (uid: String, name: String)? in
+            guard let id = CA.deviceID(forUID: uid) else { return nil }
+            return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
+        }
+        let suggestion = candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
+        if suggestedSystemOutput?.uid != suggestion?.uid { suggestedSystemOutput = suggestion }
+    }
+
+    /// Sets the system output to the suggested device (the listener then restarts the tap).
+    func useSuggestedSystemOutput() {
+        guard let suggestion = suggestedSystemOutput else { return }
+        if !CA.setDefaultOutputDevice(uid: suggestion.uid) {
+            errorMessage = String(localized: "The system output could not be changed. Change it in System Settings → Sound.")
+        }
+    }
+
+    /// The combination of interfaces (Settings → Audio): its channels as last seen kept, its
+    /// aggregate device made anew when an interface came or went.
+    func syncInterfaceCombination() {
+        guard var combination = InterfaceCombination.current, !combination.members.isEmpty else { return }
+        let before = combination
+        combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
+        if combination != before { InterfaceCombination.current = combination }
+        if !combination.deviceIsCurrent, let error = combination.apply() { errorMessage = error }
+    }
+
+    /// MasterChain plays on outputs of its own – the channel list of the combination (Settings →
+    /// Audio), with interfaces behind them. The first time: the default output's interface
+    /// behind them, its channels the outputs.
+    func setUpOwnOutputs() {
+        if InterfaceCombination.current?.members.isEmpty ?? true {
+            var combination = InterfaceCombination()
+            // An interface with several outputs (else the default output).
+            let interfaces = devices.filter { !InterfaceCombination.isCombined($0.uid) }
+            if let device = interfaces.first(where: { $0.outputChannels >= 4 })
+                ?? interfaces.first(where: { $0.uid == CA.defaultOutputDeviceUID() }) ?? interfaces.first {
+                combination.members = [.init(uid: device.uid, name: device.name,
+                                             outputNames: device.channelNames, inputNames: device.inputNames)]
+                combination.outputChannels = InterfaceCombination.inOrder(combination.members, inputs: false)
+                combination.inputChannels = InterfaceCombination.inOrder(combination.members, inputs: true)
+            }
+            // One interface: no extra device for other applications.
+            combination.publishesDevice = false
+            InterfaceCombination.current = combination
+        }
+        guard selectedUID != InterfaceCombination.uid else { return }
+        selectedUID = InterfaceCombination.uid
+        defaults.set(InterfaceCombination.uid, forKey: Keys.device)
+        refreshDevices()
+    }
+
+    var interfaceCombinationEdited: Bool {
+        editedInterfaceCombination.map { $0 != (InterfaceCombination.current ?? InterfaceCombination()) } ?? false
+    }
+
+    func applyEditedInterfaceCombination() {
+        guard let edited = editedInterfaceCombination, interfaceCombinationEdited else { return }
+        setInterfaceCombination(edited.members.isEmpty ? nil : edited)
+        editedInterfaceCombination = nil
+    }
+
+    /// Settings → Audio: the combination changed – kept, its device made anew, played on.
+    func setInterfaceCombination(_ combination: InterfaceCombination?) {
+        InterfaceCombination.current = combination
+        if let combination, !combination.members.isEmpty {
+            if let error = combination.apply() { errorMessage = error }
+        } else {
+            InterfaceCombination.destroyDevice()
+        }
+        refreshDevices()
+        if isRunning, InterfaceCombination.isCombined(selectedUID) { start() }
+    }
+
+    func deviceListChanged() {
+        refreshDevices()
+        // Playing on the combination: an interface of it came or went – audio set up anew (the
+        // channels stay where they are, the missing ones placeholders).
+        if isRunning, InterfaceCombination.isCombined(selectedUID) {
+            let present = InterfaceCombination.current?.presentUIDs ?? []
+            if present != combinationPresentAtStart {
+                start()
+                return
+            }
+        }
+        // Interface unplugged → stop cleanly; plugged back in → resume automatically.
+        if isRunning, selectedDevice == nil {
+            router.stop()
+            isRunning = false
+            errorMessage = String(localized: "Output device was disconnected.")
+        } else if !isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
+            start()
+        } else if isRunning, capturing != captureKey {
+            // The chosen capture device was unplugged (system output now) or is back.
+            start()
+        }
+    }
+}

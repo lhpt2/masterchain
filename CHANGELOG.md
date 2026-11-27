@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- `RouterModel` split by subject: `RouterModel.swift` keeps the state (about 1,200 lines instead
+  of 4,500), the rest in `RouterModel+Mixer`, `+Effects`, `+Plugins`, `+Presets`, `+Files`,
+  `+Windows`, `+Outputs`.
 - One window frame for MasterChain's own windows (`AppWindow`: settings, mixer, routing matrix,
   graph, rules) instead of a copy in each.
 - Settings read where they are declared (`Stored.bool/string`), not one by one in the model's

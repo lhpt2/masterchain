@@ -1,0 +1,697 @@
+import AppKit
+import Carbon.HIToolbox
+import AVFoundation
+import CoreAudio
+import CryptoKit
+import Foundation
+import Observation
+import MasterChainCore
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension RouterModel {
+
+    /// The chain index ("pair") of mix source `index` (in `mixSources`).
+    func sourceChain(_ index: Int) -> Int { Self.sourceChainBase + index }
+
+    /// The chain index of a mix's source.
+    func sourceChain(of source: MixSource) -> Int? {
+        mixSources.firstIndex { $0.chainKey == source.chainKey }.map { sourceChain($0) }
+    }
+
+    /// The chains a source in a mix can run through: its shared one, the other chains of the
+    /// same source (by the mixes that use them), and a new one of its own.
+    func chainChoices(for source: MixSource) -> [(key: String?, title: String)] {
+        let own = Set(engineMixes.flatMap(\.sources).filter { $0.kind.key == source.kind.key && $0.chain != nil }.compactMap(\.chain))
+        let others = own.sorted().map { key -> (key: String?, title: String) in
+            (key, String(localized: "Chain of \(mixNames(using: key))"))
+        }
+        return [(nil, String(localized: "Shared chain"))] + others
+    }
+
+    /// The mixes whose sources run through a chain, by name.
+    func mixNames(using chainKey: String) -> String {
+        let names = inputMixes.enumerated().filter { $0.element.sources.contains { $0.chainKey == chainKey } }
+            .map { mixName($0.offset) }
+        return names.joined(separator: ", ")
+    }
+
+    /// Lets a source in a mix run through another chain (`nil`: the shared one; `newOwn`: a
+    /// new, empty one for this mix).
+    func setChain(_ key: String?, newOwn: Bool = false, for source: UUID, in mix: UUID) {
+        updateSource(source, in: mix) { source in
+            source.chain = newOwn ? MixSource.newChainKey(for: source.kind) : key
+        }
+    }
+
+    /// The mix source whose chain this is, if it is one.
+    func sourceIndex(ofChain pair: Int) -> Int? {
+        let index = pair - Self.sourceChainBase
+        return index >= 0 && index < mixSources.count ? index : nil
+    }
+
+    /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
+    static func mixChainKey(_ mixID: UUID) -> String { "mix:" + mixID.uuidString }
+
+    /// The chain index of a mix.
+    func mixChain(of mixID: UUID) -> Int? {
+        return inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
+    }
+
+    /// The mix whose chain this is, if it is one.
+    func mix(ofChain index: Int) -> InputMix? {
+        let m = index - Self.mixChainBase
+        return m >= 0 && m < inputMixes.count && m < EffectEngine.maxMixes ? inputMixes[m] : nil
+    }
+
+    /// The chain indices of all mixes.
+    var mixChainIndices: [Int] {
+        (0..<min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 }
+    }
+
+    /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.
+    func chainKey(ofChain index: Int) -> String? {
+        if let source = sourceIndex(ofChain: index) { return mixSources[source].chainKey }
+        return mix(ofChain: index).map { Self.mixChainKey($0.id) }
+    }
+
+    func sourceChainEntry(_ key: String) -> SourceChain {
+        sourceChains.first { $0.key == key } ?? SourceChain(key: key)
+    }
+
+    func updateSourceChain(_ key: String, _ change: (inout SourceChain) -> Void) {
+        if let index = sourceChains.firstIndex(where: { $0.key == key }) {
+            change(&sourceChains[index])
+        } else {
+            var chain = SourceChain(key: key)
+            change(&chain)
+            sourceChains.append(chain)
+        }
+    }
+
+    /// The chains the effects window offers: the pairs', then the mix sources'.
+    var editorPairs: [Int] {
+        chainPairs + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+    }
+
+    /// A mix source's name: the application's, or the input's.
+    func sourceName(_ kind: MixSource.Kind) -> String {
+        let names = inputNames
+        func input(_ channel: Int) -> String {
+            channel < names.count ? names[channel] : String(localized: "Input \(channel + 1)")
+        }
+        switch kind {
+        case .app(_, let name): return name
+        case .input(let channel): return input(channel)
+        case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
+        case .device(_, let name): return name
+        case .others: return String(localized: "Everything else")
+        }
+    }
+
+    // MARK: Routing of the mixes (menu bar and mixer show the same)
+
+    /// The input mixes (indices) that play on a pair.
+    func mixes(onPair pair: Int) -> [Int] {
+        inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
+    }
+
+    /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
+    func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { mix in
+            if on {
+                if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
+            } else {
+                mix.outputPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
+            }
+        }
+    }
+
+    /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
+    func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
+    }
+
+    /// A mix's name (as in the routing).
+    func mixName(_ index: Int) -> String {
+        guard index < inputMixes.count else { return String(localized: "Mix \(index + 1)") }
+        return displayName(ofMix: inputMixes[index].id)
+    }
+
+    /// The mixes in the mixer's order.
+    var mixerOrder: [UUID] { inputMixes.map(\.id) }
+
+    /// A mix's name: its own, or "Mix n" by its place in the mixer.
+    func displayName(ofMix id: UUID) -> String {
+        let mix = inputMixes.first { $0.id == id }
+        let name = mix?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { return name }
+        return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
+    }
+
+
+    /// The mixes in a new order.
+    func setMixerOrder(_ ids: [UUID]) {
+        let mixes = ids.compactMap { id in inputMixes.first { $0.id == id } }
+        if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
+    }
+
+    /// The mix new applications go to (the stereo mix when the one chosen is gone).
+    var defaultMix: UUID {
+        defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? inputMixes.first?.id ?? UUID()
+    }
+
+    /// The main mix – a mix like the others, which applications without a rule arrive in and
+    /// which plays everything else (what plays in no mix of its own, without a strip). There is
+    /// always one mix at least.
+    func ensureMainMix() {
+        guard mixesLoaded, !ensuringMainMix else { return }
+        ensuringMainMix = true
+        defer { ensuringMainMix = false }
+        // The first one plays on all outputs.
+        if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
+        let main = defaultMix
+        // What plays in no mix of its own plays in the main mix (as it is: no strip of its own,
+        // unity gain), there only.
+        for mix in inputMixes where mix.id != main && mix.sources.contains(where: { $0.kind == .others }) {
+            updateMix(mix.id) { $0.sources.removeAll { $0.kind == .others } }
+        }
+        if let index = inputMixes.firstIndex(where: { $0.id == main }), !inputMixes[index].sources.contains(where: { $0.kind == .others }) {
+            updateMix(main) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        }
+    }
+
+    func launchKey(_ bundleID: String) -> String {
+        let pid = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }?.processIdentifier ?? 0
+        return "default:\(bundleID)#\(pid)"
+    }
+
+
+    /// Applications that started playing (in no mix, without a rule) go to the default mix –
+    /// once per launch (taken out there, they play in the main mix as everything else does).
+    func routeNewApps() {
+        let target = defaultMix
+        guard inputMixes.contains(where: { $0.id == target }) else { return }
+        let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
+        for source in appsInNoMix() {
+            guard case .app(let bundleID, let name) = source.kind, !ruled.contains(bundleID) else { continue }
+            let launch = launchKey(bundleID)
+            guard !appliedRuleLaunches.contains(launch) else { continue }
+            appliedRuleLaunches.insert(launch)
+            addSource(.app(bundleID: bundleID, name: name), to: target)
+        }
+    }
+
+    /// Every change of a mix goes through here (names without spaces at their ends).
+    func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
+        guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        var mix = inputMixes[index]
+        change(&mix)
+        mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
+        inputMixes[index] = mix
+    }
+
+    @discardableResult
+    func addMix() -> UUID? {
+        guard inputMixes.count < InputMix.maxMixes else { return nil }
+        // No name of its own: "Mix n" by its place in the mixer.
+        let mix = InputMix(name: "")
+        inputMixes.append(mix)
+        return mix.id
+    }
+
+    func removeMix(_ id: UUID) {
+        // The last mix stays (there is always a main mix).
+        guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        // Routes that played this mix go off; later mixes move up one place.
+        let shifted = routes.map { source -> ChannelSource in
+            guard let side = source.mixSide else { return source }
+            if side.index == index { return .off }
+            return side.index > index ? .mix(side.index - 1, right: side.right) : source
+        }
+        if shifted != routes { routes = shifted }
+        // The sources' chains stay (for when a source is added again).
+        inputMixes.remove(at: index)
+    }
+
+    func addSource(_ kind: MixSource.Kind, to mix: UUID) {
+        updateMix(mix) { mix in
+            guard !mix.sources.contains(where: { $0.kind.key == kind.key }) else { return }
+            mix.sources.append(MixSource(kind: kind))
+        }
+        if case .app = kind { return }
+        checkInputAccess()
+    }
+
+    /// The mixes a source (by `MixSource.Kind.key`) is in.
+    func mixes(containing key: String) -> [UUID] {
+        inputMixes.filter { $0.sources.contains { $0.kind.key == key } }.map(\.id)
+    }
+
+    /// A source also in another mix: a strip of its own there (its level, pan, mute), the same
+    /// effect chain (it runs once). It stays where it is.
+    func copySource(_ source: MixSource, to target: UUID) {
+        guard source.kind != .others else { return }
+        var copy = source
+        copy.id = UUID()
+        copy.solo = false
+        updateMix(target) { mix in
+            guard !mix.sources.contains(where: { $0.kind.key == source.kind.key }) else { return }
+            mix.sources.append(copy)
+        }
+    }
+
+    /// Links a source's fader with the same source's linked faders in other mixes (or unlinks
+    /// it). Linked, it takes their level.
+    func setGainLinked(_ linked: Bool, source: UUID, in mix: UUID) {
+        let key = inputMixes.first { $0.id == mix }?.sources.first { $0.id == source }?.kind.key
+        let level = key.flatMap { key in
+            inputMixes.flatMap(\.sources).first { $0.kind.key == key && $0.linkedGain && $0.id != source }?.gainDB
+        }
+        updateSource(source, in: mix) { source in
+            source.linkedGain = linked
+            if linked, let level { source.gainDB = level }
+        }
+    }
+
+    func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
+        var changed: MixSource?
+        var before: MixSource?
+        updateMix(mix) { mix in
+            guard let index = mix.sources.firstIndex(where: { $0.id == source }) else { return }
+            before = mix.sources[index]
+            change(&mix.sources[index])
+            changed = mix.sources[index]
+        }
+        // A linked fader moves the same source's linked faders in the other mixes.
+        if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
+            for other in inputMixes where other.id != mix {
+                guard other.sources.contains(where: { $0.kind.key == changed.kind.key && $0.linkedGain && $0.gainDB != changed.gainDB }) else { continue }
+                updateMix(other.id) { other in
+                    for index in other.sources.indices where other.sources[index].kind.key == changed.kind.key && other.sources[index].linkedGain {
+                        other.sources[index].gainDB = changed.gainDB
+                    }
+                }
+            }
+        }
+    }
+
+    /// The applications playing now that are in no mix (they play in "Everything else" of the
+    /// main mix), each with an ID that stays the same per application.
+    func appsInNoMix() -> [MixSource] {
+        // Playing to the output that is captured (not only to a MasterChain device, as a browser
+        // whose tabs all play there). (Capturing every interface: wherever they play.)
+        let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
+        let playing = CA.audioProcessInfos().filter { process in
+            process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
+        }.map(\.bundleID)
+        let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
+        return runningApps().filter { app in
+            !inMixes.contains(app.bundleID) && playing.contains { InputMixStorage.process($0, belongsTo: app.bundleID) }
+        }
+        .map { app in MixSource(id: Self.stableID(app.bundleID), kind: .app(bundleID: app.bundleID, name: app.name)) }
+    }
+
+    /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
+    /// application does output on it (the mixer hides its strip then).
+    func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case .device(let uid, _) = kind else { return false }
+        let now = Date()
+        if now.timeIntervalSince(processesRead.time) > 1 {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+        }
+        let own = getpid()
+        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) { return false }
+        // Core Audio doesn't always name the device a process plays to (an aggregate's sub-device
+        // instead): what MasterChain hears on it counts too, for a few seconds.
+        let peaks = router.takeCaptureMeters("device:\(uid)")
+        if max(peaks.left, peaks.right) > 0.0001 { deviceLastHeard[uid] = now }
+        return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
+    }
+
+    /// An ID derived from a text (the same every time).
+    static func stableID(_ text: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    /// Opens the effect chain of a mix's source in the effects window.
+    func openSourceChain(_ source: MixSource, in mix: UUID) {
+        if let chain = sourceChain(of: source) { showEffectsEditor(pair: chain) }
+    }
+
+    func removeSource(_ source: UUID, from mix: UUID) {
+        updateMix(mix) { $0.sources.removeAll { $0.id == source } }
+    }
+
+    /// Moves a source from one mix to another (with its level, pan and chain). Into a mix that has
+    /// it already: only taken out of the first.
+    func moveSource(_ source: UUID, from mix: UUID, to target: UUID) {
+        guard target != mix, let moved = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) else { return }
+        var mixes = inputMixes
+        if let from = mixes.firstIndex(where: { $0.id == mix }) { mixes[from].sources.removeAll { $0.id == source } }
+        if let to = mixes.firstIndex(where: { $0.id == target }),
+           !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
+            mixes[to].sources.append(moved)
+        }
+        changeMixes { inputMixes = mixes }
+    }
+
+    /// A drop in the mixer: on a mix (`target`), or on the stereo mix (nil). Returns whether it
+    /// did something.
+    @discardableResult
+    func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
+        let target = target ?? defaultMix
+        // A mix dragged by its strip's top: before the mix it is dropped on.
+        if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
+           let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {
+            moveMix(moved, before: target)
+            return true
+        }
+        // ⌘ held while dropping: the source gets a strip there as well (it stays where it was).
+        let duplicates = NSEvent.modifierFlags.contains(.command)
+        var done = false
+        for item in items {
+            switch MixerDrag(item) {
+            case .source(let mix, let source):
+                guard mix != target else { continue }
+                if duplicates, let found = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) {
+                    copySource(found, to: target)
+                } else {
+                    moveSource(source, from: mix, to: target)
+                }
+                done = true
+            case .app(let bundleID, let name):
+                addSource(.app(bundleID: bundleID, name: name), to: target)
+                done = true
+            case nil:
+                continue
+            }
+        }
+        return done
+    }
+
+    /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
+    func mixMeters(_ index: Int) -> (left: Float, right: Float) {
+        falling(router.takeMixMeters(index), key: "mix-\(index)")
+    }
+
+    /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
+    /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
+    func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
+        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else { return (0, 0) }
+        // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
+        let key = source.chainKey
+        let now = Date()
+        let peaks: (left: Float, right: Float)
+        if let cached = sourcePeaks[key], now.timeIntervalSince(cached.time) < 0.02 {
+            peaks = (cached.left, cached.right)
+        } else {
+            peaks = router.takeSourceMeters(index)
+            sourcePeaks[key] = (peaks.left, peaks.right, now)
+        }
+        return falling(peaks, key: "source-\(mix)-\(key)")
+    }
+
+    /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
+    func outputMeters(_ pair: Int) -> (left: Float, right: Float) {
+        let now = Date()
+        if now.timeIntervalSince(channelPeaks.time) > 0.015 {
+            channelPeaks = (router.takeChannelMeters(), now)
+        }
+        let peaks = channelPeaks.peaks
+        let left = 2 * pair < peaks.count ? peaks[2 * pair] : 0
+        let right = 2 * pair + 1 < peaks.count ? peaks[2 * pair + 1] : left
+        return falling((left, right), key: "out-\(pair)")
+    }
+
+    /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes);
+    /// the stereo mix too.
+    func moveMix(_ id: UUID, by step: Int) {
+        var ids = mixerOrder
+        guard let index = ids.firstIndex(of: id) else { return }
+        let target = index + step
+        guard target >= 0, target < ids.count else { return }
+        ids.swapAt(index, target)
+        setMixerOrder(ids)
+    }
+
+    /// A mix put before another one (nil: at the end).
+    func moveMix(_ id: UUID, before other: UUID?) {
+        var ids = mixerOrder
+        guard id != other, let index = ids.firstIndex(of: id) else { return }
+        ids.remove(at: index)
+        let target = other.flatMap { ids.firstIndex(of: $0) } ?? ids.endIndex
+        ids.insert(id, at: target)
+        setMixerOrder(ids)
+    }
+
+    func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
+        let now = Date()
+        let last = mixMeterLevels[key] ?? (0, 0, now)
+        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
+        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
+        mixMeterLevels[key] = (levels.left, levels.right, now)
+        return levels
+    }
+
+    /// Applications that are running now and can be added to a mix (regular apps, not
+    /// MasterChain), by name.
+    func runningApps() -> [(bundleID: String, name: String)] {
+        let own = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (bundleID: String, name: String)? in
+                guard let id = app.bundleIdentifier, id != own, seen.insert(id).inserted else { return nil }
+                return (id, app.localizedName ?? id)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func isAppRunning(_ bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
+    /// The application's icon (also when it isn't running).
+    func appIcon(_ bundleID: String) -> NSImage? {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    /// Makes the MasterChain devices other applications (browser tabs) can play to, on the
+    /// selected interface.
+    func createMasterChainDevices() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        // The interface behind MasterChain's outputs (their clock interface).
+        let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
+        if let error = MasterChainDevices.create(on: hardware) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes the MasterChain devices and makes them anew on the selected interface (same
+    /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
+    func recreateMasterChainDevices() {
+        MasterChainDevices.remove()
+        createMasterChainDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
+            scheduleRestart(reason: "MasterChain devices made anew")
+        }
+    }
+
+    /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
+    func addMasterChainDevice() {
+        guard let interface = selectedDevice?.uid else {
+            errorMessage = String(localized: "Please select an output device.")
+            return
+        }
+        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { errorMessage = error }
+        refreshDevices()
+    }
+
+    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
+    /// that UID is there again).
+    func removeMasterChainDevice(_ uid: String) {
+        MasterChainDevices.removeAdded(uid)
+        refreshDevices()
+        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+            scheduleRestart(reason: "MasterChain device removed")
+        }
+    }
+
+    /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
+    func renameMasterChainDevice(_ uid: String, to name: String) {
+        let result = MasterChainDevices.rename(uid, to: name)
+        if let error = result.error { errorMessage = error }
+        let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
+        func renamed(_ mix: InputMix) -> InputMix {
+            var mix = mix
+            for index in mix.sources.indices {
+                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
+                    mix.sources[index].kind = .device(uid: uid, name: newName)
+                }
+            }
+            return mix
+        }
+        inputMixes = inputMixes.map(renamed)
+        refreshDevices()
+        // Renamed in place: nothing else changes. Made anew (another device for Core Audio,
+        // the same UID): its taps take it again live – audio is set up anew only if Core Audio
+        // doesn't take that.
+        if result.madeAnew, isRunning, !router.retapDevice(uid) {
+            scheduleRestart(reason: "MasterChain device renamed")
+        }
+    }
+
+    /// Diagnosis: a capture's level after its chain (left, right; linear).
+    func captureLevel(_ key: String) -> (Float, Float) {
+        guard let source = mixSources.first(where: { $0.kind.key == key }) else { return (0, 0) }
+        let probe = MixSource(kind: source.kind, chain: source.chainKey == source.kind.key ? nil : source.chainKey)
+        let levels = sourceMeters(probe, in: Self.diagnosisMix)
+        return (levels.left, levels.right)
+    }
+
+    /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
+    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
+
+    /// A fader's height in a panel of this height at this share (at least 120 points).
+    static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
+        let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+        // Low panels (the overview's mixer) get short faders rather than strips cut at the bottom.
+        return max(40, panel * CGFloat(share) - faderControlsHeight)
+    }
+
+    /// The share that gives a fader this height in a panel of this height.
+    static func mixerFaderShare(height: CGFloat, panel: CGFloat) -> Double {
+        guard panel > 0 else { return defaultMixerFaderShare }
+        let share = Double((height + faderControlsHeight) / panel)
+        return min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
+    }
+
+    /// A strip's width: the one it was given, or `default`.
+    func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
+        mixerStripWidths[key].map { CGFloat($0) } ?? width
+    }
+
+    /// A strip's width (nil: its usual one).
+    func setMixerStripWidth(_ width: Double?, for key: String) {
+        mixerStripWidths[key] = width
+    }
+
+    func resetMixerStripWidths() {
+        mixerStripWidths = [:]
+    }
+
+    /// An effect whose latency changed since: its dry signal follows at once – after a chain
+    /// rebuild when it had none before (the delay line is made then).
+    func followLatencies() {
+        guard isRunning else { return }
+        // Only effects that are blended with their dry signal: at 100 % wet the latency
+        // doesn't matter (and a change of dry/wet sets the chains up anew anyway).
+        let blended = Set((pairEffects + sourceChains.map(\.effects)).flatMap { $0 }.filter { $0.wet < 1 && !$0.bypassed }.map(\.id))
+        guard !blended.isEmpty else { return }
+        let rate = router.sampleRate
+        var rebuild = false
+        for (id, node) in effectNodes where blended.contains(id) {
+            let latency = node.latencyFrames(sampleRate: rate)
+            let before = appliedLatencies[id] ?? 0
+            guard latency != before else { continue }
+            node.setLatency(latency)
+            appliedLatencies[id] = latency
+            if before == 0, latency > 0 { rebuild = true }
+        }
+        if rebuild { pushEffects() }
+    }
+
+    /// Every plugin view in the mixer shown again.
+    func resetMixerViews() {
+        mixerHiddenViews = []
+    }
+
+    /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
+    func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
+        !mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
+    }
+
+    func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
+        let key = "\(strip.uuidString)/\(slotID.uuidString)"
+        if shown { mixerHiddenViews.remove(key) } else { mixerHiddenViews.insert(key) }
+    }
+
+    /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
+    /// graphics, an Audio Unit's interface (not with "Reduce graphics load").
+    func hasMixerView(_ slot: EffectSlot) -> Bool {
+        switch slot.kind {
+        case .eq(let profileID): return eqProfile(profileID) != nil
+        case .jsfx:
+            #if JSFX_GRAPHICS
+            return jsfxInfo(slot.id)?.hasGraphics == true
+            #else
+            return false
+            #endif
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return audioUnit(slot.id) != nil && !reduceGraphics
+            #else
+            return false
+            #endif
+        }
+    }
+
+    /// Columns of plugins with their graphics on top, the mixer below.
+    func showOverview() {
+        overviewWindow.show(model: self)
+    }
+
+    /// The overview as an overlay over everything (like Spotlight), or hidden again.
+    func toggleOverviewOverlay() {
+        overviewWindow.toggleOverlay(model: self)
+    }
+
+    func updateOverviewHotKey() {
+        overviewHotKey?.unregister()
+        overviewHotKey = nil
+        guard overviewHotKeyEnabled else { return }
+        overviewHotKey = GlobalHotKey(keyCode: overviewShortcut.keyCode, modifiers: overviewShortcut.carbonModifiers) { [weak self] in
+            self?.toggleOverviewOverlay()
+        }
+    }
+
+    func showRules() {
+        rulesWindow.show(model: self)
+    }
+
+    func showMixer() {
+        mixerWindow.show(model: self)
+    }
+
+    /// All settings in one window, by category.
+    func showSettings() {
+        settingsWindow.show(model: self)
+    }
+
+    /// The routing as a matrix (as in REAPER): sources down, output channels across.
+    func showRoutingMatrix() {
+        matrixWindow.show(model: self)
+    }
+
+    /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
+    func showGraph() {
+        graphWindow.show(model: self)
+    }
+
+    /// Current input and output peak levels (linear) of a running effect.
+    func meterLevels(_ slotID: UUID) -> (input: Float, output: Float)? {
+        guard let node = effectNodes[slotID] else { return nil }
+        return (node.inputPeak, node.outputPeak)
+    }
+}

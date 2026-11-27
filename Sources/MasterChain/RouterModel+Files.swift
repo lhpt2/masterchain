@@ -1,0 +1,681 @@
+import AppKit
+import Carbon.HIToolbox
+import AVFoundation
+import CoreAudio
+import CryptoKit
+import Foundation
+import Observation
+import MasterChainCore
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension RouterModel {
+
+    // MARK: Saved chains (like REAPER's FX chains)
+
+    // MARK: MasterChain scenes (everything in one preset)
+
+    /// ~/Library/Application Support/MasterChain/scenes (earlier "Scenes" or "States" folders
+    /// are renamed on first use).
+    var scenesFolder: URL {
+        AppFolders.folder("scenes", former: ["Scenes", "States"])
+    }
+
+    /// Name of the state last loaded or saved on the selected interface (shown in the menu).
+    var currentScene: String? {
+        _ = fileRevision
+        return (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
+    }
+
+    func setCurrentScene(_ name: String?) {
+        var all = defaults.dictionary(forKey: Keys.currentStates) as? [String: String] ?? [:]
+        all[selectedUID] = name
+        defaults.set(all, forKey: Keys.currentStates)
+        var prints = defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String] ?? [:]
+        prints[selectedUID] = name == nil ? nil : sceneFingerprint()
+        defaults.set(prints, forKey: Keys.sceneFingerprints)
+        fileRevision += 1
+    }
+
+    /// Whether a scene file holds only settings (see `exportSettings`).
+    func isSettingsScene(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url) else { return false }
+        // Written with sorted keys and pretty-printed; cheaper than decoding the whole scene.
+        return String(decoding: data, as: UTF8.self).contains("\"settingsOnly\" : true")
+    }
+
+    func savedScenes() -> [(name: String, url: URL)] {
+        _ = fileRevision
+        let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == MasterChainScene.fileExtension }
+            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    // MARK: Settings as a scene
+
+    /// MasterChain's settings now (the settings window's).
+    func currentSettings() -> MasterChainScene.Settings {
+        var settings = MasterChainScene.Settings()
+        settings.volumeKeys = volumeKeysEnabled
+        settings.distinctColors = distinctColors
+        settings.showsAllOutputs = defaults.bool(forKey: "routingShowsAllOutputs")
+        settings.unlinkStereoPairs = defaults.bool(forKey: "routingMatrixSinglePoints")
+        settings.mixerFaderShare = mixerFaderShare
+        settings.mixerShowsIdleDevices = defaults.bool(forKey: "mixerShowsIdleDevices")
+        settings.hideNonAudioJSFX = hideNonAudioJSFX
+        settings.hideGraphicsOnlyJSFX = hideGraphicsOnlyJSFX
+        settings.hideAppleAudioUnits = defaults.bool(forKey: "hideAppleAudioUnits")
+        settings.effectsWindowCurveHeight = defaults.object(forKey: "effectsWindowCurveHeight") as? Double
+        settings.jsfxFolders = jsfxFolders
+        settings.saveWindowsWithChains = saveWindowsWithChains
+        settings.restoreWindowsWithChains = restoreWindowsWithChains
+        settings.rackWindowsWithChains = rackWindowsWithChains
+        settings.sceneIncludesWindows = sceneIncludesWindows
+        settings.sceneIncludesDisplay = sceneIncludesDisplay
+        settings.language = AppLanguage.current == .system ? "" : AppLanguage.current.rawValue
+        return settings
+    }
+
+    /// Takes the settings from a scene file: its settings, display settings and colors – nothing
+    /// of its routing, volumes, chains or mixes.
+    func applySettings(from scene: MasterChainScene) {
+        if let display = scene.display {
+            glassWindows = display.glassWindows
+            minimalTitleBars = display.minimalTitleBars
+            reduceGraphics = display.reduceGraphics
+            showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+        }
+        colorCodePairs = scene.colorCoding
+        pairColors = scene.pairColors
+        guard let settings = scene.settings else { return }
+        if let value = settings.volumeKeys { volumeKeysEnabled = value }
+        if let value = settings.distinctColors { distinctColors = value }
+        if let value = settings.showsAllOutputs { defaults.set(value, forKey: "routingShowsAllOutputs") }
+        if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: "routingMatrixSinglePoints") }
+        if let value = settings.mixerFaderShare { mixerFaderShare = value }
+        if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: "mixerShowsIdleDevices") }
+        if let value = settings.hideNonAudioJSFX { hideNonAudioJSFX = value }
+        if let value = settings.hideGraphicsOnlyJSFX { hideGraphicsOnlyJSFX = value }
+        if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: "hideAppleAudioUnits") }
+        if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: "effectsWindowCurveHeight") }
+        if let value = settings.jsfxFolders, value != jsfxFolders { jsfxFolders = value }
+        if let value = settings.saveWindowsWithChains { saveWindowsWithChains = value }
+        if let value = settings.restoreWindowsWithChains { restoreWindowsWithChains = value }
+        if let value = settings.rackWindowsWithChains { rackWindowsWithChains = value }
+        if let value = settings.sceneIncludesWindows { sceneIncludesWindows = value }
+        if let value = settings.sceneIncludesDisplay { sceneIncludesDisplay = value }
+        if let value = settings.language { (AppLanguage(rawValue: value) ?? .system).choose() }
+    }
+
+    /// Saves MasterChain's settings as a settings scene (in the scenes folder, or where you
+    /// choose): only the settings, display settings and colors – no routing, volumes, chains or
+    /// mixes. Loading it (Scene menu, or "Import settings") changes only the settings.
+    func exportSettings() {
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export settings")
+        panel.message = String(localized: "Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes.")
+        panel.nameFieldStringValue = MasterChainScene.fileName(for: String(localized: "MasterChain settings"))
+        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        panel.directoryURL = scenesFolder
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var scene = MasterChainScene(name: url.deletingPathExtension().lastPathComponent, deviceName: "",
+                                     routes: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
+                                     colorCoding: colorCodePairs, pairColors: pairColors,
+                                     display: MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
+                                                                       reduceGraphics: reduceGraphics,
+                                                                       showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue))
+        scene.settings = currentSettings()
+        scene.channelNames = ChannelNaming.exported
+        scene.settingsOnly = true
+        do {
+            try scene.encoded().write(to: url, options: .atomic)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Takes only the settings from a scene file (a settings scene, or any scene: its display
+    /// settings and colors); the routing, volumes, chains and mixes stay as they are.
+    func importSettings() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import settings")
+        panel.message = String(localized: "Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are.")
+        panel.allowedContentTypes = [UTType(filenameExtension: MasterChainScene.fileExtension)].compactMap { $0 }
+        panel.directoryURL = scenesFolder
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            applySettings(from: try MasterChainScene.decode(Data(contentsOf: url)))
+        } catch {
+            errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
+        }
+    }
+
+    /// Asks for a name and saves the whole setup of the selected interface.
+    func saveScene() {
+        guard let device = selectedDevice else { return }
+        // What to save: as chosen last time (at first: all, the windows and display as set).
+        let last = (defaults.stringArray(forKey: "sceneSaveParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
+            ?? Set(ScenePart.allCases.filter { ($0 != .windows || sceneIncludesWindows) && ($0 != .display || sceneIncludesDisplay) })
+        guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
+                                                 message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
+                                                 name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
+                                                 button: String(localized: "Save")),
+              let name = choice.name else { return }
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneSaveParts")
+        let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
+        if FileManager.default.fileExists(atPath: url.path),
+           !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
+        captureAudioUnitStates()
+        captureJSFXStates()
+        var state = sceneSnapshot(name: name, deviceName: device.name, withWindows: choice.parts.contains(.windows))
+        if !choice.parts.contains(.display) { state.display = nil }
+        if !choice.parts.contains(.mixer) { state.mixer = nil }
+        if !choice.parts.contains(.capture) { state.capture = nil }
+        if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
+        if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
+        state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
+        do {
+            try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+            try state.encoded().write(to: url, options: .atomic)
+            setCurrentScene(name)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The current setup as a scene.
+    func sceneSnapshot(name: String, deviceName: String, withWindows: Bool) -> MasterChainScene {
+        let windows = withWindows ? jsfxGraphicsWindows : [:]
+        return MasterChainScene(
+            name: name, deviceName: deviceName,
+            routes: routes.map { Int($0.rawValue) },
+            volumes: (0..<pairCount).map { volume(for: $0) },
+            chains: (0..<pairCount).map { pair in
+                ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
+                            window: { windows[$0]?.windowState })
+            },
+            chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
+            autoGain: (0..<pairCount).map { isAutoGainOn($0) },
+            colorCoding: colorCodePairs, pairColors: pairColors,
+            racks: withWindows ? openRackStates() : nil,
+            display: sceneIncludesDisplay
+                ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
+                                           reduceGraphics: reduceGraphics,
+                                           showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
+                : nil,
+            capture: MasterChainScene.Capture(uid: captureUID,
+                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")),
+            mixer: mixerSnapshot(windows: windows))
+    }
+
+    /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
+    func mixerSnapshot(windows: [UUID: any EffectWindow]) -> MasterChainScene.Mixer {
+        // The sources' chains and the mixes' own.
+        let keys = Set(inputMixes.flatMap(\.sources).map(\.chainKey))
+            .union(inputMixes.map { Self.mixChainKey($0.id) })
+        let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
+            MasterChainScene.SourceChainPreset(
+                key: chain.key,
+                chain: ChainPreset(name: chain.key, chain: chain.effects, profiles: eqProfiles,
+                                   window: { windows[$0]?.windowState }),
+                bypassed: chain.bypassed, autoGain: chain.autoGain)
+        }
+        return MasterChainScene.Mixer(mixes: inputMixes, chains: chains,
+                                      inputGains: sourceInputGains.filter { keys.contains($0.key) })
+    }
+
+    /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
+    /// slots; the chains it doesn't have stay for sources added later). Returns the new slots.
+    func applyMixer(_ mixer: MasterChainScene.Mixer) -> [EffectSlot] {
+        for source in mixSources { for slot in sourceChainEntry(source.chainKey).effects { forgetOpenWindow(slot.id) } }
+        var chains = sourceChains
+        var slots: [EffectSlot] = []
+        for saved in mixer.chains {
+            let result = saved.chain.instantiate()
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            slots += result.slots
+            chains.removeAll { $0.key == saved.key }
+            chains.append(SourceChain(key: saved.key, effects: result.slots, bypassed: saved.bypassed, autoGain: saved.autoGain))
+        }
+        changeMixes {
+            sourceChains = chains
+            inputMixes = Array(mixer.mixes.prefix(InputMix.maxMixes))
+        }
+        // The scene's sources' input gains (the others' stay).
+        let keys = Set(mixer.chains.map(\.key)).union(mixer.mixes.flatMap(\.sources).map(\.chainKey))
+        var all = sourceInputGains.filter { !keys.contains($0.key) }
+        for (key, db) in mixer.inputGains where abs(db) >= 0.05 { all[key] = db }
+        sourceInputGains = all
+        return slots
+    }
+
+    /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
+    /// loaded or saved. Without window positions (they move all the time).
+    func sceneFingerprint() -> String {
+        var scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
+        // Without Audio Units' internal state: it is copied in now and then and may differ in
+        // its bytes without a change.
+        func withoutUnitStates(_ chain: ChainPreset) -> ChainPreset {
+            var chain = chain
+            chain.slots = chain.slots.map { slot in
+                var slot = slot
+                if case .audioUnit(let component, _) = slot.effect { slot.effect = .audioUnit(component, state: nil) }
+                return slot
+            }
+            return chain
+        }
+        scene.chains = scene.chains.map(withoutUnitStates)
+        if var mixer = scene.mixer {
+            mixer.chains = mixer.chains.map { var c = $0; c.chain = withoutUnitStates(c.chain); return c }
+            scene.mixer = mixer
+        }
+        guard let data = try? scene.encoded() else { return "" }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether the setup changed since the current scene was loaded or saved (shown as ✱).
+    var isCurrentSceneModified: Bool {
+        guard currentScene != nil,
+              let saved = (defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String])?[selectedUID] else { return false }
+        return saved != sceneFingerprint()
+    }
+
+    /// A note when a scene or chain was made with a bigger version of MasterChain: effects this
+    /// version doesn't run (they pass audio through) or doesn't know (left out). `nil` if none.
+    func versionNotice(kind: String, slots: [EffectSlot], skipped: Int) -> String? {
+        let audioUnits = Features.audioUnits ? 0 : slots.filter { $0.audioUnit != nil }.count
+        let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
+        var parts: [String] = []
+        if audioUnits > 0 { parts.append(String(localized: "\(audioUnits) Audio Unit(s)")) }
+        if jsfx > 0 { parts.append(String(localized: "\(jsfx) JSFX plugin(s)")) }
+        var notes: [String] = []
+        if !parts.isEmpty {
+            notes.append(String(localized: "This \(kind) was made with a bigger version of MasterChain: \(parts.joined(separator: ", ")) aren't available here – audio passes through them unchanged."))
+        }
+        if skipped > 0 {
+            notes.append(String(localized: "\(skipped) effect(s) of a kind this version doesn't know were left out."))
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+
+    /// Applies a saved scene to the selected interface (what it doesn't have is left out):
+    /// all its parts, or only `parts` (then it doesn't become the current scene).
+    func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil) {
+        let state: MasterChainScene
+        do {
+            state = try MasterChainScene.decode(Data(contentsOf: url))
+        } catch {
+            errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
+            return
+        }
+        // A settings scene: only the settings (the setup stays as it is).
+        if state.settingsOnly == true {
+            applySettings(from: state)
+            if let names = state.channelNames {
+                ChannelNaming.imported(names)
+                refreshDevices()
+            }
+            return
+        }
+        var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
+        // All of it: the windows and display as set in the settings.
+        if chosen == nil {
+            if !sceneIncludesDisplay { parts.remove(.display) }
+            if !sceneIncludesWindows { parts.remove(.windows) }
+        }
+        ensureRoutes()
+        let count = pairCount
+        if parts.contains(.outputs) {
+            routes = (0..<channelCount).map { i in
+                i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
+            }
+            pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
+        }
+        // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
+        var chains: [[EffectSlot]] = []
+        if parts.contains(.chains) {
+            for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
+            for pair in 0..<count {
+                guard pair < state.chains.count else { chains.append([]); continue }
+                let preset = state.chains[pair]
+                let result = preset.instantiate()
+                if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+                chains.append(result.slots)
+                // The pairs no longer show a saved chain's name.
+                loadedChains[selectedUID]?[String(pair)] = nil
+            }
+            pairEffects = chains
+            chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
+            chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
+        }
+        if parts.contains(.colors) {
+            colorCodePairs = state.colorCoding
+            pairColors = state.pairColors
+        }
+        if parts.contains(.capture), let capture = state.capture { captureUID = capture.uid }
+        let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
+        // After the scene's mixes: its inputs played on channels go through mixes.
+        if parts.contains(.display), let display = state.display {
+            glassWindows = display.glassWindows
+            minimalTitleBars = display.minimalTitleBars
+            reduceGraphics = display.reduceGraphics
+            showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+        }
+        if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
+        if parts.contains(.channelNames), let names = state.channelNames {
+            ChannelNaming.imported(names)
+            refreshDevices()
+        }
+        if parts.contains(.windows) {
+            // The effects' windows where they were (Audio Units only once they're loaded).
+            for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
+                for (saved, slot) in zip(preset.slots, chains[pair]) {
+                    if let window = saved.window, canOpenWindow(slot.id) { restorePluginWindow(slot.id, window) }
+                }
+            }
+            // Exactly the scene's rack windows.
+            if let racks = state.racks {
+                closeRacks(except: Set(racks.keys))
+                for (key, rack) in racks { restoreRack(key: key, rack) }
+            }
+        }
+        if chosen == nil { setCurrentScene(url.deletingPathExtension().lastPathComponent) }
+        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
+                                      skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
+                                          + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
+            errorMessage = notice
+        }
+    }
+
+    /// Asks which of a scene's parts to load, then loads them.
+    func loadSceneParts(_ url: URL) {
+        guard let state = try? MasterChainScene.decode(Data(contentsOf: url)), state.settingsOnly != true else {
+            loadScene(url)
+            return
+        }
+        let available = ScenePart.allCases.filter { state.savedParts.contains($0) }
+        let last = (defaults.stringArray(forKey: "sceneLoadParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available)
+        guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
+                                                 message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
+                                                 name: nil, parts: available, selected: last,
+                                                 button: String(localized: "Load")) else { return }
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneLoadParts")
+        loadScene(url, parts: choice.parts)
+    }
+
+    /// A scene part's name in the dialogs.
+    static func title(of part: ScenePart) -> String {
+        switch part {
+        case .outputs: return String(localized: "Output routing and volumes")
+        case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
+        case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
+        case .capture: return String(localized: "Where new applications come from")
+        case .colors: return String(localized: "Colors")
+        case .display: return String(localized: "Display settings")
+        case .windows: return String(localized: "Window positions (plugin and rack windows)")
+        case .overview: return String(localized: "Overview (columns, rows and mixer)")
+        case .channelNames: return String(localized: "Channel names")
+        }
+    }
+
+    /// Asks for a scene's parts (a checkbox each) and – with `name` – its name. Nil if cancelled
+    /// or nothing chosen.
+    static func askForSceneParts(title: String, message: String, name: String?, parts: [ScenePart],
+                                         selected: Set<ScenePart>, button: String) -> (name: String?, parts: Set<ScenePart>)? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        var field: NSTextField?
+        if let name {
+            let nameField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            nameField.stringValue = name
+            nameField.translatesAutoresizingMaskIntoConstraints = false
+            nameField.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            stack.addArrangedSubview(nameField)
+            field = nameField
+        }
+        let boxes = parts.map { part -> (ScenePart, NSButton) in
+            let box = NSButton(checkboxWithTitle: Self.title(of: part), target: nil, action: nil)
+            box.state = selected.contains(part) ? .on : .off
+            stack.addArrangedSubview(box)
+            return (part, box)
+        }
+        stack.layoutSubtreeIfNeeded()
+        stack.frame = NSRect(origin: .zero, size: NSSize(width: max(300, stack.fittingSize.width), height: stack.fittingSize.height))
+        alert.accessoryView = stack
+        if let field { alert.window.initialFirstResponder = field }
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let chosen = Set(boxes.filter { $0.1.state == .on }.map(\.0))
+        guard !chosen.isEmpty else { return nil }
+        if let field {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : (name, chosen)
+        }
+        return (nil, chosen)
+    }
+
+    /// File name of the state the selected interface loads at launch, or `nil` for the last
+    /// state (then the pairs' launch chains apply).
+    var startupScene: String? {
+        _ = fileRevision
+        return (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
+    }
+
+    func setStartupScene(_ fileName: String?) {
+        var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
+        all[selectedUID] = fileName
+        defaults.set(all, forKey: Keys.startupStates)
+        fileRevision += 1
+    }
+
+    /// Loads the launch state, if one is set and found. Returns whether it did.
+    func applyStartupScene() -> Bool {
+        guard let fileName = startupScene else { return false }
+        let url = scenesFolder.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            errorMessage = String(localized: "The scene “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
+            return false
+        }
+        loadScene(url)
+        return true
+    }
+
+    func deleteScene(_ url: URL) {
+        guard Self.confirm(String(localized: "Delete the scene “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        fileRevision += 1
+    }
+
+    func revealScenesFolder() {
+        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(scenesFolder)
+    }
+
+    /// ~/Library/Application Support/MasterChain/fx_chains
+    var chainsFolder: URL {
+        AppFolders.folder("fx_chains", former: ["fx chains", "FX Chains"])
+    }
+
+    /// Saved chains, alphabetically.
+    func savedChains() -> [(name: String, url: URL)] {
+        _ = fileRevision
+        let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == ChainPreset.fileExtension }
+            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Asks for a name and saves the pair's chain as a file.
+    func saveChain(of pair: Int) {
+        guard !chain(for: pair).isEmpty else { return }
+        captureAudioUnitStates()
+        captureJSFXStates()
+        guard let name = Self.askForName(title: String(localized: "Save effect chain"),
+                                         message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
+                                         defaultName: chainSummary(for: pair)) else { return }
+        let url = chainsFolder.appendingPathComponent(ChainPreset.fileName(for: name))
+        if FileManager.default.fileExists(atPath: url.path),
+           !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
+        do {
+            try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
+            let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
+            let withRack = rackWindowsWithChains
+            let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
+                                     window: { windows[$0]?.windowState },
+                                     rack: withRack ? openRackStates()[Self.rackKey(pair: pair)] : nil)
+            try preset.encoded().write(to: url, options: .atomic)
+            rememberLoadedChain(name, for: pair)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Loads a saved chain into a pair, replacing its chain or appending to it.
+    /// `restoreWindows` overrides the "restore FX window positions" option (e.g. at launch).
+    func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil, restoreRack: Bool = true) {
+        do {
+            let preset = try ChainPreset.decode(Data(contentsOf: url))
+            let result = preset.instantiate()
+            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            updateChain(for: pair) { chain in
+                chain = append ? chain + result.slots : result.slots
+            }
+            // Replacing names the pair's chain; appending leaves it (now shown as modified).
+            if !append { rememberLoadedChain(preset.name, for: pair) }
+            if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: preset.skippedSlots) {
+                errorMessage = notice
+            }
+            if restoreWindows ?? restoreWindowsWithChains {
+                // Same order as in the file; slots that didn't fit into the chain are skipped.
+                for (saved, slot) in zip(preset.slots, result.slots) {
+                    guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
+                    restorePluginWindow(slot.id, window)
+                }
+            }
+            if rackWindowsWithChains, !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
+        } catch {
+            errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Chain at launch
+
+    /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
+    /// to restore the last state.
+    func startupChain(for pair: Int) -> String? {
+        startupChains[selectedUID]?[String(pair)]
+    }
+
+    func setStartupChain(_ fileName: String?, for pair: Int) {
+        var forDevice = startupChains[selectedUID] ?? [:]
+        forDevice[String(pair)] = fileName
+        startupChains[selectedUID] = forDevice
+    }
+
+    /// Display name of a pair's launch setting, for menus.
+    func startupChainName(for pair: Int) -> String? {
+        startupChain(for: pair).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+    }
+
+    func applyStartupChains() {
+        for pair in 0..<pairCount {
+            guard let fileName = startupChain(for: pair) else { continue }
+            let url = chainsFolder.appendingPathComponent(fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
+                continue
+            }
+            // The replaced effects' windows don't reopen.
+            for slot in chain(for: pair) { forgetOpenWindow(slot.id) }
+            // A rack that was open at quit reopens where it was, not where the file says.
+            let rackWasOpen = (defaults.stringArray(forKey: Keys.rackOpen) ?? []).contains(Self.rackKey(pair: pair))
+            loadChain(url, into: pair, append: false, restoreWindows: true, restoreRack: !rackWasOpen)
+        }
+    }
+
+    // MARK: Open FX windows across launches
+
+    /// Remembers an open plugin window (position, size, placement, gain staging), so it reopens
+    /// at the next launch.
+    func rememberOpenWindow(_ slotID: UUID) {
+        guard let state = jsfxGraphicsWindows[slotID]?.windowState else { return }
+        openWindowStates[slotID] = state
+        saveOpenWindowStates()
+    }
+
+    func forgetOpenWindow(_ slotID: UUID) {
+        guard openWindowStates.removeValue(forKey: slotID) != nil else { return }
+        saveOpenWindowStates()
+    }
+
+    func saveOpenWindowStates() {
+        let raw = Dictionary(uniqueKeysWithValues: openWindowStates.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(raw) { defaults.set(data, forKey: Keys.openPluginWindows) }
+    }
+
+    static func loadOpenWindowStates(_ defaults: UserDefaults) -> [UUID: ChainPreset.WindowState] {
+        guard let data = defaults.data(forKey: Keys.openPluginWindows),
+              let raw = try? JSONDecoder().decode([String: ChainPreset.WindowState].self, from: data) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
+
+    /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
+    func reopenPluginWindows() {
+        for (slotID, state) in openWindowStates {
+            guard let found = locateSlot(slotID) else { continue }
+            if canOpenWindow(slotID) {
+                restorePluginWindow(slotID, state)
+            } else if found.slot.audioUnit != nil {
+                // Audio Units load in the background: their window opens once the unit runs.
+                pendingAUWindows[slotID] = state
+            }
+        }
+    }
+
+    /// Opens the waiting Audio Unit windows whose units run now (after new chains are built).
+    func openPendingAUWindows() {
+        #if AUDIO_UNITS
+        guard !pendingAUWindows.isEmpty else { return }
+        for (slotID, state) in pendingAUWindows {
+            if locateSlot(slotID) == nil || failedAUs[slotID] != nil {
+                pendingAUWindows[slotID] = nil
+            } else if isRunningAudioUnit(slotID) {
+                pendingAUWindows[slotID] = nil
+                restorePluginWindow(slotID, state)
+            }
+        }
+        #endif
+    }
+
+    /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
+    func restorePluginWindow(_ slotID: UUID, _ state: ChainPreset.WindowState) {
+        if let placement = RackPlacement(rawValue: state.placement) { pluginWindowPlacements[slotID] = placement }
+        if state.showsGainStaging { pluginWindowGainStaging.insert(slotID) } else { pluginWindowGainStaging.remove(slotID) }
+        openJSFXGraphics(slotID)
+        jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+    }
+
+    func deleteChain(_ url: URL) {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard Self.confirm(String(localized: "Delete the chain “\(name)”?")) else { return }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+
+    func revealChainsFolder() {
+        try? FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(chainsFolder)
+    }
+}

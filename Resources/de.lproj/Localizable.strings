@@ -773,3 +773,5 @@
 "No sources yet: drag an application here (from another mix) or add one with ＋." = "Noch keine Quellen: ein Programm hierher ziehen (aus einem anderen Mix) oder mit ＋ hinzufügen.";
 "Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)" = "Zwei Einstellungen dieses Effekts vergleichen: wechselt zwischen A und B (Änderungen gehen an die angezeigte; B beginnt als Kopie von A)";
 "Compare A/B" = "A/B vergleichen";
+"Gain stages: %@ = %@ dB" = "Pegelkette: %@ = %@ dB";
+"Fader" = "Fader";

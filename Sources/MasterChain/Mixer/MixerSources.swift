@@ -83,6 +83,7 @@ struct SourceStrip: View {
             }
 
             DecibelText(db: source.gainDB)
+                .help(Text(verbatim: model.gainStages(of: source, in: mix)))
 
             // As high as the mixes' outputs below their faders: all faders at one height.
             Color.clear.frame(height: stripFooterHeight)

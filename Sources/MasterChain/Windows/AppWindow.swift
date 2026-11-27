@@ -50,6 +50,20 @@ class AppWindow: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window?.isVisible ?? false }
 
+    /// Larger by `extra` (at most as large as the screen allows), its top left corner kept
+    /// where it can be.
+    func grow(by extra: CGSize) {
+        guard let window, extra.width > 0.5 || extra.height > 0.5 else { return }
+        let screen = window.screen?.visibleFrame ?? window.frame
+        var frame = window.frame
+        let size = CGSize(width: min(frame.width + max(0, extra.width), screen.width),
+                          height: min(frame.height + max(0, extra.height), screen.height))
+        frame.origin.y = max(screen.minY, frame.maxY - size.height)
+        frame.origin.x = min(frame.minX, screen.maxX - size.width)
+        frame.size = size
+        window.setFrame(frame, display: true, animate: true)
+    }
+
     func hide() {
         window?.orderOut(nil)
         DockIcon.set(false, for: dockKey)

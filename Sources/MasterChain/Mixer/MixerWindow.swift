@@ -52,8 +52,38 @@ enum MixerTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// How much a scroll view's content is larger than the scroll view (the largest of those in
+/// a tab): what the window would need to show all of it.
+struct ScrollOverflowKey: PreferenceKey {
+    static let defaultValue = CGSize.zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        value = CGSize(width: max(value.width, next.width), height: max(value.height, next.height))
+    }
+}
+
+extension View {
+    /// On a scroll view: reports how much its content (measured with `measuresScrollContent`)
+    /// is larger than it.
+    func reportsScrollOverflow(content: CGSize) -> some View {
+        background(GeometryReader { geo in
+                Color.clear.preference(key: ScrollOverflowKey.self,
+                                       value: CGSize(width: max(0, content.width - geo.size.width),
+                                                     height: max(0, content.height - geo.size.height)))
+            })
+    }
+
+    /// On a scroll view's content: its size, into `size`.
+    func measuresScrollContent(_ size: Binding<CGSize>) -> some View {
+        onGeometryChange(for: CGSize.self) { $0.size } action: { size.wrappedValue = $0 }
+    }
+}
+
 struct MixerWindowView: View {
     @Environment(RouterModel.self) private var model
+    /// Opened, or another tab: grow once the tab says how much room it needs.
+    @State private var fitsPending = true
+    @State private var overflow = CGSize.zero
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,13 +98,37 @@ struct MixerWindowView: View {
             .padding(.vertical, 8)
             .help("The mixer, the routing as a matrix or a graph, the rules for applications")
             Divider()
-            switch model.mixerState.mixerTab {
-            case .mixer: InputMixerView()
-            case .matrix: RoutingMatrixView()
-            case .graph: AudioGraphView()
-            case .rules: AppRulesView()
+            Group {
+                switch model.mixerState.mixerTab {
+                case .mixer: InputMixerView()
+                case .matrix: RoutingMatrixView()
+                case .graph: AudioGraphView()
+                case .rules: AppRulesView()
+                }
             }
+            // A tab that needs less room than the window starts at the top, not in the middle.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .onPreferenceChange(ScrollOverflowKey.self) { value in
+            overflow = value
+            if fitsPending { fit() }
+        }
+        .onChange(of: model.mixerState.mixerTab) { requestFit() }
+        .onChange(of: model.mixerState.mixerFitRequest) { requestFit() }
+    }
+
+    /// Only right after opening or switching: later the window keeps the size it is given.
+    private func requestFit() {
+        fitsPending = true
+        // The same tab again: its overflow is known already (no change to report).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if fitsPending { fit() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { fitsPending = false }
+    }
+
+    private func fit() {
+        guard overflow != .zero else { return }
+        fitsPending = false
+        model.mixerWindow.grow(by: CGSize(width: overflow.width + 4, height: overflow.height + 4))
     }
 }
 
@@ -108,6 +162,8 @@ struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @State private var showsProcesses = false
+    /// The strips' width (all of them, scrolled or not).
+    @State private var stripsSize = CGSize.zero
     /// In the overview: as high as the part it is given (its own window has a smallest size).
     var embedded = false
 
@@ -230,7 +286,9 @@ struct InputMixerView: View {
                 }
                 .padding(.bottom, 8)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .measuresScrollContent($stripsSize)
             }
+            .reportsScrollOverflow(content: CGSize(width: stripsSize.width, height: 0))
             }
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.

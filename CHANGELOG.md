@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Mixer window: each button that opens it (menu bar, overview, settings) opens its own tab –
+  Mixer the mixer, Matrix the matrix, Graph the graph, Rules the rules; on opening or switching,
+  the window grows (as far as the screen allows) to show all strips or the whole matrix. A tab
+  that needs less room starts at the top (the rules no longer float in the middle).
 - Input matrix: the rows keep their order (applications by name, then the inputs with each
   stereo pair after its channels, the MasterChain devices by name) – a row no longer jumps when
   it goes into a mix or out of one – and each source is there once.

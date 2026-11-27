@@ -229,6 +229,9 @@ final class MixerState {
     var mixerHiddenViews: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.mixerHiddenViews) ?? []) {
         didSet { UserDefaults.standard.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
     }
+    /// Raised when the mixer window is opened or shows another tab: it then grows (once) to
+    /// show what the tab holds.
+    var mixerFitRequest = 0
     /// What the mixer window shows (mixer, matrix, graph, rules).
     var mixerTab: MixerTab = MixerTab(rawValue: Stored.string(Keys.mixerTab)) ?? .mixer {
         didSet { UserDefaults.standard.set(mixerTab.rawValue, forKey: Keys.mixerTab) }

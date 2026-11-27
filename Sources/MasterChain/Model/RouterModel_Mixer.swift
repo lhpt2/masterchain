@@ -649,8 +649,10 @@ extension RouterModel {
     }
 
     /// The mixer window, showing `tab` (else what it showed last).
-    func showMixer(_ tab: MixerTab? = nil) {
-        if let tab { mixerState.mixerTab = tab }
+    /// The mixer window, showing `tab` (each view's button opens its own).
+    func showMixer(_ tab: MixerTab = .mixer) {
+        mixerState.mixerTab = tab
+        mixerState.mixerFitRequest += 1
         mixerWindow.show(model: self)
     }
 

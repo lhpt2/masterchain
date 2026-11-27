@@ -55,6 +55,8 @@ struct RoutingMatrixView: View {
     /// Every point on its own; otherwise a click sets a pair's left and right together (as they
     /// are, or swapped).
     @AppStorage(Keys.routingMatrixSinglePoints) private var singlePoints = false
+    /// The matrices' size (to grow the window to, when it opens).
+    @State private var contentSize = CGSize.zero
 
     var body: some View {
         let channels = model.outputChannelCount
@@ -81,7 +83,9 @@ struct RoutingMatrixView: View {
                 }
                 .frame(maxWidth: 720, alignment: .leading)
                 .padding(10)
+                .measuresScrollContent($contentSize)
             }
+            .reportsScrollOverflow(content: contentSize)
         }
         .padding(12)
         .frame(minWidth: 420, minHeight: 300)
@@ -215,6 +219,8 @@ struct InputMatrix: View {
 struct OutputMatrix: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.routingMatrixSinglePoints) private var singlePoints = false
+    /// The matrices' size (to grow the window to, when it opens).
+    @State private var contentSize = CGSize.zero
     /// The channels shown (a pair's two in the menu).
     let channels: Range<Int>
     /// The mixes shown (indices).

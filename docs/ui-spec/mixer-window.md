@@ -3,9 +3,13 @@
 One window with four tabs. Title "Mixer"; first size 900 × 520; size and position remembered.
 Opened from: the menu bar (mixer icon → Mixer tab; "Matrix" → Matrix tab; graph icon → Graph;
 "Rules for applications…" → Rules), the overview, settings. **Each opener selects its own tab.**
-On opening or switching tabs the window grows once (as far as the screen allows) by what the
-tab's scrolled content overflows (all strips / the whole matrix); later it keeps the size the
-user gives it. Tabs that need less room are aligned to the top.
+On opening or switching tabs the window is fitted once to what the tab needs – larger (as far
+as the screen allows) or smaller (never below its minimum size): the Mixer tab in width (all
+strips), the Matrix tab in both directions (the matrices), the Graph tab to the graph at 100 %;
+the Rules tab keeps the size. Later the window keeps the size the user gives it. Contents
+narrower or lower than the window are **centered** horizontally, from the top (strips,
+matrices; the graph centered both ways). The matrix section is as wide as its widest matrix
+(at least 420 pt); its explanatory texts wrap to that width.
 
 ```
 Column

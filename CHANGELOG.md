@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- The plugin windows' contents share one base (`GainStagingFrameView`: the gain staging strips
+  left and right, their separators, the space between them); the Audio Unit's and the JSFX
+  plugin's lay out only their middle. The Audio Unit window shows the separators too now.
 - `onMainSoon { … }` (`Windows/MainThread.swift`) instead of `DispatchQueue.main.async {
   MainActor.assumeIsolated { … } }` in 23 places.
 - `EffectsEditor.swift` (1,150 lines, five subjects) split: `Effects/` (window, editor, EQ views,

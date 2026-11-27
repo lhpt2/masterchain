@@ -142,9 +142,7 @@ final class AUWindowController: PluginWindowController {
 
 /// Plugin view in the middle, gain staging strips left and right (laid out by hand, like the
 /// JSFX plugin windows).
-final class AUWindowContentView: NSView {
-    private let left: NSView
-    private let right: NSView
+final class AUWindowContentView: GainStagingFrameView {
     /// The plugin view's own size. Plugin views often can't resize, so the view keeps this
     /// size and is scaled instead: it sits in a container whose bounds are this size while its
     /// frame follows the window (AppKit scales drawing and mouse coordinates accordingly).
@@ -280,14 +278,6 @@ final class AUWindowContentView: NSView {
         if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
         for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
     }
-    var showStrips: Bool {
-        didSet {
-            left.isHidden = !showStrips
-            right.isHidden = !showStrips
-            layoutParts()
-        }
-    }
-
     private let slotID: UUID
     private weak var model: RouterModel?
     private var windowObservers: [NSObjectProtocol] = []
@@ -295,50 +285,24 @@ final class AUWindowContentView: NSView {
     init(slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.slotID = slotID
         self.model = model
-        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
-        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
-        leftHost.sizingOptions = []
-        rightHost.sizingOptions = []
-        left = leftHost
-        right = rightHost
-        self.showStrips = showStrips
-        super.init(frame: .zero)
+        super.init(slotID: slotID, model: model, showStrips: showStrips)
         Self.all.add(self)
         // Nothing drawn outside (an unscaled plugin larger than its place).
         wantsLayer = true
         layer?.masksToBounds = true
-        autoresizesSubviews = false
         scaler.autoresizesSubviews = false
-        addSubview(scaler)
-        addSubview(forwarder)
-        addSubview(left)
-        addSubview(right)
+        addMiddle(scaler)
+        addMiddle(forwarder)
         forwarder.isHidden = true
-        left.isHidden = !showStrips
-        right.isHidden = !showStrips
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var isFlipped: Bool { true }
+    /// Below the title bar, also when the window's content reaches under it.
+    override var contentArea: NSRect { safeAreaRect }
 
-    override func resizeSubviews(withOldSize oldSize: NSSize) {
-        layoutParts()
-    }
-
-    override func layout() {
-        super.layout()
-        layoutParts()
-    }
-
-    private func layoutParts() {
-        // Below the title bar, also when the window's content reaches under it.
-        let area = safeAreaRect
-        let strip = showStrips ? GainStagingSideStrip.width : 0
-        left.frame = NSRect(x: area.minX, y: area.minY, width: strip, height: area.height)
-        right.frame = NSRect(x: area.maxX - strip, y: area.minY, width: strip, height: area.height)
-        // The plugin scaled to fit the space between the strips (keeping its proportions), centered.
-        let space = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
+    /// The plugin scaled to fit the space between the strips (keeping its proportions), centered.
+    override func layoutMiddle(in space: NSRect) {
         guard pluginSize.width > 0, pluginSize.height > 0 else { return }
         let scale = showsOwnSize ? 1 : max(min(space.width / pluginSize.width, space.height / pluginSize.height), 0.01)
         let size = NSSize(width: pluginSize.width * scale, height: pluginSize.height * scale)

@@ -597,69 +597,19 @@ extension JSFXGraphicsPanel where Corner == EmptyView {
 /// Plugin window content: the plugin's graphics, with gain staging strips left and right on
 /// request. Laid out by hand (not by SwiftUI), so the strips always have their fixed width and
 /// the plugin gets exactly the rest – the plugin's view size is its canvas size.
-final class PluginWindowContentView: NSView {
+final class PluginWindowContentView: GainStagingFrameView {
     let graphics: JSFXGraphicsView
-    private let left: NSView
-    private let right: NSView
-
-    static let stripWidth = GainStagingSideStrip.width
-
-    var showStrips: Bool {
-        didSet {
-            guard showStrips != oldValue else { return }
-            left.isHidden = !showStrips
-            right.isHidden = !showStrips
-            layoutParts()
-        }
-    }
 
     init(renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel, showStrips: Bool, reflow: Bool) {
         graphics = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: reflow)
-        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
-        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
-        // These views get their frame from us; they must not try to size the window.
-        leftHost.sizingOptions = []
-        rightHost.sizingOptions = []
-        left = leftHost
-        right = rightHost
-        self.showStrips = showStrips
-        super.init(frame: .zero)
-        autoresizesSubviews = false
-        addSubview(left)
-        addSubview(graphics)
-        addSubview(right)
-        left.isHidden = !showStrips
-        right.isHidden = !showStrips
+        super.init(slotID: slotID, model: model, showStrips: showStrips)
+        addMiddle(graphics)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var isFlipped: Bool { true }
-
-    override func resizeSubviews(withOldSize oldSize: NSSize) {
-        layoutParts()
-    }
-
-    override func layout() {
-        super.layout()
-        layoutParts()
-    }
-
-    private func layoutParts() {
-        let strip = showStrips ? Self.stripWidth : 0
-        let height = bounds.height
-        left.frame = NSRect(x: 0, y: 0, width: strip, height: height)
-        right.frame = NSRect(x: max(bounds.width - strip, strip), y: 0, width: strip, height: height)
-        let graphicsFrame = NSRect(x: strip, y: 0, width: max(bounds.width - 2 * strip, 1), height: height)
-        if graphics.frame != graphicsFrame { graphics.frame = graphicsFrame }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        // Thin separators between the strips and the plugin.
-        guard showStrips else { return }
-        NSColor.separatorColor.setFill()
-        NSRect(x: Self.stripWidth - 1, y: 0, width: 1, height: bounds.height).fill()
-        NSRect(x: bounds.width - Self.stripWidth, y: 0, width: 1, height: bounds.height).fill()
+    override func layoutMiddle(in space: NSRect) {
+        if graphics.frame != space { graphics.frame = space }
     }
 }
 

@@ -107,3 +107,80 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
     func windowDidMove(_ notification: Notification) { onChange?() }
     func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
 }
+
+/// An effect window's content: the gain staging strips left and right (shown on request, with
+/// thin separators) and the effect between them, laid out by the subclass (`layoutMiddle`).
+class GainStagingFrameView: NSView {
+    private let left: NSView
+    private let right: NSView
+
+    static let stripWidth = GainStagingSideStrip.width
+
+    var showStrips: Bool {
+        didSet {
+            guard showStrips != oldValue else { return }
+            left.isHidden = !showStrips
+            right.isHidden = !showStrips
+            layoutParts()
+            needsDisplay = true
+        }
+    }
+
+    init(slotID: UUID, model: RouterModel, showStrips: Bool) {
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
+        // These views get their frame from us; they must not try to size the window.
+        leftHost.sizingOptions = []
+        rightHost.sizingOptions = []
+        left = leftHost
+        right = rightHost
+        self.showStrips = showStrips
+        super.init(frame: .zero)
+        autoresizesSubviews = false
+        addSubview(left)
+        addSubview(right)
+        left.isHidden = !showStrips
+        right.isHidden = !showStrips
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var isFlipped: Bool { true }
+
+    /// Where the strips and the effect go (the whole view; the Audio Unit's: below the title bar).
+    var contentArea: NSRect { bounds }
+
+    /// The effect's view, below the strips (they stay on top of a plugin larger than its place).
+    func addMiddle(_ view: NSView) {
+        addSubview(view, positioned: .below, relativeTo: left)
+    }
+
+    /// Lays the effect out in the space between the strips.
+    func layoutMiddle(in space: NSRect) {}
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        layoutParts()
+    }
+
+    override func layout() {
+        super.layout()
+        layoutParts()
+    }
+
+    func layoutParts() {
+        let area = contentArea
+        let strip = showStrips ? Self.stripWidth : 0
+        left.frame = NSRect(x: area.minX, y: area.minY, width: strip, height: area.height)
+        right.frame = NSRect(x: max(area.maxX - strip, area.minX + strip), y: area.minY, width: strip, height: area.height)
+        layoutMiddle(in: NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 1), height: area.height))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Thin separators between the strips and the effect.
+        guard showStrips else { return }
+        let area = contentArea
+        NSColor.separatorColor.setFill()
+        NSRect(x: area.minX + Self.stripWidth - 1, y: area.minY, width: 1, height: area.height).fill()
+        NSRect(x: area.maxX - Self.stripWidth, y: area.minY, width: 1, height: area.height).fill()
+    }
+}

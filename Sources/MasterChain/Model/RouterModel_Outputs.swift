@@ -290,6 +290,20 @@ extension RouterModel {
         checkInputAccess()
     }
 
+    func scheduleRestart(reason: String) {
+        if reason == "overloads" {
+            let now = Date()
+            overloadRestarts = overloadRestarts.filter { now.timeIntervalSince($0) < 300 }
+            guard overloadRestarts.count < 2 else { return }
+            overloadRestarts.append(now)
+        }
+        restartLater.schedule { [weak self] in
+            guard let self, self.audioState.isRunning else { return }
+            Log.model.note("restarting audio (%@)", reason)
+            self.start()
+        }
+    }
+
     func stop() {
         restartLater.cancel()
         pendingStart?.cancel()

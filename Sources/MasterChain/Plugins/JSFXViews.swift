@@ -63,6 +63,7 @@ struct JSFXEditor: View {
     /// For plugins with graphics and sliders: the graphics, the sliders, or both (the same
     /// choice for every plugin in the effects window).
     @AppStorage(Keys.effectsDetailMode) private var mode: RackInterfaceMode = .interface
+    @AppStorage(Keys.effectsControlsCollapsed) private var controlsCollapsed = false
     let slotID: UUID
     let pair: Int
     let path: String
@@ -90,10 +91,12 @@ struct JSFXEditor: View {
                     let shown = hasSliders ? mode : .interface
                     if shown.showsInterface {
                         JSFXGraphicsPanel(renderer: renderer,
-                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both ? 0.6 : 1))
+                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both && !controlsCollapsed ? 0.6 : 1))
                     }
-                    if shown != .interface {
+                    if shown == .controls {
                         sliders(info)
+                    } else if shown == .both {
+                        CollapsibleControls { sliders(info) }
                     }
                 } else {
                     sliders(info)

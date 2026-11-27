@@ -30,6 +30,7 @@ enum Keys {
     static let inputMixes = "inputMixes"
     static let invertedSources = "invertedSources"
     static let effectsDetailMode = "effectsDetailMode"
+    static let effectsControlsCollapsed = "effectsControlsCollapsed"
     static let jsfxFolders = "jsfxFolders"
     static let loadedChains = "loadedChains"
     static let menuEffectsMode = "menuEffectsMode"

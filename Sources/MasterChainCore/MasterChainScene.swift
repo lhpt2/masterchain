@@ -143,7 +143,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
             self.name = name
         }
 
-        public static let systemOutput = Capture(uid: "", name: "")
     }
 
     /// How MasterChain looks: window style, rack and menu views.
@@ -151,17 +150,15 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var glassWindows: Bool
         public var minimalTitleBars: Bool
         public var reduceGraphics: Bool
-        public var rackCompact: Bool
         public var showGainStaging: Bool
         /// Raw value of the menu's effects view (compact / list / one plugin).
         public var menuEffectsMode: String
 
         public init(glassWindows: Bool, minimalTitleBars: Bool, reduceGraphics: Bool,
-                    rackCompact: Bool, showGainStaging: Bool, menuEffectsMode: String) {
+                    showGainStaging: Bool, menuEffectsMode: String) {
             self.glassWindows = glassWindows
             self.minimalTitleBars = minimalTitleBars
             self.reduceGraphics = reduceGraphics
-            self.rackCompact = rackCompact
             self.showGainStaging = showGainStaging
             self.menuEffectsMode = menuEffectsMode
         }

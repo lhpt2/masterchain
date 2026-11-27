@@ -1,9 +1,6 @@
 /* German localization. Keys are the English source strings. */
 
 /* Menu */
-"Output" = "Ausgabe";
-"– no device –" = "– kein Gerät –";
-"%@ (%lld channels)" = "%@ (%lld Kanäle)";
 "Outputs" = "Ausgänge";
 "Presets" = "Vorlagen";
 "Stereo on all pairs (1/2, 3/4, …)" = "Stereo auf alle Paare (1/2, 3/4, …)";
@@ -37,12 +34,7 @@
 "Output device was disconnected." = "Ausgabegerät wurde getrennt.";
 
 /* Effects and equalizer */
-"Edit…" = "Bearbeiten …";
-"EQ %lld" = "EQ %lld";
-"Profile" = "Profil";
 "Name" = "Name";
-"New profile" = "Neues Profil";
-"Curves" = "Kurven";
 "Flat" = "Linear";
 "Bass boost" = "Bass anheben";
 "Treble boost" = "Höhen anheben";
@@ -51,10 +43,8 @@
 "Bass cut" = "Bass absenken";
 "Preamp" = "Vorverstärkung";
 "Reset" = "Zurücksetzen";
-"Used by: %@" = "Verwendet von: %@";
 "Double-click to reset" = "Doppelklick zum Zurücksetzen";
 "Effects" = "Effekte";
-"EQ: %@" = "EQ: %@";
 "Select an output device first." = "Bitte zuerst ein Ausgabegerät wählen.";
 "Output pair" = "Ausgangspaar";
 "Signal flow: routing → effects (top to bottom) → volume" = "Signalfluss: Routing → Effekte (von oben nach unten) → Lautstärke";
@@ -66,13 +56,10 @@
 "Move down" = "Nach unten";
 "Remove from chain" = "Aus der Kette entfernen";
 "Select an effect to edit it." = "Wähle einen Effekt aus, um ihn zu bearbeiten.";
-"Delete profile (also removes it from all chains)" = "Profil löschen (entfernt es auch aus allen Ketten)";
-"Not used by any output pair." = "Wird von keinem Ausgangspaar verwendet.";
 "Reset all Q values" = "Alle Q-Werte zurücksetzen";
 "Q (filter width): drag up for narrower, down for wider. Bandwidth %@ octaves. Double-click to reset." = "Q (Filtergüte): nach oben ziehen für schmaler, nach unten für breiter. Bandbreite %@ Oktaven. Doppelklick zum Zurücksetzen.";
 
 /* JSFX */
-"JSFX plugin…" = "JSFX-Plugin …";
 "Choose a JSFX plugin" = "JSFX-Plugin auswählen";
 "JSFX files often have no file extension, or end in .jsfx." = "JSFX-Dateien haben oft keine Dateiendung oder enden auf .jsfx.";
 "The file could not be loaded." = "Die Datei konnte nicht geladen werden.";
@@ -84,15 +71,6 @@
 "This plugin has no adjustable sliders." = "Dieses Plugin hat keine einstellbaren Regler.";
 "Reset to defaults" = "Auf Standardwerte zurücksetzen";
 "Reset to default" = "Auf Standardwert zurücksetzen";
-"Add JSFX plugin" = "JSFX-Plugin hinzufügen";
-"Choose JSFX plugin" = "JSFX-Plugin wählen";
-"Search the folders again" = "Ordner neu durchsuchen";
-"Search by name, folder or tag" = "Suche nach Name, Ordner oder Tag";
-"No JSFX plugins found in the search folders." = "In den Suchordnern wurden keine JSFX-Plugins gefunden.";
-"Add a folder below, or choose a file directly." = "Füge unten einen Ordner hinzu oder wähle direkt eine Datei.";
-"%lld of %lld plugins" = "%lld von %lld Plugins";
-"Search folders" = "Suchordner";
-"Other file…" = "Andere Datei …";
 "Cancel" = "Abbrechen";
 "Add" = "Hinzufügen";
 "Choose" = "Auswählen";
@@ -102,33 +80,24 @@
 "Add REAPER folder" = "REAPER-Ordner hinzufügen";
 "Add a JSFX folder" = "JSFX-Ordner hinzufügen";
 "MIDI only" = "Nur MIDI";
-"%lld of %lld plugins, %lld hidden by filters" = "%lld von %lld Plugins, %lld durch Filter ausgeblendet";
 "Graphics" = "Grafik";
 
 /* Embedded graphics and rack */
 "Open in window" = "Im Fenster öffnen";
 "Show the plugin's own user interface in a separate, resizable window" = "Die eigene Oberfläche des Plugins in einem eigenen, skalierbaren Fenster zeigen";
-"Rack" = "Rack";
-"MasterChain Rack" = "MasterChain-Rack";
 "Window" = "Fenster";
 "Always on top" = "Immer im Vordergrund";
 "On desktop" = "Auf dem Schreibtisch";
 "Placement" = "Platzierung";
-"Edit" = "Bearbeiten";
 "Controls" = "Regler";
 "Only audio effects" = "Nur Audio-Effekte";
 "Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators." = "Blendet Plugins aus, die den eingehenden Ton nicht bearbeiten: MIDI-Werkzeuge, Synths, Sampler und Generatoren.";
 "Instrument" = "Instrument";
-"Category" = "Kategorie";
-"All plugins (%lld)" = "Alle Plugins (%lld)";
-"Tags" = "Tags";
 "%@ (%lld)" = "%@ (%lld)";
 "Without tags (%lld)" = "Ohne Tags (%lld)";
 "Folders" = "Ordner";
-"Top level" = "Oberste Ebene";
 
 /* Gain staging */
-"Gain staging" = "Gain-Staging";
 "Show input/output gain and level meters for each effect" = "Ein-/Ausgangsverstärkung und Pegelmeter für jeden Effekt zeigen";
 "In" = "In";
 "Out" = "Out";
@@ -163,39 +132,21 @@
 "Save" = "Speichern";
 "OK" = "OK";
 "Save or load effect chains" = "Effektketten speichern oder laden";
-"Fit to rack" = "An Rack anpassen";
-"Zoom in" = "Vergrößern";
-"Zoom out" = "Verkleinern";
-"Size in the rack: %lld %%" = "Größe im Rack: %lld %%";
-"Size in the rack: fit" = "Größe im Rack: angepasst";
 
 /* Chain bypass */
 "Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
 "Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
-"Drag to resize, double-click for the rack's width" = "Ziehen zum Ändern der Größe, Doppelklick: Breite des Racks";
 
 /* Gain compensation */
-"Match" = "Ausgleichen";
-"Sets Out so the effect is as loud as its input (measured over the last few seconds)" = "Stellt Out so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden)";
 "Play some audio through the effect first, then match its level." = "Spiele zuerst etwas Audio durch den Effekt und gleiche dann den Pegel an.";
 "Auto gain" = "Auto-Gain";
 "Keeps the chain's output as loud as its input, so effects don't change the overall level" = "Hält den Ausgang der Kette so laut wie ihren Eingang, damit Effekte die Gesamtlautstärke nicht verändern";
 
 /* Effects window layout */
 "Chain" = "Kette";
-"Uses profile" = "Verwendet Profil";
 
 /* Racks and plugin window placement */
-"All chains side by side" = "Alle Ketten nebeneinander";
 "Chain %@" = "Kette %@";
-"Open the rack: all chains side by side, or one chain per window – also usable as a desktop widget" = "Rack öffnen: alle Ketten nebeneinander oder eine Kette pro Fenster – auch als Schreibtisch-Widget nutzbar";
-"Rack – %@" = "Rack – %@";
-"Open this chain in a rack window of its own" = "Diese Kette in einem eigenen Rack-Fenster öffnen";
-"Placement buttons in plugin windows" = "Platzierungsknöpfe in Plugin-Fenstern";
-"Window, always on top or on desktop – in the title bar of each plugin window" = "Fenster, immer im Vordergrund oder auf dem Schreibtisch – in der Titelleiste jedes Plugin-Fensters";
-"Hide these buttons in all plugin windows (show them again in the menu)" = "Diese Knöpfe in allen Plugin-Fenstern ausblenden (im Menü wieder einblenden)";
-"Fill rack width" = "An Rack-Breite anpassen";
-"Size in the rack: full width" = "Größe im Rack: volle Breite";
 "Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Pegelangleich (Out = In), links und rechts vom Plugin";
 
 /* Menu effects views */
@@ -204,7 +155,6 @@
 "One plugin" = "Ein Plugin";
 "View" = "Ansicht";
 "Compact summary, list of all effects, or one plugin at a time" = "Kurzfassung, Liste aller Effekte oder ein Plugin nach dem anderen";
-"Open the plugin's own window" = "Das eigene Fenster des Plugins öffnen";
 "Show this effect in the effects window" = "Diesen Effekt im Effekte-Fenster zeigen";
 "Previous effect" = "Vorheriger Effekt";
 "Next effect" = "Nächster Effekt";
@@ -236,24 +186,15 @@
 "Red" = "Rot";
 
 /* Menu header */
-"Rack: click for all chains side by side; the arrow opens one chain – also usable as a desktop widget" = "Rack: Klick zeigt alle Ketten nebeneinander, der Pfeil öffnet eine einzelne Kette – auch als Schreibtisch-Widget nutzbar";
 "Effects window" = "Effekte-Fenster";
-"More: color coding by output pair" = "Mehr: Farbmarkierung nach Ausgangspaar";
 "Custom color…" = "Eigene Farbe …";
 
 /* Compact rack and EQ window */
-"Only the plugins' graphics and the EQ curves; turn off for all controls" = "Nur die Grafik der Plugins und die EQ-Kurven; ausschalten für alle Regler";
-"Bypassed" = "Überbrückt";
 "This effect is no longer in the chain." = "Dieser Effekt ist nicht mehr in der Kette.";
 "Show the EQ curve in its own window, with gain staging and band controls on request" = "Die EQ-Kurve in einem eigenen Fenster zeigen, auf Wunsch mit Gain-Staging und Bändern";
 "Color coding by output pair (off) – click to choose a color" = "Farbmarkierung nach Ausgangspaar (aus) – klicken, um eine Farbe zu wählen";
 "Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size." = "Plugin passt sich der Fenstergröße an (für Plugins mit skalierbarer Oberfläche). Aus: Vergrößern des Fensters zoomt das Plugin, und die anderen Ansichten behalten seine eigene Größe.";
-"Show all controls (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Regler zeigen (aus: kompakt – nur die Grafik der Plugins und die EQ-Kurven)";
-"Default height" = "Standardhöhe";
-"All effects bypassed" = "Alle Effekte überbrückt";
 "Drag to change the height, double-click for the default height" = "Ziehen ändert die Höhe, Doppelklick stellt die Standardhöhe her";
-"Height of the EQ curve in the rack: %lld %%" = "Höhe der EQ-Kurve im Rack: %lld %%";
-"Save and restore the rack window and plugin sizes in the rack" = "Rackfenster und Plugin-Größen im Rack speichern und wiederherstellen";
 "Saves the current settings of the 10-band EQ." = "Speichert die aktuellen Einstellungen des 10-Band-EQ.";
 "Out = In" = "Out = In";
 "no signal" = "kein Signal";
@@ -267,33 +208,21 @@
 "More: color coding by output pair, glass windows" = "Mehr: Farbmarkierung nach Ausgangspaar, Glasfenster";
 "Minimal title bars" = "Minimale Titelleisten";
 "Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets" = "Plugin-, EQ- und Rackfenster ohne Titel, mit durchsichtiger Titelleiste – eher wie Widgets";
-"Audio Unit…" = "Audio Unit…";
-"Add Audio Unit" = "Audio Unit hinzufügen";
-"Search by name or manufacturer" = "Nach Name oder Hersteller suchen";
-"No Audio Unit effects found." = "Keine Audio-Unit-Effekte gefunden.";
 "Show the Audio Unit's own user interface in a separate window" = "Die eigene Oberfläche der Audio Unit in einem eigenen Fenster zeigen";
 "Audio passes through unchanged." = "Das Audio läuft unverändert durch.";
 "Loading…" = "Wird geladen…";
 "This Audio Unit has no adjustable parameters here. Use its window." = "Diese Audio Unit hat hier keine einstellbaren Parameter. Nutze ihr Fenster.";
 "This Audio Unit has no user interface of its own. Its settings are in the effects window." = "Diese Audio Unit hat keine eigene Oberfläche. Ihre Einstellungen sind im Effekte-Fenster.";
-"This Audio Unit has no audio output." = "Diese Audio Unit hat keinen Audioausgang.";
-"The Audio Unit doesn't accept stereo audio at %lld Hz: %@" = "Die Audio Unit nimmt kein Stereo-Audio mit %lld Hz an: %@";
 "The Audio Unit could not be loaded. Is it still installed?" = "Die Audio Unit konnte nicht geladen werden. Ist sie noch installiert?";
 "The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only." = "Die Systemausgabe ist ein Aggregatgerät: Daraus bekommt MasterChain nur Stille, und die Apps bleiben stumm. Stelle die Systemausgabe (Systemeinstellungen → Ton) auf dein Audio-Interface und wähle das Aggregatgerät nur in MasterChain.";
 "Use “%@” as system output" = "„%@“ als Systemausgabe verwenden";
 "The system output could not be changed. Change it in System Settings → Sound." = "Die Systemausgabe konnte nicht geändert werden. Ändere sie in Systemeinstellungen → Ton.";
-"Own routing and effects" = "Eigenes Routing und eigene Effekte";
-"Follow %@ (after its FX)" = "%@ folgen (nach dessen FX)";
-"%@ follows %@: an aux output after its effect chain, with its own volume" = "%1$@ folgt %2$@: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
-"Let %@ follow another pair: an aux output after that pair's effect chain, with its own volume" = "%@ einem anderen Paar folgen lassen: ein Aux-Ausgang nach dessen Effektkette, mit eigener Lautstärke";
-"L/R of %@ after its FX" = "L/R von %@ nach dessen FX";
 "The Audio Unit reports an error while processing (%lld); audio passes through unchanged." = "Die Audio Unit meldet beim Verarbeiten einen Fehler (%lld); das Audio läuft unverändert durch.";
 "The Audio Unit doesn't accept stereo audio at %lld Hz: %@ (%d)" = "Die Audio Unit nimmt kein Stereo-Audio mit %lld Hz an: %@ (%d)";
 "Interface" = "Oberfläche";
 "Show the Audio Unit's own interface or its parameters as sliders" = "Die eigene Oberfläche der Audio Unit oder ihre Parameter als Regler zeigen";
 "This Audio Unit has no user interface of its own." = "Diese Audio Unit hat keine eigene Oberfläche.";
 "The preset could not be loaded." = "Das Preset konnte nicht geladen werden.";
-"Replace with" = "Ersetzen durch";
 "Replace effect" = "Effekt ersetzen";
 "Replace…" = "Ersetzen…";
 "Search by name, manufacturer, folder or tag" = "Nach Name, Hersteller, Ordner oder Tag suchen";
@@ -309,10 +238,7 @@
 "Preview – click to use the interface here" = "Vorschau – klicken, um die Oberfläche hier zu nutzen";
 "Live preview of the interface shown in another place. Click to use it here." = "Live-Vorschau der Oberfläche, die an anderer Stelle gezeigt wird. Klicken, um sie hier zu nutzen.";
 "States" = "States";
-"Save state…" = "State sichern…";
 "Load" = "Laden";
-"Saves the whole setup of “%@”: outputs, volumes, every effect chain with all settings, bypass, auto gain and colors." = "Sichert das komplette Setup von „%@“: Ausgänge, Lautstärken, jede Effektkette mit allen Einstellungen, Bypass, Auto Gain und Farben.";
-"More: states, color coding by output pair, glass windows" = "Mehr: States, Farbmarkierung nach Ausgangspaar, Glasfenster";
 "Reduce graphics load" = "Grafik schonen";
 "Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected." = "Plugin-Grafiken, Meter und Vorschauen werden seltener aktualisiert – für viele Plugins auf dem Bildschirm. Der Ton bleibt unberührt.";
 "Last state" = "Letzter Zustand";
@@ -324,25 +250,17 @@
 "A scene named “%@” already exists. Replace it?" = "Eine Szene namens „%@“ existiert bereits. Ersetzen?";
 "The scene could not be loaded: %@" = "Die Szene konnte nicht geladen werden: %@";
 "Delete the scene “%@”?" = "Die Szene „%@“ löschen?";
-"Scene: %@" = "Szene: %@";
 "Scene: –" = "Szene: –";
 "MasterChain scenes: the whole setup in one preset – load, save, choose one for launch" = "MasterChain-Szenen: das komplette Setup in einem Preset – laden, sichern, eine für den Start wählen";
 "What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)" = "Womit dieses Audio-Interface startet: mit dem letzten Zustand oder einer gespeicherten Szene mit allem (sie hat Vorrang vor den Start-Ketten der Paare)";
 "The scene “%@” set for launch was not found; the last state was kept." = "Die für den Start gewählte Szene „%@“ wurde nicht gefunden; der letzte Zustand bleibt.";
-"No scene named “%@”." = "Keine Szene namens „%@“.";
-"No output “%@”." = "Kein Ausgang „%@“.";
-"No chain named “%@”." = "Keine Kette namens „%@“.";
 "Unknown command “%@”." = "Unbekannter Befehl „%@“.";
 "Save and load window layout with scenes" = "Fensteranordnung mit Szenen sichern und laden";
 "Open FX, EQ and rack windows with their positions, sizes and placements" = "Offene FX-, EQ- und Rackfenster mit Position, Größe und Platzierung";
 "Save and load display settings with scenes" = "Anzeige-Einstellungen mit Szenen sichern und laden";
 "Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view" = "Glasfenster, minimale Titelleisten, Grafik schonen, kompaktes Rack, Gain Staging, Menüansicht";
-"Audio Units:" = "Audio Units:";
-"Hide Apple's effects" = "Apple-Effekte ausblenden";
 "Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)" = "Blendet die Audio Units aus, die macOS mitbringt (AUDelay, AUReverb, …)";
-"Read the installed Audio Units again (e.g. after installing a plugin)" = "Die installierten Audio Units neu einlesen (z. B. nach der Installation eines Plugins)";
 "Show AU folder" = "AU-Ordner zeigen";
-"Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there. AUv3 plugins come with their app." = "Öffnet ~/Library/Audio/Plug-Ins/Components – dort AUv2-Plugins (.component) ablegen. AUv3-Plugins kommen mit ihrer App.";
 "About" = "Über";
 "About MasterChain" = "Über MasterChain";
 "Changelog" = "Änderungen";
@@ -351,7 +269,6 @@
 "Graphics – 10-band EQ and JSFX plugins with their graphics" = "Graphics – 10-Band-EQ und JSFX-Plugins mit ihrer Grafik";
 "Basic – 10-band EQ and JSFX plugins (without their graphics)" = "Basic – 10-Band-EQ und JSFX-Plugins (ohne ihre Grafik)";
 "Minimal – 10-band EQ only" = "Minimal – nur der 10-Band-EQ";
-"Plays your Mac's stereo mix on several outputs of an audio interface at the same time, with an effect chain and volume per output pair." = "Spielt den Stereo-Mix deines Macs gleichzeitig auf mehreren Ausgängen eines Audio-Interfaces ab, mit Effektkette und Lautstärke pro Ausgangspaar.";
 "Free software under the GNU General Public License v3" = "Freie Software unter der GNU General Public License v3";
 "Licenses" = "Lizenzen";
 "License" = "Lizenz";
@@ -362,13 +279,11 @@
 "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" = "Full – 10-Band-EQ, JSFX-Plugins mit Grafik und Audio Units";
 "Audio Units are part of the Full version of MasterChain." = "Audio Units gibt es nur in der Full-Version von MasterChain.";
 "“%@” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain; das Audio läuft unverändert durch.";
-"“%@” is an Audio Unit – they are part of the Full version of MasterChain." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain.";
 "JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged." = "JSFX-Plugins gibt es in dieser Version von MasterChain nicht; das Audio läuft unverändert durch.";
 "Replace with 10-band EQ" = "Durch 10-Band-EQ ersetzen";
 "This version of MasterChain has no JSFX support." = "Diese Version von MasterChain unterstützt keine JSFX.";
 "%lld Audio Unit(s)" = "%lld Audio Unit(s)";
 "%lld JSFX plugin(s)" = "%lld JSFX-Plugin(s)";
-"This %@ was made with a bigger version of MasterChain: %@ aren't available here – audio passes through them unchanged." = "Diese(r) %1$@ stammt aus einer größeren Version von MasterChain: %2$@ gibt es hier nicht – dort läuft das Audio unverändert durch.";
 "%lld effect(s) of a kind this version doesn't know were left out." = "%lld Effekt(e) einer Art, die diese Version nicht kennt, wurden ausgelassen.";
 "scene" = "Szene";
 "chain" = "Kette";
@@ -377,25 +292,19 @@
 "Input %lld" = "Eingang %lld";
 "In %lld" = "In %lld";
 "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone." = "MasterChain darf die Audio-Eingänge nicht verwenden, deshalb bleiben sie stumm. Erlaube es in den Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.";
-"Plays input %lld (mono) – choose L, R or L+R for the stereo mix again" = "Spielt Eingang %lld (mono) – L, R oder L+R wählen für wieder den Stereomix";
 
 /* Capture source */
-"Capture" = "Abgreifen";
 "System output (%@)" = "Systemausgabe (%@)";
 "System output" = "Systemausgabe";
 "– device not connected –" = "– Gerät nicht verbunden –";
-"Whose output MasterChain plays through its outputs: the system output (follows System Settings → Sound), or another device – e.g. BlackHole, so only the apps playing there go through MasterChain" = "Wessen Ausgabe MasterChain über seine Ausgänge spielt: die Systemausgabe (folgt Systemeinstellungen → Ton) oder ein anderes Gerät – z. B. BlackHole, damit nur die Apps, die dort spielen, durch MasterChain laufen";
 
 "Chain – bypassed" = "Kette – überbrückt";
 
 /* Input mixer */
 "Input Mixer" = "Eingangsmixer";
-"Input mixes" = "Eingangsmixe";
 "New mix" = "Neuer Mix";
 "Mix %lld" = "Mix %lld";
 "MasterChain is stopped: the mixes play once it runs." = "MasterChain ist gestoppt: Die Mixe spielen, sobald es läuft.";
-"No input mixes yet." = "Noch keine Eingangsmixe.";
-"Create a mix" = "Mix anlegen";
 "Effects…" = "Effekte …";
 "Delete the mix" = "Mix löschen";
 "No outputs" = "Keine Ausgänge";
@@ -408,9 +317,7 @@
 "Inputs of the interface (mono)" = "Eingänge des Interfaces (mono)";
 "Input pairs (stereo)" = "Eingangspaare (stereo)";
 "Add source" = "Quelle hinzufügen";
-"Plays input mix %lld (%@) – choose L, R or L+R for the stereo mix again" = "Spielt Eingangsmix %lld (%@) – L, R oder L+R wählen für wieder den Stereomix";
 "Input mixer: mixes of applications and inputs, each with its own effect chain" = "Eingangsmixer: Mixe aus Apps und Eingängen, jeder mit eigener Effektkette";
-"Applications in a mix play only through it (taken out of the stereo mix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own." = "Apps in einem Mix spielen nur noch über ihn (sie werden aus dem Stereomix herausgenommen). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene.";
 "The source's effect chain, in the effects window" = "Die Effektkette der Quelle, im Effektfenster";
 "No effects" = "Keine Effekte";
 "Shared chain: the same effects in every mix this source is in (they run once)" = "Gemeinsame Kette: dieselben Effekte in jedem Mix mit dieser Quelle (sie laufen einmal)";
@@ -419,30 +326,18 @@
 "Shared chain" = "Gemeinsame Kette";
 "Chain of %@" = "Kette von %@";
 "New chain for this mix" = "Neue Kette für diesen Mix";
-"Routing: %@ L/R" = "Routing: %@ L/R";
-"The mix is also a source in the outputs' routing (the input menu next to each output)" = "Der Mix ist auch eine Quelle im Routing der Ausgänge (das Eingangsmenü neben jedem Ausgang)";
 "Volume of the mix (double-click: 0 dB)" = "Lautstärke des Mixes (Doppelklick: 0 dB)";
 "Level in the mix (double-click: 0 dB)" = "Pegel im Mix (Doppelklick: 0 dB)";
 "Muted – click to hear it" = "Stumm – klicken zum Hören";
 "Add a running application or inputs of the interface" = "Eine laufende App oder Eingänge des Interfaces hinzufügen";
 "Mixer sources" = "Mixer-Quellen";
 "Effect chains of the input mixer's sources" = "Effektketten der Quellen des Eingangsmixers";
-"Output pairs the mix plays on – through their effect chains, like the stereo mix" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten, wie der Stereomix";
 "Stereo mix" = "Stereomix";
-"All applications that are in no mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem Mix sind – dort, wo das Routing der Ausgänge L, R oder L+R spielt";
-"Volume of the stereo mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke des Stereomixes, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";
-"Play one of the device's inputs (mono) on this output instead of the stereo mix" = "Einen der Eingänge des Geräts (mono) auf diesem Ausgang spielen statt des Stereomixes";
 "Input mixer…" = "Eingangsmixer …";
-"Input mixes on %@: none – choose any of them" = "Eingangsmixe auf %@: keine – beliebige wählen";
-"Input mixes on %@: %@" = "Eingangsmixe auf %@: %@";
-"Output pairs that play the stereo mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die den Stereomix spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";
 "Add an effect (or double-click here)" = "Effekt hinzufügen (oder hier doppelklicken)";
 "Add effect…" = "Effekt hinzufügen …";
 "Add 10-band EQ" = "10-Band-EQ hinzufügen";
-"No applications" = "Keine Apps";
-"Applications" = "Apps";
 "Audio processes…" = "Audio-Prozesse …";
-"Diagnosis: every process that uses audio, and whether it plays now" = "Diagnose: alle Prozesse, die Audio nutzen, und ob sie gerade spielen";
 "Audio processes" = "Audio-Prozesse";
 "Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes." = "Alle Prozesse, die Audio nutzen. ▶ spielt gerade, ● nimmt gerade auf. Vergleiche die PIDs mit about:processes in Firefox.";
 "Only processes that play or record" = "Nur Prozesse, die spielen oder aufnehmen";
@@ -475,33 +370,19 @@
 "There are %lld MasterChain devices already." = "Es gibt schon %lld MasterChain-Geräte.";
 "Plays to" = "Spielt auf";
 "Show idle MasterChain devices" = "Ruhende MasterChain-Geräte zeigen";
-"Strips of MasterChain devices nothing plays to are hidden; show them to change their settings" = "Strips von MasterChain-Geräten, auf die nichts spielt, sind ausgeblendet; zeige sie, um ihre Einstellungen zu ändern";
 "Solo in this mix: it plays only its soloed sources" = "Solo in diesem Mix: Er spielt nur seine Solo-Quellen";
-"Solo: only the soloed mixes play (the stereo mix plays on)" = "Solo: Nur die Solo-Mixe spielen (der Stereomix spielt weiter)";
-"Plugin views" = "Plugin-Ansichten";
-"Small views of the effects in the strips (EQ curves, JSFX graphics, Audio Unit interfaces)" = "Kleine Ansichten der Effekte in den Strips (EQ-Kurven, JSFX-Grafik, Audio-Unit-Oberflächen)";
-"Outputs %@ (aux of %@)" = "Ausgänge %@ (Aux von %@)";
 "Reset width" = "Breite zurücksetzen";
 "Reset all strip widths" = "Alle Strip-Breiten zurücksetzen";
 "Drag to change the strip's width; double-click for its usual width" = "Ziehen ändert die Breite des Strips; Doppelklick setzt die übliche Breite";
-"Rack…" = "Rack …";
-"This source is in no mix any more." = "Diese Quelle ist in keinem Mix mehr.";
-"The source's effect chain in a rack window of its own" = "Die Effektkette der Quelle in einem eigenen Rack-Fenster";
 "Reset fader height" = "Faderhöhe zurücksetzen";
 "Drag to change the height of all faders; double-click for their usual height" = "Ziehen ändert die Höhe aller Fader; Doppelklick: die übliche Höhe";
 "Mixes" = "Mixe";
-"Effect chains of the mixes (on the sum of their sources, before their pan and fader) and of the stereo mix" = "Effektketten der Mixe (auf der Summe ihrer Quellen, vor Panorama und Fader) und des Stereomixes";
-"The mix's effect chain in a rack window of its own" = "Die Effektkette des Mixes in einem eigenen Rack-Fenster";
 "The mix's effect chain (on the sum of its sources), in the effects window" = "Die Effektkette des Mixes (auf der Summe seiner Quellen) im Effektfenster";
-"Stereo mix (mono)" = "Stereomix (mono)";
-"Stereo mix (%@)" = "Stereomix (%@)";
 "%lld FX" = "%lld FX";
 "Distinct colors automatically" = "Farben automatisch unterscheidbar";
-"Colors you didn't choose are spread evenly over all output pairs, mixes and the stereo mix, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare, Mixe und den Stereomix verteilt, damit sich alle unterscheiden";
 "Color of %@" = "Farbe von %@";
 "Audio Graph" = "Audio-Graph";
 "Graph…" = "Graph …";
-"The audio flow as a graph: sources → mixes → outputs; drag to reroute" = "Der Audiofluss als Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
 "Audio graph: sources → mixes → outputs; drag to reroute" = "Audio-Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
 "Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Right-click a node to take connections away, double-click it for its effects." = "Ziehe eine Quelle auf einen Mix, um sie dorthin zu verschieben (⌥: zusätzlich hinzufügen), einen Mix auf Ausgänge, um ihn dort zu spielen. Rechtsklick auf einen Knoten nimmt Verbindungen weg, Doppelklick öffnet seine Effekte.";
 "Sources" = "Quellen";
@@ -510,20 +391,13 @@
 "Remove from %@" = "Aus %@ entfernen";
 "Off outputs %@" = "Nicht auf Ausgängen %@";
 "%@ plays on %@ – click: off" = "%@ spielt auf %@ – Klick: aus";
-"%@ doesn't play on %@ – click: on" = "%@ spielt nicht auf %@ – Klick: an";
 "Input mixer" = "Eingangsmixer";
 "Routing Matrix" = "Routing-Matrix";
 "Matrix" = "Matrix";
 "The routing as a matrix: sources down, output channels across (swap left and right there too)" = "Das Routing als Matrix: Quellen untereinander, Ausgangskanäle nebeneinander (dort auch links und rechts tauschen)";
-"Stereo mix L" = "Stereomix L";
-"Stereo mix R" = "Stereomix R";
-"Stereo mix L+R" = "Stereomix L+R";
-"Inputs" = "Eingänge";
 "Swap left and right of %@" = "Links und rechts von %@ tauschen";
 "%@ plays on %lld – click: off" = "%@ spielt auf %lld – Klick: aus";
 "Play %@ on %lld" = "%@ auf %lld spielen";
-"Always there: the stereo mix can't be removed" = "Immer da: Der Stereomix lässt sich nicht entfernen";
-"Always there · %@" = "Immer da · %@";
 "MasterChain Settings" = "MasterChain-Einstellungen";
 "Settings…" = "Einstellungen …";
 "Search settings" = "Einstellungen durchsuchen";
@@ -532,16 +406,12 @@
 "Routing & colors" = "Routing & Farben";
 "Mixer" = "Mixer";
 "Effects & plugins" = "Effekte & Plugins";
-"Racks & windows" = "Racks & Fenster";
 "Scenes" = "Szenen";
 "Advanced" = "Erweitert";
 "Volume keys control MasterChain" = "Lautstärketasten steuern MasterChain";
 "Effects in the menu" = "Effekte im Menü";
 "At launch" = "Beim Start";
 "This interface starts with" = "Dieses Interface startet mit";
-"Output interface" = "Ausgabe-Interface";
-"Stereo mix: capture" = "Stereomix: Aufnahme";
-"All applications (system output)" = "Alle Apps (Systemausgabe)";
 "MasterChain plays" = "MasterChain spielt";
 "MasterChain is stopped" = "MasterChain ist gestoppt";
 "Stop" = "Stopp";
@@ -564,28 +434,15 @@
 "Hide Apple's Audio Units" = "Apples Audio Units ausblenden";
 "Plugin windows" = "Plugin-Fenster";
 "Placement controls in plugin windows" = "Platzierung in Plugin-Fenstern";
-"Save the effects' windows with chains" = "Fenster der Effekte mit Ketten sichern";
-"Open the effects' windows when a chain is loaded" = "Fenster der Effekte beim Laden einer Kette öffnen";
-"Racks" = "Racks";
-"Compact racks (only the plugins' graphics and the EQ curves)" = "Kompakte Racks (nur Plugin-Grafik und EQ-Kurven)";
-"Save and open racks with chains" = "Racks mit Ketten sichern und öffnen";
-"Rack with all chains…" = "Rack mit allen Ketten …";
 "Windows" = "Fenster";
 "Restart audio" = "Audio neu starten";
 "Effects window…" = "Effektfenster …";
-"A channel plays the stereo mix (its L, its R, or both: L+R) or an input; the mixes are added on the pair, through its chain. A click sets left and right together (as they are, or swapped; again: off), or – with every point on its own – just this point. ⇄ swaps a pair's left and right." = "Ein Kanal spielt den Stereomix (sein L, sein R oder beides: L+R) oder einen Eingang; die Mixe kommen auf dem Paar dazu, durch seine Kette. Ein Klick setzt links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus), oder – mit „Jeden Punkt einzeln“ – nur diesen Punkt. ⇄ tauscht links und rechts eines Paars.";
 "All interfaces (every app, wherever it plays)" = "Alle Interfaces (jede App, wo sie auch spielt)";
-"What the stereo mix takes: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain" = "Was der Stereomix aufnimmt: die Apps auf der Systemausgabe (folgt Systemeinstellungen → Ton), die Apps auf allen Interfaces oder die auf einem Gerät – z. B. BlackHole, damit nur sie durch MasterChain laufen";
-"Stereo mix takes" = "Stereomix nimmt auf";
-"Takes" = "Nimmt auf";
 "Rack: the plugins of one chain in a window of their own – also usable as a desktop widget" = "Rack: die Plugins einer Kette in einem eigenen Fenster – auch als Schreibtisch-Widget nutzbar";
 "Rename…" = "Umbenennen …";
 "+%lld mixes: matrix…" = "+%lld Mixe: Matrix …";
 "Input routing" = "Eingangsrouting";
 "Output routing" = "Ausgangsrouting";
-"Applications, inputs and MasterChain devices into the mixes and the stereo mix (an application in no mix plays in the stereo mix)." = "Apps, Eingänge und MasterChain-Geräte in die Mixe und den Stereomix (eine App in keinem Mix spielt im Stereomix).";
-"In the stereo mix" = "Im Stereomix";
-"Into the stereo mix (out of its mixes)" = "In den Stereomix (aus seinen Mixen)";
 "In %@ – click: out" = "In %@ – Klick: heraus";
 "Into %@" = "In %@";
 "Dry/Wet" = "Dry/Wet";
@@ -601,9 +458,6 @@
 "Show JSFX presets folder" = "JSFX-Presetordner zeigen";
 "Show Audio Unit presets folder" = "Audio-Unit-Presetordner zeigen";
 "Unlink stereo pairs" = "Stereopaare entkoppeln";
-"Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt.";
-"Off: a click routes a stereo pair – left and right together, as they are or swapped. On: each click sets one point only (also in the routing matrix)." = "Aus: Ein Klick routet ein Stereopaar – links und rechts zusammen, wie sie sind oder vertauscht. An: Jeder Klick setzt nur einen Punkt (auch in der Routing-Matrix).";
-"The stereo mix and the mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Stereomix und Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ (offene Kette) nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
 "Found" = "Gefunden";
 "Reset these settings" = "Diese Einstellungen zurücksetzen";
 "Back to the defaults (saved chains, scenes and presets stay)" = "Zurück auf die Standardwerte (gesicherte Ketten, Szenen und Presets bleiben)";
@@ -624,7 +478,6 @@
 "MasterChain settings" = "MasterChain-Einstellungen";
 "The settings could not be imported: %@" = "Die Einstellungen konnten nicht importiert werden: %@";
 "%@ (settings only)" = "%@ (nur Einstellungen)";
-"Kept per interface: the outputs' routing, volumes and chains, what each interface starts with (marked with the interface's name). Everything else applies to all interfaces." = "Pro Interface gespeichert: Routing, Lautstärken und Ketten der Ausgänge, womit jedes Interface startet (mit dem Namen des Interfaces markiert). Alles andere gilt für alle Interfaces.";
 "no interface" = "kein Interface";
 "These settings belong to this interface; every interface has its own" = "Diese Einstellungen gehören zu diesem Interface; jedes Interface hat seine eigenen";
 "Double-click to rename" = "Doppelklick zum Umbenennen";
@@ -647,11 +500,8 @@
 "Output routing and volumes" = "Routing und Lautstärken der Ausgänge";
 "Output effect chains (with bypass and auto gain)" = "Effektketten der Ausgänge (mit Bypass und Auto-Gain)";
 "Input mixer (mixes, the sources' chains and input gains)" = "Eingangsmixer (Mixe, Ketten und Eingangs-Gain der Quellen)";
-"What the stereo mix takes" = "Was der Stereomix abgreift";
 "Display settings" = "Darstellung";
 "Window positions (plugin and rack windows)" = "Fensterpositionen (Plugin- und Rackfenster)";
-"%@: also on a MasterChain device – twice in the stereo mix" = "%@: auch auf einem MasterChain-Gerät – doppelt im Stereomix";
-"With “All interfaces”, the stereo mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't." = "Bei „Alle Interfaces“ nimmt der Stereomix diese Apps ganz – auch was sie auf ein MasterChain-Gerät schicken, das zusätzlich in seinem Mix spielt. Bei „Systemausgabe“ (oder einem Gerät) nicht.";
 "Add an Audio Unit folder" = "Audio-Unit-Ordner hinzufügen";
 "Add an Audio Unit folder…" = "Audio-Unit-Ordner hinzufügen…";
 "macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app." = "macOS findet Audio Units in /Library/Audio/Plug-Ins/Components und ~/Library/Audio/Plug-Ins/Components. AUv2-Plugins (.component) in den hier hinzugefügten Ordnern lädt MasterChain zusätzlich; AUv3-Plugins kommen mit ihrer App.";
@@ -661,17 +511,12 @@
 "Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)" = "Plugins neu suchen (JSFX-Ordner, Audio Units – z. B. nach einer Installation)";
 "Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there (more folders: Settings → Effects). AUv3 plugins come with their app." = "Öffnet ~/Library/Audio/Plug-Ins/Components – AUv2-Plugins (.component) dort ablegen (weitere Ordner: Einstellungen → Effekte). AUv3-Plugins kommen mit ihrer App.";
 "Rules" = "Regeln";
-"Rules…" = "Regeln…";
 "Rules for applications…" = "Regeln für Apps…";
-"Rules for applications: leave them out of the stereo mix, or put them into a mix (with a chain) as soon as they play" = "Regeln für Apps: aus dem Stereomix lassen oder in einen Mix geben (mit Kette), sobald sie spielen";
-"What MasterChain does with an application on its own: leave it out of the stereo mix (it plays as without MasterChain), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks." = "Was MasterChain von sich aus mit einer App macht: sie aus dem Stereomix lassen (sie spielt wie ohne MasterChain) oder in einen Mix geben, sobald sie spielt – auf Wunsch mit einer gespeicherten Kette. Eine Regel wirkt einmal pro Start der App; nimmst du sie von Hand aus dem Mix, bleibt das so.";
 "No rules yet." = "Noch keine Regeln.";
 "No other running applications" = "Keine weiteren laufenden Apps";
 "Other application…" = "Andere App…";
 "Add a rule" = "Regel hinzufügen";
 "Rule on or off" = "Regel an oder aus";
-"Leave out of the stereo mix" = "Aus dem Stereomix lassen";
-"Into the stereo mix (with its own settings)" = "In den Stereomix (mit eigenen Einstellungen)";
 "Into “%@”" = "In „%@“";
 "– mix deleted –" = "– Mix gelöscht –";
 "Its own chain" = "Eigene Kette";
@@ -697,20 +542,13 @@
 "Show a rack" = "Ein Rack zeigen";
 "Single plugins instead of the rack" = "Einzelne Plugins statt des Racks";
 "Drag to change the mixer's height; double-click for its usual height" = "Ziehen ändert die Höhe des Mixers; Doppelklick für die übliche Höhe";
-"Drag to change the column's width; double-click for its usual width" = "Ziehen ändert die Breite der Spalte; Doppelklick für die übliche Breite";
-"Show input/output gain and level meters beside each effect of this rack" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt dieses Racks zeigen";
 "Belongs to %@" = "Gehört zu %@";
-"Show input/output gain and level meters beside each effect (also in the compact rack)" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben jedem Effekt zeigen (auch im kompakten Rack)";
 "Input/output gain and level meters beside this effect" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben diesem Effekt";
-"Show all controls of this rack (off: compact – only the plugins' graphics and the EQ curves)" = "Alle Bedienelemente dieses Racks zeigen (aus: kompakt – nur die Grafiken der Plugins und die EQ-Kurven)";
-"Show the plugin's interface here (it is shown in another place now)" = "Die Oberfläche des Plugins hier zeigen (sie wird gerade an anderer Stelle gezeigt)";
 "Show the plugin's interface here (it leaves the place that shows it now)" = "Die Oberfläche des Plugins hier zeigen (sie verlässt die Stelle, an der sie gerade ist)";
 "Interface and controls" = "Oberfläche und Regler";
 "Add row" = "Reihe hinzufügen";
 "Row %lld" = "Reihe %lld";
 "Remove the row (the effects stay in their chains)" = "Reihe entfernen (die Effekte bleiben in ihren Ketten)";
-"Drag to change the row's width; double-click for its usual width" = "Ziehen ändert die Breite der Reihe; Doppelklick für die übliche Breite";
-"A row: its effects side by side" = "Eine Reihe: ihre Effekte nebeneinander";
 "A column: its effects one below the other" = "Eine Spalte: ihre Effekte untereinander";
 "A row: its effects side by side, as high as the space above the mixer" = "Eine Reihe: ihre Effekte nebeneinander, so hoch wie der Platz über dem Mixer";
 "Show the mixer in the lower half" = "Mixer in der unteren Hälfte zeigen";
@@ -729,7 +567,6 @@
 "Tall plugins side by side" = "Hohe Plugins nebeneinander";
 "Drag to change the row's width; double-click to fit its effects" = "Ziehen ändert die Breite der Reihe; Doppelklick passt sie an ihre Effekte an";
 "Drag to change the column's width; double-click to fit its effects" = "Ziehen ändert die Breite der Spalte; Doppelklick passt sie an ihre Effekte an";
-"All Mixes + Stereo Mix" = "Alle Mixe + Stereomix";
 "Shortcut for the overview over everything" = "Kürzel für das Overview über allem";
 "The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one." = "Das Overview als Overlay über allen Fenstern (wie Spotlight), aus jeder App heraus; das Kürzel oder Esc blendet es wieder aus, ebenso ein Klick in eine andere App. Ein Klick auf das Kürzel nimmt ein anderes auf.";
 "Press keys…" = "Tasten drücken …";
@@ -746,7 +583,6 @@
 "Standard" = "Standard";
 "As a picture (JUCE plugins)" = "Als Bild (JUCE-Plugins)";
 "Own size (not scaled)" = "Eigene Größe (nicht skaliert)";
-"How the plugin's interface is scaled: Automatic chooses; As a picture for plugins that draw at their own size when scaled (JUCE ones); Own size: not at all" = "Wie die Oberfläche des Plugins skaliert wird: Automatisch wählt selbst; Als Bild für Plugins, die skaliert trotzdem in ihrer eigenen Größe zeichnen (JUCE-Plugins); Eigene Größe: gar nicht";
 "How the plugin's interface is scaled (for plugins that draw wrongly when scaled)" = "Wie die Oberfläche des Plugins skaliert wird (für Plugins, die skaliert falsch zeichnen)";
 "Keep MasterChain running in the menu bar?" = "MasterChain in der Menüleiste weiterlaufen lassen?";
 "Its windows close; the audio and the menu bar icon stay. (Settings → General: what Quit in the Dock does.)" = "Die Fenster schließen sich; der Ton und das Symbol in der Menüleiste bleiben. (Einstellungen → Allgemein: was Beenden im Dock tut.)";
@@ -760,31 +596,15 @@
 "Drag to change the effect's width; double-click for its share of the row" = "Ziehen ändert die Breite des Effekts; Doppelklick für seinen Anteil an der Reihe";
 "Overview (columns, rows and mixer)" = "Overview (Spalten, Reihen und Mixer)";
 "Combined interfaces" = "Kombinierte Interfaces";
-"Several interfaces as one device, numbered in this order (outputs and inputs). An interface that isn't there keeps its channels as silent placeholders, so the others keep their numbers. To play on another interface too, add it here." = "Mehrere Interfaces als ein Gerät, in dieser Reihenfolge nummeriert (Ausgänge und Eingänge). Ein Interface, das nicht da ist, behält seine Kanäle als stumme Platzhalter, damit die anderen ihre Nummern behalten. Um auch auf einem anderen Interface zu spielen, füge es hier hinzu.";
 "%lld outputs, %lld inputs" = "%lld Ausgänge, %lld Eingänge";
-" – not there" = " – nicht da";
 "Clock" = "Takt";
 "The interface whose clock the others follow" = "Das Interface, dessen Takt die anderen folgen";
-"Take it out of the combination" = "Aus der Kombination nehmen";
 "Add an interface" = "Interface hinzufügen";
 "No other interfaces" = "Keine weiteren Interfaces";
-"Play on it" = "Darauf spielen";
-"Make “%@” MasterChain's output interface" = "„%@“ zum Ausgabe-Interface von MasterChain machen";
-"%@ (not there): %@" = "%1$@ (nicht da): %2$@";
-"None of the combined interfaces is there." = "Keines der kombinierten Interfaces ist da.";
 "The combined device couldn't be made (%@)." = "Das kombinierte Gerät konnte nicht erstellt werden (%@).";
 "Channel names" = "Kanalnamen";
-"Names of your own for “%@”'s channels – used in the routing, the mixer and the menus. Empty: the driver's name." = "Eigene Namen für die Kanäle von „%@“ – in Routing, Mixer und Menüs. Leer: der Name des Treibers.";
-"Outputs (%lld)" = "Ausgänge (%lld)";
-"Inputs (%lld)" = "Eingänge (%lld)";
-" – not there (placeholders)" = " – nicht da (Platzhalter)";
-" – some not there (placeholders)" = " – teils nicht da (Platzhalter)";
-"Take the interface's channels as it has them now (%lld outputs, %lld inputs) – the channels after it move" = "Die Kanäle des Interfaces so übernehmen, wie es sie jetzt hat (%lld Ausgänge, %lld Eingänge) – die Kanäle danach verschieben sich";
 "Outputs: %lld" = "Ausgänge: %lld";
 "Inputs: %lld" = "Eingänge: %lld";
-"Add channels without an interface" = "Kanäle ohne Interface hinzufügen";
-"Channels of their own, without an interface (silent until an interface takes their place)" = "Eigene Kanäle ohne Interface (stumm, bis ein Interface ihren Platz einnimmt)";
-"Placeholders" = "Platzhalter";
 "Also as a device for other applications" = "Auch als Gerät für andere Apps";
 "An aggregate device “%@” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device." = "Ein Aggregat-Gerät „%@“ aus den vorhandenen Interfaces, so wie Core Audio sie hat. MasterChain selbst spielt in jedem Fall auf der Kombination wie hier eingerichtet – ihre Kanäle, Platzhalter und Kanalzahlen hängen nicht von diesem Gerät ab.";
 "not there – its channels play nowhere" = "nicht da – seine Kanäle spielen nirgends";
@@ -795,10 +615,6 @@
 "Add an input" = "Eingang hinzufügen";
 "Add an output" = "Ausgang hinzufügen";
 "Set up from the interfaces in order" = "Aus den Interfaces der Reihe nach einrichten";
-"All channels of the interfaces, one after the other (replaces this list)" = "Alle Kanäle der Interfaces nacheinander (ersetzt diese Liste)";
-"Inputs of the combined device" = "Eingänge des kombinierten Geräts";
-"Outputs of the combined device" = "Ausgänge des kombinierten Geräts";
-"The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere." = "Die eigenen Kanäle des kombinierten Geräts, nummeriert wie aufgelistet – egal, was die Interfaces haben. Ein Platzhalter oder ein Interface-Kanal, der nicht da ist, spielt nirgends.";
 "Input %lld (placeholder)" = "Eingang %lld (Platzhalter)";
 "Output %lld (placeholder)" = "Ausgang %lld (Platzhalter)";
 "%@ (not there)" = "%@ (nicht da)";
@@ -822,7 +638,6 @@
 "On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well)." = "An (sicherer): Ein Samplerate-Wechsel – hier oder anderswo, z. B. in der Audio-MIDI-Konfiguration – stoppt den Ton und baut ihn mit der neuen Rate neu auf. Aus: MasterChain folgt live (ohne Lücke, aber manche Interfaces und Plugins vertragen das nicht gut).";
 "Type a name of your own into a channel's field to rename it – it is used in the routing, the mixer and the menus instead of the driver's (shown grey). Empty: the driver's name again." = "Gib einen eigenen Namen in das Feld eines Kanals ein, um ihn umzubenennen – er wird in Routing, Mixer und Menüs statt des Treibernamens (grau) verwendet. Leer: wieder der Treibername.";
 "Channel names of “%@”" = "Kanalnamen von „%@“";
-"Output routing, volumes and channel names" = "Ausgangs-Routing, Lautstärken und Kanalnamen";
 "Changes not applied yet – audio is set up anew once, when they are." = "Änderungen noch nicht übernommen – der Ton wird einmal neu aufgebaut, wenn sie übernommen werden.";
 "Revert" = "Verwerfen";
 "Apply" = "Übernehmen";
@@ -845,7 +660,6 @@
 "Layout" = "Anordnung";
 "Column: the effects one below the other" = "Spalte: die Effekte untereinander";
 "Row: the effects side by side" = "Reihe: die Effekte nebeneinander";
-"Open this chain in a window of its own (a column or a row)" = "Diese Kette in einem eigenen Fenster öffnen (als Spalte oder Reihe)";
 "The source's effect chain in a window of its own (a column or a row)" = "Die Effektkette der Quelle in einem eigenen Fenster (als Spalte oder Reihe)";
 "The mix's effect chain in a window of its own (a column or a row)" = "Die Effektkette des Mixes in einem eigenen Fenster (als Spalte oder Reihe)";
 "Redirect from" = "Umleiten von";
@@ -874,13 +688,9 @@
 "Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)" = "Fader verknüpft: Er bewegt sich mit den verknüpften Fadern dieser Quelle in den anderen Mixen (Klick: lösen)";
 "Link the fader with this source's linked faders in the other mixes" = "Den Fader mit den verknüpften Fadern dieser Quelle in den anderen Mixen verknüpfen";
 "Nothing" = "Nichts";
-"What these outputs play: the stereo mix and the input mixes (through their effect chain)" = "Was diese Ausgänge spielen: der Stereomix und die Eingangsmixe (durch ihre Effektkette)";
 "New applications go to" = "Neue Apps kommen in";
-"Applications that start playing without a rule of their own. The stereo mix's \"takes\" choice (which applications) shows below that mix's name." = "Apps, die ohne eigene Regel zu spielen beginnen. Die Auswahl, welche Apps es sind, steht unter dem Namen dieses Mix.";
-"New apps" = "Neue Apps";
 "Applications that start playing (without a rule of their own) come to this mix" = "Apps, die (ohne eigene Regel) zu spielen beginnen, kommen in diesen Mix";
 "New applications come here" = "Neue Apps kommen hierher";
-"All applications that are in no other mix, where the outputs' routing plays L, R or L+R" = "Alle Apps, die in keinem anderen Mix sind, dort wo das Routing der Ausgänge L, R oder L+R spielt";
 "Dock that mix on the mixer's left" = "Diesen Mix links im Mixer andocken";
 "Docked on the mixer's left (click: among the other mixes)" = "Links im Mixer angedockt (Klick: zwischen den anderen Mixen)";
 "Among the other mixes (click: dock it on the mixer's left)" = "Zwischen den anderen Mixen (Klick: links im Mixer andocken)";
@@ -889,29 +699,18 @@
 "All other applications" = "Alle anderen Apps";
 "The main mix: applications that start playing without a rule of their own come here (also in Settings → Mixer)" = "Der Hauptmix: Apps, die ohne eigene Regel zu spielen beginnen, kommen hierher (auch in Einstellungen → Mixer)";
 "Leave out of MasterChain" = "Aus MasterChain herauslassen";
-"Into “%@” (with its own settings)" = "In „%@“ (mit eigenen Einstellungen)";
-"Always there: this mix takes what plays in no other mix, it can't be removed" = "Immer da: Dieser Mix nimmt, was in keinem anderen Mix spielt, er lässt sich nicht entfernen";
 "Effect chains of the mixes (on the sum of their sources, before their pan and fader)" = "Effektketten der Mixe (auf der Summe ihrer Quellen, vor Panorama und Fader)";
 "Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own." = "Apps in einem Mix spielen nur durch ihn; was in keinem anderen Mix spielt, spielt im Hauptmix. Apps ohne Regel kommen im Hauptmix an (markiert; Einstellungen → Mixer, Regeln). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene.";
-"Solo: only the soloed mixes play (%@ plays on)" = "Solo: Nur die Mixe auf Solo spielen (%@ spielt weiter)";
-"%@: also on a MasterChain device – twice in the main mix" = "%@: auch auf einem MasterChain-Gerät – doppelt im Hauptmix";
-"With “All interfaces”, the main mix takes these applications whole – also what they send to a MasterChain device, which plays in its mix as well. With “System output” (or one device) it doesn't." = "Mit „Alle Interfaces“ nimmt der Hauptmix diese Apps ganz – auch, was sie an ein MasterChain-Gerät schicken, das zusätzlich in seinem Mix spielt. Mit „Systemausgang“ (oder einem Gerät) nicht.";
-"Volume of the mix, before the outputs' effects (double-click: 0 dB)" = "Lautstärke des Mix, vor den Effekten der Ausgänge (Doppelklick: 0 dB)";
 "Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain" = "Woher neue Apps kommen: die Apps auf dem Systemausgang (folgt Systemeinstellungen → Ton), die Apps auf allen Interfaces, oder die auf einem Gerät – z. B. BlackHole, damit nur sie durch MasterChain gehen";
-"Output pairs that play this mix – through their effect chains (L, R or L+R per channel in the menu bar)" = "Ausgangspaare, die diesen Mix spielen – durch ihre Effektketten (L, R oder L+R pro Kanal in der Menüleiste)";
 "Output pairs the mix plays on – through their effect chains" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten";
 "What these outputs play: the mixes (through the outputs' effect chain)" = "Was diese Ausgänge spielen: die Mixe (durch die Effektkette der Ausgänge)";
 "Main mix" = "Hauptmix";
 "Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare und Mixe verteilt, damit jedes anders aussieht";
-"%@ (mono)" = "%@ (mono)";
 "Where new applications come from" = "Woher neue Apps kommen";
 "Applications, inputs and MasterChain devices into the mixes (an application in no mix plays in the main mix; the tray marks the main mix, where applications without a rule arrive)." = "Apps, Eingänge und MasterChain-Geräte in die Mixe (eine App in keinem Mix spielt im Hauptmix; das Ablage-Symbol markiert den Hauptmix, in dem Apps ohne Regel ankommen).";
-"In %@ (it takes what plays in no other mix)" = "In %@ (er nimmt, was in keinem anderen Mix spielt)";
-"Into %@ (out of its mixes)" = "In %@ (aus seinen Mixen heraus)";
 "Main mix: applications without a rule arrive here" = "Hauptmix: Apps ohne Regel kommen hier an";
 "New applications come from" = "Neue Apps kommen von";
 "The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name." = "Der Hauptmix: Apps, die ohne eigene Regel zu spielen beginnen, kommen dort an (auch im Regelfenster). Woher sie kommen (Systemausgang, alle Interfaces, ein Gerät), steht unter seinem Namen.";
-"All Mixes with the Main Mix First" = "Alle Mixe, Hauptmix zuerst";
 
 "The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Die Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ (offene Kette) nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
 "Everything else" = "Alles andere";

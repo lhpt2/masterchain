@@ -102,11 +102,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
             .reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
     }
 
-    /// The applications (bundle IDs) the mix takes, in order.
-    public var appBundleIDs: [String] {
-        sources.compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }
-    }
-
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
         case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs

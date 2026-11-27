@@ -127,9 +127,8 @@ void mc_engine_set_auto_gain(McEngine *engine, const bool *enabled, size_t count
 double mc_engine_auto_gain_db(McEngine *engine, size_t pair);
 
 /* The Mac's mix (the captured stereo sum: applications in no input mix): linear gain before
- * the routing (volume, mute), live; its peaks after that gain since the last call. */
+ * the routing (volume, mute), live. */
 void mc_engine_set_main_gain(McEngine *engine, float gain);
-void mc_engine_take_main_meters(McEngine *engine, float *left, float *right);
 /* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
  * mix. Live. */
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
@@ -194,9 +193,6 @@ typedef struct {
 void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
 
-/* The output pairs (bit n: pair n) an input mix plays on swapped: its right on the pair's left
- * channel and back. Live. */
-void mc_engine_set_mix_swapped(McEngine *engine, size_t mix, uint64_t swapped_pairs);
 
 /* Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
  * pair's left, left to right, right to left, right to right. Pairs with none set play as they

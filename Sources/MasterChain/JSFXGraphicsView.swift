@@ -558,54 +558,25 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
 /// Embedded graphics with the canvas's aspect ratio, horizontally centered.
 struct JSFXGraphicsPanel<Corner: View>: View {
     @ObservedObject var renderer: JSFXGraphicsRenderer
-    @Environment(\.rackCapsWidth) private var capsWidth
+    /// Fit into the available width, up to this height.
     var maxHeight: CGFloat
-    /// `nil`: fit into the available width (up to `maxHeight`). `0`: fill the available width
-    /// (any height). Otherwise a fixed zoom of the plugin's canvas (1 = its own size); wider
-    /// than the space available scrolls sideways.
-    var zoom: Double?
     /// Reports the width the graphics are shown at.
     var onDisplayedWidth: ((CGFloat) -> Void)?
     /// Shown at the bottom-right corner of the graphics (e.g. a resize handle).
     let corner: () -> Corner
 
-    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat, zoom: Double? = nil,
+    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat,
          onDisplayedWidth: ((CGFloat) -> Void)? = nil, @ViewBuilder corner: @escaping () -> Corner) {
         self.renderer = renderer
         self.maxHeight = maxHeight
-        self.zoom = zoom
         self.onDisplayedWidth = onDisplayedWidth
         self.corner = corner
     }
 
     var body: some View {
-        if zoom == 0 {
-            graphics
-                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
-                .frame(maxWidth: .infinity)
-        } else if let zoom, capsWidth {
-            // Its zoom, but no wider than the panel (smaller there, in proportion).
-            graphics
-                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
-                .frame(maxWidth: renderer.size.width * zoom, maxHeight: renderer.size.height * zoom)
-                .frame(maxWidth: .infinity)
-        } else if let zoom {
-            let width = renderer.size.width * zoom
-            let height = renderer.size.height * zoom
-            GeometryReader { geo in
-                ScrollView(.horizontal) {
-                    graphics
-                        .frame(width: width, height: height)
-                        // At least as wide as the space available, so narrower graphics are centered.
-                        .frame(width: max(width, geo.size.width), height: height)
-                }
-            }
-            .frame(height: height + 2)
-        } else {
-            graphics
-                .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: maxHeight)
-        }
+        graphics
+            .aspectRatio(renderer.size.width / max(renderer.size.height, 1), contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: maxHeight)
     }
 
     private var graphics: some View {
@@ -622,8 +593,8 @@ struct JSFXGraphicsPanel<Corner: View>: View {
 }
 
 extension JSFXGraphicsPanel where Corner == EmptyView {
-    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat, zoom: Double? = nil) {
-        self.init(renderer: renderer, maxHeight: maxHeight, zoom: zoom, onDisplayedWidth: nil) { EmptyView() }
+    init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat) {
+        self.init(renderer: renderer, maxHeight: maxHeight, onDisplayedWidth: nil) { EmptyView() }
     }
 }
 

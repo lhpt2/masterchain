@@ -167,16 +167,3 @@ private struct RackTitleBarAccessory: View {
         .frame(height: 28)
     }
 }
-
-/// Plugins at a fixed zoom are at most as wide as the panel (the overview's columns); else they
-/// keep their size.
-private struct RackCapsWidthKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    var rackCapsWidth: Bool {
-        get { self[RackCapsWidthKey.self] }
-        set { self[RackCapsWidthKey.self] = newValue }
-    }
-}

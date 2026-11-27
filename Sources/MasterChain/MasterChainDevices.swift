@@ -101,20 +101,6 @@ enum MasterChainDevices {
         return (create(on: interface), true)
     }
 
-    /// The applications that play to a MasterChain device and elsewhere too (by name): with
-    /// "All interfaces", what they send to the device is in the stereo mix as well.
-    static func alsoPlayingElsewhere() -> [String] {
-        var names: [String] = []
-        for process in CA.audioProcessInfos() {
-            let devices = process.outputDevices
-            guard devices.contains(where: { $0.hasPrefix(uidPrefix) }),
-                  devices.contains(where: { !$0.hasPrefix(uidPrefix) }) else { continue }
-            let name = NSRunningApplication(processIdentifier: process.pid)?.localizedName ?? process.executable
-            if !names.contains(name) { names.append(name) }
-        }
-        return names
-    }
-
     /// A device's name by its UID (the UID if it isn't there).
     static func displayName(ofUID uid: String) -> String {
         CA.deviceID(forUID: uid).flatMap { CA.string($0, kAudioObjectPropertyName) } ?? uid

@@ -316,8 +316,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private var glass: AnyCancellable?
     private weak var model: RouterModel?
     /// Dragging with the middle mouse button scrolls the column or row under it.
-    private var panMonitor: Any?
-    private var pan: MiddleButtonPan?
     /// Live resizing: the content keeps its size until the mouse is let go.
     private let liveResize = OverviewLiveResize()
 
@@ -374,7 +372,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
                     self.restoreNormalWindow()
                 }
             })
-            if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
         } else {
             restoreNormalWindow()
         }
@@ -454,8 +451,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private func show(model: RouterModel, overlay: Bool) {
         self.model = model
         // (Scrolling with the middle mouse button: in every window, see MiddleButtonScrolling.)
-        // Its mixer half needs the mixer's meters running.
-        model.setMixerVisible(true)
         if window == nil {
             let hosting = NSHostingController(rootView: OverviewView().environmentObject(model).environmentObject(liveResize))
             // Its size is the window's own (the content never grows it past the screen).
@@ -554,28 +549,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         if let window = notification.object as? NSWindow { Self.fitOnScreen(window) }
     }
 
-    /// The middle mouse button in this window: pressed, the scroll views under it are taken; moved,
-    /// they follow the mouse (as if the content were dragged); released, done.
-    private func handlePan(_ event: NSEvent) -> Bool {
-        guard let window, event.window === window, event.buttonNumber == 2 else { return false }
-        switch event.type {
-        case .otherMouseDown:
-            guard let start = MiddleButtonPan(window: window, at: event.locationInWindow) else { return false }
-            pan = start
-            NSCursor.closedHand.push()
-            return true
-        case .otherMouseDragged:
-            guard pan != nil else { return false }
-            pan?.drag(to: event.locationInWindow)
-            return true
-        default:
-            guard pan != nil else { return false }
-            pan = nil
-            NSCursor.pop()
-            return true
-        }
-    }
-
     func windowWillClose(_ notification: Notification) {
         if isOverlay {
             isOverlay = false
@@ -583,11 +556,6 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             restoreNormalWindow()
             previousApp = nil
         }
-        if pan != nil {
-            pan = nil
-            NSCursor.pop()
-        }
-        if let model { model.setMixerVisible(model.mixerWindow.isVisible) }
         DockIcon.set(false, for: "overview")
     }
 }

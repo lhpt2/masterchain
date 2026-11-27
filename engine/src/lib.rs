@@ -389,9 +389,8 @@ pub struct Params {
     /// Per mix source: linear gain before its chain (its input gain).
     source_gains: Vec<AtomicU32>,
     /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
-    /// gain before the routing, and its peaks since the last read.
+    /// gain before the routing.
     main_gain: AtomicU32,
-    main_peaks: [AtomicU32; 2],
     /// The Mac's mix's balance (linear gains of its left and right).
     main_balance: [AtomicU32; 2],
     /// Per captured application (`Inputs::app`): peaks since the last read, as captured.
@@ -414,7 +413,6 @@ impl Params {
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
             source_gains: (0..MAX_SOURCES).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
-            main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
             app_peaks: (0..MAX_APPS).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
         }
@@ -486,23 +484,12 @@ impl Params {
         }
     }
 
-    /// The output pairs (a bit each) a mix plays on swapped: its right on the pair's left. Live.
-    pub fn set_mix_swapped(&self, mix: usize, pairs: u64) {
-        self.set_mix_routes(mix, 0, pairs, pairs, 0);
-    }
-
     /// An input mix's balance: linear gains of its left and right side. Live.
     pub fn set_mix_balance(&self, mix: usize, left: f32, right: f32) {
         if let Some(m) = self.mixes.get(mix) {
             m.balance[0].store(left.to_bits(), Ordering::Relaxed);
             m.balance[1].store(right.to_bits(), Ordering::Relaxed);
         }
-    }
-
-    /// The Mac's mix's peaks (left, right; after its gain) since the last call, resetting them.
-    pub fn take_main_meters(&self) -> (f32, f32) {
-        let take = |c: &AtomicU32| f32::from_bits(c.swap(0, Ordering::Relaxed));
-        (take(&self.main_peaks[0]), take(&self.main_peaks[1]))
     }
 
     /// A mix source's peaks (left, right) after its chain since the last call, resetting them.
@@ -791,14 +778,8 @@ impl Core {
         let step = (target - start) / n.max(1) as f32;
         for (side, out) in [&mut *main_l, &mut *main_r].into_iter().enumerate() {
             let balance = Stage::gain(&params.main_balance[side]);
-            let mut peak = 0f32;
             for (i, o) in out[..n].iter_mut().enumerate() {
                 *o *= (start + step * i as f32) * balance;
-                peak = peak.max(o.abs());
-            }
-            let cell = &params.main_peaks[side];
-            if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
-                cell.store(peak.to_bits(), Ordering::Relaxed);
             }
         }
         self.main_current = target;

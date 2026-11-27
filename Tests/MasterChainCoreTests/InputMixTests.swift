@@ -19,7 +19,6 @@ final class InputMixTests: XCTestCase {
             MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord")),
         ], outputPairs: [0, 2, 99])
         XCTAssertEqual(mix.outputPairMask, 0b101)
-        XCTAssertEqual(mix.appBundleIDs, ["com.spotify.client", "com.hnc.Discord"])
         XCTAssertEqual(mix.gain, 1)
         mix.muted = true
         XCTAssertEqual(mix.gain, 0)

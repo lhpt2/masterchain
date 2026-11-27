@@ -35,7 +35,8 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertEqual(result.newProfiles.count, 1)
         XCTAssertEqual(result.newProfiles[0].id, result.slots[0].id)
         XCTAssertEqual(result.slots[0].eqProfileID, result.slots[0].id)
-        XCTAssertTrue(result.newProfiles[0].hasSameSettings(as: sub))
+        XCTAssertEqual(result.newProfiles[0].gains, sub.gains)
+        XCTAssertEqual(result.newProfiles[0].preamp, sub.preamp)
         // Loading twice gives independent EQs.
         XCTAssertNotEqual(preset.instantiate().newProfiles[0].id, result.newProfiles[0].id)
     }
@@ -61,16 +62,12 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).slots[1].window)
     }
 
-    func testRackWindowAndRackZoomAreSavedAndOptional() throws {
+    func testRackWindowIsSavedAndOptional() throws {
         let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
         let chain = self.chain // one set of slots: each access makes new slot IDs
-        let eqID = chain[0].id
-        let preset = ChainPreset(name: "r", chain: chain, profiles: [sub],
-                                 rackZoom: { $0 == eqID ? 2.5 : nil }, rack: rack)
+        let preset = ChainPreset(name: "r", chain: chain, profiles: [sub], rack: rack)
         let decoded = try ChainPreset.decode(preset.encoded())
         XCTAssertEqual(decoded.rack, rack)
-        XCTAssertEqual(decoded.slots[0].rackZoom, 2.5)
-        XCTAssertNil(decoded.slots[1].rackZoom)
 
         // Saved without rack windows: no rack keys, loads fine.
         let plain = ChainPreset(name: "p", chain: chain, profiles: [sub])

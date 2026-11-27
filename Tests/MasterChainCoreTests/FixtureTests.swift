@@ -20,7 +20,6 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(profile.qs[9], 2)
         XCTAssertEqual(profile.preamp, -3)
         XCTAssertEqual(chain.slots[0].inputGain, -2)
-        XCTAssertEqual(chain.slots[0].rackZoom, 1.5)
         guard case .jsfx(let path, let sliders) = chain.slots[1].effect else { return XCTFail("not JSFX", file: file, line: line) }
         XCTAssertTrue(path.hasSuffix("loser/3BandEQ"))
         XCTAssertEqual(sliders, [0: -12, 2: 4.5])

@@ -106,11 +106,6 @@ final class EQStorageTests: XCTestCase {
         XCTAssertEqual(EQStorage.decodeProfiles(nil), [])
     }
 
-    func testIsFlat() {
-        XCTAssertTrue(EQProfile(name: "x").isFlat)
-        XCTAssertFalse(EQProfile(name: "x", preamp: -1).isFlat)
-    }
-
     func testPresetSlidersRoundTrip() {
         var profile = EQProfile(name: "A", gains: [1, 2, 3, 4, 5, -1, -2, -3, -4, -5], preamp: -2.5)
         profile.qs[3] = 4

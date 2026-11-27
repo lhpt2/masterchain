@@ -107,8 +107,6 @@ public struct EQProfile: Codable, Identifiable, Equatable, Sendable {
         self.preamp = preamp
     }
 
-    public var isFlat: Bool { preamp == 0 && gains.allSatisfy { $0 == 0 } }
-
     private enum CodingKeys: String, CodingKey { case id, name, gains, qs, preamp }
 
     /// Profiles saved before Q was adjustable have no `qs`; they get the default Q.

@@ -449,22 +449,6 @@ impl Drop for Jsfx {
     }
 }
 
-/// Whether a file looks like a JSFX effect (has a `desc:` line near the top).
-pub fn is_jsfx_file(path: &std::path::Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    if name.starts_with('.') {
-        return false;
-    }
-    match path.extension().and_then(|e| e.to_str()) {
-        Some("jsfx") | None => {}
-        Some(_) => return false,
-    }
-    let Ok(mut file) = std::fs::File::open(path) else { return false };
-    let mut head = vec![0u8; 4096];
-    let n = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
-    String::from_utf8_lossy(&head[..n]).lines().any(|l| l.trim_start().starts_with("desc:"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,7 +464,6 @@ mod tests {
              @slider\ng = 10^(gain_db/20) * (mode == 1 ? -1 : mode == 2 ? 0 : 1);\n@sample\nspl0 *= g;\nspl1 *= g;\n",
         )
         .unwrap();
-        assert!(is_jsfx_file(&path));
         let fx = Jsfx::load(path.to_str().unwrap(), 48_000.0, 512, &[(0, -6.0206)]).unwrap();
         assert_eq!(fx.info.name, "Test gain");
         assert_eq!(fx.info.sliders.len(), 2);

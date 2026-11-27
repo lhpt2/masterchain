@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- (Branch `no-migrations`) Unused code removed: listening to applications in no mix for meters
+  (they have no strip any more), the overview's own middle-button scrolling (all windows have it
+  now), the stereo mix's remains in the audio router, the unused per-effect rack zoom (macOS and
+  Linux chain files) and its fixed zoom of plugin views, "compact racks", helpers only the tests
+  used, two functions of the C interface and the engine's stereo mix meters, the old Rust mixer
+  module, the old JSFX file check (the scanner replaced it), about 200 German translations of texts
+  that are gone.
 - (Branch `no-migrations`) Everything that was only there for older versions is gone, as if this
   version were the first: taking over MultiStereo's settings; the single EQ per pair; shared EQ
   settings; scenes as `.mcstate` and their aux outputs (`follows`); outputs playing inputs

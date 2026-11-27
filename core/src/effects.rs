@@ -61,13 +61,6 @@ pub enum EffectKind {
     },
 }
 
-impl EffectKind {
-    /// Whether this version runs it (others pass audio through).
-    pub fn is_supported_on_linux(&self) -> bool {
-        matches!(self, Self::Eq { .. } | Self::Lv2 { .. } | Self::Clap { .. })
-    }
-}
-
 /// One effect in a pair's chain.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,7 +146,6 @@ mod tests {
         assert_eq!(slots[0].input_gain, -2.0);
         assert!(matches!(&slots[1].kind, EffectKind::Jsfx { sliders, .. } if sliders[&2] == 4.0));
         assert!(matches!(&slots[2].kind, EffectKind::AudioUnit { state: Some(s), .. } if s == &vec![0, 1, 2]));
-        assert!(!slots[2].kind.is_supported_on_linux());
         // Written back the same way.
         let again: EffectSlot = json::from_str(&json::to_string(&slots[2]).unwrap()).unwrap();
         assert_eq!(again, slots[2]);

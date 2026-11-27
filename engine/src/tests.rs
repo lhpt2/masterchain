@@ -359,7 +359,6 @@ fn the_macs_mix_at_its_own_gain_with_meters() {
     params.set_main_gain(0.5);
     let out = run(&mut core, &signal(3), 3, 2);
     assert_eq!(out[0], [0.5, 1.0, 1.5]);
-    assert_eq!(params.take_main_meters(), (1.5, 1.5));
     params.set_main_gain(0.0);
     run(&mut core, &signal(3), 3, 2); // ramps down
     let out = run(&mut core, &signal(3), 3, 2);
@@ -489,7 +488,7 @@ fn a_mix_plays_swapped_on_the_pairs_chosen() {
     params.set_routes(&[Off, Off, Off, Off]);
     params.set_sources(&[MixInput::App(0)]);
     params.set_mix(0, true, 1.0, 0b11, &[source(0, 1.0, 1.0)]); // on 1/2 and 3/4
-    params.set_mix_swapped(0, 0b10); // swapped on 3/4
+    params.set_mix_routes(0, 0, 0b10, 0b10, 0); // swapped on 3/4
     let out = run(&mut core, &inputs, 2, 4);
     assert_eq!(out[0], [0.25; 2]);
     assert_eq!(out[1], [-0.5; 2]);

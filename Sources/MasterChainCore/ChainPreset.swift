@@ -25,18 +25,14 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         /// The effect's own window, if it was open and windows were saved with the chain.
         /// (Files without it – older ones, or saved without windows – load fine.)
         public var window: WindowState?
-        /// The effect's size in the rack (plugin zoom or EQ curve height; missing = default),
-        /// if rack windows were saved with the chain.
-        public var rackZoom: Double?
 
         public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
-                    window: WindowState? = nil, rackZoom: Double? = nil) {
+                    window: WindowState? = nil) {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
             self.outputGain = outputGain
             self.window = window
-            self.rackZoom = rackZoom
         }
     }
 
@@ -106,10 +102,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
 
     /// Captures a chain; EQ slots take a copy of their profile. Slots with missing profiles are left out.
     /// `window` returns the state of an effect's open window (by slot ID) to store with it.
-    /// `rackZoom` returns an effect's size in the rack (by slot ID) to store with it.
     public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
                 window: (UUID) -> WindowState? = { _ in nil },
-                rackZoom: (UUID) -> Double? = { _ in nil },
                 rack: RackWindowState? = nil) {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
@@ -124,7 +118,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 effect = .audioUnit(component, state: state)
             }
             var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
-                             window: window(slot.id), rackZoom: rackZoom(slot.id))
+                             window: window(slot.id))
             saved.wet = slot.wet < 1 ? slot.wet : nil
             return saved
         }, rack: rack)
@@ -172,12 +166,5 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             .map { "/:\\\\".contains($0) ? "-" : $0 }
         let base = String(cleaned).isEmpty ? "Chain" : String(cleaned)
         return base + "." + fileExtension
-    }
-}
-
-extension EQProfile {
-    /// Same name, gains, Qs and preamp (IDs may differ).
-    public func hasSameSettings(as other: EQProfile) -> Bool {
-        name == other.name && gains == other.gains && qs == other.qs && preamp == other.preamp
     }
 }

@@ -27,7 +27,6 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
     func show(model: RouterModel) {
         self.model = model
-        model.setMixerVisible(true)
         if window == nil {
             let hosting = NSHostingController(rootView: InputMixerView().environmentObject(model))
             hosting.sizingOptions = [.minSize]
@@ -51,12 +50,10 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
 
     func hide() {
         window?.orderOut(nil)
-        model?.setMixerVisible(false)
         DockIcon.set(false, for: "mixer")
     }
 
     func windowWillClose(_ notification: Notification) {
-        model?.setMixerVisible(false)
         DockIcon.set(false, for: "mixer")
     }
 }

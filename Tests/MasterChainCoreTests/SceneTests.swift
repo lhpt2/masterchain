@@ -11,7 +11,7 @@ final class SceneTests: XCTestCase {
     func testCaptureIsSaved() throws {
         let saved = scene(capture: .init(uid: "BlackHole16ch_UID", name: "BlackHole 16ch"))
         XCTAssertEqual(try MasterChainScene.decode(saved.encoded()), saved)
-        XCTAssertEqual(try MasterChainScene.decode(scene(capture: .systemOutput).encoded()).capture?.uid, "")
+        XCTAssertEqual(try MasterChainScene.decode(scene(capture: .init(uid: "", name: "")).encoded()).capture?.uid, "")
     }
 
     func testScenesOfEarlierVersionsHaveNoCapture() throws {

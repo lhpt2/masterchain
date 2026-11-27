@@ -132,31 +132,18 @@ struct AUParameterList: View {
 /// button that brings the interface there.
 struct AUInterfacePanel: View {
     @EnvironmentObject private var model: RouterModel
-    @Environment(\.rackCapsWidth) private var capsWidth
     let unit: AUAudioUnit
     let slotID: UUID
     /// Where it is shown ("effects", "rack"); each place has an interface of its own.
     let place: String
     let maxHeight: CGFloat
-    /// `nil`: fit (up to `maxHeight`); `0`: fill the width; otherwise a fixed zoom of the
-    /// interface's own size.
-    var zoom: Double? = nil
-    /// Shown at the bottom-right corner (e.g. the rack's resize handle).
-    var corner: AnyView? = nil
-    /// Without an interface of its own here (it's shown elsewhere): nothing at all instead of a
-    /// preview (the compact rack). It comes back when the interface is free.
-    var hidesWhenUnavailable = false
     @State private var pluginSize: CGSize?
     @State private var available = true
 
     var body: some View {
         let aspect = pluginSize.map { $0.width / max($0.height, 1) } ?? 1.6
         Group {
-            if !available && hidesWhenUnavailable {
-                // Kept (invisible), so a freed interface can come back (the rack offers
-                // "Show interface here" itself).
-                embed.frame(width: 1, height: 1).opacity(0).allowsHitTesting(false)
-            } else if !available {
+            if !available {
                 VStack(spacing: 6) {
                     if model.audioUnitInterfaceShownElsewhere(slotID, place: place) {
                         livePreview
@@ -176,20 +163,6 @@ struct AUInterfacePanel: View {
                     .frame(width: size.width, height: size.height)
                     .frame(maxWidth: .infinity)
                     .clipped()
-            } else if let zoom, zoom > 0, let size = pluginSize, capsWidth {
-                // Its zoom, but no wider than the panel (smaller there, in proportion).
-                embed
-                    .aspectRatio(aspect, contentMode: .fit)
-                    .frame(maxWidth: size.width * zoom, maxHeight: size.height * zoom)
-                    .frame(maxWidth: .infinity)
-            } else if let zoom, zoom > 0, let size = pluginSize {
-                embed
-                    .frame(width: size.width * zoom, height: size.height * zoom)
-                    .frame(maxWidth: .infinity)
-            } else if zoom == 0 {
-                embed
-                    .aspectRatio(aspect, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
             } else {
                 embed
                     .aspectRatio(aspect, contentMode: .fit)
@@ -197,9 +170,6 @@ struct AUInterfacePanel: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(alignment: .bottomTrailing) {
-            if available, let corner { corner }
-        }
         // A plugin in a process of its own: a note why it isn't scaled.
         .overlay(alignment: .topTrailing) {
             if available, model.remoteAudioUnits.contains(slotID) {

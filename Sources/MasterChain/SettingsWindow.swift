@@ -631,7 +631,6 @@ extension RouterModel {
             restoreWindowsWithChains = true
             rackWindowsWithChains = true
         case .racks:
-            rackCompact = true
             glassWindows = false
             minimalTitleBars = false
             reduceGraphics = false

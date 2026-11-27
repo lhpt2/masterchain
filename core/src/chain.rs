@@ -65,9 +65,6 @@ pub struct Slot {
     /// The macOS app's window state for the effect; kept as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<Opaque>,
-    /// Size of the effect in the rack.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack_zoom: Option<f64>,
     /// Linux: the plugin runs in a process of its own.
     #[serde(default, skip_serializing_if = "crate::effects::is_false")]
     pub separate_process: bool,
@@ -115,7 +112,6 @@ impl ChainPreset {
                     output_gain: slot.output_gain,
                     wet: slot.wet,
                     window: None,
-                    rack_zoom: None,
                     separate_process: slot.separate_process,
                 })
             })

@@ -51,11 +51,6 @@ pub fn to_cson<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     Ok(doc.to_cson_string())
 }
 
-/// A JSON (or CSON) file's text as a new CSON file, with everything in it.
-pub fn convert_to_cson(text: &str) -> Result<String, Error> {
-    to_cson(&from_str::<Opaque>(text)?)
-}
-
 /// A value as a new JSON file.
 pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     let mut doc = cson_edit::Document::from_serialize(value)?;

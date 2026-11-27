@@ -25,7 +25,6 @@ fn check_chain(chain: &ChainPreset) {
         other => panic!("not an EQ: {other:?}"),
     }
     assert_eq!(chain.slots[0].input_gain, -2.0);
-    assert_eq!(chain.slots[0].rack_zoom, Some(1.5));
     match &chain.slots[1].effect {
         Effect::Jsfx { path, sliders } => {
             assert!(path.ends_with("loser/3BandEQ"));

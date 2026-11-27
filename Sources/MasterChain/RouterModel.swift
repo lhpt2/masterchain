@@ -181,39 +181,11 @@ final class RouterModel: ObservableObject {
         mixesChanged()
     }
 
-    /// Applications in the stereo mix without settings of their own, only listened to (not
-    /// muted, nothing changes for them) for their meters – while the mixer is open.
-    private var listenedApps: [String] = []
-    private var listenTimer: Timer?
-
-    /// The mixer opened or closed: while it's open, the stereo mix's applications get meters.
-    func setMixerVisible(_ visible: Bool) {
-        listenTimer?.invalidate()
-        listenTimer = nil
-        if visible {
-            updateListenedApps()
-            listenTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateListenedApps() }
-            }
-        } else if !listenedApps.isEmpty {
-            listenedApps = []
-            mixesChanged()
-        }
-    }
-
-    private func updateListenedApps() {
-        let apps = appsInNoMix().compactMap(\.bundleID).sorted()
-        guard apps != listenedApps else { return }
-        listenedApps = apps
-        mixesChanged()
-    }
-
     private func mixesChanged() {
         guard !changingMixes else { return }
         // A main mix that plays what plays in no mix of its own, whatever changed (a mix removed).
         ensureMainMix()
-        let listening = listenedApps.filter { app in !InputMixStorage.capturedApps(engineMixes).contains(app) }.map { "listen:\($0)" }
-        if router.setCapturedApps(InputMixStorage.captures(engineMixes) + listening) {
+        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
         router.setMixes(inputMixes)
@@ -573,10 +545,6 @@ final class RouterModel: ObservableObject {
         pairColors = [:]
     }
 
-    /// Racks show only the plugins' graphics and EQ curves (default), or all controls.
-    @Published var rackCompact: Bool {
-        didSet { defaults.set(rackCompact, forKey: Keys.rackCompact) }
-    }
 
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     @Published private(set) var startupChains: [String: [String: String]] = [:] {
@@ -635,10 +603,6 @@ final class RouterModel: ObservableObject {
             defaults.set(showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
             for window in jsfxGraphicsWindows.values { window.setPlacementControlsVisible(showPlacementInPluginWindows) }
         }
-    }
-    /// Zoom of each plugin's graphics in the rack, by slot (missing = fit to the rack).
-    @Published private(set) var rackZoom: [UUID: Double] = [:] {
-        didSet { defaults.set(Dictionary(uniqueKeysWithValues: rackZoom.map { ($0.key.uuidString, $0.value) }), forKey: Keys.rackZoom) }
     }
 
     #if JSFX_GRAPHICS
@@ -711,7 +675,6 @@ final class RouterModel: ObservableObject {
         static let openPluginWindows = "openPluginWindows"
         static let startupChains = "startupChains"
         static let colorCodePairs = "colorCodePairs"
-        static let rackCompact = "rackCompact"
         static let loadedChains = "loadedChains"
         static let startupStates = "startupStatesByDevice"
         static let currentStates = "currentStatesByDevice"
@@ -725,7 +688,6 @@ final class RouterModel: ObservableObject {
         static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
         static let pluginWindowGainStaging = "pluginWindowGainStaging"
         static let pluginWindowReflow = "pluginWindowReflow"
-        static let rackZoom = "rackZoom"
         static let showGainStaging = "showGainStaging"
         static let hideNonAudioJSFX = "hideNonAudioJSFX"
         static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
@@ -751,7 +713,6 @@ final class RouterModel: ObservableObject {
         glassWindows = defaults.bool(forKey: WindowGlass.defaultsKey)
         minimalTitleBars = defaults.bool(forKey: PairWindowTint.minimalTitleBarsKey)
         reduceGraphics = defaults.bool(forKey: GraphicsLoad.defaultsKey)
-        rackCompact = defaults.object(forKey: Keys.rackCompact) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
             loadedChains = saved
@@ -767,11 +728,6 @@ final class RouterModel: ObservableObject {
             pluginWindowPlacements = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
                 guard let id = UUID(uuidString: key), let placement = RackPlacement(rawValue: value) else { return nil }
                 return (id, placement)
-            })
-        }
-        if let saved = defaults.dictionary(forKey: Keys.rackZoom) as? [String: Double] {
-            rackZoom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
-                UUID(uuidString: key).map { ($0, value) }
             })
         }
         showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
@@ -1241,8 +1197,6 @@ final class RouterModel: ObservableObject {
         return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
     }
 
-    /// The main mix's name (the mix applications without a rule arrive in).
-    var mainMixName: String { displayName(ofMix: defaultMix) }
 
     /// The mixes in a new order.
     private func setMixerOrder(_ ids: [UUID]) {
@@ -1552,11 +1506,7 @@ final class RouterModel: ObservableObject {
     /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
     /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
     func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
-        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else {
-            // A stereo mix application without settings of its own: as listened to.
-            guard let bundleID = source.bundleID else { return (0, 0) }
-            return falling(router.takeCaptureMeters("listen:\(bundleID)"), key: "listen-\(bundleID)")
-        }
+        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else { return (0, 0) }
         // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
         let key = source.chainKey
         let now = Date()
@@ -2025,7 +1975,6 @@ final class RouterModel: ObservableObject {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
             reduceGraphics = display.reduceGraphics
-            rackCompact = display.rackCompact
             showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
@@ -2067,7 +2016,7 @@ final class RouterModel: ObservableObject {
                                      routes: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
                                      colorCoding: colorCodePairs, pairColors: pairColors,
                                      display: MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
-                                                                       reduceGraphics: reduceGraphics, rackCompact: rackCompact,
+                                                                       reduceGraphics: reduceGraphics,
                                                                        showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue))
         scene.settings = currentSettings()
         scene.channelNames = ChannelNaming.exported
@@ -2131,7 +2080,6 @@ final class RouterModel: ObservableObject {
 
     /// The current setup as a scene.
     private func sceneSnapshot(name: String, deviceName: String, withWindows: Bool) -> MasterChainScene {
-        let zoom = rackZoom
         let windows = withWindows ? jsfxGraphicsWindows : [:]
         return MasterChainScene(
             name: name, deviceName: deviceName,
@@ -2139,8 +2087,7 @@ final class RouterModel: ObservableObject {
             volumes: (0..<pairCount).map { volume(for: $0) },
             chains: (0..<pairCount).map { pair in
                 ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
-                            window: { windows[$0]?.windowState },
-                            rackZoom: { zoom[$0] })
+                            window: { windows[$0]?.windowState })
             },
             chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
@@ -2148,16 +2095,16 @@ final class RouterModel: ObservableObject {
             racks: withWindows ? openRackStates() : nil,
             display: sceneIncludesDisplay
                 ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
-                                           reduceGraphics: reduceGraphics, rackCompact: rackCompact,
+                                           reduceGraphics: reduceGraphics,
                                            showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
                                               name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")),
-            mixer: mixerSnapshot(windows: windows, zoom: zoom))
+            mixer: mixerSnapshot(windows: windows))
     }
 
     /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
-    private func mixerSnapshot(windows: [UUID: any EffectWindow], zoom: [UUID: Double]) -> MasterChainScene.Mixer {
+    private func mixerSnapshot(windows: [UUID: any EffectWindow]) -> MasterChainScene.Mixer {
         // The sources' chains and the mixes' own.
         let keys = Set(inputMixes.flatMap(\.sources).map(\.chainKey))
             .union(inputMixes.map { Self.mixChainKey($0.id) })
@@ -2165,7 +2112,7 @@ final class RouterModel: ObservableObject {
             MasterChainScene.SourceChainPreset(
                 key: chain.key,
                 chain: ChainPreset(name: chain.key, chain: chain.effects, profiles: eqProfiles,
-                                   window: { windows[$0]?.windowState }, rackZoom: { zoom[$0] }),
+                                   window: { windows[$0]?.windowState }),
                 bypassed: chain.bypassed, autoGain: chain.autoGain)
         }
         return MasterChainScene.Mixer(mixes: inputMixes, chains: chains,
@@ -2181,9 +2128,6 @@ final class RouterModel: ObservableObject {
         for saved in mixer.chains {
             let result = saved.chain.instantiate()
             if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
-            for (preset, slot) in zip(saved.chain.slots, result.slots) {
-                if let zoom = preset.rackZoom { rackZoom[slot.id] = zoom }
-            }
             slots += result.slots
             chains.removeAll { $0.key == saved.key }
             chains.append(SourceChain(key: saved.key, effects: result.slots, bypassed: saved.bypassed, autoGain: saved.autoGain))
@@ -2291,9 +2235,6 @@ final class RouterModel: ObservableObject {
                 let preset = state.chains[pair]
                 let result = preset.instantiate()
                 if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
-                for (saved, slot) in zip(preset.slots, result.slots) {
-                    if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
-                }
                 chains.append(result.slots)
                 // The pairs no longer show a saved chain's name.
                 loadedChains[selectedUID]?[String(pair)] = nil
@@ -2313,7 +2254,6 @@ final class RouterModel: ObservableObject {
             glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
             reduceGraphics = display.reduceGraphics
-            rackCompact = display.rackCompact
             showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
         }
@@ -2481,10 +2421,8 @@ final class RouterModel: ObservableObject {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
             let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
             let withRack = rackWindowsWithChains
-            let zoom = rackZoom
             let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
                                      window: { windows[$0]?.windowState },
-                                     rackZoom: { withRack ? zoom[$0] : nil },
                                      rack: withRack ? openRackStates()[Self.rackKey(pair: pair)] : nil)
             try preset.encoded().write(to: url, options: .atomic)
             rememberLoadedChain(name, for: pair)
@@ -2515,12 +2453,7 @@ final class RouterModel: ObservableObject {
                     restorePluginWindow(slot.id, window)
                 }
             }
-            if rackWindowsWithChains {
-                for (saved, slot) in zip(preset.slots, result.slots) {
-                    if let zoom = saved.rackZoom { rackZoom[slot.id] = zoom }
-                }
-                if !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
-            }
+            if rackWindowsWithChains, !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
         } catch {
             errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
         }
@@ -2554,30 +2487,11 @@ final class RouterModel: ObservableObject {
                 continue
             }
             // The replaced effects' windows don't reopen.
-            let previous = chain(for: pair)
-            for slot in previous { forgetOpenWindow(slot.id) }
+            for slot in chain(for: pair) { forgetOpenWindow(slot.id) }
             // A rack that was open at quit reopens where it was, not where the file says.
             let rackWasOpen = (defaults.stringArray(forKey: Keys.rackOpen) ?? []).contains(Self.rackKey(pair: pair))
             loadChain(url, into: pair, append: false, restoreWindows: true, restoreRack: !rackWasOpen)
-            keepRackZoom(from: previous, to: chain(for: pair))
         }
-    }
-
-    /// Sizes in the rack survive relaunching with a launch chain: each new effect takes the size
-    /// the effect at the same place had in the last session (same plugin file, or both EQs).
-    /// The old slots' entries are dropped.
-    private func keepRackZoom(from old: [EffectSlot], to new: [EffectSlot]) {
-        for (before, after) in zip(old, new) {
-            let same: Bool
-            switch (before.kind, after.kind) {
-            case (.eq, .eq): same = true
-            case let (.jsfx(a, _), .jsfx(b, _)): same = a == b
-            default: same = false
-            }
-            if same, let zoom = rackZoom[before.id] { rackZoom[after.id] = zoom }
-        }
-        let kept = Set(new.map(\.id))
-        for slot in old where !kept.contains(slot.id) { rackZoom[slot.id] = nil }
     }
 
     // MARK: Open FX windows across launches

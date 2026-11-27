@@ -34,7 +34,7 @@ launch chains, A/B states, window-with-chain options.
 
 ## View (`viewState`)
 
-`menuEffectsMode` (compact | list | one plugin), `glassWindows`, `reduceGraphics`,
+`menuEffectsMode` (compact | list | one plugin), `effectsDetailMode` (interface | controls | both – the effects window's tabs for every plugin), `glassWindows`, `reduceGraphics`,
 `minimalTitleBars`, meter/graphics frame rates, `clips` (pairs/mixes whose clip lamp is lit),
 open window states, rack placements, overview columns and saved views.
 
@@ -68,7 +68,7 @@ open window states, rack placements, overview columns and saved views.
   `addEQ(to)`, `removeSlot`, `moveSlot(by)`, `transferSlot(slot, from, to, before, copy)`,
   `updateSlot(slot, change)` (bypass), `setGain(input|output, slot)`, `setWet`,
   `openEffect(slot)`, `openJSFXGraphics(slot)` (its window), `showEffectsEditor(pair, slot)`,
-  `reloadPlugin`, presets (`apply…Preset`, `save…Preset`, `delete…Preset`), A/B switch,
+  `reloadPlugin`, `revealPlugin` (its file / bundle / presets folder in the file manager), presets (`apply…Preset`, `save…Preset`, `delete…Preset`), A/B switch,
   `saveChain`, `loadChain(url, into, append)`, `deleteChain`, launch chains.
 - **Windows**: `showMixer(tab)`, `showRoutingMatrix()`, `showGraph()`, `showRules()`,
   `showEffectsEditor()`, `showRack(pair|key)`, `showSourceRack`, `showMixRack`,

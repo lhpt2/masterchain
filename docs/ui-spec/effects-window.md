@@ -66,30 +66,48 @@ is as loud as its input, measured over the last seconds; shows the change "+2.5 
 mark when matched, "no signal"; tooltip explains the difference to Auto gain) · EffectMeters ·
 **WetKnob** "Dry/Wet" 0–100 % (double-click 100 %) · Knob "Out".
 
-Then by effect type:
-- **10-band EQ**: Row "10-band EQ" (headline) · Spacer · ABButton · EQ presets menu · Button
+Then by effect type. Every effect's header has the same parts, in this order: name ·
+Spacer · ABButton · presets menu · **mode tabs** · "Open in window" · **reload** · **folder**.
+
+- **Mode tabs** (`PluginDetailModePicker`): Picker(segmented) "Interface" | "Controls" | "Both"
+  → `effectsDetailMode` – **one choice for every plugin** in the effects window, remembered.
+  Interface = the plugin's own interface (EQ: its curve; JSFX: its graphics; AU: its view);
+  Controls = its controls (EQ: the bands; JSFX: the sliders; AU: the parameter sliders);
+  Both = the interface above (60 % of the height it would get alone), the controls below.
+  Tip "The plugin's own interface, its controls, or both (the interface above, the controls
+  below)". Shown only when the effect has both (a JSFX plugin without graphics or without
+  sliders shows what it has, without tabs).
+- **Reload** (`PluginReloadButton`): round arrow icon, as in the plugin windows ⇒ reloadPlugin
+  (its state kept; a JSFX file is read again – also when it failed to load). Tip "Reload the
+  plugin (its settings stay) – after editing its file, or when its interface is drawn
+  wrongly". Not for the built-in EQ.
+- **Folder** (`PluginRevealButton`): folder icon ⇒ revealPlugin: a JSFX plugin's file, an Audio
+  Unit's bundle (.component or the app of an AUv3; not found: the AU folder) selected in the file
+  manager; the EQ: its presets folder. Tip "Show the plugin's file in Finder" / "Show the
+  presets folder in Finder".
+
+- **10-band EQ**: header "10-band EQ" (headline) · ABButton · EQ presets menu · mode tabs ·
   "Open in window" ("Show the EQ curve in its own window, with gain staging and band controls
-  on request"). Then **EQProfileEditor**: EQCurveView (height 110, resizable 60–600 by a grip
-  below it, double-click resets) and **EQBandControls**: 10 columns (31 Hz … 16 kHz): value
+  on request") · folder. Then **EQProfileEditor** by mode: EQCurveView (height 110, resizable
+  60–600 by a grip below it, double-click resets) and/or **EQBandControls**: 10 columns (31 Hz … 16 kHz): value
   text (double-click resets), VerticalSlider ±12 dB, frequency label, Q Knob (logarithmic) with
   "Q 1.41"; below: "Preamp" Slider with its dB value and a "Reset" button.
   **EQCurveView**: 20 Hz–20 kHz log scale, ±12 dB, grid lines at 0/±6 dB and at the band
   frequencies, the response curve (from the engine).
-- **JSFX plugin**: header: plugin name (headline) + author (secondary) (or the file name),
-  ABButton, JSFX presets menu, "Open in window" ("Show the plugin's own user interface in a
-  separate, resizable window"), "Reload" ("Load the file again, e.g. after editing it"),
-  "Choose file…", reveal icon ("Show in Finder"); the path (caption, selectable).
-  If it has graphics and sliders: Picker(segmented) "Interface" | "Controls" ("Show the plugin's
-  own graphics or its sliders"). Interface: its graphics, scaled to the detail's size.
-  Controls: one row per visible slider: name (tip: name) · a Picker for choice sliders, else a
+- **JSFX plugin**: header: plugin name (headline) + author (secondary) (or the file name) ·
+  ABButton · JSFX presets menu · mode tabs (graphics and sliders) · "Open in window" ("Show the
+  plugin's own user interface in a separate, resizable window") · reload · folder; below it the
+  path (caption, selectable). Another plugin is chosen with "Replace…" (plugin browser), not
+  here. Interface: its graphics, scaled to the detail's size. Controls: one row per visible
+  slider: name (tip: name) · a Picker for choice sliders, else a
   Slider (min…max, step) with its value text; "Reset to defaults". None: "This plugin has no
   adjustable sliders." Load error: "The plugin could not be loaded. Audio passes through
   unchanged." + the error text (monospaced, scrollable).
   Editions without JSFX: "JSFX plugins aren't part of this version of MasterChain; audio passes
   through this effect unchanged."
 - **Audio Unit** (`AUEditor`): name (headline) · manufacturer (secondary) · ABButton · AU presets
-  menu · scaling menu · Picker "Interface" | "Controls" ("Show the Audio Unit's own interface or
-  its parameters as sliders") · "Open in window". Interface panel: the AU's view (or a live
+  menu · scaling menu · mode tabs (choosing Interface or Both brings its interface here) · "Open
+  in window" · reload · folder. Interface panel: the AU's view (or a live
   preview with "The interface is shown in another place." + "Show interface here" when it is
   open elsewhere – an AU has one interface; a click brings it here). Controls: per parameter
   name · Slider · value ("This Audio Unit has no adjustable parameters here. Use its window.").

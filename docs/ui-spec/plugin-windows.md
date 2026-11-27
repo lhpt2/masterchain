@@ -11,7 +11,8 @@ Title bar (right side, accessory row of small icon toggles):
   [resizable plugins] Toggle "reflow" ("Plugin follows the window size (for plugins with resizable interfaces). Off: resizing the window zooms the plugin, and the other views keep its own size.")
   Toggle [gauge] gain staging ("Show gain staging: input/output gain, meters and Match, left and right of the plugin")
   Toggle minimal title bar ("Minimal title bar for this plugin's window (the window reaches under it; ⌘-drag moves the window)")
-  IconButton reload ("Reload the plugin (its settings stay) – when its interface is drawn wrongly")
+  IconButton reload (round arrow; "Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly")
+  IconButton folder ("Show the plugin's file in Finder"; the EQ: "Show the presets folder in Finder")
   [AU] Menu scaling ("How the plugin's interface is scaled (for plugins that draw wrongly when scaled)"): Picker "Interface scaling" (auto / scaled / own size …); for out-of-process plugins the note "Runs in a process of its own – shown at its own size (scaled, its buttons would miss)."; "Copy diagnostics"
   PlacementPicker: Window | Always on top | On desktop   (if "Placement controls in plugin windows" is on)
 Content:

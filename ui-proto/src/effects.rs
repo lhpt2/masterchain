@@ -116,7 +116,7 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             });
         });
     }
-    if ui.button(RichText::new("⊕ Add an effect (or double-click here)").color(widgets::accent(ui))).clicked() { app.browser_open = true; }
+    if ui.button(RichText::new("⊕ Add an effect").color(widgets::accent(ui))).on_hover_text("Add an effect (the plugin browser)").clicked() { app.browser_open = true; }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.horizontal(|ui| {
             if ui.button("＋ Add").on_hover_text("Add effect").clicked() { app.browser_open = true; }

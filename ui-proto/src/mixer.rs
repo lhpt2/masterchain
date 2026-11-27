@@ -392,20 +392,17 @@ fn matrix(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(label_w);
         ui.spacing_mut().item_spacing.x = 0.0;
         for id in &mixes {
-            ui.allocate_ui(Vec2::new(col, 18.0), |ui| {
-                ui.horizontal(|ui| {
-                    widgets::color_dot(ui, rgb(app.model.mix_color(*id)));
-                    if app.model.new_app_mixes.contains(id) { ui.label(RichText::new("📥").small()); }
-                    ui.label(RichText::new(app.model.mix_name(*id)).small().strong());
-                });
-            });
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(col, 18.0), egui::Sense::hover());
+            let tray = if app.model.new_app_mixes.contains(id) { "📥 " } else { "" };
+            ui.put(rect, egui::Label::new(RichText::new(format!("● {tray}{}", app.model.mix_name(*id))).small().strong()
+                .color(rgb(app.model.mix_color(*id)).unwrap_or(secondary(ui)))).truncate());
         }
     });
     let cell = Vec2::new(col, 24.0);
     // New applications
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_sized([label_w, 24.0], egui::Label::new(RichText::new("📥 New applications").italics().color(secondary(ui))))
+        left_label(ui, label_w, RichText::new("📥 New applications").italics().color(secondary(ui)))
             .on_hover_text("Applications that start playing without a rule of their own arrive in the marked mixes – a strip in each, the same chain");
         for id in &mixes {
             let on = app.model.new_app_mixes.contains(id);
@@ -430,7 +427,7 @@ fn matrix(app: &mut App, ui: &mut egui::Ui) {
         let other = kind == SourceKind::EverythingElse;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            let label = ui.add_sized([label_w, 24.0], egui::Label::new(app.model.source_name(&kind)).truncate());
+            let label = left_label(ui, label_w, app.model.source_name(&kind));
             if other { label.on_hover_text(EVERYTHING_ELSE_HELP); }
             for id in &mixes {
                 let on = app.model.mixes.iter().find(|m| m.id == *id).is_some_and(|m| m.sources.iter().any(|s| s.kind == kind));
@@ -472,7 +469,7 @@ fn matrix(app: &mut App, ui: &mut egui::Ui) {
         for right in [false, true] {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_sized([150.0, 24.0], egui::Label::new(format!("{} {}", app.model.mix_name(*id), if right { "R" } else { "L" })));
+                left_label(ui, 150.0, format!("{} {}", app.model.mix_name(*id), if right { "R" } else { "L" }));
                 for channel in 0..app.model.channels {
                     let pair = channel / 2;
                     let to_right = channel % 2 == 1;
@@ -490,6 +487,14 @@ fn matrix(app: &mut App, ui: &mut egui::Ui) {
             });
         }
     }
+}
+
+/// A label in a fixed-width column, left-aligned (as the matrices' row names).
+fn left_label(ui: &mut egui::Ui, width: f32, text: impl Into<egui::WidgetText>) -> egui::Response {
+    ui.allocate_ui_with_layout(Vec2::new(width, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_size(Vec2::new(width, 24.0));
+        ui.add(egui::Label::new(text).truncate())
+    }).inner
 }
 
 // ---- Graph tab -----------------------------------------------------------------------------

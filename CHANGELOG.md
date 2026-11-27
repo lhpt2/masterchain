@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Effects window: the gain staging switch is no longer in the title bar (it stays next to the
+  chain's menu and in Settings).
 - “Everything else” and “new applications” apart, both for several mixes: what plays in no mix
   of its own can be routed into several mixes (input matrix, its row now first; “Everything
   else plays here” in a mix's menu); where applications that start playing without a rule

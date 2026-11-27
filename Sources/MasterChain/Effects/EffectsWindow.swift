@@ -66,13 +66,6 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
-            // Gain staging in the title bar, like the rack and plugin windows.
-            let bar = NSHostingView(rootView: EffectsTitleBarAccessory().environment(model))
-            bar.frame.size = bar.fittingSize
-            let accessory = NSTitlebarAccessoryViewController()
-            accessory.view = bar
-            accessory.layoutAttribute = .trailing
-            window.addTitlebarAccessoryViewController(accessory)
             self.window = window
             // Tinted in the color of the selected pair (when color coding is on).
             // (The model is followed by what the tint reads; the selection is an ObservableObject.)
@@ -89,22 +82,6 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
     private func updateTint() {
         guard let window else { return }
         PairWindowTint.apply(model.pairColor(selection.pair), to: window, style: .titleBarOnly, widget: false)
-    }
-}
-
-/// Effects window title bar: the gain staging toggle (same button as in the rack).
-struct EffectsTitleBarAccessory: View {
-    @Environment(RouterModel.self) private var model
-
-    var body: some View {
-        Toggle(isOn: Bindable(model.effectState).showGainStaging) {
-            Image(systemName: "gauge.with.needle")
-        }
-        .toggleStyle(.button)
-        .controlSize(.small)
-        .help("Show input/output gain and level meters for each effect")
-        .padding(.horizontal, 8)
-        .frame(height: 28)
     }
 }
 

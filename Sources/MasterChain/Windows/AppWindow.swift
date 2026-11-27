@@ -34,7 +34,14 @@ class AppWindow: NSObject, NSWindowDelegate {
         if window == nil {
             let hosting = NSHostingController(rootView: content().environment(model))
             hosting.sizingOptions = sizing
-            contentMinimum = { [weak hosting] in hosting?.sizeThatFits(in: .zero) ?? .zero }
+            // The smallest size its layout allows (the hosting view's constraints, its content's
+            // smallest size included).
+            contentMinimum = { [weak hosting] in
+                guard let hosting else { return .zero }
+                let fitting = hosting.view.fittingSize
+                let swiftUI = hosting.sizeThatFits(in: .zero)
+                return CGSize(width: max(fitting.width, swiftUI.width), height: max(fitting.height, swiftUI.height))
+            }
             let window = NSWindow(contentViewController: hosting)
             window.title = title
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -74,10 +81,22 @@ class AppWindow: NSObject, NSWindowDelegate {
         window.setFrame(frame, display: true, animate: false)
         window.contentView?.needsLayout = true
         window.contentView?.layoutSubtreeIfNeeded()
-        // SwiftUI arranges again once it has the new size.
+        // SwiftUI arranges again once it has the new size; if its view still needs more room than
+        // the window gives it (it would stick out above), the window takes that size.
         DispatchQueue.main.async { [weak window] in
-            window?.contentView?.needsLayout = true
-            window?.contentView?.layoutSubtreeIfNeeded()
+            guard let window, let view = window.contentView else { return }
+            view.needsLayout = true
+            view.layoutSubtreeIfNeeded()
+            let room = window.contentRect(forFrameRect: window.frame).size
+            let needed = view.fittingSize
+            if needed.width > room.width + 1 || needed.height > room.height + 1 {
+                var frame = window.frame
+                let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: CGSize(width: max(room.width, needed.width),
+                                                                                             height: max(room.height, needed.height)))).size
+                frame.origin.y = frame.maxY - size.height
+                frame.size = size
+                window.setFrame(frame, display: true, animate: false)
+            }
         }
     }
 

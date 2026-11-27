@@ -613,6 +613,7 @@ final class StereoRouter {
                 case .success(let value): devices = value
                 case .failure(let error): return setupFailed(error, done: done)
                 }
+                MainThreadWatchdog.during("audio setup: engine, chains") {
                 if let rate = devices.sampleRate { sampleRate = rate }
                 bufferFrames = devices.bufferFrames
                 effects.setSampleRate(sampleRate)
@@ -628,6 +629,7 @@ final class StereoRouter {
                 rustEngine = mc_engine_new(channels, nil, nil)
                 pushToRustEngine()
                 effects.attach(rustEngine)
+                }
 
                 // Second step: the I/O (starting it can block too).
                 Self.setupQueue.async { [self] in
@@ -643,8 +645,10 @@ final class StereoRouter {
                             self.layoutTaps()
                             self.verifyTapLayout()
                         }
-                        observeFormatChanges(outputDeviceUID: outputDeviceUID)
-                        followMasterChainDevicePlayers()
+                        MainThreadWatchdog.during("audio setup: listeners") {
+                            observeFormatChanges(outputDeviceUID: outputDeviceUID)
+                            followMasterChainDevicePlayers()
+                        }
                         let took = Date().timeIntervalSince(began)
                         if took > 0.2 { Log.audio.note("starting the audio took %.0f ms (off the main thread)", took * 1000) }
                         applyWhatCameDuringSetup()

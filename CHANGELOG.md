@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Diagnosis: a watchdog notes in the log (Console, category model) when the main thread doesn't
+  answer for more than 250 ms – the menu bar can't open then – and which step it was in
+  (launch steps, audio setup, plugin states, device list …).
 - Fixed: the menu still couldn't be opened while audio started (e.g. right after allowing audio
   recording): the device list, which the setup itself changes (its aggregate device), was read
   on the main thread meanwhile – waiting for Core Audio – and could even start the setup anew.

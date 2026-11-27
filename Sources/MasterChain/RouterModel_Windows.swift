@@ -341,9 +341,9 @@ extension RouterModel {
             }
             let data = au.stateData
             if quitting { defaults.removeObject(forKey: Keys.auReadingStateAtQuit) }
-            guard let data, let found = locateSlot(id),
-                  case .audioUnit(let component, let old) = found.slot.kind, old != data else { continue }
-            updateSlot(id, in: found.pair) { $0.kind = .audioUnit(component, state: data) }
+            guard let data, let found = locateSlot(id), found.slot.audioUnit != nil,
+                  found.slot.kind.audioUnitState != data else { continue }
+            updateSlot(id, in: found.pair) { $0.kind.audioUnitState = data }
         }
         #endif
     }

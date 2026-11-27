@@ -38,12 +38,7 @@ final class UndoHistory {
             return state
         }
 
-        static func plain(_ slot: EffectSlot) -> EffectSlot {
-            var slot = slot
-            if case .audioUnit(let component, _) = slot.kind { slot.kind = .audioUnit(component, state: nil) }
-            slot.jsfxData = nil
-            return slot
-        }
+        static func plain(_ slot: EffectSlot) -> EffectSlot { slot.withoutOwnState }
 
         /// What changed from `old` to this (both `comparable`), for the notice.
         func change(from old: State) -> String {
@@ -182,9 +177,7 @@ extension RouterModel {
         func keepingOwnState(_ slot: EffectSlot) -> EffectSlot {
             guard let now = current[slot.id] else { return slot }
             var slot = slot
-            if case .audioUnit(let component, _) = slot.kind, case .audioUnit(_, let ownState) = now.kind {
-                slot.kind = .audioUnit(component, state: ownState)
-            }
+            if now.audioUnit != nil { slot.kind.audioUnitState = now.kind.audioUnitState }
             slot.jsfxData = now.jsfxData
             return slot
         }

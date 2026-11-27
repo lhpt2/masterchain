@@ -554,46 +554,7 @@ struct OverviewPlugin: View {
         #endif
     }
 
-    @ViewBuilder
     private var graphics: some View {
-        switch slot.kind {
-        case .eq(let profileID):
-            if let profile = model.eqProfile(profileID) {
-                // As high as a third of the column's width (it grows with the column).
-                EQCurveView(profile: profile)
-                    .aspectRatio(3, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: maxGraphicsHeight)
-            }
-        case .jsfx:
-            #if JSFX_GRAPHICS
-            // Its graphics (several places may show them at once); else its name only.
-            if let renderer = model.graphicsRenderer(slot.id) {
-                JSFXGraphicsPanel(renderer: renderer, maxHeight: maxGraphicsHeight)
-            }
-            #else
-            EmptyView()
-            #endif
-        case .audioUnit:
-            #if AUDIO_UNITS
-            if let unit = model.audioUnit(slot.id), !model.viewState.reduceGraphics {
-                // Its interface, its controls, or both (one below the other) – as chosen here.
-                VStack(alignment: .leading, spacing: 6) {
-                    if interfaceMode.showsInterface {
-                        AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxGraphicsHeight)
-                            .id(ObjectIdentifier(unit))
-                    }
-                    if interfaceMode != .interface {
-                        ScrollView(.vertical) {
-                            AUParameterList(unit: unit)
-                                .font(.caption)
-                        }
-                        .frame(maxHeight: interfaceMode == .controls ? maxGraphicsHeight : 300)
-                    }
-                }
-            }
-            #else
-            EmptyView()
-            #endif
-        }
+        EffectGraphics(slot: slot, place: place, maxHeight: maxGraphicsHeight, eqHeight: nil, interfaceMode: interfaceMode)
     }
 }

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- The overview's effect graphics come from `EffectGraphics` too (it knows an Audio Unit's
+  interface, controls or both now) instead of a copy of it; an Audio Unit's saved state is set
+  and left out through `EffectKind.audioUnitState` / `EffectSlot.withoutOwnState`.
 - The settings window's code in `Sources/MasterChain/Settings/` (window and search, general,
   audio, the other categories), the menu bar's in `MenuBar/` (content, outputs, effects);
   `MasterChainApp.swift` holds only the app and its delegate.

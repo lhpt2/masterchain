@@ -10,16 +10,26 @@ struct EffectGraphics: View {
     /// Where it is shown (an Audio Unit's interface is in one place at a time).
     let place: String
     let maxHeight: CGFloat
-    let eqHeight: CGFloat
+    /// The EQ curve's height; nil: a third of its width (it grows with the place, up to
+    /// `maxHeight`).
+    let eqHeight: CGFloat?
     /// A JSFX plugin's embedded view at this height (its compact view, if it has one), instead
     /// of its graphics fitted in.
     var embeddedJSFXHeight: CGFloat? = nil
+    /// An Audio Unit: its interface, its controls, or both (one below the other).
+    var interfaceMode: RackInterfaceMode = .interface
 
     var body: some View {
         switch slot.kind {
         case .eq(let profileID):
             if let profile = model.eqProfile(profileID) {
-                EQCurveView(profile: profile).frame(height: eqHeight)
+                if let eqHeight {
+                    EQCurveView(profile: profile).frame(height: eqHeight)
+                } else {
+                    EQCurveView(profile: profile)
+                        .aspectRatio(3, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: maxHeight)
+                }
             }
         case .jsfx:
             #if JSFX_GRAPHICS
@@ -40,8 +50,19 @@ struct EffectGraphics: View {
         case .audioUnit:
             #if AUDIO_UNITS
             if let unit = model.audioUnit(slot.id), !model.viewState.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxHeight)
-                    .id(ObjectIdentifier(unit))
+                VStack(alignment: .leading, spacing: 6) {
+                    if interfaceMode.showsInterface {
+                        AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxHeight)
+                            .id(ObjectIdentifier(unit))
+                    }
+                    if interfaceMode != .interface {
+                        ScrollView(.vertical) {
+                            AUParameterList(unit: unit)
+                                .font(.caption)
+                        }
+                        .frame(maxHeight: interfaceMode == .controls ? maxHeight : 300)
+                    }
+                }
             }
             #else
             EmptyView()

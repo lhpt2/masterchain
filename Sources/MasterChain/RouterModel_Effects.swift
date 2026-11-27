@@ -85,9 +85,7 @@ extension RouterModel {
         if copy {
             let newID = UUID()
             #if AUDIO_UNITS
-            if case .audioUnit(let component, let state) = slot.kind {
-                slot.kind = .audioUnit(component, state: (effectState.effectNodes[id] as? AUNode)?.stateData ?? state)
-            }
+            if let state = (effectState.effectNodes[id] as? AUNode)?.stateData { slot.kind.audioUnitState = state }
             #endif
             if case .eq(let profileID) = slot.kind, var profile = eqProfile(profileID) {
                 profile.id = newID

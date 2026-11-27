@@ -95,6 +95,31 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+extension EffectKind {
+    /// An Audio Unit's saved state (nil for the other kinds); setting it changes only an Audio
+    /// Unit's.
+    public var audioUnitState: Data? {
+        get {
+            if case .audioUnit(_, let state) = self { return state }
+            return nil
+        }
+        set {
+            if case .audioUnit(let component, _) = self { self = .audioUnit(component, state: newValue) }
+        }
+    }
+}
+
+extension EffectSlot {
+    /// Without the plugin's own saved state (an Audio Unit's, a JSFX plugin's data): what the
+    /// user set, not what the plugin keeps itself.
+    public var withoutOwnState: EffectSlot {
+        var slot = self
+        slot.kind.audioUnitState = nil
+        slot.jsfxData = nil
+        return slot
+    }
+}
+
 /// A slider of a JSFX plugin, as declared in its source (`sliderN:default<min,max,step>Name`).
 public struct JSFXSlider: Equatable, Sendable, Identifiable {
     public var index: Int

@@ -715,11 +715,11 @@ final class RouterModel {
         // shows that MasterChain is starting; the rest follows on the main thread.
         audioState.isStarting = true
         let began = Date()
-        StereoRouter.setupQueue.async {
+        StereoRouter.setupQueue.async { [weak self] in
             _ = CA.outputDevices()
             _ = CA.defaultOutputDeviceUID()
             _ = MasterChainDevices.existing()
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let took = Date().timeIntervalSince(began)
                     if took > 0.2 { Log.audio.note("Core Audio answered after %.0f ms (off the main thread)", took * 1000) }

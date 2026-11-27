@@ -239,7 +239,7 @@ extension RouterModel {
         func fourCC(_ value: UInt32) -> String {
             String(bytes: [24, 16, 8, 0].map { UInt8((value >> $0) & 0xFF) }, encoding: .macOSRoman) ?? ""
         }
-        let wanted = (fourCC(component.type), fourCC(component.subtype), fourCC(component.manufacturer))
+        let wanted: (String?, String?, String?) = (fourCC(component.type), fourCC(component.subtype), fourCC(component.manufacturer))
         let home = FileManager.default.homeDirectoryForCurrentUser
         let folders = [home.appendingPathComponent("Library/Audio/Plug-Ins/Components"),
                        URL(fileURLWithPath: "/Library/Audio/Plug-Ins/Components")] + auFolders.map { URL(fileURLWithPath: $0) }

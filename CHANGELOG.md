@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: every strip's FX bar has a button for the effects window next to the rack button (the
+  chain with all its effects); ＋ now adds an effect right away (the plugin browser).
 - Audio is set up off the main thread: making the taps and the aggregate device and starting
   its I/O (Core Audio can take seconds for it, at login or with an interface waking up) no
   longer stops the menu bar or the windows. Meanwhile the menu shows “Starting…” (an hourglass

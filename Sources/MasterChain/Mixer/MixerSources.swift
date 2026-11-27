@@ -211,11 +211,22 @@ struct StripFXList<Link: View>: View {
                 .buttonStyle(.borderless)
                 .help(rackHelp)
                 #endif
+                // The chain in the effects window (all its effects, their settings).
                 Button(action: onEditor) {
-                    Image(systemName: "plus").font(.caption2)
+                    Image(systemName: "slider.horizontal.3").font(.caption2)
                 }
                 .buttonStyle(.borderless)
                 .help(editorHelp)
+                .accessibilityLabel(Text("Effects window"))
+                // An effect added: the effects window with the plugin browser.
+                Button {
+                    if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } else { onEditor() }
+                } label: {
+                    Image(systemName: "plus").font(.caption2)
+                }
+                .buttonStyle(.borderless)
+                .help("Add an effect (plugin browser)")
+                .accessibilityLabel(Text("Add an effect"))
             }
             if panelHeight >= stripListsHiddenBelow {
             GeometryReader { geo in

@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor
 class AppWindow: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
+    /// The content's smallest size, as SwiftUI lays it out (the window is never set below it).
+    private var contentMinimum: () -> CGSize = { .zero }
     private var glass: AnyCancellable?
     private(set) weak var model: RouterModel?
     private let title: String
@@ -32,6 +34,7 @@ class AppWindow: NSObject, NSWindowDelegate {
         if window == nil {
             let hosting = NSHostingController(rootView: content().environment(model))
             hosting.sizingOptions = sizing
+            contentMinimum = { [weak hosting] in hosting?.sizeThatFits(in: .zero) ?? .zero }
             let window = NSWindow(contentViewController: hosting)
             window.title = title
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -56,8 +59,9 @@ class AppWindow: NSObject, NSWindowDelegate {
         guard let window else { return }
         let screen = window.screen?.visibleFrame ?? window.frame
         var frame = window.frame
-        let minimum = CGSize(width: max(window.contentMinSize.width, minimumContent.width),
-                             height: max(window.contentMinSize.height, minimumContent.height))
+        let content = contentMinimum()
+        let minimum = CGSize(width: max(window.contentMinSize.width, minimumContent.width, content.width),
+                             height: max(window.contentMinSize.height, minimumContent.height, content.height))
         let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: minimum)).size
         let size = CGSize(width: min(max(frame.width + change.width, smallest.width), screen.width),
                           height: min(max(frame.height + change.height, smallest.height), screen.height))

@@ -23,6 +23,32 @@ struct OverviewColumnView: View {
     @State private var dragWidth: Double?
     @State private var dragStart: Double?
 
+    // Its right edge (methods, not closures in the call: those took the compiler almost a second).
+    private func dragEdge(_ translation: Double) {
+        let start: Double = dragStart ?? shownWidth
+        dragStart = start
+        dragWidth = max(start + translation, OverviewColumn.minWidth)
+    }
+
+    private func endEdgeDrag() {
+        if let width = dragWidth {
+            update { column in
+                column.width = width
+                column.fillsWidth = nil
+            }
+        }
+        dragWidth = nil
+        dragStart = nil
+    }
+
+    private func resetWidth() {
+        update { column in
+            column.width = nil
+            column.fillsWidth = nil
+        }
+        fitWidth()
+    }
+
     private var widthHelp: Text {
         if column.horizontal { return Text("Drag to change the row's width; double-click to fit its effects") }
         return Text("Drag to change the column's width; double-click to fit its effects")
@@ -214,19 +240,8 @@ struct OverviewColumnView: View {
         // Its right edge changes its width (in the overview).
         .overlay(alignment: .trailing) {
             if standalone == nil {
-            ResizeBar(axis: .horizontal, help: widthHelp) { translation in
-                let start = dragStart ?? shownWidth
-                dragStart = start
-                dragWidth = max(start + translation, OverviewColumn.minWidth)
-            } onEnd: {
-                if let dragWidth { update { $0.width = dragWidth; $0.fillsWidth = nil } }
-                dragWidth = nil
-                dragStart = nil
-            } onReset: {
-                update { $0.width = nil; $0.fillsWidth = nil }
-                fitWidth()
-            }
-            .offset(x: 6)
+            ResizeBar(axis: .horizontal, help: widthHelp, onDrag: dragEdge, onEnd: endEdgeDrag, onReset: resetWidth)
+                .offset(x: 6)
             }
         }
         .padding(.trailing, standalone == nil ? 8 : 0)

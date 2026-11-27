@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Colors (color coding on): a mix's sources in the mixer are framed lightly in their mix's color –
+  one color per mix or pair in the mixer, the matrix, the graph and the menu.
 - Fewer windows: the routing matrix, the audio graph and the rules for applications are views of
   the mixer window (Mixer · Matrix · Graph · Rules at its top); the menu's buttons open it at
   that view.

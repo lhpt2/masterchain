@@ -88,7 +88,8 @@ struct SourceStrip: View {
             Color.clear.frame(height: stripFooterHeight)
         }
         // In the stereo mix (on the right) its left edge resizes it.
-        .modifier(StripBackground(key: "source-\(source.id.uuidString)"))
+        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "source-\(source.id.uuidString)"))
         .contextMenu {
             if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }

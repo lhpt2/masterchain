@@ -77,7 +77,9 @@ struct StripTop: ViewModifier {
 struct StripBackground: ViewModifier {
     @Environment(RouterModel.self) private var model
     var highlighted = false
-    /// A mix's color (color coding on): its tint and frame.
+    /// A mix's color (color coding on): its tint and frame – a mix's or an output's strip
+    /// strongly, its sources' strips lightly (the same color everywhere: mixer, matrix, graph,
+    /// menu).
     var tint: Color? = nil
     /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
     var key: String?
@@ -99,8 +101,10 @@ struct StripBackground: ViewModifier {
             .padding(6)
             .frame(width: width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12) : Color.secondary.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(0.8) } ?? Color.secondary.opacity(0.25), lineWidth: tint == nil ? 1 : 1.5))
+            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12)
+                                                                             : tint.map { $0.opacity(0.05) } ?? Color.secondary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(highlighted ? 0.8 : 0.45) } ?? Color.secondary.opacity(0.25),
+                                                              lineWidth: tint == nil || !highlighted ? 1 : 1.5))
             .overlay(alignment: fromLeading ? .leading : .trailing) {
                 if let key { resizeHandle(key) }
             }

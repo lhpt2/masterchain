@@ -282,7 +282,7 @@ final class AUWindowContentView: GainStagingFrameView {
     private weak var model: RouterModel?
     private var windowObservers: [NSObjectProtocol] = []
 
-    init(slotID: UUID, model: RouterModel, showStrips: Bool) {
+    override init(slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.slotID = slotID
         self.model = model
         super.init(slotID: slotID, model: model, showStrips: showStrips)

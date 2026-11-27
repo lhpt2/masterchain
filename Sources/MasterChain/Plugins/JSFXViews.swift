@@ -127,6 +127,7 @@ struct JSFXEditor: View {
                 }
                 Spacer()
                 if model.jsfxInfo(slotID) != nil {
+                    ABButton(slotID: slotID)
                     JSFXPresetsMenu(slotID: slotID, pair: pair)
                 }
                 if model.jsfxInfo(slotID)?.hasGraphics == true {

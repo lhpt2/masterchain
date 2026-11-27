@@ -27,6 +27,7 @@ struct AUEditor: View {
                 Text(component.name).font(.headline)
                 Text(component.manufacturerName).foregroundStyle(.secondary)
                 Spacer()
+                ABButton(slotID: slotID)
                 AUPresetsMenu(slotID: slotID)
                 // How its interface is scaled (here, in the rack, its window, the overview).
                 PluginScaleToggle(slotID: slotID)

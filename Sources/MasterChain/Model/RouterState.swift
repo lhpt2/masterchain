@@ -159,6 +159,9 @@ final class EffectState {
     }
     /// Audio Units whose interface comes from a process of their own (seen when it was shown).
     var remoteAudioUnits: Set<UUID> = []
+    /// A/B: per effect the setting it doesn't play now, and the effects playing B.
+    var abOther: [UUID: EffectABSetting] = [:]
+    var abShowsB: Set<UUID> = []
     #if AUDIO_UNITS
     var auFolders: [String] = UserDefaults.standard.stringArray(forKey: Keys.auFolders) ?? []
     #endif

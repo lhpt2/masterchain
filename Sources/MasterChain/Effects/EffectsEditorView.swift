@@ -365,6 +365,7 @@ struct EffectsEditorView: View {
                     Text("10-band EQ").font(.headline)
                     Spacer()
                     if model.eqProfile(profileID) != nil {
+                        ABButton(slotID: slot.id)
                         EQPresetsMenu(profileID: profileID)
                     }
                     Button("Open in window") { model.openJSFXGraphics(slot.id) }

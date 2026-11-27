@@ -157,9 +157,17 @@ struct RoutingView: View {
         Self.menuWidth - cardLeading - 6 - Self.labelWidth - (beside ? Self.volumeWidth : 0)
     }
     /// The volume beside the matrix while the columns fit at their smallest.
-    private var volumeBeside: Bool { CGFloat(mixCount) * Self.minColumn <= room(beside: true) }
-    /// The columns as wide as there is room (the names get it), within bounds.
+    private var volumeBeside: Bool {
+        CGFloat(mixCount) * (singleChannels ? 2 * Self.unlinkedCell : Self.minColumn) <= room(beside: true)
+    }
+    /// The cells of the unlinked matrices (a channel per line, a side per cell): as small as
+    /// they always were.
+    private static let unlinkedCell: CGFloat = 22
+
+    /// The columns as wide as there is room (the names get it), within bounds; unlinked: two
+    /// small cells per mix.
     private var column: CGFloat {
+        if singleChannels { return 2 * Self.unlinkedCell }
         guard mixCount > 0 else { return Self.minColumn }
         return min(Self.maxColumn, max(Self.minColumn, (room(beside: volumeBeside) / CGFloat(mixCount)).rounded(.down)))
     }
@@ -253,7 +261,7 @@ struct RoutingView: View {
         if singleChannels || channels.count < 2 {
             HStack(alignment: .top, spacing: 0) {
                 OutputMatrix(channels: channels.first!..<(channels.last! + 1), mixes: Array(0..<mixCount),
-                             cell: column / 2, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
+                             cell: Self.unlinkedCell, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
             }
         } else {
             HStack(spacing: 0) {

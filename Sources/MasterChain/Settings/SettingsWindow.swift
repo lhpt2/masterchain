@@ -168,7 +168,7 @@ struct SettingsEntry: Identifiable {
             + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 3 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
-            + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
+            + entries(.mixer, ["New applications go to", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
                                 "Show the loudness (LUFS) of mixes and outputs"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",

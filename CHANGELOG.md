@@ -32,7 +32,7 @@ version uses too.
 - Menu bar outputs, much lower: the mixes' names once above all pairs (larger, up to two lines,
   their columns as wide as the menu allows, the full name in the tooltip); each pair one line – its label, a cell per mix (⇄: swapped),
   its volume beside (below with more than four mixes); with unlinked stereo pairs a line per
-  channel. What a pair plays and its channels' names are in the card's tooltip.
+  channel with small cells (22 pt, as before). What a pair plays and its channels' names are in the card's tooltip.
 - Fixed: the menu bar hung for seconds when audio was set up anew while Core Audio's I/O thread
   was stuck (e.g. while macOS asked for permission to record audio): stopping audio waited for
   it on the main thread. Stopping now happens on the setup queue too – the audio thread writes

@@ -37,7 +37,7 @@ struct LevelMeterBar: View {
 
 /// Input and output meters of an effect, updated 30 times a second.
 struct EffectMeters: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     var compact = false
 
@@ -72,7 +72,7 @@ struct EffectMeters: View {
 /// chain's auto gain, which keeps correcting). Below it, what a click would change: the gain
 /// difference, or a check mark when the effect is already matched.
 struct LevelMatchButton: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     let pair: Int
 
@@ -124,7 +124,7 @@ struct LevelMatchButton: View {
 
 /// Input and output gain knobs with meters for one effect slot.
 struct GainStagingStrip: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     let pair: Int
     var compact = false
@@ -159,7 +159,7 @@ struct GainStagingStrip: View {
 
 /// Dry/wet of an effect: a knob 0–100 % (double-click: 100 %, fully wet).
 struct WetKnob: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     let pair: Int
 
@@ -179,7 +179,7 @@ struct WetKnob: View {
 
 /// Automatic gain compensation for a pair's whole chain, with the current correction.
 struct AutoGainToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {
@@ -244,7 +244,7 @@ struct VerticalLevelMeter: View {
 struct GainStagingSideStrip: View {
     enum Side { case input, output }
 
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let side: Side
 

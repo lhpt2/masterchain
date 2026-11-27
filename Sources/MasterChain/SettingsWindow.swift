@@ -16,7 +16,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show(model: RouterModel) {
         self.model = model
         if window == nil {
-            let hosting = NSHostingController(rootView: SettingsView().environmentObject(model))
+            let hosting = NSHostingController(rootView: SettingsView().environment(model))
             hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "MasterChain Settings")
@@ -92,7 +92,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @State private var selection: SettingsCategory? = .general
     @State private var search = ""
 
@@ -165,31 +165,33 @@ struct SettingsView: View {
 // MARK: Categories
 
 private struct GeneralSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @State private var language = AppLanguage.current
+    /// Bumped when the Dock's quit behavior is chosen (it is kept in the defaults, not the model).
+    @State private var dockQuitRevision = 0
     /// The language MasterChain runs in now (a change takes effect at the next launch).
     private static let launchedLanguage = AppLanguage.current
 
     var body: some View {
         Section("General") {
-            Toggle("Launch at login", isOn: $model.launchAtLogin)
-            Toggle("Volume keys control MasterChain", isOn: $model.volumeKeysEnabled)
-            Toggle("Volume keys also change outputs nothing plays to", isOn: $model.volumeKeysChangeIdleOutputs)
+            Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
+            Toggle("Volume keys control MasterChain", isOn: Bindable(model).volumeKeysEnabled)
+            Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model).volumeKeysChangeIdleOutputs)
                 .disabled(!model.volumeKeysEnabled)
                 .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
-            Picker("Quit in the Dock", selection: Binding(get: { DockQuitBehavior.current },
-                                                            set: { DockQuitBehavior.current = $0; model.objectWillChange.send() })) {
+            Picker("Quit in the Dock", selection: Binding(get: { _ = dockQuitRevision; return DockQuitBehavior.current },
+                                                            set: { DockQuitBehavior.current = $0; dockQuitRevision += 1 })) {
                 ForEach(DockQuitBehavior.allCases) { Text($0.title).tag($0) }
             }
             .help("What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits")
             HStack {
-                Toggle("Shortcut for the overview over everything", isOn: $model.overviewHotKeyEnabled)
+                Toggle("Shortcut for the overview over everything", isOn: Bindable(model).overviewHotKeyEnabled)
                 Spacer()
-                ShortcutRecorder(shortcut: $model.overviewShortcut)
+                ShortcutRecorder(shortcut: Bindable(model).overviewShortcut)
                     .disabled(!model.overviewHotKeyEnabled)
             }
             .help("The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one.")
-            Picker("Effects in the menu", selection: $model.menuEffectsMode) {
+            Picker("Effects in the menu", selection: Bindable(model).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Label(mode.label, systemImage: mode.symbol).tag(mode)
                 }
@@ -229,7 +231,7 @@ private struct GeneralSettings: View {
 }
 
 private struct AudioSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Section {
@@ -269,13 +271,13 @@ private struct AudioSettings: View {
 }
 
 private struct RoutingSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("routingShowsAllOutputs") private var showsAll = false
 
     var body: some View {
         Section("Colors") {
-            Toggle("Color by output pair", isOn: $model.colorCodePairs)
-            Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+            Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
+            Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
                 .disabled(!model.colorCodePairs)
             if model.colorCodePairs {
                 ForEach(model.inputMixes.indices, id: \.self) { index in
@@ -306,7 +308,7 @@ private struct RoutingSettings: View {
 }
 
 private struct MixerSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
 
     var body: some View {
@@ -320,10 +322,10 @@ private struct MixerSettings: View {
             Text("The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Toggle("Dock that mix on the mixer's left", isOn: $model.mixerDocksDefaultMix)
+            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model).mixerDocksDefaultMix)
             LabeledContent("Fader height") {
                 HStack {
-                    Slider(value: $model.mixerFaderShare, in: RouterModel.mixerFaderShareRange)
+                    Slider(value: Bindable(model).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
                         .frame(width: 180)
                     Text("\(Int((model.mixerFaderShare * 100).rounded())) %").monospacedDigit()
                     Button("Reset") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
@@ -338,21 +340,21 @@ private struct MixerSettings: View {
 }
 
 private struct EffectsSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
     @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
 
     var body: some View {
         Section("Effects") {
-            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: $model.showGainStaging)
+            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model).showGainStaging)
             LabeledContent("EQ curve height in the effects window") {
                 Slider(value: $curveHeight, in: 60...300).frame(width: 180)
             }
         }
         #if JSFX
         Section("JSFX") {
-            Toggle("Hide JSFX that don't process audio", isOn: $model.hideNonAudioJSFX)
-            Toggle("Hide graphics-only JSFX", isOn: $model.hideGraphicsOnlyJSFX)
+            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model).hideNonAudioJSFX)
+            Toggle("Hide graphics-only JSFX", isOn: Bindable(model).hideGraphicsOnlyJSFX)
             ForEach(model.jsfxFolders, id: \.self) { folder in
                 HStack {
                     Text(folder).lineLimit(1).truncationMode(.middle)
@@ -383,7 +385,7 @@ private struct EffectsSettings: View {
         }
         #endif
         Section("Plugin windows") {
-            Toggle("Placement controls in plugin windows", isOn: $model.showPlacementInPluginWindows)
+            Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
         }
         ResetSection(category: .effects)
     }
@@ -391,14 +393,14 @@ private struct EffectsSettings: View {
 
 /// What saved chains take along and what the pairs start with; where chains and presets are.
 private struct ChainSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Section("Saving and loading chains") {
-            Toggle("Save the effects' window positions with the chain", isOn: $model.saveWindowsWithChains)
-            Toggle("Restore the effects' window positions when loading", isOn: $model.restoreWindowsWithChains)
+            Toggle("Save the effects' window positions with the chain", isOn: Bindable(model).saveWindowsWithChains)
+            Toggle("Restore the effects' window positions when loading", isOn: Bindable(model).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: $model.rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
             #endif
             Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
                 .font(.caption)
@@ -437,20 +439,20 @@ private struct ChainSettings: View {
 }
 
 private struct RackSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Section("Single views") {
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: $model.rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
         }
         Section("Windows") {
-            Toggle("Glass windows", isOn: $model.glassWindows)
-            Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
-            Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
-            Picker("Meters refresh", selection: $model.meterFrameRate) {
+            Toggle("Glass windows", isOn: Bindable(model).glassWindows)
+            Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
+            Toggle("Reduce graphics load", isOn: Bindable(model).reduceGraphics)
+            Picker("Meters refresh", selection: Bindable(model).meterFrameRate) {
                 ForEach([5, 10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
             }
-            Picker("Plugin graphics at most", selection: $model.graphicsFrameRate) {
+            Picker("Plugin graphics at most", selection: Bindable(model).graphicsFrameRate) {
                 ForEach([10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
             }
             Text("Fewer frames leave the Mac more time for the audio. \"Reduce graphics load\" and the real-time mode lower them further (meters 10, plugin graphics 15).")
@@ -462,12 +464,12 @@ private struct RackSettings: View {
 }
 
 private struct SceneSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Section("Scenes") {
-            Toggle("Save and load window layout with scenes", isOn: $model.sceneIncludesWindows)
-            Toggle("Save and load display settings with scenes", isOn: $model.sceneIncludesDisplay)
+            Toggle("Save and load window layout with scenes", isOn: Bindable(model).sceneIncludesWindows)
+            Toggle("Save and load display settings with scenes", isOn: Bindable(model).sceneIncludesDisplay)
             Button("Save scene…") { model.saveScene() }
                 .disabled(model.selectedDevice == nil)
             Button("Show scenes folder") { model.revealScenesFolder() }
@@ -477,7 +479,7 @@ private struct SceneSettings: View {
 }
 
 private struct AdvancedSettings: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Section {
@@ -512,7 +514,7 @@ private struct AdvancedSettings: View {
 
 /// The last section of a category: its settings back to how MasterChain comes.
 private struct ResetSection: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let category: SettingsCategory
 
     var body: some View {
@@ -648,7 +650,7 @@ extension RouterModel {
 
 /// A section's header for settings that belong to the selected interface: its name.
 private struct InterfaceHeader: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let title: Text
 
     var body: some View {
@@ -667,7 +669,7 @@ private struct InterfaceHeader: View {
 /// your choice – its outputs and inputs are numbered in that order; one that isn't there keeps
 /// its channels as silent placeholders. Other applications can play to it too.
 private struct InterfaceCombinationSection: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// What is being edited (the model's; applied in one go).
     private var combination: InterfaceCombination {
         model.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
@@ -790,7 +792,7 @@ private struct InterfaceCombinationSection: View {
 /// Settings → Audio: names of your own for the interface's outputs and inputs (empty: the
 /// driver's name or "Output n").
 private struct ChannelNamesSection: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         // The combined device's channels are named with its channel lists (above).
@@ -840,7 +842,7 @@ private struct ChannelNamesSection: View {
 
 /// One channel's own name; taken when the field is left or Return is pressed.
 private struct ChannelNameField: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let device: String
     let channel: Int
     let inputs: Bool
@@ -894,7 +896,7 @@ private struct ChannelNameField: View {
 /// interface's channel or a placeholder, with a name of your own – the numbers stay whatever the
 /// interfaces have.
 private struct CombinedChannelsColumn: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let combination: InterfaceCombination
     let inputs: Bool
     let onChange: ([InterfaceCombination.Channel]) -> Void
@@ -973,7 +975,7 @@ private struct CombinedChannelsColumn: View {
 /// The sample rate of the interface that gives the clock (the output interface, the
 /// combination's clock interface, an aggregate's main device). MasterChain follows it live.
 private struct ClockSampleRatePicker: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @State private var refresh = 0
 
     private var clockUID: String? {
@@ -999,7 +1001,7 @@ private struct ClockSampleRatePicker: View {
                 .id(refresh)
                 .help("The interface that gives the clock plays at this rate; MasterChain and the plugins follow it")
             }
-            Toggle("Sample rate changes set audio up anew", isOn: $model.sampleRateRestarts)
+            Toggle("Sample rate changes set audio up anew", isOn: Bindable(model).sampleRateRestarts)
                 .help("On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well).")
         }
     }
@@ -1008,7 +1010,7 @@ private struct ClockSampleRatePicker: View {
 /// Real-time mode: a small audio buffer (low latency) and fewer screen updates; what adds
 /// latency besides (the plugins' own).
 private struct RealtimeSection: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     private func ms(_ frames: Int) -> String {
         let rate = model.router.sampleRate > 0 ? model.router.sampleRate : 48_000
@@ -1017,12 +1019,12 @@ private struct RealtimeSection: View {
 
     var body: some View {
         Section {
-            Toggle("Real-time mode", isOn: $model.realtimeMode)
+            Toggle("Real-time mode", isOn: Bindable(model).realtimeMode)
             Text("A small audio buffer for low latency (playing live, monitoring). Meters and plugin graphics then refresh less often, so the Mac has its time for the audio. If it crackles, take a larger buffer.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if model.realtimeMode {
-                Picker("Buffer", selection: $model.realtimeBufferFrames) {
+                Picker("Buffer", selection: Bindable(model).realtimeBufferFrames) {
                     ForEach([32, 64, 128, 256, 512], id: \.self) { frames in
                         Text("\(frames) – \(ms(frames))").tag(frames)
                     }

@@ -60,7 +60,7 @@ struct PluginWindowAccessory: View {
 /// An Audio Unit's interface scaled (default) or at its own size – for plugins that draw
 /// wrongly when scaled.
 struct PluginScaleToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {
@@ -98,7 +98,7 @@ struct PluginScaleToggle: View {
 
 /// Loads the plugin anew (its state kept) – when its interface is drawn wrongly.
 struct PluginReloadButton: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {
@@ -114,7 +114,7 @@ struct PluginReloadButton: View {
 
 /// "Minimal title bar" for one plugin's window (instead of the setting for all).
 struct PluginMinimalTitleBarToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {
@@ -218,7 +218,7 @@ final class PluginWindowChrome {
         // ⌘-drag moves the window (its content may reach under a minimal title bar).
         CommandDragMovesWindow.install(on: window)
 
-        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environmentObject(model))
+        let bar = NSHostingView(rootView: PluginWindowAccessory(state: state, slotID: slotID, onHide: onHidePlacementControls).environment(model))
         bar.frame.size = bar.fittingSize
         accessory.view = bar
         accessory.layoutAttribute = .trailing
@@ -226,7 +226,7 @@ final class PluginWindowChrome {
         window.addTitlebarAccessoryViewController(accessory)
 
         // Which outputs the plugin is on, in their color (follows moves between pairs).
-        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environmentObject(model))
+        let badge = NSHostingView(rootView: PluginPairBadge(slotID: slotID).environment(model))
         badge.frame.size = NSSize(width: 92, height: 28)
         let badgeAccessory = NSTitlebarAccessoryViewController()
         badgeAccessory.view = badge
@@ -261,10 +261,11 @@ final class PluginWindowChrome {
             PairWindowTint.apply(model.locateSlot(slotID).flatMap { model.pairColor($0.pair) }, to: window, style: style,
                                  minimal: model.pluginMinimalTitleBar(slotID))
         }
-        observers.append(model.objectWillChange.sink { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { tint() } }
+        observers.append(ModelObservation.applying { [weak model] in
+            // (The glass and title bar settings are read from the defaults: followed here.)
+            _ = (model?.glassWindows, model?.minimalTitleBars)
+            tint()
         })
-        tint()
     }
 
     func setPlacementControlsVisible(_ visible: Bool) {
@@ -291,7 +292,7 @@ extension NSWindow {
 /// "Show interface here": brings an Audio Unit's (or CLAP effect's) interface to this place,
 /// wherever it is now – shown whenever this place doesn't show it (a plugin has one interface).
 struct InterfaceHereButton: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     let place: String
     var compact = false

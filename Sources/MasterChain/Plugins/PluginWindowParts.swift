@@ -48,6 +48,7 @@ struct PluginWindowAccessory: View {
             if let slotID {
                 PluginMinimalTitleBarToggle(slotID: slotID)
                 PluginReloadButton(slotID: slotID)
+                PluginRevealButton(slotID: slotID)
                 PluginScaleToggle(slotID: slotID)
             }
             PlacementPicker(selection: $state.placement)
@@ -107,7 +108,51 @@ struct PluginReloadButton: View {
                 Image(systemName: "arrow.clockwise")
             }
             .controlSize(.small)
-            .help("Reload the plugin (its settings stay) – when its interface is drawn wrongly")
+            .help("Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly")
+            .accessibilityLabel(Text("Reload the plugin"))
+        }
+    }
+}
+
+/// Shows the plugin's file in Finder (an EQ: its presets folder) – in every plugin's window and
+/// in the effects window.
+struct PluginRevealButton: View {
+    @Environment(RouterModel.self) private var model
+    let slotID: UUID
+
+    var body: some View {
+        Button { model.revealPlugin(slotID) } label: {
+            Image(systemName: "folder")
+        }
+        .controlSize(.small)
+        .help(Text(model.revealPluginHelp(slotID)))
+        .accessibilityLabel(Text(model.revealPluginHelp(slotID)))
+    }
+}
+
+/// A plugin's interface or its controls (the same choice for every plugin in the effects
+/// window) – and, with the button beside it, both: the interface above, the controls below.
+struct PluginDetailModePicker: View {
+    @Binding var mode: RackInterfaceMode
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Picker("", selection: Binding(get: { mode == .controls ? RackInterfaceMode.controls : .interface },
+                                          set: { mode = $0 })) {
+                Text("Interface").tag(RackInterfaceMode.interface)
+                Text("Controls").tag(RackInterfaceMode.controls)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(mode == .both)
+            .help("Show the plugin's own interface or its controls")
+            Toggle(isOn: Binding(get: { mode == .both }, set: { mode = $0 ? .both : .interface })) {
+                Image(systemName: "rectangle.split.1x2")
+            }
+            .toggleStyle(.button)
+            .help("Both: the interface above, the controls below")
+            .accessibilityLabel(Text("Interface and controls"))
         }
     }
 }

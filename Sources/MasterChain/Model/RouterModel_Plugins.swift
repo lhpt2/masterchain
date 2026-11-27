@@ -231,6 +231,13 @@ extension RouterModel {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(folder)
     }
+
+    /// Where an Audio Unit is installed (its .component, or the app an AUv3 comes with).
+    func audioUnitBundleURL(_ component: AUComponent) -> URL? {
+        let description = AudioComponentDescription(componentType: component.type, componentSubType: component.subtype,
+                                                    componentManufacturer: component.manufacturer, componentFlags: 0, componentFlagsMask: 0)
+        return AVAudioUnitComponentManager.shared().components(matching: description).first?.componentURL
+    }
     #endif
 #if AUDIO_UNITS
 

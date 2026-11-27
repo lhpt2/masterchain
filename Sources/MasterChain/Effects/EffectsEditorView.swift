@@ -9,6 +9,8 @@ struct EffectsEditorView: View {
     @ObservedObject var selection: EffectsSelection
 
     private var chain: [EffectSlot] { model.chain(for: selection.pair) }
+    /// Interface, controls or both – the same for every plugin shown here.
+    @AppStorage(Keys.effectsDetailMode) private var detailMode: RackInterfaceMode = .interface
     private var selectedSlot: EffectSlot? { chain.first { $0.id == selection.slotID } }
 
     var body: some View {
@@ -430,18 +432,18 @@ struct EffectsEditorView: View {
                     if model.eqProfile(profileID) != nil {
                         ABButton(slotID: slot.id)
                         EQPresetsMenu(profileID: profileID)
+                        PluginDetailModePicker(mode: $detailMode)
                     }
                     Button("Open in window") { model.openJSFXGraphics(slot.id) }
                         .help("Show the EQ curve in its own window, with gain staging and band controls on request")
+                    PluginRevealButton(slotID: slot.id)
                 }
                 if model.eqProfile(profileID) != nil {
-                    EQProfileEditor(profileID: profileID)
+                    EQProfileEditor(profileID: profileID, mode: detailMode)
                 }
             case .jsfx(let path, let sliders):
                 #if JSFX
-                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
-                    selection.jsfxBrowser = .replace(slotID: slot.id)
-                }
+                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders)
                 #else
                 let _ = (path, sliders)
                 Text("JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged.")

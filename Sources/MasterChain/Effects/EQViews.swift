@@ -159,18 +159,24 @@ struct EQBandControls: View {
 struct EQProfileEditor: View {
     @Environment(RouterModel.self) private var model
     let profileID: UUID
+    /// The curve (its interface), the band controls, or both.
+    var mode: RackInterfaceMode = .both
     /// Height of the EQ curve in the effects window.
     @AppStorage(Keys.effectsWindowCurveHeight) private var curveHeight: Double = 110
 
     var body: some View {
         if let profile = model.eqProfile(profileID) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(spacing: 2) {
-                    EQCurveView(profile: profile)
-                        .frame(height: curveHeight)
-                    HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
+                if mode.showsInterface {
+                    VStack(spacing: 2) {
+                        EQCurveView(profile: profile)
+                            .frame(height: curveHeight)
+                        HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
+                    }
                 }
-                EQBandControls(profileID: profile.id)
+                if mode != .interface {
+                    EQBandControls(profileID: profile.id)
+                }
             }
         }
     }

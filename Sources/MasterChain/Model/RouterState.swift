@@ -17,6 +17,8 @@ import UniformTypeIdentifiers
 final class AudioState {
     var devices: [OutputDevice] = []
     var isRunning: Bool = false
+    /// Audio is being set up (off the main thread): the interface shows it is starting.
+    var isStarting: Bool = false
     var errorMessage: String? = nil
     var selectedUID: String = Stored.string(Keys.device)
     var captureUID: String = Stored.string(Keys.capture)

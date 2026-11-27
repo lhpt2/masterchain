@@ -239,7 +239,7 @@ extension RouterModel {
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
     }
 
-    func toggleRunning() { audioState.isRunning ? stop() : start() }
+    func toggleRunning() { audioState.isRunning || audioState.isStarting ? stop() : start() }
 
     func start() {
         audioState.errorMessage = nil
@@ -260,42 +260,41 @@ extension RouterModel {
     private func startNow() {
         pendingStart = nil
         guard let device = selectedDevice else { return }
-        do {
-            audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+        audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+        audioState.isStarting = true
+        let uid = device.uid
+        // Set up off the main thread (Core Audio can take its time): the menu bar stays
+        // responsive meanwhile and shows that audio is starting.
+        router.start(outputDeviceUID: uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices, before: {
             // The MasterChain devices back where they wait while MasterChain runs (handed to the
             // stereo mix's device when it quit).
-            MasterChainDevices.takeBack(playingOn: StereoRouter.subDevices(of: device.uid)?.main ?? device.uid)
-            try router.start(outputDeviceUID: device.uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices)
-            audioState.capturing = captureKey
-            pushEffects() // filters depend on the device's sample rate
-            audioState.isRunning = true
-            defaults.set(true, forKey: Keys.running)
-            checkSystemOutput()
-            checkInputAccess()
-        } catch {
-            audioState.isRunning = false
-            audioState.errorMessage = error.localizedDescription
+            MasterChainDevices.takeBack(playingOn: StereoRouter.subDevices(of: uid)?.main ?? uid)
+        }) { [weak self] error in
+            MainActor.assumeIsolated { self?.started(error) }
         }
     }
 
-    func scheduleRestart(reason: String) {
-        if reason == "overloads" {
-            let now = Date()
-            overloadRestarts = overloadRestarts.filter { now.timeIntervalSince($0) < 300 }
-            guard overloadRestarts.count < 2 else { return }
-            overloadRestarts.append(now)
+    /// The router is done setting up (`error` nil: audio runs).
+    private func started(_ error: Error?) {
+        audioState.isStarting = false
+        if let error {
+            audioState.isRunning = false
+            audioState.errorMessage = error.localizedDescription
+            return
         }
-        restartLater.schedule { [weak self] in
-            guard let self, self.audioState.isRunning else { return }
-            Log.model.note("restarting audio (%@)", reason)
-            self.start()
-        }
+        audioState.capturing = captureKey
+        pushEffects() // filters depend on the device's sample rate
+        audioState.isRunning = true
+        defaults.set(true, forKey: Keys.running)
+        checkSystemOutput()
+        checkInputAccess()
     }
 
     func stop() {
         restartLater.cancel()
         pendingStart?.cancel()
         pendingStart = nil
+        audioState.isStarting = false
         router.stop()
         audioState.isRunning = false
         defaults.set(false, forKey: Keys.running)

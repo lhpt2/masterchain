@@ -797,3 +797,4 @@
 "Outputs %@ muted for safety (over %@ dBFS)." = "Ausgänge %@ zur Sicherheit stumm (über %@ dBFS).";
 "More" = "Mehr";
 "Less" = "Weniger";
+"Starting…" = "Startet…";

@@ -2,11 +2,6 @@
 
 ## Architecture (macOS)
 
-- **Core Audio setup off the main thread** – `StereoRouter.start` creates the tap and the
-  aggregate device on the main thread; the wait after a stop no longer blocks, but a slow
-  `coreaudiod` (at login, an interface waking up) still can. A serial setup queue that hands
-  the finished state back to the main thread needs the router's state (IDs, maps, the engine
-  pointer) behind one owner first.
 - **`RouterModel` smaller still** – `RouterModel.swift` (≈1100 lines) holds init, persistence
   of many settings and the timers; the settings' load/store could move next to their state
   classes (`AudioState`, `MixerState` …).

@@ -9,7 +9,8 @@ extension StereoRouter {
 
     /// Real-time mode (Settings → Audio): the small buffer chosen there – low latency, more work
     /// per second for the Mac. Otherwise the device's own.
-    func applyBufferSize() {
+    /// Returns the buffer size it runs with (frames). Setup queue: doesn't touch `bufferFrames`.
+    func applyBufferSize() -> UInt32 {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
             let wanted = UInt32(clamping: max(defaults.integer(forKey: Keys.realtimeBufferFrames), 0))
@@ -17,7 +18,7 @@ extension StereoRouter {
             let range = CA.bufferFrameRange(aggregateID) ?? frames...frames
             CA.setUInt32(aggregateID, kAudioDevicePropertyBufferFrameSize, min(max(frames, range.lowerBound), range.upperBound))
         }
-        bufferFrames = CA.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize)
+        return CA.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize)
     }
 
     // MARK: - Sample rate

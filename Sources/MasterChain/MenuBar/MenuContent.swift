@@ -10,8 +10,13 @@ struct ContentView: View {
             HStack {
                 Text("MasterChain").font(.headline)
                 Spacer()
+                if model.audioState.isStarting {
+                    // Set up off the main thread: the menu stays usable meanwhile.
+                    ProgressView().controlSize(.small)
+                    Text("Starting…").font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("", isOn: Binding(
-                    get: { model.audioState.isRunning },
+                    get: { model.audioState.isRunning || model.audioState.isStarting },
                     set: { $0 ? model.start() : model.stop() }
                 ))
                 .toggleStyle(.switch)

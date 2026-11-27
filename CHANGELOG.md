@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Audio is set up off the main thread: making the taps and the aggregate device and starting
+  its I/O (Core Audio can take seconds for it, at login or with an interface waking up) no
+  longer stops the menu bar or the windows. Meanwhile the menu shows “Starting…” (an hourglass
+  in the menu bar); a stop or another start meanwhile takes over cleanly, and mixes or rules
+  changed meanwhile follow once it runs.
 - Graph: dragging two connected nodes onto each other once more takes the connection away – a
   source onto a mix it is in (or the mix onto the source), a mix onto outputs it plays on (or
   the outputs onto the mix). Dragged the other way round, they connect as well.

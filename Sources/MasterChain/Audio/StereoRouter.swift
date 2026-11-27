@@ -309,6 +309,11 @@ final class StereoRouter {
     /// running and they changed).
     func setCapturedApps(_ apps: [String]) -> Bool {
         let apps = Array(apps.prefix(Self.maxApps))
+        // While setting up, the setup queue owns the captures: afterwards.
+        if isSettingUp {
+            capturesAfterSetup = apps
+            return false
+        }
         // The same ones in another order (a source moved to another mix): the taps stay as
         // they are (the engine finds each by its key).
         guard Set(apps) != Set(capturedApps.filter { !$0.isEmpty }) else { return false }
@@ -530,53 +535,170 @@ final class StereoRouter {
         pushToRustEngine()
     }
 
+    // MARK: - Setting up (off the main thread)
+
+    /// Where audio is set up: the calls to Core Audio that make the taps and the aggregate
+    /// device and start its I/O block until `coreaudiod` answers – at login, or with an
+    /// interface waking up, for seconds. Here, not on the main thread, so the menu bar and the
+    /// windows stay responsive.
+    ///
+    /// Who owns what while it sets up (`isSettingUp`): the taps, the aggregate and what describes
+    /// them (`tapID`, `aggregateID`, `appTaps`, `capturedApps`, `dormantTargets`, the audio
+    /// thread's pointers) belong to the setup queue; the main thread doesn't touch them (it
+    /// reads its own values: `sampleRate`, `bufferFrames`, `mixes`, routes, gains). The engine
+    /// is made on the main thread between the two steps; its settings can be changed from
+    /// there at any time (they are atomic).
+    static let setupQueue = DispatchQueue(label: "de.masterchain.audio-setup", qos: .userInitiated)
+
+    /// What the first step found out.
+    struct BuiltDevices {
+        var sampleRate: Double?
+        var bufferFrames: UInt32
+        var channels: Int
+    }
+
+    /// The setup queue, first step: the taps and the aggregate device.
+    private func buildDevices(outputDeviceUID: String, capturedUID: String?) throws -> BuiltDevices {
+        try createTap(deviceUID: capturedUID)
+        try createAggregate(outputDeviceUID: outputDeviceUID)
+        // The interface's own inputs (of each sub-device of a chosen aggregate).
+        let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
+        deviceInputsPtr.pointee = interfaces.compactMap { CA.deviceID(forUID: $0) }
+            .reduce(0) { $0 + CA.channelCount($1, scope: kAudioObjectPropertyScopeInput) }
+        return BuiltDevices(sampleRate: CA.double(aggregateID, kAudioDevicePropertyNominalSampleRate).flatMap { $0 > 0 ? $0 : nil },
+                            bufferFrames: applyBufferSize(),
+                            channels: min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels))
+    }
+
+    /// Being set up (on the setup queue); see `setupQueue`.
+    private(set) var isSettingUp = false
+    /// Raised by every start and stop: a setup that finds it changed was overtaken – what it
+    /// made is taken down again.
+    private var setupGeneration = 0
+    /// A start asked for while one was being set up: it follows.
+    private var startAfterSetup: (output: String, capture: String?, all: Bool, before: (() -> Void)?, done: (Error?) -> Void)?
+    /// Asked for while setting up (they would change what the setup queue reads): applied after.
+    var capturesAfterSetup: [String]?
+    var exclusionsAfterSetup: Set<String>?
+
+    /// Starts audio: sets it up on the setup queue and calls `done` on the main thread (nil:
+    /// it runs). `before` runs first, on the setup queue (other blocking Core Audio work).
+    /// A start while one is being set up replaces it; `stop()` meanwhile cancels it.
     /// `captureUID`: the device whose output is captured; `nil` for the system output.
     /// `captureAll`: everything that plays, on every device.
-    func start(outputDeviceUID: String, captureUID: String? = nil, captureAll: Bool = false) throws {
-        stop()
-        let began = Date()
-        defer {
-            let took = Date().timeIntervalSince(began)
-            if took > 0.2 { Log.audio.note("starting the audio took %.0f ms", took * 1000) }
+    func start(outputDeviceUID: String, captureUID: String? = nil, captureAll: Bool = false,
+               before: (() -> Void)? = nil, done: @escaping (Error?) -> Void) {
+        if isSettingUp {
+            setupGeneration += 1
+            startAfterSetup = (outputDeviceUID, captureUID, captureAll, before, done)
+            return
         }
-        do {
-            // Every device: a global stereo tap (no device of its own to follow).
-            capturesAll = captureAll
-            try createTap(deviceUID: captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID()))
-            capturedUID = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
-            try createAggregate(outputDeviceUID: outputDeviceUID)
-            // The interface's own inputs (of each sub-device of a chosen aggregate).
-            let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
-            deviceInputsPtr.pointee = interfaces.compactMap { CA.deviceID(forUID: $0) }
-                .reduce(0) { $0 + CA.channelCount($1, scope: kAudioObjectPropertyScopeInput) }
-            readSampleRate()
-            effects.setSampleRate(sampleRate)
-            observeSampleRate()
-            applyBufferSize()
-            var channels = min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels)
-            // The combination: its channels as combined (placeholders for missing interfaces).
-            if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
-                channelMaps.set(outputs: combination.channelMap(inputs: false), inputs: combination.channelMap(inputs: true))
-                channels = min(channelMaps.outputCount.pointee, Self.maxChannels)
-            } else {
-                channelMaps.set(outputs: [], inputs: [])
+        stop()
+        isSettingUp = true
+        setupGeneration += 1
+        let generation = setupGeneration
+        let began = Date()
+        // Every device: a global stereo tap (no device of its own to follow).
+        capturesAll = captureAll
+        let captured = captureAll ? nil : (captureUID ?? CA.defaultOutputDeviceUID())
+        capturedUID = captured
+
+        Self.setupQueue.async { [self] in
+            before?()
+            let built = Result { try buildDevices(outputDeviceUID: outputDeviceUID, capturedUID: captured) }
+            DispatchQueue.main.async { [self] in
+                guard generation == setupGeneration else { return setupOvertaken() }
+                let devices: BuiltDevices
+                switch built {
+                case .success(let value): devices = value
+                case .failure(let error): return setupFailed(error, done: done)
+                }
+                if let rate = devices.sampleRate { sampleRate = rate }
+                bufferFrames = devices.bufferFrames
+                effects.setSampleRate(sampleRate)
+                observeSampleRate()
+                var channels = devices.channels
+                // The combination: its channels as combined (placeholders for missing interfaces).
+                if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
+                    channelMaps.set(outputs: combination.channelMap(inputs: false), inputs: combination.channelMap(inputs: true))
+                    channels = min(channelMaps.outputCount.pointee, Self.maxChannels)
+                } else {
+                    channelMaps.set(outputs: [], inputs: [])
+                }
+                rustEngine = mc_engine_new(channels, nil, nil)
+                pushToRustEngine()
+                effects.attach(rustEngine)
+
+                // Second step: the I/O (starting it can block too).
+                Self.setupQueue.async { [self] in
+                    let started = Result { try startIO() }
+                    DispatchQueue.main.async { [self] in
+                        guard generation == setupGeneration else { return setupOvertaken() }
+                        if case .failure(let error) = started { return setupFailed(error, done: done) }
+                        isSettingUp = false
+                        isRunning = true
+                        // The taps' channels arrive once audio runs: check them a moment later.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                            guard let self, self.isRunning else { return }
+                            self.layoutTaps()
+                            self.verifyTapLayout()
+                        }
+                        observeFormatChanges(outputDeviceUID: outputDeviceUID)
+                        followMasterChainDevicePlayers()
+                        let took = Date().timeIntervalSince(began)
+                        if took > 0.2 { Log.audio.note("starting the audio took %.0f ms (off the main thread)", took * 1000) }
+                        applyWhatCameDuringSetup()
+                        done(nil)
+                    }
+                }
             }
-            rustEngine = mc_engine_new(channels, nil, nil)
-            pushToRustEngine()
-            effects.attach(rustEngine)
-            try startIO()
-            // The taps' channels arrive once audio runs: check them a moment later.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, self.isRunning else { return }
-                self.layoutTaps()
-                self.verifyTapLayout()
-            }
-            observeFormatChanges(outputDeviceUID: outputDeviceUID)
-            followMasterChainDevicePlayers()
-            isRunning = true
-        } catch {
-            stop()
-            throw error
+        }
+    }
+
+    /// Main thread: the setup failed – what it made goes again.
+    private func setupFailed(_ error: Error, done: (Error?) -> Void) {
+        isSettingUp = false
+        stop()
+        takeWhatCameDuringSetup()
+        done(error)
+    }
+
+    /// Main thread: a stop or another start came while setting up – what was made goes; the
+    /// start asked for meanwhile follows (once Core Audio has let the old aggregate go).
+    private func setupOvertaken() {
+        isSettingUp = false
+        stop()
+        takeWhatCameDuringSetup()
+        guard let next = startAfterSetup else { return }
+        startAfterSetup = nil
+        let generation = setupGeneration
+        let wait = lastStop.map { max(0, 0.5 - Date().timeIntervalSince($0)) } ?? 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            // Nothing else started or stopped meanwhile.
+            guard let self, generation == self.setupGeneration, !self.isSettingUp else { return }
+            self.start(outputDeviceUID: next.output, captureUID: next.capture, captureAll: next.all,
+                       before: next.before, done: next.done)
+        }
+    }
+
+    /// Main thread, audio not running (the setup failed or was overtaken): what came meanwhile,
+    /// as it is.
+    private func takeWhatCameDuringSetup() {
+        if let apps = capturesAfterSetup { capturedApps = Array(apps.prefix(Self.maxApps)) }
+        if let apps = exclusionsAfterSetup { excludedApps = apps }
+        capturesAfterSetup = nil
+        exclusionsAfterSetup = nil
+    }
+
+    /// Main thread, audio running: the captures and exclusions changed while it was set up.
+    private func applyWhatCameDuringSetup() {
+        if let apps = capturesAfterSetup {
+            capturesAfterSetup = nil
+            if setCapturedApps(apps) { onRestartNeeded?("captures changed while starting") }
+        }
+        if let apps = exclusionsAfterSetup {
+            exclusionsAfterSetup = nil
+            setExcludedApps(apps)
         }
     }
 
@@ -594,6 +716,12 @@ final class StereoRouter {
     }
 
     func stop() {
+        // Being set up: that setup takes down what it made, once it is back (see `setupOvertaken`).
+        if isSettingUp {
+            setupGeneration += 1
+            startAfterSetup = nil
+            return
+        }
         pendingDormantTaps?.cancel()
         pendingDormantTaps = nil
         exclusionTimer?.invalidate()

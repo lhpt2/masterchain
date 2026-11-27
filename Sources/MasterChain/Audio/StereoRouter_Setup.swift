@@ -51,6 +51,11 @@ extension StereoRouter {
     }
 
     func setExcludedApps(_ apps: Set<String>) {
+        // While setting up, the setup queue reads them: afterwards.
+        if isSettingUp {
+            exclusionsAfterSetup = apps
+            return
+        }
         guard apps != excludedApps else { return }
         excludedApps = apps
         refreshExclusions()
@@ -331,6 +336,8 @@ extension StereoRouter {
 
     func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo],
                                 layoutVerified: Bool?) {
+        // While setting up, the setup queue owns these.
+        if isSettingUp { return (0, 0, 0, [], nil) }
         let inputs = aggregateID == kAudioObjectUnknown ? 0 : CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeInput)
         let captures = zip(capturedApps, appTaps).enumerated().map { index, pair in
             CaptureInfo(key: pair.0.isEmpty ? dormantTargets[index].map { $0 == Self.spareTarget ? "(spare)" : "(dormant) " + $0 } ?? "(free)" : pair.0,

@@ -23,6 +23,7 @@ struct MasterChainApp: App {
         if model.audioState.safetyMuted != 0 { return "exclamationmark.octagon.fill" }
         if model.audioState.errorMessage != nil { return "exclamationmark.triangle.fill" }
         if !model.viewState.clips.isEmpty { return "waveform.badge.exclamationmark" }
+        if model.audioState.isStarting { return "hourglass" }
         return model.audioState.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2"
     }
 }

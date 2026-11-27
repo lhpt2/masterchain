@@ -1,0 +1,242 @@
+import AppKit
+import Combine
+import CoreAudio
+import MasterChainCore
+import SwiftUI
+
+struct RoutingSettings: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+
+    var body: some View {
+        Section("Colors") {
+            Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
+            Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
+                .disabled(!model.audioState.colorCodePairs)
+            if model.audioState.colorCodePairs {
+                // Mixes by their IDs, pairs by their numbers: rows of the two lists never share an
+                // identity (with indices for both, a mix showed twice).
+                ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, _ in
+                    colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
+                }
+                ForEach(0..<model.pairCount, id: \.self) { pair in
+                    colorRow(String(localized: "Outputs \(model.pairLabel(pair))"), chain: pair)
+                }
+            }
+            Button("Reset colors") { model.resetPairColors() }
+                .disabled(!model.audioState.colorCodePairs)
+        }
+        Section("Outputs in the menu") {
+            Toggle("Show all outputs (not only the first 3 pairs)", isOn: $showsAll)
+            Button("Routing matrix…") { model.showRoutingMatrix() }
+            Button("Audio graph…") { model.showGraph() }
+        }
+        ResetSection(category: .routing)
+    }
+
+    private func colorRow(_ title: String, chain: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            PairColorDot(pair: chain)
+        }
+    }
+}
+
+struct MixerSettings: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+
+    var body: some View {
+        Section("Mixer") {
+            Picker("New applications go to", selection: Binding(get: { model.defaultMix },
+                                                                 set: { model.defaultMixID = $0 })) {
+                ForEach(model.mixerOrder, id: \.self) { id in
+                    Text(model.displayName(ofMix: id)).tag(id)
+                }
+            }
+            Text("The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model.mixerState).mixerDocksDefaultMix)
+            Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model.mixerState).mixerShowsLoudness)
+                .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
+            LabeledContent("Fader height") {
+                HStack {
+                    Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
+                        .frame(width: 180)
+                    Text("\(Int((model.mixerState.mixerFaderShare * 100).rounded())) %").monospacedDigit()
+                    Button("Reset") { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+                }
+            }
+            Button("Reset all strip widths") { model.resetMixerStripWidths() }
+            Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+            Button("Input mixer…") { model.showMixer() }
+        }
+        ResetSection(category: .mixer)
+    }
+}
+
+struct EffectsSettings: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
+    @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
+
+    var body: some View {
+        Section("Effects") {
+            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model.effectState).showGainStaging)
+            LabeledContent("EQ curve height in the effects window") {
+                Slider(value: $curveHeight, in: 60...300).frame(width: 180)
+            }
+        }
+        #if JSFX
+        Section("JSFX") {
+            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model.effectState).hideNonAudioJSFX)
+            Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
+            ForEach(model.jsfxFolders, id: \.self) { folder in
+                HStack {
+                    Text(folder).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Remove") { model.removeJSFXFolder(folder) }
+                }
+            }
+            Button("Add a JSFX folder…") { model.addJSFXFolder() }
+        }
+        #endif
+        #if AUDIO_UNITS
+        Section {
+            Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+            ForEach(model.auFolders, id: \.self) { folder in
+                HStack {
+                    Text(folder).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Remove") { model.removeAudioUnitFolder(folder) }
+                }
+            }
+            Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
+        } header: {
+            Text("Audio Units")
+        } footer: {
+            Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        #endif
+        Section("Plugin windows") {
+            Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
+        }
+        ResetSection(category: .effects)
+    }
+}
+
+/// What saved chains take along and what the pairs start with; where chains and presets are.
+struct ChainSettings: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section("Saving and loading chains") {
+            Toggle("Save the effects' window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
+            Toggle("Restore the effects' window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
+            #if !MINIMAL
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
+            #endif
+            Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            ForEach(model.chainPairs, id: \.self) { pair in
+                Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
+                    get: { model.startupChain(for: pair) ?? "" },
+                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) }
+                )) {
+                    Text("Last state").tag("")
+                    ForEach(model.savedChains(), id: \.url) { chain in
+                        Text(chain.name).tag(chain.url.lastPathComponent)
+                    }
+                }
+            }
+            Text("A scene chosen for launch (General) takes precedence.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            InterfaceHeader(title: Text("At launch"))
+        }
+        Section("Folders") {
+            Button("Show chains folder") { model.revealChainsFolder() }
+            #if JSFX
+            Button("Show JSFX presets folder") { model.revealJSFXPresetsFolder() }
+            #endif
+            #if AUDIO_UNITS
+            Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
+            #endif
+            Button("Show scenes folder") { model.revealScenesFolder() }
+        }
+        ResetSection(category: .chains)
+    }
+}
+
+struct RackSettings: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section("Windows") {
+            Toggle("Glass windows", isOn: Bindable(model.viewState).glassWindows)
+            Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
+            Toggle("Reduce graphics load", isOn: Bindable(model.viewState).reduceGraphics)
+            Picker("Meters refresh", selection: Bindable(model.viewState).meterFrameRate) {
+                ForEach([5, 10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+            }
+            Picker("Plugin graphics at most", selection: Bindable(model.viewState).graphicsFrameRate) {
+                ForEach([10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+            }
+            Text("Fewer frames leave the Mac more time for the audio. \"Reduce graphics load\" and the real-time mode lower them further (meters 10, plugin graphics 15).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        ResetSection(category: .racks)
+    }
+}
+
+struct SceneSettings: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section("Scenes") {
+            Toggle("Save and load window layout with scenes", isOn: Bindable(model.viewState).sceneIncludesWindows)
+            Toggle("Save and load display settings with scenes", isOn: Bindable(model.viewState).sceneIncludesDisplay)
+            Button("Save scene…") { model.saveScene() }
+                .disabled(model.selectedDevice == nil)
+            Button("Show scenes folder") { model.revealScenesFolder() }
+        }
+        ResetSection(category: .scenes)
+    }
+}
+
+struct AdvancedSettings: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section {
+            HStack {
+                Button("Export settings…") { model.exportSettings() }
+                Button("Import settings…") { model.importSettings() }
+            }
+        } header: {
+            Text("Export & import")
+        } footer: {
+            Text("The settings are saved as a scene file that holds only them (and the display settings and colors) – no routing, volumes, chains or mixes. Importing, or loading such a scene from the Scene menu, changes only the settings; your setup stays as it is.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section("Audio") {
+            Button("Restart audio") {
+                model.stop()
+                model.start()
+            }
+            .disabled(!model.audioState.isRunning)
+            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
+                .help("Removes MasterChain's devices and creates them again (when applications no longer find them)")
+        }
+    }
+}

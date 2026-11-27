@@ -1,0 +1,431 @@
+import AppKit
+import Combine
+import CoreAudio
+import MasterChainCore
+import SwiftUI
+
+struct AudioSettings: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section {
+            Text("MasterChain plays on outputs of its own – the channels below, each on an interface's channel (or a placeholder). Routing, volumes, chains, scenes and names belong to these outputs, so they stay where they are whatever the hardware does.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ClockSampleRatePicker()
+            StereoMixCapturePicker(title: Text("New applications come from"))
+            HStack {
+                Text(model.audioState.isRunning ? "MasterChain plays" : "MasterChain is stopped")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button(model.audioState.isRunning ? "Stop" : "Start") { model.toggleRunning() }
+            }
+        } header: {
+            Text("Interface")
+        }
+        RealtimeSection()
+        InterfaceCombinationSection()
+        ChannelNamesSection()
+        Section("MasterChain devices") {
+            let devices = MasterChainDevices.usable()
+            LabeledContent("Devices", value: "\(devices.count) of \(MasterChainDevices.count)")
+            HStack {
+                Button("Create") { model.createMasterChainDevices() }
+                    .disabled(devices.count >= MasterChainDevices.count)
+                Button("Add a MasterChain device") { model.addMasterChainDevice() }
+                    .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
+            }
+            Text("Rename and remove them in the mixer's menu “MasterChain devices”.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        ResetSection(category: .audio)
+    }
+}
+
+/// Settings → Audio: several interfaces as one device ("MasterChain Combined"), in an order of
+/// your choice – its outputs and inputs are numbered in that order; one that isn't there keeps
+/// its channels as silent placeholders. Other applications can play to it too.
+struct InterfaceCombinationSection: View {
+    @Environment(RouterModel.self) private var model
+    /// What is being edited (the model's; applied in one go).
+    private var combination: InterfaceCombination {
+        model.audioState.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
+    }
+
+    var body: some View {
+        Section {
+            Text("Several interfaces as one device. Its outputs and inputs are its own (below): each on an interface's channel or a placeholder – they keep their numbers whatever the interfaces have or whether they are there. The order here is the aggregate device's (for other applications); the clock interface sets the timing.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(Array(combination.members.enumerated()), id: \.element.id) { index, member in
+                HStack {
+                    Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(member.name)
+                        let live = combination.liveChannels(of: member)
+                        Text(live.map { String(localized: "\($0.outputs) outputs, \($0.inputs) inputs") }
+                             ?? String(localized: "not there – its channels play nowhere"))
+                            .font(.caption)
+                            .foregroundStyle(live == nil ? Color.orange : Color.secondary)
+                    }
+                    Spacer()
+                    if !InterfaceCombination.isPlaceholder(member.uid) {
+                    Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
+                                                  set: { if $0 { change { $0.clockUID = member.uid } } }))
+                        .toggleStyle(.checkbox)
+                        .help("The interface whose clock the others follow")
+                    }
+                    Button { change { $0.members.swapAt(index, index - 1) } } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                    Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == combination.members.count - 1)
+                    Button(role: .destructive) { change { $0.members.remove(at: index) } } label: { Image(systemName: "minus.circle") }
+                        .help("Take it out of the combination (the combined device's channels on it play nowhere then)")
+                }
+                .buttonStyle(.borderless)
+
+            }
+            HStack {
+                let available = model.audioState.devices.filter { device in
+                    !InterfaceCombination.isCombined(device.uid) && !combination.members.contains { $0.uid == device.uid }
+                }
+                Menu("Add an interface") {
+                    ForEach(available) { device in
+                        Button(device.name) {
+                            change {
+                                let member = InterfaceCombination.Member(uid: device.uid, name: device.name,
+                                                                         outputNames: device.channelNames, inputNames: device.inputNames)
+                                // Its channels at the end of the combined device's (remove what you don't need).
+                                let outputs = $0.channels(inputs: false) + InterfaceCombination.inOrder([member], inputs: false)
+                                let inputs = $0.channels(inputs: true) + InterfaceCombination.inOrder([member], inputs: true)
+                                $0.members.append(member)
+                                $0.setChannels(outputs, inputs: false)
+                                $0.setChannels(inputs, inputs: true)
+                            }
+                        }
+                    }
+                    if available.isEmpty { Text("No other interfaces") }
+                }
+                .fixedSize()
+
+            }
+            if !combination.members.isEmpty {
+                Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
+                                                                                 set: { on in change { $0.publishesDevice = on } }))
+                    .help("An aggregate device “\(InterfaceCombination.name)” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device.")
+            }
+        } header: {
+            Text("Combined interfaces")
+        }
+        if model.interfaceCombinationEdited {
+            Section {
+                HStack {
+                    Label("Changes not applied yet – audio is set up anew once, when they are.", systemImage: "pencil.circle")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Revert") { model.audioState.editedInterfaceCombination = nil }
+                    Button("Apply") { model.applyEditedInterfaceCombination() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        if !combination.members.isEmpty {
+            Section {
+                // Outputs and inputs side by side, equally wide (also when one has fewer).
+                HStack(alignment: .top, spacing: 16) {
+                    // Inputs left, outputs right.
+                    CombinedChannelsColumn(combination: combination, inputs: true) { channels in change { $0.setChannels(channels, inputs: true) } }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    Divider()
+                    CombinedChannelsColumn(combination: combination, inputs: false) { channels in change { $0.setChannels(channels, inputs: false) } }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                Button("Set up from the interfaces in order") {
+                    change {
+                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: false), inputs: false)
+                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: true), inputs: true)
+                    }
+                }
+                .help("All channels of the interfaces, one after the other (replaces both lists)")
+            } header: {
+                Text("Channels of the combined device")
+            } footer: {
+                Text("The combined device's own channels, numbered as listed – whatever the interfaces have. A placeholder, or an interface's channel that isn't there, plays nowhere. A name of your own replaces the interface's everywhere.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// An edit: kept as edited – applied in one go with "Apply" or when the settings close.
+    private func change(_ edit: (inout InterfaceCombination) -> Void) {
+        var edited = combination
+        edit(&edited)
+        if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) { edited.clockUID = nil }
+        model.audioState.editedInterfaceCombination = edited
+    }
+}
+
+/// Settings → Audio: names of your own for the interface's outputs and inputs (empty: the
+/// driver's name or "Output n").
+struct ChannelNamesSection: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        // The combined device's channels are named with its channel lists (above).
+        if let device = model.selectedDevice, !InterfaceCombination.isCombined(device.uid) {
+            Section {
+                Text("Type a name of your own into a channel's field to rename it – it is used in the routing, the mixer and the menus instead of the driver's (shown grey). Empty: the driver's name again.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                // Inputs left, outputs right – as for the combined device.
+                HStack(alignment: .top, spacing: 16) {
+                    column(title: String(localized: "Inputs: \(device.inputNames.count)"), names: device.inputNames, device: device.uid, inputs: true)
+                    Divider()
+                    column(title: String(localized: "Outputs: \(device.channelNames.count)"), names: device.channelNames, device: device.uid, inputs: false)
+                }
+                Toggle("Write the names to the device too", isOn: Binding(get: { ChannelNaming.writesToDevice },
+                                                                          set: { on in
+                                                                              ChannelNaming.writesToDevice = on
+                                                                              if on { ChannelNaming.writeToDevice(device.uid) }
+                                                                              model.refreshDevices()
+                                                                          }))
+                    .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
+            } header: {
+                Text("Channel names of “\(device.name)”")
+            }
+        }
+    }
+
+    private func column(title: String, names: [String], device: String, inputs: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            ForEach(names.indices, id: \.self) { index in
+                HStack(spacing: 4) {
+                    Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                    ChannelNameField(device: device, channel: index + 1, inputs: inputs,
+                                     placeholder: CA.deviceID(forUID: device).flatMap {
+                                         CA.channelName($0, channel: index + 1, scope: inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput)
+                                     } ?? (inputs ? String(localized: "Input \(index + 1)") : String(localized: "Output \(index + 1)")))
+                        .textFieldStyle(.roundedBorder)
+                        .id("\(inputs ? "in" : "out")\(device)\(index)")
+                }
+            }
+            if names.isEmpty { Text("None").foregroundStyle(.tertiary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// One channel's own name; taken when the field is left or Return is pressed.
+struct ChannelNameField: View {
+    @Environment(RouterModel.self) private var model
+    let device: String
+    let channel: Int
+    let inputs: Bool
+    /// Shown while it has no name of its own (default: "Output n" / "Input n").
+    var placeholder: String? = nil
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var pendingSave: DispatchWorkItem?
+    @FocusState private var focused: Bool
+
+    private var stored: String { ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
+
+    var body: some View {
+        // No label (in a form it would push the text to the right): the default name as prompt,
+        // the text from the left.
+        TextField("", text: $text,
+                  prompt: Text(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"))))
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity)
+            .focused($focused)
+            .onAppear {
+                text = stored
+                loaded = true
+            }
+            // Kept as it is typed (a moment after the last key), with Return, and when the field
+            // is left – whichever comes first.
+            .onChange(of: text) { _, new in
+                guard loaded, new != stored else { return }
+                pendingSave?.cancel()
+                let work = DispatchWorkItem { save() }
+                pendingSave = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+            }
+            .onSubmit(save)
+            .onChange(of: focused) { _, isFocused in if !isFocused { save() } }
+            .onDisappear(perform: save)
+    }
+
+    private func save() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard loaded, text != stored else { return }
+        ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
+        ChannelNaming.writeToDevice(device)
+        model.refreshDevices()
+    }
+}
+
+/// The combined device's own outputs (or inputs): added and removed here, each on an
+/// interface's channel or a placeholder, with a name of your own – the numbers stay whatever the
+/// interfaces have.
+struct CombinedChannelsColumn: View {
+    @Environment(RouterModel.self) private var model
+    let combination: InterfaceCombination
+    let inputs: Bool
+    let onChange: ([InterfaceCombination.Channel]) -> Void
+
+    var body: some View {
+        let channels = combination.channels(inputs: inputs)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(channels.count)"))
+                .font(.headline)
+            ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                        // On an interface's channel: that channel's name (the same everywhere);
+                        // a placeholder: a name of its own.
+                        Group {
+                        if let device = channel.device, let index = channel.index {
+                            ChannelNameField(device: device, channel: index + 1, inputs: inputs,
+                                             placeholder: combination.members.first { $0.uid == device }.map { member in
+                                                 let names = inputs ? member.inputNames : member.outputNames
+                                                 return index < names.count ? "\(member.name): \(names[index])" : member.name
+                                             })
+                                .id("\(inputs ? "in" : "out")\(number)\(device)\(index)")
+                        } else {
+                            ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
+                                             placeholder: String(localized: "Placeholder"))
+                                .id("\(inputs ? "in" : "out")\(number)")
+                        }
+                        }
+                            .textFieldStyle(.roundedBorder)
+                        Button(role: .destructive) {
+                            var all = channels
+                            all.remove(at: number)
+                            onChange(all)
+                        } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove this channel (the ones after it move up)")
+                    }
+                    Picker("", selection: Binding(get: { tag(channel) }, set: { new in
+                        var all = channels
+                        all[number] = Self.channel(from: new)
+                        onChange(all)
+                    })) {
+                        Text("Placeholder (plays nowhere)").tag("")
+                        ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
+                            let names = inputs ? member.inputNames : member.outputNames
+                            if !names.isEmpty {
+                                Divider()
+                                ForEach(names.indices, id: \.self) { index in
+                                    Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                }
+                            }
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .padding(.leading, 28)
+                }
+            }
+            Button(inputs ? "Add an input" : "Add an output") { onChange(channels + [.init()]) }
+        }
+    }
+
+    private func tag(_ channel: InterfaceCombination.Channel) -> String {
+        guard let device = channel.device, let index = channel.index else { return "" }
+        return "\(device)|\(index)"
+    }
+
+    private static func channel(from tag: String) -> InterfaceCombination.Channel {
+        let parts = tag.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let index = Int(parts[1]) else { return .init() }
+        return .init(device: parts[0], index: index)
+    }
+}
+
+/// The sample rate of the interface that gives the clock (the output interface, the
+/// combination's clock interface, an aggregate's main device). MasterChain follows it live.
+struct ClockSampleRatePicker: View {
+    @Environment(RouterModel.self) private var model
+    @State private var refresh = 0
+
+    private var clockUID: String? {
+        let uid = model.selectedUID
+        if InterfaceCombination.isCombined(uid) { return StereoRouter.subDevices(of: uid)?.main }
+        return CA.aggregateSubDevices(ofUID: uid)?.main ?? uid
+    }
+
+    var body: some View {
+        if let uid = clockUID, let id = CA.deviceID(forUID: uid) {
+            let rates = CA.availableSampleRates(id)
+            let current = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
+            let name = CA.string(id, kAudioObjectPropertyName) ?? uid
+            if rates.count > 1 {
+                Picker(String(localized: "Sample rate (clock: \(name))"), selection: Binding(get: { current }, set: { rate in
+                    model.setClockSampleRate(rate, deviceID: id)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { refresh += 1 }
+                })) {
+                    ForEach(rates, id: \.self) { rate in
+                        Text(rate.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(rate / 1000)) kHz" : String(format: "%.1f kHz", rate / 1000)).tag(rate)
+                    }
+                }
+                .id(refresh)
+                .help("The interface that gives the clock plays at this rate; MasterChain and the plugins follow it")
+            }
+            Toggle("Sample rate changes set audio up anew", isOn: Bindable(model.audioState).sampleRateRestarts)
+                .help("On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well).")
+        }
+    }
+}
+
+/// Real-time mode: a small audio buffer (low latency) and fewer screen updates; what adds
+/// latency besides (the plugins' own).
+struct RealtimeSection: View {
+    @Environment(RouterModel.self) private var model
+
+    private func ms(_ frames: Int) -> String {
+        let rate = model.router.sampleRate > 0 ? model.router.sampleRate : 48_000
+        return String(format: "%.1f ms", Double(frames) / rate * 1000)
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Real-time mode", isOn: Bindable(model).realtimeMode)
+            Text("A small audio buffer for low latency (playing live, monitoring). Meters and plugin graphics then refresh less often, so the Mac has its time for the audio. If it crackles, take a larger buffer.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if model.realtimeMode {
+                Picker("Buffer", selection: Bindable(model).realtimeBufferFrames) {
+                    ForEach([32, 64, 128, 256, 512], id: \.self) { frames in
+                        Text("\(frames) – \(ms(frames))").tag(frames)
+                    }
+                }
+            }
+            if model.runningBufferFrames > 0 {
+                LabeledContent("Buffer now") {
+                    Text("\(model.runningBufferFrames) – \(ms(model.runningBufferFrames))")
+                }
+            }
+            let plugins = model.latentPlugins
+            if !plugins.isEmpty {
+                LabeledContent("Plugin latency (longest chain)") { Text(ms(model.longestChainLatency)) }
+                ForEach(plugins.prefix(6), id: \.id) { plugin in
+                    LabeledContent(model.pluginWindowTitle(plugin.id)) { Text(ms(plugin.frames)) }
+                        .font(.caption)
+                }
+                Text("These plugins delay the sound themselves (lookahead, linear phase …). For the lowest latency, choose their low-latency setting or bypass them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Real-time")
+        }
+    }
+}

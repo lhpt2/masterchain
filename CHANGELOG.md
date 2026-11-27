@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- The settings window's code in `Sources/MasterChain/Settings/` (window and search, general,
+  audio, the other categories), the menu bar's in `MenuBar/` (content, outputs, effects);
+  `MasterChainApp.swift` holds only the app and its delegate.
 - File names with `_` instead of `+` (`RouterModel_Mixer.swift`, `StereoRouter_Setup.swift` …).
 - Model, step 2: the 68 properties whose change only saves a setting (or nothing) live only in
   their state class (`audioState`, `effectState`, `mixerState`, `viewState`), which saves them

@@ -341,6 +341,11 @@ impl Model {
             racks: rest.as_ref().and_then(|r| r.racks.clone()),
             display: rest.as_ref().and_then(|r| r.display.clone()),
             capture: rest.as_ref().and_then(|r| r.capture.clone()),
+            settings: rest.as_ref().and_then(|r| r.settings.clone()),
+            settings_only: rest.as_ref().and_then(|r| r.settings_only.clone()),
+            parts: rest.as_ref().and_then(|r| r.parts.clone()),
+            overview: rest.as_ref().and_then(|r| r.overview.clone()),
+            channel_names: rest.as_ref().and_then(|r| r.channel_names.clone()),
             mixer: rest.and_then(|r| r.mixer),
             outputs: self.outputs.clone(),
         }
@@ -454,6 +459,138 @@ mod tests {
         model.apply_scene(scene);
         assert_eq!(model.outputs, vec![OutputTarget::system(), OutputTarget { device: "Scarlett".into(), channel: 2 }, OutputTarget { device: "Scarlett".into(), channel: 4 }]);
         assert_eq!(model.routes.len(), 6);
+    }
+}
+
+#[cfg(test)]
+mod file_tests {
+    //! Chains and scenes through real files, as the service saves and loads them.
+    use super::*;
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("mc-files-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn model_with_effects() -> (Model, Uuid) {
+        let mut model = Model::new();
+        let eq = model.add_eq(0).unwrap();
+        let profile = model.profiles.get_mut(&eq).unwrap();
+        profile.gains = [6.0, 4.0, 2.0, 0.0, 0.0, -1.0, -2.0, 0.0, 1.0, 3.0].to_vec();
+        profile.preamp = -4.5;
+        let jsfx = model.add_jsfx(0, "/fx/loser/3BandEQ").unwrap();
+        let slot = model.chains[0].iter_mut().find(|s| s.id == jsfx).unwrap();
+        slot.bypassed = true;
+        slot.wet = Some(0.4);
+        slot.input_gain = -2.0;
+        if let EffectKind::Jsfx { sliders, .. } = &mut slot.kind {
+            sliders.insert(0, -12.0);
+            sliders.insert(2, 4.5);
+        }
+        (model, eq)
+    }
+
+    fn check_effects(model: &Model, pair: usize) {
+        let slots = &model.chains[pair];
+        assert_eq!(slots.len(), 2);
+        let profile = &model.profiles[&slots[0].eq_profile_id().expect("an EQ first")];
+        assert_eq!(profile.gains[0], 6.0);
+        assert_eq!(profile.gains[9], 3.0);
+        assert_eq!(profile.preamp, -4.5);
+        match &slots[1].kind {
+            EffectKind::Jsfx { path, sliders } => {
+                assert_eq!(path, "/fx/loser/3BandEQ");
+                assert_eq!(sliders[&0], -12.0);
+                assert_eq!(sliders[&2], 4.5);
+            }
+            other => panic!("not JSFX: {other:?}"),
+        }
+        assert!(slots[1].bypassed);
+        assert_eq!(slots[1].wet, Some(0.4));
+        assert_eq!(slots[1].input_gain, -2.0);
+    }
+
+    #[test]
+    fn chain_through_a_file() {
+        let dir = folder("chain");
+        let (model, eq) = model_with_effects();
+        model.save_chain_file(0, "Vocal / Live", &dir).unwrap();
+        let path = dir.join("Vocal - Live.msfxchain");
+        assert!(path.exists());
+
+        let mut other = Model::new();
+        other.add_output(OutputTarget::default());
+        assert_eq!(other.load_chain_file(1, &path).unwrap(), None);
+        check_effects(&other, 1);
+        // Its own EQ settings: a copy, not the saved model's.
+        assert_ne!(other.chains[1][0].eq_profile_id(), Some(eq));
+
+        // Saved again over the file: the same chain comes back.
+        other.save_chain_file(1, "Vocal / Live", &dir).unwrap();
+        let mut third = Model::new();
+        third.load_chain_file(0, &path).unwrap();
+        check_effects(&third, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scene_through_a_file() {
+        let dir = folder("scene");
+        let (mut model, _) = model_with_effects();
+        model.add_output(OutputTarget { device: "Card".into(), channel: 2 });
+        model.scene_name = "Live: Stage".into();
+        model.volumes[1].muted = true;
+        model.chain_bypassed[1] = true;
+        let path = dir.join(Scene::file_name(&model.scene_name));
+        write_file(&path, &model.scene()).unwrap();
+        assert_eq!(path.file_name().unwrap(), "Live- Stage.mcscene");
+
+        let mut other = Model::new();
+        assert_eq!(other.load_scene_file(&path).unwrap(), None);
+        assert_eq!(other.scene_name, "Live: Stage");
+        check_effects(&other, 0);
+        assert_eq!(other.outputs, model.outputs);
+        assert_eq!(other.routes, model.routes);
+        assert!(other.volumes[1].muted);
+        assert_eq!(other.chain_bypassed, model.chain_bypassed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mac_parts_survive_a_linux_save() {
+        // A scene from the Mac: its mixer, windows and display are kept when Linux saves it.
+        let dir = folder("mac");
+        let path = dir.join("Mac.mcscene");
+        let mac = r#"{"name":"Mac","deviceName":"Scarlett","routes":[1,2],"volumes":[{"level":1,"muted":false}],"chains":[{"name":"x","slots":[]}],
+            "mixer":{"mixes":[{"id":"8C3E6A2A-1B0A-4C55-9C11-2E0F4B1D7A10","name":"Music","sources":[]}],"chains":[],"inputGains":{"app:x":-3}},
+            "display":{"glassWindows":true},"parts":["outputs","mixer"],"channelNames":{"Scarlett":{"out1":"Monitor L"}}}"#;
+        std::fs::write(&path, mac).unwrap();
+        let mut model = Model::new();
+        model.load_scene_file(&path).unwrap();
+        write_file(&path, &model.scene()).unwrap();
+        let written = std::fs::read_to_string(&path).unwrap();
+        for kept in ["\"mixer\"", "Music", "inputGains", "glassWindows", "\"parts\"", "Monitor L"] {
+            assert!(written.contains(kept), "{kept} lost:\n{written}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn broken_or_missing_files_fail() {
+        let dir = folder("broken");
+        let mut model = Model::new();
+        assert!(model.load_scene_file(&dir.join("none.mcscene")).is_err());
+        let broken = dir.join("broken.msfxchain");
+        std::fs::write(&broken, "{\"slots\": [").unwrap();
+        assert!(model.load_chain_file(0, &broken).is_err());
+        assert!(model.chains[0].is_empty());
+        // Effects of a kind this version doesn't know: left out, and said so.
+        let newer = dir.join("newer.msfxchain");
+        std::fs::write(&newer, r#"{"name":"n","slots":[{"effect":{"vst9":{"id":"x"}},"bypassed":false,"inputGain":0,"outputGain":0}]}"#).unwrap();
+        assert!(model.load_chain_file(0, &newer).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

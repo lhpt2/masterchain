@@ -6,6 +6,11 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Fixed: saving a scene that came from the Mac dropped its parts, settings, overview and channel
+  names; they are kept now (as its mixer and windows already were).
+- Tests: chains, scenes and preset libraries through real files (save, load, save over, Mac
+  scenes, broken files).
+
 - The shared engine measures loudness (EBU R 128) per output pair and mix (no display in the
   Linux app yet).
 - The app's window code (`app/src/ui/`: main view, rules, browser, presets, LV2 windows, chain

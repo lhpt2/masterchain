@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Tests: presets (REAPER libraries), chains and scenes through real files – saved, read back,
+  saved over, read again; scenes with every part (mixer, input gains, channel names, overview,
+  display, capture), with chosen parts, and from earlier versions; broken and missing files.
 - Mixer and graph: output pairs go by their channels' names where they have any (your own from
   Settings → Audio, or the interface's) – “Monitor L/R” instead of “Outputs 1/2” (the numbers
   in the tooltip and the mixes' output menus).

@@ -299,4 +299,31 @@ mod tests {
         assert_eq!(loaded.preamp, -3.0);
         assert_eq!(loaded.q(0), profile.q(0));
     }
+
+    #[test]
+    fn library_through_a_file() {
+        let dir = std::env::temp_dir().join(format!("mc-rpl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("Presets").join("eq.rpl");
+        let mut bank = Bank::new("MasterChain EQ");
+        bank.set(Preset { name: "Warm".into(), sliders: [(0, 6.0), (1, 4.0), (10, -4.5)].into_iter().collect() });
+        bank.set(Preset { name: "Bright \"air\" – 2".into(), sliders: [(9, 3.25)].into_iter().collect() });
+        bank.set(Preset { name: "Flat".into(), sliders: Default::default() });
+        bank.save(&path).unwrap();
+        // Written whole or not at all: nothing temporary left.
+        assert!(!path.with_extension("rpl.tmp").exists());
+
+        let read = Bank::load(&path).unwrap();
+        assert_eq!(read, bank);
+        // Changed and saved over: the change is there, the rest as before.
+        let mut changed = read.clone();
+        changed.set(Preset { name: "Warm".into(), sliders: [(0, 3.0)].into_iter().collect() });
+        changed.remove("Flat");
+        changed.save(&path).unwrap();
+        let again = Bank::load(&path).unwrap();
+        assert_eq!(again.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Warm", "Bright \"air\" – 2"]);
+        assert_eq!(again.presets[0].sliders[&0], 3.0);
+        assert!(Bank::load(&dir.join("none.rpl")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

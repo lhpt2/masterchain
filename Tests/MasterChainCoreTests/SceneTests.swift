@@ -3,7 +3,7 @@ import XCTest
 
 final class SceneTests: XCTestCase {
     private func scene(capture: MasterChainScene.Capture?) -> MasterChainScene {
-        MasterChainScene(name: "s", deviceName: "d", routes: [1, 2, 64], follows: [-1], volumes: [PairVolume()],
+        MasterChainScene(name: "s", deviceName: "d", routes: [1, 2, 64], volumes: [PairVolume()],
                          chains: [], chainBypassed: [false], autoGain: [false],
                          colorCoding: false, pairColors: [:], capture: capture)
     }

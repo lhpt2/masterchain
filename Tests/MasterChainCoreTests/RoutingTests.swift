@@ -2,28 +2,12 @@ import XCTest
 @testable import MasterChainCore
 
 final class RoutingPresetTests: XCTestCase {
-    func testStereoAllPairsOnFourChannels() {
-        XCTAssertEqual(RoutingPreset.stereoAllPairs.routes(channelCount: 4), [.left, .right, .left, .right])
-    }
-
-    func testStereoAllPairsOddChannelCount() {
-        XCTAssertEqual(RoutingPreset.stereoAllPairs.routes(channelCount: 5), [.left, .right, .left, .right, .left])
-    }
-
-    func testFirstPairOnly() {
-        XCTAssertEqual(RoutingPreset.firstPairOnly.routes(channelCount: 4), [.left, .right, .off, .off])
-    }
-
-    func testMonoAllAndAllOff() {
-        XCTAssertEqual(RoutingPreset.monoAll.routes(channelCount: 3), [.mono, .mono, .mono])
-        XCTAssertEqual(RoutingPreset.allOff.routes(channelCount: 2), [.off, .off])
-    }
-
-    func testPresetsHandleZeroAndNegativeCounts() {
-        for preset in RoutingPreset.allCases {
-            XCTAssertEqual(preset.routes(channelCount: 0), [])
-            XCTAssertEqual(preset.routes(channelCount: -3), [])
-        }
+    func testPresetsAsTheMainMixsPoints() {
+        XCTAssertEqual(RoutingPreset.stereoAllPairs.routes(onPair: 3), InputMix.RouteBit.straight)
+        XCTAssertEqual(RoutingPreset.firstPairOnly.routes(onPair: 0), InputMix.RouteBit.straight)
+        XCTAssertEqual(RoutingPreset.firstPairOnly.routes(onPair: 1), 0)
+        XCTAssertEqual(RoutingPreset.monoAll.routes(onPair: 2), 0b1111)
+        XCTAssertEqual(RoutingPreset.allOff.routes(onPair: 0), 0)
     }
 }
 
@@ -33,8 +17,8 @@ final class RoutingStorageTests: XCTestCase {
         XCTAssertEqual(RoutingStorage.decode(RoutingStorage.encode(routes), channelCount: 4), routes)
     }
 
-    func testMissingSavedRoutingFallsBackToStereoAllPairs() {
-        XCTAssertEqual(RoutingStorage.decode(nil, channelCount: 4), [.left, .right, .left, .right])
+    func testMissingSavedRoutingIsOff() {
+        XCTAssertEqual(RoutingStorage.decode(nil, channelCount: 4), [.off, .off, .off, .off])
     }
 
     func testSavedRoutingIsPaddedWithOffWhenDeviceHasMoreChannels() {

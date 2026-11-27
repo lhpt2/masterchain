@@ -13,16 +13,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-/// `folder`; a folder with an earlier name is renamed to it.
-fn renamed(folder: PathBuf, former: &[PathBuf]) -> PathBuf {
-    if !folder.exists() {
-        if let Some(old) = former.iter().find(|f| f.is_dir()) {
-            let _ = std::fs::rename(old, &folder);
-        }
-    }
-    folder
-}
-
 pub struct Folders {
     pub scenes: PathBuf,
     pub chains: PathBuf,
@@ -40,10 +30,10 @@ impl Folders {
         let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER/Effects");
         Self {
             scenes: data.join("scenes"),
-            chains: renamed(data.join("fx_chains"), &[data.join("fx chains")]),
-            current: migrated(config.join("current.cson"), &config.join("current.mcscene")),
+            chains: data.join("fx_chains"),
+            current: config.join("current.cson"),
             jsfx: vec![data.join("jsfx"), reaper],
-            presets: renamed(data.join("jsfx_presets"), &[data.join("jsfx presets")]),
+            presets: data.join("jsfx_presets"),
         }
     }
 
@@ -64,18 +54,6 @@ impl Folders {
         names.sort_by_key(|n| n.to_lowercase());
         names
     }
-}
-
-/// `path`, after converting the JSON file `old` (an earlier version's) to CSON there.
-pub fn migrated(path: PathBuf, old: &Path) -> PathBuf {
-    if !path.exists() {
-        if let Some(text) = std::fs::read_to_string(old).ok().and_then(|t| json::convert_to_cson(&t).ok()) {
-            if std::fs::write(&path, text).is_ok() {
-                let _ = std::fs::remove_file(old);
-            }
-        }
-    }
-    path
 }
 
 /// Writes a configuration file: as CSON when new, otherwise into the existing file (keeping
@@ -354,8 +332,6 @@ impl Model {
                 .or_else(|| rest.as_ref().map(|r| r.device_name.clone()))
                 .unwrap_or_default(),
             routes: self.routes.iter().map(|r| r.raw() as i64).collect(),
-            // Aux outputs (pairs following others) are gone; older versions read none.
-            follows: Vec::new(),
             volumes: self.volumes.clone(),
             chains: (0..pairs).map(|p| ChainPreset::capture(&self.pair_label(p), &self.chains[p], &self.profiles)).collect(),
             chain_bypassed: self.chain_bypassed.clone(),
@@ -486,19 +462,12 @@ mod config_file_tests {
     use super::*;
 
     #[test]
-    fn config_files_become_cson_and_keep_their_layout() {
+    fn config_files_keep_their_layout() {
         let dir = std::env::temp_dir().join(format!("mc-config-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let old = dir.join("settings.json");
-        std::fs::write(&old, "{\n  \"makeDefault\": true,\n  \"later\": [1, 2]\n}\n").unwrap();
-        let path = migrated(dir.join("settings.cson"), &old);
-        assert!(!old.exists());
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.starts_with("makeDefault: true\n"), "{text}");
-        assert!(text.contains("later"), "unknown keys kept: {text}");
-
+        let path = dir.join("settings.cson");
         // A hand edit survives the next write.
-        std::fs::write(&path, format!("# mine\n{text}")).unwrap();
+        std::fs::write(&path, "# mine\nmakeDefault: true\n").unwrap();
         #[derive(serde::Serialize)]
         #[serde(rename_all = "camelCase")]
         struct S {

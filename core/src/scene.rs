@@ -18,10 +18,6 @@ pub struct Scene {
     pub device_name: String,
     /// Source per output channel (`ChannelSource` raw values).
     pub routes: Vec<i64>,
-    /// Per pair: the pair it followed (aux outputs, up to MasterChain 1.4), or -1. No longer
-    /// used: read and ignored, written empty.
-    #[serde(default)]
-    pub follows: Vec<i64>,
     pub volumes: Vec<PairVolume>,
     pub chains: Vec<ChainPreset>,
     #[serde(default)]
@@ -101,7 +97,6 @@ mod tests {
             "chainBypassed":[false,true],"autoGain":[true,false],"colorCoding":true,"pairColors":{"0":"orange"},
             "display":{"glassWindows":true}}"#;
         let scene: Scene = json::from_str(json).unwrap();
-        assert_eq!(scene.follows, vec![-1, 0]);
         assert!(scene.volumes[1].muted);
         assert_eq!(scene.chains[0].slots.len(), 0);
         assert_eq!(Scene::skipped_in(json), 1);

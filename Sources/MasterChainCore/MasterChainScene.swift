@@ -25,8 +25,6 @@ public enum ScenePart: String, CaseIterable, Codable, Sendable {
 /// Loads on any interface; pairs and channels it doesn't have are left out.
 public struct MasterChainScene: Codable, Equatable, Sendable {
     public static let fileExtension = "mcscene"
-    /// Saved by earlier versions (when scenes were called states); still loaded.
-    public static let legacyFileExtension = "mcstate"
     public static let currentVersion = 1
 
     public var version: Int
@@ -35,8 +33,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var deviceName: String
     /// Source per output channel (`ChannelSource` raw values).
     public var routes: [Int]
-    /// Per pair: the pair it follows, or -1.
-    public var follows: [Int]
     public var volumes: [PairVolume]
     /// Per pair: its effect chain (self-contained, like a saved chain).
     public var chains: [ChainPreset]
@@ -109,26 +105,14 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// The input mixer as saved with a scene.
     public struct Mixer: Codable, Equatable, Sendable {
         public var mixes: [InputMix]
-        /// The stereo mix's applications with settings of their own.
-        public var stereoMix: InputMix
-        public var stereoVolumeDB: Double
-        public var stereoMuted: Bool
-        /// Its balance (missing in scenes of earlier versions: the middle).
-        public var stereoPan: Double?
         /// The chains the sources run through (self-contained, like a saved chain).
         public var chains: [SourceChainPreset]
-        /// The sources' input gains in dB (before their chains), by chain key (missing in scenes
-        /// of earlier versions: left as they are).
-        public var inputGains: [String: Double]?
+        /// The sources' input gains in dB (before their chains), by chain key.
+        public var inputGains: [String: Double]
 
-        public init(mixes: [InputMix], stereoMix: InputMix, stereoVolumeDB: Double, stereoMuted: Bool,
-                    stereoPan: Double? = nil, chains: [SourceChainPreset], inputGains: [String: Double]? = nil) {
+        public init(mixes: [InputMix], chains: [SourceChainPreset], inputGains: [String: Double] = [:]) {
             self.inputGains = inputGains
             self.mixes = mixes
-            self.stereoMix = stereoMix
-            self.stereoVolumeDB = stereoVolumeDB
-            self.stereoMuted = stereoMuted
-            self.stereoPan = stereoPan
             self.chains = chains
         }
     }
@@ -183,7 +167,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         }
     }
 
-    public init(name: String, deviceName: String, routes: [Int], follows: [Int], volumes: [PairVolume],
+    public init(name: String, deviceName: String, routes: [Int], volumes: [PairVolume],
                 chains: [ChainPreset], chainBypassed: [Bool], autoGain: [Bool],
                 colorCoding: Bool, pairColors: [String: String],
                 racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil,
@@ -192,7 +176,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         self.name = name
         self.deviceName = deviceName
         self.routes = routes
-        self.follows = follows
         self.volumes = volumes
         self.chains = chains
         self.chainBypassed = chainBypassed

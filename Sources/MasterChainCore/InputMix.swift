@@ -192,14 +192,11 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Its fader linked with the same source's in other mixes (those linked too): moving one
     /// moves them all.
     public var linkedGain: Bool
-    /// In the main mix (the stereo mix's sources): it plays there also while other mixes have it
-    /// (else it plays only in those).
-    public var staysInMainMix: Bool
 
     public static let gainRange: ClosedRange<Double> = -60...12
 
     public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false,
-                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false, staysInMainMix: Bool = false) {
+                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false) {
         self.id = id
         self.kind = kind
         self.gainDB = gainDB
@@ -208,12 +205,11 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         self.solo = solo
         self.chain = chain
         self.linkedGain = linkedGain
-        self.staysInMainMix = staysInMainMix
     }
 
     // Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, staysInMainMix
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain
     }
 
     public init(from decoder: Decoder) throws {
@@ -226,7 +222,6 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         chain = try c.decodeIfPresent(String.self, forKey: .chain)
         linkedGain = try c.decodeIfPresent(Bool.self, forKey: .linkedGain) ?? false
-        staysInMainMix = try c.decodeIfPresent(Bool.self, forKey: .staysInMainMix) ?? false
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
@@ -292,42 +287,10 @@ public struct InputMixSetup: Codable, Equatable, Sendable {
     public var mixes: [InputMix]
     /// Also of sources no mix takes right now (they get their chain back when added again).
     public var chains: [SourceChain]
-    /// The stereo mix (applications in no mix): volume in dB, muted.
-    public var mainVolumeDB: Double
-    public var mainMuted: Bool
-    /// Its balance, -1 … 1.
-    public var mainPan: Double
-    /// The stereo mix's applications with settings of their own (level, pan, chain): captured
-    /// on their own like a mix's. The others play in it as captured.
-    public var main: InputMix
 
-    public init(mixes: [InputMix] = [], chains: [SourceChain] = [], mainVolumeDB: Double = 0, mainMuted: Bool = false,
-                mainPan: Double = 0, main: InputMix = InputMix(name: "Stereo mix")) {
+    public init(mixes: [InputMix] = [], chains: [SourceChain] = []) {
         self.mixes = mixes
         self.chains = chains
-        self.mainVolumeDB = mainVolumeDB
-        self.mainMuted = mainMuted
-        self.mainPan = mainPan
-        self.main = main
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case mixes, chains, mainVolumeDB, mainMuted, mainPan, main
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        mixes = try c.decode([InputMix].self, forKey: .mixes)
-        chains = try c.decodeIfPresent([SourceChain].self, forKey: .chains) ?? []
-        mainVolumeDB = try c.decodeIfPresent(Double.self, forKey: .mainVolumeDB) ?? 0
-        mainMuted = try c.decodeIfPresent(Bool.self, forKey: .mainMuted) ?? false
-        mainPan = try c.decodeIfPresent(Double.self, forKey: .mainPan) ?? 0
-        main = try c.decodeIfPresent(InputMix.self, forKey: .main) ?? InputMix(name: "Stereo mix")
-    }
-
-    /// The Mac's mix's linear gain.
-    public static func gain(volumeDB: Double, muted: Bool) -> Float {
-        muted ? 0 : GraphicEQ.decibelsToGain(min(max(volumeDB, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound))
     }
 }
 
@@ -338,8 +301,7 @@ public enum InputMixStorage {
 
     public static func decode(_ data: Data?) -> InputMixSetup {
         guard let data else { return InputMixSetup() }
-        var setup = (try? JSONDecoder().decode(InputMixSetup.self, from: data))
-            ?? InputMixSetup(mixes: (try? JSONDecoder().decode([InputMix].self, from: data)) ?? [])
+        var setup = (try? JSONDecoder().decode(InputMixSetup.self, from: data)) ?? InputMixSetup()
         setup.mixes = Array(setup.mixes.prefix(InputMix.maxMixes))
         return setup
     }

@@ -47,8 +47,7 @@ extension RouterModel {
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
             let key = "app:\(rule.bundleID)"
-            // (A rule into the stereo mix of before: into the main mix.)
-            let mixID = ruleMix == stereoMix.id ? defaultMix : ruleMix
+            let mixID = ruleMix
             guard !inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }),
                   inputMixes.contains(where: { $0.id == mixID }) else { continue }
             NSLog("MasterChain: rule – %@ into a mix", rule.bundleID)

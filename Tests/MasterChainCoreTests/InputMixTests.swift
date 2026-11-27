@@ -34,15 +34,12 @@ final class InputMixTests: XCTestCase {
         XCTAssertFalse(InputMixStorage.process("com.google.Chromecast", belongsTo: "com.google.Chrome"))
     }
 
-    func testStorageRoundTripAndMissingFields() throws {
+    func testStorageRoundTrip() throws {
         let kind = MixSource.Kind.inputPair(firstChannel: 2)
         let setup = InputMixSetup(mixes: [InputMix(name: "A", sources: [MixSource(kind: kind, gainDB: -3, pan: 0.2)],
                                                    volumeDB: -1, outputPairs: [1])],
                                   chains: [SourceChain(key: kind.key, bypassed: true)])
         XCTAssertEqual(InputMixStorage.decode(InputMixStorage.encode(setup)), setup)
-        // The first version saved only the mixes.
-        let old = try XCTUnwrap(#"[{"name": "B"}]"#.data(using: .utf8))
-        XCTAssertEqual(InputMixStorage.decode(old).mixes.first?.name, "B")
         XCTAssertEqual(InputMixStorage.decode(nil), InputMixSetup())
     }
 

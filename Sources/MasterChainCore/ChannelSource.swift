@@ -68,23 +68,21 @@ public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable 
     }
 }
 
-/// Routing presets and (de)serialization. Pure functions so they are testable.
+/// Where the main mix plays, in one click (the menu bar): on all pairs, only 1/2, both sides on
+/// every channel (mono), nowhere.
 public enum RoutingPreset: CaseIterable, Sendable {
-    /// L/R on all pairs: 1=L, 2=R, 3=L, 4=R, …
     case stereoAllPairs
-    /// Only 1/2, everything else off.
     case firstPairOnly
-    /// Mono sum (L+R) on all outputs.
     case monoAll
     case allOff
 
-    public func routes(channelCount: Int) -> [ChannelSource] {
-        let count = max(0, channelCount)
+    /// The main mix's points (`InputMix.RouteBit`) on a pair; 0: off the pair.
+    public func routes(onPair pair: Int) -> Int {
         switch self {
-        case .stereoAllPairs: return (0..<count).map { $0 % 2 == 0 ? .left : .right }
-        case .firstPairOnly: return (0..<count).map { $0 == 0 ? .left : ($0 == 1 ? .right : .off) }
-        case .monoAll: return Array(repeating: .mono, count: count)
-        case .allOff: return Array(repeating: .off, count: count)
+        case .stereoAllPairs: return InputMix.RouteBit.straight
+        case .firstPairOnly: return pair == 0 ? InputMix.RouteBit.straight : 0
+        case .monoAll: return InputMix.RouteBit.straight | InputMix.RouteBit.swapped
+        case .allOff: return 0
         }
     }
 }
@@ -95,10 +93,10 @@ public enum RoutingStorage {
     }
 
     /// Adapts saved routing to the current channel count.
-    /// Missing or invalid entries become `.off`, surplus entries are dropped.
-    /// Without saved routing, `stereoAllPairs` is used.
+    /// Missing or invalid entries become `.off`, surplus entries are dropped (the outputs play
+    /// the mixes on them).
     public static func decode(_ saved: [Int]?, channelCount: Int) -> [ChannelSource] {
-        guard let saved else { return RoutingPreset.stereoAllPairs.routes(channelCount: channelCount) }
+        guard let saved else { return Array(repeating: .off, count: max(0, channelCount)) }
         return (0..<max(0, channelCount)).map { i in
             guard i < saved.count, let value = UInt8(exactly: saved[i]) else { return .off }
             return ChannelSource(rawValue: value) ?? .off

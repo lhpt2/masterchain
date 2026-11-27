@@ -577,12 +577,13 @@ struct RoutingView: View {
                 // The same switch as in the routing matrix.
                 StereoLinkButton(unlinked: $singleChannels)
                     .controlSize(.small)
-                Menu("Presets") {
-                    Button("Stereo on all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
-                    Button("Only 1/2") { model.apply(.firstPairOnly) }
+                // Where the main mix plays.
+                Menu("Main mix") {
+                    Button("On all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
+                    Button("Only on 1/2") { model.apply(.firstPairOnly) }
                     Button("Mono (L+R) on all") { model.apply(.monoAll) }
                     Divider()
-                    Button("All off") { model.apply(.allOff) }
+                    Button("Off all outputs") { model.apply(.allOff) }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -679,23 +680,11 @@ struct RoutingView: View {
         .opacity(off ? 0.65 : 1)
     }
 
-    /// What a pair plays, in one line: the stereo mix (as L/R, mono, or one side), inputs, the
-    /// mixes on it, and how many effects its chain runs.
+    /// What a pair plays, in one line: inputs, the mixes on it, and how many effects its chain
+    /// runs.
     private func summary(_ pair: Int, channels: [Int]) -> String {
         let sources = channels.map { model.source(for: $0) }
         var parts: [String] = []
-        let fromMix = sources.filter { $0 == .left || $0 == .right || $0 == .mono }
-        if !fromMix.isEmpty {
-            let how: String
-            if sources == [.left, .right] {
-                how = String(localized: "Main tap")
-            } else if fromMix.allSatisfy({ $0 == .mono }) {
-                how = String(localized: "Main tap (mono)")
-            } else {
-                how = String(localized: "Main tap") + " (" + sources.map { short($0) }.joined(separator: "/") + ")"
-            }
-            parts.append(how)
-        }
         let inputs = sources.compactMap(\.inputIndex).map { String(localized: "In \($0 + 1)") }
         if !inputs.isEmpty { parts.append(inputs.joined(separator: "/")) }
         let mixes = model.mixes(onPair: pair).map { model.mixName($0) }
@@ -705,16 +694,6 @@ struct RoutingView: View {
         var line = parts.joined(separator: " + ")
         if effects > 0 { line += " · " + String(localized: "\(effects) FX") }
         return line
-    }
-
-    private func short(_ source: ChannelSource) -> String {
-        switch source {
-        case .left: return "L"
-        case .right: return "R"
-        case .mono: return "L+R"
-        case .off: return "–"
-        default: return source.inputIndex.map { String(localized: "In \($0 + 1)") } ?? "?"
-        }
     }
 
     /// The driver's own names of a pair's channels (without "5: "), e.g. "Line Out 5/6";

@@ -1220,7 +1220,7 @@ private struct MixNameField: View {
                 .onExitCommand { editing = false }
                 .onChange(of: focused) { if !focused, editing { commit() } }
         } else {
-            let own = RouterModel.hasOwnName(mix.name, stereo: false)
+            let own = !mix.name.isEmpty
             Text(model.displayName(ofMix: mix.id))
                 .foregroundStyle(own ? .primary : .secondary)
                 .lineLimit(1)

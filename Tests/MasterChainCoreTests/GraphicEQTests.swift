@@ -106,14 +106,6 @@ final class EQStorageTests: XCTestCase {
         XCTAssertEqual(EQStorage.decodeProfiles(nil), [])
     }
 
-    func testAssignments() {
-        let a = UUID(), b = UUID(), deleted = UUID()
-        let saved = EQStorage.encodeAssignments([a, nil, deleted, b])
-        let decoded = EQStorage.decodeAssignments(saved, pairCount: 5, validIDs: [a, b])
-        XCTAssertEqual(decoded, [a, nil, nil, b, nil])
-        XCTAssertEqual(EQStorage.decodeAssignments(nil, pairCount: 2, validIDs: [a]), [nil, nil])
-    }
-
     func testIsFlat() {
         XCTAssertTrue(EQProfile(name: "x").isFlat)
         XCTAssertFalse(EQProfile(name: "x", preamp: -1).isFlat)

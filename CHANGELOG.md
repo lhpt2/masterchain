@@ -11,6 +11,16 @@ version uses too.
 
 ## Unreleased
 
+- (Branch `no-migrations`) Everything that was only there for older versions is gone, as if this
+  version were the first: taking over MultiStereo's settings; the single EQ per pair; shared EQ
+  settings; scenes as `.mcstate` and their aux outputs (`follows`); outputs playing inputs
+  directly; taking the chosen interface's settings over to MasterChain's own outputs (a first
+  launch sets them up from an interface with several outputs, else the default output); the
+  stereo mix (its data, its routing straight onto output channels, its volume, its migration into
+  the main mix); mixes saved as a bare list; on Linux the JSON settings and the former folder
+  names. The menu bar's routing presets set where the main mix plays; without saved routing the
+  outputs play only the mixes on them (the first mix: on all of them). Settings, chains and
+  scenes of earlier versions are not read on this branch.
 - The stereo mix is gone: the main mix takes its place – an ordinary mix (with the screen icon)
   that applications without a rule arrive in, each with a strip of its own, and that plays
   everything else directly (what plays in no mix of its own, e.g. system sounds – no strip). What the stereo mix had – its sources, chain, routing onto the outputs, volume,

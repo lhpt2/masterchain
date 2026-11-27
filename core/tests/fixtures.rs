@@ -53,7 +53,6 @@ fn scene() {
     assert_eq!(scene.device_name, "Scarlett 4i4 USB");
     let routes: Vec<ChannelSource> = scene.routes.iter().map(|&r| ChannelSource::from_raw(r)).collect();
     assert_eq!(routes, [ChannelSource::Left, ChannelSource::Right, ChannelSource::Input(0), ChannelSource::Input(0)]);
-    assert_eq!(scene.follows, [-1, 0]);
     assert!(scene.volumes[1].muted && !scene.volumes[1].follows_volume_keys);
     assert_eq!(scene.chain_bypassed, [false, true]);
     assert_eq!(scene.auto_gain, [true, false]);

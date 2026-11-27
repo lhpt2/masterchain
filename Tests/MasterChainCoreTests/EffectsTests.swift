@@ -32,12 +32,6 @@ final class EffectsTests: XCTestCase {
         XCTAssertNil(EffectStorage.decode(Data("x".utf8), pairCount: 2, validProfileIDs: []))
     }
 
-    func testMigrationFromSingleEQAssignment() {
-        let old = EQStorage.encodeAssignments([a, nil])
-        let chains = EffectStorage.migrate(eqAssignments: old, pairCount: 2, validProfileIDs: [a])
-        XCTAssertEqual(chains.map { $0.map(\.eqProfileID) }, [[a], []])
-    }
-
     func testJSFXSlotsSurviveStorageAndSanitizing() {
         let jsfx = EffectSlot(kind: .jsfx(path: "/tmp/missing.jsfx", sliders: [0: -6, 3: 1]))
         let chains = [[EffectSlot(kind: .eq(profileID: a)), jsfx]]
@@ -86,21 +80,4 @@ final class EffectsTests: XCTestCase {
         // New peak wins; otherwise falls 20 dB per second.
     }
 
-    func testSharedEQProfilesBecomeOwnSettings() {
-        let shared = EQProfile(name: "Shared", gains: EQCurve.loudness.gains)
-        let a = EffectSlot(kind: .eq(profileID: shared.id))
-        let b = EffectSlot(kind: .eq(profileID: shared.id))
-        let comp = EffectSlot(kind: .jsfx(path: "/fx/comp", sliders: [:]))
-        let result = EffectChain.ownEQSettings([[a, comp], [b]], profiles: [shared])
-        XCTAssertEqual(result.chains[0][0].eqProfileID, a.id)
-        XCTAssertEqual(result.chains[1][0].eqProfileID, b.id)
-        XCTAssertEqual(result.chains[0][1], comp)
-        XCTAssertEqual(Set(result.added.map(\.id)), [a.id, b.id])
-        XCTAssertTrue(result.added.allSatisfy { $0.gains == shared.gains })
-
-        // Already own settings: nothing to do.
-        let again = EffectChain.ownEQSettings(result.chains, profiles: [shared] + result.added)
-        XCTAssertEqual(again.chains, result.chains)
-        XCTAssertTrue(again.added.isEmpty)
-    }
 }

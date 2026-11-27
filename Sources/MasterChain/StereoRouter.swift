@@ -80,18 +80,8 @@ final class StereoRouter {
     private static func captureDevice(_ key: String) -> String? { key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil }
     /// The processes the main tap leaves out (ourselves and the captured applications).
     private var mainTapExcluded: [AudioObjectID] = []
-    /// The input mixes, for the engine (index = mix), and the stereo mix's own sources.
+    /// The input mixes, for the engine (index = mix).
     private var mixes: [InputMix] = []
-    private var mainMix = InputMix(name: "")
-    /// The Mac's mix (applications in no input mix): linear gain before the routing, balance.
-    private var mainGain: Float = 1
-    private var mainBalance: (left: Float, right: Float) = (1, 1)
-
-    /// The stereo mix's balance (-1 … 1), live.
-    func setMainPan(_ pan: Double) {
-        mainBalance = InputMix.balanceGains(pan)
-        if let rustEngine { mc_engine_set_balance(rustEngine, -1 /* SIZE_MAX: the stereo mix */, mainBalance.left, mainBalance.right) }
-    }
 
     /// Effect chain per output pair (runs after routing, before volume).
     let effects = EffectEngine()
@@ -154,7 +144,7 @@ final class StereoRouter {
     /// The input mixes and their sources to the engine (all its places: unused ones off).
     private func pushMixes() {
         guard let rustEngine else { return }
-        let sources = InputMixStorage.sources(mixes + [mainMix])
+        let sources = InputMixStorage.sources(mixes)
         let inputs: [McSourceInput] = sources.map { source -> McSourceInput in
             switch source.kind {
             case .app, .device:
@@ -172,44 +162,35 @@ final class StereoRouter {
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
         let gains = sources.map { sourceInputGains[$0.chainKey] ?? 1 }
         mc_engine_set_source_gains(rustEngine, gains, gains.count)
-        mc_engine_set_main_gain(rustEngine, mainGain)
-        mc_engine_set_balance(rustEngine, -1 /* SIZE_MAX: the stereo mix */, mainBalance.left, mainBalance.right)
+        // The engine's own sum of the main tap plays nowhere: the main mix plays it (as a source).
+        mc_engine_set_main_gain(rustEngine, 0)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
         for mixIndex in 0...Int(MC_MAX_MIXES) {
-            let isMain = mixIndex == Int(MC_MAIN_MIX)
-            guard isMain || mixIndex < mixes.count else {
+            guard mixIndex < mixes.count, mixIndex != Int(MC_MAIN_MIX) else {
                 mc_engine_set_mix(rustEngine, mixIndex, false, 0, 0, nil, 0)
                 continue
             }
-            let mix = isMain ? mainMix : mixes[mixIndex]
+            let mix = mixes[mixIndex]
             let soloInMix = mix.hasSoloedSource
             let entries: [McMixSource] = mix.sources.prefix(InputMix.maxSources).compactMap { source -> McMixSource? in
                 guard let k = index[source.chainKey] else { return nil }
                 let gains = source.channelGains(soloInMix: soloInMix)
                 return McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right)
             }
-            if !isMain {
-                let balance = InputMix.balanceGains(mix.pan)
-                mc_engine_set_balance(rustEngine, mixIndex, balance.left, balance.right)
-            }
-            if isMain {
-                // Its gain is the stereo mix's own (set with setMainGain); never on pairs itself.
-                mc_engine_set_mix(rustEngine, mixIndex, !entries.isEmpty, 1, 0, entries, entries.count)
-            } else {
-                mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain(soloAmongMixes: mixes.contains(where: \.solo)),
-                                  mix.outputPairMask, entries, entries.count)
-                mc_engine_set_mix_routes(rustEngine, mixIndex, mix.routeMask(InputMix.RouteBit.leftToLeft),
-                                         mix.routeMask(InputMix.RouteBit.leftToRight), mix.routeMask(InputMix.RouteBit.rightToLeft),
-                                         mix.routeMask(InputMix.RouteBit.rightToRight))
-            }
+            let balance = InputMix.balanceGains(mix.pan)
+            mc_engine_set_balance(rustEngine, mixIndex, balance.left, balance.right)
+            mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain(soloAmongMixes: mixes.contains(where: \.solo)),
+                              mix.outputPairMask, entries, entries.count)
+            mc_engine_set_mix_routes(rustEngine, mixIndex, mix.routeMask(InputMix.RouteBit.leftToLeft),
+                                     mix.routeMask(InputMix.RouteBit.leftToRight), mix.routeMask(InputMix.RouteBit.rightToLeft),
+                                     mix.routeMask(InputMix.RouteBit.rightToRight))
         }
     }
 
     /// The input mixes (can be changed live; their applications are set with
     /// `setCapturedApps`).
-    func setMixes(_ mixes: [InputMix], main: InputMix) {
+    func setMixes(_ mixes: [InputMix]) {
         self.mixes = Array(mixes.prefix(Int(MC_MAX_MIXES)))
-        mainMix = main
         pushMixes()
     }
 
@@ -253,21 +234,6 @@ final class StereoRouter {
         guard gains != sourceInputGains else { return }
         sourceInputGains = gains
         pushMixes()
-    }
-
-    /// The Mac's mix's gain (volume, mute), live.
-    func setMainGain(_ gain: Float) {
-        mainGain = max(0, gain)
-        if let rustEngine { mc_engine_set_main_gain(rustEngine, mainGain) }
-    }
-
-    /// Main thread: the Mac's mix's peaks (left, right, linear) since the last call.
-    func takeMainMeters() -> (left: Float, right: Float) {
-        guard let rustEngine else { return (0, 0) }
-        var left: Float = 0
-        var right: Float = 0
-        mc_engine_take_main_meters(rustEngine, &left, &right)
-        return (left, right)
     }
 
     /// Main thread: a capture's peaks as captured (by its key) since the last call.

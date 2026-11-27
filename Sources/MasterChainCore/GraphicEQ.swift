@@ -155,20 +155,6 @@ public enum EQStorage {
             return p
         }
     }
-
-    /// EQ profile per output pair. Resized to `pairCount`; IDs of deleted profiles become `nil`.
-    public static func decodeAssignments(_ saved: [String]?, pairCount: Int, validIDs: Set<UUID>) -> [UUID?] {
-        (0..<max(0, pairCount)).map { pair in
-            guard let saved, pair < saved.count, let id = UUID(uuidString: saved[pair]), validIDs.contains(id) else {
-                return nil
-            }
-            return id
-        }
-    }
-
-    public static func encodeAssignments(_ assignments: [UUID?]) -> [String] {
-        assignments.map { $0?.uuidString ?? "" }
-    }
 }
 
 /// The 10-band EQ's settings as numbered "sliders", so its presets use the same format as the

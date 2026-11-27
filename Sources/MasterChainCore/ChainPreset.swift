@@ -132,7 +132,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
 
     /// Turns the saved chain into slots for a pair, with fresh slot IDs (so a chain can be
     /// loaded twice). Each EQ gets its own copy of the saved settings in `newProfiles`, under
-    /// its slot's ID (see `EffectChain.ownEQSettings`).
+    /// its slot's ID.
     public func instantiate() -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
         var newProfiles: [EQProfile] = []
         let slots = self.slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in

@@ -41,7 +41,6 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(scene.deviceName, "Scarlett 4i4 USB")
         let routes = scene.routes.map { ChannelSource(rawValue: UInt8($0)) }
         XCTAssertEqual(routes, [.left, .right, .input(0), .input(0)])
-        XCTAssertEqual(scene.follows, [-1, 0])
         XCTAssertEqual(scene.volumes[1].muted, true)
         XCTAssertEqual(scene.chainBypassed, [false, true])
         XCTAssertEqual(scene.autoGain, [true, false])

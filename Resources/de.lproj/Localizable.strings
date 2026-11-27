@@ -922,3 +922,6 @@
 "The main mix: applications without a rule arrive here, and everything else plays here" = "Der Hauptmix: Apps ohne Regel kommen hier an, und alles andere spielt hier";
 "Muted" = "Stumm";
 "Solo: only the soloed mixes play" = "Solo: Nur die Mixe auf Solo spielen";
+"On all pairs (1/2, 3/4, …)" = "Auf allen Paaren (1/2, 3/4, …)";
+"Only on 1/2" = "Nur auf 1/2";
+"Off all outputs" = "Von allen Ausgängen";

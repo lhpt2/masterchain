@@ -4,7 +4,7 @@
 
 use crate::control::{read_message, socket_path, write_message};
 use crate::engine::{Device, Engine};
-use crate::model::{migrated, parse_pair, write_config, write_file, Folders, Model, State};
+use crate::model::{parse_pair, write_config, write_file, Folders, Model, State};
 use masterchain_core::scene::OutputTarget;
 use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
@@ -1398,7 +1398,7 @@ pub fn resolve_jsfx(path: &str, folders: &[PathBuf]) -> String {
 
 impl Folders {
     pub fn settings(&self) -> std::path::PathBuf {
-        migrated(self.current.with_file_name("settings.cson"), &self.current.with_file_name("settings.json"))
+        self.current.with_file_name("settings.cson")
     }
 }
 

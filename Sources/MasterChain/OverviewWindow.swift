@@ -54,15 +54,13 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
 
 /// A built-in overview view.
 enum OverviewPreset {
-    /// (`allMixesAndStereoMix`: of before, the same as `allMixes` now.)
-    case allMixes, allMixesAndStereoMix, allOutputs, allOutputsAsRows, allMixesAsRows
+    case allMixes, allOutputs, allOutputsAsRows, allMixesAsRows
     /// One chain (an output pair's, or a source's or mix's by key) as a full-width row.
     case channelStrip(pair: Int?, chain: String?, title: String)
 
     var name: String {
         switch self {
         case .allMixes: return String(localized: "All Mixes")
-        case .allMixesAndStereoMix: return String(localized: "All Mixes")
         case .allOutputs: return String(localized: "All Outputs")
         case .allOutputsAsRows: return String(localized: "All Outputs as Rows")
         case .allMixesAsRows: return String(localized: "All Mixes as Rows")
@@ -118,11 +116,6 @@ extension RouterModel {
         let columns: [OverviewColumn]
         switch preset {
         case .allMixes:
-            columns = inputMixes.enumerated().map { index, mix in
-                OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
-            }
-        case .allMixesAndStereoMix:
-            // (Once: the stereo mix first. Now the same as all mixes.)
             columns = inputMixes.enumerated().map { index, mix in
                 OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
             }

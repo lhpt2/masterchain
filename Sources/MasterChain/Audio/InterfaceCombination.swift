@@ -54,6 +54,18 @@ struct InterfaceCombination: Codable, Equatable {
         }
     }
 
+    /// Input channels (0-based, as MasterChain numbers them) that would feed MasterChain back into
+    /// itself: inputs of a loopback device (a virtual one – BlackHole, Loopback, a MasterChain
+    /// device – whose inputs carry what is played to it) that MasterChain also plays on.
+    func feedbackInputs(isLoopback: (String) -> Bool) -> Set<Int> {
+        let playedOn = Set(channels(inputs: false).compactMap(\.device))
+        var result = Set<Int>()
+        for (index, channel) in channels(inputs: true).enumerated() {
+            if let device = channel.device, playedOn.contains(device), isLoopback(device) { result.insert(index) }
+        }
+        return result
+    }
+
     mutating func setChannels(_ channels: [Channel], inputs: Bool) {
         if inputs { inputChannels = channels } else { outputChannels = channels }
     }

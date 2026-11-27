@@ -774,3 +774,7 @@
 "Compare A/B" = "A/B vergleichen";
 "Gain stages: %@ = %@ dB" = "Pegelkette: %@ = %@ dB";
 "Fader" = "Fader";
+
+/* Feedback */
+"A source would feed MasterChain back into itself: an input of a loopback device (BlackHole, a MasterChain device …) that MasterChain also plays on. It stays silent – remove it, or the device from the combined interfaces." = "Eine Quelle würde MasterChain in sich selbst zurückspeisen: ein Eingang eines Loopback-Geräts (BlackHole, ein MasterChain-Gerät …), auf dem MasterChain auch spielt. Sie bleibt stumm – entferne sie oder das Gerät aus den kombinierten Interfaces.";
+"This input would feed MasterChain back into itself: it is a loopback device's (BlackHole, a MasterChain device …) and MasterChain plays on that device too." = "Dieser Eingang würde MasterChain in sich selbst zurückspeisen: Er gehört zu einem Loopback-Gerät (BlackHole, ein MasterChain-Gerät …), auf dem MasterChain auch spielt.";

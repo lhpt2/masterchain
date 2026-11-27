@@ -189,7 +189,33 @@ final class RouterModel {
     }
 
     /// The mixes as the engine runs them.
-    var engineMixes: [InputMix] { inputMixes }
+    /// The mixes as the engine runs them: without sources that would feed MasterChain back into
+    /// itself (see `feedbackInputs`).
+    var engineMixes: [InputMix] {
+        let blocked = feedbackInputs
+        guard !blocked.isEmpty else { return inputMixes }
+        return inputMixes.map { mix in
+            var mix = mix
+            mix.sources.removeAll { Self.source($0.kind, uses: blocked) }
+            return mix
+        }
+    }
+
+    /// Input channels that would feed MasterChain back into itself: a loopback device's
+    /// inputs while MasterChain plays on that device too. Worked out when the mixes or the
+    /// combined interfaces change (`refreshFeedbackInputs`), not each time it is read.
+    func refreshFeedbackInputs() {
+        feedbackInputs = InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+    }
+
+    /// Whether a source takes one of these input channels.
+    static func source(_ kind: MixSource.Kind, uses channels: Set<Int>) -> Bool {
+        switch kind {
+        case .input(let channel): return channels.contains(channel)
+        case .inputPair(let first): return channels.contains(first) || channels.contains(first + 1)
+        default: return false
+        }
+    }
 
     /// The sources whose chains run, as last handed to the engine.
     var pushedSources: [InputMixStorage.Source] = []
@@ -200,6 +226,10 @@ final class RouterModel {
     /// survive.
     var changingMixes = false
 
+    /// A feedback source has been reported (see `mixesChanged`).
+    var reportedFeedback = false
+    var feedbackInputs: Set<Int> = []
+
     func changeMixes(_ change: () -> Void) {
         changingMixes = true
         change()
@@ -208,13 +238,20 @@ final class RouterModel {
     }
 
     func mixesChanged() {
+        refreshFeedbackInputs()
         guard !changingMixes else { return }
         // A main mix that plays what plays in no mix of its own, whatever changed (a mix removed).
         ensureMainMix()
         if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
-        router.setMixes(inputMixes)
+        router.setMixes(engineMixes)
+        // Left out: said once (until it is fixed).
+        let feedback = inputMixes.flatMap(\.sources).contains { Self.source($0.kind, uses: feedbackInputs) }
+        if feedback, !reportedFeedback {
+            audioState.errorMessage = String(localized: "A source would feed MasterChain back into itself: an input of a loopback device (BlackHole, a MasterChain device …) that MasterChain also plays on. It stays silent – remove it, or the device from the combined interfaces.")
+        }
+        reportedFeedback = feedback
         // Only a change of the sources (whose chains run) rebuilds the chains, not every
         // volume step.
         let sources = mixSources

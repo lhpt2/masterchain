@@ -316,6 +316,14 @@ enum CA {
         return string(device, kAudioDevicePropertyDeviceUID)
     }
 
+    /// A loopback device: a virtual one (BlackHole, Loopback, MasterChain's own devices), whose
+    /// inputs carry what is played to it.
+    static func isLoopback(uid: String) -> Bool {
+        if uid.hasPrefix(MasterChainDevices.uidPrefix) { return true }
+        guard let id = deviceID(forUID: uid) else { return false }
+        return uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeVirtual
+    }
+
     static func deviceID(forUID uid: String) -> AudioDeviceID? {
         allDeviceIDs().first { string($0, kAudioDevicePropertyDeviceUID) == uid }
     }

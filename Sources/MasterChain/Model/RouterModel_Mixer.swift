@@ -229,6 +229,12 @@ extension RouterModel {
     }
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
+        // A loopback device's input MasterChain also plays on: it would feed back into itself.
+        refreshFeedbackInputs()
+        if Self.source(kind, uses: feedbackInputs) {
+            audioState.errorMessage = String(localized: "This input would feed MasterChain back into itself: it is a loopback device's (BlackHole, a MasterChain device …) and MasterChain plays on that device too.")
+            return
+        }
         updateMix(mix) { $0.add(MixSource(kind: kind)) }
         if case .app = kind { return }
         checkInputAccess()

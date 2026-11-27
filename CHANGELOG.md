@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: a mix showed twice in the color settings.
 - Builds: the expressions the compiler took longest on (a strip's background: 4.9 s; others
   0.2–0.7 s) written as plain statements.
 - Tooltips after 0.3 s instead of the system's 1.5 s; the (i)s show their text at once (on

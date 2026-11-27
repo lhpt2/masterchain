@@ -5,12 +5,12 @@ import SwiftUI
 @main
 struct MasterChainApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = RouterModel()
+    @State private var model = RouterModel()
 
     var body: some Scene {
         MenuBarExtra {
             ContentView()
-                .environmentObject(model)
+                .environment(model)
         } label: {
             Image(systemName: model.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2")
         }
@@ -105,7 +105,7 @@ enum DockQuitBehavior: String, CaseIterable, Identifiable {
 
 
 struct ContentView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -167,7 +167,7 @@ struct ContentView: View {
 
             Divider()
 
-            Toggle("Launch at login", isOn: $model.launchAtLogin)
+            Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
                 .toggleStyle(.checkbox)
 
             HStack {
@@ -189,7 +189,7 @@ struct ContentView: View {
 
 /// Switches a pair's whole effect chain on or off (bypass), keeping each effect's own setting.
 struct ChainBypassToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {
@@ -211,7 +211,7 @@ struct ChainBypassToggle: View {
 
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -238,7 +238,7 @@ struct EffectsSummaryView: View {
             Text("Effects").font(.subheadline).foregroundStyle(.secondary)
             Spacer()
 
-            Picker("View", selection: $model.menuEffectsMode) {
+            Picker("View", selection: Bindable(model).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Image(systemName: mode.symbol)
                         .help(Text(mode.label))
@@ -302,18 +302,18 @@ struct EffectsSummaryView: View {
                     .keyboardShortcut(",", modifiers: .command)
                 Button("Rules for applications…") { model.showRules() }
                 Divider()
-                Toggle("Color by output pair", isOn: $model.colorCodePairs)
-                Toggle("Distinct colors automatically", isOn: $model.distinctColors)
+                Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
+                Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
                     .disabled(!model.colorCodePairs)
                     .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
                     .disabled(!model.colorCodePairs)
                 Divider()
-                Toggle("Glass windows", isOn: $model.glassWindows)
+                Toggle("Glass windows", isOn: Bindable(model).glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
-                Toggle("Reduce graphics load", isOn: $model.reduceGraphics)
+                Toggle("Reduce graphics load", isOn: Bindable(model).reduceGraphics)
                     .help("Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected.")
-                Toggle("Minimal title bars", isOn: $model.minimalTitleBars)
+                Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
                     .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -354,7 +354,7 @@ struct EffectsSummaryView: View {
 
 /// Switches one effect on or off (bypass), styled like the chain's power button.
 struct EffectPowerButton: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     let slot: EffectSlot
 
@@ -374,7 +374,7 @@ struct EffectPowerButton: View {
 
 /// Buttons to open an effect: its own window (plugins with graphics) and the effects editor.
 private struct EffectOpenButtons: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     let slot: EffectSlot
 
@@ -393,7 +393,7 @@ private struct EffectOpenButtons: View {
 
 /// All effects of a pair's chain: bypass each one, open its window or show it in the editor.
 private struct MenuEffectList: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {
@@ -421,7 +421,7 @@ private struct MenuEffectList: View {
 
 /// One effect of a pair's chain at a time – with its graphics or EQ curve – switchable with ‹ ›.
 private struct MenuSinglePlugin: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {
@@ -490,7 +490,7 @@ private struct MenuSinglePlugin: View {
 
 /// Volume slider, mute and "follows volume keys" switch per output pair.
 struct VolumeView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -537,7 +537,7 @@ struct VolumeView: View {
                 }
             }
 
-            Toggle("Control with volume keys", isOn: $model.volumeKeysEnabled)
+            Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
                 .toggleStyle(.checkbox)
 
             if model.needsAccessibilityPermission {
@@ -557,7 +557,7 @@ struct VolumeView: View {
 
 /// List of all outputs of the selected device with a source picker per channel.
 struct RoutingView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let device: OutputDevice
     /// Interfaces with many outputs: show all, or only the first pairs (no scroll bar in the menu).
     @AppStorage("routingShowsAllOutputs") private var showsAll = false
@@ -742,7 +742,7 @@ struct RoutingView: View {
 
 /// MasterChain scenes: the whole setup in one preset (outputs, volumes, chains, …).
 struct ScenesMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         let states = model.savedScenes()
@@ -805,9 +805,9 @@ struct ScenesMenu: View {
             }
             .help("What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)")
             Divider()
-            Toggle("Save and load window layout with scenes", isOn: $model.sceneIncludesWindows)
+            Toggle("Save and load window layout with scenes", isOn: Bindable(model).sceneIncludesWindows)
                 .help("Open FX, EQ and rack windows with their positions, sizes and placements")
-            Toggle("Save and load display settings with scenes", isOn: $model.sceneIncludesDisplay)
+            Toggle("Save and load display settings with scenes", isOn: Bindable(model).sceneIncludesDisplay)
                 .help("Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view")
             Divider()
             Button("Show scenes folder") { model.revealScenesFolder() }
@@ -827,11 +827,11 @@ struct ScenesMenu: View {
 /// interface, or one device (e.g. BlackHole, so only the apps playing there go through
 /// MasterChain). In the menu bar, the mixer and the settings.
 struct StereoMixCapturePicker: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let title: Text
 
     var body: some View {
-        Picker(selection: $model.captureUID) {
+        Picker(selection: Bindable(model).captureUID) {
             Text(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"))
                 .tag("")
             Text("All interfaces (every app, wherever it plays)").tag(RouterModel.captureAllDevices)

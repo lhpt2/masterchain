@@ -186,8 +186,8 @@ final class CLAPWindowContentView: NSView {
 
     init(host: NSView, slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.host = host
-        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
-        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
         leftHost.sizingOptions = []
         rightHost.sizingOptions = []
         left = leftHost

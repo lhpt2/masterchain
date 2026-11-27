@@ -5,7 +5,7 @@ import SwiftUI
 /// A CLAP effect in the effects window: name, a button to pick another one, its parameters.
 /// (Its own window isn't supported on the Mac yet.)
 struct CLAPEditor: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// Its own interface here (or else the parameters as sliders), like for Audio Units.
     @AppStorage("clapEditorShowsInterface") private var showsInterface = true
     let slotID: UUID
@@ -64,7 +64,7 @@ struct CLAPEditor: View {
 /// A CLAP effect's parameters: sliders (menus for stepped ones with named values), grouped by
 /// their module; refreshed twice a second, so changes the plugin makes itself show up.
 struct CLAPParameterList: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let node: CLAPNode
     var compact = false
@@ -130,7 +130,7 @@ struct CLAPParameterList: View {
 /// (scrolling where it is bigger), following the plugin when it resizes itself. One place at a
 /// time shows it; the others offer to show it there.
 struct CLAPInterfacePanel: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let node: CLAPNode
     /// "effects", "rack", a mixer strip's place.
@@ -272,7 +272,7 @@ private struct CLAPInterfaceEmbed: NSViewRepresentable {
 /// "Use the CLAP version" / "Use the Audio Unit version" – when the same plugin is installed in
 /// the other format (a menu entry; nothing otherwise).
 struct OtherFormatButton: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {
@@ -286,7 +286,7 @@ struct OtherFormatButton: View {
 /// In the effects window: the offer to use the other format when the plugin couldn't be loaded,
 /// and what was taken over after a change.
 struct OtherFormatNotice: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {

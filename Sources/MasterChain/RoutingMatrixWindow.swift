@@ -57,7 +57,7 @@ final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
 
     func show(model: RouterModel) {
         if window == nil {
-            let hosting = NSHostingController(rootView: RoutingMatrixView().environmentObject(model))
+            let hosting = NSHostingController(rootView: RoutingMatrixView().environment(model))
             hosting.sizingOptions = [.preferredContentSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Routing Matrix")
@@ -80,7 +80,7 @@ final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
 }
 
 struct RoutingMatrixView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// Every point on its own; otherwise a click sets a pair's left and right together (as they
     /// are, or swapped).
     @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
@@ -120,7 +120,7 @@ struct RoutingMatrixView: View {
 /// The input routing: what can be in a mix (applications, inputs, MasterChain devices) down,
 /// the mixes across; a click puts a source in or takes it out.
 struct InputMatrix: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     private let cell: CGFloat = 24
     private let labelWidth: CGFloat = 170
@@ -204,7 +204,7 @@ struct InputMatrix: View {
 /// The output routing: the mixes' L and R down, output channels across
 /// (grouped by pair). Also small, for one pair, in the menu.
 struct OutputMatrix: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
     /// The channels shown (a pair's two in the menu).
     let channels: Range<Int>
@@ -403,7 +403,7 @@ struct OutputMatrix: View {
 
 /// Marks the main mix (where applications without a rule arrive).
 struct FirstContactBadge: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {

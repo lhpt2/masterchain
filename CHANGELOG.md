@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Tooltips after 0.3 s instead of the system's 1.5 s; the (i)s show their text at once (on
+  hover, or a click).
 - Menu: each output pair's volume (mute, level, volume keys) beside its routing in its card,
   instead of a list of its own below; "Launch at login" in one row with the buttons.
 - Builds: a release compiles the Swift files in parallel and incrementally by default

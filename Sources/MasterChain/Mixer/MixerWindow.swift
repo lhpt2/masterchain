@@ -182,9 +182,7 @@ struct InputMixerView: View {
                 }
                 Spacer(minLength: 0)
                 // How mixes work: a tooltip, not a paragraph in the bar.
-                Image(systemName: "info.circle")
-                    .foregroundStyle(.secondary)
-                    .help("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                InfoBadge(text: Text("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own."))
                 // The less used options.
                 Menu {
                     Toggle("Show the outputs as strips", isOn: Bindable(model).mixerShowsOutputs)

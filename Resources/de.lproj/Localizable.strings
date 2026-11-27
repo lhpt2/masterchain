@@ -751,3 +751,4 @@
 /* Mixer window tabs */
 "Graph" = "Graph";
 "The mixer, the routing as a matrix or a graph, the rules for applications" = "Der Mixer, das Routing als Matrix oder Graph, die Regeln für Programme";
+"Information" = "Information";

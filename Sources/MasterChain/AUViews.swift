@@ -347,10 +347,8 @@ struct AUPresetsMenu: View {
 /// A small note on a plugin that runs in a process of its own (shown at its own size).
 struct RemotePluginBadge: View {
     var body: some View {
-        Image(systemName: "info.circle.fill")
+        InfoBadge(text: Text(RouterModel.remoteAudioUnitNote), symbol: "info.circle.fill", colors: (.white, .orange))
             .font(.caption)
-            .foregroundStyle(.white, Color.orange)
             .padding(4)
-            .help(RouterModel.remoteAudioUnitNote)
     }
 }

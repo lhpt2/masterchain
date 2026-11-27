@@ -22,6 +22,12 @@ struct MasterChainApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let reopened = Notification.Name("MasterChainReopened")
 
+    override init() {
+        // Tooltips after 0.3 s instead of the system's 1.5 s (MasterChain explains much in them).
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
+        super.init()
+    }
+
     /// MasterChain's own "Quit" (menu, settings, command line): quits without asking.
     private static var quitting = false
 

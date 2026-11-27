@@ -808,3 +808,5 @@
 "Reload the plugin" = "Plugin neu laden";
 "Both" = "Beides";
 "The plugin's own interface, its controls, or both (the interface above, the controls below)" = "Die eigene Oberfläche des Plugins, seine Regler oder beides (Oberfläche oben, Regler darunter)";
+"Show the controls" = "Die Regler zeigen";
+"Fold the controls away – more room for the interface" = "Die Regler einklappen – mehr Platz für die Oberfläche";

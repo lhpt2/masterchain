@@ -174,8 +174,10 @@ struct EQProfileEditor: View {
                         HeightResizeBar(height: $curveHeight, range: 60...600, defaultHeight: 110)
                     }
                 }
-                if mode != .interface {
+                if mode == .controls {
                     EQBandControls(profileID: profile.id)
+                } else if mode == .both {
+                    CollapsibleControls { EQBandControls(profileID: profile.id) }
                 }
             }
         }

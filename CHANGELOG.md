@@ -13,7 +13,8 @@ version uses too.
 
 - Effects window, the same for every plugin: “Interface | Controls | Both” for each (the EQ: its
   curve or its bands; JSFX: graphics or sliders; Audio Units: interface or parameters; both: the
-  interface above, the controls below); one choice for all. Reload is
+  interface above, the controls below – they fold away with their heading, the interface then
+  takes their room); one choice for all. Reload is
   the round arrow as in the plugin windows (also for a JSFX plugin that failed to load), and a
   folder button shows the plugin's file in Finder (an Audio Unit's bundle; the EQ: its presets
   folder) – in the effects window and in every plugin window. JSFX: “Choose file…” is gone

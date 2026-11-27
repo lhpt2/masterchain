@@ -11,6 +11,7 @@ struct AUEditor: View {
     /// Its own interface, its parameters as sliders, or both (the same choice for every plugin
     /// in the effects window).
     @AppStorage(Keys.effectsDetailMode) private var mode: RackInterfaceMode = .interface
+    @AppStorage(Keys.effectsControlsCollapsed) private var controlsCollapsed = false
     let slotID: UUID
     let component: AUComponent
 
@@ -55,11 +56,13 @@ struct AUEditor: View {
                 }
                 if mode.showsInterface {
                     AUInterfacePanel(unit: unit, slotID: slotID, place: "effects",
-                                     maxHeight: max(200, detailHeight - (model.effectState.showGainStaging ? 190 : 70)) * (mode == .both ? 0.6 : 1))
+                                     maxHeight: max(200, detailHeight - (model.effectState.showGainStaging ? 190 : 70)) * (mode == .both && !controlsCollapsed ? 0.6 : 1))
                         .id(ObjectIdentifier(unit)) // another instance (e.g. new sample rate) → new view
                 }
-                if mode != .interface {
+                if mode == .controls {
                     AUParameterList(unit: unit)
+                } else if mode == .both {
+                    CollapsibleControls { AUParameterList(unit: unit) }
                 }
             } else {
                 HStack(spacing: 6) {

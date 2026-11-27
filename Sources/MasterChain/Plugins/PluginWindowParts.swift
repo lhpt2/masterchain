@@ -130,6 +130,29 @@ struct PluginRevealButton: View {
     }
 }
 
+/// "Both": the controls below the interface, folded away with their heading (the interface
+/// then takes their room) – the same for every plugin in the effects window.
+struct CollapsibleControls<Content: View>: View {
+    @AppStorage(Keys.effectsControlsCollapsed) private var collapsed = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { collapsed.toggle() }
+            } label: {
+                Label("Controls", systemImage: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(collapsed ? Text("Show the controls") : Text("Fold the controls away – more room for the interface"))
+            if !collapsed { content }
+        }
+    }
+}
+
 /// A plugin's interface, its controls, or both (the interface above, the controls below) – the
 /// same choice for every plugin in the effects window.
 struct PluginDetailModePicker: View {

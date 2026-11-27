@@ -1,0 +1,487 @@
+import Combine
+import AppKit
+import MasterChainCore
+import SwiftUI
+
+/// Chain editor for one output pair, plus the settings of the selected effect.
+struct EffectsEditorView: View {
+    @Environment(RouterModel.self) private var model
+    @ObservedObject var selection: EffectsSelection
+
+    private var chain: [EffectSlot] { model.chain(for: selection.pair) }
+    private var selectedSlot: EffectSlot? { chain.first { $0.id == selection.slotID } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if model.pairCount == 0 {
+                Text("Select an output device first.")
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                pairPicker
+                // Like REAPER's FX window: the chain on the left, the selected effect on the right.
+                HStack(alignment: .top, spacing: 0) {
+                    sidebar
+                        .frame(width: 260)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    Divider()
+                    // The detail's size goes to the plugin graphics, which scale with the window.
+                    // Its width leaves room for a scroll bar, so one appearing can't shrink the
+                    // graphics (and make itself disappear again, in a loop).
+                    GeometryReader { geo in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) { detail }
+                                .padding(.leading, 16)
+                                .padding(.trailing, 4)
+                                .frame(width: max(geo.size.width - ScrollBar.reserve, 200), alignment: .topLeading)
+                        }
+                        .environment(\.effectsDetailHeight, geo.size.height)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 860, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear(perform: fixSelection)
+        .onChange(of: selection.pair) { fixSelection() }
+        .onChange(of: model.pairEffects) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.sources)) { fixSelection() }
+        .onChange(of: model.inputMixes.map(\.id)) { fixSelection() }
+        .onChange(of: model.routes) { fixSelection() }
+        #if !MINIMAL
+        .sheet(item: $selection.jsfxBrowser) { mode in
+            PluginBrowser(mode: mode) { choice in
+                pick(choice, mode: mode)
+            } onCancel: {
+                selection.jsfxBrowser = nil
+            }
+            .environment(model)
+        }
+        #endif
+    }
+
+    #if !MINIMAL
+    private func pick(_ choice: PluginChoice, mode: JSFXBrowserMode) {
+        selection.jsfxBrowser = nil
+        let pair = selection.pair
+        switch (mode, choice) {
+        case (.add, .eq):
+            if let id = model.addEQ(to: pair) { selection.slotID = id }
+        case (.add, .jsfx(let path)):
+            if let id = model.addJSFX(path: path, to: pair) { selection.slotID = id }
+        case (.add, .audioUnit(let component)):
+            #if AUDIO_UNITS
+            if let id = model.addAudioUnit(component, to: pair) { selection.slotID = id }
+            #else
+            _ = component
+            #endif
+        case (.replace(let slotID), .eq):
+            model.replaceWithEQ(slotID, in: pair)
+        case (.replace(let slotID), .jsfx(let path)):
+            model.replaceJSFX(slotID, in: pair, path: path)
+        case (.replace(let slotID), .audioUnit(let component)):
+            #if AUDIO_UNITS
+            model.replaceWithAudioUnit(slotID, in: pair, component: component)
+            #else
+            _ = (slotID, component)
+            #endif
+        }
+    }
+    #endif
+
+    /// The effect list's context menu (on its empty space): add an effect.
+    @ViewBuilder
+    private var addEffectMenu: some View {
+        Button("Add effect…") { addEffect() }
+            .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #if !MINIMAL
+        Button("Add 10-band EQ") {
+            if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
+        }
+        .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+        #endif
+    }
+
+    /// Add an effect: the plugin browser, or – in the Minimal version, which has only the EQ –
+    /// a 10-band EQ right away.
+    private func addEffect() {
+        guard chain.count < EffectChain.maxSlotsPerPair else { return }
+        #if MINIMAL
+        if let id = model.addEQ(to: selection.pair) { selection.slotID = id }
+        #else
+        selection.jsfxBrowser = .add
+        #endif
+    }
+
+    private func fixSelection() {
+        let active = model.editorPairs
+        if !active.contains(selection.pair), let first = active.first { selection.pair = first }
+        if selectedSlot == nil { selection.slotID = chain.first?.id }
+    }
+
+    // MARK: Pair and chain
+
+    private var pairPicker: some View {
+        HStack {
+            Picker("Output pair", selection: $selection.pair) {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Text(model.pairLabel(pair)).tag(pair)
+                }
+            }
+            .pickerStyle(.segmented)
+            // The input mixer's sources (applications, inputs) with their chains.
+            if !model.mixSources.isEmpty {
+                let current = model.sourceIndex(ofChain: selection.pair)
+                Menu {
+                    ForEach(model.mixSources.indices, id: \.self) { index in
+                        Button {
+                            selection.pair = model.sourceChain(index)
+                        } label: {
+                            let title = model.pairLabel(model.sourceChain(index))
+                            if current == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                    }
+                } label: {
+                    Label(current.map { model.pairLabel(model.sourceChain($0)) } ?? String(localized: "Mixer sources"),
+                          systemImage: "slider.vertical.3")
+                }
+                .fixedSize()
+                .help("Effect chains of the input mixer's sources")
+            }
+            // The mixes' own chains (on the sum of their sources), the stereo mix's.
+            let currentMix = model.mix(ofChain: selection.pair)
+            Menu {
+                ForEach(model.mixChainIndices, id: \.self) { index in
+                    Button {
+                        selection.pair = index
+                    } label: {
+                        let title = model.pairLabel(index)
+                        if selection.pair == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                }
+            } label: {
+                Label(currentMix != nil ? model.pairLabel(selection.pair) : String(localized: "Mixes"),
+                      systemImage: "square.stack.3d.up")
+            }
+            .fixedSize()
+            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader)")
+            PairColorDot(pair: selection.pair)
+            AutoGainToggle(pair: selection.pair)
+        }
+    }
+
+    /// The chain, top to bottom, with buttons to add, remove and reorder effects.
+    private var sidebar: some View {
+        let bypassed = model.isChainBypassed(selection.pair) && !chain.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                ChainBypassToggle(pair: selection.pair)
+                if bypassed {
+                    Text("Chain – bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                } else {
+                    Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                // The same toggle as in the title bar, next to the chain's menu.
+                Toggle(isOn: Bindable(model.effectState).showGainStaging) {
+                    Image(systemName: "gauge.with.needle")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Show input/output gain and level meters for each effect")
+                ChainsMenu(pair: selection.pair)
+            }
+
+            GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 3) {
+                    if chain.isEmpty {
+                        Text("No effects on this pair.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                    }
+                    ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
+                        // Their own height: the list's extra space (it fills the window) goes
+                        // below them, never into the rows.
+                        slotRow(slot, index: index)
+                            .fixedSize(horizontal: false, vertical: true)
+                            // Dragged to another place (or chain, ⌘: duplicated); a drop on it
+                            // puts the effect before it.
+                            .modifier(EffectDragSource(pair: selection.pair, slot: slot, name: model.slotName(slot)))
+                            .modifier(EffectDropTarget(pair: selection.pair, before: slot.id))
+                    }
+                    VStack {
+                        if !chain.isEmpty && chain.count < EffectChain.maxSlotsPerPair {
+                            // One click on it opens the browser (a double-click anywhere around).
+                            Button { addEffect() } label: {
+                                Label("Add an effect (or double-click here)", systemImage: "plus.circle.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(Color.accentColor)
+                                    .padding(.vertical, 4)
+                                    .padding(.horizontal, 8)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.top, 6)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity)
+                    // A drop below the effects: at the end.
+                    .modifier(EffectDropTarget(pair: selection.pair, before: nil))
+                }
+                .padding(.trailing, 4)
+                // At least as high as the list, so all of its empty space – below, between and
+                // beside the effects – takes a double-click (the effects' rows take their own
+                // clicks, so this background only gets what falls next to them).
+                .frame(minHeight: geo.size.height, alignment: .top)
+                .background(
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { addEffect() }
+                        .contextMenu { addEffectMenu }
+                )
+            }
+            }
+            // A bypassed chain: the whole list tinted red (the effects keep their own settings).
+            .padding(bypassed ? 4 : 0)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(bypassed ? 0.10 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red.opacity(bypassed ? 0.7 : 0), lineWidth: 1.5))
+            .help("Double-click the empty space to add an effect")
+
+            Text("Signal flow: routing → effects (top to bottom) → volume")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+
+            HStack(spacing: 8) {
+                // Like REAPER: one button, the browser lists every kind of effect.
+                Button { addEffect() } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .fixedSize()
+                .disabled(chain.count >= EffectChain.maxSlotsPerPair)
+                .help("Add effect")
+
+                Button { if let id = selection.slotID { model.removeSlot(id, from: selection.pair) } } label: {
+                    Image(systemName: "minus")
+                }
+                .disabled(selectedSlot == nil)
+                .help("Remove from chain")
+
+                Button { move(by: -1) } label: { Image(systemName: "chevron.up") }
+                    .disabled(selectedIndex.map { $0 == 0 } ?? true)
+                    .help("Move up")
+                Button { move(by: 1) } label: { Image(systemName: "chevron.down") }
+                    .disabled(selectedIndex.map { $0 >= chain.count - 1 } ?? true)
+                    .help("Move down")
+                Spacer()
+            }
+            .controlSize(.small)
+        }
+        .padding(.trailing, 12)
+    }
+
+    private var selectedIndex: Int? { chain.firstIndex { $0.id == selection.slotID } }
+
+    private func move(by offset: Int) {
+        if let id = selection.slotID { model.moveSlot(id, in: selection.pair, by: offset) }
+    }
+
+    private func slotRow(_ slot: EffectSlot, index: Int) -> some View {
+        let pair = selection.pair
+        let isSelected = slot.id == selection.slotID
+        let failed = model.effectState.jsfxErrors[slot.id] != nil
+        return HStack(spacing: 6) {
+            PairColorBar(pair: pair)
+            EffectPowerButton(pair: pair, slot: slot)
+
+            Image(systemName: failed ? "exclamationmark.triangle.fill" : slot.eqProfileID != nil ? "slider.vertical.3" : "puzzlepiece.extension")
+                .foregroundStyle(failed ? Color.orange : Color.secondary)
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.slotName(slot))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if model.effectState.showGainStaging, !slot.bypassed {
+                    EffectMeters(slotID: slot.id, compact: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 5)
+            .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.clear))
+        .opacity(slot.bypassed ? 0.55 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { selection.slotID = slot.id }
+        .contextMenu {
+            Button("Move up") { model.moveSlot(slot.id, in: pair, by: -1) }
+                .disabled(index == 0)
+            Button("Move down") { model.moveSlot(slot.id, in: pair, by: 1) }
+                .disabled(index == chain.count - 1)
+            #if !MINIMAL
+            EffectTransferMenus(slotID: slot.id, from: pair)
+            #endif
+            Divider()
+            #if MINIMAL
+            if slot.eqProfileID == nil {
+                Button("Replace with 10-band EQ") { model.replaceWithEQ(slot.id, in: pair) }
+                Divider()
+            }
+            #else
+            Button("Replace…") {
+                selection.slotID = slot.id
+                selection.jsfxBrowser = .replace(slotID: slot.id)
+            }
+            Divider()
+            #endif
+            Button("Remove from chain") { model.removeSlot(slot.id, from: pair) }
+        }
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        if let slot = selectedSlot, model.effectState.showGainStaging {
+            GainStagingStrip(slot: slot, pair: selection.pair)
+            Divider()
+        }
+        if let slot = selectedSlot {
+            switch slot.kind {
+            case .eq(let profileID):
+                HStack {
+                    Text("10-band EQ").font(.headline)
+                    Spacer()
+                    if model.eqProfile(profileID) != nil {
+                        EQPresetsMenu(profileID: profileID)
+                    }
+                    Button("Open in window") { model.openJSFXGraphics(slot.id) }
+                        .help("Show the EQ curve in its own window, with gain staging and band controls on request")
+                }
+                if model.eqProfile(profileID) != nil {
+                    EQProfileEditor(profileID: profileID)
+                }
+            case .jsfx(let path, let sliders):
+                #if JSFX
+                JSFXEditor(slotID: slot.id, pair: selection.pair, path: path, values: sliders) {
+                    selection.jsfxBrowser = .replace(slotID: slot.id)
+                }
+                #else
+                let _ = (path, sliders)
+                Text("JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged.")
+                    .foregroundStyle(.secondary)
+                #endif
+            case .audioUnit(let component, _):
+                #if AUDIO_UNITS
+                AUEditor(slotID: slot.id, component: component)
+                #else
+                Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
+                    .foregroundStyle(.secondary)
+                #endif
+            }
+        } else {
+            Text("Select an effect to edit it.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 80)
+        }
+    }
+}
+
+/// Saved chains, like REAPER's FX chains: save, load (replace or append), delete.
+struct ChainsMenu: View {
+    @Environment(RouterModel.self) private var model
+    let pair: Int
+    var compact = false
+
+    var body: some View {
+        let saved = model.savedChains()
+        return Menu {
+            Button("Save chain…") { model.saveChain(of: pair) }
+                .disabled(model.chain(for: pair).isEmpty)
+            Divider()
+            if saved.isEmpty {
+                Text("No saved chains")
+            } else {
+                Section("Load (replaces the chain)") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: false) }
+                    }
+                }
+                Menu("Append to the chain") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.loadChain(item.url, into: pair, append: true) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(saved, id: \.url) { item in
+                        Button(item.name) { model.deleteChain(item.url) }
+                    }
+                }
+            }
+            Divider()
+            // What this pair starts with when the app launches.
+            Menu {
+                Button {
+                    model.setStartupChain(nil, for: pair)
+                } label: {
+                    if model.startupChain(for: pair) == nil {
+                        Label("Restore last state", systemImage: "checkmark")
+                    } else {
+                        Text("Restore last state")
+                    }
+                }
+                if !saved.isEmpty {
+                    Section("Load a saved chain with all its settings") {
+                        ForEach(saved, id: \.url) { item in
+                            Button {
+                                model.setStartupChain(item.url.lastPathComponent, for: pair)
+                            } label: {
+                                if model.startupChain(for: pair) == item.url.lastPathComponent {
+                                    Label(item.name, systemImage: "checkmark")
+                                } else {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                if let name = model.startupChainName(for: pair) {
+                    Text("At launch: \(name)")
+                } else {
+                    Text("At launch: last state")
+                }
+            }
+            Divider()
+            Toggle("Save FX window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
+            Toggle("Restore FX window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
+            #if !MINIMAL
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
+            #endif
+            Divider()
+            Button("Show chains folder") { model.revealChainsFolder() }
+        } label: {
+            if compact { Image(systemName: "square.stack.3d.up") } else { Text("Chains") }
+        }
+        .fixedSize()
+        .help("Save or load effect chains")
+    }
+}
+
+struct EffectsDetailHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 400
+}
+
+extension EnvironmentValues {
+    /// Height of the effects window's detail area (see `JSFXEditor`).
+    var effectsDetailHeight: CGFloat {
+        get { self[EffectsDetailHeightKey.self] }
+        set { self[EffectsDetailHeightKey.self] = newValue }
+    }
+}

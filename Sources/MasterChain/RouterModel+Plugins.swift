@@ -350,8 +350,6 @@ extension RouterModel {
     /// The slot's interface for `place`, if it is shown there: the place that asks first (or
     /// claims it) shows it; the others get `nil` and show a preview with a click to bring it.
     func audioUnitInterface(_ slotID: UUID, unit: AUAudioUnit, place: String,
-    #endif
-#if AUDIO_UNITS
                             completion: @escaping (NSViewController?) -> Void) {
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
         var closedHere = false
@@ -395,6 +393,8 @@ extension RouterModel {
         auInterfaceRequests[slotID] = [(place, completion)]
         requestAudioUnitInterface(slotID, unit: unit, place: place, delay: closedHere ? 0.25 : 0, attempt: 0)
     }
+    #endif
+#if AUDIO_UNITS
 
     /// Asks the unit for an interface and hands it to the places waiting. A unit that gave one
     /// before and gives none now (it may give out only one until the old one is gone) is asked

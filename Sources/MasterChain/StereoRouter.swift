@@ -606,31 +606,6 @@ final class StereoRouter {
 
     /// The I/O buffer as it runs (frames).
     var bufferFrames: UInt32 = 0
-                                     restart: @escaping (String) -> Void) {
-        guard aggregateID == aggregate else { return }
-        NSLog("MasterChain: %@ now plays at %.0f Hz; following live", uid, rate)
-        if CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) != rate {
-            CA.setDouble(aggregate, kAudioDevicePropertyNominalSampleRate, rate)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.isRunning, self.aggregateID == aggregate else { return }
-            guard CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) == rate else {
-                NSLog("MasterChain: the aggregate device didn't take %.0f Hz", rate)
-                restart("sample rate of \(uid)")
-                return
-            }
-            // Missed by the aggregate's own listener (it was at the rate already): now.
-            if self.sampleRate != rate {
-                self.readSampleRate()
-                self.effects.setSampleRate(self.sampleRate)
-                self.onSampleRateChange?(self.sampleRate)
-            }
-            // The taps' channels may have moved meanwhile.
-            self.layoutTaps()
-            self.verifyTapLayout()
-            NSLog("MasterChain: now at %.0f Hz (live)", rate)
-        }
-    }
 
     // MARK: - Format changes and overloads
 

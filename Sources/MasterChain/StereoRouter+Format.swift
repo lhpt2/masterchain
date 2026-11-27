@@ -44,6 +44,31 @@ extension StereoRouter {
     /// does on its own; else it is set), then the engine and plugins (`observeSampleRate`). If
     /// the aggregate isn't at the new rate a moment later, audio is set up anew.
     func followInterfaceRate(_ rate: Double, of uid: String, aggregate: AudioObjectID,
+                                     restart: @escaping (String) -> Void) {
+        guard aggregateID == aggregate else { return }
+        NSLog("MasterChain: %@ now plays at %.0f Hz; following live", uid, rate)
+        if CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) != rate {
+            CA.setDouble(aggregate, kAudioDevicePropertyNominalSampleRate, rate)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.isRunning, self.aggregateID == aggregate else { return }
+            guard CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) == rate else {
+                NSLog("MasterChain: the aggregate device didn't take %.0f Hz", rate)
+                restart("sample rate of \(uid)")
+                return
+            }
+            // Missed by the aggregate's own listener (it was at the rate already): now.
+            if self.sampleRate != rate {
+                self.readSampleRate()
+                self.effects.setSampleRate(self.sampleRate)
+                self.onSampleRateChange?(self.sampleRate)
+            }
+            // The taps' channels may have moved meanwhile.
+            self.layoutTaps()
+            self.verifyTapLayout()
+            NSLog("MasterChain: now at %.0f Hz (live)", rate)
+        }
+    }
 
     func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,

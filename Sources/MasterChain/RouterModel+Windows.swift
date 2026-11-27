@@ -200,9 +200,6 @@ extension RouterModel {
     func setPluginWindowPlacement(_ placement: RackPlacement, for slotID: UUID) {
         pluginWindowPlacements[slotID] = placement
     }
-        (UserDefaults.standard.dictionary(forKey: "rackInterfaceModes") as? [String: String]) ?? [:] {
-        didSet { defaults.set(rackInterfaceModes, forKey: "rackInterfaceModes") }
-    }
 
     func rackInterfaceMode(_ slotID: UUID, place: String) -> RackInterfaceMode? {
         rackInterfaceModes["\(place)|\(slotID.uuidString)"].flatMap(RackInterfaceMode.init(rawValue:))

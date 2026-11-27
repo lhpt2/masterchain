@@ -562,6 +562,9 @@ extension RouterModel {
 
     /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
     func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
+                                layoutVerified: Bool?) {
+        router.captureDiagnosis()
+    }
 
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {

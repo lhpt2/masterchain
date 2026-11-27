@@ -947,9 +947,6 @@ final class RouterModel {
     static let mixDragPrefix = "masterchain-mix:"
 
     static let diagnosisMix = UUID()
-                                layoutVerified: Bool?) {
-        router.captureDiagnosis()
-    }
 
     /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
     /// "stereo"), kept across launches.
@@ -1059,6 +1056,9 @@ final class RouterModel {
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
     var rackInterfaceModes: [String: String] =
+        (UserDefaults.standard.dictionary(forKey: "rackInterfaceModes") as? [String: String]) ?? [:] {
+        didSet { defaults.set(rackInterfaceModes, forKey: "rackInterfaceModes") }
+    }
 
     /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
     var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: "auInterfaceScaling") as? [String: String]) ?? [:] {

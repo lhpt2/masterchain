@@ -497,6 +497,7 @@ struct VolumeView: View {
                         set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
                     ), in: 0...1)
                     .disabled(volume.muted)
+                    .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
 
                     Text("\(Int((volume.level * 100).rounded()))%")
                         .monospacedDigit()

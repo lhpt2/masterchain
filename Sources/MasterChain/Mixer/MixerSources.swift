@@ -46,7 +46,7 @@ struct SourceStrip: View {
             SourceFXList(mix: mix, source: source)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: source.pan, stereo: source.kind.isStereo) { pan in
+            PanControl(pan: source.pan, stereo: source.kind.isStereo, name: model.sourceName(source.kind)) { pan in
                 model.updateSource(source.id, in: mix.id) { $0.pan = pan }
             }
 
@@ -75,7 +75,8 @@ struct SourceStrip: View {
 
             FaderArea {
                 VerticalFader(db: source.gainDB, range: MixSource.gainRange,
-                              help: Text("Level in the mix (double-click: 0 dB)")) { db in
+                              help: Text("Level in the mix (double-click: 0 dB)"),
+                              name: model.sourceName(source.kind)) { db in
                     model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
                 }
                 SourceMeters(mixID: mix.id, source: source)
@@ -333,7 +334,7 @@ struct SourceInputGain: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(db == 0 ? .secondary : .primary)
             Knob(value: Binding(get: { db }, set: { model.setSourceInputGain($0, for: chainKey) }),
-                 range: RouterModel.sourceInputGainRange, defaultValue: 0)
+                 range: RouterModel.sourceInputGainRange, defaultValue: 0, name: Text("Input gain"), unit: "dB")
                 .scaleEffect(0.8)
                 .frame(width: 22, height: 22)
         }

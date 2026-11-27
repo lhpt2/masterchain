@@ -732,3 +732,12 @@
 "Redo: %@" = "Wiederholt: %@";
 "EQ" = "EQ";
 "Routing" = "Routing";
+
+/* VoiceOver, faders */
+"Knob" = "Regler";
+"Input gain" = "Eingangspegel";
+"Output gain" = "Ausgangspegel";
+"Gain %@" = "Pegel %@";
+"Q %@" = "Güte %@";
+"Pan" = "Panorama";
+"⌥ or ⇧ while dragging: fine." = "⌥ oder ⇧ beim Ziehen: fein.";

@@ -93,6 +93,7 @@ struct OutputStrip: View {
             FaderArea {
                 VerticalFader(db: volumeDB, range: Self.range,
                               help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
+                              name: String(localized: "Outputs \(model.pairLabel(pair))"),
                               retroAccent: model.pairColor(pair) ?? .red) { db in
                     let new = level(db)
                     model.updateVolume(for: pair) { $0.level = new }

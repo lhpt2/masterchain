@@ -95,6 +95,8 @@ struct VerticalFader: View {
     let range: ClosedRange<Double>
     /// What it sets (the tooltip, after the value).
     var help: Text = Text(verbatim: "")
+    /// Whose level it is, for VoiceOver ("Main mix"); empty: "Level".
+    var name: String = ""
     /// A desk's fader cap (mixes, stereo mix) with its line in this color; nil: a plain one.
     var retroAccent: Color? = nil
     let onChange: (Double) -> Void
@@ -108,10 +110,15 @@ struct VerticalFader: View {
     /// How far around the knob a grab still counts.
     private let grabSlop: CGFloat = 3
 
+    /// ⌥ or ⇧ held while dragging: this much finer.
+    private static let fineFactor = 0.1
+    /// How close to 0 dB (part of the travel) the knob stays at 0 dB, when not fine.
+    private static let detent = 0.012
+
     private enum Drag: Equatable {
-        /// Grabbed at the knob: where the mouse is relative to the knob's center, and the
-        /// value when it was grabbed (for the change shown while dragging).
-        case knob(offset: CGFloat, startDB: Double)
+        /// Grabbed at the knob: the value when it was grabbed (for the change shown while
+        /// dragging); where the mouse and the knob were when the drag (or its fine part) began.
+        case knob(startDB: Double, anchorY: CGFloat, anchorPosition: Double, fine: Bool)
         /// Started elsewhere: ignored.
         case elsewhere
     }
@@ -149,7 +156,7 @@ struct VerticalFader: View {
                     }
                     .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
-                    if case .knob(_, let startDB) = drag {
+                    if case .knob(let startDB, _, _, _) = drag {
                         Text(Self.valueText(db, range: range) + " dB  Δ " + Self.changeText(from: startDB, to: db, range: range) + " dB")
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
@@ -164,16 +171,30 @@ struct VerticalFader: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        let fine = !NSEvent.modifierFlags.intersection([.option, .shift]).isEmpty
                         if drag == nil {
                             // The knob's center, from the top.
                             let center = geo.size.height - thumbHeight / 2 - travel * position
                             let offset = value.startLocation.y - center
-                            drag = abs(offset) <= thumbHeight / 2 + grabSlop ? .knob(offset: offset, startDB: db) : .elsewhere
+                            drag = abs(offset) <= thumbHeight / 2 + grabSlop
+                                ? .knob(startDB: db, anchorY: value.startLocation.y, anchorPosition: position, fine: fine) : .elsewhere
                         }
-                        guard case .knob(let offset, _) = drag else { return }
-                        let center = value.location.y - offset
-                        let fraction = (geo.size.height - thumbHeight / 2 - center) / travel
-                        onChange(Self.decibels(at: Double(min(max(fraction, 0), 1)), range: range))
+                        guard case .knob(let startDB, var anchorY, var anchorPosition, let wasFine) = drag else { return }
+                        // Fine on or off: it goes on from where it is.
+                        if fine != wasFine {
+                            anchorY = value.location.y
+                            anchorPosition = position
+                            drag = .knob(startDB: startDB, anchorY: anchorY, anchorPosition: anchorPosition, fine: fine)
+                        }
+                        let moved = Double((anchorY - value.location.y) / travel) * (fine ? Self.fineFactor : 1)
+                        let new = min(max(anchorPosition + moved, 0), 1)
+                        // A detent at 0 dB.
+                        let unity = Self.position(0, range: range)
+                        if !fine, range.contains(0), abs(new - unity) < Self.detent {
+                            onChange(0)
+                        } else {
+                            onChange(Self.decibels(at: new, range: range))
+                        }
                     }
                     .onEnded { _ in drag = nil })
                 .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
@@ -183,11 +204,12 @@ struct VerticalFader: View {
         .frame(width: scaleWidth + trackWidth)
         // Above the meters beside it: the value shown while dragging reaches over them.
         .zIndex(1)
-        .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help)
+        .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help
+              + Text(verbatim: " ") + Text("⌥ or ⇧ while dragging: fine."))
         .frame(minHeight: 120)
         .accessibilityElement()
-        .accessibilityLabel(Text("Level"))
-        .accessibilityValue(Text(String(format: "%.1f dB", db)))
+        .accessibilityLabel(name.isEmpty ? Text("Level") : Text(verbatim: name))
+        .accessibilityValue(Text(db <= range.lowerBound ? String(localized: "Off") : String(format: "%+.1f dB", db)))
         .accessibilityAdjustableAction { direction in
             onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
         }
@@ -303,6 +325,8 @@ struct MuteButton: View {
 struct PanControl: View {
     let pan: Double
     let stereo: Bool
+    /// Whose it is, for VoiceOver.
+    var name = ""
     let onChange: (Double) -> Void
 
     var body: some View {
@@ -342,7 +366,7 @@ struct PanControl: View {
         .frame(height: 24)
         .help(stereo ? Text("Balance (double-click or middle-click: middle)") : Text("Pan (double-click or middle-click: middle)"))
         .accessibilityElement()
-        .accessibilityLabel(stereo ? Text("Balance") : Text("Pan"))
+        .accessibilityLabel((stereo ? Text("Balance") : Text("Pan")) + Text(verbatim: name.isEmpty ? "" : ", " + name))
         .accessibilityValue(Text(text))
         .accessibilityAdjustableAction { direction in
             onChange(min(max(pan + (direction == .increment ? 0.1 : -0.1), -1), 1))

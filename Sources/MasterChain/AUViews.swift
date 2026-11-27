@@ -118,6 +118,8 @@ struct AUParameterList: View {
                 get: { Double(parameter.value) },
                 set: { parameter.value = AUValue($0) }
             ), in: Double(parameter.minValue)...Double(max(parameter.maxValue, parameter.minValue + 0.0001)))
+            .accessibilityLabel(Text(verbatim: parameter.displayName))
+            .accessibilityValue(Text(Self.valueText(parameter)))
             Text(Self.valueText(parameter))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)

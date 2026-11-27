@@ -215,6 +215,8 @@ struct JSFXSliderControls: View {
             } else if slider.min != slider.max {
                 Slider(value: Binding(get: { value }, set: set),
                        in: Swift.min(slider.min, slider.max)...Swift.max(slider.min, slider.max))
+                    .accessibilityLabel(Text(verbatim: slider.name))
+                    .accessibilityValue(Text(format(value, step: slider.step)))
                 Text(format(value, step: slider.step))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

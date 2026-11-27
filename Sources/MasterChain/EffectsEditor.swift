@@ -709,7 +709,8 @@ struct EQBandControls: View {
                             let snapped = abs(value) < 0.25 ? 0 : (value * 2).rounded() / 2
                             model.updateEQProfile(profile.id) { $0.gains[band] = snapped }
                         }
-                    ), range: GraphicEQ.gainRange, tickMarks: 9)
+                    ), range: GraphicEQ.gainRange, tickMarks: 9,
+                       name: String(localized: "Gain \(frequencyText(GraphicEQ.frequencies[band]))"))
                     .frame(width: compact ? 22 : 28, height: compact ? 90 : 160)
                     Text(frequencyText(GraphicEQ.frequencies[band]))
                         .font((compact ? Font.caption2 : Font.caption).monospacedDigit())
@@ -719,7 +720,8 @@ struct EQBandControls: View {
                             let rounded = (q * 100).rounded() / 100
                             model.updateEQProfile(profile.id) { $0.qs[band] = GraphicEQ.clampQ(rounded) }
                         }
-                    ), range: GraphicEQ.qRange, defaultValue: GraphicEQ.q, logarithmic: true)
+                    ), range: GraphicEQ.qRange, defaultValue: GraphicEQ.q, logarithmic: true,
+                       name: Text("Q \(frequencyText(GraphicEQ.frequencies[band]))"))
                     .help(qHelp(profile.qs[band]))
                     Text(String(format: "Q %.2f", profile.qs[band]))
                         .font(.caption2.monospacedDigit())
@@ -795,6 +797,8 @@ struct VerticalSlider: NSViewRepresentable {
     let range: ClosedRange<Double>
     /// Number of tick marks along the track (0 = none).
     var tickMarks = 0
+    /// For VoiceOver: what it sets.
+    var name = ""
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -805,6 +809,7 @@ struct VerticalSlider: NSViewRepresentable {
         slider.isContinuous = true
         slider.numberOfTickMarks = tickMarks
         slider.tickMarkPosition = .trailing
+        if !name.isEmpty { slider.setAccessibilityLabel(name) }
         return slider
     }
 
@@ -832,6 +837,9 @@ struct Knob: View {
     let range: ClosedRange<Double>
     let defaultValue: Double
     var logarithmic = false
+    /// For VoiceOver: what it sets, and the value's unit ("dB", "%"; empty: the plain number).
+    var name: Text = Text("Knob")
+    var unit = ""
 
     @State private var dragStart: Double?
 
@@ -870,6 +878,20 @@ struct Knob: View {
                 }
                 .onEnded { _ in dragStart = nil }
         )
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue(Text(valueText))
+        .accessibilityAdjustableAction { direction in
+            value = denormalized(min(max(normalized(value) + (direction == .increment ? 0.05 : -0.05), 0), 1))
+        }
+    }
+
+    private var valueText: String {
+        switch unit {
+        case "dB": return String(format: "%+.1f dB", value)
+        case "%": return "\(Int(value.rounded())) %"
+        default: return String(format: "%.2f", value)
+        }
     }
 
     private func normalized(_ v: Double) -> Double {

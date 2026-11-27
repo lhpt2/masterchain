@@ -84,7 +84,7 @@ struct MixStrip: View {
             MixFXList(mix: mix)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: mix.pan, stereo: true) { pan in
+            PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
                 model.updateMix(mix.id) { $0.pan = pan }
             }
 
@@ -100,6 +100,7 @@ struct MixStrip: View {
             FaderArea {
                 VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
                               help: Text("Volume of the mix (double-click: 0 dB)"),
+                              name: model.displayName(ofMix: mix.id),
                               retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }

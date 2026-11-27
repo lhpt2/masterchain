@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Faders: ⌥ or ⇧ while dragging moves them ten times finer (from where they are); a detent at
+  0 dB (not while fine).
+- VoiceOver: faders, pan and balance, knobs (gains, dry/wet, EQ Q) and sliders (EQ bands, JSFX
+  and Audio Unit parameters, the menu's volumes) say whose they are and their value
+  ("Main mix, -6.0 dB"), and can be set with the arrow keys.
 - Undo and redo (⌘Z, ⇧⌘Z, also in the menu): routing, volumes, chains and their effects'
   settings, EQs, mixes and their sources. A fader drag is one step; what MasterChain changes on
   its own is none. A notice shows what was undone.

@@ -199,10 +199,12 @@ extension RouterModel {
 
     // MARK: Presets
 
-    /// Where the main mix plays (the other mixes stay where they are).
+    /// Where the mixes that play everything else play (the other mixes stay where they are).
     func apply(_ preset: RoutingPreset) {
-        updateMix(defaultMix) { mix in
-            for pair in 0..<pairCount { mix.setRoutes(preset.routes(onPair: pair), onPair: pair) }
+        for id in everythingElseMixes {
+            updateMix(id) { mix in
+                for pair in 0..<pairCount { mix.setRoutes(preset.routes(onPair: pair), onPair: pair) }
+            }
         }
     }
 

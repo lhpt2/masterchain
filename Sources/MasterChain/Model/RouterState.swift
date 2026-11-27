@@ -202,23 +202,36 @@ final class MixerState {
     var sourceInputGains: [String: Double] = [:]
     var invertedSources: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.invertedSources) ?? [])
     var sourceChains: [SourceChain] = []
-    var defaultMixID: UUID? = UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init)
     /// The mixes applications that start playing (without a rule of their own) arrive in – one
-    /// strip in each; empty: `defaultMixID`'s.
-    var newAppMixIDs: [UUID] = (UserDefaults.standard.stringArray(forKey: Keys.newAppMixIDs) ?? []).compactMap(UUID.init) {
+    /// strip in each.
+    var newAppMixIDs: [UUID] = MixerState.storedNewAppMixes() {
         didSet { UserDefaults.standard.set(newAppMixIDs.map(\.uuidString), forKey: Keys.newAppMixIDs) }
+    }
+    /// The mix docked on the mixer's left (the others scroll beside it); nil: none.
+    var dockedMixID: UUID? = MixerState.storedDockedMix() {
+        didSet { UserDefaults.standard.set(dockedMixID?.uuidString ?? "", forKey: Keys.dockedMixID) }
+    }
+
+    /// Earlier versions had one mix for new applications (docked unless switched off).
+    private static var legacyNewAppMix: UUID? { UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init) }
+
+    private static func storedNewAppMixes() -> [UUID] {
+        if let ids = UserDefaults.standard.stringArray(forKey: Keys.newAppMixIDs) { return ids.compactMap(UUID.init) }
+        return legacyNewAppMix.map { [$0] } ?? []
+    }
+
+    private static func storedDockedMix() -> UUID? {
+        if let id = UserDefaults.standard.string(forKey: Keys.dockedMixID) { return UUID(uuidString: id) }
+        return Stored.bool(Keys.mixerDocksDefaultMix, true) ? legacyNewAppMix : nil
     }
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
     var mixerShowsLoudness: Bool = Stored.bool(Keys.mixerShowsLoudness, true) {
         didSet { UserDefaults.standard.set(mixerShowsLoudness, forKey: Keys.mixerShowsLoudness) }
     }
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    var mixerDocksDefaultMix: Bool = Stored.bool(Keys.mixerDocksDefaultMix, true) {
-        didSet { UserDefaults.standard.set(mixerDocksDefaultMix, forKey: Keys.mixerDocksDefaultMix) }
-    }
-    /// Whether the mixes are loaded (the main mix is set up from then on).
+    /// Whether the mixes are loaded (everything else is placed from then on).
     var mixesLoaded: Bool = false
-    var ensuringMainMix: Bool = false
+    var ensuringEverythingElse: Bool = false
     /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
     var mixerShowsOutputs: Bool = Stored.bool(Keys.mixerShowsOutputs) {
         didSet { UserDefaults.standard.set(mixerShowsOutputs, forKey: Keys.mixerShowsOutputs) }

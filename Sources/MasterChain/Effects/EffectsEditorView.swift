@@ -182,6 +182,7 @@ struct EffectsEditorView: View {
                 Divider()
                 let chain = model.sourceChain(others)
                 chainButton(chain, title: model.pairLabel(chain))
+                    .help(Text(RouterModel.everythingElseHelp))
             }
         } label: {
             Label("Mixes & sources", systemImage: "square.stack.3d.up")
@@ -201,6 +202,9 @@ struct EffectsEditorView: View {
     /// What the shown chain belongs to.
     private var chainKind: String {
         if let index = model.sourceIndex(ofChain: selection.pair) {
+            if model.mixSources[index].kind == .others {
+                return String(localized: "Effect chain of everything else (what plays in no mix of its own)")
+            }
             let mixes = model.mixNames(using: model.mixSources[index].chainKey)
             return mixes.isEmpty ? String(localized: "Effect chain of a mixer source")
                                  : String(localized: "Effect chain of a mixer source · in \(mixes)")

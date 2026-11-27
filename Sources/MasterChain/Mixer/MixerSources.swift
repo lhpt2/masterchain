@@ -35,7 +35,7 @@ struct SourceStrip: View {
             }
             .contentShape(Rectangle())
             // Drag it by its head onto another mix (⌘: a strip there as well). "Everything else"
-            // stays in the main mix.
+            // stays where it is.
             .draggable(source.kind == .others ? "" : RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
                 SourceDragPreview(kind: source.kind)
             }

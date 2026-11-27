@@ -56,7 +56,6 @@ struct MixerSettings: View {
             Text("Applications that start playing without a rule of their own arrive in these mixes – several can be chosen (also in the rules window). Where they come from (system output, all interfaces, a device) shows below the first one's name. Where everything else plays (what plays in no mix of its own) is set in the input matrix.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model.mixerState).mixerDocksDefaultMix)
             Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model.mixerState).mixerShowsLoudness)
                 .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
             LabeledContent("Fader height") {

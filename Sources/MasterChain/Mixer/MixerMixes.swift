@@ -17,7 +17,7 @@ struct MixGroup: View {
             // MasterChain devices nothing plays to are hidden (unless asked for); checked every
             // two seconds.
             TimelineView(.periodic(from: .now, by: 2)) { _ in
-                // (What plays in no mix of its own plays in the main mix as it is: no strip.)
+                // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
                 let sources = mix.sources.filter { $0.kind != .others }
                 let shown = showsIdleDevices ? sources : sources.filter { !model.isIdleDevice($0.kind) }
                 HStack(alignment: .top, spacing: 4) {
@@ -70,8 +70,8 @@ struct MixStrip: View {
     var body: some View {
         VStack(spacing: 4) {
             StripHeader {
-                // The main mix (applications arrive here, everything else plays here): a screen.
-                Image(systemName: model.isMainMix(mix.id) ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
+                // Everything else plays here: a screen.
+                Image(systemName: model.playsEverythingElse(mix.id) ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
                     // Dragged onto another mix: put before it (on the stereo mix: at the end).
                     .draggable(RouterModel.mixDragPrefix + mix.id.uuidString)
                     .help("Drag onto another mix to put it there")
@@ -82,15 +82,21 @@ struct MixStrip: View {
                     MixNameField(mix: mix)
                 }
             }
-            // The first main mix with what goes for all of them (docking, where new applications
-            // come from); the others just marked.
-            if model.defaultMix == mix.id {
-                NewAppsHeader()
-            } else if model.isNewAppMix(mix.id) {
-                Label("New applications", systemImage: "tray.and.arrow.down.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .help("Applications that start playing without a rule arrive here too")
+            // New applications arrive here (marked), and the pin that docks it on the left.
+            HStack(spacing: 3) {
+                if model.isNewAppMix(mix.id) {
+                    Image(systemName: "tray.and.arrow.down.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .help("Applications that start playing without a rule arrive here")
+                }
+                if model.playsEverythingElse(mix.id) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .help(Text(RouterModel.everythingElseHelp))
+                }
+                DockToggle(mix: mix.id)
             }
 
             MixFXList(mix: mix)
@@ -141,7 +147,7 @@ struct MixStrip: View {
             Button("Move right") { model.moveMix(mix.id, by: 1) }
                 .disabled(position >= model.mixerOrder.count - 1)
             Divider()
-            DefaultMixToggle(mix: mix.id)
+            MixRoleToggles(mix: mix.id)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
                 .disabled(model.inputMixes.count <= 1)
@@ -168,42 +174,28 @@ struct MixerMixGroup: View {
     }
 }
 
-/// The main mix: where new applications come from (the capture choice), and that they come here.
-struct NewAppsHeader: View {
-    var body: some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 3) {
-                Label("Main mix", systemImage: "tray.and.arrow.down.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .help("Applications that start playing (without a rule of their own) come to this mix")
-                DockToggle()
-            }
-            CaptureSourceMenu()
-        }
-    }
-}
-
-/// Whether the mix for new applications is docked on the mixer's left.
+/// A mix docked on the mixer's left (one at a time), or among the others.
 struct DockToggle: View {
     @Environment(RouterModel.self) private var model
+    let mix: UUID
 
     var body: some View {
+        let docked = model.dockedMix == mix
         Button {
-            model.mixerState.mixerDocksDefaultMix.toggle()
+            model.mixerState.dockedMixID = docked ? nil : mix
         } label: {
-            Image(systemName: model.mixerState.mixerDocksDefaultMix ? "pin.fill" : "pin")
+            Image(systemName: docked ? "pin.fill" : "pin")
                 .font(.caption2)
         }
         .buttonStyle(.borderless)
-        .help(model.mixerState.mixerDocksDefaultMix ? Text("Docked on the mixer's left (click: among the other mixes)")
-                                         : Text("Among the other mixes (click: dock it on the mixer's left)"))
+        .help(docked ? Text("Docked on the mixer's left (click: among the other mixes)")
+                     : Text("Dock on the mixer's left: it stays in view while the others scroll"))
     }
 }
 
 /// In a mix's menu: whether new applications arrive here, and whether everything else plays
 /// here (each can be several mixes; the last one stays).
-struct DefaultMixToggle: View {
+struct MixRoleToggles: View {
     @Environment(RouterModel.self) private var model
     let mix: UUID
 
@@ -215,13 +207,13 @@ struct DefaultMixToggle: View {
             if arrives { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
         }
         .disabled(arrives && model.newAppMixes.count <= 1)
-        let plays = model.isMainMix(mix)
+        let plays = model.playsEverythingElse(mix)
         Button {
-            model.setMainMix(mix, !plays)
+            model.setPlaysEverythingElse(mix, !plays)
         } label: {
             if plays { Label("Everything else plays here", systemImage: "checkmark") } else { Text("Everything else plays here") }
         }
-        .disabled(plays && model.mainMixes.count <= 1)
+        .disabled(plays && model.everythingElseMixes.count <= 1)
     }
 }
 
@@ -249,43 +241,6 @@ struct NewAppMixesMenu: View {
                 .truncationMode(.tail)
         }
         .help("The mixes applications that start playing without a rule arrive in (one strip in each, the same chain) – several can be chosen")
-    }
-}
-
-/// Where new applications come from (the system output, all interfaces, one device), as a menu
-/// that looks like the outputs' menus.
-struct CaptureSourceMenu: View {
-    @Environment(RouterModel.self) private var model
-
-    var body: some View {
-        Menu {
-            item(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"), uid: "")
-            item(String(localized: "All interfaces (every app, wherever it plays)"), uid: RouterModel.captureAllDevices)
-            Divider()
-            ForEach(model.audioState.devices) { device in item(device.name, uid: device.uid) }
-        } label: {
-            Text(title).font(.callout)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
-        .help("Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
-    }
-
-    private func item(_ title: String, uid: String) -> some View {
-        Button {
-            model.captureUID = uid
-        } label: {
-            if model.captureUID == uid { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
-    }
-
-    private var title: String {
-        if model.captureUID.isEmpty {
-            return model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output")
-        }
-        if model.capturesAllDevices { return String(localized: "All interfaces") }
-        return model.captureDevice?.name ?? String(localized: "– device not connected –")
     }
 }
 

@@ -24,7 +24,7 @@ final class UndoHistory {
         var inputMixes: [InputMix]
         var sourceChains: [SourceChain]
         var sourceInputGains: [String: Double]
-        var defaultMixID: UUID?
+        var newAppMixIDs: [UUID]
 
         /// Without the plugins' own saved states.
         var comparable: State {
@@ -46,7 +46,7 @@ final class UndoHistory {
                 return String(localized: "Effects")
             }
             if eqProfiles != old.eqProfiles { return String(localized: "EQ") }
-            if inputMixes != old.inputMixes || defaultMixID != old.defaultMixID || sourceInputGains != old.sourceInputGains {
+            if inputMixes != old.inputMixes || newAppMixIDs != old.newAppMixIDs || sourceInputGains != old.sourceInputGains {
                 return String(localized: "Mixer")
             }
             if routes != old.routes { return String(localized: "Routing") }
@@ -85,8 +85,6 @@ final class UndoHistory {
 
     var canUndo: Bool { manager.canUndo || pendingStep.isPending }
     var canRedo: Bool { manager.canRedo }
-    var undoName: String { manager.undoActionName }
-    var redoName: String { manager.redoActionName }
 
     func undo() {
         stepNow()
@@ -160,7 +158,7 @@ extension RouterModel {
         UndoHistory.State(device: selectedUID, routes: routes, pairVolumes: pairVolumes, pairEffects: pairEffects,
                           chainBypassed: chainBypassed, chainAutoGain: chainAutoGain, eqProfiles: eqProfiles,
                           inputMixes: inputMixes, sourceChains: sourceChains, sourceInputGains: sourceInputGains,
-                          defaultMixID: defaultMixID)
+                          newAppMixIDs: mixerState.newAppMixIDs)
     }
 
     /// Sets the setup back to `state`; only what differs is set (each part sets up its own
@@ -193,7 +191,7 @@ extension RouterModel {
         changeMixes {
             if sourceChains != chains { sourceChains = chains }
             if inputMixes != state.inputMixes { inputMixes = state.inputMixes }
-            if defaultMixID != state.defaultMixID { defaultMixID = state.defaultMixID }
+            if mixerState.newAppMixIDs != state.newAppMixIDs { mixerState.newAppMixIDs = state.newAppMixIDs }
         }
     }
 }

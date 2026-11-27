@@ -240,8 +240,8 @@ final class RouterModel {
     func mixesChanged() {
         refreshFeedbackInputs()
         guard !changingMixes else { return }
-        // A main mix that plays what plays in no mix of its own, whatever changed (a mix removed).
-        ensureMainMix()
+        // Everything else plays in a mix, whatever changed (a mix removed).
+        ensureEverythingElse()
         if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
@@ -394,7 +394,7 @@ final class RouterModel {
             return mix
         }
         mixerState.mixesLoaded = true
-        ensureMainMix()
+        ensureEverythingElse()
     }
 
     func scheduleMixesSave() {
@@ -902,20 +902,7 @@ final class RouterModel {
     /// in `inputMixes`).
     static let mixChainBase = EffectEngine.mixChainBase
 
-    /// The mix new applications go to (without a rule of their own); nil: the stereo mix, which
-    /// takes whatever plays in no mix. Another mix gets each application that starts playing
-    /// (as the stereo mix would take it) as a source of its own.
-    var defaultMixID: UUID? {
-        get { mixerState.defaultMixID }
-        set {
-            mixerState.defaultMixID = newValue
-            defaults.set(mixerState.defaultMixID?.uuidString, forKey: Keys.defaultMixID)
-            // New applications come here (and only here).
-            mixerState.newAppMixIDs = newValue.map { [$0] } ?? []
-        }
-    }
-
-    // MARK: The main mix
+    // MARK: Devices that play
 
     /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
     var deviceLastHeard: [String: Date] = [:]

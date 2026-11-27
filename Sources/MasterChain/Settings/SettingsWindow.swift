@@ -58,7 +58,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var keywords: [String] {
         switch self {
         case .general: ["login", "launch", "start", "volume keys", "menu", "anmeldung", "start", "lautstärketasten", "menü"]
-        case .audio: ["interface", "device", "output", "capture", "stereo mix", "main mix", "hauptmix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
+        case .audio: ["interface", "device", "output", "capture", "stereo mix", "everything else", "alles andere", "new applications", "neue programme", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten", "lufs", "loudness", "lautheit"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]

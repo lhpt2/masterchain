@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- No more “main mix”: what plays in no mix of its own (“Everything else”, explained in its
+  tooltips) plays in the mixes it is routed to; new applications arrive in the mixes chosen for
+  them. Any mix can be docked on the mixer's left with the pin on it. Where audio is redirected
+  from is chosen in the menu bar (and Settings), no longer in the mixer. The menu's routing
+  presets act on the mixes that play everything else.
+- Tidied: code and translations nothing used any more were removed.
 - Effects window: the gain staging switch is no longer in the title bar (it stays next to the
   chain's menu and in Settings).
 - “Everything else” and “new applications” apart, both for several mixes: what plays in no mix

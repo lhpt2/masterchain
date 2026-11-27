@@ -82,14 +82,6 @@ extension StereoRouter {
         }
     }
 
-    func removeListeners() {
-        for listener in listeners {
-            var address = listener.address
-            AudioObjectRemovePropertyListenerBlock(listener.object, &address, .main, listener.block)
-        }
-        listeners.removeAll()
-    }
-
     /// Watches what the tap and aggregate device were built for: the interfaces' sample rate
     /// and channels, and the tap's format. Also watches for overloads right after starting.
     func observeFormatChanges(outputDeviceUID: String) {

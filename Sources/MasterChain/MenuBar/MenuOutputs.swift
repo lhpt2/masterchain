@@ -98,8 +98,8 @@ struct RoutingView: View {
                 // The same switch as in the routing matrix.
                 StereoLinkButton(unlinked: $singleChannels)
                     .controlSize(.small)
-                // Where the main mix plays.
-                Menu("Main mix") {
+                // Where the mixes that play everything else play.
+                Menu("Everything else") {
                     Button("On all pairs (1/2, 3/4, …)") { model.apply(.stereoAllPairs) }
                     Button("Only on 1/2") { model.apply(.firstPairOnly) }
                     Button("Mono (L+R) on all") { model.apply(.monoAll) }

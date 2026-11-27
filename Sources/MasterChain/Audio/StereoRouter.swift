@@ -160,7 +160,7 @@ final class StereoRouter {
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
         let gains = sources.map { sourceInputGains[$0.chainKey] ?? 1 }
         mc_engine_set_source_gains(rustEngine, gains, gains.count)
-        // The engine's own sum of the main tap plays nowhere: the main mix plays it (as a source).
+        // The engine's own sum of the main tap plays nowhere: the mixes play it ("Everything else", a source).
         mc_engine_set_main_gain(rustEngine, 0)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
         for mixIndex in 0...Int(MC_MAX_MIXES) {

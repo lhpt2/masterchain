@@ -236,7 +236,7 @@ struct InputMixerView: View {
                 }
                 Spacer(minLength: 0)
                 // How mixes work: a tooltip, not a paragraph in the bar.
-                InfoBadge(text: Text("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own."))
+                InfoBadge(text: Text("Applications in a mix play only through it. What plays in no mix of its own (“Everything else”) plays in the mixes it is routed to (input matrix, a screen marks them). Applications that start playing without a rule arrive in the mixes chosen for them (a tray marks them; Settings → Mixer, rules, input matrix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own. The pin on a mix docks it on the left."))
                 // The less used options.
                 Menu {
                     Toggle("Show the outputs as strips", isOn: Bindable(model.mixerState).mixerShowsOutputs)
@@ -255,19 +255,17 @@ struct InputMixerView: View {
                 .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
             }
             GeometryReader { geo in
-            // All mixes side by side in their order – the stereo mix among them, a mix like the
-            // others (it takes what plays in no other mix) – and the outputs.
-            // The mix new applications go to: docked on the left (unless switched off), the
-            // others scroll beside it.
+            // All mixes side by side in their order, and the outputs. A mix pinned (its pin): docked
+            // on the left, the others scroll beside it.
             HStack(alignment: .top, spacing: 10) {
-            if model.mixerState.mixerDocksDefaultMix {
-                MixerMixGroup(id: model.defaultMix)
+            if let docked = model.dockedMix {
+                MixerMixGroup(id: docked)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.bottom, 8)
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
-                    ForEach(model.mixerOrder.filter { !(model.mixerState.mixerDocksDefaultMix && $0 == model.defaultMix) }, id: \.self) { id in
+                    ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
                         MixerMixGroup(id: id)
                     }
                     if model.mixerState.mixerShowsOutputs {

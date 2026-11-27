@@ -350,14 +350,6 @@ extension StereoRouter {
         return (inputs, tapChannelsPtr.pointee, appTapCountPtr.pointee, captures, tapLayoutVerified)
     }
 
-    func destroyAppTaps() {
-        for tap in appTaps where tap.id != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap.id) }
-        appTaps = []
-        dormantTargets = [:]
-        appTapCountPtr.pointee = 0
-        appCountPtr.pointee = 0
-    }
-
     /// Sets a tap's description anew (its processes change live).
     static func update(tap: AudioObjectID, _ description: CATapDescription) -> Bool {
         var address = CA.address(kAudioTapPropertyDescription)

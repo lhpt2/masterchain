@@ -155,19 +155,25 @@ extension RouterModel {
     }
 
     /// The mix new applications go to (the stereo mix when the one chosen is gone).
-    var defaultMix: UUID {
-        newAppMixes.first ?? UUID()
+    /// The mix docked on the mixer's left, if it is there.
+    var dockedMix: UUID? {
+        mixerState.dockedMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil }
     }
 
     /// The mixes applications that start playing (without a rule) arrive in, in the mixer's
     /// order – one at least (the stored choice, else the first mix).
     var newAppMixes: [UUID] {
-        let chosen = Set(mixerState.newAppMixIDs.isEmpty ? defaultMixID.map { [$0] } ?? [] : mixerState.newAppMixIDs)
+        let chosen = Set(mixerState.newAppMixIDs)
         let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
         return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
     }
 
     func isNewAppMix(_ id: UUID) -> Bool { newAppMixes.contains(id) }
+
+    /// What "Everything else" is (its tooltips).
+    static var everythingElseHelp: String {
+        String(localized: "Everything else: what plays in no mix of its own – system sounds and alerts, background processes, applications without a strip in any mix (not the ones a rule leaves out of MasterChain). It plays in every mix it is routed to (input matrix), as it is.")
+    }
 
     /// New applications into a mix too, or not any more (not out of the last one).
     func setNewAppMix(_ id: UUID, _ on: Bool) {
@@ -182,35 +188,35 @@ extension RouterModel {
     /// The mixes that play everything else (what plays in no mix of its own, as it is: no strip,
     /// unity gain) – one at least; "Everything else" can be routed into several (input matrix, a
     /// mix's menu). Where new applications arrive is chosen apart (`newAppMixes`).
-    var mainMixes: [UUID] {
+    var everythingElseMixes: [UUID] {
         inputMixes.filter { $0.sources.contains { $0.kind == .others } }.map(\.id)
     }
 
-    func isMainMix(_ id: UUID) -> Bool {
+    func playsEverythingElse(_ id: UUID) -> Bool {
         inputMixes.first { $0.id == id }?.sources.contains { $0.kind == .others } ?? false
     }
 
     /// Everything else into a mix, or out of it (not out of the last one).
-    func setMainMix(_ id: UUID, _ on: Bool) {
+    func setPlaysEverythingElse(_ id: UUID, _ on: Bool) {
         if on {
-            guard !isMainMix(id) else { return }
+            guard !playsEverythingElse(id) else { return }
             updateMix(id) { $0.sources.insert(MixSource(kind: .others), at: 0) }
         } else {
-            guard isMainMix(id), mainMixes.count > 1 else { return }
+            guard playsEverythingElse(id), everythingElseMixes.count > 1 else { return }
             updateMix(id) { $0.sources.removeAll { $0.kind == .others } }
         }
-        ensureMainMix()
+        ensureEverythingElse()
     }
 
     /// There is always a mix, and everything else plays in one at least.
-    func ensureMainMix() {
-        guard mixerState.mixesLoaded, !mixerState.ensuringMainMix else { return }
-        mixerState.ensuringMainMix = true
-        defer { mixerState.ensuringMainMix = false }
+    func ensureEverythingElse() {
+        guard mixerState.mixesLoaded, !mixerState.ensuringEverythingElse else { return }
+        mixerState.ensuringEverythingElse = true
+        defer { mixerState.ensuringEverythingElse = false }
         // The first one plays on all outputs.
         if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
-        if mainMixes.isEmpty {
-            updateMix(defaultMix) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        if everythingElseMixes.isEmpty {
+            if let first = inputMixes.first?.id { updateMix(first) { $0.sources.insert(MixSource(kind: .others), at: 0) } }
         }
     }
 
@@ -254,7 +260,7 @@ extension RouterModel {
     }
 
     func removeMix(_ id: UUID) {
-        // The last mix stays (there is always a main mix).
+        // The last mix stays (there is always a mix).
         guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
         // Routes that played this mix go off; later mixes move up one place.
         let shifted = routes.removingMix(at: index)
@@ -271,7 +277,7 @@ extension RouterModel {
             Log.model.note("not adding %@: it would feed back", kind.key)
             return
         }
-        if kind == .others { return setMainMix(mix, true) }
+        if kind == .others { return setPlaysEverythingElse(mix, true) }
         updateMix(mix) { $0.add(MixSource(kind: kind)) }
         if case .app = kind { return }
         checkInputAccess()
@@ -319,8 +325,8 @@ extension RouterModel {
         }
     }
 
-    /// The applications playing now that are in no mix (they play in "Everything else" of the
-    /// main mix), each with an ID that stays the same per application.
+    /// The applications playing now that are in no mix (they play in "Everything else"), each
+    /// with an ID that stays the same per application.
     func appsInNoMix() -> [MixSource] {
         // Playing to the output that is captured (not only to a MasterChain device, as a browser
         // whose tabs all play there). (Capturing every interface: wherever they play.)
@@ -367,7 +373,7 @@ extension RouterModel {
     func removeSource(_ source: UUID, from mix: UUID) {
         // Everything else: out of a mix only while another one plays it.
         if inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source })?.kind == .others {
-            return setMainMix(mix, false)
+            return setPlaysEverythingElse(mix, false)
         }
         updateMix(mix) { $0.sources.removeAll { $0.id == source } }
     }
@@ -383,7 +389,7 @@ extension RouterModel {
     /// did something.
     @discardableResult
     func dropInMixer(_ items: [String], on target: UUID?) -> Bool {
-        let target = target ?? defaultMix
+        let target = target ?? everythingElseMixes.first ?? inputMixes.first?.id ?? UUID()
         // A mix dragged by its strip's top: before the mix it is dropped on.
         if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
            let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {

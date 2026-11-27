@@ -159,7 +159,7 @@ struct AudioGraphView: View {
             for source in mix.sources where source.kind != .others { add(source, in: mix.id) }
         }
         var sources = order.compactMap { byKey[$0] }
-        // Applications that play in no mix of their own (in "Everything else" of the main mix):
+        // Applications that play in no mix of their own (in "Everything else"):
         // there to drag into a mix.
         for source in model.appsInNoMix() where byKey[source.kind.key] == nil {
             sources.append(GraphSource(kind: source.kind, memberships: []))
@@ -203,8 +203,8 @@ private struct NodeBox<Icon: View>: View {
     let subtitle: String
     var color: Color?
     var targeted = false
-    /// The main mix: a lock and a stronger frame.
-    var permanent = false
+    /// A mix new applications arrive in: marked.
+    var newApps = false
     /// A double-click on the title renames it (a mix, a MasterChain device).
     var rename: (() -> Void)?
     @ViewBuilder let icon: () -> Icon
@@ -221,21 +221,21 @@ private struct NodeBox<Icon: View>: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if permanent {
-                Image(systemName: "lock.fill")
+            if newApps {
+                Image(systemName: "tray.and.arrow.down.fill")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .help("The main mix: applications without a rule arrive here, and everything else plays here")
+                    .help("Applications that start playing without a rule arrive here")
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .windowBackgroundColor)))
-        .background(RoundedRectangle(cornerRadius: 8).fill((color ?? Color.secondary).opacity(permanent ? 0.12 : 0)))
+        .background(RoundedRectangle(cornerRadius: 8).fill((color ?? Color.secondary).opacity(newApps ? 0.12 : 0)))
         .overlay(RoundedRectangle(cornerRadius: 8)
-            .stroke(targeted ? Color.accentColor : (color ?? Color.secondary).opacity(permanent ? 0.9 : 0.5),
-                    lineWidth: targeted ? 2.5 : (permanent ? 2 : 1)))
+            .stroke(targeted ? Color.accentColor : (color ?? Color.secondary).opacity(newApps ? 0.9 : 0.5),
+                    lineWidth: targeted ? 2.5 : (newApps ? 2 : 1)))
         .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
         .anchorPreference(key: NodeBoundsKey.self, value: .bounds) { [id: $0] }
     }
@@ -341,8 +341,8 @@ private struct MixNode: View {
     let mix: InputMix
     @State private var targeted = false
 
-    /// The main mix (applications arrive here, everything else plays here).
-    private var isMain: Bool { model.isNewAppMix(mix.id) }
+    /// New applications arrive here.
+    private var arrivesNewApps: Bool { model.isNewAppMix(mix.id) }
 
     private func renameMix() {
         if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
@@ -353,10 +353,10 @@ private struct MixNode: View {
     var body: some View {
         let chain = model.mixChain(of: mix.id)
         NodeBox(id: "mix:" + mix.id.uuidString, title: title,
-                subtitle: isMain ? String(localized: "Main mix · \(model.effectsLine(chain))") : model.effectsLine(chain),
-                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, permanent: isMain,
+                subtitle: model.effectsLine(chain),
+                color: chain.flatMap { model.pairColor($0) }, targeted: targeted, newApps: arrivesNewApps,
                 rename: renameMix) {
-            Image(systemName: isMain ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
+            Image(systemName: model.playsEverythingElse(mix.id) ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
         }
         .draggable(GraphDrag.mixPrefix + mix.id.uuidString)
         .dropDestination(for: String.self) { items, _ in

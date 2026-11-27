@@ -95,7 +95,7 @@ struct VerticalFader: View {
     let range: ClosedRange<Double>
     /// What it sets (the tooltip, after the value).
     var help: Text = Text(verbatim: "")
-    /// Whose level it is, for VoiceOver ("Main mix"); empty: "Level".
+    /// Whose level it is, for VoiceOver ("Music"); empty: "Level".
     var name: String = ""
     /// A desk's fader cap (mixes, stereo mix) with its line in this color; nil: a plain one.
     var retroAccent: Color? = nil

@@ -3,10 +3,7 @@
 /* Menu */
 "Outputs" = "Ausgänge";
 "Presets" = "Vorlagen";
-"Stereo on all pairs (1/2, 3/4, …)" = "Stereo auf alle Ausgangspaare (1/2, 3/4, …)";
-"Only 1/2" = "Nur 1/2";
 "Mono (L+R) on all" = "Mono (L+R) auf alle";
-"All off" = "Alle aus";
 "Off" = "Aus";
 "Output %lld" = "Ausgang %lld";
 "Launch at login" = "Bei Anmeldung starten";
@@ -50,7 +47,6 @@
 "Signal flow: routing → effects (top to bottom) → volume" = "Signalfluss: Routing → Effekte (von oben nach unten) → Lautstärke";
 "Add effect" = "Effekt hinzufügen";
 "10-band EQ" = "10-Band-EQ";
-"No effects on this pair." = "Keine Effekte auf diesem Ausgangspaar.";
 "Bypass" = "Ein/Aus (Bypass)";
 "Move up" = "Nach oben";
 "Move down" = "Nach unten";
@@ -301,7 +297,6 @@
 "Chain – bypassed" = "Kette – überbrückt";
 
 /* Input mixer */
-"Input Mixer" = "Eingangsmixer";
 "New mix" = "Neuer Mix";
 "Mix %lld" = "Mix %lld";
 "MasterChain is stopped: the mixes play once it runs." = "MasterChain ist gestoppt: Die Mixe spielen, sobald es läuft.";
@@ -331,7 +326,6 @@
 "Muted – click to hear it" = "Stumm – klicken zum Hören";
 "Add a running application or inputs of the interface" = "Eine laufende App oder Eingänge des Interfaces hinzufügen";
 "Mixer sources" = "Mixer-Quellen";
-"Effect chains of the input mixer's sources" = "Effektketten der Quellen des Eingangsmixers";
 "Input mixer…" = "Eingangsmixer …";
 "Add an effect (or double-click here)" = "Effekt hinzufügen (oder hier doppelklicken)";
 "Add effect…" = "Effekt hinzufügen …";
@@ -380,7 +374,6 @@
 "%lld FX" = "%lld FX";
 "Distinct colors automatically" = "Farben automatisch unterscheidbar";
 "Color of %@" = "Farbe von %@";
-"Audio Graph" = "Audio-Graph";
 "Graph…" = "Graph …";
 "Audio graph: sources → mixes → outputs; drag to reroute" = "Audio-Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
 "Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Dragged onto each other once more, two connected nodes come apart. Right-click a node to take connections away, double-click it for its effects." = "Ziehe eine Quelle auf einen Mix, um sie dorthin zu verschieben (⌥: zusätzlich hinzufügen), einen Mix auf Ausgänge, um ihn dort zu spielen. Zwei verbundene Knoten noch einmal aufeinander gezogen: Die Verbindung löst sich. Rechtsklick auf einen Knoten nimmt Verbindungen weg, Doppelklick öffnet seine Effekte.";
@@ -391,7 +384,6 @@
 "Off outputs %@" = "Nicht auf Ausgängen %@";
 "%@ plays on %@ – click: off" = "%@ spielt auf %@ – Klick: aus";
 "Input mixer" = "Eingangsmixer";
-"Routing Matrix" = "Routing-Matrix";
 "Matrix" = "Matrix";
 "The routing as a matrix: sources down, output channels across (swap left and right there too)" = "Das Routing als Matrix: Quellen untereinander, Ausgangskanäle nebeneinander (dort auch links und rechts tauschen)";
 "Swap left and right of %@" = "Links und rechts von %@ tauschen";
@@ -523,7 +515,6 @@
 "Delete the rule" = "Regel löschen";
 "Choose an application" = "App auswählen";
 "Overview" = "Übersicht";
-"Overview…" = "Übersicht…";
 "Overview: columns of plugins with their graphics, the mixer below" = "Übersicht: Spalten mit Plugins und ihrer Grafik, darunter der Mixer";
 "Plugins" = "Plugins";
 "Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu." = "Effekte hierher ziehen (aus dem Mixer, dem Effektfenster oder einer anderen Spalte) oder über das Menü einer Spalte hinzufügen.";
@@ -671,7 +662,6 @@
 "Plugin latency (longest chain)" = "Plugin-Latenz (längste Kette)";
 "These plugins delay the sound themselves (lookahead, linear phase …). For the lowest latency, choose their low-latency setting or bypass them." = "Diese Plugins verzögern den Klang selbst (Lookahead, linearphasig …). Für die geringste Latenz ihre Low-Latency-Einstellung wählen oder sie umgehen.";
 "Real-time" = "Echtzeit";
-"Single views" = "Einzelansichten";
 "Meters refresh" = "Pegelanzeigen auffrischen";
 "Plugin graphics at most" = "Plugin-Grafiken höchstens";
 "%lld fps" = "%lld fps";
@@ -688,36 +678,20 @@
 "Link the fader with this source's linked faders in the other mixes" = "Den Fader mit den verknüpften Fadern dieser Quelle in den anderen Mixen verknüpfen";
 "Nothing" = "Nichts";
 "New applications go to" = "Neue Apps kommen in";
-"Applications that start playing (without a rule of their own) come to this mix" = "Apps, die (ohne eigene Regel) zu spielen beginnen, kommen in diesen Mix";
 "New applications come here" = "Neue Apps kommen hierher";
-"Dock that mix on the mixer's left" = "Diesen Mix links im Mixer andocken";
 "Docked on the mixer's left (click: among the other mixes)" = "Links im Mixer angedockt (Klick: zwischen den anderen Mixen)";
-"Among the other mixes (click: dock it on the mixer's left)" = "Zwischen den anderen Mixen (Klick: links im Mixer andocken)";
 "Plays your Mac's sound on several outputs of an audio interface at the same time – in mixes, with an effect chain and volume per output pair." = "Spielt den Klang deines Macs gleichzeitig auf mehreren Ausgängen eines Audio-Interfaces – in Mixen, mit Effektkette und Lautstärke pro Ausgangspaar.";
-"What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the main mix." = "Was MasterChain mit einer App eigens macht: sie aus MasterChain herauslassen (sie spielt wie ohne), oder sie in einen Mix legen, sobald sie spielt – auf Wunsch mit einer gespeicherten Kette. Eine Regel greift bei jedem Start der App einmal, von Hand herausgenommen bleibt sie draußen. Apps ohne Regel kommen in den Hauptmix.";
 "All other applications" = "Alle anderen Apps";
-"The main mix: applications that start playing without a rule of their own come here (also in Settings → Mixer)" = "Der Hauptmix: Apps, die ohne eigene Regel zu spielen beginnen, kommen hierher (auch in Einstellungen → Mixer)";
 "Leave out of MasterChain" = "Aus MasterChain herauslassen";
-"Effect chains of the mixes (on the sum of their sources, before their pan and fader)" = "Effektketten der Mixe (auf der Summe ihrer Quellen, vor Panorama und Fader)";
-"Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own." = "Apps in einem Mix spielen nur durch ihn; was in keinem anderen Mix spielt, spielt im Hauptmix. Apps ohne Regel kommen im Hauptmix an (markiert; Einstellungen → Mixer, Regeln). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene.";
-"Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain" = "Woher neue Apps kommen: die Apps auf dem Systemausgang (folgt Systemeinstellungen → Ton), die Apps auf allen Interfaces, oder die auf einem Gerät – z. B. BlackHole, damit nur sie durch MasterChain gehen";
 "Output pairs the mix plays on – through their effect chains" = "Ausgangspaare, auf denen der Mix spielt – durch ihre Effektketten";
 "What these outputs play: the mixes (through the outputs' effect chain)" = "Was diese Ausgänge spielen: die Mixe (durch die Effektkette der Ausgänge)";
-"Main mix" = "Hauptmix";
 "Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different" = "Nicht gewählte Farben werden gleichmäßig auf alle Ausgangspaare und Mixe verteilt, damit jedes anders aussieht";
 "Where new applications come from" = "Woher neue Apps kommen";
-"Applications, inputs and MasterChain devices into the mixes (an application in no mix plays in the main mix; the tray marks the main mix, where applications without a rule arrive)." = "Apps, Eingänge und MasterChain-Geräte in die Mixe (eine App in keinem Mix spielt im Hauptmix; das Ablage-Symbol markiert den Hauptmix, in dem Apps ohne Regel ankommen).";
-"Main mix: applications without a rule arrive here" = "Hauptmix: Apps ohne Regel kommen hier an";
 "New applications come from" = "Neue Apps kommen von";
-"The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name." = "Der Hauptmix: Apps, die ohne eigene Regel zu spielen beginnen, kommen dort an (auch im Regelfenster). Woher sie kommen (Systemausgang, alle Interfaces, ein Gerät), steht unter seinem Namen.";
 
 "The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right." = "Die Mixe auf die Ausgänge, durch deren Ketten. Ein Klick routet links und rechts zusammen (wie sie sind oder vertauscht; nochmal: aus); mit „Stereopaare entkoppeln“ (offene Kette) nur diesen Punkt. Beide Seiten auf einem Kanal: L+R. ⇄ tauscht links und rechts eines Paars.";
 "Everything else" = "Alles andere";
 "Everything that plays in no mix of its own (applications that are no source anywhere, system sounds)" = "Alles, was in keinem eigenen Mix spielt (Apps, die nirgends Quelle sind, Systemklänge)";
-"Main tap" = "Hauptabgriff";
-"Main tap (mono)" = "Hauptabgriff (mono)";
-"Main mix · %@" = "Hauptmix · %@";
-"The main mix: applications without a rule arrive here, and everything else plays here" = "Der Hauptmix: Apps ohne Regel kommen hier an, und alles andere spielt hier";
 "Muted" = "Stumm";
 "Solo: only the soloed mixes play" = "Solo: Nur die Mixe auf Solo spielen";
 "On all pairs (1/2, 3/4, …)" = "Auf allen Ausgangspaaren (1/2, 3/4, …)";
@@ -820,7 +794,6 @@
 "Everything else plays here" = "Alles andere spielt hier";
 "Into" = "In";
 "Applications that start playing without a rule arrive here" = "Programme, die ohne Regel zu spielen beginnen, landen hier";
-"Applications that start playing without a rule arrive here too" = "Programme, die ohne Regel zu spielen beginnen, landen auch hier";
 "Everything else (what plays in no mix of its own) plays in %@ – click: out" = "Alles andere (was in keinem eigenen Mix spielt) spielt in %@ – Klick: heraus";
 "Everything else (what plays in no mix of its own) into %@ as well" = "Alles andere (was in keinem eigenen Mix spielt) auch in %@";
 "The mixes applications that start playing without a rule arrive in (one strip in each, the same chain) – several can be chosen" = "Die Mixe, in denen Programme landen, die ohne Regel zu spielen beginnen (je ein Kanalzug, dieselbe Kette) – mehrere wählbar";
@@ -829,3 +802,9 @@
 "New applications arrive in one mix at least – mark another mix first" = "Neue Programme landen in mindestens einem Mix – markiere zuerst einen anderen Mix";
 "New applications arrive in %@ – click: not any more" = "Neue Programme landen in %@ – Klick: nicht mehr";
 "New applications arrive in %@ as well" = "Neue Programme landen auch in %@";
+"What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the mixes chosen for them below." = "Was MasterChain mit einem Programm von selbst macht: es aus MasterChain herauslassen (es spielt wie ohne MasterChain) oder es in einen Mix legen, sobald es spielt – auf Wunsch mit einer gespeicherten Kette. Eine Regel greift einmal bei jedem Start des Programms; nimmst du es von Hand aus dem Mix, bleibt das so. Programme ohne Regel kommen in die unten gewählten Mixe.";
+"Applications in a mix play only through it. What plays in no mix of its own (“Everything else”) plays in the mixes it is routed to (input matrix, a screen marks them). Applications that start playing without a rule arrive in the mixes chosen for them (a tray marks them; Settings → Mixer, rules, input matrix). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own. The pin on a mix docks it on the left." = "Programme in einem Mix spielen nur über ihn. Was in keinem eigenen Mix spielt („Alles andere“), spielt in den Mixen, in die es geleitet ist (Eingangsmatrix, ein Bildschirm markiert sie). Programme, die ohne Regel zu spielen beginnen, landen in den für sie gewählten Mixen (eine Ablage markiert sie; Einstellungen → Mixer, Regeln, Eingangsmatrix). Die Effektkette einer Quelle teilen sich ihre Mixe (sie läuft einmal), außer ein Mix gibt ihr eine eigene. Der Pin an einem Mix dockt ihn links an.";
+"Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip." = "Programme, Eingänge und MasterChain-Geräte in die Mixe. „Neue Programme“: die Mixe, in denen Programme ohne Regel landen (mehrere; die Ablage markiert sie). „Alles andere“: was in keinem eigenen Mix spielt – Systemklänge, Programme ohne Kanalzug.";
+"Everything else: what plays in no mix of its own – system sounds and alerts, background processes, applications without a strip in any mix (not the ones a rule leaves out of MasterChain). It plays in every mix it is routed to (input matrix), as it is." = "Alles andere: was in keinem eigenen Mix spielt – Systemklänge und Hinweistöne, Hintergrundprozesse, Programme ohne Kanalzug in irgendeinem Mix (nicht die, die eine Regel aus MasterChain herausnimmt). Es spielt unverändert in jedem Mix, in den es geleitet ist (Eingangsmatrix).";
+"Effect chain of everything else (what plays in no mix of its own)" = "Effektkette von „Alles andere“ (was in keinem eigenen Mix spielt)";
+"Dock on the mixer's left: it stays in view while the others scroll" = "Links im Mixer andocken: Er bleibt sichtbar, während die anderen scrollen";

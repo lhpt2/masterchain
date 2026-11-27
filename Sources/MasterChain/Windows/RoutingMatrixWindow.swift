@@ -64,7 +64,7 @@ struct RoutingMatrixView: View {
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Input routing").font(.headline)
-                    Text("Applications, inputs and MasterChain devices into the mixes (an application in no mix plays in the main mix; the tray marks the main mix, where applications without a rule arrive).")
+                    Text("Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     InputMatrix()
                     Divider()
@@ -170,12 +170,12 @@ struct InputMatrix: View {
                             .truncationMode(.middle)
                     }
                     .frame(width: labelWidth, alignment: .leading)
-                    .help(feedback ? Text("This input is a loopback device's (BlackHole, a MasterChain device …) that MasterChain also plays on: it would feed MasterChain back into itself, so it stays silent. Take it out, or the device out of the combined interfaces.") : Text(""))
+                    .help(kind == .others ? Text(RouterModel.everythingElseHelp) : feedback ? Text("This input is a loopback device's (BlackHole, a MasterChain device …) that MasterChain also plays on: it would feed MasterChain back into itself, so it stays silent. Take it out, or the device out of the combined interfaces.") : Text(""))
                     ForEach(model.inputMixes.indices, id: \.self) { index in
                         let mix = model.inputMixes[index]
                         let on = mix.sources.contains { $0.kind.key == kind.key }
                         // Everything else stays in one mix at least.
-                        let lastMain = kind == .others && on && model.mainMixes.count <= 1
+                        let lastMain = kind == .others && on && model.everythingElseMixes.count <= 1
                         cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index),
                                    blocked: (feedback && !on) || lastMain) {
                             if on {

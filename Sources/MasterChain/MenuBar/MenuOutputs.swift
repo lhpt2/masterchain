@@ -140,16 +140,29 @@ struct RoutingView: View {
     private static let mixesInMenu = 6
     /// The menu's matrix: a column per mix (its name once, above all pairs), the pairs' labels
     /// before it.
-    private static let column: CGFloat = 48
     private static let labelWidth: CGFloat = 44
-    /// Up to this wide, the pair's volume fits beside its matrix.
-    private static let matrixBesideVolume: CGFloat = 250
+    /// The menu's content width (see `ContentView`) and the room the volume needs beside the
+    /// matrix.
+    private static let menuWidth: CGFloat = 442
+    private static let volumeWidth: CGFloat = 158
+    private static let minColumn: CGFloat = 48
+    private static let maxColumn: CGFloat = 96
 
     private var shownPairs: Int { (shownChannels + 1) / 2 }
     private var mixCount: Int { min(model.inputMixes.count, Self.mixesInMenu) }
-    private var matrixWidth: CGFloat { Self.labelWidth + CGFloat(mixCount) * Self.column }
     /// Where the cards' matrices start (their padding and color bar).
     private var cardLeading: CGFloat { 6 + (model.audioState.colorCodePairs ? 10 : 0) }
+    /// The room for the mixes' columns: with the volume beside, or the whole width.
+    private func room(beside: Bool) -> CGFloat {
+        Self.menuWidth - cardLeading - 6 - Self.labelWidth - (beside ? Self.volumeWidth : 0)
+    }
+    /// The volume beside the matrix while the columns fit at their smallest.
+    private var volumeBeside: Bool { CGFloat(mixCount) * Self.minColumn <= room(beside: true) }
+    /// The columns as wide as there is room (the names get it), within bounds.
+    private var column: CGFloat {
+        guard mixCount > 0 else { return Self.minColumn }
+        return min(Self.maxColumn, max(Self.minColumn, (room(beside: volumeBeside) / CGFloat(mixCount)).rounded(.down)))
+    }
 
     /// The mixes' names once, above all pairs; then one card per output pair: one line (two with
     /// unlinked stereo pairs) – its label, a cell per mix, its volume.
@@ -189,7 +202,7 @@ struct RoutingView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                .frame(width: Self.column)
+                .frame(width: column)
                 .help(Text(model.mixName(index)))
             }
             if model.inputMixes.count > Self.mixesInMenu {
@@ -204,7 +217,7 @@ struct RoutingView: View {
     private func pairCard(_ pair: Int) -> some View {
         let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
         let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
-        let beside = matrixWidth <= Self.matrixBesideVolume
+        let beside = volumeBeside
         return HStack(spacing: 0) {
             // The pair's color (when color coding is on).
             if model.audioState.colorCodePairs {
@@ -217,7 +230,7 @@ struct RoutingView: View {
                     if beside {
                         Spacer(minLength: 0)
                         PairVolumeControls(pair: pair)
-                            .frame(minWidth: 150, maxWidth: 200)
+                            .frame(minWidth: 150)
                     }
                 }
                 if !beside {
@@ -240,7 +253,7 @@ struct RoutingView: View {
         if singleChannels || channels.count < 2 {
             HStack(alignment: .top, spacing: 0) {
                 OutputMatrix(channels: channels.first!..<(channels.last! + 1), mixes: Array(0..<mixCount),
-                             cell: Self.column / 2, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
+                             cell: column / 2, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
             }
         } else {
             HStack(spacing: 0) {
@@ -273,7 +286,7 @@ struct RoutingView: View {
                     Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                 }
             }
-            .frame(width: Self.column, height: 22)
+            .frame(width: column, height: 22)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -12,7 +12,7 @@ version uses too.
 ## Unreleased
 
 - Menu bar outputs, much lower: the mixes' names once above all pairs (larger, up to two lines,
-  the full name in the tooltip); each pair one line – its label, a cell per mix (⇄: swapped),
+  their columns as wide as the menu allows, the full name in the tooltip); each pair one line – its label, a cell per mix (⇄: swapped),
   its volume beside (below with more than four mixes); with unlinked stereo pairs a line per
   channel. What a pair plays and its channels' names are in the card's tooltip.
 - Fixed: the menu bar hung for seconds when audio was set up anew while Core Audio's I/O thread

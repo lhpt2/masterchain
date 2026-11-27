@@ -1,0 +1,163 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// The outputs as strips (when shown): each pair with its effect chain, mute, volume and meters
+/// (after the volume) – what the outputs play, as at a desk's master section.
+struct OutputsGroup: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(model.chainPairs, id: \.self) { pair in
+                OutputStrip(pair: pair)
+            }
+        }
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(shape.fill(model.glassWindows ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.secondary.opacity(0.12))))
+        .overlay(shape.strokeBorder(
+            LinearGradient(colors: [Color.primary.opacity(0.35), Color.primary.opacity(0.12)], startPoint: .top, endPoint: .bottom),
+            lineWidth: 1.5))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+        // Its label in the frame's top edge, like a section of a desk (the strips keep the
+        // mixes' height, so the faders line up).
+        .overlay(alignment: .top) {
+            Label("Outputs", systemImage: "hifispeaker.2.fill")
+                .font(.system(size: 9, weight: .bold))
+                .textCase(.uppercase)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
+                .offset(y: -7)
+        }
+        .padding(.top, 4)
+    }
+}
+
+/// An output pair's strip: its chain, mute, volume (as the volume keys and the menu set it) and
+/// its meters.
+struct OutputStrip: View {
+    @Environment(RouterModel.self) private var model
+    let pair: Int
+
+    /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
+    private static let range: ClosedRange<Double> = -60...0
+
+    /// A stable ID for the strip's plugin views.
+    private var stripID: UUID {
+        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+    }
+
+    private func db(_ level: Double) -> Double {
+        level <= 0 ? Self.range.lowerBound : max(40 * log10(level), Self.range.lowerBound)
+    }
+
+    private func level(_ db: Double) -> Double {
+        db <= Self.range.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
+    }
+
+    var body: some View {
+        let volume = model.volume(for: pair)
+        let volumeDB = db(volume.level)
+        VStack(spacing: 4) {
+            StripHeader {
+                Image(systemName: "hifispeaker.2").resizable().scaledToFit()
+            } title: {
+                HStack(spacing: 2) {
+                    PairColorDot(pair: pair)
+                    Text(String(localized: "Outputs \(model.pairLabel(pair))"))
+                }
+            }
+            // What it plays, right below its name (like the stereo mix's capture menu).
+            PairSourcesMenu(pair: pair)
+
+            StripFXList(chainIndex: pair, effects: model.chain(for: pair), stripID: stripID, place: "mixer-out-\(pair)",
+                        rackHelp: Text("The outputs' effect chain in a window of its own (a column or a row)"),
+                        editorHelp: Text("The outputs' effect chain, in the effects window"),
+                        onRack: { model.showRack(pair: pair) },
+                        onEditor: { model.showEffectsEditor(pair: pair) }) {
+                EmptyView()
+            }
+
+            FaderHeightHandleIfLists()
+
+            MuteButton(muted: volume.muted) {
+                model.updateVolume(for: pair) { $0.muted.toggle() }
+            }
+
+            FaderArea {
+                VerticalFader(db: volumeDB, range: Self.range,
+                              help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
+                              retroAccent: model.pairColor(pair) ?? .red) { db in
+                    let new = level(db)
+                    model.updateVolume(for: pair) { $0.level = new }
+                }
+                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+                    let levels = model.outputMeters(pair)
+                    HStack(spacing: 2) {
+                        VerticalLevelMeter(level: levels.left, width: 6)
+                        VerticalLevelMeter(level: levels.right, width: 6)
+                    }
+                }
+                .frame(minHeight: 120)
+            }
+
+            DecibelText(db: volume.level <= 0 ? -.infinity : volumeDB)
+
+            Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
+                                 set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {
+                Text("Volume keys").font(.caption)
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
+            .help("The keyboard's volume keys change these outputs")
+        }
+        .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+    }
+}
+
+/// What an output pair plays: the stereo mix and the input mixes, each switched on or off here
+/// (the same as the mixes' outputs menus).
+struct PairSourcesMenu: View {
+    @Environment(RouterModel.self) private var model
+    let pair: Int
+
+    var body: some View {
+        Menu {
+            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                let on = mix.outputPairs.contains(pair)
+                Button {
+                    model.updateMix(mix.id) { mix in
+                        if on {
+                            mix.outputPairs.removeAll { $0 == pair }
+                            mix.pairRoutes[String(pair)] = nil
+                        } else {
+                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+                        }
+                    }
+                } label: {
+                    if on { Label(model.mixName(index), systemImage: "checkmark") } else { Text(model.mixName(index)) }
+                }
+            }
+        } label: {
+            Text(title).font(.caption).lineLimit(2)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("What these outputs play: the mixes (through the outputs' effect chain)")
+    }
+
+    private var title: String {
+        var names: [String] = []
+        for (index, mix) in model.inputMixes.enumerated() where mix.outputPairs.contains(pair) {
+            names.append(model.mixName(index))
+        }
+        return names.isEmpty ? String(localized: "Nothing") : names.joined(separator: ", ")
+    }
+}

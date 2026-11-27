@@ -1,0 +1,312 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// Whether MasterChain shows its icon in the Dock: while one of its main windows (effects,
+/// mixer) is open. Each window says when it opens and closes.
+@MainActor
+enum DockIcon {
+    private static var windows = Set<String>()
+
+    static func set(_ shown: Bool, for window: String) {
+        if shown { windows.insert(window) } else { windows.remove(window) }
+        NSApp.setActivationPolicy(windows.isEmpty ? .accessory : .regular)
+    }
+}
+
+/// The input mixer: mixes of running applications and the interface's inputs, each with its
+/// own levels and volume (each source with its own effect chain), in the style of REAPER's
+/// mixer: vertical channel strips, a mix's sources followed by its own strip.
+@MainActor
+final class InputMixerWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "Input Mixer"), autosaveName: "MasterChainInputMixer", dockKey: "mixer",
+                   size: NSSize(width: 900, height: 520)) { InputMixerView() }
+    }
+}
+
+/// Asks for a new name (a mix's, a MasterChain device's): the one typed, without spaces at its
+/// ends, or nil when cancelled.
+@MainActor
+func askForNewName(_ title: String, current: String, info: String? = nil) -> String? {
+    let alert = NSAlert()
+    alert.messageText = title
+    if let info { alert.informativeText = info }
+    let field = NSTextField(string: current)
+    field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+    alert.accessoryView = field
+    alert.addButton(withTitle: String(localized: "Rename"))
+    alert.addButton(withTitle: String(localized: "Cancel"))
+    alert.window.initialFirstResponder = field
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Asks for a MasterChain device's new name and renames it (empty: its default name).
+@MainActor
+func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterModel) {
+    if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
+                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+        model.renameMasterChainDevice(uid, to: new)
+    }
+}
+
+struct InputMixerView: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @State private var showsProcesses = false
+    /// In the overview: as high as the part it is given (its own window has a smallest size).
+    var embedded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let error = model.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // One line that never overlaps: the main actions, then the rest in a menu; texts
+            // shorten instead of running into each other.
+            HStack(alignment: .center, spacing: 10) {
+                Button {
+                    model.addMix()
+                } label: {
+                    Label("New mix", systemImage: "plus")
+                        .lineLimit(1)
+                }
+                .fixedSize()
+                .disabled(model.inputMixes.count >= InputMix.maxMixes)
+                // MasterChain's own devices (for browser tabs, apps' output settings): whether
+                // they are there.
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    // Only the ones that work (with outputs) count.
+                    let devices = MasterChainDevices.usable()
+                    let count = devices.count
+                    HStack(spacing: 4) {
+                        Menu {
+                            ForEach(devices, id: \.uid) { device in
+                                Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
+                            }
+                            if devices.isEmpty { Text("No MasterChain devices yet") }
+                            Divider()
+                            // More than the standard four, and removing those again.
+                            Button("Add a MasterChain device") { model.addMasterChainDevice() }
+                                .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
+                            let added = MasterChainDevices.existing().filter { MasterChainDevices.isAdded($0.uid) }
+                            if !added.isEmpty {
+                                Menu("Remove") {
+                                    ForEach(added, id: \.uid) { device in
+                                        Button(String(localized: "Remove “\(device.name)”")) { remove(device) }
+                                    }
+                                }
+                            }
+                            Divider()
+                            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
+                        } label: {
+                            Label("MasterChain devices: \(count) of \(MasterChainDevices.count)", systemImage: "hifispeaker.and.appletv")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .foregroundStyle(count == MasterChainDevices.count ? Color.secondary : Color.orange)
+                        if count < MasterChainDevices.count {
+                            Button("Create") { model.createMasterChainDevices() }
+                                .controlSize(.small)
+                                .fixedSize()
+                        }
+                    }
+                    .font(.callout)
+                    .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
+                }
+                .fixedSize()
+                if !model.isRunning {
+                    Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(-1)
+                }
+                Spacer(minLength: 0)
+                // How mixes work: a tooltip, not a paragraph in the bar.
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                    .help("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
+                // The less used options.
+                Menu {
+                    Toggle("Show the outputs as strips", isOn: Bindable(model).mixerShowsOutputs)
+                    Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+                    Divider()
+                    Button("Graph…") { model.showGraph() }
+                    Button("Rules for applications…") { model.showRules() }
+                    Divider()
+                    Button("Audio processes…") { showsProcesses = true }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
+            }
+            GeometryReader { geo in
+            // All mixes side by side in their order – the stereo mix among them, a mix like the
+            // others (it takes what plays in no other mix) – and the outputs.
+            // The mix new applications go to: docked on the left (unless switched off), the
+            // others scroll beside it.
+            HStack(alignment: .top, spacing: 10) {
+            if model.mixerDocksDefaultMix {
+                MixerMixGroup(id: model.defaultMix)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.bottom, 8)
+            }
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(model.mixerOrder.filter { !(model.mixerDocksDefaultMix && $0 == model.defaultMix) }, id: \.self) { id in
+                        MixerMixGroup(id: id)
+                    }
+                    if model.mixerShowsOutputs {
+                        // Set apart from the mixes: more room and a double line, like a desk's
+                        // master section.
+                        HStack(spacing: 3) {
+                            ForEach(0..<2, id: \.self) { _ in
+                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 24)
+                        .frame(maxHeight: .infinity)
+                        OutputsGroup()
+                    }
+                }
+                .padding(.bottom, 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+            }
+            // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
+            // unless changed with the handle above them), the effects above them the rest.
+            .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
+                                                                        share: model.mixerFaderDragShare ?? model.mixerFaderShare))
+            .environment(\.stripPanelHeight, geo.size.height - 28)
+            }
+        }
+        .padding(embedded ? 8 : 14)
+        .frame(minWidth: embedded ? 0 : 520, maxWidth: .infinity, minHeight: embedded ? 0 : 440, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showsProcesses) {
+            AudioProcessesView { showsProcesses = false }
+                .environment(model)
+        }
+    }
+}
+
+extension InputMixerView {
+    /// Asks for a MasterChain device's new name (empty: its default name).
+    fileprivate func rename(_ device: (uid: String, name: String)) {
+        askToRenameMasterChainDevice(device.uid, name: device.name, model: model)
+    }
+
+    fileprivate func remove(_ device: (uid: String, name: String)) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Remove “\(device.name)”?")
+        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
+        alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.removeMasterChainDevice(device.uid)
+    }
+}
+
+/// Diagnosis: the processes Core Audio knows, with PID, bundle ID, executable and whether they
+/// play or record right now (e.g. to see whether a browser plays each site in a process of its
+/// own). Updated every second; can be copied as text.
+struct AudioProcessesView: View {
+    @Environment(RouterModel.self) private var model
+    let onClose: () -> Void
+    @State private var onlyActive = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Audio processes").font(.title3.weight(.semibold))
+            Text("Every process that uses audio. ▶ plays now, ● records now. Compare the PIDs with Firefox's about:processes.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            // What MasterChain captures on its own (applications, MasterChain devices).
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let diagnosis = model.captureDiagnosis()
+                VStack(alignment: .leading, spacing: 2) {
+                    let layout = diagnosis.layoutVerified.map { $0 ? " – channel order as expected" : " – channel order DIFFERENT (see Console)" } ?? ""
+                    Text("MasterChain: \(diagnosis.inputChannels) input channels – main tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\(layout)")
+                        .font(.callout.monospacedDigit())
+                    ForEach(diagnosis.captures) { capture in
+                        let levels = model.captureLevel(capture.key)
+                        let running = capture.deviceRunning.map { $0 ? " – device plays" : " – device idle" } ?? ""
+                        Text("\(capture.tapped ? "✓" : "✗") \(capture.key): \(capture.channels) ch from \(capture.first)\(running) – level \(String(format: "%.3f / %.3f", levels.0, levels.1))")
+                            .font(.caption.monospacedDigit())
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            Toggle("Only processes that play or record", isOn: $onlyActive)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let all = CA.audioProcessInfos()
+                let processes = onlyActive ? all.filter { $0.playing || $0.recording } : all
+                VStack(alignment: .leading, spacing: 6) {
+                    Table(processes) {
+                        TableColumn("") { p in
+                            Text((p.playing ? "▶" : "") + (p.recording ? "●" : ""))
+                                .foregroundStyle(p.playing ? Color.green : Color.red)
+                        }
+                        .width(28)
+                        TableColumn("PID") { p in Text(String(p.pid)).monospacedDigit() }
+                            .width(60)
+                        TableColumn("Bundle ID") { p in Text(p.bundleID).textSelection(.enabled) }
+                        TableColumn("Executable") { p in Text(p.executable).textSelection(.enabled) }
+                        TableColumn("Plays to") { p in
+                            Text(p.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))
+                                .textSelection(.enabled)
+                        }
+                    }
+                    HStack {
+                        Button("Copy as text") {
+                            let diagnosis = model.captureDiagnosis()
+                            let head = "MasterChain: \(diagnosis.inputChannels) input channels, main tap \(diagnosis.mainTapChannels), captures \(diagnosis.captureChannels)\n"
+                                + diagnosis.captures.map { capture in
+                                    let running = capture.deviceRunning.map { $0 ? "\tdevice plays" : "\tdevice idle" } ?? ""
+                                    return "\(capture.tapped ? "tap" : "no tap")\t\(capture.key)\t\(capture.channels) ch from \(capture.first)\(running)"
+                                }.joined(separator: "\n")
+                            let text = head + "\n\n" + processes.map {
+                                "\($0.pid)\t\($0.playing ? "plays" : "-")\t\($0.recording ? "records" : "-")\t\($0.bundleID)\t\($0.executable)\t\($0.outputDevices.map { MasterChainDevices.displayName(ofUID: $0) }.joined(separator: ", "))"
+                            }.joined(separator: "\n")
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(text, forType: .string)
+                        }
+                        Spacer()
+                        Button("Close", action: onClose).keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 720, height: 520)
+    }
+}
+
+/// A menu item that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    @objc private func run() {
+        handler()
+    }
+}

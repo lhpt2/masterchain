@@ -1,0 +1,320 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
+struct MixGroup: View {
+    @Environment(RouterModel.self) private var model
+    let index: Int
+    let mix: InputMix
+    @State private var targeted = false
+
+    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            // MasterChain devices nothing plays to are hidden (unless asked for); checked every
+            // two seconds.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                // (What plays in no mix of its own plays in the main mix as it is: no strip.)
+                let sources = mix.sources.filter { $0.kind != .others }
+                let shown = showsIdleDevices ? sources : sources.filter { !model.isIdleDevice($0.kind) }
+                HStack(alignment: .top, spacing: 4) {
+                    ForEach(shown) { source in
+                        SourceStrip(mix: mix, source: source)
+                    }
+                }
+            }
+            AddSourceStrip(mix: mix)
+            MixStrip(index: index, mix: mix)
+        }
+        .padding(6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 8).fill(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(targeted ? Color.accentColor : Color.secondary.opacity(0.2), lineWidth: targeted ? 2 : 1))
+        // Sources dragged from other mixes, applications from the stereo mix.
+        .dropDestination(for: String.self) { items, _ in
+            model.dropInMixer(items, on: mix.id)
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+/// A mix's own effect chain in its strip (on the sum of its sources, before its pan and fader;
+/// the stereo mix's on all of it).
+struct MixFXList: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
+                    stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
+                    rackHelp: Text("The mix's effect chain in a window of its own (a column or a row)"),
+                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
+                    onRack: { model.showMixRack(mix.id) },
+                    onEditor: { model.openMixChain(mix.id) }) {
+            EmptyView()
+        }
+    }
+}
+
+/// The mix's own strip: outputs, mute, volume fader with meters, name; where it can be routed.
+struct MixStrip: View {
+    @Environment(RouterModel.self) private var model
+    let index: Int
+    let mix: InputMix
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StripHeader {
+                // The main mix (applications arrive here, everything else plays here): a screen.
+                Image(systemName: model.defaultMix == mix.id ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
+                    // Dragged onto another mix: put before it (on the stereo mix: at the end).
+                    .draggable(RouterModel.mixDragPrefix + mix.id.uuidString)
+                    .help("Drag onto another mix to put it there")
+            } title: {
+                HStack(spacing: 2) {
+                    // Its color (any routing entity can have one).
+                    if let chain = model.mixChain(of: mix.id) { PairColorDot(pair: chain) }
+                    MixNameField(mix: mix)
+                }
+            }
+            if model.defaultMix == mix.id { NewAppsHeader() }
+
+            MixFXList(mix: mix)
+
+            FaderHeightHandleIfLists()
+            PanControl(pan: mix.pan, stereo: true) { pan in
+                model.updateMix(mix.id) { $0.pan = pan }
+            }
+
+            HStack(spacing: 4) {
+                MuteButton(muted: mix.muted) {
+                    model.updateMix(mix.id) { $0.muted.toggle() }
+                }
+                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
+                    model.updateMix(mix.id) { $0.solo.toggle() }
+                }
+            }
+
+            FaderArea {
+                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
+                              help: Text("Volume of the mix (double-click: 0 dB)"),
+                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
+                    model.updateMix(mix.id) { $0.volumeDB = db }
+                }
+                MixMeters(index: index)
+            }
+
+            DecibelText(db: mix.volumeDB)
+
+            // Where it plays, below its fader (as high in every strip: the faders line up).
+            HStack(spacing: 4) {
+                Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .fixedSize()
+                OutputPairsMenu(mix: mix)
+            }
+            .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
+        }
+        .modifier(StripBackground(highlighted: true, tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "mix-\(mix.id.uuidString)"))
+        .contextMenu {
+            Button("Rename…") { renameMix() }
+            Divider()
+            let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
+            Button("Move left") { model.moveMix(mix.id, by: -1) }
+                .disabled(position == 0)
+            Button("Move right") { model.moveMix(mix.id, by: 1) }
+                .disabled(position >= model.mixerOrder.count - 1)
+            Divider()
+            DefaultMixToggle(mix: mix.id)
+            Divider()
+            Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
+                .disabled(model.inputMixes.count <= 1)
+        }
+    }
+
+    private func renameMix() {
+        if let name = askForNewName(String(localized: "Rename “\(model.mixName(index))”"), current: mix.name) {
+            model.updateMix(mix.id) { $0.name = name }
+        }
+    }
+
+}
+
+/// A mix in the mixer by its ID.
+struct MixerMixGroup: View {
+    @Environment(RouterModel.self) private var model
+    let id: UUID
+
+    var body: some View {
+        if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
+            MixGroup(index: index, mix: model.inputMixes[index])
+        }
+    }
+}
+
+/// The main mix: where new applications come from (the capture choice), and that they come here.
+struct NewAppsHeader: View {
+    var body: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: 3) {
+                Label("Main mix", systemImage: "tray.and.arrow.down.fill")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .help("Applications that start playing (without a rule of their own) come to this mix")
+                DockToggle()
+            }
+            CaptureSourceMenu()
+        }
+    }
+}
+
+/// Whether the mix for new applications is docked on the mixer's left.
+struct DockToggle: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.mixerDocksDefaultMix.toggle()
+        } label: {
+            Image(systemName: model.mixerDocksDefaultMix ? "pin.fill" : "pin")
+                .font(.caption2)
+        }
+        .buttonStyle(.borderless)
+        .help(model.mixerDocksDefaultMix ? Text("Docked on the mixer's left (click: among the other mixes)")
+                                         : Text("Among the other mixes (click: dock it on the mixer's left)"))
+    }
+}
+
+/// "New applications come here" for a mix (in its menu).
+struct DefaultMixToggle: View {
+    @Environment(RouterModel.self) private var model
+    let mix: UUID
+
+    var body: some View {
+        let on = model.defaultMix == mix
+        Button {
+            model.defaultMixID = mix
+        } label: {
+            if on { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
+        }
+        .disabled(on)
+    }
+}
+
+/// Where new applications come from (the system output, all interfaces, one device), as a menu
+/// that looks like the outputs' menus.
+struct CaptureSourceMenu: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Menu {
+            item(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"), uid: "")
+            item(String(localized: "All interfaces (every app, wherever it plays)"), uid: RouterModel.captureAllDevices)
+            Divider()
+            ForEach(model.devices) { device in item(device.name, uid: device.uid) }
+        } label: {
+            Text(title).font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .help("Where new applications come from: the apps playing to the system output (follows System Settings → Sound), the apps on every interface, or those playing to one device – e.g. BlackHole, so only they go through MasterChain")
+    }
+
+    private func item(_ title: String, uid: String) -> some View {
+        Button {
+            model.captureUID = uid
+        } label: {
+            if model.captureUID == uid { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    private var title: String {
+        if model.captureUID.isEmpty {
+            return model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output")
+        }
+        if model.capturesAllDevices { return String(localized: "All interfaces") }
+        return model.captureDevice?.name ?? String(localized: "– device not connected –")
+    }
+}
+
+/// A mix's name, edited in place: taken over without spaces at its start and end when the
+/// field is left or Return is pressed (while typing, spaces between words stay possible).
+struct MixNameField: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+    @State private var draft = ""
+    @State private var editing = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        // Its name; a double-click edits it (Return or clicking elsewhere keeps it, Escape not).
+        if editing {
+            TextField("Name", text: $draft)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onAppear { DispatchQueue.main.async { focused = true } }
+                .onSubmit(commit)
+                .onExitCommand { editing = false }
+                .onChange(of: focused) { if !focused, editing { commit() } }
+        } else {
+            let own = !mix.name.isEmpty
+            Text(model.displayName(ofMix: mix.id))
+                .foregroundStyle(own ? .primary : .secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    draft = own ? mix.name : ""
+                    editing = true
+                }
+                .help("Double-click to rename")
+        }
+    }
+
+    private func commit() {
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        editing = false
+        if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
+    }
+}
+
+/// The output pairs a mix plays on – the same as the mixes button in the menu bar.
+struct OutputPairsMenu: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        Menu {
+            ForEach(0..<model.pairCount, id: \.self) { pair in
+                let on = mix.outputPairs.contains(pair)
+                Button {
+                    model.updateMix(mix.id) { mix in
+                        if on {
+                            mix.outputPairs.removeAll { $0 == pair }
+                            mix.pairRoutes[String(pair)] = nil
+                        } else {
+                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+                        }
+                    }
+                } label: {
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            Text(outputsTitle).font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Output pairs the mix plays on – through their effect chains")
+    }
+
+    private var outputsTitle: String {
+        let pairs = mix.outputPairs.filter { $0 < model.pairCount }
+        if pairs.isEmpty { return String(localized: "No outputs") }
+        return pairs.map { model.pairLabel($0) }.joined(separator: ", ")
+    }
+}

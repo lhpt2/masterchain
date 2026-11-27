@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- The mixer window's code split by subject into `Sources/MasterChain/Mixer/` (window, strip
+  parts, mixes, sources, controls, outputs) instead of one file of 1,900 lines.
 - An effect's small graphics (menu, mixer strips) come from one view (`EffectGraphics`) that knows
   how each format shows itself, instead of a switch over the formats in each place.
 - `RouterModel` split by subject: `RouterModel.swift` keeps the state (about 1,200 lines instead

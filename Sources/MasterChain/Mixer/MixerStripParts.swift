@@ -1,0 +1,158 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+/// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's
+/// outputs and what it takes; nothing in a source's), so all faders line up.
+let stripFooterHeight: CGFloat = 24
+/// Below this panel height the strips' effects lists are hidden (the FX bar with the chain's
+/// power button stays) and the faders take all the room up to it.
+let stripListsHiddenBelow: CGFloat = 420
+
+struct StripFaderHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 240
+}
+
+struct StripPanelHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 600
+}
+
+extension EnvironmentValues {
+    /// The height of the strips' panel (the faders' share is of it).
+    var stripPanelHeight: CGFloat {
+        get { self[StripPanelHeightKey.self] }
+        set { self[StripPanelHeightKey.self] = newValue }
+    }
+
+    /// The height of a strip's fader (its meters beside it).
+    var stripTopHeight: CGFloat {
+        get { self[StripFaderHeightKey.self] }
+        set { self[StripFaderHeightKey.self] = newValue }
+    }
+}
+
+/// The top of a strip: a large icon and the name.
+struct StripHeader<Icon: View, Title: View>: View {
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        // Only as high as its content, so the effects below get the room (the faders still line
+        // up: they have the same height at the strips' bottom).
+        VStack(spacing: 2) {
+            icon.frame(width: 24, height: 24)
+            title
+                .font(.callout.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// A name that is renamed with a double-click (when it can be).
+struct RenameOnDoubleClick: ViewModifier {
+    let rename: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let rename {
+            content
+                .onTapGesture(count: 2, perform: rename)
+                .help("Double-click to rename")
+        } else {
+            content
+        }
+    }
+}
+
+/// A strip's top part (effects and their views, outputs): what the fader leaves.
+struct StripTop: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A channel strip's frame.
+struct StripBackground: ViewModifier {
+    @Environment(RouterModel.self) private var model
+    var highlighted = false
+    /// A mix's color (color coding on): its tint and frame.
+    var tint: Color? = nil
+    /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
+    var key: String?
+    /// Resized at its left edge (strips at the window's right, like the stereo mix's).
+    var fromLeading = false
+    /// The width while its edge is dragged.
+    @State private var dragWidth: CGFloat?
+    /// The mouse is over its edge.
+    @State private var hovering = false
+
+    private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
+
+    private var width: CGFloat {
+        dragWidth ?? key.map { model.mixerStripWidth($0, default: defaultWidth) } ?? defaultWidth
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(6)
+            .frame(width: width)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12) : Color.secondary.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(0.8) } ?? Color.secondary.opacity(0.25), lineWidth: tint == nil ? 1 : 1.5))
+            .overlay(alignment: fromLeading ? .leading : .trailing) {
+                if let key { resizeHandle(key) }
+            }
+    }
+
+    /// The edge: drag to change the width, double-click (or its menu) for the default. A zone
+    /// of 12 points at the strip's border (reaching into the gap to the next one), with a grip
+    /// that stands out when the mouse is over it.
+    private func resizeHandle(_ key: String) -> some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(handleActive ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: handleActive ? 4 : 3, height: 36)
+        }
+        .frame(width: 12)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        // Into the gap between the strips (the next strip would cover more of it).
+        .offset(x: fromLeading ? -2 : 2)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeLeftRight.set()
+            case .ended:
+                hovering = false
+                if dragWidth == nil { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeLeftRight.set()
+                let start = model.mixerStripWidth(key, default: defaultWidth)
+                // Dragging the left edge to the left makes it wider.
+                let change = fromLeading ? -drag.translation.width : drag.translation.width
+                dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
+                                RouterModel.stripWidthRange.upperBound)
+            }
+            .onEnded { _ in
+                if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
+                dragWidth = nil
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
+        .contextMenu {
+            Button("Reset width") { model.setMixerStripWidth(nil, for: key) }
+            Button("Reset all strip widths") { model.resetMixerStripWidths() }
+        }
+        .help("Drag to change the strip's width; double-click for its usual width")
+        .zIndex(2)
+    }
+
+    private var handleActive: Bool { hovering || dragWidth != nil }
+}

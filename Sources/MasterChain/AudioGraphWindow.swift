@@ -15,7 +15,7 @@ final class AudioGraphWindow: NSObject, NSWindowDelegate {
 
     func show(model: RouterModel) {
         if window == nil {
-            let hosting = NSHostingController(rootView: AudioGraphView().environmentObject(model))
+            let hosting = NSHostingController(rootView: AudioGraphView().environment(model))
             hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Audio Graph")
@@ -63,7 +63,7 @@ private struct GraphEdge: Hashable {
 }
 
 struct AudioGraphView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// The mixer's "Show idle MasterChain devices": here too.
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     /// The graph's size at 100 %.
@@ -286,7 +286,7 @@ private enum GraphDrag {
 }
 
 private struct SourceNode: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let source: GraphSource
 
     /// A MasterChain device: renamed with a double-click on its name.
@@ -347,7 +347,7 @@ private struct SourceNode: View {
 }
 
 private struct MixNode: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
     @State private var targeted = false
 
@@ -439,7 +439,7 @@ private struct MixNode: View {
 }
 
 private struct PairNode: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
     @State private var targeted = false
 

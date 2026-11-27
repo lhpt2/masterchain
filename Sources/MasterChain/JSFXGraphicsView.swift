@@ -619,8 +619,8 @@ final class PluginWindowContentView: NSView {
 
     init(renderer: JSFXGraphicsRenderer, slotID: UUID, model: RouterModel, showStrips: Bool, reflow: Bool) {
         graphics = JSFXGraphicsView(renderer: renderer, drivesCanvasSize: reflow)
-        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
-        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
         // These views get their frame from us; they must not try to size the window.
         leftHost.sizingOptions = []
         rightHost.sizingOptions = []

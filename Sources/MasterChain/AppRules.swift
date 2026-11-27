@@ -120,7 +120,7 @@ final class AppRulesWindow: NSObject, NSWindowDelegate {
 
     func show(model: RouterModel) {
         if window == nil {
-            let hosting = NSHostingController(rootView: AppRulesView().environmentObject(model))
+            let hosting = NSHostingController(rootView: AppRulesView().environment(model))
             hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Rules")
@@ -144,7 +144,7 @@ final class AppRulesWindow: NSObject, NSWindowDelegate {
 }
 
 struct AppRulesView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -179,7 +179,7 @@ struct AppRulesView: View {
                     .frame(maxWidth: .infinity, minHeight: 80)
             } else {
                 List {
-                    ForEach($model.appRules) { $rule in
+                    ForEach(Bindable(model).appRules) { $rule in
                         AppRuleRow(rule: $rule)
                     }
                     .onDelete { model.appRules.remove(atOffsets: $0) }
@@ -215,7 +215,7 @@ struct AppRulesView: View {
 }
 
 private struct AppRuleRow: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @Binding var rule: AppRule
 
     var body: some View {

@@ -37,9 +37,11 @@ enum WindowGlass {
                 window.titlebarAppearsTransparent = false
             }
         }
-        apply(model.glassWindows)
-        return model.$glassWindows.removeDuplicates().dropFirst().sink { glass in
-            DispatchQueue.main.async { MainActor.assumeIsolated { apply(glass) } }
+        var applied: Bool?
+        return ModelObservation.applying { [weak model] in
+            guard let glass = model?.glassWindows, glass != applied else { return }
+            applied = glass
+            apply(glass)
         }
     }
 

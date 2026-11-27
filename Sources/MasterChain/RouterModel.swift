@@ -7,6 +7,7 @@ import AVFoundation
 import CoreAudio
 import CryptoKit
 import Foundation
+import Observation
 import MasterChainCore
 import ServiceManagement
 import SwiftUI
@@ -40,12 +41,13 @@ enum MenuEffectsMode: String, CaseIterable, Identifiable {
 }
 
 @MainActor
-final class RouterModel: ObservableObject {
-    @Published private(set) var devices: [OutputDevice] = []
-    @Published private(set) var isRunning = false
-    @Published var errorMessage: String?
+@Observable
+final class RouterModel {
+    private(set) var devices: [OutputDevice] = []
+    private(set) var isRunning = false
+    var errorMessage: String? = nil
 
-    @Published var selectedUID: String {
+    var selectedUID: String {
         willSet { saveEffectsNow() } // the old device's chains, before the new device's load
         didSet {
             defaults.set(selectedUID, forKey: Keys.device)
@@ -59,7 +61,7 @@ final class RouterModel: ObservableObject {
     /// Whose output MasterChain captures as the stereo mix: empty for the system output (it
     /// follows System Settings → Sound), or a device's UID – e.g. BlackHole, so only the apps
     /// playing there go through MasterChain. A device that isn't there: the system output.
-    @Published var captureUID: String = "" {
+    var captureUID: String = "" {
         didSet {
             guard captureUID != oldValue else { return }
             defaults.set(captureUID, forKey: Keys.capture)
@@ -92,7 +94,7 @@ final class RouterModel: ObservableObject {
 
     /// Source per output channel of the selected device (index 0 = output 1).
     /// Saved per device, so every audio interface keeps its own routing.
-    @Published var routes: [ChannelSource] = [] {
+    var routes: [ChannelSource] = [] {
         didSet {
             router.setRoutes(routes)
             // Only save while the device is present – otherwise an empty routing would
@@ -106,7 +108,7 @@ final class RouterModel: ObservableObject {
 
 
     /// Volume per output pair of the selected device (index 0 = 1/2). Saved per device.
-    @Published var pairVolumes: [PairVolume] = [] {
+    var pairVolumes: [PairVolume] = [] {
         didSet {
             router.setChannelGains(Volume.channelGains(pairVolumes, channelCount: channelCount))
             guard !selectedUID.isEmpty, selectedDevice != nil, let data = Volume.encode(pairVolumes) else { return }
@@ -118,7 +120,7 @@ final class RouterModel: ObservableObject {
 
     /// The settings of every EQ in all chains (of all devices), each stored under its slot's ID.
     /// (Called profiles for historical reasons: EQs used to share named profiles.)
-    @Published var eqProfiles: [EQProfile] {
+    var eqProfiles: [EQProfile] {
         didSet {
             scheduleEQSave()
             effectsChanged()
@@ -126,7 +128,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Whole chain bypassed per output pair (the effects keep their own on/off state). Saved per device.
-    @Published var chainBypassed: [Bool] = [] {
+    var chainBypassed: [Bool] = [] {
         didSet {
             pushEffects()
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
@@ -137,7 +139,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Automatic gain compensation for the whole chain, per output pair. Saved per device.
-    @Published var chainAutoGain: [Bool] = [] {
+    var chainAutoGain: [Bool] = [] {
         didSet {
             pushAutoGain()
             guard !selectedUID.isEmpty, selectedDevice != nil else { return }
@@ -148,7 +150,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
-    @Published var pairEffects: [[EffectSlot]] = [] {
+    var pairEffects: [[EffectSlot]] = [] {
         didSet {
             // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
             if !capturingStates { effectsChanged() }
@@ -158,7 +160,7 @@ final class RouterModel: ObservableObject {
 
     /// The input mixes (Mixer window): applications and inputs, on output pairs or as a
     /// routing source. Saved for all interfaces.
-    @Published var inputMixes: [InputMix] = [] {
+    var inputMixes: [InputMix] = [] {
         didSet { mixesChanged() }
     }
 
@@ -166,13 +168,13 @@ final class RouterModel: ObservableObject {
     var engineMixes: [InputMix] { inputMixes }
 
     /// The sources whose chains run, as last handed to the engine.
-    private var pushedSources: [InputMixStorage.Source] = []
+    @ObservationIgnored private var pushedSources: [InputMixStorage.Source] = []
 
     /// While the mixes and the stereo mix change together (a source moving between them): one
     /// update afterwards, not one per step – a step in between (the source in neither) would
     /// set audio up anew, which other apps playing to a MasterChain device (browser tabs) don't
     /// survive.
-    private var changingMixes = false
+    @ObservationIgnored private var changingMixes = false
 
     private func changeMixes(_ change: () -> Void) {
         changingMixes = true
@@ -204,7 +206,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Per mix source (by chain key): its input gain in dB, before its effect chain.
-    @Published private(set) var sourceInputGains: [String: Double] = [:] {
+    private(set) var sourceInputGains: [String: Double] = [:] {
         didSet {
             router.setSourceInputGains(sourceInputGains.mapValues { Float(pow(10, $0 / 20)) })
             defaults.set(sourceInputGains, forKey: "sourceInputGains")
@@ -225,11 +227,11 @@ final class RouterModel: ObservableObject {
     }
 
     /// The mixes' order (their chains' indices), as last handed to the engine.
-    private var pushedMixIDs: [UUID] = []
+    @ObservationIgnored private var pushedMixIDs: [UUID] = []
 
     /// Per mix source (application, input): its effect chain, the same in every mix it is in
     /// (it runs once). Kept for sources no mix takes right now, too.
-    @Published var sourceChains: [SourceChain] = [] {
+    var sourceChains: [SourceChain] = [] {
         didSet {
             pushAutoGain()
             if !capturingStates { effectsChanged() }
@@ -241,7 +243,7 @@ final class RouterModel: ObservableObject {
     /// chains are `sourceChain(index)`).
     var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
 
-    private var pendingMixesSave: DispatchWorkItem?
+    @ObservationIgnored private var pendingMixesSave: DispatchWorkItem?
 
     /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
     private func loadMixes() {
@@ -278,8 +280,8 @@ final class RouterModel: ObservableObject {
     }
 
     /// True while Audio Units' states are copied into their slots.
-    private var capturingStates = false
-    private var pendingEffectsSave: DispatchWorkItem?
+    @ObservationIgnored private var capturingStates = false
+    @ObservationIgnored private var pendingEffectsSave: DispatchWorkItem?
 
     /// Saves the chains a moment later, once for a run of changes (a gain slider being dragged,
     /// several states captured): with Audio Units' states the data can be large.
@@ -304,7 +306,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Whether the keyboard volume keys control MasterChain instead of the system volume.
-    @Published var volumeKeysEnabled: Bool {
+    var volumeKeysEnabled: Bool {
         didSet {
             defaults.set(volumeKeysEnabled, forKey: Keys.volumeKeys)
             updateMediaKeyTap(prompt: volumeKeysEnabled)
@@ -312,9 +314,9 @@ final class RouterModel: ObservableObject {
     }
 
     /// `true` while the volume keys are enabled but the Accessibility permission is missing.
-    @Published private(set) var needsAccessibilityPermission = false
+    private(set) var needsAccessibilityPermission = false
 
-    @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled {
+    var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled {
         didSet {
             guard launchAtLogin != (SMAppService.mainApp.status == .enabled) else { return }
             do {
@@ -327,20 +329,20 @@ final class RouterModel: ObservableObject {
 
     let router = StereoRouter()
     private let hud = VolumeHUD()
-    private var mediaKeyTap: MediaKeyTap?
-    private var permissionTimer: Timer?
-    private lazy var effectsWindow = EffectsWindowController(model: self)
+    @ObservationIgnored private var mediaKeyTap: MediaKeyTap?
+    @ObservationIgnored private var permissionTimer: Timer?
+    @ObservationIgnored private lazy var effectsWindow = EffectsWindowController(model: self)
     /// Live effect instances by slot ID, reused across changes so filters keep their state.
     private var effectNodes: [UUID: EffectNode] = [:]
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
-    @Published private(set) var jsfxErrors: [UUID: String] = [:]
+    private(set) var jsfxErrors: [UUID: String] = [:]
     /// Whether input/output gain knobs and meters are shown for each effect.
-    @Published var showGainStaging: Bool {
+    var showGainStaging: Bool {
         didSet { defaults.set(showGainStaging, forKey: Keys.showGainStaging) }
     }
 
     /// Folders searched for JSFX plugins (default: REAPER's Effects folder).
-    @Published var jsfxFolders: [String] {
+    var jsfxFolders: [String] {
         didSet {
             defaults.set(jsfxFolders, forKey: Keys.jsfxFolders)
             rescanJSFX()
@@ -348,15 +350,15 @@ final class RouterModel: ObservableObject {
     }
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
     /// Without graphics support: hide plugins that can only be operated through their graphics.
-    @Published var hideGraphicsOnlyJSFX: Bool {
+    var hideGraphicsOnlyJSFX: Bool {
         didSet { defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
-    @Published var hideNonAudioJSFX: Bool {
+    var hideNonAudioJSFX: Bool {
         didSet { defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
     /// Plugins found in `jsfxFolders`.
-    @Published private(set) var jsfxCatalog: [JSFXPluginEntry] = []
-    @Published private(set) var isScanningJSFX = false
+    private(set) var jsfxCatalog: [JSFXPluginEntry] = []
+    private(set) var isScanningJSFX = false
     private var scanGeneration = 0
 
     /// Open graphics windows of JSFX plugins, by slot ID.
@@ -364,26 +366,26 @@ final class RouterModel: ObservableObject {
     private var jsfxGraphicsWindows: [UUID: any EffectWindow] = [:]
     /// Whether the menu shows the plugins' graphics under each pair.
     /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
-    @Published var menuEffectsMode: MenuEffectsMode {
+    var menuEffectsMode: MenuEffectsMode {
         didSet { defaults.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
     /// Whether saved chains include the open plugin windows (position, size, placement)…
-    @Published var saveWindowsWithChains: Bool {
+    var saveWindowsWithChains: Bool {
         didSet { defaults.set(saveWindowsWithChains, forKey: Keys.saveWindowsWithChains) }
     }
     /// … and whether loading a chain reopens them.
-    @Published var restoreWindowsWithChains: Bool {
+    var restoreWindowsWithChains: Bool {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
     /// Whether saved chains include the chain's rack window (position, size, placement) and the
     /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
     /// FX window options.
-    @Published var rackWindowsWithChains: Bool {
+    var rackWindowsWithChains: Bool {
         didSet { defaults.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
     }
     /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
     /// had then (to show "modified"). Per device UID and pair. Saved.
-    @Published private var loadedChains: [String: [String: LoadedChain]] = [:] {
+    private var loadedChains: [String: [String: LoadedChain]] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(loadedChains) { defaults.set(data, forKey: Keys.loadedChains) }
         }
@@ -408,25 +410,25 @@ final class RouterModel: ObservableObject {
 
     /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
     /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
-    @Published var glassWindows: Bool {
+    var glassWindows: Bool {
         didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
     }
     /// See `GraphicsLoad`.
     /// How often meters refresh (per second) – Settings → Windows.
-    @Published var meterFrameRate: Int = GraphicsLoad.meterRate {
+    var meterFrameRate: Int = GraphicsLoad.meterRate {
         didSet { defaults.set(meterFrameRate, forKey: GraphicsLoad.meterRateKey) }
     }
 
     /// At most this many frames per second for plugin graphics.
-    @Published var graphicsFrameRate: Int = GraphicsLoad.graphicsRate {
+    var graphicsFrameRate: Int = GraphicsLoad.graphicsRate {
         didSet { defaults.set(graphicsFrameRate, forKey: GraphicsLoad.graphicsRateKey) }
     }
 
-    @Published var reduceGraphics: Bool {
+    var reduceGraphics: Bool {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
-    @Published private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
+    private(set) var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
         ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
             .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }) {
         didSet {
@@ -446,7 +448,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
-    @Published var minimalTitleBars: Bool {
+    var minimalTitleBars: Bool {
         didSet {
             defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
             // Switched for all: every plugin window follows (their own choices go).
@@ -454,18 +456,18 @@ final class RouterModel: ObservableObject {
         }
     }
     /// Whether effects are marked with the color of their output pair.
-    @Published var colorCodePairs: Bool {
+    var colorCodePairs: Bool {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
     }
     /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
     /// "mix:<ID>" → color); the others use their standard or automatic color.
-    @Published private(set) var pairColors: [String: String] = [:] {
+    private(set) var pairColors: [String: String] = [:] {
         didSet { defaults.set(pairColors, forKey: Keys.pairColors) }
     }
 
     /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
     /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
-    @Published var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+    var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
         didSet { defaults.set(distinctColors, forKey: "distinctColors") }
     }
 
@@ -547,26 +549,26 @@ final class RouterModel: ObservableObject {
 
 
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
-    @Published private(set) var startupChains: [String: [String: String]] = [:] {
+    private(set) var startupChains: [String: [String: String]] = [:] {
         didSet { defaults.set(startupChains, forKey: Keys.startupChains) }
     }
 
     /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
     private var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
-    private var isTerminating = false
+    @ObservationIgnored private var isTerminating = false
     /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
-    private var urlCommands: URLCommandHandler?
-    private var terminationObserver: NSObjectProtocol?
+    @ObservationIgnored private var urlCommands: URLCommandHandler?
+    @ObservationIgnored private var terminationObserver: NSObjectProtocol?
 
     /// The effect shown per pair in the menu's "one plugin" view.
     /// Saved per audio interface and pair, so it is still there after a restart.
-    @Published private var menuSelectedSlots: [String: [String: String]] = [:] {
+    private var menuSelectedSlots: [String: [String: String]] = [:] {
         didSet { defaults.set(menuSelectedSlots, forKey: Keys.menuSelectedSlots) }
     }
     /// Where the rack window sits (normal, always on top, on the desktop).
     /// Placement per rack window ("all" or "pair-N"), saved.
-    @Published private(set) var rackPlacements: [String: RackPlacement] = [:] {
+    private(set) var rackPlacements: [String: RackPlacement] = [:] {
         didSet { defaults.set(rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement) }
     }
     /// Open rack windows by key.
@@ -574,7 +576,7 @@ final class RouterModel: ObservableObject {
     private var rackWindows: [String: RackWindowController] = [:]
 
     /// The chains' single views (windows of their own, a column or a row each), by chain key.
-    @Published var singleViews: [String: OverviewColumn] = (UserDefaults.standard.data(forKey: "singleViews")
+    var singleViews: [String: OverviewColumn] = (UserDefaults.standard.data(forKey: "singleViews")
         .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:] {
         didSet {
             if let data = try? JSONEncoder().encode(singleViews) { defaults.set(data, forKey: "singleViews") }
@@ -583,22 +585,22 @@ final class RouterModel: ObservableObject {
     #endif
 
     /// Placement per JSFX plugin window (by slot), saved.
-    @Published private(set) var pluginWindowPlacements: [UUID: RackPlacement] = [:] {
+    private(set) var pluginWindowPlacements: [UUID: RackPlacement] = [:] {
         didSet {
             let raw = Dictionary(uniqueKeysWithValues: pluginWindowPlacements.map { ($0.key.uuidString, $0.value.rawValue) })
             defaults.set(raw, forKey: Keys.pluginWindowPlacement)
         }
     }
     /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
-    @Published private(set) var pluginWindowReflow: Set<UUID> = [] {
+    private(set) var pluginWindowReflow: Set<UUID> = [] {
         didSet { defaults.set(pluginWindowReflow.map(\.uuidString), forKey: Keys.pluginWindowReflow) }
     }
     /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
-    @Published private(set) var pluginWindowGainStaging: Set<UUID> = [] {
+    private(set) var pluginWindowGainStaging: Set<UUID> = [] {
         didSet { defaults.set(pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging) }
     }
     /// Whether plugin windows show the placement buttons in their title bar.
-    @Published var showPlacementInPluginWindows: Bool {
+    var showPlacementInPluginWindows: Bool {
         didSet {
             defaults.set(showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
             for window in jsfxGraphicsWindows.values { window.setPlacementControlsVisible(showPlacementInPluginWindows) }
@@ -607,9 +609,9 @@ final class RouterModel: ObservableObject {
 
     #if JSFX_GRAPHICS
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
-    private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+    @ObservationIgnored private var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
-    private var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+    @ObservationIgnored private var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     #endif
 
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
@@ -622,35 +624,35 @@ final class RouterModel: ObservableObject {
     private var loadingAUs: [UUID: Double] = [:]
     private var failedAUs: [UUID: (component: AUComponent, sampleRate: Double)] = [:]
     /// Why an Audio Unit slot isn't running, by slot.
-    @Published private(set) var auErrors: [UUID: String] = [:]
+    private(set) var auErrors: [UUID: String] = [:]
     private var auStateTimer: Timer?
     /// Each Audio Unit's interface, per slot (with the unit it belongs to): asked for once and
     /// then moved between the places that show it. Many plugins have only one interface – asking
     /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
-    private var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
+    @ObservationIgnored private var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
     /// Slots whose kept interface was handed to a place already (it is never handed out twice).
-    private var auHandedOut = Set<UUID>()
+    @ObservationIgnored private var auHandedOut = Set<UUID>()
     /// Which place shows a slot's interface ("window", "effects", "rack", "menu").
     private var auInterfaceOwners: [UUID: String] = [:]
     /// Places waiting while a unit is asked for its interface (it's asked only once).
-    private var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
+    @ObservationIgnored private var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
     /// Units that gave no interface when asked.
-    private var auWithoutInterface: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var auWithoutInterface: Set<ObjectIdentifier> = []
     /// Units that gave an interface once: when one gives none on a later request (it may hand
     /// out only one, until the old one is gone), it is asked again a moment later.
-    private var auHadInterface: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var auHadInterface: Set<ObjectIdentifier> = []
     /// The interface last closed per slot (never shown again: iPlug2 plugins crash then). A unit
     /// that hands it out again counts as giving none.
-    private var auClosedControllers: [UUID: WeakController] = [:]
+    @ObservationIgnored private var auClosedControllers: [UUID: WeakController] = [:]
     /// Slots whose unit is loaded anew because it gave no new interface (a fresh instance gives
     /// one), and those whose plugin window opens again with it.
     private var auReloads: Set<UUID> = []
     private var auReopenWindows: Set<UUID> = []
     /// Units loaded anew for an interface that haven't given it yet: not loaded anew again.
-    private var auFreshUnits: Set<ObjectIdentifier> = []
+    @ObservationIgnored private var auFreshUnits: Set<ObjectIdentifier> = []
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
     /// a plugin's interface off-screen can be slow).
-    private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
+    @ObservationIgnored private var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
     #endif
     let defaults = UserDefaults.standard
 
@@ -1207,7 +1209,7 @@ final class RouterModel: ObservableObject {
     /// The mix new applications go to (without a rule of their own); nil: the stereo mix, which
     /// takes whatever plays in no mix. Another mix gets each application that starts playing
     /// (as the stereo mix would take it) as a source of its own.
-    @Published var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init) {
+    var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init) {
         didSet {
             defaults.set(defaultMixID?.uuidString, forKey: "defaultMixID")
             // What plays in no mix of its own goes along.
@@ -1216,7 +1218,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    @Published var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
+    var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
         didSet { defaults.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }
     }
 
@@ -1400,10 +1402,10 @@ final class RouterModel: ObservableObject {
     }
 
     /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
-    private var deviceLastHeard: [String: Date] = [:]
+    @ObservationIgnored private var deviceLastHeard: [String: Date] = [:]
 
     /// The processes that play, read at most once a second (for all strips together).
-    private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+    @ObservationIgnored private var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
 
     /// An ID derived from a text (the same every time).
     private static func stableID(_ text: String) -> UUID {
@@ -1496,7 +1498,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Meter levels of the input mixes as shown: peaks falling by 20 dB/s.
-    private var mixMeterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
+    @ObservationIgnored private var mixMeterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
 
     /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
     func mixMeters(_ index: Int) -> (left: Float, right: Float) {
@@ -1521,11 +1523,11 @@ final class RouterModel: ObservableObject {
     }
 
     /// Mix sources' last peaks (shared by the meters of all mixes they are in).
-    private var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+    @ObservationIgnored private var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).
-    private var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
+    @ObservationIgnored private var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
 
     /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
     func outputMeters(_ pair: Int) -> (left: Float, right: Float) {
@@ -1540,7 +1542,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
-    @Published var mixerShowsOutputs: Bool = UserDefaults.standard.bool(forKey: "mixerShowsOutputs") {
+    var mixerShowsOutputs: Bool = UserDefaults.standard.bool(forKey: "mixerShowsOutputs") {
         didSet { defaults.set(mixerShowsOutputs, forKey: "mixerShowsOutputs") }
     }
 
@@ -1686,7 +1688,7 @@ final class RouterModel: ObservableObject {
 
     /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
     /// "stereo"), kept across launches.
-    @Published private(set) var mixerStripWidths: [String: Double] =
+    private(set) var mixerStripWidths: [String: Double] =
         UserDefaults.standard.dictionary(forKey: "mixerStripWidths") as? [String: Double] ?? [:] {
         didSet { defaults.set(mixerStripWidths, forKey: "mixerStripWidths") }
     }
@@ -1695,12 +1697,12 @@ final class RouterModel: ObservableObject {
 
     /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
     /// same for all strips; changed with the handle above the faders.
-    @Published var mixerFaderShare: Double = UserDefaults.standard.object(forKey: "mixerFaderShare") as? Double
+    var mixerFaderShare: Double = UserDefaults.standard.object(forKey: "mixerFaderShare") as? Double
         ?? RouterModel.defaultMixerFaderShare {
         didSet { defaults.set(mixerFaderShare, forKey: "mixerFaderShare") }
     }
     /// While the handle is dragged (saved when it ends).
-    @Published var mixerFaderDragShare: Double?
+    var mixerFaderDragShare: Double? = nil
 
     static let defaultMixerFaderShare = 0.6
     static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
@@ -1736,14 +1738,14 @@ final class RouterModel: ObservableObject {
     }
 
     /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    @Published private(set) var mixerHiddenViews: Set<String> =
+    private(set) var mixerHiddenViews: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: "mixerHiddenViews") ?? []) {
         didSet { defaults.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
     }
 
     /// The latency (frames) each effect's dry signal was last given.
     private var appliedLatencies: [UUID: Int] = [:]
-    private var latencyTimer: Timer?
+    @ObservationIgnored private var latencyTimer: Timer?
 
     /// An effect whose latency changed since: its dry signal follows at once – after a chain
     /// rebuild when it had none before (the delay line is made then).
@@ -1806,24 +1808,24 @@ final class RouterModel: ObservableObject {
     // MARK: Rules for applications (see AppRules.swift)
 
     /// What MasterChain does with applications on its own (leave out, into a mix with a chain).
-    @Published var appRules: [AppRule] = RouterModel.loadAppRules() {
+    var appRules: [AppRule] = RouterModel.loadAppRules() {
         didSet { appRulesChanged() }
     }
     /// Launches (bundle ID # process ID) a rule already acted on.
-    var appliedRuleLaunches: Set<String> = []
-    var appRulesTimer: Timer?
+    @ObservationIgnored var appliedRuleLaunches: Set<String> = []
+    @ObservationIgnored var appRulesTimer: Timer?
 
     let rulesWindow = AppRulesWindow()
 
     /// The overview's columns of docked plugins (see OverviewWindow.swift).
-    @Published var overviewColumns: [OverviewColumn] = RouterModel.loadOverviewColumns() {
+    var overviewColumns: [OverviewColumn] = RouterModel.loadOverviewColumns() {
         didSet { saveOverviewColumns() }
     }
 
     let overviewWindow = OverviewWindow()
-    private var overviewHotKey: GlobalHotKey?
+    @ObservationIgnored private var overviewHotKey: GlobalHotKey?
     /// MasterChain opened again while it runs: the overview.
-    private var reopenObserver: NSObjectProtocol?
+    @ObservationIgnored private var reopenObserver: NSObjectProtocol?
 
     /// Columns of plugins with their graphics on top, the mixer below.
     func showOverview() {
@@ -1837,14 +1839,14 @@ final class RouterModel: ObservableObject {
 
     /// The shortcut that shows and hides the overview overlay, in every application (⇧⌘M unless
     /// chosen in Settings → General).
-    @Published var overviewShortcut: KeyShortcut = KeyShortcut.load(key: "overviewShortcut") ?? .overviewDefault {
+    var overviewShortcut: KeyShortcut = KeyShortcut.load(key: "overviewShortcut") ?? .overviewDefault {
         didSet {
             overviewShortcut.save(key: "overviewShortcut")
             updateOverviewHotKey()
         }
     }
 
-    @Published var overviewHotKeyEnabled: Bool = UserDefaults.standard.object(forKey: "overviewHotKey") as? Bool ?? true {
+    var overviewHotKeyEnabled: Bool = UserDefaults.standard.object(forKey: "overviewHotKey") as? Bool ?? true {
         didSet {
             defaults.set(overviewHotKeyEnabled, forKey: "overviewHotKey")
             updateOverviewHotKey()
@@ -1907,16 +1909,21 @@ final class RouterModel: ObservableObject {
 
     /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
     /// and the display settings – when saving and when loading.
-    @Published var sceneIncludesWindows: Bool = UserDefaults.standard.object(forKey: "sceneIncludesWindows") as? Bool ?? true {
+    var sceneIncludesWindows: Bool = UserDefaults.standard.object(forKey: "sceneIncludesWindows") as? Bool ?? true {
         didSet { defaults.set(sceneIncludesWindows, forKey: "sceneIncludesWindows") }
     }
-    @Published var sceneIncludesDisplay: Bool = UserDefaults.standard.object(forKey: "sceneIncludesDisplay") as? Bool ?? true {
+    var sceneIncludesDisplay: Bool = UserDefaults.standard.object(forKey: "sceneIncludesDisplay") as? Bool ?? true {
         didSet { defaults.set(sceneIncludesDisplay, forKey: "sceneIncludesDisplay") }
     }
 
+    /// Bumped when files or saved settings that views list change (scenes, presets): what reads
+    /// them reads this too, so it follows.
+    var fileRevision = 0
+
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
     var currentScene: String? {
-        (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
+        _ = fileRevision
+        return (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
     }
 
     private func setCurrentScene(_ name: String?) {
@@ -1926,7 +1933,7 @@ final class RouterModel: ObservableObject {
         var prints = defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String] ?? [:]
         prints[selectedUID] = name == nil ? nil : sceneFingerprint()
         defaults.set(prints, forKey: Keys.sceneFingerprints)
-        objectWillChange.send()
+        fileRevision += 1
     }
 
     /// Whether a scene file holds only settings (see `exportSettings`).
@@ -1937,6 +1944,7 @@ final class RouterModel: ObservableObject {
     }
 
     func savedScenes() -> [(name: String, url: URL)] {
+        _ = fileRevision
         let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == MasterChainScene.fileExtension }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
@@ -2360,14 +2368,15 @@ final class RouterModel: ObservableObject {
     /// File name of the state the selected interface loads at launch, or `nil` for the last
     /// state (then the pairs' launch chains apply).
     var startupScene: String? {
-        (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
+        _ = fileRevision
+        return (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
     }
 
     func setStartupScene(_ fileName: String?) {
         var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
         all[selectedUID] = fileName
         defaults.set(all, forKey: Keys.startupStates)
-        objectWillChange.send()
+        fileRevision += 1
     }
 
     /// Loads the launch state, if one is set and found. Returns whether it did.
@@ -2385,7 +2394,7 @@ final class RouterModel: ObservableObject {
     func deleteScene(_ url: URL) {
         guard Self.confirm(String(localized: "Delete the scene “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        objectWillChange.send()
+        fileRevision += 1
     }
 
     func revealScenesFolder() {
@@ -2400,6 +2409,7 @@ final class RouterModel: ObservableObject {
 
     /// Saved chains, alphabetically.
     func savedChains() -> [(name: String, url: URL)] {
+        _ = fileRevision
         let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == ChainPreset.fileExtension }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
@@ -2575,6 +2585,7 @@ final class RouterModel: ObservableObject {
 
     /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
     func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        _ = fileRevision
         guard let node = effectNodes[slotID] as? JSFXNode else { return ([], []) }
         return (JSFXPresets.load(bankPath: node.info.factoryBankPath),
                 JSFXPresets.load(bankPath: JSFXPresets.userBankPath(forPlugin: node.path)))
@@ -2609,7 +2620,7 @@ final class RouterModel: ObservableObject {
         let saved = node.savedState()
         do {
             try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), toBank: bank, bankName: node.info.name)
-            objectWillChange.send() // menus list the presets
+            fileRevision += 1 // menus list the presets
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -2620,7 +2631,7 @@ final class RouterModel: ObservableObject {
               Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
         do {
             try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.userBankPath(forPlugin: node.path))
-            objectWillChange.send()
+            fileRevision += 1
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -2632,6 +2643,7 @@ final class RouterModel: ObservableObject {
 
     /// Factory presets (the built-in curves) and the user's own presets of the 10-band EQ.
     func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        _ = fileRevision
         let factory = EQCurve.allCases.map { curve in
             var profile = EQProfile(name: "")
             profile.gains = curve.gains
@@ -2658,7 +2670,7 @@ final class RouterModel: ObservableObject {
         bank.set(RPL.Preset(name: name, sliders: EQPresetSliders.sliders(of: profile)))
         do {
             try RPL.save(bank, to: JSFXPresets.eqBankURL)
-            objectWillChange.send()
+            fileRevision += 1
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -2670,7 +2682,7 @@ final class RouterModel: ObservableObject {
         bank.remove(named: preset.name)
         do {
             try RPL.save(bank, to: JSFXPresets.eqBankURL)
-            objectWillChange.send()
+            fileRevision += 1
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -3057,7 +3069,7 @@ final class RouterModel: ObservableObject {
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
-    @Published var rackInterfaceModes: [String: String] =
+    var rackInterfaceModes: [String: String] =
         (UserDefaults.standard.dictionary(forKey: "rackInterfaceModes") as? [String: String]) ?? [:] {
         didSet { defaults.set(rackInterfaceModes, forKey: "rackInterfaceModes") }
     }
@@ -3071,7 +3083,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
-    @Published var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: "auInterfaceScaling") as? [String: String]) ?? [:] {
+    var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: "auInterfaceScaling") as? [String: String]) ?? [:] {
         didSet { defaults.set(auScalings, forKey: "auInterfaceScaling") }
     }
 
@@ -3092,7 +3104,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Audio Units whose interface comes from a process of their own (seen when it was shown).
-    @Published var remoteAudioUnits: Set<UUID> = []
+    var remoteAudioUnits: Set<UUID> = []
 
     /// The note for such a plugin, where its interface is shown.
     static let remoteAudioUnitNote = String(localized: "This plugin runs in a process of its own (macOS does that for some plugins, e.g. Intel ones under Rosetta). It checks where the mouse is itself, so it is shown at its own size – scaled, its buttons would miss.")
@@ -3122,7 +3134,7 @@ final class RouterModel: ObservableObject {
         if effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
     }
 
-    private var jsfxStateTimer: Timer?
+    @ObservationIgnored private var jsfxStateTimer: Timer?
 
     /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with
     /// the chains, scenes and between launches (like the Audio Units' states).
@@ -3240,7 +3252,7 @@ final class RouterModel: ObservableObject {
     /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
     /// More folders with Audio Units (AUv2 `.component` bundles), besides the ones macOS knows:
     /// registered for MasterChain while it runs (see `AUFolders`).
-    @Published var auFolders: [String] = UserDefaults.standard.stringArray(forKey: "auFolders") ?? [] {
+    var auFolders: [String] = UserDefaults.standard.stringArray(forKey: "auFolders") ?? [] {
         didSet {
             defaults.set(auFolders, forKey: "auFolders")
             extraAudioUnits = AUFolders.register(auFolders)
@@ -3328,9 +3340,9 @@ final class RouterModel: ObservableObject {
     /// `place` tells apart the places showing it at the same time (effects window, rack): a
     /// view can only be in one place, so each gets an interface of its own.
     /// Changes when an interface moved from one place to another (the places then refresh).
-    @Published private(set) var auInterfaceRevision = 0
+    private(set) var auInterfaceRevision = 0
     /// Natural size of each Audio Unit's interface (for the rack's zoom and width).
-    @Published private(set) var auInterfaceSizes: [UUID: CGSize] = [:]
+    private(set) var auInterfaceSizes: [UUID: CGSize] = [:]
 
     func setAudioUnitInterfaceSize(_ size: CGSize, for slotID: UUID) {
         if auInterfaceSizes[slotID] != size { auInterfaceSizes[slotID] = size }
@@ -3524,6 +3536,7 @@ final class RouterModel: ObservableObject {
 
     /// The unit's own presets and the user's `.aupreset` files, by name.
     func audioUnitPresets(_ slotID: UUID) -> (factory: [AUAudioUnitPreset], user: [URL]) {
+        _ = fileRevision
         guard let node = effectNodes[slotID] as? AUNode else { return ([], []) }
         let files = (try? FileManager.default.contentsOfDirectory(at: auPresetFolder(node.component), includingPropertiesForKeys: nil)) ?? []
         let user = files.filter { $0.pathExtension == "aupreset" }
@@ -3568,7 +3581,7 @@ final class RouterModel: ObservableObject {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let data = try PropertyListSerialization.data(fromPropertyList: preset, format: .xml, options: 0)
             try data.write(to: url, options: .atomic)
-            objectWillChange.send() // menus list the presets
+            fileRevision += 1 // menus list the presets
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -3577,7 +3590,7 @@ final class RouterModel: ObservableObject {
     func deleteAudioUnitPreset(file url: URL) {
         guard Self.confirm(String(localized: "Delete the preset “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        objectWillChange.send()
+        fileRevision += 1
     }
 
     func revealAudioUnitPresets(slot slotID: UUID) {
@@ -3781,7 +3794,7 @@ final class RouterModel: ObservableObject {
     /// Builds the live effect nodes for every pair and hands them to the audio thread.
     /// The chains' structure as last handed to the engine (which effects, in which order, on or
     /// off): while it stays, a change only of values goes to the running effects directly.
-    private var pushedStructure: [String] = []
+    @ObservationIgnored private var pushedStructure: [String] = []
 
     private func chainStructure() -> [String] {
         let chainIndices = Array(0..<pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
@@ -3836,7 +3849,7 @@ final class RouterModel: ObservableObject {
         }
     }
 
-    private var eqSaveWork: DispatchWorkItem?
+    @ObservationIgnored private var eqSaveWork: DispatchWorkItem?
 
     /// The EQ settings saved a moment after the last change (not at every step of a drag).
     private func scheduleEQSave() {
@@ -4082,7 +4095,7 @@ final class RouterModel: ObservableObject {
     /// live.
     /// Real-time mode: a small audio buffer (low latency) and fewer screen updates (meters, plugin
     /// graphics) – audio first.
-    @Published var realtimeMode: Bool = UserDefaults.standard.bool(forKey: GraphicsLoad.realtimeKey) {
+    var realtimeMode: Bool = UserDefaults.standard.bool(forKey: GraphicsLoad.realtimeKey) {
         didSet {
             defaults.set(realtimeMode, forKey: GraphicsLoad.realtimeKey)
             if isRunning { scheduleRestart(reason: "real-time mode") }
@@ -4090,7 +4103,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// The real-time mode's buffer (frames).
-    @Published var realtimeBufferFrames: Int = {
+    var realtimeBufferFrames: Int = {
         let saved = UserDefaults.standard.integer(forKey: "realtimeBufferFrames")
         return saved > 0 ? saved : 128
     }() {
@@ -4114,7 +4127,7 @@ final class RouterModel: ObservableObject {
         return chains.map { chain in chain.filter { !$0.bypassed }.reduce(0) { $0 + (appliedLatencies[$1.id] ?? 0) } }.max() ?? 0
     }
 
-    @Published var sampleRateRestarts: Bool = UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+    var sampleRateRestarts: Bool = UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
         didSet { defaults.set(sampleRateRestarts, forKey: "sampleRateRestarts") }
     }
 
@@ -4142,7 +4155,7 @@ final class RouterModel: ObservableObject {
     }
 
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
-    @Published var volumeKeysChangeIdleOutputs: Bool = UserDefaults.standard.bool(forKey: "volumeKeysChangeIdleOutputs") {
+    var volumeKeysChangeIdleOutputs: Bool = UserDefaults.standard.bool(forKey: "volumeKeysChangeIdleOutputs") {
         didSet { defaults.set(volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs") }
     }
 
@@ -4223,9 +4236,9 @@ final class RouterModel: ObservableObject {
 
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
-    private var pendingRestart: DispatchWorkItem?
+    @ObservationIgnored private var pendingRestart: DispatchWorkItem?
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
-    private var overloadRestarts: [Date] = []
+    @ObservationIgnored private var overloadRestarts: [Date] = []
 
     private func scheduleRestart(reason: String) {
         if reason == "overloads" {
@@ -4296,10 +4309,10 @@ final class RouterModel: ObservableObject {
     /// The system output is an aggregate device (e.g. interface + BlackHole): the tap then
     /// gets only silence while the apps are muted, so the menu shows a warning.
     /// (MasterChain's own output may be an aggregate device.)
-    @Published private(set) var systemOutputIsAggregate = false
+    private(set) var systemOutputIsAggregate = false
     /// The device to use as system output instead: the aggregate's first sub-device that isn't
     /// a virtual one like BlackHole (usually the audio interface), with its name.
-    @Published private(set) var suggestedSystemOutput: (uid: String, name: String)?
+    private(set) var suggestedSystemOutput: (uid: String, name: String)? = nil
 
     private func checkSystemOutput() {
         let sub = CA.defaultOutputDeviceUID().flatMap { CA.aggregateSubDevices(ofUID: $0) }
@@ -4361,7 +4374,7 @@ final class RouterModel: ObservableObject {
 
     /// Settings → Audio: the combination as being edited (applied in one go with "Apply" or when
     /// the settings close – audio isn't set up anew at every step).
-    @Published var editedInterfaceCombination: InterfaceCombination?
+    var editedInterfaceCombination: InterfaceCombination? = nil
 
     var interfaceCombinationEdited: Bool {
         editedInterfaceCombination.map { $0 != (InterfaceCombination.current ?? InterfaceCombination()) } ?? false

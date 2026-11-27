@@ -39,7 +39,7 @@ SWIFT_BUILD_SYSTEM ?=
 # 0 (default): a release compiles each file on its own – the files are type-checked and compiled
 # in parallel on all cores, and a change compiles only what it affects. 1: the app as a whole,
 # optimized across files: one long step on one core for most of it ("MasterChain-product"),
-# for code that is hardly faster (the audio runs in the Rust engine). `make DEV=1`: quicker still.
+# for code that is hardly faster (the audio runs in the Rust engine). `make DEBUG=1`: quicker still.
 SWIFT_WMO ?= 0
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=

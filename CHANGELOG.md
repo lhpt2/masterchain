@@ -19,9 +19,9 @@ version uses too.
   it reached 0 dB). Mixes and outputs show their RMS level (300 ms) as the solid bar, the peak
   lighter above it, and beside them a loudness bar (LUFS on the same scale: momentary as the
   bar, short-term as the line). RMS in the shared engine.
-- Quicker builds: `make DEV=1` builds Swift as a debug build (incremental: a change compiles
-  only what it affects) with the Rust engine optimized; `SWIFT_WMO=0` makes a release
-  incremental too; `make timing` lists the Swift code that takes longest to compile.
+- Quicker builds: `make DEBUG=1` builds Swift as a debug build (incremental: a change compiles
+  only what it affects) and keeps the Rust engine optimized (`RUST_DEBUG=1`: that unoptimized
+  too); `make timing` lists the Swift code that takes longest to compile.
 - Colors (color coding on): a mix's sources in the mixer are framed lightly in their mix's color –
   one color per mix or pair in the mixer, the matrix, the graph and the menu.
 - Fewer windows: the routing matrix, the audio graph and the rules for applications are views of

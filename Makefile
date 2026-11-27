@@ -5,9 +5,9 @@
 # this one.
 #
 #   make              release build -> build/MasterChain.app
-#   make DEBUG=1      debug build (Swift and Rust unoptimized, with debug info)
-#   make DEV=1        quick builds while working on the app: Swift as a debug build (only
-#                     the files changed are compiled again), the Rust audio engine optimized
+#   make DEBUG=1      debug build of the app: Swift unoptimized (quick: only what a change
+#                     affects is compiled again), the Rust audio engine optimized (no dropouts);
+#                     RUST_DEBUG=1 as well: the engine unoptimized too, for debugging it
 #   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
 #   make EDITION=basic|graphics|full   which edition (full by default; see Features.swift)
@@ -56,26 +56,25 @@ endif
 # Mode and architectures
 # ---------------------------------------------------------------------------
 
+# DEBUG: Swift unoptimized and incremental; the Rust engine stays optimized (unoptimized DSP
+# drops out), unless RUST_DEBUG is set too. MODE is the Rust library's: switching DEBUG on and
+# off doesn't build it again.
 ifdef DEBUG
-  MODE          := debug
   SWIFT_CONFIG  := debug
+else
+  SWIFT_CONFIG  := release
+endif
+ifdef RUST_DEBUG
+  MODE          := debug
   CARGO_PROFILE :=
   CARGO_OUT     := debug
 else
   MODE          := release
-  SWIFT_CONFIG  := release
   CARGO_PROFILE := --release
   CARGO_OUT     := release
 endif
 
-# DEV: Swift unoptimized and incremental (a change compiles only its file and what depends on
-# it, instead of the whole module optimized), Rust optimized as in a release (audio stays as
-# fast; its library isn't built again when switching between DEV and a release).
-ifdef DEV
-  SWIFT_CONFIG := debug
-endif
-
-# A release without whole-module optimization (SWIFT_WMO=0): incremental like DEV, optimized
+# A release without whole-module optimization (SWIFT_WMO=0): incremental like a debug build, optimized
 # per file (the audio path is the Rust engine's; the Swift code loses little).
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
   SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
@@ -306,8 +305,8 @@ help: ## Show this help
 		printf "  $(BLUE)%-12s$(RESET) %s\n", $$1, $$2 \
 	}' $(MAKEFILE_LIST)
 	@printf "\n$(BOLD)variables$(RESET) (combine freely; defaults in config.mk):\n"
-	@printf "  %-14s %s\n" "DEBUG=1"      "debug build (Swift and Rust)"
-	@printf "  %-14s %s\n" "DEV=1"        "quick builds: Swift debug (incremental), Rust optimized"
+	@printf "  %-14s %s\n" "DEBUG=1"      "debug build: Swift unoptimized, the Rust engine optimized"
+	@printf "  %-14s %s\n" "RUST_DEBUG=1" "the Rust engine unoptimized too"
 	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release without whole-module optimization (incremental)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
@@ -315,7 +314,7 @@ help: ## Show this help
 	@printf "  %-14s %s\n" "NO_COLOR=1"   "no colored output"
 
 options: ## Print the resolved build configuration
-	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (mode: %s, architectures: %s)\n\n" "$(MODE)" "$(ARCH_NAME)"
+	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (Swift: %s, Rust: %s, architectures: %s)\n\n" "$(SWIFT_CONFIG)" "$(MODE)" "$(ARCH_NAME)"
 	@printf "  %-16s %s\n" "EDITION"       "$(EDITION)"
 	@printf "  %-16s %s\n" "SWIFT_BUILD"   "$(SWIFT_BUILD)"
 	@printf "  %-16s %s\n" "CARGO"         "$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) $(CARGOFLAGS)"

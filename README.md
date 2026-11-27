@@ -130,11 +130,10 @@ password), `OPEN=0` doesn't start the app. The app belongs in an Applications fo
 
 | Command | What it does |
 |---|---|
-| `make` | builds `build/MasterChain.app` (`DEBUG=1`: debug build, `UNIVERSAL=1`: Apple silicon and Intel) |
+| `make` | builds `build/MasterChain.app` (`DEBUG=1`: debug build – quick, the Rust engine still optimized; `RUST_DEBUG=1`: that too unoptimized; `UNIVERSAL=1`: Apple silicon and Intel) |
 | `make install` / `make uninstall` | installs to `/Applications` (quitting the running app) with the `masterchain` command in `/usr/local/bin`, or removes both |
 | `make run` | builds and opens the app |
 | `make test` | Rust and Swift tests |
-| `make DEV=1` | quick builds while working on it: Swift as a debug build (a change compiles only what it affects), the Rust engine optimized |
 | `make timing` | which Swift code takes longest to compile (`build/swift-timing.txt`) |
 | `make rust` | only the Rust foundation |
 | `make clean` / `make wipe` | removes the app and the Rust library / everything built |

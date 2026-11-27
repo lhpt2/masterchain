@@ -42,6 +42,17 @@ enum MixerTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The window's content never smaller than this on the tab (tab bar included): smaller, its
+    /// content would stick out at both sides.
+    var minimumContentSize: CGSize {
+        switch self {
+        case .mixer: CGSize(width: 560, height: 500)
+        case .matrix: CGSize(width: 470, height: 360)
+        case .graph: CGSize(width: 480, height: 360)
+        case .rules: CGSize(width: 680, height: 330)
+        }
+    }
+
     var symbol: String {
         switch self {
         case .mixer: "slider.vertical.3"
@@ -74,10 +85,6 @@ extension View {
             })
     }
 
-    /// On a scroll view: its visible width, into `width` (to center narrower content in it).
-    func measuresVisibleWidth(_ width: Binding<CGFloat>) -> some View {
-        onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.wrappedValue = $0 }
-    }
 
     /// On a scroll view's content: its size, into `size`.
     func measuresScrollContent(_ size: Binding<CGSize>) -> some View {
@@ -131,11 +138,12 @@ struct MixerWindowView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { fitsPending = false }
     }
 
+    /// To what the tab needs (larger or smaller), never below the tab's smallest size.
     private func fit() {
-        guard overflow != .zero else { return }
         fitsPending = false
         model.mixerWindow.resize(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
-                                            height: overflow.height == 0 ? 0 : overflow.height + 4))
+                                            height: overflow.height == 0 ? 0 : overflow.height + 4),
+                                 minimumContent: model.mixerState.mixerTab.minimumContentSize)
     }
 }
 
@@ -171,7 +179,6 @@ struct InputMixerView: View {
     @State private var showsProcesses = false
     /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
-    @State private var stripsVisibleWidth: CGFloat = 0
     /// In the overview: as high as the part it is given (its own window has a smallest size).
     var embedded = false
 
@@ -271,6 +278,9 @@ struct InputMixerView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.bottom, 8)
             }
+            // The room the strips are given (read from outside the scroll view: nothing in it
+            // feeds back into its size).
+            GeometryReader { room in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
@@ -294,10 +304,10 @@ struct InputMixerView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .measuresScrollContent($stripsSize)
                 // Fewer strips than the room: centered.
-                .frame(minWidth: stripsVisibleWidth)
+                .frame(minWidth: room.size.width, minHeight: room.size.height, alignment: .top)
             }
-            .measuresVisibleWidth($stripsVisibleWidth)
             .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
+            }
             }
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.

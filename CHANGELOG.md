@@ -13,7 +13,9 @@ version uses too.
 
 - Mixer window: the tabs' contents are centered (strips, matrices, graph narrower than the
   window), and on opening or switching tabs the window also gets smaller when the tab needs
-  less room (never below its smallest size); the matrix is as wide as its matrices.
+  less room (never below its smallest size, per tab); the matrix is as wide as its matrices.
+  (Fixed meanwhile: a measurement fed back into the content's size and pushed it out of the
+  window.)
 - Effects window, the same for every plugin: “Interface | Controls | Both” for each (the EQ: its
   curve or its bands; JSFX: graphics or sliders; Audio Units: interface or parameters; both: the
   interface above, the controls below – they fold away with their heading, the interface then

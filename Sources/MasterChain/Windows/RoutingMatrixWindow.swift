@@ -59,11 +59,12 @@ struct RoutingMatrixView: View {
     /// to them), and the room they are shown in (they are centered in it).
     @State private var contentSize = CGSize.zero
     @State private var matrixWidths: [String: CGFloat] = [:]
-    @State private var visibleWidth: CGFloat = 0
 
     var body: some View {
         let channels = model.outputChannelCount
         VStack(alignment: .leading, spacing: 8) {
+            // The room it is given, read from outside the scroll view (no feedback into its size).
+            GeometryReader { room in
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Input routing").font(.headline)
@@ -92,10 +93,11 @@ struct RoutingMatrixView: View {
                 .frame(width: max(420, matrixWidths.values.max() ?? 0), alignment: .leading)
                 .padding(10)
                 .measuresScrollContent($contentSize)
-                .frame(minWidth: visibleWidth)
+                // Narrower than the room: centered.
+                .frame(minWidth: room.size.width, alignment: .top)
             }
-            .measuresVisibleWidth($visibleWidth)
             .reportsScrollFit(content: contentSize)
+            }
         }
         .padding(12)
         .frame(minWidth: 420, minHeight: 300)

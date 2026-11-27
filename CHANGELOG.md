@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Launch: the first contact with Core Audio (loading its drivers, listing the devices – after
+  login sometimes seconds) happens off the main thread; the menu opens at once and says that
+  MasterChain waits for Core Audio, then everything loads. How long Core Audio took and how long
+  the rest of the launch took on the main thread are logged (Console) when it is long.
 - Mixer: narrow strips stay tidy – the FX bar drops the latency first, then puts its buttons
   into one menu (…); the input gain drops its label, then its value (in the knob's tooltip);
   texts never break into single letters, and plugin views stay inside their strip (cut at the

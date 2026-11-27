@@ -6,6 +6,34 @@ struct ContentView: View {
     @Environment(RouterModel.self) private var model
 
     var body: some View {
+        if model.audioState.launched {
+            menu
+        } else {
+            // Core Audio hasn't answered yet (right after login it can take a while): the menu
+            // opens anyway and says so.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("MasterChain").font(.headline)
+                    Spacer()
+                    ProgressView().controlSize(.small)
+                }
+                Text("Waiting for Core Audio (the audio system of macOS) – right after login this can take a moment.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Quit") { AppDelegate.quit() }
+                }
+            }
+            .padding(14)
+            .frame(width: 470)
+            .fitsWindowToContent()
+        }
+    }
+
+    private var menu: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("MasterChain").font(.headline)

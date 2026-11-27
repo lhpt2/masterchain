@@ -710,6 +710,30 @@ final class RouterModel {
             })
         }
 
+        // The first contact with Core Audio (it loads its drivers, lists the devices) can take
+        // seconds right after login. Made on the setup queue, so the menu bar opens at once and
+        // shows that MasterChain is starting; the rest follows on the main thread.
+        audioState.isStarting = true
+        let began = Date()
+        StereoRouter.setupQueue.async {
+            _ = CA.outputDevices()
+            _ = CA.defaultOutputDeviceUID()
+            _ = MasterChainDevices.existing()
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    let took = Date().timeIntervalSince(began)
+                    if took > 0.2 { Log.audio.note("Core Audio answered after %.0f ms (off the main thread)", took * 1000) }
+                    self?.finishLaunch()
+                }
+            }
+        }
+    }
+
+    /// The launch once Core Audio answers (see `init`): devices, outputs, chains, mixes, audio,
+    /// windows. Until then the menu shows only that MasterChain is starting (nothing to change,
+    /// nothing saved over).
+    private func finishLaunch() {
+        let began = Date()
         refreshDevices()
         // MasterChain plays on outputs of its own (the combination's channels).
         setUpOwnOutputs()
@@ -811,6 +835,10 @@ final class RouterModel {
                 self.undoHistory = UndoHistory(model: self)
             }
         }
+        audioState.launched = true
+        if !audioState.isRunning && pendingStart == nil { audioState.isStarting = false }
+        let took = Date().timeIntervalSince(began)
+        if took > 0.2 { Log.model.note("the launch's setup took %.0f ms on the main thread", took * 1000) }
     }
 
     var selectedDevice: OutputDevice? { audioState.devices.first { $0.uid == selectedUID } }

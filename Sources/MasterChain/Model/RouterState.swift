@@ -19,6 +19,8 @@ final class AudioState {
     var isRunning: Bool = false
     /// Audio is being set up (off the main thread): the interface shows it is starting.
     var isStarting: Bool = false
+    /// The launch is done (Core Audio answered, devices, chains and mixes are loaded).
+    var launched: Bool = false
     var errorMessage: String? = nil
     var selectedUID: String = Stored.string(Keys.device)
     var captureUID: String = Stored.string(Keys.capture)

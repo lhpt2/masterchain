@@ -73,7 +73,10 @@ Spacer · ABButton · presets menu · **mode tabs** · "Open in window" · **rel
   → `effectsDetailMode` – **one choice for every plugin** in the effects window, remembered.
   Interface = the plugin's own interface (EQ: its curve; JSFX: its graphics; AU: its view);
   Controls = its controls (EQ: the bands; JSFX: the sliders; AU: the parameter sliders);
-  Both = the interface above (60 % of the height it would get alone), the controls below.
+  Both = the interface above (60 % of the height it would get alone), the controls below under a
+  heading "Controls" with a chevron that folds them away (tip "Fold the controls away – more room
+  for the interface" / "Show the controls"); folded, the interface takes the full height. The
+  folded state is one setting for every plugin (`effectsControlsCollapsed`).
   Tip "The plugin's own interface, its controls, or both (the interface above, the controls
   below)". Shown only when the effect has both (a JSFX plugin without graphics or without
   sliders shows what it has, without tabs).

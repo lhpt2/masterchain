@@ -1,0 +1,621 @@
+//! The mixer window and its tabs (docs/ui-spec/mixer-window.md).
+
+use crate::app::App;
+use crate::model::{ChainKey, Id, MixerTab, SourceKind, STRAIGHT, SWAPPED, LL, LR, RL, RR};
+use crate::widgets::{self, rgb, secondary};
+use eframe::egui::{self, Color32, Pos2, RichText, Stroke, Vec2};
+
+const EVERYTHING_ELSE_HELP: &str = "Everything else: what plays in no mix of its own – system sounds and alerts, background processes, applications without a strip in any mix (not the ones a rule leaves out of MasterChain). It plays in every mix it is routed to (input matrix), as it is.";
+
+pub fn window(app: &mut App, ui: &mut egui::Ui) {
+    egui::Panel::top("mixer-tabs").show(ui, |ui| {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.add_space(((ui.available_width() - 300.0) / 2.0).max(0.0));
+            ui.horizontal(|ui| {
+                for (tab, label) in [(MixerTab::Mixer, "🎚 Mixer"), (MixerTab::Matrix, "▦ Matrix"), (MixerTab::Graph, "☍ Graph"), (MixerTab::Rules, "☰ Rules")] {
+                    ui.selectable_value(&mut app.mixer_tab, tab, label);
+                }
+            }).response.on_hover_text("The mixer, the routing as a matrix or a graph, the rules for applications");
+        });
+        ui.add_space(4.0);
+    });
+    egui::CentralPanel::default().show(ui, |ui| match app.mixer_tab {
+        MixerTab::Mixer => mixer(app, ui),
+        MixerTab::Matrix => egui::ScrollArea::both().show(ui, |ui| matrix(app, ui)).inner,
+        MixerTab::Graph => graph(app, ui),
+        MixerTab::Rules => rules(app, ui),
+    });
+}
+
+// ---- Mixer tab -----------------------------------------------------------------------------
+
+fn mixer(app: &mut App, ui: &mut egui::Ui) {
+    let now = app.now();
+    ui.horizontal(|ui| {
+        if ui.button("＋ New mix").clicked() { app.model.add_mix(); }
+        ui.menu_button(format!("🔈 MasterChain devices: 4 of 4"), |ui| {
+            for d in 1..=4 { let _ = ui.button(format!("Rename “MasterChain Tab {d}”…")); }
+            ui.separator();
+            let _ = ui.button("Add a MasterChain device");
+            ui.separator();
+            let _ = ui.button("Make all MasterChain devices anew");
+        });
+        if !app.model.running { ui.label(RichText::new("⏸ MasterChain is stopped: the mixes play once it runs.").color(Color32::ORANGE)); }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("⋯", |ui| {
+                ui.checkbox(&mut app.model.mixer_shows_outputs, "Show the outputs as strips");
+                ui.separator();
+                if ui.button("Graph…").clicked() { app.mixer_tab = MixerTab::Graph; }
+                if ui.button("Rules for applications…").clicked() { app.mixer_tab = MixerTab::Rules; }
+            });
+            widgets::info_badge(ui, "Applications in a mix play only through it. What plays in no mix of its own (“Everything else”) plays in the mixes it is routed to (input matrix, a screen marks them). Applications that start playing without a rule arrive in the mixes chosen for them (a tray marks them). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own. The pin on a mix docks it on the left.");
+        });
+    });
+    let height = ui.available_height();
+    ui.horizontal_top(|ui| {
+        if let Some(docked) = app.model.docked_mix.filter(|d| app.model.mixes.iter().any(|m| m.id == *d)) {
+            mix_group(app, ui, docked, height, now);
+        }
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                let ids: Vec<Id> = app.model.mixes.iter().map(|m| m.id).filter(|id| Some(*id) != app.model.docked_mix).collect();
+                for id in ids { mix_group(app, ui, id, height, now); }
+                if app.model.mixer_shows_outputs {
+                    ui.separator();
+                    for pair in 0..app.model.pair_count() { output_strip(app, ui, pair, height, now); }
+                }
+            });
+        });
+    });
+}
+
+fn strip_frame(ui: &mut egui::Ui, tint: Option<Color32>, width: f32, height: f32, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(tint.map(|c| c.gamma_multiply(0.12)).unwrap_or(ui.visuals().faint_bg_color))
+        .corner_radius(6.0)
+        .inner_margin(4.0)
+        .show(ui, |ui| {
+            ui.set_width(width);
+            ui.set_height(height - 12.0);
+            ui.vertical_centered(add);
+        });
+}
+
+fn mix_group(app: &mut App, ui: &mut egui::Ui, id: Id, height: f32, now: f64) {
+    let tint = rgb(app.model.mix_color(id));
+    egui::Frame::new().stroke(Stroke::new(1.0, secondary(ui).gamma_multiply(0.4))).corner_radius(8.0).inner_margin(4.0).show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            let sources: Vec<(Id, SourceKind)> = app.model.mixes.iter().find(|m| m.id == id).map(|m| m.sources.iter().filter(|s| s.kind != SourceKind::EverythingElse).map(|s| (s.id, s.kind.clone())).collect()).unwrap_or_default();
+            for (sid, kind) in &sources { source_strip(app, ui, id, *sid, kind, tint, height, now); }
+            add_source_strip(app, ui, id, sources.is_empty(), height);
+            mix_strip(app, ui, id, tint, height, now);
+        });
+    });
+}
+
+fn fx_list(app: &mut App, ui: &mut egui::Ui, key: ChainKey, width: f32) {
+    let bypassed = *app.model.chain_bypassed.get(&key).unwrap_or(&false);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        if widgets::power(ui, !bypassed, "Click to bypass all effects of this chain.") { app.model.chain_bypassed.insert(key, !bypassed); }
+        ui.label(RichText::new("FX").small().strong().color(secondary(ui)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if width >= 150.0 {
+                if ui.small_button("＋").on_hover_text("Add an effect (plugin browser)").clicked() { app.show_effects(key, None); app.browser_open = true; }
+                if ui.small_button("☰").on_hover_text("The chain in the effects window").clicked() { app.show_effects(key, None); }
+                let _ = ui.small_button("▯▯").on_hover_text("The chain in a window of its own (single view)");
+                let latency = app.model.latency(key);
+                if latency >= 0.5 && width >= 180.0 {
+                    ui.label(RichText::new(format!("{latency:.1} ms")).small().color(if latency >= 20.0 { Color32::ORANGE } else { secondary(ui) }));
+                }
+            } else {
+                ui.menu_button("⋯", |ui| {
+                    if ui.button("Add an effect…").clicked() { app.show_effects(key, None); app.browser_open = true; }
+                    if ui.button("Effects window…").clicked() { app.show_effects(key, None); }
+                    let _ = ui.button("Single view…");
+                });
+            }
+        });
+    });
+    let slots: Vec<(Id, String, bool, bool, bool)> = app.model.chain(key).iter().map(|s| (s.id, s.name(), s.bypassed, s.has_interface(), s.shows_view)).collect();
+    for (sid, name, bypassed, has_view, shows) in slots {
+        egui::Frame::new().fill(ui.visuals().widgets.inactive.bg_fill).corner_radius(4.0).inner_margin(2.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if widgets::power(ui, !bypassed, "Click to bypass this effect.") { if let Some(s) = app.model.slot_mut(key, sid) { s.bypassed = !s.bypassed; } }
+                let text = if bypassed { RichText::new(&name).strikethrough().color(secondary(ui)) } else { RichText::new(&name) };
+                let r = ui.add(egui::Label::new(text).truncate().sense(egui::Sense::click())).on_hover_text("Click to open, drag to move (⌘: duplicate)");
+                if r.clicked() { app.show_effects(key, Some(sid)); }
+                r.context_menu(|ui| {
+                    if ui.button("Open").clicked() { app.show_effects(key, Some(sid)); }
+                    if ui.button(if bypassed { "Turn on" } else { "Bypass" }).clicked() { if let Some(s) = app.model.slot_mut(key, sid) { s.bypassed = !s.bypassed; } }
+                    let _ = ui.button("Replace…");
+                    ui.separator();
+                    if ui.button("Remove").clicked() { app.model.remove_slot(key, sid); }
+                });
+                if has_view {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(egui::Button::new(if shows { "👁" } else { "–" }).frame(false)).on_hover_text("Show/hide the plugin view in this strip").clicked() {
+                            if let Some(s) = app.model.slot_mut(key, sid) { s.shows_view = !s.shows_view; }
+                        }
+                    });
+                }
+            });
+            if has_view && shows {
+                let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), egui::Sense::hover());
+                plugin_preview(ui, r, sid, bypassed);
+            }
+        });
+    }
+    if app.model.chain(key).is_empty() {
+        ui.label(RichText::new("No effects – double-click or ＋").small().weak());
+    }
+}
+
+/// A stand-in for a plugin's interface: a drawn curve.
+pub fn plugin_preview(ui: &egui::Ui, rect: egui::Rect, seed: Id, dim: bool) {
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 3.0, Color32::from_gray(12));
+    let color = Color32::from_rgb(110, 170, 230).gamma_multiply(if dim { 0.4 } else { 1.0 });
+    let points: Vec<Pos2> = (0..=40).map(|i| {
+        let x = i as f32 / 40.0;
+        let y = 0.5 + 0.25 * ((x * 6.0 + seed as f32).sin() * (x * 2.3).cos());
+        Pos2::new(rect.left() + x * rect.width(), rect.top() + y * rect.height())
+    }).collect();
+    painter.add(egui::Shape::line(points, Stroke::new(1.5, color)));
+}
+
+fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &SourceKind, tint: Option<Color32>, height: f32, now: f64) {
+    let width = 170.0;
+    let name = app.model.source_name(kind);
+    let chain = app.model.source_chain(sid);
+    strip_frame(ui, tint, width, height, |ui| {
+        let icon = match kind { SourceKind::App { .. } => "🗔", SourceKind::Input(_) | SourceKind::InputPair(_) => "🎤", SourceKind::Device { .. } => "🔈", SourceKind::EverythingElse => "⋯" };
+        ui.label(RichText::new(icon).size(24.0));
+        ui.label(RichText::new(&name).strong()).context_menu(|ui| {
+            if ui.button("Effects…").clicked() { app.show_effects(chain, None); }
+            let _ = ui.button("Single view…");
+            ui.menu_button("Also in mix", |ui| {
+                for (other, oname) in app.model.mixes.iter().filter(|m| m.id != mix).map(|m| (m.id, app.model.mix_name(m.id))).collect::<Vec<_>>() {
+                    if ui.button(oname).clicked() { app.model.add_source(other, kind.clone()); }
+                }
+            });
+            ui.separator();
+            if ui.button("Remove from the mix").clicked() { app.model.remove_source(mix, kind); }
+        });
+        // input gain and polarity
+        let mut gain = *app.model.source_input_gain.get(&sid).unwrap_or(&0.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Gain").small().strong().color(secondary(ui)));
+            ui.label(RichText::new(format!("{gain:+.1} dB")).small());
+            if widgets::knob(ui, &mut gain, -24.0, 24.0, 0.0, 22.0).on_hover_text("Input gain before the effect chain (double-click the knob: 0 dB)").changed() {
+                app.model.source_input_gain.insert(sid, gain);
+            }
+            let mut inv = app.model.inverted.contains(&sid);
+            if ui.toggle_value(&mut inv, "Ø").on_hover_text("Invert the polarity (phase) of this source").changed() {
+                if inv { app.model.inverted.push(sid) } else { app.model.inverted.retain(|i| *i != sid) }
+            }
+        });
+        let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
+        ui.allocate_ui(Vec2::new(width, (fx_height - 90.0).max(30.0)), |ui| {
+            egui::ScrollArea::vertical().id_salt(("src-fx", mix, sid)).show(ui, |ui| fx_list(app, ui, chain, width));
+        });
+        let (l, r) = (app.model.level(sid, now), app.model.level(sid + 7, now));
+        let src = app.model.mixes.iter_mut().find(|m| m.id == mix).and_then(|m| m.sources.iter_mut().find(|s| s.id == sid));
+        if let Some(src) = src {
+            widgets::pan(ui, &mut src.pan, kind.is_stereo(), width - 20.0);
+            ui.horizontal(|ui| {
+                if widgets::letter_button(ui, "M", src.muted, Color32::from_rgb(230, 120, 60), if src.muted { "Muted – click to hear it" } else { "Mute" }) { src.muted = !src.muted; }
+                if widgets::letter_button(ui, "S", src.solo, Color32::from_rgb(230, 210, 60), "Solo in this mix: it plays only its soloed sources") { src.solo = !src.solo; }
+                ui.toggle_value(&mut src.linked, "🔗").on_hover_text("Link the fader with this source's linked faders in the other mixes");
+            });
+            let fader_h = ((height - 12.0) * app.model.fader_share - 40.0).max(80.0);
+            ui.horizontal(|ui| {
+                widgets::fader(ui, &mut src.gain_db, -60.0, 12.0, tint.unwrap_or(Color32::RED), fader_h, "Level in the mix (double-click: 0 dB)");
+                let holds = &mut app.model.peak_hold;
+                widgets::level_meter(ui, &format!("s{sid}l"), l, None, 5.0, fader_h - 24.0, holds, now);
+                widgets::level_meter(ui, &format!("s{sid}r"), r, None, 5.0, fader_h - 24.0, holds, now);
+            });
+            ui.label(RichText::new(widgets::db_text(src.gain_db, -60.0)).small());
+        }
+    });
+}
+
+fn add_source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, empty: bool, height: f32) {
+    egui::Frame::new().stroke(Stroke::new(1.0, secondary(ui).gamma_multiply(0.5))).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
+        ui.set_width(64.0);
+        ui.set_height(height - 12.0);
+        ui.vertical_centered(|ui| {
+            ui.add_space(height / 3.0);
+            ui.menu_button(RichText::new("⊕\nAdd\nsource").color(secondary(ui)), |ui| {
+                ui.label(RichText::new("Running applications").small().color(secondary(ui)));
+                for a in app.model.running_apps.clone() { if ui.button(&a).clicked() { app.model.add_source(mix, SourceKind::App { name: a }); ui.close(); } }
+                ui.separator();
+                ui.label(RichText::new("Inputs of the interface (mono)").small().color(secondary(ui)));
+                for c in 0..app.model.input_names.len() { if ui.button(app.model.source_name(&SourceKind::Input(c))).clicked() { app.model.add_source(mix, SourceKind::Input(c)); ui.close(); } }
+                ui.separator();
+                ui.label(RichText::new("Input pairs (stereo)").small().color(secondary(ui)));
+                for c in (0..app.model.input_names.len()).step_by(2) { if ui.button(app.model.source_name(&SourceKind::InputPair(c))).clicked() { app.model.add_source(mix, SourceKind::InputPair(c)); ui.close(); } }
+                ui.separator();
+                ui.label(RichText::new("MasterChain devices (for browser tabs, apps' output settings)").small().color(secondary(ui)));
+                for d in 1..=4 { let name = format!("MasterChain Tab {d}"); if ui.button(&name).clicked() { app.model.add_source(mix, SourceKind::Device { name }); ui.close(); } }
+            }).response.on_hover_text("Add a running application or inputs of the interface");
+            if empty {
+                widgets::info_badge(ui, if app.model.new_app_mixes.contains(&mix) {
+                    "Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here."
+                } else {
+                    "No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."
+                });
+            }
+        });
+    });
+}
+
+fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, height: f32, now: f64) {
+    let width = 170.0;
+    let key = ChainKey::Mix(id);
+    let plays_else = app.model.plays_everything_else(id);
+    let arrives = app.model.new_app_mixes.contains(&id);
+    strip_frame(ui, tint, width, height, |ui| {
+        ui.label(RichText::new(if plays_else { "🖥" } else { "🎚" }).size(24.0)).on_hover_text("Drag onto another mix to put it there");
+        let name_resp = ui.horizontal(|ui| {
+            widgets::color_dot(ui, tint);
+            if let Some(m) = app.model.mix_mut(id) {
+                ui.add(egui::TextEdit::singleline(&mut m.name).hint_text("Mix").desired_width(110.0));
+            }
+        }).response;
+        name_resp.context_menu(|ui| mix_menu(app, ui, id));
+        ui.horizontal(|ui| {
+            if arrives { ui.label("📥").on_hover_text("Applications that start playing without a rule arrive here"); }
+            if plays_else { ui.label("🖥").on_hover_text(EVERYTHING_ELSE_HELP); }
+            let docked = app.model.docked_mix == Some(id);
+            if ui.add(egui::Button::new(if docked { "📌" } else { "📍" }).frame(false))
+                .on_hover_text(if docked { "Docked on the mixer's left (click: among the other mixes)" } else { "Dock on the mixer's left: it stays in view while the others scroll" }).clicked() {
+                app.model.docked_mix = if docked { None } else { Some(id) };
+            }
+            ui.menu_button("⋯", |ui| mix_menu(app, ui, id));
+        });
+        let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
+        ui.allocate_ui(Vec2::new(width, (fx_height - 70.0).max(30.0)), |ui| {
+            egui::ScrollArea::vertical().id_salt(("mix-fx", id)).show(ui, |ui| fx_list(app, ui, key, width));
+        });
+        let show_loud = app.model.mixer_shows_loudness;
+        if let Some(m) = app.model.mixes.iter_mut().find(|m| m.id == id) {
+            widgets::pan(ui, &mut m.pan, true, width - 20.0);
+            ui.horizontal(|ui| {
+                if widgets::letter_button(ui, "M", m.muted, Color32::from_rgb(230, 120, 60), "Mute") { m.muted = !m.muted; }
+                if widgets::letter_button(ui, "S", m.solo, Color32::from_rgb(230, 210, 60), "Solo: only the soloed mixes play") { m.solo = !m.solo; }
+            });
+            let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
+            let mut vol = m.volume_db;
+            ui.horizontal(|ui| {
+                widgets::fader(ui, &mut vol, -60.0, 12.0, tint.unwrap_or(Color32::RED), fader_h, "Volume of the mix (double-click: 0 dB)");
+                ui.vertical(|ui| {
+                    let l = app.model.level(id, now);
+                    let r = app.model.level(id + 3, now);
+                    widgets::peak_readout(ui, &format!("mix-{id}"), l.max(r), &mut app.model.clips, &mut app.model.peak_hold);
+                    ui.horizontal(|ui| {
+                        let holds = &mut app.model.peak_hold;
+                        widgets::level_meter(ui, &format!("m{id}l"), l, Some(l * 0.7), 6.0, fader_h - 30.0, holds, now);
+                        widgets::level_meter(ui, &format!("m{id}r"), r, Some(r * 0.7), 6.0, fader_h - 30.0, holds, now);
+                        if show_loud { widgets::loudness_meter(ui, -16.0 + (now.sin() as f32) * 3.0, -18.0, fader_h - 30.0); }
+                    });
+                });
+            });
+            if let Some(m) = app.model.mix_mut(id) { m.volume_db = vol; }
+            ui.label(RichText::new(widgets::db_text(vol, -60.0)).small());
+            if show_loud { ui.label(RichText::new("-18 LUFS").small().color(secondary(ui))); }
+        }
+        ui.label(RichText::new("Outputs").small().strong().color(secondary(ui)));
+        let on: Vec<usize> = app.model.mixes.iter().find(|m| m.id == id).map(|m| m.routes.keys().copied().collect()).unwrap_or_default();
+        let title = if on.is_empty() { "No outputs".to_string() } else { on.iter().map(|p| app.model.pairs[*p].name.clone().unwrap_or(app.model.pair_label(*p))).collect::<Vec<_>>().join(", ") };
+        ui.menu_button(title, |ui| {
+            for p in 0..app.model.pair_count() {
+                let mut playing = on.contains(&p);
+                if ui.checkbox(&mut playing, app.model.pair_title(p)).changed() { app.model.set_mix_routes(id, p, if playing { STRAIGHT } else { 0 }); }
+            }
+        }).response.on_hover_text("Output pairs the mix plays on – through their effect chains");
+    });
+}
+
+fn mix_menu(app: &mut App, ui: &mut egui::Ui, id: Id) {
+    if ui.button("Move left").clicked() { app.model.move_mix(id, -1); }
+    if ui.button("Move right").clicked() { app.model.move_mix(id, 1); }
+    ui.separator();
+    let mut arrives = app.model.new_app_mixes.contains(&id);
+    if ui.add_enabled(!(arrives && app.model.new_app_mixes.len() <= 1), egui::Checkbox::new(&mut arrives, "New applications come here")).changed() {
+        app.model.set_new_app_mix(id, arrives);
+    }
+    let mut plays = app.model.plays_everything_else(id);
+    if ui.add_enabled(!(plays && app.model.everything_else_mixes() <= 1), egui::Checkbox::new(&mut plays, "Everything else plays here")).changed() {
+        app.model.set_plays_everything_else(id, plays);
+    }
+    ui.separator();
+    if ui.add_enabled(app.model.mixes.len() > 1, egui::Button::new(RichText::new("Delete the mix").color(Color32::RED))).clicked() {
+        app.model.remove_mix(id);
+        ui.close();
+    }
+}
+
+fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now: f64) {
+    let width = 150.0;
+    let tint = rgb(app.model.pair_color(pair));
+    let key = ChainKey::Pair(pair);
+    strip_frame(ui, tint, width, height, |ui| {
+        ui.label(RichText::new("🔊").size(24.0));
+        ui.horizontal(|ui| { widgets::color_dot(ui, tint); ui.label(RichText::new(app.model.pair_title(pair)).strong()); }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
+        let plays: Vec<String> = app.model.mixes_on_pair(pair).iter().map(|m| app.model.mix_name(*m)).collect();
+        ui.label(RichText::new(if plays.is_empty() { "Nothing".into() } else { plays.join(", ") }).small().color(secondary(ui)));
+        let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
+        ui.allocate_ui(Vec2::new(width, (fx_height - 60.0).max(30.0)), |ui| {
+            egui::ScrollArea::vertical().id_salt(("out-fx", pair)).show(ui, |ui| fx_list(app, ui, key, width));
+        });
+        let p = &mut app.model.pairs[pair];
+        if p.safety_muted && ui.button(RichText::new("⛔ Safety mute").color(Color32::RED)).on_hover_text("Muted for safety: the level went far too high. Click to let these outputs play again.").clicked() {
+            p.safety_muted = false;
+        }
+        ui.horizontal(|ui| {
+            if widgets::letter_button(ui, "M", p.muted, Color32::from_rgb(230, 120, 60), "Mute") { p.muted = !p.muted; }
+            ui.toggle_value(&mut p.mono, "Mono").on_hover_text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is");
+        });
+        let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
+        let mut db = if p.level <= 0.0 { -60.0 } else { (20.0 * p.level.log10()).max(-60.0) };
+        ui.horizontal(|ui| {
+            if widgets::fader(ui, &mut db, -60.0, 0.0, tint.unwrap_or(Color32::RED), fader_h, "Volume of the outputs (as the volume keys set it; double-click: 0 dB)").changed() {
+                app.model.pairs[pair].level = if db <= -60.0 { 0.0 } else { 10f32.powf(db / 20.0) };
+            }
+            ui.vertical(|ui| {
+                let l = app.model.level(1000 + pair as u64, now) * app.model.pairs[pair].level;
+                let r = app.model.level(2000 + pair as u64, now) * app.model.pairs[pair].level;
+                widgets::peak_readout(ui, &format!("out-{pair}"), l.max(r), &mut app.model.clips, &mut app.model.peak_hold);
+                ui.horizontal(|ui| {
+                    let holds = &mut app.model.peak_hold;
+                    widgets::level_meter(ui, &format!("o{pair}l"), l, Some(l * 0.7), 6.0, fader_h - 30.0, holds, now);
+                    widgets::level_meter(ui, &format!("o{pair}r"), r, Some(r * 0.7), 6.0, fader_h - 30.0, holds, now);
+                });
+            });
+        });
+        ui.checkbox(&mut app.model.pairs[pair].follows_keys, "Volume keys").on_hover_text("The keyboard's volume keys change these outputs");
+    });
+}
+
+// ---- Matrix tab ----------------------------------------------------------------------------
+
+fn matrix(app: &mut App, ui: &mut egui::Ui) {
+    ui.heading("Input routing");
+    ui.label(RichText::new("Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip.").small().color(secondary(ui)));
+    let label_w = 170.0;
+    let col = 70.0;
+    let mixes: Vec<Id> = app.model.mixes.iter().map(|m| m.id).collect();
+    ui.horizontal(|ui| {
+        ui.add_space(label_w);
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for id in &mixes {
+            ui.allocate_ui(Vec2::new(col, 18.0), |ui| {
+                ui.horizontal(|ui| {
+                    widgets::color_dot(ui, rgb(app.model.mix_color(*id)));
+                    if app.model.new_app_mixes.contains(id) { ui.label(RichText::new("📥").small()); }
+                    ui.label(RichText::new(app.model.mix_name(*id)).small().strong());
+                });
+            });
+        }
+    });
+    let cell = Vec2::new(col, 24.0);
+    // New applications
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_sized([label_w, 24.0], egui::Label::new(RichText::new("📥 New applications").italics().color(secondary(ui))))
+            .on_hover_text("Applications that start playing without a rule of their own arrive in the marked mixes – a strip in each, the same chain");
+        for id in &mixes {
+            let on = app.model.new_app_mixes.contains(id);
+            let last = on && app.model.new_app_mixes.len() <= 1;
+            let r = widgets::matrix_cell(ui, on, rgb(app.model.mix_color(*id)), last, cell);
+            let name = app.model.mix_name(*id);
+            if r.on_hover_text(if last { "New applications arrive in one mix at least – mark another mix first".to_string() } else if on { format!("New applications arrive in {name} – click: not any more") } else { format!("New applications arrive in {name} as well") }).clicked() {
+                app.model.set_new_app_mix(*id, !on);
+            }
+        }
+    });
+    // sources: everything else first, then apps by name, inputs, devices
+    let mut rows: Vec<SourceKind> = vec![SourceKind::EverythingElse];
+    let mut apps: Vec<String> = app.model.mixes.iter().flat_map(|m| &m.sources).filter_map(|s| if let SourceKind::App { name } = &s.kind { Some(name.clone()) } else { None }).collect();
+    apps.extend(app.model.running_apps.iter().take(2).cloned());
+    apps.sort();
+    apps.dedup();
+    rows.extend(apps.into_iter().map(|name| SourceKind::App { name }));
+    rows.extend((0..app.model.input_names.len()).map(SourceKind::Input));
+    rows.extend((1..=4).map(|d| SourceKind::Device { name: format!("MasterChain Tab {d}") }));
+    for kind in rows {
+        let other = kind == SourceKind::EverythingElse;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let label = ui.add_sized([label_w, 24.0], egui::Label::new(app.model.source_name(&kind)).truncate());
+            if other { label.on_hover_text(EVERYTHING_ELSE_HELP); }
+            for id in &mixes {
+                let on = app.model.mixes.iter().find(|m| m.id == *id).is_some_and(|m| m.sources.iter().any(|s| s.kind == kind));
+                let last = other && on && app.model.everything_else_mixes() <= 1;
+                let name = app.model.mix_name(*id);
+                let r = widgets::matrix_cell(ui, on, rgb(app.model.mix_color(*id)), last, cell);
+                let help = if last { "Everything else plays in one mix at least – route it into another mix first".to_string() } else if on { format!("In {name} – click: out") } else { format!("Into {name}") };
+                if r.on_hover_text(help).clicked() {
+                    if on { app.model.remove_source(*id, &kind) } else { app.model.add_source(*id, kind.clone()) }
+                }
+            }
+        });
+        if other { ui.separator(); }
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.heading("Output routing");
+        let link = if app.model.unlinked { "⛓ Link stereo pairs" } else { "🔗 Unlink stereo pairs" };
+        if ui.button(link).clicked() { app.model.unlinked = !app.model.unlinked; }
+    });
+    ui.label(RichText::new("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs”, only this point. ⇄ swaps a pair's left and right.").small().color(secondary(ui)));
+    let cw = 24.0;
+    ui.horizontal(|ui| {
+        ui.add_space(150.0);
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for pair in 0..app.model.pair_count() {
+            ui.allocate_ui(Vec2::new(cw * 2.0, 18.0), |ui| {
+                ui.horizontal(|ui| {
+                    widgets::color_dot(ui, rgb(app.model.pair_color(pair)));
+                    ui.label(RichText::new(app.model.pair_label(pair)).small().strong());
+                    if ui.small_button("⇄").on_hover_text(format!("Swap left and right of {}", app.model.pair_label(pair))).clicked() {
+                        for m in &mut app.model.mixes { if let Some(b) = m.routes.get_mut(&pair) { *b = if *b == STRAIGHT { SWAPPED } else if *b == SWAPPED { STRAIGHT } else { *b }; } }
+                    }
+                });
+            });
+        }
+    });
+    for id in &mixes {
+        for right in [false, true] {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_sized([150.0, 24.0], egui::Label::new(format!("{} {}", app.model.mix_name(*id), if right { "R" } else { "L" })));
+                for channel in 0..app.model.channels {
+                    let pair = channel / 2;
+                    let to_right = channel % 2 == 1;
+                    let point = match (right, to_right) { (false, false) => LL, (false, true) => LR, (true, false) => RL, (true, true) => RR };
+                    let bits = app.model.mixes.iter().find(|m| m.id == *id).and_then(|m| m.routes.get(&pair).copied()).unwrap_or(0);
+                    let on = bits & point != 0;
+                    if widgets::matrix_cell(ui, on, rgb(app.model.mix_color(*id)), false, Vec2::splat(cw)).on_hover_text(format!("{} {} → {}", app.model.mix_name(*id), if right { "R" } else { "L" }, channel + 1)).clicked() {
+                        let new = if app.model.unlinked { bits ^ point } else {
+                            let wanted = if right == to_right { STRAIGHT } else { SWAPPED };
+                            if bits == wanted { 0 } else { wanted }
+                        };
+                        app.model.set_mix_routes(*id, pair, new);
+                    }
+                }
+            });
+        }
+    }
+}
+
+// ---- Graph tab -----------------------------------------------------------------------------
+
+fn graph(app: &mut App, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Drag a source onto a mix to move it there, a mix onto outputs to play it there. Dragged onto each other once more, two connected nodes come apart. Right-click a node to take connections away, double-click it for its effects.").small().color(secondary(ui)));
+    let mut rects: std::collections::HashMap<String, egui::Rect> = Default::default();
+    let mut edges: Vec<(String, String, Option<Color32>)> = Vec::new();
+    egui::ScrollArea::both().show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 120.0;
+            ui.vertical(|ui| {
+                ui.label(RichText::new("Sources").strong().color(secondary(ui)));
+                let mut seen = Vec::new();
+                for m in &app.model.mixes {
+                    for s in &m.sources {
+                        if s.kind == SourceKind::EverythingElse { continue; }
+                        let key = app.model.source_name(&s.kind);
+                        edges.push((format!("s:{key}"), format!("m:{}", m.id), rgb(m.color)));
+                        if seen.contains(&key) { continue; }
+                        seen.push(key.clone());
+                        let r = node(ui, &key, &format!("{} FX", app.model.chain(app.model.source_chain(s.id)).len()), None, false);
+                        rects.insert(format!("s:{key}"), r.rect);
+                    }
+                }
+            });
+            ui.vertical(|ui| {
+                ui.label(RichText::new("Mixes").strong().color(secondary(ui)));
+                for m in app.model.mixes.clone() {
+                    let r = node(ui, &app.model.mix_name(m.id), &format!("{} FX", app.model.chain(ChainKey::Mix(m.id)).len()), rgb(m.color), app.model.new_app_mixes.contains(&m.id));
+                    if r.double_clicked() { app.show_effects(ChainKey::Mix(m.id), None); }
+                    rects.insert(format!("m:{}", m.id), r.rect);
+                    for p in m.routes.keys() { edges.push((format!("m:{}", m.id), format!("p:{p}"), rgb(app.model.pair_color(*p)))); }
+                }
+                if ui.button("＋ New mix").clicked() { app.model.add_mix(); }
+            });
+            ui.vertical(|ui| {
+                ui.label(RichText::new("Outputs").strong().color(secondary(ui)));
+                for p in 0..app.model.pair_count() {
+                    let r = node(ui, &app.model.pair_title(p), &format!("{} FX", app.model.chain(ChainKey::Pair(p)).len()), rgb(app.model.pair_color(p)), false);
+                    if r.double_clicked() { app.show_effects(ChainKey::Pair(p), None); }
+                    rects.insert(format!("p:{p}"), r.rect);
+                }
+            });
+        });
+        let painter = ui.painter();
+        for (from, to, color) in &edges {
+            if let (Some(a), Some(b)) = (rects.get(from), rects.get(to)) {
+                let p0 = a.right_center();
+                let p3 = b.left_center();
+                let dx = (p3.x - p0.x) * 0.5;
+                let curve = egui::epaint::CubicBezierShape::from_points_stroke([p0, p0 + Vec2::new(dx, 0.0), p3 - Vec2::new(dx, 0.0), p3], false, Color32::TRANSPARENT, Stroke::new(2.0, color.unwrap_or(widgets::accent(ui))));
+                painter.add(curve);
+            }
+        }
+    });
+}
+
+fn node(ui: &mut egui::Ui, title: &str, subtitle: &str, color: Option<Color32>, new_apps: bool) -> egui::Response {
+    egui::Frame::new()
+        .fill(color.map(|c| c.gamma_multiply(if new_apps { 0.2 } else { 0.08 })).unwrap_or(ui.visuals().faint_bg_color))
+        .stroke(Stroke::new(if new_apps { 2.0 } else { 1.0 }, color.unwrap_or(secondary(ui))))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_width(180.0);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(title).strong());
+                    ui.label(RichText::new(subtitle).small().color(secondary(ui)));
+                });
+                if new_apps { ui.label("📥"); }
+            });
+        })
+        .response
+        .interact(egui::Sense::click())
+}
+
+// ---- Rules tab -----------------------------------------------------------------------------
+
+fn rules(app: &mut App, ui: &mut egui::Ui) {
+    ui.label(RichText::new("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the mixes chosen for them below.").color(secondary(ui)));
+    egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label("📥");
+            ui.add_sized([180.0, 20.0], egui::Label::new(RichText::new("All other applications").strong()));
+            let names: Vec<String> = app.model.new_app_mixes.iter().map(|m| app.model.mix_name(*m)).collect();
+            ui.menu_button(format!("Into {}", names.join(", ")), |ui| {
+                for (id, name) in app.model.mixes.iter().map(|m| (m.id, app.model.mix_name(m.id))).collect::<Vec<_>>() {
+                    let mut on = app.model.new_app_mixes.contains(&id);
+                    if ui.add_enabled(!(on && app.model.new_app_mixes.len() <= 1), egui::Checkbox::new(&mut on, name)).changed() { app.model.set_new_app_mix(id, on); }
+                }
+            });
+        });
+    });
+    if app.model.rules.is_empty() { ui.label(RichText::new("No rules yet.").color(secondary(ui))); }
+    let mixes: Vec<(Id, String)> = app.model.mixes.iter().map(|m| (m.id, app.model.mix_name(m.id))).collect();
+    let mut remove = None;
+    for (i, rule) in app.model.rules.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut rule.enabled, "").on_hover_text("Rule on or off");
+            ui.add_sized([160.0, 20.0], egui::Label::new(&rule.app));
+            let text = match rule.into { None => "Leave out of MasterChain".to_string(), Some(id) => format!("Into “{}”", mixes.iter().find(|m| m.0 == id).map(|m| m.1.clone()).unwrap_or("– mix deleted –".into())) };
+            egui::ComboBox::from_id_salt(("rule", i)).selected_text(text).show_ui(ui, |ui| {
+                ui.selectable_value(&mut rule.into, None, "Leave out of MasterChain");
+                for (id, name) in &mixes { ui.selectable_value(&mut rule.into, Some(*id), format!("Into “{name}”")); }
+            });
+            if rule.into.is_some() {
+                egui::ComboBox::from_id_salt(("rule-chain", i)).selected_text(rule.chain.clone().unwrap_or("Its own chain".into())).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut rule.chain, None, "Its own chain");
+                    for c in ["Vocal", "Master warm", "Podcast voice"] { ui.selectable_value(&mut rule.chain, Some(c.to_string()), c); }
+                }).response.on_hover_text("A saved chain the application gets in the mix (when its chain is still empty)");
+            }
+            if ui.small_button("🗑").on_hover_text("Delete the rule").clicked() { remove = Some(i); }
+        });
+    }
+    if let Some(i) = remove { app.model.rules.remove(i); }
+    ui.menu_button("＋ Add a rule", |ui| {
+        for a in app.model.running_apps.clone() {
+            if !app.model.rules.iter().any(|r| r.app == a) && ui.button(&a).clicked() {
+                let into = app.model.mixes.first().map(|m| m.id);
+                app.model.rules.push(crate::model::Rule { app: a, enabled: true, into, chain: None });
+                ui.close();
+            }
+        }
+        ui.separator();
+        let _ = ui.button("Other application…");
+    });
+}

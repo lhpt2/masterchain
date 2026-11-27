@@ -1,0 +1,13 @@
+[package]
+name = "masterchain-ui-proto"
+description = "MasterChain's interface rebuilt in egui after docs/ui-spec – a clickable prototype on a simulated model (no audio)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "masterchain-ui-proto"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11", "accesskit", "clipboard"] }

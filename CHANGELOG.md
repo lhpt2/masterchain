@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: release builds failed with SwiftPM's newer build system ("unable to open dependencies
+  file … -primary.d"): a release is a whole-module build again by default (`SWIFT_WMO=1`);
+  `SWIFT_WMO=0` only with `SWIFT_BUILD_SYSTEM=native`.
 - Safety mute (as in REAPER; Settings → Audio, on by default at +6 dBFS): an output pair whose
   level goes over the limit goes silent at once in the shared engine, in that very block, and
   stays so until let play again – a notice on screen, a banner in the menu and the mixer, a mark

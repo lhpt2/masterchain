@@ -76,6 +76,7 @@ endif
 
 # A release without whole-module optimization (SWIFT_WMO=0): incremental like a debug build, optimized
 # per file (the audio path is the Rust engine's; the Swift code loses little).
+# (Only with the native build system: swiftbuild expects the whole-module build's files.)
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
   SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
 endif

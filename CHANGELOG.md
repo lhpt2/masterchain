@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Effects window: whose chain it shows is now clear at a glance – a heading with its icon, what
+  it belongs to (output pair, mix, mixer source and the mixes it is in) and its name; the output
+  pairs stay one click away, the mixes and sources are in one menu.
 - Menu bar outputs, much lower: the mixes' names once above all pairs (larger, up to two lines,
   their columns as wide as the menu allows, the full name in the tooltip); each pair one line – its label, a cell per mix (⇄: swapped),
   its volume beside (below with more than four mixes); with unlinked stereo pairs a line per

@@ -120,53 +120,105 @@ struct EffectsEditorView: View {
 
     // MARK: Pair and chain
 
+    /// Whose chain is shown – big, so it is always clear – and one menu to show another one:
+    /// the outputs, the mixes, the input mixer's sources.
     private var pairPicker: some View {
-        HStack {
-            Picker("Output pair", selection: $selection.pair) {
+        HStack(alignment: .center, spacing: 12) {
+            chainIcon
+                .frame(width: 26, height: 26)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(chainKind)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    PairColorDot(pair: selection.pair)
+                    Text(chainTitle)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            ChainLatencyBadge(chainIndex: selection.pair)
+            AutoGainToggle(pair: selection.pair)
+            // The outputs at one click (marked while one of them is shown) …
+            Picker("Outputs", selection: $selection.pair) {
                 ForEach(model.chainPairs, id: \.self) { pair in
                     Text(model.pairLabel(pair)).tag(pair)
+                        .help(Text(model.outputPairTitle(pair)))
                 }
             }
             .pickerStyle(.segmented)
-            ChainLatencyBadge(chainIndex: selection.pair)
-            // The input mixer's sources (applications, inputs) with their chains.
+            .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 64)
+            .help("The output pairs' chains")
+            // … the mixes' and sources' in a menu.
+            if !model.mixChainIndices.isEmpty || !model.mixSources.isEmpty { chainMenu }
+        }
+    }
+
+    /// One menu for every chain there is, by kind.
+    private var chainMenu: some View {
+        Menu {
+            if !model.mixChainIndices.isEmpty {
+                Section("Mixes (on the sum of their sources)") {
+                    ForEach(model.mixChainIndices, id: \.self) { index in
+                        chainButton(index, title: model.pairLabel(index))
+                    }
+                }
+            }
             if !model.mixSources.isEmpty {
-                let current = model.sourceIndex(ofChain: selection.pair)
-                Menu {
+                Section("Mixer sources") {
                     ForEach(model.mixSources.indices, id: \.self) { index in
-                        Button {
-                            selection.pair = model.sourceChain(index)
-                        } label: {
-                            let title = model.pairLabel(model.sourceChain(index))
-                            if current == index { Label(title, systemImage: "checkmark") } else { Text(title) }
-                        }
-                    }
-                } label: {
-                    Label(current.map { model.pairLabel(model.sourceChain($0)) } ?? String(localized: "Mixer sources"),
-                          systemImage: "slider.vertical.3")
-                }
-                .fixedSize()
-                .help("Effect chains of the input mixer's sources")
-            }
-            // The mixes' own chains (on the sum of their sources), the stereo mix's.
-            let currentMix = model.mix(ofChain: selection.pair)
-            Menu {
-                ForEach(model.mixChainIndices, id: \.self) { index in
-                    Button {
-                        selection.pair = index
-                    } label: {
-                        let title = model.pairLabel(index)
-                        if selection.pair == index { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        let chain = model.sourceChain(index)
+                        chainButton(chain, title: model.pairLabel(chain))
                     }
                 }
-            } label: {
-                Label(currentMix != nil ? model.pairLabel(selection.pair) : String(localized: "Mixes"),
-                      systemImage: "square.stack.3d.up")
             }
-            .fixedSize()
-            .help("Effect chains of the mixes (on the sum of their sources, before their pan and fader)")
-            PairColorDot(pair: selection.pair)
-            AutoGainToggle(pair: selection.pair)
+        } label: {
+            Label("Mixes & sources", systemImage: "square.stack.3d.up")
+        }
+        .fixedSize()
+        .help("Show a mix's effect chain or a mixer source's")
+    }
+
+    private func chainButton(_ chain: Int, title: String) -> some View {
+        Button {
+            selection.pair = chain
+        } label: {
+            if selection.pair == chain { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    /// What the shown chain belongs to.
+    private var chainKind: String {
+        if let index = model.sourceIndex(ofChain: selection.pair) {
+            let mixes = model.mixNames(using: model.mixSources[index].chainKey)
+            return mixes.isEmpty ? String(localized: "Effect chain of a mixer source")
+                                 : String(localized: "Effect chain of a mixer source · in \(mixes)")
+        }
+        if model.mix(ofChain: selection.pair) != nil {
+            return String(localized: "Effect chain of a mix (on the sum of its sources, before its pan and fader)")
+        }
+        return String(localized: "Effect chain of an output pair · Outputs \(model.pairLabel(selection.pair))")
+    }
+
+    private var chainTitle: String {
+        if model.sourceIndex(ofChain: selection.pair) != nil || model.mix(ofChain: selection.pair) != nil {
+            return model.pairLabel(selection.pair)
+        }
+        return model.outputPairTitle(selection.pair)
+    }
+
+    @ViewBuilder
+    private var chainIcon: some View {
+        if let index = model.sourceIndex(ofChain: selection.pair) {
+            SourceIcon(kind: model.mixSources[index].kind)
+        } else if model.mix(ofChain: selection.pair) != nil {
+            Image(systemName: "square.stack.3d.up").resizable().scaledToFit()
+        } else {
+            Image(systemName: "hifispeaker.2").resizable().scaledToFit()
         }
     }
 

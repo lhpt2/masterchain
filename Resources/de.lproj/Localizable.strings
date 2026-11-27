@@ -807,3 +807,11 @@
 "Waiting for Core Audio (the audio system of macOS) – right after login this can take a moment." = "Warte auf Core Audio (das Audiosystem von macOS) – direkt nach der Anmeldung kann das einen Moment dauern.";
 "On" = "An";
 "Play %@ on %@" = "%@ auf %@ spielen";
+"Mixes (on the sum of their sources)" = "Mixe (auf der Summe ihrer Quellen)";
+"Mixes & sources" = "Mixe & Quellen";
+"Show a mix's effect chain or a mixer source's" = "Die Effektkette eines Mixes oder einer Mixer-Quelle zeigen";
+"Effect chain of a mixer source" = "Effektkette einer Mixer-Quelle";
+"Effect chain of a mixer source · in %@" = "Effektkette einer Mixer-Quelle · in %@";
+"Effect chain of a mix (on the sum of its sources, before its pan and fader)" = "Effektkette eines Mixes (auf der Summe seiner Quellen, vor Panorama und Fader)";
+"Effect chain of an output pair · Outputs %@" = "Effektkette eines Ausgangspaars · Ausgänge %@";
+"The output pairs' chains" = "Die Ketten der Ausgangspaare";

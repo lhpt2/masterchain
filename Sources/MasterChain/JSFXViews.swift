@@ -14,7 +14,7 @@ struct JSFXPresetsMenu: View {
     var compact = false
 
     var body: some View {
-        let presets = model.jsfxPresets(slotID)
+        let presets: (factory: [JSFXPreset], user: [JSFXPreset]) = model.jsfxPresets(slotID)
         return Menu {
             if presets.factory.isEmpty && presets.user.isEmpty {
                 Text("No presets yet")

@@ -43,7 +43,7 @@ struct EffectMeters: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
-            let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
+            let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (input: Float(0), output: Float(0))
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 meter("In", levels.input)
                 meter("Out", levels.output)

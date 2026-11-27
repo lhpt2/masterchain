@@ -23,6 +23,11 @@ struct OverviewColumnView: View {
     @State private var dragWidth: Double?
     @State private var dragStart: Double?
 
+    private var widthHelp: Text {
+        if column.horizontal { return Text("Drag to change the row's width; double-click to fit its effects") }
+        return Text("Drag to change the column's width; double-click to fit its effects")
+    }
+
     var body: some View {
         // A whole chain: its effects (side by side in a row, one below the other in a column) –
         // the column itself is the rack, marked in the chain's color.
@@ -209,7 +214,7 @@ struct OverviewColumnView: View {
         // Its right edge changes its width (in the overview).
         .overlay(alignment: .trailing) {
             if standalone == nil {
-            ResizeBar(axis: .horizontal, help: column.horizontal ? Text("Drag to change the row's width; double-click to fit its effects") : Text("Drag to change the column's width; double-click to fit its effects")) { translation in
+            ResizeBar(axis: .horizontal, help: widthHelp) { translation in
                 let start = dragStart ?? shownWidth
                 dragStart = start
                 dragWidth = max(start + translation, OverviewColumn.minWidth)

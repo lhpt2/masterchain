@@ -13,6 +13,14 @@ struct AUEditor: View {
     let slotID: UUID
     let component: AUComponent
 
+    /// Interface or controls (choosing the interface brings it here).
+    private var interfaceShown: Binding<Bool> {
+        Binding<Bool>(get: { showsInterface }, set: { (show: Bool) in
+            showsInterface = show
+            if show { model.claimAudioUnitInterface(slotID, place: "effects") }
+        })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -23,13 +31,7 @@ struct AUEditor: View {
                 // How its interface is scaled (here, in the rack, its window, the overview).
                 PluginScaleToggle(slotID: slotID)
                 // Switching to the interface brings it here (from a plugin window or the rack).
-                Picker("", selection: Binding(
-                    get: { showsInterface },
-                    set: { show in
-                        showsInterface = show
-                        if show { model.claimAudioUnitInterface(slotID, place: "effects") }
-                    }
-                )) {
+                Picker("", selection: interfaceShown) {
                     Text("Interface").tag(true)
                     Text("Controls").tag(false)
                 }

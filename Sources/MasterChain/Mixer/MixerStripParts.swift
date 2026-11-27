@@ -92,8 +92,30 @@ struct StripBackground: ViewModifier {
 
     private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
 
+    // (Plain statements: as one expression of optionals and ternaries, these took the
+    // compiler seconds to type-check.)
     private var width: CGFloat {
-        dragWidth ?? key.map { model.mixerStripWidth($0, default: defaultWidth) } ?? defaultWidth
+        if let dragWidth { return dragWidth }
+        guard let key else { return defaultWidth }
+        return model.mixerStripWidth(key, default: defaultWidth)
+    }
+
+    private var fillColor: Color {
+        if highlighted {
+            let base: Color = tint ?? Color.accentColor
+            return base.opacity(0.12)
+        }
+        if let tint { return tint.opacity(0.05) }
+        return Color.secondary.opacity(0.1)
+    }
+
+    private var strokeColor: Color {
+        guard let tint else { return Color.secondary.opacity(0.25) }
+        return tint.opacity(highlighted ? 0.8 : 0.45)
+    }
+
+    private var strokeWidth: CGFloat {
+        tint != nil && highlighted ? 1.5 : 1
     }
 
     func body(content: Content) -> some View {
@@ -101,10 +123,8 @@ struct StripBackground: ViewModifier {
             .padding(6)
             .frame(width: width)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(RoundedRectangle(cornerRadius: 6).fill(highlighted ? (tint ?? Color.accentColor).opacity(0.12)
-                                                                             : tint.map { $0.opacity(0.05) } ?? Color.secondary.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.map { $0.opacity(highlighted ? 0.8 : 0.45) } ?? Color.secondary.opacity(0.25),
-                                                              lineWidth: tint == nil || !highlighted ? 1 : 1.5))
+            .background(RoundedRectangle(cornerRadius: 6).fill(fillColor))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(strokeColor, lineWidth: strokeWidth))
             .overlay(alignment: fromLeading ? .leading : .trailing) {
                 if let key { resizeHandle(key) }
             }

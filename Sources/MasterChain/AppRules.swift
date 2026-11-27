@@ -90,12 +90,14 @@ extension RouterModel {
     /// The applications to offer for a new rule: the running ones with a window, by name.
     func ruleCandidates() -> [(bundleID: String, name: String)] {
         let known = Set(appRules.map(\.bundleID))
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
-            .compactMap { app in app.bundleIdentifier.map { ($0, app.localizedName ?? $0) } }
-            .filter { !known.contains($0.0) }
-            .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
-            .map { (bundleID: $0.0, name: $0.1) }
+        let own = Bundle.main.bundleIdentifier
+        var candidates: [(bundleID: String, name: String)] = []
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let id = app.bundleIdentifier, id != own, !known.contains(id) else { continue }
+            candidates.append((bundleID: id, name: app.localizedName ?? id))
+        }
+        candidates.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return candidates
     }
 
     /// Another application (not running): chosen in the Applications folder.

@@ -308,7 +308,12 @@ final class AUWindowContentView: NSView {
                 // and told where it is now.
                 if Self.isRemote(pluginView), model?.remoteAudioUnits.contains(slotID) == false {
                     let id = slotID
-                    DispatchQueue.main.async { [weak model] in MainActor.assumeIsolated { _ = model?.remoteAudioUnits.insert(id) } }
+                    DispatchQueue.main.async { [weak model] in
+                        MainActor.assumeIsolated {
+                            guard let model else { return }
+                            model.remoteAudioUnits.insert(id)
+                        }
+                    }
                 }
                 DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
             }

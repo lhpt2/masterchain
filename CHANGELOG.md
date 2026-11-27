@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Graph: dragging two connected nodes onto each other once more takes the connection away – a
+  source onto a mix it is in (or the mix onto the source), a mix onto outputs it plays on (or
+  the outputs onto the mix). Dragged the other way round, they connect as well.
 - Menu bar: notices keep the menu's width – a message shows at most three lines (“More” for the
   rest, all of it in the tooltip, selectable), the safety mute a short line with its button
   below, the aggregate-device warning at most four lines.

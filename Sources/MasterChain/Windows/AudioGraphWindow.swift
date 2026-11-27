@@ -52,7 +52,7 @@ struct AudioGraphView: View {
         let sources = graphSources()
         let edges = graphEdges(sources)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Right-click a node to take connections away, double-click it for its effects.")
+            Text("Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Dragged onto each other once more, two connected nodes come apart. Right-click a node to take connections away, double-click it for its effects.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -254,11 +254,26 @@ private extension RouterModel {
 private enum GraphDrag {
     static let sourcePrefix = "masterchain-graph-source:"
     static let mixPrefix = "masterchain-graph-mix:"
+    static let pairPrefix = "masterchain-graph-pair:"
 }
 
 private struct SourceNode: View {
     @Environment(RouterModel.self) private var model
     let source: GraphSource
+    @State private var targeted = false
+
+    private func takeMix(_ item: String) -> Bool {
+        guard item.hasPrefix(GraphDrag.mixPrefix), source.kind != .others,
+              let mix = UUID(uuidString: String(item.dropFirst(GraphDrag.mixPrefix.count))) else { return false }
+        if let membership = source.memberships.first(where: { $0.mix == mix }) {
+            model.removeSource(membership.source.id, from: mix)
+        } else if let first = source.memberships.first {
+            model.copySource(first.source, to: mix)
+        } else {
+            model.addSource(source.kind, to: mix)
+        }
+        return true
+    }
 
     /// A MasterChain device: renamed with a double-click on its name.
     private var deviceRename: (() -> Void)? {
@@ -269,10 +284,14 @@ private struct SourceNode: View {
     var body: some View {
         let first = source.memberships.first
         NodeBox(id: source.id, title: model.sourceName(source.kind),
-                subtitle: subtitle(first?.source), rename: deviceRename) {
+                subtitle: subtitle(first?.source), targeted: targeted, rename: deviceRename) {
             SourceIcon(kind: source.kind, dimsStopped: false)
         }
         .draggable(GraphDrag.sourcePrefix + source.kind.key)
+        // A mix dropped on it: the source goes into it – or out, if it is in it already.
+        .dropDestination(for: String.self) { items, _ in
+            items.contains { takeMix($0) }
+        } isTargeted: { targeted = $0 }
         .onTapGesture(count: 2) {
             if let first { model.openSourceChain(first.source, in: first.mix) }
         }
@@ -374,11 +393,22 @@ private struct MixNode: View {
 
     /// A source dropped on it: moved here from its mixes (⌘ or ⌥: added here, kept in the others).
     private func take(_ item: String) -> Bool {
+        // Outputs dropped on it: it plays there – or no longer, if it did.
+        if item.hasPrefix(GraphDrag.pairPrefix), let pair = Int(item.dropFirst(GraphDrag.pairPrefix.count)) {
+            setOutput(pair, !outputs.contains(pair))
+            return true
+        }
         guard item.hasPrefix(GraphDrag.sourcePrefix) else { return false }
         let key = String(item.dropFirst(GraphDrag.sourcePrefix.count))
         var memberships: [(mix: UUID, source: MixSource)] = []
         for other in model.inputMixes {
             for source in other.sources where source.kind.key == key { memberships.append((other.id, source)) }
+        }
+        // Already in this mix (they are connected): dropped once more, it comes out.
+        if let here = memberships.first(where: { $0.mix == mix.id }) {
+            guard here.source.kind != .others else { return false }
+            model.removeSource(here.source.id, from: mix.id)
+            return true
         }
         let others = memberships.filter { $0.mix != mix.id }
         guard let first = others.first else {
@@ -420,6 +450,7 @@ private struct PairNode: View {
             Image(systemName: "hifispeaker.2").resizable().scaledToFit()
         }
         .opacity(model.activePairs.contains(pair) ? 1 : 0.55)
+        .draggable(GraphDrag.pairPrefix + String(pair))
         .dropDestination(for: String.self) { items, _ in
             items.contains { take($0) }
         } isTargeted: { targeted = $0 }
@@ -438,7 +469,9 @@ private struct PairNode: View {
             return false
         }
         if let index = model.inputMixes.firstIndex(where: { $0.id == id }) {
-            model.setMix(index, onPair: pair, true)
+            // Already playing here (they are connected): dropped once more, it stops.
+            let on = model.inputMixes[index].outputPairs.contains(pair)
+            model.setMix(index, onPair: pair, !on)
         } else {
             return false
         }

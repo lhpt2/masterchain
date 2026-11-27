@@ -383,7 +383,7 @@
 "Audio Graph" = "Audio-Graph";
 "Graph…" = "Graph …";
 "Audio graph: sources → mixes → outputs; drag to reroute" = "Audio-Graph: Quellen → Mixe → Ausgänge; zum Umrouten ziehen";
-"Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Right-click a node to take connections away, double-click it for its effects." = "Ziehe eine Quelle auf einen Mix, um sie dorthin zu verschieben (⌥: zusätzlich hinzufügen), einen Mix auf Ausgänge, um ihn dort zu spielen. Rechtsklick auf einen Knoten nimmt Verbindungen weg, Doppelklick öffnet seine Effekte.";
+"Drag a source onto a mix to move it there (⌥: add it there too), a mix onto outputs to play it there. Dragged onto each other once more, two connected nodes come apart. Right-click a node to take connections away, double-click it for its effects." = "Ziehe eine Quelle auf einen Mix, um sie dorthin zu verschieben (⌥: zusätzlich hinzufügen), einen Mix auf Ausgänge, um ihn dort zu spielen. Zwei verbundene Knoten noch einmal aufeinander gezogen: Die Verbindung löst sich. Rechtsklick auf einen Knoten nimmt Verbindungen weg, Doppelklick öffnet seine Effekte.";
 "Sources" = "Quellen";
 "Nothing plays" = "Nichts spielt";
 "%lld FX (bypassed)" = "%lld FX (umgangen)";

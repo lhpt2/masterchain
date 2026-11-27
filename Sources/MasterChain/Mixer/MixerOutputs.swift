@@ -101,6 +101,8 @@ struct OutputStrip: View {
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                     let levels = model.outputMeters(pair)
                     let rms = model.outputRMS(pair)
+                    VStack(spacing: 2) {
+                    PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
                     HStack(spacing: 2) {
                         VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
                         VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
@@ -108,6 +110,7 @@ struct OutputStrip: View {
                             let loudness = model.router.pairLoudness(pair)
                             LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                         }
+                    }
                     }
                 }
                 .frame(minHeight: 120)

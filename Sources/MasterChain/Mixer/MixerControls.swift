@@ -464,6 +464,39 @@ struct SourceMeters: View {
     }
 }
 
+/// Above a strip's meters: the highest peak since the last click (in dBFS), red once it reached
+/// 0 dBFS – a clip lamp that stays lit until clicked, whatever the meters did since.
+struct PeakReadout: View {
+    @Environment(RouterModel.self) private var model
+    let level: Float
+    /// Its key in `ViewState.clips`.
+    let key: String
+    @State private var highest: Float = 0
+
+    private var clipped: Bool { model.viewState.clips.contains(key) }
+
+    var body: some View {
+        Text(highest > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(highest)) : "–")
+            .font(.system(size: 9, weight: .semibold).monospacedDigit())
+            .foregroundStyle(clipped ? Color.white : Color.secondary)
+            .padding(.horizontal, 3)
+            .frame(minWidth: 26)
+            .background(Capsule().fill(clipped ? Color.red : Color.secondary.opacity(0.15)))
+            .contentShape(Capsule())
+            .onTapGesture {
+                highest = 0
+                model.viewState.clips.remove(key)
+            }
+            .onChange(of: level, initial: true) { _, new in
+                if new > highest { highest = new }
+                if new >= 1, !clipped { model.viewState.clips.insert(key) }
+            }
+            .help(Text("Highest peak since the last click (dBFS); red: it reached 0 dBFS. Click to reset."))
+            .accessibilityLabel(Text("Peak"))
+            .accessibilityValue(Text(clipped ? String(localized: "Clipped") : String(format: "%.1f dB", LevelMeter.decibels(highest))))
+    }
+}
+
 /// The mix's level, left and right.
 struct MixMeters: View {
     @Environment(RouterModel.self) private var model
@@ -473,6 +506,8 @@ struct MixMeters: View {
         TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
             let levels = model.mixMeters(index)
             let rms = model.router.mixRMS(index)
+            VStack(spacing: 2) {
+            PeakReadout(level: max(levels.left, levels.right), key: "mix-\(index)")
             HStack(spacing: 2) {
                 VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
                 VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
@@ -480,6 +515,7 @@ struct MixMeters: View {
                     let loudness = model.router.mixLoudness(index)
                     LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                 }
+            }
             }
         }
         .frame(minHeight: 120)

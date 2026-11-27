@@ -12,9 +12,17 @@ struct MasterChainApp: App {
             ContentView()
                 .environment(model)
         } label: {
-            Image(systemName: model.audioState.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2")
+            Image(systemName: menuBarSymbol)
         }
         .menuBarExtraStyle(.window)
+    }
+
+    /// What the menu bar shows: a problem (a message to read), a clip (a lamp lit in the mixer),
+    /// else whether MasterChain plays.
+    private var menuBarSymbol: String {
+        if model.audioState.errorMessage != nil { return "exclamationmark.triangle.fill" }
+        if !model.viewState.clips.isEmpty { return "waveform.badge.exclamationmark" }
+        return model.audioState.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2"
     }
 }
 

@@ -303,6 +303,9 @@ final class ViewState {
     /// Bumped when files or saved settings that views list change (scenes, presets): what reads
     /// them reads this too, so it follows.
     var fileRevision: Int = 0
+    /// The meters that reached 0 dBFS since their lamp was last clicked ("mix-<n>", "out-<pair>"):
+    /// their clip lamps, and a mark at the menu bar icon.
+    var clips: Set<String> = []
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.

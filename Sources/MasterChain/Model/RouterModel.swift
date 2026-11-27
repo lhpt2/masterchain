@@ -95,8 +95,9 @@ final class RouterModel {
     var captureKey: String? { capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid }
 
     /// Name of the system output (System Settings → Sound), for menus.
+    /// The system output's name (as last read: the menu doesn't ask Core Audio while drawn).
     var systemOutputName: String? {
-        CA.defaultOutputDeviceUID().flatMap { uid in audioState.devices.first { $0.uid == uid }?.name }
+        audioState.systemOutputUID.flatMap { uid in audioState.devices.first { $0.uid == uid }?.name }
     }
 
     /// Source per output channel of the selected device (index 0 = output 1).
@@ -836,7 +837,9 @@ final class RouterModel {
             }
         }
         audioState.launched = true
-        if !audioState.isRunning && pendingStart == nil { audioState.isStarting = false }
+        // Audio starts right after (if it ran when quit): it stays "starting" until then.
+        if !defaults.bool(forKey: Keys.running) { audioState.isStarting = false }
+        catchUpOnDeviceList()
         let took = Date().timeIntervalSince(began)
         if took > 0.2 { Log.model.note("the launch's setup took %.0f ms on the main thread", took * 1000) }
     }
@@ -1094,6 +1097,8 @@ final class RouterModel {
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
     let restartLater = Debouncer(delay: 1)
+    /// The device list changed while audio was being set up (see `deviceListChanged`).
+    var deviceListChangedWhileStarting = false
     /// A start waiting for Core Audio to settle after a stop (see `start`).
     var pendingStart: DispatchWorkItem?
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).

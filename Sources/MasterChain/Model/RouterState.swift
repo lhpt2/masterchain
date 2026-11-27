@@ -21,6 +21,8 @@ final class AudioState {
     var isStarting: Bool = false
     /// The launch is done (Core Audio answered, devices, chains and mixes are loaded).
     var launched: Bool = false
+    /// The system output's UID as last read (`checkSystemOutput`).
+    var systemOutputUID: String? = nil
     var errorMessage: String? = nil
     var selectedUID: String = Stored.string(Keys.device)
     var captureUID: String = Stored.string(Keys.capture)

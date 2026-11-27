@@ -245,6 +245,8 @@ extension RouterModel {
         audioState.errorMessage = nil
         guard selectedDevice != nil else {
             audioState.errorMessage = String(localized: "Please select an output device.")
+            audioState.isStarting = false
+            catchUpOnDeviceList()
             return
         }
         // Right after a stop, Core Audio still needs a moment: wait for it without blocking
@@ -277,6 +279,7 @@ extension RouterModel {
     /// The router is done setting up (`error` nil: audio runs).
     private func started(_ error: Error?) {
         audioState.isStarting = false
+        defer { catchUpOnDeviceList() }
         if let error {
             audioState.isRunning = false
             audioState.errorMessage = error.localizedDescription
@@ -354,8 +357,17 @@ extension RouterModel {
         checkSystemOutput()
     }
 
+    /// A change of the device list that came while starting: now.
+    func catchUpOnDeviceList() {
+        guard deviceListChangedWhileStarting, !audioState.isStarting, audioState.launched else { return }
+        deviceListChangedWhileStarting = false
+        deviceListChanged()
+    }
+
     func checkSystemOutput() {
-        let sub = CA.defaultOutputDeviceUID().flatMap { CA.aggregateSubDevices(ofUID: $0) }
+        let systemOutput = CA.defaultOutputDeviceUID()
+        if audioState.systemOutputUID != systemOutput { audioState.systemOutputUID = systemOutput }
+        let sub = systemOutput.flatMap { CA.aggregateSubDevices(ofUID: $0) }
         let aggregate = sub != nil
         if audioState.systemOutputIsAggregate != aggregate { audioState.systemOutputIsAggregate = aggregate }
         let candidates = (sub?.uids ?? []).compactMap { uid -> (uid: String, name: String)? in
@@ -434,6 +446,14 @@ extension RouterModel {
     }
 
     func deviceListChanged() {
+        // While audio is set up (or Core Audio is first contacted at launch): afterwards, once.
+        // The setup itself changes the device list (its aggregate device), and reading the
+        // list now would wait for Core Audio on the main thread – the menu wouldn't open – or
+        // even start the setup anew.
+        if audioState.isStarting || !audioState.launched {
+            deviceListChangedWhileStarting = true
+            return
+        }
         refreshDevices()
         // Playing on the combination: an interface of it came or went – audio set up anew (the
         // channels stay where they are, the missing ones placeholders).

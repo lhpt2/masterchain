@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: the menu still couldn't be opened while audio started (e.g. right after allowing audio
+  recording): the device list, which the setup itself changes (its aggregate device), was read
+  on the main thread meanwhile – waiting for Core Audio – and could even start the setup anew.
+  Now it is read once audio runs; the menu takes the system output's name as last read.
 - Launch: the first contact with Core Audio (loading its drivers, listing the devices – after
   login sometimes seconds) happens off the main thread; the menu opens at once and says that
   MasterChain waits for Core Audio, then everything loads. How long Core Audio took and how long

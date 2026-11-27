@@ -60,7 +60,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .general: ["login", "launch", "start", "volume keys", "menu", "anmeldung", "start", "lautstärketasten", "menü"]
         case .audio: ["interface", "device", "output", "capture", "stereo mix", "main mix", "hauptmix", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
-        case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten"]
+        case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten", "lufs", "loudness", "lautheit"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
         case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]
@@ -302,6 +302,8 @@ private struct MixerSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Dock that mix on the mixer's left", isOn: Bindable(model).mixerDocksDefaultMix)
+            Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model).mixerShowsLoudness)
+                .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: Bindable(model).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
@@ -518,7 +520,8 @@ struct SettingsEntry: Identifiable {
             + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
-            + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices"])
+            + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
+                                "Show the loudness (LUFS) of mixes and outputs"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
@@ -600,6 +603,7 @@ extension RouterModel {
             resetMixerStripWidths()
             resetMixerViews()
             defaults.removeObject(forKey: "mixerShowsIdleDevices")
+            mixerShowsLoudness = true
         case .effects:
             showGainStaging = false
             hideNonAudioJSFX = true

@@ -741,3 +741,8 @@
 "Q %@" = "Güte %@";
 "Pan" = "Panorama";
 "⌥ or ⇧ while dragging: fine." = "⌥ oder ⇧ beim Ziehen: fein.";
+
+/* Loudness */
+"Show the loudness (LUFS) of mixes and outputs" = "Lautheit (LUFS) von Mixen und Ausgängen zeigen";
+"Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip" = "Unter den Fadern: die Kurzzeit-Lautheit (EBU R 128, 3 s); die momentane (400 ms) im Tooltip";
+"Loudness (EBU R 128): short-term (3 s) %@ LUFS, momentary (400 ms) %@ LUFS" = "Lautheit (EBU R 128): kurzzeitig (3 s) %@ LUFS, momentan (400 ms) %@ LUFS";

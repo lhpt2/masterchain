@@ -108,7 +108,7 @@ struct OutputStrip: View {
                 .frame(minHeight: 120)
             }
 
-            DecibelText(db: volume.level <= 0 ? -.infinity : volumeDB)
+            LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB) { model.router.pairLoudness(pair) }
 
             Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
                                  set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {

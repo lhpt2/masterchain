@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- The shared engine measures loudness (EBU R 128) per output pair and mix (no display in the
+  Linux app yet).
 - The app's window code (`app/src/ui/`: main view, rules, browser, presets, LV2 windows, chain
   views, JSFX graphics) and the service (`app/src/service/`: commands, effects, JSFX graphics)
   split by subject instead of two files of 2,350 and 1,630 lines.

@@ -584,3 +584,25 @@ impl Plugin for Add {
         }
     }
 }
+
+#[test]
+fn pairs_have_their_loudness() {
+    let (handle, mut core) = new(2, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
+    handle.params().set_sample_rate(48_000.0);
+    let amplitude = 10f32.powf(-23.0 / 20.0);
+    assert_eq!(handle.params().pair_loudness(0), (None, None));
+    // 3 s of a 1 kHz sine at -23 dBFS: -23 LUFS (blocks of 1024 frames, the phase goes on).
+    for block in 0..141 {
+        let offset = block * 1024;
+        let samples: Vec<f32> = (0..1024)
+            .map(|i| amplitude * (2.0 * std::f32::consts::PI * 1000.0 * (offset + i) as f32 / 48_000.0).sin())
+            .collect();
+        let inputs = Signal { left: samples.clone(), right: samples, device: vec![], pairs: vec![], apps: vec![] };
+        run(&mut core, &inputs, 1024, 2);
+    }
+    let (momentary, short) = handle.params().pair_loudness(0);
+    assert!((short.unwrap() + 23.0).abs() < 0.2, "{short:?}");
+    assert!((momentary.unwrap() + 23.0).abs() < 0.2, "{momentary:?}");
+    assert_eq!(handle.params().mix_loudness(0), (None, None));
+}

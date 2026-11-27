@@ -9,6 +9,7 @@ pub mod eq;
 pub mod gain;
 pub mod jsfx;
 pub mod json;
+pub mod loudness;
 pub mod routing;
 pub mod rpl;
 pub mod scene;

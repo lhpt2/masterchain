@@ -894,6 +894,11 @@ final class RouterModel {
         }
     }
 
+    /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
+    var mixerShowsLoudness: Bool = Stored.bool("mixerShowsLoudness", true) {
+        didSet { defaults.set(mixerShowsLoudness, forKey: "mixerShowsLoudness") }
+    }
+
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
     var mixerDocksDefaultMix: Bool = Stored.bool("mixerDocksDefaultMix", true) {
         didSet { defaults.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }

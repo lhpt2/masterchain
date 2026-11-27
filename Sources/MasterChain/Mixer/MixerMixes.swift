@@ -107,7 +107,7 @@ struct MixStrip: View {
                 MixMeters(index: index)
             }
 
-            DecibelText(db: mix.volumeDB)
+            LevelAndLoudness(db: mix.volumeDB) { model.router.mixLoudness(index) }
 
             // Where it plays, below its fader (as high in every strip: the faders line up).
             HStack(spacing: 4) {

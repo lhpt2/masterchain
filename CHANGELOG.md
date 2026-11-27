@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Loudness meters (EBU R 128, K-weighted, in the shared engine): mixes and outputs show their
+  short-term loudness (3 s) in LUFS below their faders, the momentary one (400 ms) in its
+  tooltip (Settings → Mixer turns it off).
 - Fixed: deleting a rule in the rules window crashed MasterChain.
 - Faders: ⌥ or ⇧ while dragging moves them ten times finer (from where they are); a detent at
   0 dB (not while fine).

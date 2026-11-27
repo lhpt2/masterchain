@@ -24,6 +24,7 @@
 
 use masterchain_core::eq::EqProcessor;
 use masterchain_core::gain;
+use masterchain_core::loudness;
 use masterchain_core::routing::ChannelSource;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
@@ -119,6 +120,8 @@ struct MixParams {
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
+    /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
+    loudness: [AtomicU32; 2],
 }
 
 impl MixParams {
@@ -133,8 +136,21 @@ impl MixParams {
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
+            loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
         }
     }
+}
+
+/// Publishes a meter's loudness (momentary, short-term; NaN: none).
+fn publish_loudness(cells: &[AtomicU32; 2], meter: &loudness::Meter) {
+    let value = |v: Option<f64>| v.map_or(f32::NAN, |v| v as f32).to_bits();
+    cells[0].store(value(meter.momentary()), Ordering::Relaxed);
+    cells[1].store(value(meter.short_term()), Ordering::Relaxed);
+}
+
+fn read_loudness(cells: &[AtomicU32; 2]) -> (Option<f32>, Option<f32>) {
+    let value = |c: &AtomicU32| Some(f32::from_bits(c.load(Ordering::Relaxed))).filter(|v| !v.is_nan());
+    (value(&cells[0]), value(&cells[1]))
 }
 
 /// An effect that isn't built in (JSFX, LV2, CLAP, a plugin in its own process, …).
@@ -375,6 +391,8 @@ pub struct Params {
     gains: Vec<AtomicU32>,
     /// Per channel: peak since the last read, as f32 bits.
     meters: Vec<AtomicU32>,
+    /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
+    pair_loudness: Vec<[AtomicU32; 2]>,
     /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
     /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
@@ -405,6 +423,9 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            pair_loudness: (0..channels.div_ceil(2))
+                .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
+                .collect(),
             auto_gain: (0..CHAINS).map(|_| AtomicBool::new(false)).collect(),
             auto_gain_current: (0..CHAINS).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             sample_rate: AtomicU64::new(48_000f64.to_bits()),
@@ -506,6 +527,17 @@ impl Params {
             let take = |p: &AtomicU32| f32::from_bits(p.swap(0, Ordering::Relaxed));
             (take(&m.peaks[0]), take(&m.peaks[1]))
         })
+    }
+
+    /// An output pair's loudness after its volume (momentary, short-term; LUFS), `None`
+    /// while silent.
+    pub fn pair_loudness(&self, pair: usize) -> (Option<f32>, Option<f32>) {
+        self.pair_loudness.get(pair).map_or((None, None), read_loudness)
+    }
+
+    /// An input mix's loudness after its gain (momentary, short-term; LUFS).
+    pub fn mix_loudness(&self, mix: usize) -> (Option<f32>, Option<f32>) {
+        self.mixes.get(mix).map_or((None, None), |m| read_loudness(&m.loudness))
     }
 
     pub fn set_sample_rate(&self, rate: f64) {
@@ -659,6 +691,9 @@ pub struct Core {
     /// The Mac's mix at its gain (left, right), and the gain reached.
     main: [Vec<f32>; 2],
     main_current: f32,
+    /// Loudness meters per output pair and per input mix.
+    pair_meters: Vec<loudness::Meter>,
+    mix_meters: Vec<loudness::Meter>,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -688,6 +723,8 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         mix_gains: vec![f32::NAN; MAX_MIXES + 1],
         main: [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]],
         main_current: f32::NAN,
+        pair_meters: (0..channels / 2).map(|_| loudness::Meter::new(48_000.0)).collect(),
+        mix_meters: (0..=MAX_MIXES).map(|_| loudness::Meter::new(48_000.0)).collect(),
     };
     (handle, core)
 }
@@ -858,6 +895,13 @@ impl Core {
             self.current_gains[c] = target;
             params.raise_meter(c, peak);
         }
+        // Each pair's loudness.
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
+        for (pair, meter) in self.pair_meters.iter_mut().enumerate() {
+            meter.set_sample_rate(rate);
+            meter.process(&self.buffers[2 * pair][..n], &self.buffers[2 * pair + 1][..n]);
+            publish_loudness(&params.pair_loudness[pair], meter);
+        }
     }
 }
 
@@ -917,6 +961,10 @@ impl Core {
             if !settings.active.load(Ordering::Relaxed) {
                 self.mix_ready[mix] = false;
                 self.mix_gains[mix] = f32::NAN;
+                if self.mix_meters[mix].momentary().is_some() || self.mix_meters[mix].short_term().is_some() {
+                    self.mix_meters[mix].reset();
+                    publish_loudness(&settings.loudness, &self.mix_meters[mix]);
+                }
                 continue;
             }
             let [l, r] = &mut self.mix_buffers[mix];
@@ -952,6 +1000,10 @@ impl Core {
                 peak_r = peak_r.max(b.abs());
             }
             self.mix_gains[mix] = target;
+            let meter = &mut self.mix_meters[mix];
+            meter.set_sample_rate(f64::from_bits(params.sample_rate.load(Ordering::Relaxed)));
+            meter.process(l, r);
+            publish_loudness(&settings.loudness, meter);
             for (cell, peak) in settings.peaks.iter().zip([peak_l, peak_r]) {
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                     cell.store(peak.to_bits(), Ordering::Relaxed);

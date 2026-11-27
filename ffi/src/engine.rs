@@ -377,6 +377,43 @@ pub unsafe extern "C" fn mc_engine_take_mix_meters(engine: *mut McEngine, mix: u
     })
 }
 
+fn write_loudness(values: (Option<f32>, Option<f32>), momentary: *mut f32, short_term: *mut f32) {
+    // SAFETY: the caller's pointers (or null), as for the meters.
+    unsafe {
+        if !momentary.is_null() {
+            *momentary = values.0.unwrap_or(f32::NAN);
+        }
+        if !short_term.is_null() {
+            *short_term = values.1.unwrap_or(f32::NAN);
+        }
+    }
+}
+
+/// An output pair's loudness after its volume, in LUFS: momentary (400 ms) and short-term
+/// (3 s); NaN while silent.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_pair_loudness(engine: *mut McEngine, pair: usize, momentary: *mut f32, short_term: *mut f32) {
+    guarded((), || {
+        let values = engine.as_ref().map_or((None, None), |e| e.params.pair_loudness(pair));
+        write_loudness(values, momentary, short_term);
+    })
+}
+
+/// An input mix's loudness after its gain, in LUFS (as `mc_engine_pair_loudness`).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_mix_loudness(engine: *mut McEngine, mix: usize, momentary: *mut f32, short_term: *mut f32) {
+    guarded((), || {
+        let values = engine.as_ref().map_or((None, None), |e| e.params.mix_loudness(mix));
+        write_loudness(values, momentary, short_term);
+    })
+}
+
 /// Every output channel's peak (after its volume) since the last call (linear), into `peaks`
 /// (`count` of them at most). Returns how many it wrote.
 ///

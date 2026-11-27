@@ -206,6 +206,11 @@ void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, 
 /* The mix's peaks since the last call (linear). */
 void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
 
+/* Loudness (EBU R 128, K-weighted) in LUFS: momentary (400 ms) and short-term (3 s); NaN while
+ * silent. An output pair's after its volume, a mix's after its gain. Main thread. */
+void mc_engine_pair_loudness(McEngine *engine, size_t pair, float *momentary, float *short_term);
+void mc_engine_mix_loudness(McEngine *engine, size_t mix, float *momentary, float *short_term);
+
 /* Every output channel's peak (after its volume) since the last call (linear), into `peaks`
  * (at most `count`); returns how many it wrote. Main thread. */
 size_t mc_engine_take_channel_meters(McEngine *engine, float *peaks, size_t count);

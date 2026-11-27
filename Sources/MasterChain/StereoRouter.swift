@@ -267,6 +267,24 @@ final class StereoRouter {
         return (left, right)
     }
 
+    /// Main thread: loudness in LUFS (momentary 400 ms, short-term 3 s; nil while silent) of an
+    /// output pair after its volume, or of an input mix after its gain.
+    func pairLoudness(_ pair: Int) -> (momentary: Float?, shortTerm: Float?) {
+        guard let rustEngine else { return (nil, nil) }
+        var momentary = Float.nan
+        var shortTerm = Float.nan
+        mc_engine_pair_loudness(rustEngine, pair, &momentary, &shortTerm)
+        return (momentary.isNaN ? nil : momentary, shortTerm.isNaN ? nil : shortTerm)
+    }
+
+    func mixLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
+        guard let rustEngine else { return (nil, nil) }
+        var momentary = Float.nan
+        var shortTerm = Float.nan
+        mc_engine_mix_loudness(rustEngine, index, &momentary, &shortTerm)
+        return (momentary.isNaN ? nil : momentary, shortTerm.isNaN ? nil : shortTerm)
+    }
+
     /// What the input mixes capture on their own (`MixSource.Kind.key`s of applications and
     /// devices). Returns whether audio must be started anew for them to be captured (it is
     /// running and they changed).

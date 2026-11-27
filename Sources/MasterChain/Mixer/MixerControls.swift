@@ -275,6 +275,40 @@ struct VerticalFader: View {
     }
 }
 
+/// A strip's value row: its level in dB and, when shown (Settings → Mixer), its loudness –
+/// short-term (3 s) in LUFS, the momentary one (400 ms) in the tooltip. Read four times a second
+/// (enough for a number; little work for the interface).
+struct LevelAndLoudness: View {
+    @Environment(RouterModel.self) private var model
+    let db: Double
+    /// The loudness now (momentary, short-term; nil: silent).
+    let loudness: () -> (momentary: Float?, shortTerm: Float?)
+
+    var body: some View {
+        HStack(spacing: 4) {
+            DecibelText(db: db)
+            if model.mixerShowsLoudness {
+                Spacer(minLength: 2)
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let value = loudness()
+                    Text(Self.text(value.shortTerm) + " LUFS")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .help(Text("Loudness (EBU R 128): short-term (3 s) \(Self.text(value.shortTerm)) LUFS, momentary (400 ms) \(Self.text(value.momentary)) LUFS"))
+                        .accessibilityLabel(Text("Loudness"))
+                        .accessibilityValue(Text(Self.text(value.shortTerm) + " LUFS"))
+                }
+            }
+        }
+    }
+
+    static func text(_ lufs: Float?) -> String {
+        lufs.map { String(format: "%.1f", $0) } ?? "–"
+    }
+}
+
 struct DecibelText: View {
     let db: Double
 

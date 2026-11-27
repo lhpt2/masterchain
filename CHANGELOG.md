@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Builds: a release compiles the Swift files in parallel and incrementally by default
+  (`SWIFT_WMO=0`; `SWIFT_WMO=1` for the whole-module build as before).
 - The menu shows at most 3 output pairs (routing, volumes, effects); "Show all outputs" shows the
   rest.
 - Meters: a peak hold on every level meter (the highest peak held 1.5 s, then falling; red when

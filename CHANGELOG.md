@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- What the mixer does to the mixes as values in `MasterChainCore` (`MixOperations.swift`: move a
+  source, order, a mix on a pair, sources without doubles, linked faders, routes when a mix
+  goes), with tests; the model applies the result. One `Debouncer` for the delayed saves, the
+  restart and the undo steps (instead of five hand-made ones).
 - The effects' own windows (JSFX graphics, EQ, Audio Unit) share one base
   (`PluginWindowController`: window, title bar, frame to remember and put back, gain staging,
   closing); each keeps only its content and what only it does.

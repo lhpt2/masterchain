@@ -121,14 +121,7 @@ extension RouterModel {
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
     func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
         guard index < inputMixes.count else { return }
-        updateMix(inputMixes[index].id) { mix in
-            if on {
-                if !mix.outputPairs.contains(pair) { mix.outputPairs = (mix.outputPairs + [pair]).sorted() }
-            } else {
-                mix.outputPairs.removeAll { $0 == pair }
-                mix.pairRoutes[String(pair)] = nil
-            }
-        }
+        updateMix(inputMixes[index].id) { $0.setPlaying(onPair: pair, on) }
     }
 
     /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
@@ -157,7 +150,7 @@ extension RouterModel {
 
     /// The mixes in a new order.
     func setMixerOrder(_ ids: [UUID]) {
-        let mixes = ids.compactMap { id in inputMixes.first { $0.id == id } }
+        let mixes = inputMixes.ordered(ids)
         if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
     }
 
@@ -229,21 +222,14 @@ extension RouterModel {
         // The last mix stays (there is always a main mix).
         guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
         // Routes that played this mix go off; later mixes move up one place.
-        let shifted = routes.map { source -> ChannelSource in
-            guard let side = source.mixSide else { return source }
-            if side.index == index { return .off }
-            return side.index > index ? .mix(side.index - 1, right: side.right) : source
-        }
+        let shifted = routes.removingMix(at: index)
         if shifted != routes { routes = shifted }
         // The sources' chains stay (for when a source is added again).
         inputMixes.remove(at: index)
     }
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
-        updateMix(mix) { mix in
-            guard !mix.sources.contains(where: { $0.kind.key == kind.key }) else { return }
-            mix.sources.append(MixSource(kind: kind))
-        }
+        updateMix(mix) { $0.add(MixSource(kind: kind)) }
         if case .app = kind { return }
         checkInputAccess()
     }
@@ -260,19 +246,14 @@ extension RouterModel {
         var copy = source
         copy.id = UUID()
         copy.solo = false
-        updateMix(target) { mix in
-            guard !mix.sources.contains(where: { $0.kind.key == source.kind.key }) else { return }
-            mix.sources.append(copy)
-        }
+        updateMix(target) { $0.add(copy) }
     }
 
     /// Links a source's fader with the same source's linked faders in other mixes (or unlinks
     /// it). Linked, it takes their level.
     func setGainLinked(_ linked: Bool, source: UUID, in mix: UUID) {
         let key = inputMixes.first { $0.id == mix }?.sources.first { $0.id == source }?.kind.key
-        let level = key.flatMap { key in
-            inputMixes.flatMap(\.sources).first { $0.kind.key == key && $0.linkedGain && $0.id != source }?.gainDB
-        }
+        let level = key.flatMap { inputMixes.linkedGain(for: $0, except: source) }
         updateSource(source, in: mix) { source in
             source.linkedGain = linked
             if linked, let level { source.gainDB = level }
@@ -290,14 +271,8 @@ extension RouterModel {
         }
         // A linked fader moves the same source's linked faders in the other mixes.
         if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
-            for other in inputMixes where other.id != mix {
-                guard other.sources.contains(where: { $0.kind.key == changed.kind.key && $0.linkedGain && $0.gainDB != changed.gainDB }) else { continue }
-                updateMix(other.id) { other in
-                    for index in other.sources.indices where other.sources[index].kind.key == changed.kind.key && other.sources[index].linkedGain {
-                        other.sources[index].gainDB = changed.gainDB
-                    }
-                }
-            }
+            let followed = inputMixes.followingLinkedGain(of: changed, in: mix)
+            if followed != inputMixes { inputMixes = followed }
         }
     }
 
@@ -353,14 +328,8 @@ extension RouterModel {
     /// Moves a source from one mix to another (with its level, pan and chain). Into a mix that has
     /// it already: only taken out of the first.
     func moveSource(_ source: UUID, from mix: UUID, to target: UUID) {
-        guard target != mix, let moved = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) else { return }
-        var mixes = inputMixes
-        if let from = mixes.firstIndex(where: { $0.id == mix }) { mixes[from].sources.removeAll { $0.id == source } }
-        if let to = mixes.firstIndex(where: { $0.id == target }),
-           !mixes[to].sources.contains(where: { $0.kind.key == moved.kind.key }), mixes[to].sources.count < InputMix.maxSources {
-            mixes[to].sources.append(moved)
-        }
-        changeMixes { inputMixes = mixes }
+        let mixes = inputMixes.moving(source: source, from: mix, to: target)
+        if mixes != inputMixes { changeMixes { inputMixes = mixes } }
     }
 
     /// A drop in the mixer: on a mix (`target`), or on the stereo mix (nil). Returns whether it
@@ -442,22 +411,12 @@ extension RouterModel {
     /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes);
     /// the stereo mix too.
     func moveMix(_ id: UUID, by step: Int) {
-        var ids = mixerOrder
-        guard let index = ids.firstIndex(of: id) else { return }
-        let target = index + step
-        guard target >= 0, target < ids.count else { return }
-        ids.swapAt(index, target)
-        setMixerOrder(ids)
+        if let ids = inputMixes.order(moving: id, by: step) { setMixerOrder(ids) }
     }
 
     /// A mix put before another one (nil: at the end).
     func moveMix(_ id: UUID, before other: UUID?) {
-        var ids = mixerOrder
-        guard id != other, let index = ids.firstIndex(of: id) else { return }
-        ids.remove(at: index)
-        let target = other.flatMap { ids.firstIndex(of: $0) } ?? ids.endIndex
-        ids.insert(id, at: target)
-        setMixerOrder(ids)
+        if let ids = inputMixes.order(moving: id, before: other) { setMixerOrder(ids) }
     }
 
     func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {

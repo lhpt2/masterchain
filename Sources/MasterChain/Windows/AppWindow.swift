@@ -65,7 +65,16 @@ class AppWindow: NSObject, NSWindowDelegate {
         frame.origin.y = max(screen.minY, frame.maxY - size.height)
         frame.origin.x = min(frame.minX, screen.maxX - size.width)
         frame.size = size
-        window.setFrame(frame, display: true, animate: true)
+        // Without animation, then laid out at once: an animated frame change left the content
+        // arranged for the old size until the window was resized by hand.
+        window.setFrame(frame, display: true, animate: false)
+        window.contentView?.needsLayout = true
+        window.contentView?.layoutSubtreeIfNeeded()
+        // SwiftUI arranges again once it has the new size.
+        DispatchQueue.main.async { [weak window] in
+            window?.contentView?.needsLayout = true
+            window?.contentView?.layoutSubtreeIfNeeded()
+        }
     }
 
     func hide() {

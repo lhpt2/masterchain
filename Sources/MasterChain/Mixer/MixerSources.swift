@@ -466,10 +466,9 @@ struct ChainChoiceMenu: View {
 struct AddSourceStrip: View {
     @Environment(RouterModel.self) private var model
     let mix: InputMix
-    /// While the mix has no sources: how they get here (the strip wider for it).
+    /// While the mix has no sources: how they get here – an (i) below "Add source" (the strip
+    /// stays narrow).
     var hint: Text? = nil
-
-    private var width: CGFloat { hint == nil ? 64 : 140 }
 
     var body: some View {
         Button {
@@ -478,24 +477,24 @@ struct AddSourceStrip: View {
             VStack(spacing: 4) {
                 Image(systemName: "plus.circle").font(.title2)
                 Text("Add source").font(.caption)
-                if let hint {
-                    hint
-                        .font(.caption)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 6)
-                }
             }
             .foregroundStyle(.secondary)
             // The whole strip opens the menu, not only its text.
-            .frame(width: width)
+            .frame(width: 64)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: width)
+        .frame(width: 64)
         .frame(maxHeight: .infinity)
+        // Above the button (it takes the mouse itself): the text on hover.
+        .overlay {
+            if let hint {
+                InfoBadge(text: hint)
+                    .font(.caption)
+                    .offset(y: 34)
+            }
+        }
         .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4])))
         .disabled(mix.sources.count >= InputMix.maxSources)
         .help("Add a running application or inputs of the interface")

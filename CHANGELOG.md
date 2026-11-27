@@ -46,8 +46,8 @@ version uses too.
 - Mixer and graph: output pairs go by their channels' names where they have any (your own from
   Settings → Audio, or the interface's) – “Monitor L/R” instead of “Outputs 1/2” (the numbers
   in the tooltip and the mixes' output menus).
-- Mixer: an empty mix shows one panel – “Add source” with the hint how sources get there –
-  instead of the hint and the add strip side by side.
+- Mixer: an empty mix shows one narrow panel – “Add source” with an (i) that tells how sources
+  get there – instead of the hint and the add strip side by side.
 - Mixer window: each button that opens it (menu bar, overview, settings) opens its own tab –
   Mixer the mixer, Matrix the matrix, Graph the graph, Rules the rules; on opening or switching,
   the window grows (as far as the screen allows) to show all strips or the whole matrix. A tab

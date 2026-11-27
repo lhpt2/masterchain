@@ -559,6 +559,8 @@ final class RouterModel {
     @ObservationIgnored var isTerminating = false
     /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
     @ObservationIgnored var urlCommands: URLCommandHandler?
+    /// Undo and redo (⌘Z, ⇧⌘Z).
+    @ObservationIgnored var undoHistory: UndoHistory?
     @ObservationIgnored var terminationObserver: NSObjectProtocol?
 
     /// The effect shown per pair in the menu's "one plugin" view.
@@ -812,6 +814,13 @@ final class RouterModel {
             // Without taking focus from the app you're using.
             DispatchQueue.main.async { [weak self] in
                 for key in openRacks { self?.showRack(key: key, activate: false) }
+            }
+        }
+        // Undo from the setup as it is once launched (the launch's own changes are no steps).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.undoHistory = UndoHistory(model: self)
             }
         }
     }

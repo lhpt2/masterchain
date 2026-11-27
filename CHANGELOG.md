@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Undo and redo (⌘Z, ⇧⌘Z, also in the menu): routing, volumes, chains and their effects'
+  settings, EQs, mixes and their sources. A fader drag is one step; what MasterChain changes on
+  its own is none. A notice shows what was undone.
 - REAPER preset libraries (`.rpl`: EQ and JSFX presets) are read and written by the Rust
   foundation only (`masterchain_core::rpl`, as on Linux) – `RPL.swift` keeps the values (about 70
   lines of the parser and writer gone). `MasterChainCore` now links the Rust foundation.

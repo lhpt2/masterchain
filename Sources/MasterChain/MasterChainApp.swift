@@ -302,6 +302,11 @@ struct EffectsSummaryView: View {
                     .keyboardShortcut(",", modifiers: .command)
                 Button("Rules for applications…") { model.showRules() }
                 Divider()
+                Button("Undo") { model.undoHistory?.undo() }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { model.undoHistory?.redo() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                Divider()
                 Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
                 Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
                     .disabled(!model.colorCodePairs)

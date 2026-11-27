@@ -724,3 +724,11 @@
 "On all pairs (1/2, 3/4, …)" = "Auf allen Paaren (1/2, 3/4, …)";
 "Only on 1/2" = "Nur auf 1/2";
 "Off all outputs" = "Von allen Ausgängen";
+
+/* Undo */
+"Undo" = "Rückgängig";
+"Redo" = "Wiederholen";
+"Undo: %@" = "Rückgängig: %@";
+"Redo: %@" = "Wiederholt: %@";
+"EQ" = "EQ";
+"Routing" = "Routing";

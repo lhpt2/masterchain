@@ -9,6 +9,9 @@ final class VolumeHUD {
         @Published var level: Double = 0
         @Published var muted = false
         @Published var label = ""
+        /// A notice instead of a volume (undo, redo), with its symbol.
+        @Published var message: String?
+        @Published var symbol = ""
     }
 
     private let state = State()
@@ -18,10 +21,21 @@ final class VolumeHUD {
     private var generation = 0
 
     func show(level: Double, muted: Bool, label: String) {
+        state.message = nil
         state.level = level
         state.muted = muted
         state.label = label
+        present()
+    }
 
+    /// A short notice (undo, redo) in the same place.
+    func show(message: String, symbol: String) {
+        state.message = message
+        state.symbol = symbol
+        present()
+    }
+
+    private func present() {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         position(panel)
@@ -76,6 +90,25 @@ final class VolumeHUD {
         @ObservedObject var state: State
 
         var body: some View {
+            if let message = state.message {
+                VStack(spacing: 10) {
+                    Image(systemName: state.symbol)
+                        .font(.system(size: 30, weight: .medium))
+                        .frame(height: 34)
+                    Text(message)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(16)
+                .frame(width: 220, height: 110)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            } else {
+                volume
+            }
+        }
+
+        private var volume: some View {
             VStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 30, weight: .medium))

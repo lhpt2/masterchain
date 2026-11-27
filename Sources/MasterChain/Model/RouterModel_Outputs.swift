@@ -213,10 +213,23 @@ extension RouterModel {
 
     func start() {
         audioState.errorMessage = nil
-        guard let device = selectedDevice else {
+        guard selectedDevice != nil else {
             audioState.errorMessage = String(localized: "Please select an output device.")
             return
         }
+        // Right after a stop, Core Audio still needs a moment: wait for it without blocking
+        // the interface (the menu bar stays responsive).
+        pendingStart?.cancel()
+        let wait = router.settleTime()
+        guard wait > 0 else { return startNow() }
+        let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.startNow() } }
+        pendingStart = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: item)
+    }
+
+    private func startNow() {
+        pendingStart = nil
+        guard let device = selectedDevice else { return }
         do {
             audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
             // The MasterChain devices back where they wait while MasterChain runs (handed to the
@@ -251,6 +264,8 @@ extension RouterModel {
 
     func stop() {
         restartLater.cancel()
+        pendingStart?.cancel()
+        pendingStart = nil
         router.stop()
         audioState.isRunning = false
         defaults.set(false, forKey: Keys.running)

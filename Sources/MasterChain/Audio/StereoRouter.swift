@@ -534,12 +534,10 @@ final class StereoRouter {
     /// `captureAll`: everything that plays, on every device.
     func start(outputDeviceUID: String, captureUID: String? = nil, captureAll: Bool = false) throws {
         stop()
-        // Core Audio tears a destroyed aggregate device down in the background; one created
-        // right after it with the same sub-devices (e.g. interface + BlackHole) can stay
-        // silent. So after a recent stop, wait a moment (at most half a second).
-        if let lastStop {
-            let wait = 0.5 - Date().timeIntervalSince(lastStop)
-            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+        let began = Date()
+        defer {
+            let took = Date().timeIntervalSince(began)
+            if took > 0.2 { Log.audio.note("starting the audio took %.0f ms", took * 1000) }
         }
         do {
             // Every device: a global stereo tap (no device of its own to follow).
@@ -582,8 +580,18 @@ final class StereoRouter {
         }
     }
 
-    /// When an aggregate device was last destroyed (see `start`).
+    /// When an aggregate device was last destroyed (see `settleTime`).
     var lastStop: Date?
+
+    /// Core Audio tears a destroyed aggregate device down in the background; one created right
+    /// after it with the same sub-devices (e.g. interface + BlackHole) can stay silent. Stops
+    /// and says how long to wait before `start` (at most half a second) – the caller waits
+    /// without blocking the main thread.
+    func settleTime() -> TimeInterval {
+        stop()
+        guard let lastStop else { return 0 }
+        return max(0, 0.5 - Date().timeIntervalSince(lastStop))
+    }
 
     func stop() {
         pendingDormantTaps?.cancel()

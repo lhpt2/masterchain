@@ -746,7 +746,8 @@ final class RouterModel {
         rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) {
-            start()
+            // Once the menu bar is up: setting up Core Audio can take a moment at launch.
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.start() } }
             // Started with the Mac (launch at login): Core Audio and the interface often still
             // settle in the first moments (sample rate, clock). Set up once more a little later,
             // on the device as it is then.
@@ -1070,6 +1071,8 @@ final class RouterModel {
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
     let restartLater = Debouncer(delay: 1)
+    /// A start waiting for Core Audio to settle after a stop (see `start`).
+    var pendingStart: DispatchWorkItem?
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
 

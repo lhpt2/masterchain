@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: the menu bar could hang (beach ball) while the audio started: the wait for Core Audio
+  after a stop (up to half a second) no longer blocks the main thread, and at launch the audio
+  starts once the menu bar is up. A start that takes longer than 200 ms is logged (Console,
+  category audio) with its duration.
 - Fixed: release builds failed with SwiftPM's newer build system ("unable to open dependencies
   file … -primary.d"): a release is a whole-module build again by default (`SWIFT_WMO=1`);
   `SWIFT_WMO=0` only with `SWIFT_BUILD_SYSTEM=native`.

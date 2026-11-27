@@ -154,6 +154,7 @@ struct InputMatrix: View {
                 }
             }
             .padding(.bottom, 4)
+            newAppsRow
             ForEach(kinds, id: \.key) { kind in
                 let feedback = RouterModel.source(kind, uses: feedbackInputs)
                 HStack(spacing: 0) {
@@ -186,8 +187,43 @@ struct InputMatrix: View {
                         .help(cellHelp(kind, mix: model.mixName(index), on: on, feedback: feedback, lastMain: lastMain))
                     }
                 }
+                // The two rows that aren't single sources (new applications, everything else) set
+                // apart from the sources below.
+                .background(kind == .others ? RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.06)) : nil)
+                .padding(.bottom, kind == .others ? 4 : 0)
+                .overlay(alignment: .bottom) {
+                    if kind == .others { Divider() }
+                }
+                .padding(.bottom, kind == .others ? 4 : 0)
             }
         }
+    }
+
+    /// Where applications that start playing without a rule arrive: not a source, a choice of
+    /// mixes (several; one stays) – above the sources, set apart.
+    private var newAppsRow: some View {
+        HStack(spacing: 0) {
+            Label("New applications", systemImage: "tray.and.arrow.down.fill")
+                .font(.callout)
+                .italic()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: labelWidth, alignment: .leading)
+                .help("Applications that start playing without a rule of their own arrive in the marked mixes – a strip in each, the same chain")
+            ForEach(model.inputMixes.indices, id: \.self) { index in
+                let id = model.inputMixes[index].id
+                let on = model.isNewAppMix(id)
+                let last = on && model.newAppMixes.count <= 1
+                cellButton(on: on, color: model.pairColor(RouterModel.mixChainBase + index), blocked: last) {
+                    model.setNewAppMix(id, !on)
+                }
+                .help(last ? Text("New applications arrive in one mix at least – mark another mix first")
+                      : on ? Text("New applications arrive in \(model.mixName(index)) – click: not any more")
+                           : Text("New applications arrive in \(model.mixName(index)) as well"))
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.06)))
+        .padding(.bottom, 2)
     }
 
     private func cellHelp(_ kind: MixSource.Kind, mix: String, on: Bool, feedback: Bool, lastMain: Bool) -> Text {

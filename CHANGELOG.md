@@ -15,7 +15,8 @@ version uses too.
   of its own can be routed into several mixes (input matrix, its row now first; “Everything
   else plays here” in a mix's menu); where applications that start playing without a rule
   arrive is a choice of several mixes of its own (Settings → Mixer, the rules window, “New
-  applications come here” in a mix's menu) – one strip in each, the same chain.
+  applications come here” in a mix's menu, and a row of its own at the top of the input matrix,
+  set apart from the sources with “Everything else”) – one strip in each, the same chain.
 - Effects window: whose chain it shows is now clear at a glance – a heading with its icon, what
   it belongs to (output pair, mix, mixer source and the mixes it is in) and its name; the output
   pairs stay one click away, the mixes and sources are in one menu.

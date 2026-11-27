@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- The overview window's code split into `Sources/MasterChain/Overview/` (model, window, view,
+  column view); middle-button scrolling has a file of its own.
 - The mixer window's code split by subject into `Sources/MasterChain/Mixer/` (window, strip
   parts, mixes, sources, controls, outputs) instead of one file of 1,900 lines.
 - An effect's small graphics (menu, mixer strips) come from one view (`EffectGraphics`) that knows

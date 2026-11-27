@@ -1,0 +1,456 @@
+import AppKit
+import Combine
+import MasterChainCore
+import SwiftUI
+
+struct OverviewView: View {
+    @Environment(RouterModel.self) private var model
+    /// The mixer's height (dragged at the bar above it), kept.
+    @AppStorage("overviewMixerHeight") private var mixerHeight: Double = 380
+    /// The mixer half (hidden: the columns and rows reach the window's bottom).
+    @AppStorage("overviewShowsMixer") private var showsMixer = true
+    @State private var dragStart: Double?
+    /// The mixer's height while its bar is dragged (applied when the mouse is let go).
+    @State private var dragHeight: Double?
+    @EnvironmentObject private var liveResize: OverviewLiveResize
+    /// The size laid out last; kept while the window is resized live.
+    @State private var laidOut: CGSize?
+
+    var body: some View {
+        GeometryReader { geo in
+            // While the window is resized live, the content keeps its size (laid out anew once
+            // the mouse is let go): plugin interfaces are slow to lay out at every step.
+            let size = liveResize.active ? (laidOut ?? geo.size) : geo.size
+            content(size: size)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .clipped()
+                .onAppear { laidOut = geo.size }
+                .onChange(of: geo.size) { _, new in if !liveResize.active { laidOut = new } }
+                .onChange(of: liveResize.active) { _, active in if !active { laidOut = geo.size } }
+        }
+        .frame(minWidth: 700, minHeight: 520)
+    }
+
+    private func content(size: CGSize) -> some View {
+        // The mixer: at least a fifth of the overview (and what its strips need at the least).
+        let smallest = max(Double(size.height) * 0.2, 260)
+        let limit = max(Double(size.height) - 160, smallest)
+        let height = min(max(mixerHeight, smallest), limit)
+        return Group {
+            VStack(spacing: 0) {
+                // The columns take what the mixer leaves (they scroll); never push it out.
+                OverviewColumns()
+                    .frame(minHeight: 0, maxHeight: .infinity)
+                    .clipped()
+                if showsMixer {
+                ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
+                    let start = dragStart ?? height
+                    dragStart = start
+                    dragHeight = min(max(start - translation, smallest), limit)
+                } onEnd: {
+                    if let dragHeight { mixerHeight = dragHeight }
+                    dragHeight = nil
+                    dragStart = nil
+                } onReset: {
+                    mixerHeight = 380
+                }
+                InputMixerView(embedded: true)
+                    .frame(height: height)
+                    .clipped()
+                    .layoutPriority(1)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .bottom) {
+                if let dragHeight {
+                    ResizeGuide(axis: .vertical, size: dragHeight, total: Double(size.height))
+                        .offset(y: -CGFloat(dragHeight) - 4)
+                }
+            }
+        }
+    }
+}
+
+/// The screen dimmed behind the overview overlay; a click on it hides the overlay.
+final class OverlayBackdrop: NSWindow {
+    private let onClick: () -> Void
+
+    init(onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        backgroundColor = NSColor.black.withAlphaComponent(0.28)
+        isOpaque = false
+        hasShadow = false
+        level = .normal
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        onClick()
+    }
+}
+
+/// An effect in a row: as high as the row, its width dragged at its right edge (applied when the
+/// mouse is let go, a guide meanwhile; double-click: back to a share of the row).
+struct RowItem<Content: View>: View {
+    let width: CGFloat
+    let height: CGFloat
+    /// The row's width (the guide shows the share of it).
+    let total: CGFloat
+    @ViewBuilder let content: () -> Content
+    let onWidth: (Double?) -> Void
+    @State private var dragWidth: Double?
+    @State private var dragStart: Double?
+
+    var body: some View {
+        content()
+            .frame(width: width, height: height, alignment: .top)
+            .clipped()
+            .overlay(alignment: .leading) {
+                if let dragWidth {
+                    ResizeGuide(axis: .horizontal, size: dragWidth, total: Double(total))
+                        .offset(x: CGFloat(dragWidth) - 1)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                ResizeBar(axis: .horizontal, help: Text("Drag to change the effect's width; double-click for its share of the row")) { translation in
+                    let start = dragStart ?? Double(width)
+                    dragStart = start
+                    dragWidth = max(start + translation, OverviewColumn.minWidth)
+                } onEnd: {
+                    if let dragWidth { onWidth(dragWidth) }
+                    dragWidth = nil
+                    dragStart = nil
+                } onReset: {
+                    onWidth(nil)
+                }
+                .offset(x: 6)
+            }
+    }
+}
+
+/// Whether the overview window is being resized live (its content waits for the end).
+@MainActor
+final class OverviewLiveResize: ObservableObject {
+    @Published var active = false
+}
+
+/// Where an edge being dragged will go: a line in the accent color, with the size as a share of
+/// the whole (the overview's width for a column, its height for the mixer).
+struct ResizeGuide: View {
+    let axis: ResizeBar.Axis
+    let size: Double
+    let total: Double
+
+    var body: some View {
+        let label = Text(total > 0 ? "\(Int((size / total * 100).rounded())) %" : "")
+            .font(.caption2.monospacedDigit())
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Color.accentColor))
+            .foregroundStyle(.white)
+        if axis == .horizontal {
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(width: 2)
+                .frame(maxHeight: .infinity)
+                .overlay(alignment: .top) { label.fixedSize().offset(y: 4) }
+                .allowsHitTesting(false)
+        } else {
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(height: 2)
+                .frame(maxWidth: .infinity)
+                .overlay { label.fixedSize() }
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// A bar to drag (a column's width, the mixer's height), like the mixer strips' edges: the
+/// cursor shows the direction, a double-click goes back to the usual size.
+struct ResizeBar: View {
+    enum Axis { case horizontal, vertical }
+    let axis: Axis
+    let help: Text
+    /// The distance dragged (points, right / down positive).
+    let onDrag: (Double) -> Void
+    let onEnd: () -> Void
+    let onReset: () -> Void
+    @State private var hovering = false
+    @State private var dragging = false
+
+    var body: some View {
+        let cursor: NSCursor = axis == .vertical ? .resizeUpDown : .resizeLeftRight
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(hovering || dragging ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: axis == .vertical ? 44 : 3, height: axis == .vertical ? 3 : 44)
+        }
+        .frame(width: axis == .vertical ? nil : 8, height: axis == .vertical ? 8 : nil)
+        .frame(maxWidth: axis == .vertical ? .infinity : nil, maxHeight: axis == .vertical ? nil : .infinity)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                cursor.set()
+            case .ended:
+                hovering = false
+                if !dragging { NSCursor.arrow.set() }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                dragging = true
+                cursor.set()
+                onDrag(Double(axis == .vertical ? drag.translation.height : drag.translation.width))
+            }
+            .onEnded { _ in
+                dragging = false
+                onEnd()
+                if !hovering { NSCursor.arrow.set() }
+            })
+        .onTapGesture(count: 2) { onReset() }
+        .help(help)
+    }
+}
+
+/// The upper half: the columns side by side, a button to add one.
+struct OverviewColumns: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage("overviewShowsMixer") private var showsMixer = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                // Moves the window (the overlay has no title bar).
+                WindowDragGrip()
+                    .frame(width: 18, height: 18)
+                    .help("Drag to move the window (⌘-drag anywhere works too)")
+                Text("Plugins").font(.headline)
+                Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
+                } label: {
+                    Label("Add column", systemImage: "rectangle.split.1x2")
+                }
+                .help("A column: its effects one below the other")
+                Button {
+                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
+                } label: {
+                    Label("Add row", systemImage: "rectangle.split.3x1")
+                }
+                .help("A row: its effects side by side, as high as the space above the mixer")
+                OverviewViewsMenu()
+                OverviewWindowsMenu()
+                Toggle(isOn: $showsMixer) {
+                    Label("Mixer", systemImage: "slider.vertical.3")
+                }
+                .toggleStyle(.button)
+                .help("Show the mixer in the lower half")
+            }
+            if model.overviewColumns.isEmpty {
+                Text("No columns yet.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                GeometryReader { geo in
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 0) {
+                            // Rows that follow each other stand one below the other (sharing the
+                            // height); columns side by side.
+                            ForEach(Self.groups(model.overviewColumns), id: \.first!.id) { group in
+                                if group.count > 1 {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        ForEach(group) { column in OverviewColumnView(column: column) }
+                                    }
+                                } else {
+                                    OverviewColumnView(column: group[0])
+                                }
+                            }
+                        }
+                        .frame(maxHeight: .infinity, alignment: .top)
+                    }
+                    .environment(\.overviewAvailableWidth, geo.size.width)
+                    .environment(\.overviewAvailableHeight, geo.size.height)
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+/// MasterChain's other windows, from the overview (the overlay goes first, it would cover them).
+struct OverviewWindowsMenu: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Menu {
+            Button("Effects window") { open { model.showEffectsEditor() } }
+            Button("Input mixer") { open { model.showMixer() } }
+            Divider()
+            Button("Routing matrix") { open { model.showRoutingMatrix() } }
+            Button("Audio graph") { open { model.showGraph() } }
+            Button("Rules for applications") { open { model.showRules() } }
+            Divider()
+            Button("Settings…") { open { model.showSettings() } }
+        } label: {
+            Label("Windows", systemImage: "macwindow.on.rectangle")
+        }
+        .fixedSize()
+        .help("Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings")
+    }
+
+    private func open(_ show: @escaping () -> Void) {
+        model.overviewWindow.endOverlay()
+        // After the overlay has gone (so the window comes in front of everything).
+        DispatchQueue.main.async { show() }
+    }
+}
+
+/// Saved views of the overview: load one, save the current one (named), delete one.
+struct OverviewViewsMenu: View {
+    @Environment(RouterModel.self) private var model
+    @State private var naming = false
+    @State private var name = ""
+
+    var body: some View {
+        let views = model.overviewViews
+        Menu {
+            Button(OverviewPreset.allMixes.name) { model.loadOverviewView(model.overviewPreset(.allMixes)) }
+                .disabled(model.inputMixes.isEmpty)
+            Button(OverviewPreset.allOutputs.name) { model.loadOverviewView(model.overviewPreset(.allOutputs)) }
+                .disabled(model.chainPairs.isEmpty)
+            Button(OverviewPreset.allOutputsAsRows.name) { model.loadOverviewView(model.overviewPreset(.allOutputsAsRows)) }
+                .disabled(model.chainPairs.isEmpty)
+            Button(OverviewPreset.allMixesAsRows.name) { model.loadOverviewView(model.overviewPreset(.allMixesAsRows)) }
+            Menu("Single Channel Strip") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: pair, chain: nil, title: title))) }
+                }
+                let sources = model.mixSources
+                if !sources.isEmpty {
+                    Divider()
+                    ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                        let title = model.sourceName(source.kind)
+                        Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: source.chainKey, title: title))) }
+                    }
+                }
+                Divider()
+                if !model.inputMixes.isEmpty {
+                    ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                        let title = model.mixName(index)
+                        Button(title) {
+                            model.loadOverviewView(model.overviewPreset(.channelStrip(pair: nil, chain: RouterModel.mixChainKey(mix.id), title: title)))
+                        }
+                    }
+                }
+            }
+            Divider()
+            if views.isEmpty { Text("No saved views yet") }
+            ForEach(views) { view in
+                Button(view.name) { model.loadOverviewView(view) }
+            }
+            Divider()
+            Button("Save current view…") {
+                name = ""
+                naming = true
+            }
+            if !views.isEmpty {
+                Menu("Replace") {
+                    ForEach(views) { view in
+                        Button(view.name) { model.saveOverviewView(named: view.name) }
+                    }
+                }
+                Menu("Delete") {
+                    ForEach(views) { view in
+                        Button(view.name, role: .destructive) { model.deleteOverviewView(view.id) }
+                    }
+                }
+            }
+        } label: {
+            Label("Views", systemImage: "rectangle.stack")
+        }
+        .fixedSize()
+        .help("Save the columns, rows and mixer as a view, or show a saved one")
+        .alert("Save view", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Save") { model.saveOverviewView(named: name) }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The columns and rows with their effects and racks, and the mixer half.")
+        }
+    }
+}
+
+extension OverviewColumns {
+    /// Columns alone, rows following each other together.
+    static func groups(_ columns: [OverviewColumn]) -> [[OverviewColumn]] {
+        var groups: [[OverviewColumn]] = []
+        for column in columns {
+            if column.horizontal, let last = groups.last, last.first?.horizontal == true {
+                groups[groups.count - 1].append(column)
+            } else {
+                groups.append([column])
+            }
+        }
+        return groups
+    }
+}
+
+/// The overview's width for its columns and rows (a full-width row takes it).
+struct OverviewAvailableWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// The height the columns and rows have (up to the mixer, or the window's bottom).
+struct OverviewAvailableHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var overviewAvailableWidth: CGFloat {
+        get { self[OverviewAvailableWidthKey.self] }
+        set { self[OverviewAvailableWidthKey.self] = newValue }
+    }
+
+    var overviewAvailableHeight: CGFloat {
+        get { self[OverviewAvailableHeightKey.self] }
+        set { self[OverviewAvailableHeightKey.self] = newValue }
+    }
+}
+
+/// A chain in a window of its own – a single view, as a column (its effects one below the other)
+/// or a row (side by side), with everything a column of the overview has. Takes the place of the
+/// former rack windows.
+struct SingleChainView: View {
+    @Environment(RouterModel.self) private var model
+    /// The chain's key ("pair-N", "source-…").
+    let key: String
+
+    var body: some View {
+        GeometryReader { geo in
+            if let column = model.singleViews[key] {
+                OverviewColumnView(column: column, standalone: key)
+                    .environment(\.overviewAvailableWidth, geo.size.width - 12)
+                    .environment(\.overviewAvailableHeight, geo.size.height - 12)
+                    .padding(6)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            }
+        }
+        .frame(minWidth: 260, minHeight: 200)
+        .onAppear { model.ensureSingleView(key) }
+    }
+}

@@ -602,6 +602,8 @@ struct RoutingView: View {
 
     /// How many mixes each pair's card shows (the others: in the routing matrix).
     private static let mixesInMenu = 6
+    /// Up to this many mixes in the card's matrix, its volume fits beside it.
+    private static let mixesBesideVolume = 4
 
     private var shownPairs: Int { (shownChannels + 1) / 2 }
 
@@ -646,19 +648,29 @@ struct RoutingView: View {
                 }
                 // A small output matrix, wide and low: the pair's channels down, the stereo mix
                 // and the first mixes across (all of them in the routing matrix).
-                // Beside it (where there is room): the pair's volume.
-                HStack(alignment: .center, spacing: 10) {
+                // The pair's volume beside it while there is room (up to 4 mixes: each makes the
+                // matrix 2 cells wider), else below it.
+                let mixes = min(model.inputMixes.count, Self.mixesInMenu)
+                let matrix = HStack(spacing: 10) {
                     OutputMatrix(channels: channels.first!..<(channels.last! + 1),
-                                 mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
+                                 mixes: Array(0..<mixes),
                                  cell: 22, labelWidth: 36, showsHeader: false, transposed: true)
                     if model.inputMixes.count > Self.mixesInMenu {
                         Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
                             .buttonStyle(.borderless)
                             .font(.caption)
                     }
-                    Spacer(minLength: 0)
+                }
+                if mixes <= Self.mixesBesideVolume {
+                    HStack(alignment: .center, spacing: 10) {
+                        matrix
+                        Spacer(minLength: 0)
+                        PairVolumeControls(pair: pair)
+                            .frame(maxWidth: 230)
+                    }
+                } else {
+                    matrix
                     PairVolumeControls(pair: pair)
-                        .frame(maxWidth: 230)
                 }
             }
         }

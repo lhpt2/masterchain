@@ -763,3 +763,11 @@
 "Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is" = "Diese Ausgänge in Mono hören ((L + R) / 2 auf beiden), um den Mix zu prüfen – das Routing bleibt, wie es ist";
 "Invert the polarity (phase) of this source" = "Polarität (Phase) dieser Quelle umkehren";
 "Invert polarity" = "Polarität umkehren";
+
+/* Empty states */
+"No effects in this chain yet." = "Noch keine Effekte in dieser Kette.";
+"Choose one in the browser on the left (double-click), or drag one here." = "Wähle einen im Browser links (Doppelklick) oder zieh einen hierher.";
+"No effects – double-click or ＋" = "Keine Effekte – Doppelklick oder ＋";
+"Add a column or a row above, then drag effects into it – from the effects window, the mixer or a rack." = "Oben eine Spalte oder Zeile hinzufügen und Effekte hineinziehen – aus dem Effektfenster, dem Mixer oder einem Rack.";
+"Applications without a rule of their own arrive here when they play. Drag others here, or add them with ＋." = "Programme ohne eigene Regel landen hier, sobald sie spielen. Andere hierher ziehen oder mit ＋ hinzufügen.";
+"No sources yet: drag an application here (from another mix) or add one with ＋." = "Noch keine Quellen: ein Programm hierher ziehen (aus einem anderen Mix) oder mit ＋ hinzufügen.";

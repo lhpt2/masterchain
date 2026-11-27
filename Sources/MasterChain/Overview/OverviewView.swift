@@ -260,9 +260,15 @@ struct OverviewColumns: View {
                 .help("Show the mixer in the lower half")
             }
             if model.overviewColumns.isEmpty {
-                Text("No columns yet.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 6) {
+                    Text("No columns yet.")
+                    Text("Add a column or a row above, then drag effects into it – from the effects window, the mixer or a rack.")
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { geo in
                     ScrollView(.horizontal) {

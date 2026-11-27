@@ -300,7 +300,7 @@ struct StripFXList<Link: View>: View {
                         .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
                     }
                     if effects.isEmpty {
-                        Text("No effects").font(.caption2).foregroundStyle(.tertiary)
+                        Text("No effects – double-click or ＋").font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 // As high as the space, so all of it – below and beside the effects, also when

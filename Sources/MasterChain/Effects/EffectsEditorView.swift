@@ -196,9 +196,14 @@ struct EffectsEditorView: View {
             ScrollView {
                 VStack(spacing: 3) {
                     if chain.isEmpty {
-                        Text("No effects on this pair.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 60)
+                        VStack(spacing: 4) {
+                            Text("No effects in this chain yet.")
+                            Text("Choose one in the browser on the left (double-click), or drag one here.")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 60)
                     }
                     ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
                         // Their own height: the list's extra space (it fills the window) goes

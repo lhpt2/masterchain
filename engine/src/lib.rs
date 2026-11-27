@@ -122,6 +122,8 @@ struct MixParams {
     balance: [AtomicU32; 2],
     /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
     loudness: [AtomicU32; 2],
+    /// Its RMS level (left, right; linear, over about 300 ms).
+    rms: [AtomicU32; 2],
 }
 
 impl MixParams {
@@ -137,8 +139,18 @@ impl MixParams {
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
             loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
+            rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
     }
+}
+
+/// How long the RMS level averages (seconds): the usual 300 ms of an RMS meter.
+const RMS_SECONDS: f64 = 0.3;
+
+/// The next mean square after a block (`block`: its mean square), exponentially averaged.
+fn rms_step(state: &mut f64, block: f64, seconds: f64) {
+    let keep = (-seconds / RMS_SECONDS).exp();
+    *state = keep * *state + (1.0 - keep) * block;
 }
 
 /// Publishes a meter's loudness (momentary, short-term; NaN: none).
@@ -393,6 +405,8 @@ pub struct Params {
     meters: Vec<AtomicU32>,
     /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
     pair_loudness: Vec<[AtomicU32; 2]>,
+    /// Per channel: its RMS level after its volume (linear, over about 300 ms).
+    rms: Vec<AtomicU32>,
     /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
     /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
@@ -423,6 +437,7 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             pair_loudness: (0..channels.div_ceil(2))
                 .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
                 .collect(),
@@ -582,6 +597,18 @@ impl Params {
         }
     }
 
+    /// Every channel's RMS level after its volume (linear, over about 300 ms).
+    pub fn rms(&self) -> Vec<f32> {
+        self.rms.iter().map(|m| f32::from_bits(m.load(Ordering::Relaxed))).collect()
+    }
+
+    /// An input mix's RMS level (left, right; linear, over about 300 ms).
+    pub fn mix_rms(&self, mix: usize) -> (f32, f32) {
+        self.mixes.get(mix).map_or((0.0, 0.0), |m| {
+            (f32::from_bits(m.rms[0].load(Ordering::Relaxed)), f32::from_bits(m.rms[1].load(Ordering::Relaxed)))
+        })
+    }
+
     /// Peaks per channel since the last call, resetting them.
     pub fn take_meters(&self) -> Vec<f32> {
         self.meters
@@ -694,6 +721,9 @@ pub struct Core {
     /// Loudness meters per output pair and per input mix.
     pair_meters: Vec<loudness::Meter>,
     mix_meters: Vec<loudness::Meter>,
+    /// Mean squares for the RMS levels: per channel, per input mix (left, right).
+    channel_power: Vec<f64>,
+    mix_power: Vec<[f64; 2]>,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -725,6 +755,8 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         main_current: f32::NAN,
         pair_meters: (0..channels / 2).map(|_| loudness::Meter::new(48_000.0)).collect(),
         mix_meters: (0..=MAX_MIXES).map(|_| loudness::Meter::new(48_000.0)).collect(),
+        channel_power: vec![0.0; channels],
+        mix_power: vec![[0.0; 2]; MAX_MIXES + 1],
     };
     (handle, core)
 }
@@ -888,12 +920,16 @@ impl Core {
             };
             let step = (target - start) / n.max(1) as f32;
             let mut peak = 0f32;
+            let mut power = 0f64;
             for (i, s) in buffer[..n].iter_mut().enumerate() {
                 *s *= start + step * i as f32;
                 peak = peak.max(s.abs());
+                power += (*s as f64) * (*s as f64);
             }
             self.current_gains[c] = target;
             params.raise_meter(c, peak);
+            rms_step(&mut self.channel_power[c], power / n.max(1) as f64, seconds);
+            params.rms[c].store((self.channel_power[c].sqrt() as f32).to_bits(), Ordering::Relaxed);
         }
         // Each pair's loudness.
         let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
@@ -961,6 +997,10 @@ impl Core {
             if !settings.active.load(Ordering::Relaxed) {
                 self.mix_ready[mix] = false;
                 self.mix_gains[mix] = f32::NAN;
+                if self.mix_power[mix] != [0.0; 2] {
+                    self.mix_power[mix] = [0.0; 2];
+                    settings.rms.iter().for_each(|c| c.store(0, Ordering::Relaxed));
+                }
                 if self.mix_meters[mix].momentary().is_some() || self.mix_meters[mix].short_term().is_some() {
                     self.mix_meters[mix].reset();
                     publish_loudness(&settings.loudness, &self.mix_meters[mix]);
@@ -991,6 +1031,7 @@ impl Core {
             let start = if self.mix_gains[mix].is_nan() { target } else { self.mix_gains[mix] };
             let step = (target - start) / n.max(1) as f32;
             let (mut peak_l, mut peak_r) = (0f32, 0f32);
+            let (mut power_l, mut power_r) = (0f64, 0f64);
             let (bl, br) = (Stage::gain(&settings.balance[0]), Stage::gain(&settings.balance[1]));
             for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
                 let g = start + step * i as f32;
@@ -998,8 +1039,14 @@ impl Core {
                 *b *= g * br;
                 peak_l = peak_l.max(a.abs());
                 peak_r = peak_r.max(b.abs());
+                power_l += (*a as f64) * (*a as f64);
+                power_r += (*b as f64) * (*b as f64);
             }
             self.mix_gains[mix] = target;
+            for (side, power) in [power_l, power_r].into_iter().enumerate() {
+                rms_step(&mut self.mix_power[mix][side], power / n.max(1) as f64, seconds);
+                settings.rms[side].store((self.mix_power[mix][side].sqrt() as f32).to_bits(), Ordering::Relaxed);
+            }
             let meter = &mut self.mix_meters[mix];
             meter.set_sample_rate(f64::from_bits(params.sample_rate.load(Ordering::Relaxed)));
             meter.process(l, r);

@@ -605,4 +605,8 @@ fn pairs_have_their_loudness() {
     assert!((short.unwrap() + 23.0).abs() < 0.2, "{short:?}");
     assert!((momentary.unwrap() + 23.0).abs() < 0.2, "{momentary:?}");
     assert_eq!(handle.params().mix_loudness(0), (None, None));
+    // The sine's RMS: its amplitude / √2.
+    let rms = handle.params().rms();
+    assert!((rms[0] - amplitude / 2f32.sqrt()).abs() < 0.002, "{rms:?}");
+    assert_eq!(handle.params().mix_rms(0), (0.0, 0.0));
 }

@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Meters: a peak hold on every level meter (the highest peak held 1.5 s, then falling; red when
+  it reached 0 dB). Mixes and outputs show their RMS level (300 ms) as the solid bar, the peak
+  lighter above it, and beside them a loudness bar (LUFS on the same scale: momentary as the
+  bar, short-term as the line). RMS in the shared engine.
 - Quicker builds: `make DEV=1` builds Swift as a debug build (incremental: a change compiles
   only what it affects) with the Rust engine optimized; `SWIFT_WMO=0` makes a release
   incremental too; `make timing` lists the Swift code that takes longest to compile.

@@ -389,6 +389,39 @@ fn write_loudness(values: (Option<f32>, Option<f32>), momentary: *mut f32, short
     }
 }
 
+/// Every output channel's RMS level after its volume (linear, over about 300 ms), into `rms`
+/// (`count` of them at most). Returns how many it wrote.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_channel_rms(engine: *mut McEngine, rms: *mut f32, count: usize) -> usize {
+    guarded(0, || {
+        let (Some(e), false) = (engine.as_ref(), rms.is_null()) else { return 0 };
+        let levels = e.params.rms();
+        let n = levels.len().min(count);
+        std::ptr::copy_nonoverlapping(levels.as_ptr(), rms, n);
+        n
+    })
+}
+
+/// An input mix's RMS level (linear, over about 300 ms), into `left` and `right`.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.mix_rms(mix));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
 /// An output pair's loudness after its volume, in LUFS: momentary (400 ms) and short-term
 /// (3 s); NaN while silent.
 ///

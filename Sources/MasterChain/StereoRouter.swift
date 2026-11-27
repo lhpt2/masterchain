@@ -258,6 +258,23 @@ final class StereoRouter {
         return Array(peaks.prefix(n))
     }
 
+    /// Main thread: every output channel's RMS level (after its volume, linear, ~300 ms).
+    func channelRMS() -> [Float] {
+        guard let rustEngine else { return [] }
+        var rms = [Float](repeating: 0, count: Self.maxChannels)
+        let n = rms.withUnsafeMutableBufferPointer { mc_engine_channel_rms(rustEngine, $0.baseAddress, $0.count) }
+        return Array(rms.prefix(n))
+    }
+
+    /// Main thread: an input mix's RMS level (left, right, linear, ~300 ms).
+    func mixRMS(_ index: Int) -> (left: Float, right: Float) {
+        guard let rustEngine else { return (0, 0) }
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_mix_rms(rustEngine, index, &left, &right)
+        return (left, right)
+    }
+
     /// Main thread: an input mix's peaks (left, right, linear) since the last call.
     func takeMixMeters(_ index: Int) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }

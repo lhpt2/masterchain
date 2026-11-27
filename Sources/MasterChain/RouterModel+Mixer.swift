@@ -420,6 +420,14 @@ extension RouterModel {
     }
 
     /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
+    /// An output pair's RMS level (left, right; linear).
+    func outputRMS(_ pair: Int) -> (left: Float, right: Float) {
+        let rms = router.channelRMS()
+        let left = 2 * pair < rms.count ? rms[2 * pair] : 0
+        let right = 2 * pair + 1 < rms.count ? rms[2 * pair + 1] : left
+        return (left, right)
+    }
+
     func outputMeters(_ pair: Int) -> (left: Float, right: Float) {
         let now = Date()
         if now.timeIntervalSince(channelPeaks.time) > 0.015 {

@@ -100,9 +100,14 @@ struct OutputStrip: View {
                 }
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                     let levels = model.outputMeters(pair)
+                    let rms = model.outputRMS(pair)
                     HStack(spacing: 2) {
-                        VerticalLevelMeter(level: levels.left, width: 6)
-                        VerticalLevelMeter(level: levels.right, width: 6)
+                        VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                        VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                        if model.mixerShowsLoudness {
+                            let loudness = model.router.pairLoudness(pair)
+                            LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                        }
                     }
                 }
                 .frame(minHeight: 120)

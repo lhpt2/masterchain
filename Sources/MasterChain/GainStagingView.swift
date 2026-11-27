@@ -205,37 +205,113 @@ struct AutoGainToggle: View {
     }
 }
 
-/// Vertical peak meter from -60 to +6 dBFS (bottom to top); red from 0 dB.
+/// Vertical meter from -60 to +6 dBFS (bottom to top); red from 0 dB. The peak, with a peak
+/// hold (the highest peak held for a moment, then falling; red when it reached 0 dB) and, where
+/// given, the RMS level as the solid bar (the peak lighter above it).
 struct VerticalLevelMeter: View {
     let level: Float
     var width: CGFloat = 8
+    /// The RMS level (linear); nil: the peak alone.
+    var rms: Float? = nil
+    @State private var hold: Float = 0
+    @State private var holdTime = Date.distantPast
+    /// How long the peak hold stays before it falls (20 dB a second).
+    static let holdSeconds: TimeInterval = 1.5
+
+    private func held(at now: Date) -> Float {
+        let falling = now.timeIntervalSince(holdTime) - Self.holdSeconds
+        guard falling > 0 else { return hold }
+        return hold * Float(pow(10, -min(falling, 5)))
+    }
+
+    private var gradient: some View {
+        let zero = LevelMeter.meterPosition(1)
+        return Capsule().fill(LinearGradient(stops: [
+            .init(color: .green, location: 0),
+            .init(color: .green, location: 0.7),
+            .init(color: .yellow, location: zero - 0.03),
+            .init(color: .red, location: zero),
+        ], startPoint: .bottom, endPoint: .top))
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let position = LevelMeter.meterPosition(level)
+            let height = geo.size.height
             let zero = LevelMeter.meterPosition(1)
+            let peakHold = held(at: Date())
             ZStack(alignment: .bottom) {
                 Capsule().fill(Color.secondary.opacity(0.2))
-                Capsule()
-                    .fill(LinearGradient(stops: [
-                        .init(color: .green, location: 0),
-                        .init(color: .green, location: 0.7),
-                        .init(color: .yellow, location: zero - 0.03),
-                        .init(color: .red, location: zero),
-                    ], startPoint: .bottom, endPoint: .top))
+                gradient
+                    .opacity(rms == nil ? 1 : 0.4)
                     .mask(alignment: .bottom) {
-                        Rectangle().frame(height: geo.size.height * position)
+                        Rectangle().frame(height: height * LevelMeter.meterPosition(level))
                     }
+                if let rms {
+                    gradient.mask(alignment: .bottom) {
+                        Rectangle().frame(height: height * LevelMeter.meterPosition(rms))
+                    }
+                }
                 // 0 dB mark.
                 Rectangle()
                     .fill(Color.primary.opacity(0.5))
                     .frame(height: 1)
-                    .offset(y: -geo.size.height * zero)
+                    .offset(y: -height * zero)
+                // The peak hold.
+                if LevelMeter.meterPosition(peakHold) > 0 {
+                    Rectangle()
+                        .fill(peakHold >= 1 ? Color.red : Color.primary.opacity(0.85))
+                        .frame(height: 2)
+                        .offset(y: 1 - height * LevelMeter.meterPosition(peakHold))
+                }
             }
         }
         .frame(width: width)
+        .onChange(of: level, initial: true) { _, new in
+            let now = Date()
+            if new >= held(at: now) {
+                hold = new
+                holdTime = now
+            }
+        }
         .accessibilityLabel(Text("Level"))
         .accessibilityValue(Text(String(format: "%.1f dB", LevelMeter.decibels(level))))
+    }
+}
+
+/// The loudness (EBU R 128) on the meters' scale: the momentary loudness (400 ms) as the bar, the
+/// short-term one (3 s) as the line.
+struct LoudnessMeter: View {
+    let momentary: Float?
+    let shortTerm: Float?
+    var width: CGFloat = 5
+
+    static func position(_ lufs: Float) -> Double {
+        LevelMeter.meterPosition(pow(10, lufs / 20))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let height = geo.size.height
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.secondary.opacity(0.2))
+                if let momentary {
+                    Capsule()
+                        .fill(Color.cyan.opacity(0.85))
+                        .frame(height: height * Self.position(momentary))
+                }
+                if let shortTerm {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.9))
+                        .frame(height: 2)
+                        .offset(y: 1 - height * Self.position(shortTerm))
+                }
+            }
+        }
+        .frame(width: width)
+        .help(Text("Loudness (EBU R 128): short-term (3 s) \(LevelAndLoudness.text(shortTerm)) LUFS, momentary (400 ms) \(LevelAndLoudness.text(momentary)) LUFS"))
+        .accessibilityElement()
+        .accessibilityLabel(Text("Loudness"))
+        .accessibilityValue(Text(LevelAndLoudness.text(shortTerm) + " LUFS"))
     }
 }
 

@@ -472,9 +472,14 @@ struct MixMeters: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
             let levels = model.mixMeters(index)
+            let rms = model.router.mixRMS(index)
             HStack(spacing: 2) {
-                VerticalLevelMeter(level: levels.left, width: 6)
-                VerticalLevelMeter(level: levels.right, width: 6)
+                VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                if model.mixerShowsLoudness {
+                    let loudness = model.router.mixLoudness(index)
+                    LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                }
             }
         }
         .frame(minHeight: 120)

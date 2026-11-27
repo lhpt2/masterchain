@@ -112,7 +112,7 @@ extension RouterModel {
     }
 }
 
-/// The rules in a window of their own.
+/// The rules for applications (a view of the mixer window).
 @MainActor
 struct AppRulesView: View {
     @Environment(RouterModel.self) private var model

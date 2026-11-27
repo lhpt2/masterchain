@@ -3,11 +3,6 @@ import Combine
 import MasterChainCore
 import SwiftUI
 
-/// The audio flow as a graph (like qpwgraph): the sources (applications, inputs, MasterChain
-/// devices) → the mixes and the stereo mix → the output pairs, each with how many effects its
-/// chain runs. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto an
-/// output pair to play it there; the nodes' menus take connections away again.
-@MainActor
 /// Where each node is drawn (by its ID), for the connections between them.
 private struct NodeBoundsKey: PreferenceKey {
     static let defaultValue: [String: Anchor<CGRect>] = [:]
@@ -32,6 +27,12 @@ private struct GraphEdge: Hashable {
     let colorKey: Int?
 }
 
+/// The audio flow as a graph (like qpwgraph): the sources (applications, inputs, MasterChain
+/// devices) → the mixes → the output pairs, each with how many effects its
+/// chain runs. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto an
+/// output pair to play it there; the nodes' menus take connections away again.
+/// (A view of the mixer window.)
+@MainActor
 struct AudioGraphView: View {
     @Environment(RouterModel.self) private var model
     /// The mixer's "Show idle MasterChain devices": here too.

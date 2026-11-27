@@ -232,11 +232,28 @@ extension RouterModel {
         NSWorkspace.shared.open(folder)
     }
 
-    /// Where an Audio Unit is installed (its .component, or the app an AUv3 comes with).
+    /// Where an Audio Unit (v2) is installed: the .component bundle whose Info.plist lists it, in
+    /// the Audio Unit folders (the system's, yours, the ones added in Settings). Nil for one not
+    /// found there (e.g. an AUv3 inside an app).
     func audioUnitBundleURL(_ component: AUComponent) -> URL? {
-        let description = AudioComponentDescription(componentType: component.type, componentSubType: component.subtype,
-                                                    componentManufacturer: component.manufacturer, componentFlags: 0, componentFlagsMask: 0)
-        return AVAudioUnitComponentManager.shared().components(matching: description).first?.componentURL
+        func fourCC(_ value: UInt32) -> String {
+            String(bytes: [24, 16, 8, 0].map { UInt8((value >> $0) & 0xFF) }, encoding: .macOSRoman) ?? ""
+        }
+        let wanted = (fourCC(component.type), fourCC(component.subtype), fourCC(component.manufacturer))
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = [home.appendingPathComponent("Library/Audio/Plug-Ins/Components"),
+                       URL(fileURLWithPath: "/Library/Audio/Plug-Ins/Components")] + auFolders.map { URL(fileURLWithPath: $0) }
+        for folder in folders {
+            let bundles = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for bundle in bundles where bundle.pathExtension == "component" {
+                guard let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
+                      let entries = info["AudioComponents"] as? [[String: Any]] else { continue }
+                if entries.contains(where: { ($0["type"] as? String, $0["subtype"] as? String, $0["manufacturer"] as? String) == wanted }) {
+                    return bundle
+                }
+            }
+        }
+        return nil
     }
     #endif
 #if AUDIO_UNITS

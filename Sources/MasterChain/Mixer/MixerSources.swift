@@ -345,7 +345,8 @@ struct StripFXList<Link: View>: View {
                                 StripMiniView(slot: slot, place: place)
                                     .opacity(slot.bypassed || chainOff ? 0.5 : 1)
                                     .saturation(slot.bypassed || chainOff ? 0 : 1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    // minWidth 0: the strip's width, not the view's own.
+                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                                     .clipped()
                             }
                         }
@@ -361,8 +362,7 @@ struct StripFXList<Link: View>: View {
                 // As high as the space, so all of it – below and beside the effects, also when
                 // there are some – takes a double-click (opens the plugin browser) and a drop
                 // (the effect goes at the end). The effects take their own clicks.
-                .frame(width: geo.size.width, alignment: .topLeading)
-                .frame(minHeight: geo.size.height, alignment: .topLeading)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
                 .background(
                     Color.clear
                         .contentShape(Rectangle())
@@ -370,6 +370,9 @@ struct StripFXList<Link: View>: View {
                 )
                 .modifier(EffectDropTarget(pair: chainIndex, before: nil))
             }
+            // The scroll bar inside the strip.
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
             }
             }
         }

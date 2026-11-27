@@ -421,7 +421,7 @@
 "Rename and remove them in the mixer's menu “MasterChain devices”." = "Umbenennen und entfernen im Menü „MasterChain-Geräte“ des Mixers.";
 "Colors" = "Farben";
 "Outputs in the menu" = "Ausgänge im Menü";
-"Show all outputs (not only the first 4 pairs)" = "Alle Ausgänge zeigen (nicht nur die ersten 4 Paare)";
+"Show all outputs (not only the first 3 pairs)" = "Alle Ausgänge zeigen (nicht nur die ersten 3 Paare)";
 "Routing matrix…" = "Routing-Matrix …";
 "Audio graph…" = "Audio-Graph …";
 "Fader height" = "Faderhöhe";

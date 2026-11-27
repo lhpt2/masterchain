@@ -211,12 +211,13 @@ struct ChainBypassToggle: View {
 
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
+    @AppStorage("routingShowsAllOutputs") private var showsAll = false
     @Environment(RouterModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ForEach(model.chainPairs, id: \.self) { pair in
+            ForEach(showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
                 pairHeader(pair)
                 if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
                     switch model.menuEffectsMode {
@@ -469,12 +470,13 @@ private struct MenuSinglePlugin: View {
 /// Volume slider, mute and "follows volume keys" switch per output pair.
 struct VolumeView: View {
     @Environment(RouterModel.self) private var model
+    @AppStorage("routingShowsAllOutputs") private var showsAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Volume").font(.subheadline).foregroundStyle(.secondary)
 
-            ForEach(model.activePairs, id: \.self) { pair in
+            ForEach(showsAll ? model.activePairs : Array(model.activePairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
                 let volume = model.volume(for: pair)
                 HStack(spacing: 8) {
                     PairColorDot(pair: pair)
@@ -542,7 +544,9 @@ struct RoutingView: View {
     @AppStorage("routingShowsAllOutputs") private var showsAll = false
     /// Routing one channel at a time instead of stereo pairs (shared with the routing matrix).
     @AppStorage("routingMatrixSinglePoints") private var singleChannels = false
-    private static let collapsedChannels = 8 // 4 pairs
+    /// The pairs the menu shows unless all are (also its volumes and effects).
+    static let collapsedPairs = 3
+    private static let collapsedChannels = 2 * collapsedPairs
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -571,7 +575,7 @@ struct RoutingView: View {
                 .fixedSize()
             }
 
-            // The first 4 pairs, and the rest on request. All of them: scrollable above 12 channels
+            // The first 3 pairs, and the rest on request. All of them: scrollable above 12 channels
             // (a fixed height – an unbounded ScrollView would collapse in the menu bar window).
             if showsAll && channelCount > 12 {
                 ScrollView { rows.padding(.trailing, 8) }

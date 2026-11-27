@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- The menu shows at most 3 output pairs (routing, volumes, effects); "Show all outputs" shows the
+  rest.
 - Meters: a peak hold on every level meter (the highest peak held 1.5 s, then falling; red when
   it reached 0 dB). Mixes and outputs show their RMS level (300 ms) as the solid bar, the peak
   lighter above it, and beside them a loudness bar (LUFS on the same scale: momentary as the

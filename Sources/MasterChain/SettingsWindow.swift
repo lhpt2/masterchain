@@ -269,7 +269,7 @@ private struct RoutingSettings: View {
                 .disabled(!model.colorCodePairs)
         }
         Section("Outputs in the menu") {
-            Toggle("Show all outputs (not only the first 4 pairs)", isOn: $showsAll)
+            Toggle("Show all outputs (not only the first 3 pairs)", isOn: $showsAll)
             Button("Routing matrix…") { model.showRoutingMatrix() }
             Button("Audio graph…") { model.showGraph() }
         }
@@ -508,7 +508,7 @@ struct SettingsEntry: Identifiable {
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
             + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device"])
-            + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
+            + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 3 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
                                 "Show the loudness (LUFS) of mixes and outputs"])

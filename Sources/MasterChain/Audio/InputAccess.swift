@@ -13,7 +13,7 @@ enum InputAccess {
     /// Asks once (macOS shows its dialog); `done` runs on the main thread with the answer.
     static func request(_ done: @escaping @MainActor (Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: .audio) { granted in
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(granted) } }
+            onMainSoon { done(granted) }
         }
     }
 }

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- `onMainSoon { … }` (`Windows/MainThread.swift`) instead of `DispatchQueue.main.async {
+  MainActor.assumeIsolated { … } }` in 23 places.
 - `EffectsEditor.swift` (1,150 lines, five subjects) split: `Effects/` (window, editor, EQ views,
   drag and drop) and `Windows/Controls.swift` (knob, sliders, resize bar, scroll wheel).
 - The app's sources in folders by subject: `Model/`, `Audio/`, `Plugins/`, `Windows/`, `System/`

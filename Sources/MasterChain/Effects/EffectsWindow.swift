@@ -78,7 +78,7 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
             // (The model is followed by what the tint reads; the selection is an ObservableObject.)
             tintObservers.append(ModelObservation.applying { [weak self] in self?.updateTint() })
             tintObservers.append(selection.objectWillChange.sink { [weak self] _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTint() } }
+                onMainSoon { self?.updateTint() }
             })
         }
         showInDock(true)

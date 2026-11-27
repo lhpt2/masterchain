@@ -409,30 +409,28 @@ extension RouterModel {
                 return
             }
             current.requestViewController { [weak self] controller in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        // The one closed before, handed out again: never shown again (iPlug2
-                        // plugins crash when their view comes back) – as if none.
-                        var controller = controller
-                        if let controller0 = controller, self.auClosedControllers[slotID]?.value === controller0 {
-                            NSLog("MasterChain: the Audio Unit handed out its closed interface again")
-                            controller = nil
-                        }
-                        if controller == nil, self.auHadInterface.contains(unitID) {
-                            if attempt < 1 {
-                                NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
-                                self.requestAudioUnitInterface(slotID, unit: current, place: place, delay: 0.4, attempt: attempt + 1)
-                                return
-                            }
-                            // It gives out only one: a fresh instance (same state) gives a new one.
-                            if !self.auFreshUnits.contains(unitID), self.reloadAudioUnitForInterface(slotID, place: place) {
-                                for request in self.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
-                                return
-                            }
-                        }
-                        self.handOutAudioUnitInterface(slotID, unitID: unitID, controller: controller)
+                onMainSoon {
+                    guard let self else { return }
+                    // The one closed before, handed out again: never shown again (iPlug2
+                    // plugins crash when their view comes back) – as if none.
+                    var controller = controller
+                    if let controller0 = controller, self.auClosedControllers[slotID]?.value === controller0 {
+                        NSLog("MasterChain: the Audio Unit handed out its closed interface again")
+                        controller = nil
                     }
+                    if controller == nil, self.auHadInterface.contains(unitID) {
+                        if attempt < 1 {
+                            NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
+                            self.requestAudioUnitInterface(slotID, unit: current, place: place, delay: 0.4, attempt: attempt + 1)
+                            return
+                        }
+                        // It gives out only one: a fresh instance (same state) gives a new one.
+                        if !self.auFreshUnits.contains(unitID), self.reloadAudioUnitForInterface(slotID, place: place) {
+                            for request in self.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
+                            return
+                        }
+                    }
+                    self.handOutAudioUnitInterface(slotID, unitID: unitID, controller: controller)
                 }
             }
         }
@@ -625,26 +623,24 @@ extension RouterModel {
                                                     componentManufacturer: component.manufacturer,
                                                     componentFlags: 0, componentFlagsMask: 0)
         AVAudioUnit.instantiate(with: description, options: []) { [weak self] unit, error in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.effectState.loadingAUs[slotID] == sampleRate else { return }
-                    self.effectState.loadingAUs[slotID] = nil
-                    guard let unit else {
-                        // Loaded anew for an interface: the running one stays.
-                        if self.effectState.auReloads.remove(slotID) != nil {
-                            self.effectState.auReopenWindows.remove(slotID)
-                            NSLog("MasterChain: the Audio Unit could not be loaded anew; it keeps running")
-                            return
-                        }
-                        self.effectState.auErrors[slotID] = error?.localizedDescription
-                            ?? String(localized: "The Audio Unit could not be loaded. Is it still installed?")
-                        self.effectState.failedAUs[slotID] = (component, sampleRate)
+            onMainSoon {
+                guard let self, self.effectState.loadingAUs[slotID] == sampleRate else { return }
+                self.effectState.loadingAUs[slotID] = nil
+                guard let unit else {
+                    // Loaded anew for an interface: the running one stays.
+                    if self.effectState.auReloads.remove(slotID) != nil {
+                        self.effectState.auReopenWindows.remove(slotID)
+                        NSLog("MasterChain: the Audio Unit could not be loaded anew; it keeps running")
                         return
                     }
-                    AUNode.applyState(state, to: unit.auAudioUnit)
-                    self.effectState.loadedAUs[slotID] = (unit, component, sampleRate, state)
-                    self.pushEffects()
+                    self.effectState.auErrors[slotID] = error?.localizedDescription
+                        ?? String(localized: "The Audio Unit could not be loaded. Is it still installed?")
+                    self.effectState.failedAUs[slotID] = (component, sampleRate)
+                    return
                 }
+                AUNode.applyState(state, to: unit.auAudioUnit)
+                self.effectState.loadedAUs[slotID] = (unit, component, sampleRate, state)
+                self.pushEffects()
             }
         }
     }

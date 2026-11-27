@@ -35,11 +35,9 @@ final class AUWindowController: PluginWindowController {
             guard let model else { return }
             let scaling = model.audioUnitScaling(slotID)
             // Deferred: never change the view from inside an update.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.content.scaling != scaling else { return }
-                    self.content.scaling = scaling
-                }
+            onMainSoon {
+                guard let self, self.content.scaling != scaling else { return }
+                self.content.scaling = scaling
             }
         })
         self.model = model
@@ -61,9 +59,7 @@ final class AUWindowController: PluginWindowController {
     private func requestInterface() {
         guard let model else { return }
         model.audioUnitInterface(slotID, unit: unit, place: "window") { [weak self] controller in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.show(controller) }
-            }
+            onMainSoon { self?.show(controller) }
         }
     }
 
@@ -107,7 +103,7 @@ final class AUWindowController: PluginWindowController {
         content.pluginView = view
         // The plugin resized its own view (e.g. with its own size button): the window follows.
         content.onPluginResize = { [weak self] in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.fitWindow() } }
+            onMainSoon { self?.fitWindow() }
         }
         fitWindow()
     }
@@ -229,7 +225,7 @@ final class AUWindowContentView: NSView {
                 })
             }
         }
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
+        onMainSoon { [weak self] in self?.resyncRemote() }
     }
 
     var pluginView: NSView? {
@@ -255,14 +251,12 @@ final class AUWindowContentView: NSView {
                 // and told where it is now.
                 if Self.isRemote(pluginView), model?.effectState.remoteAudioUnits.contains(slotID) == false {
                     let id = slotID
-                    DispatchQueue.main.async { [weak model] in
-                        MainActor.assumeIsolated {
-                            guard let model else { return }
-                            model.effectState.remoteAudioUnits.insert(id)
-                        }
+                    onMainSoon { [weak model] in
+                        guard let model else { return }
+                        model.effectState.remoteAudioUnits.insert(id)
                     }
                 }
-                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.resyncRemote() } }
+                onMainSoon { [weak self] in self?.resyncRemote() }
             }
             layoutParts()
         }

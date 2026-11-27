@@ -428,7 +428,7 @@ extension RouterModel {
                 if effectState.auReopenWindows.remove(id) != nil, nodes[id] is AUNode {
                     // The new interface is for the window (the other places show a preview).
                     effectState.auInterfaceOwners[id] = "window"
-                    DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.openJSFXGraphics(id) } }
+                    onMainSoon { [weak self] in self?.openJSFXGraphics(id) }
                 }
             }
         }
@@ -453,9 +453,7 @@ extension RouterModel {
         pushedStructure = chainStructure()
         #if AUDIO_UNITS
         // Windows of units that weren't loaded yet when the app started.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.openPendingAUWindows() }
-        }
+        onMainSoon { [weak self] in self?.openPendingAUWindows() }
         #endif
     }
 }

@@ -717,12 +717,10 @@ final class RouterModel {
         // loaded and audio has started (plugins are then running at the device's sample rate).
         // Pairs set to start with a saved chain get it now (with its FX windows); the others
         // keep their last state and reopen their FX windows.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                // A state set for launch sets up everything; otherwise the pairs' launch chains.
-                if self?.applyStartupScene() != true { self?.applyStartupChains() }
-                self?.reopenPluginWindows()
-            }
+        onMainSoon { [weak self] in
+            // A state set for launch sets up everything; otherwise the pairs' launch chains.
+            if self?.applyStartupScene() != true { self?.applyStartupChains() }
+            self?.reopenPluginWindows()
         }
         let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
         if !openRacks.isEmpty {

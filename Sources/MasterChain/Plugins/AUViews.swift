@@ -259,28 +259,26 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
         let available = onAvailable
         model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
             // Never inside the SwiftUI update that creates this view (a kept interface comes back at once).
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
+            onMainSoon {
+                guard let content else { return }
+                guard let controller else {
+                    available(false)
+                    return
+                }
+                context.coordinator.viewController = controller
+                let view = controller.view
+                var size = controller.preferredContentSize
+                if size.width < 50 || size.height < 50 { size = view.frame.size }
+                if size.width < 50 || size.height < 50 { size = view.fittingSize }
+                if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 300) }
+                content.pluginSize = size
+                content.pluginView = view
+                available(true)
+                report(size)
+                content.onPluginResize = { [weak content] in
                     guard let content else { return }
-                    guard let controller else {
-                        available(false)
-                        return
-                    }
-                    context.coordinator.viewController = controller
-                    let view = controller.view
-                    var size = controller.preferredContentSize
-                    if size.width < 50 || size.height < 50 { size = view.frame.size }
-                    if size.width < 50 || size.height < 50 { size = view.fittingSize }
-                    if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 300) }
-                    content.pluginSize = size
-                    content.pluginView = view
-                    available(true)
-                    report(size)
-                    content.onPluginResize = { [weak content] in
-                        guard let content else { return }
-                        let size = content.pluginSize
-                        DispatchQueue.main.async { report(size) }
-                    }
+                    let size = content.pluginSize
+                    DispatchQueue.main.async { report(size) }
                 }
             }
         }

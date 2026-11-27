@@ -25,9 +25,7 @@ final class GlobalHotKey {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKey)
             let id = hotKey.id
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { GlobalHotKey.actions[id]?() }
-            }
+            onMainSoon { GlobalHotKey.actions[id]?() }
             return noErr
         }, 1, &type, nil, &handler)
         guard status == noErr else { return nil }

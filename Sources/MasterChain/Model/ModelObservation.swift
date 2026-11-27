@@ -35,15 +35,13 @@ enum ModelObservation {
             withObservationTracking {
                 read()
             } onChange: { [weak self] in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, self.active else { return }
-                        if let onChange {
-                            onChange()
-                            self.run(read: read, onChange: onChange)
-                        } else {
-                            self.run(read: read, onChange: nil)
-                        }
+                onMainSoon {
+                    guard let self, self.active else { return }
+                    if let onChange {
+                        onChange()
+                        self.run(read: read, onChange: onChange)
+                    } else {
+                        self.run(read: read, onChange: nil)
                     }
                 }
             }

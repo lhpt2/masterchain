@@ -58,12 +58,10 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
             onGainStagingChange(show)
             // After the click has been handled and SwiftUI has updated the content: changing the
             // window's frame from inside a SwiftUI update or layout pass crashes AppKit.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.gainStagingChanged(show)
-                    self.onChange?()
-                }
+            onMainSoon {
+                guard let self else { return }
+                self.gainStagingChanged(show)
+                self.onChange?()
             }
         })
     }

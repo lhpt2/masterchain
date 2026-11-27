@@ -397,11 +397,9 @@ final class JSFXGraphicsView: NSView {
     var drivesCanvasSize: Bool {
         didSet {
             guard drivesCanvasSize, !oldValue else { return }
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, self.drivesCanvasSize else { return }
-                    self.renderer.resize(to: self.bounds.size)
-                }
+            onMainSoon { [weak self] in
+                guard let self, self.drivesCanvasSize else { return }
+                self.renderer.resize(to: self.bounds.size)
             }
         }
     }
@@ -432,11 +430,9 @@ final class JSFXGraphicsView: NSView {
         guard drivesCanvasSize else { return }
         // Not during the layout pass that is resizing us: the new canvas size may resize the
         // window, and resizing a window from inside its own layout crashes AppKit.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.drivesCanvasSize else { return }
-                self.renderer.resize(to: self.bounds.size)
-            }
+        onMainSoon { [weak self] in
+            guard let self, self.drivesCanvasSize else { return }
+            self.renderer.resize(to: self.bounds.size)
         }
     }
 
@@ -697,14 +693,12 @@ final class JSFXGraphicsWindowController: PluginWindowController {
 
         observers.append(state.$reflow.dropFirst().removeDuplicates().sink { [weak self] reflow in
             onReflowChange(reflow)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.content.graphics.drivesCanvasSize = reflow
-                    // Back to the plugin's own size (the window is resized to fit it).
-                    if !reflow { self.renderer.resetToPreferredSize() }
-                    self.onChange?()
-                }
+            onMainSoon {
+                guard let self else { return }
+                self.content.graphics.drivesCanvasSize = reflow
+                // Back to the plugin's own size (the window is resized to fit it).
+                if !reflow { self.renderer.resetToPreferredSize() }
+                self.onChange?()
             }
         })
         // Follow canvas size changes that don't come from this window (e.g. another plugin
@@ -714,7 +708,7 @@ final class JSFXGraphicsWindowController: PluginWindowController {
             .sink { [weak self] _ in
                 // Deferred for the same reason: never resize the window inside a layout pass.
                 // `fit` reads the size when it runs, so a restored frame isn't undone by an older value.
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.fitToCanvas() } }
+                onMainSoon { self?.fitToCanvas() }
             }
     }
 

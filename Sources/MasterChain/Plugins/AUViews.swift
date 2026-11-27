@@ -8,16 +8,17 @@ import SwiftUI
 struct AUEditor: View {
     @Environment(RouterModel.self) private var model
     @Environment(\.effectsDetailHeight) private var detailHeight
-    /// Show the plugin's own interface here instead of the parameter sliders.
-    @AppStorage(Keys.auEditorShowsInterface) private var showsInterface = true
+    /// Its own interface, its parameters as sliders, or both (the same choice for every plugin
+    /// in the effects window).
+    @AppStorage(Keys.effectsDetailMode) private var mode: RackInterfaceMode = .interface
     let slotID: UUID
     let component: AUComponent
 
-    /// Interface or controls (choosing the interface brings it here).
-    private var interfaceShown: Binding<Bool> {
-        Binding<Bool>(get: { showsInterface }, set: { (show: Bool) in
-            showsInterface = show
-            if show { model.claimAudioUnitInterface(slotID, place: "effects") }
+    /// Choosing the interface brings it here (from a plugin window or the rack).
+    private var modeChoice: Binding<RackInterfaceMode> {
+        Binding(get: { mode }, set: { new in
+            mode = new
+            if new.showsInterface { model.claimAudioUnitInterface(slotID, place: "effects") }
         })
     }
 
@@ -31,18 +32,12 @@ struct AUEditor: View {
                 AUPresetsMenu(slotID: slotID)
                 // How its interface is scaled (here, in the rack, its window, the overview).
                 PluginScaleToggle(slotID: slotID)
-                // Switching to the interface brings it here (from a plugin window or the rack).
-                Picker("", selection: interfaceShown) {
-                    Text("Interface").tag(true)
-                    Text("Controls").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("Show the Audio Unit's own interface or its parameters as sliders")
+                PluginDetailModePicker(mode: modeChoice)
                 Button("Open in window") { model.openJSFXGraphics(slotID) }
                     .disabled(model.audioUnit(slotID) == nil)
                     .help("Show the Audio Unit's own user interface in a separate window")
+                PluginReloadButton(slotID: slotID)
+                PluginRevealButton(slotID: slotID)
             }
             if let error = model.effectState.auErrors[slotID] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -58,11 +53,12 @@ struct AUEditor: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                if showsInterface {
+                if mode.showsInterface {
                     AUInterfacePanel(unit: unit, slotID: slotID, place: "effects",
-                                     maxHeight: max(200, detailHeight - (model.effectState.showGainStaging ? 190 : 70)))
+                                     maxHeight: max(200, detailHeight - (model.effectState.showGainStaging ? 190 : 70)) * (mode == .both ? 0.6 : 1))
                         .id(ObjectIdentifier(unit)) // another instance (e.g. new sample rate) → new view
-                } else {
+                }
+                if mode != .interface {
                     AUParameterList(unit: unit)
                 }
             } else {

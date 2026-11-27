@@ -61,9 +61,6 @@
 "The file could not be loaded." = "Die Datei konnte nicht geladen werden.";
 "The plugin could not be loaded. Audio passes through unchanged." = "Das Plugin konnte nicht geladen werden. Der Ton wird unverändert durchgereicht.";
 "Reload" = "Neu laden";
-"Load the file again, e.g. after editing it" = "Datei neu laden, z. B. nachdem du sie bearbeitet hast";
-"Choose file…" = "Datei wählen …";
-"Show in Finder" = "Im Finder zeigen";
 "This plugin has no adjustable sliders." = "Dieses Plugin hat keine einstellbaren Regler.";
 "Reset to defaults" = "Auf Standardwerte zurücksetzen";
 "Reset to default" = "Auf Standardwert zurücksetzen";
@@ -216,7 +213,6 @@
 "The Audio Unit reports an error while processing (%lld); audio passes through unchanged." = "Die Audio Unit meldet beim Verarbeiten einen Fehler (%lld); das Audio läuft unverändert durch.";
 "The Audio Unit doesn't accept stereo audio at %lld Hz: %@ (%d)" = "Die Audio Unit nimmt kein Stereo-Audio mit %lld Hz an: %@ (%d)";
 "Interface" = "Oberfläche";
-"Show the Audio Unit's own interface or its parameters as sliders" = "Die eigene Oberfläche der Audio Unit oder ihre Parameter als Regler zeigen";
 "This Audio Unit has no user interface of its own." = "Diese Audio Unit hat keine eigene Oberfläche.";
 "The preset could not be loaded." = "Das Preset konnte nicht geladen werden.";
 "Replace effect" = "Effekt ersetzen";
@@ -238,7 +234,6 @@
 "Reduce graphics load" = "Grafik schonen";
 "Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected." = "Plugin-Grafiken, Meter und Vorschauen werden seltener aktualisiert – für viele Plugins auf dem Bildschirm. Der Ton bleibt unberührt.";
 "Last state" = "Letzter Zustand";
-"Show the plugin's own graphics or its sliders" = "Die eigene Grafik des Plugins oder seine Regler zeigen";
 
 "Save scene…" = "Szene sichern…";
 "Show scenes folder" = "Szenen-Ordner zeigen";
@@ -561,7 +556,6 @@
 "The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one." = "Das Overview als Overlay über allen Fenstern (wie Spotlight), aus jeder App heraus; das Kürzel oder Esc blendet es wieder aus, ebenso ein Klick in eine andere App. Ein Klick auf das Kürzel nimmt ein anderes auf.";
 "Press keys…" = "Tasten drücken …";
 "Drag to move the window (⌘-drag anywhere works too)" = "Ziehen verschiebt das Fenster (⌘-Ziehen geht überall)";
-"Reload the plugin (its settings stay) – when its interface is drawn wrongly" = "Plugin neu laden (seine Einstellungen bleiben) – wenn seine Oberfläche falsch gezeichnet wird";
 "Reload plugin" = "Plugin neu laden";
 "Routing matrix" = "Routing-Matrix";
 "Audio graph" = "Audio-Graph";
@@ -808,3 +802,9 @@
 "Everything else: what plays in no mix of its own – system sounds and alerts, background processes, applications without a strip in any mix (not the ones a rule leaves out of MasterChain). It plays in every mix it is routed to (input matrix), as it is." = "Alles andere: was in keinem eigenen Mix spielt – Systemklänge und Hinweistöne, Hintergrundprozesse, Programme ohne Kanalzug in irgendeinem Mix (nicht die, die eine Regel aus MasterChain herausnimmt). Es spielt unverändert in jedem Mix, in den es geleitet ist (Eingangsmatrix).";
 "Effect chain of everything else (what plays in no mix of its own)" = "Effektkette von „Alles andere“ (was in keinem eigenen Mix spielt)";
 "Dock on the mixer's left: it stays in view while the others scroll" = "Links im Mixer andocken: Er bleibt sichtbar, während die anderen scrollen";
+"Show the presets folder in Finder" = "Den Preset-Ordner im Finder zeigen";
+"Show the plugin's file in Finder" = "Die Datei des Plugins im Finder zeigen";
+"Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly" = "Plugin neu laden (seine Einstellungen bleiben) – nach Änderungen an seiner Datei, oder wenn seine Oberfläche falsch gezeichnet wird";
+"Reload the plugin" = "Plugin neu laden";
+"Both" = "Beides";
+"The plugin's own interface, its controls, or both (the interface above, the controls below)" = "Die eigene Oberfläche des Plugins, seine Regler oder beides (Oberfläche oben, Regler darunter)";

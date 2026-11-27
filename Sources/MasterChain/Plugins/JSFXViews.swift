@@ -60,14 +60,13 @@ struct JSFXEditor: View {
     /// Height of the effects window's detail area: the plugin graphics fill its width, up to
     /// this height minus room for the header (and gain staging), so they scale with the window.
     @Environment(\.effectsDetailHeight) private var detailHeight
-    /// For plugins with graphics and sliders: show the graphics (or else the sliders).
-    @AppStorage(Keys.jsfxEditorShowsInterface) private var showsInterface = true
+    /// For plugins with graphics and sliders: the graphics, the sliders, or both (the same
+    /// choice for every plugin in the effects window).
+    @AppStorage(Keys.effectsDetailMode) private var mode: RackInterfaceMode = .interface
     let slotID: UUID
     let pair: Int
     let path: String
     let values: [Int: Double]
-    /// Opens the plugin browser to pick a different file.
-    let onChooseFile: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -88,20 +87,12 @@ struct JSFXEditor: View {
                 #if JSFX_GRAPHICS
                 let hasSliders = info.sliders.contains(where: \.isVisible)
                 if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    if hasSliders {
-                        Picker("", selection: $showsInterface) {
-                            Text("Interface").tag(true)
-                            Text("Controls").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                        .help("Show the plugin's own graphics or its sliders")
-                    }
-                    if showsInterface || !hasSliders {
+                    let shown = hasSliders ? mode : .interface
+                    if shown.showsInterface {
                         JSFXGraphicsPanel(renderer: renderer,
-                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)))
-                    } else {
+                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both ? 0.6 : 1))
+                    }
+                    if shown != .interface {
                         sliders(info)
                     }
                 } else {
@@ -126,23 +117,23 @@ struct JSFXEditor: View {
                     Text(URL(fileURLWithPath: path).lastPathComponent).font(.headline)
                 }
                 Spacer()
-                if model.jsfxInfo(slotID) != nil {
+                if let info = model.jsfxInfo(slotID) {
                     ABButton(slotID: slotID)
                     JSFXPresetsMenu(slotID: slotID, pair: pair)
+                    #if JSFX_GRAPHICS
+                    if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
+                        PluginDetailModePicker(mode: $mode)
+                    }
+                    #else
+                    let _ = info
+                    #endif
                 }
                 if model.jsfxInfo(slotID)?.hasGraphics == true {
                     Button("Open in window") { model.openJSFXGraphics(slotID) }
                         .help("Show the plugin's own user interface in a separate, resizable window")
                 }
-                Button("Reload") { model.reloadJSFX(slotID) }
-                    .help("Load the file again, e.g. after editing it")
-                Button("Choose file…") { onChooseFile() }
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                } label: {
-                    Image(systemName: "folder")
-                }
-                .help("Show in Finder")
+                PluginReloadButton(slotID: slotID)
+                PluginRevealButton(slotID: slotID)
             }
             Text(path)
                 .font(.caption)

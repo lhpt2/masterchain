@@ -231,7 +231,36 @@ extension RouterModel {
         #if AUDIO_UNITS
         if effectState.effectNodes[slotID] is AUNode { return true }
         #endif
-        return effectState.effectNodes[slotID] is JSFXNode
+        // A JSFX plugin also when it failed to load (fixed in its file meanwhile).
+        return effectState.effectNodes[slotID] is JSFXNode || locateSlot(slotID)?.slot.jsfxPath != nil
+    }
+
+    /// Shows an effect's file in Finder: a JSFX plugin's file, an Audio Unit's bundle (else the
+    /// Audio Unit folder), the built-in EQ's presets folder.
+    func revealPlugin(_ slotID: UUID) {
+        guard let slot = locateSlot(slotID)?.slot else { return }
+        switch slot.kind {
+        case .eq:
+            revealJSFXPresetsFolder()
+        case .jsfx(let path, _):
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        case .audioUnit(let component, _):
+            #if AUDIO_UNITS
+            if let url = audioUnitBundleURL(component) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } else {
+                revealAudioUnitFolder()
+            }
+            #else
+            _ = component
+            #endif
+        }
+    }
+
+    /// What `revealPlugin` shows, for its tooltip.
+    func revealPluginHelp(_ slotID: UUID) -> String {
+        if case .eq = locateSlot(slotID)?.slot.kind { return String(localized: "Show the presets folder in Finder") }
+        return String(localized: "Show the plugin's file in Finder")
     }
 
     /// Loads an effect's plugin anew with its current state – for a plugin whose interface got
@@ -248,7 +277,7 @@ extension RouterModel {
             return
         }
         #endif
-        if effectState.effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
+        if effectState.effectNodes[slotID] is JSFXNode || locateSlot(slotID)?.slot.jsfxPath != nil { reloadJSFX(slotID) }
     }
 
     /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with

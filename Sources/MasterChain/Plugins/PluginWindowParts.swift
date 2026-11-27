@@ -48,6 +48,7 @@ struct PluginWindowAccessory: View {
             if let slotID {
                 PluginMinimalTitleBarToggle(slotID: slotID)
                 PluginReloadButton(slotID: slotID)
+                PluginRevealButton(slotID: slotID)
                 PluginScaleToggle(slotID: slotID)
             }
             PlacementPicker(selection: $state.placement)
@@ -107,8 +108,43 @@ struct PluginReloadButton: View {
                 Image(systemName: "arrow.clockwise")
             }
             .controlSize(.small)
-            .help("Reload the plugin (its settings stay) – when its interface is drawn wrongly")
+            .help("Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly")
+            .accessibilityLabel(Text("Reload the plugin"))
         }
+    }
+}
+
+/// Shows the plugin's file in Finder (an EQ: its presets folder) – in every plugin's window and
+/// in the effects window.
+struct PluginRevealButton: View {
+    @Environment(RouterModel.self) private var model
+    let slotID: UUID
+
+    var body: some View {
+        Button { model.revealPlugin(slotID) } label: {
+            Image(systemName: "folder")
+        }
+        .controlSize(.small)
+        .help(Text(model.revealPluginHelp(slotID)))
+        .accessibilityLabel(Text(model.revealPluginHelp(slotID)))
+    }
+}
+
+/// A plugin's interface, its controls, or both (the interface above, the controls below) – the
+/// same choice for every plugin in the effects window.
+struct PluginDetailModePicker: View {
+    @Binding var mode: RackInterfaceMode
+
+    var body: some View {
+        Picker("", selection: $mode) {
+            Text("Interface").tag(RackInterfaceMode.interface)
+            Text("Controls").tag(RackInterfaceMode.controls)
+            Text("Both").tag(RackInterfaceMode.both)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("The plugin's own interface, its controls, or both (the interface above, the controls below)")
     }
 }
 

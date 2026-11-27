@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+@preconcurrency import AudioToolbox
 import AVFoundation
 import CoreAudio
 import CryptoKit

@@ -122,6 +122,7 @@ final class RouterModel {
         set {
             audioState.pairVolumes = newValue
             router.setChannelGains(Volume.channelGains(audioState.pairVolumes, channelCount: channelCount))
+            router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
             guard !selectedUID.isEmpty, selectedDevice != nil, let data = Volume.encode(audioState.pairVolumes) else { return }
             var all = defaults.dictionary(forKey: Keys.volumes) as? [String: Data] ?? [:]
             all[selectedUID] = data
@@ -233,9 +234,33 @@ final class RouterModel {
         get { mixerState.sourceInputGains }
         set {
             mixerState.sourceInputGains = newValue
-            router.setSourceInputGains(mixerState.sourceInputGains.mapValues { Float(pow(10, $0 / 20)) })
+            pushSourceInputGains()
             defaults.set(mixerState.sourceInputGains, forKey: Keys.sourceInputGains)
         }
+    }
+
+    /// Mix sources (by chain key) whose polarity is inverted (Ø): their input gain negative.
+    var invertedSources: Set<String> {
+        get { mixerState.invertedSources }
+        set {
+            mixerState.invertedSources = newValue
+            pushSourceInputGains()
+            defaults.set(newValue.sorted(), forKey: Keys.invertedSources)
+        }
+    }
+
+    /// The sources' input gains (linear, negative for an inverted polarity) to the engine.
+    func pushSourceInputGains() {
+        var gains = sourceInputGains.mapValues { Float(pow(10, $0 / 20)) }
+        for key in invertedSources { gains[key] = -(gains[key] ?? 1) }
+        router.setSourceInputGains(gains)
+    }
+
+    /// The pairs in mono as a bit mask (pairs from 64 on can't be).
+    static func monoMask(_ volumes: [PairVolume]) -> UInt64 {
+        var mask: UInt64 = 0
+        for (pair, volume) in volumes.prefix(64).enumerated() where volume.mono { mask |= 1 << UInt64(pair) }
+        return mask
     }
     static let sourceInputGainRange: ClosedRange<Double> = -24...24
 

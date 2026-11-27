@@ -407,6 +407,8 @@ pub struct Params {
     pair_loudness: Vec<[AtomicU32; 2]>,
     /// Per channel: its RMS level after its volume (linear, over about 300 ms).
     rms: Vec<AtomicU32>,
+    /// A bit per output pair played in mono ((L + R) / 2 on both, after its chain): a check.
+    mono_pairs: AtomicU64,
     /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
     /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
@@ -438,6 +440,7 @@ impl Params {
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            mono_pairs: AtomicU64::new(0),
             pair_loudness: (0..channels.div_ceil(2))
                 .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
                 .collect(),
@@ -466,7 +469,8 @@ impl Params {
     /// without an entry get 1. Live.
     pub fn set_source_gains(&self, gains: &[f32]) {
         for (k, cell) in self.source_gains.iter().enumerate() {
-            let gain = gains.get(k).copied().filter(|g| g.is_finite()).unwrap_or(1.0).max(0.0);
+            // Negative: the source's polarity inverted.
+            let gain = gains.get(k).copied().filter(|g| g.is_finite()).unwrap_or(1.0);
             cell.store(gain.to_bits(), Ordering::Relaxed);
         }
     }
@@ -595,6 +599,11 @@ impl Params {
                 Ordering::Relaxed,
             );
         }
+    }
+
+    /// Output pairs played in mono (a bit per pair; pairs from 64 on can't be). Live.
+    pub fn set_mono_pairs(&self, pairs: u64) {
+        self.mono_pairs.store(pairs, Ordering::Relaxed);
     }
 
     /// Every channel's RMS level after its volume (linear, over about 300 ms).
@@ -908,6 +917,22 @@ impl Core {
             };
             let hook = self.hook.as_mut().map(|h| (h, pair));
             run_chain(params, pair, effects, l, r, seconds, &mut self.chain_power[pair], hook);
+        }
+
+        // A mono check: the pairs asked for, (L + R) / 2 on both sides.
+        let mono = params.mono_pairs.load(Ordering::Relaxed);
+        if mono != 0 {
+            for pair in 0..(self.buffers.len() / 2).min(64) {
+                if mono & (1 << pair) == 0 {
+                    continue;
+                }
+                let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+                for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
+                    let m = 0.5 * (*l + *r);
+                    *l = m;
+                    *r = m;
+                }
+            }
         }
 
         // 3. Volume, ramped over the block; meters.

@@ -8,11 +8,24 @@ public struct PairVolume: Codable, Equatable, Sendable {
     public var muted: Bool
     /// Whether the keyboard volume keys change this pair.
     public var followsVolumeKeys: Bool
+    /// Played in mono ((L + R) / 2 on both, after its chain): to check the mix.
+    public var mono: Bool
 
-    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true) {
+    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true, mono: Bool = false) {
         self.level = level
         self.muted = muted
         self.followsVolumeKeys = followsVolumeKeys
+        self.mono = mono
+    }
+
+    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        level = try c.decodeIfPresent(Double.self, forKey: .level) ?? 1
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        followsVolumeKeys = try c.decodeIfPresent(Bool.self, forKey: .followsVolumeKeys) ?? true
+        mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
     }
 }
 

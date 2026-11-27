@@ -186,7 +186,8 @@ typedef struct {
 /* The mix sources (at most MC_MAX_SOURCES). Live. */
 void mc_engine_set_sources(McEngine *engine, const McSourceInput *sources, size_t count);
 
-/* Per mix source (as in mc_engine_set_sources): linear gain before its chain. Live. */
+/* Per mix source (as in mc_engine_set_sources): linear gain before its chain (negative: its
+ * polarity inverted). Live. */
 void mc_engine_set_source_gains(McEngine *engine, const float *gains, size_t count);
 
 /* A source in a mix: its index in mc_engine_set_sources, linear gains to the mix's left and
@@ -213,6 +214,10 @@ void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, 
 
 /* The mix's peaks since the last call (linear). */
 void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
+
+/* Output pairs played in mono, (L + R) / 2 on both after their chains: a bit per pair (pairs
+ * from 64 on can't be). Live. */
+void mc_engine_set_mono_pairs(McEngine *engine, uint64_t pairs);
 
 /* RMS levels (linear, over about 300 ms): every output channel's after its volume (into `rms`,
  * at most `count`; returns how many), a mix's after its gain. Main thread. */

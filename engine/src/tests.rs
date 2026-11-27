@@ -610,3 +610,18 @@ fn pairs_have_their_loudness() {
     assert!((rms[0] - amplitude / 2f32.sqrt()).abs() < 0.002, "{rms:?}");
     assert_eq!(handle.params().mix_rms(0), (0.0, 0.0));
 }
+
+#[test]
+fn a_pair_in_mono_and_a_source_inverted() {
+    let (handle, mut core) = new(2, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
+    let inputs = Signal { left: vec![1.0; 4], right: vec![0.0; 4], device: vec![], pairs: vec![], apps: vec![] };
+    assert_eq!(run(&mut core, &inputs, 4, 2)[1], [0.0; 4]);
+    handle.params().set_mono_pairs(1);
+    let out = run(&mut core, &inputs, 4, 2);
+    assert_eq!(out[0], [0.5; 4]);
+    assert_eq!(out[1], [0.5; 4]);
+    // A negative source gain is kept (its polarity inverted), not clamped to silence.
+    handle.params().set_source_gains(&[-1.0]);
+    assert_eq!(f32::from_bits(handle.params().source_gains[0].load(Ordering::Relaxed)), -1.0);
+}

@@ -27,6 +27,7 @@ enum Keys {
     static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
     static let hideNonAudioJSFX = "hideNonAudioJSFX"
     static let inputMixes = "inputMixes"
+    static let invertedSources = "invertedSources"
     static let jsfxEditorShowsInterface = "jsfxEditorShowsInterface"
     static let jsfxFolders = "jsfxFolders"
     static let loadedChains = "loadedChains"

@@ -133,6 +133,7 @@ final class StereoRouter {
         guard let rustEngine else { return }
         mc_engine_set_routes(rustEngine, routesPtr, Self.maxChannels)
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
+        mc_engine_set_mono_pairs(rustEngine, monoPairs)
         pushMixes()
     }
 
@@ -492,6 +493,15 @@ final class StereoRouter {
             gainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
         }
         pushToRustEngine()
+    }
+
+    /// Output pairs played in mono (a bit per pair; a check). Live.
+    var monoPairs: UInt64 = 0
+
+    func setMonoPairs(_ pairs: UInt64) {
+        guard pairs != monoPairs else { return }
+        monoPairs = pairs
+        if let rustEngine { mc_engine_set_mono_pairs(rustEngine, pairs) }
     }
 
     /// Routing per output channel (can be changed live). Channels without an entry stay silent.

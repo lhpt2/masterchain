@@ -760,3 +760,6 @@
 "Close the message" = "Meldung schließen";
 "The delay this chain's effects add (lookahead, linear phase …)" = "Die Verzögerung durch die Effekte dieser Kette (Lookahead, linearphasig …)";
 "Latency" = "Latenz";
+"Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is" = "Diese Ausgänge in Mono hören ((L + R) / 2 auf beiden), um den Mix zu prüfen – das Routing bleibt, wie es ist";
+"Invert the polarity (phase) of this source" = "Polarität (Phase) dieser Quelle umkehren";
+"Invert polarity" = "Polarität umkehren";

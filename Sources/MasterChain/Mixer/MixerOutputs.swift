@@ -86,8 +86,17 @@ struct OutputStrip: View {
 
             FaderHeightHandleIfLists()
 
-            MuteButton(muted: volume.muted) {
-                model.updateVolume(for: pair) { $0.muted.toggle() }
+            HStack(spacing: 4) {
+                MuteButton(muted: volume.muted) {
+                    model.updateVolume(for: pair) { $0.muted.toggle() }
+                }
+                Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
+                    Text("Mono").font(.caption2.weight(.semibold))
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .tint(.orange)
+                .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
             }
 
             FaderArea {

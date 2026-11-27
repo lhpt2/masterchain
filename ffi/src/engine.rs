@@ -422,6 +422,19 @@ pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, le
     })
 }
 
+/// Output pairs played in mono, (L + R) / 2 on both after their chains (a bit per pair). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mono_pairs(engine: *mut McEngine, pairs: u64) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_mono_pairs(pairs);
+        }
+    })
+}
+
 /// An output pair's loudness after its volume, in LUFS: momentary (400 ms) and short-term
 /// (3 s); NaN while silent.
 ///

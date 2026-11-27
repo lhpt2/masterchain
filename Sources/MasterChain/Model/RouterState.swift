@@ -186,6 +186,7 @@ final class EffectState {
 final class MixerState {
     var inputMixes: [InputMix] = []
     var sourceInputGains: [String: Double] = [:]
+    var invertedSources: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.invertedSources) ?? [])
     var sourceChains: [SourceChain] = []
     var defaultMixID: UUID? = UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init)
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.

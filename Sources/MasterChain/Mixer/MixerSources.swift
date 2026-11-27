@@ -339,6 +339,14 @@ struct SourceInputGain: View {
                  range: RouterModel.sourceInputGainRange, defaultValue: 0, name: Text("Input gain"), unit: "dB")
                 .scaleEffect(0.8)
                 .frame(width: 22, height: 22)
+            Toggle(isOn: Binding(get: { model.invertedSources.contains(chainKey) },
+                                 set: { on in if on { model.invertedSources.insert(chainKey) } else { model.invertedSources.remove(chainKey) } })) {
+                Text(verbatim: "Ø").font(.caption2.weight(.bold))
+            }
+            .toggleStyle(.button)
+            .controlSize(.mini)
+            .help("Invert the polarity (phase) of this source")
+            .accessibilityLabel(Text("Invert polarity"))
         }
         .help("Input gain before the effect chain (double-click the knob: 0 dB)")
     }

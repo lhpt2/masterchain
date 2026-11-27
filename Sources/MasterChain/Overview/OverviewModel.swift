@@ -73,13 +73,13 @@ extension RouterModel {
     /// The saved overview views, by name.
     var overviewViews: [SavedOverviewView] {
         get {
-            _ = fileRevision
+            _ = viewState.fileRevision
             guard let data = defaults.data(forKey: "overviewViews"),
                   let views = try? JSONDecoder().decode([SavedOverviewView].self, from: data) else { return [] }
             return views
         }
         set {
-            fileRevision += 1
+            viewState.fileRevision += 1
             if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "overviewViews") }
         }
     }
@@ -147,8 +147,8 @@ extension RouterModel {
     func overviewGraphicsSize(_ slot: EffectSlot) -> CGSize? {
         if case .eq = slot.kind { return CGSize(width: 300, height: 100) }
         #if AUDIO_UNITS
-        if case .audioUnit = slot.kind, !reduceGraphics, audioUnit(slot.id) != nil {
-            return auInterfaceSizes[slot.id] ?? CGSize(width: 400, height: 300)
+        if case .audioUnit = slot.kind, !viewState.reduceGraphics, audioUnit(slot.id) != nil {
+            return effectState.auInterfaceSizes[slot.id] ?? CGSize(width: 400, height: 300)
         }
         #endif
         #if JSFX_GRAPHICS

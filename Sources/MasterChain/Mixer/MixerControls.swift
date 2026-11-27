@@ -55,17 +55,17 @@ struct FaderHeightHandle: View {
                 let start = dragStart ?? height
                 dragStart = start
                 // Up: longer faders (they keep their bottom).
-                model.mixerFaderDragShare = RouterModel.mixerFaderShare(height: start - drag.translation.height, panel: panelHeight)
+                model.mixerState.mixerFaderDragShare = RouterModel.mixerFaderShare(height: start - drag.translation.height, panel: panelHeight)
             }
             .onEnded { _ in
-                if let share = model.mixerFaderDragShare { model.mixerFaderShare = share }
-                model.mixerFaderDragShare = nil
+                if let share = model.mixerState.mixerFaderDragShare { model.mixerState.mixerFaderShare = share }
+                model.mixerState.mixerFaderDragShare = nil
                 dragStart = nil
                 if !hovering { NSCursor.arrow.set() }
             })
-        .onTapGesture(count: 2) { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+        .onTapGesture(count: 2) { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
         .contextMenu {
-            Button("Reset fader height") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+            Button("Reset fader height") { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
         }
         .help("Drag to change the height of all faders; double-click for their usual height")
     }
@@ -143,7 +143,7 @@ struct VerticalFader: View {
                         .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
                     Group {
                         if let retroAccent {
-                            RetroFaderCap(accent: retroAccent, glass: model.glassWindows)
+                            RetroFaderCap(accent: retroAccent, glass: model.viewState.glassWindows)
                                 .frame(width: 28, height: thumbHeight)
                         } else {
                             RoundedRectangle(cornerRadius: 3)
@@ -287,7 +287,7 @@ struct LevelAndLoudness: View {
     var body: some View {
         HStack(spacing: 4) {
             DecibelText(db: db)
-            if model.mixerShowsLoudness {
+            if model.mixerState.mixerShowsLoudness {
                 Spacer(minLength: 2)
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
                     let value = loudness()
@@ -476,7 +476,7 @@ struct MixMeters: View {
             HStack(spacing: 2) {
                 VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
                 VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                if model.mixerShowsLoudness {
+                if model.mixerState.mixerShowsLoudness {
                     let loudness = model.router.mixLoudness(index)
                     LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                 }

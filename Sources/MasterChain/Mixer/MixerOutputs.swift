@@ -17,7 +17,7 @@ struct OutputsGroup: View {
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(shape.fill(model.glassWindows ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.secondary.opacity(0.12))))
+        .background(shape.fill(model.viewState.glassWindows ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.secondary.opacity(0.12))))
         .overlay(shape.strokeBorder(
             LinearGradient(colors: [Color.primary.opacity(0.35), Color.primary.opacity(0.12)], startPoint: .top, endPoint: .bottom),
             lineWidth: 1.5))
@@ -104,7 +104,7 @@ struct OutputStrip: View {
                     HStack(spacing: 2) {
                         VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
                         VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                        if model.mixerShowsLoudness {
+                        if model.mixerState.mixerShowsLoudness {
                             let loudness = model.router.pairLoudness(pair)
                             LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                         }

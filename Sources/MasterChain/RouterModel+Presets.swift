@@ -17,8 +17,8 @@ extension RouterModel {
 
     /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
     func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
-        _ = fileRevision
-        guard let node = effectNodes[slotID] as? JSFXNode else { return ([], []) }
+        _ = viewState.fileRevision
+        guard let node = effectState.effectNodes[slotID] as? JSFXNode else { return ([], []) }
         return (JSFXPresets.load(bankPath: node.info.factoryBankPath),
                 JSFXPresets.load(bankPath: JSFXPresets.userBankPath(forPlugin: node.path)))
     }
@@ -27,7 +27,7 @@ extension RouterModel {
 
     func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
         // Its own data (plugins like ReEQ keep their settings there): loaded into the plugin.
-        if !preset.data.isEmpty, let node = effectNodes[slotID] as? JSFXNode {
+        if !preset.data.isEmpty, let node = effectState.effectNodes[slotID] as? JSFXNode {
             node.loadState(sliders: preset.sliders, data: preset.data)
         }
         updateSlot(slotID, in: pair) { slot in
@@ -40,7 +40,7 @@ extension RouterModel {
 
     /// Asks for a name and saves the slot's current slider values as a user preset.
     func saveJSFXPreset(slot slotID: UUID, in pair: Int) {
-        guard let node = effectNodes[slotID] as? JSFXNode,
+        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
               let slot = chain(for: pair).first(where: { $0.id == slotID }),
               case .jsfx(_, let values) = slot.kind else { return }
         guard let name = Self.askForName(title: String(localized: "Save preset"),
@@ -56,22 +56,22 @@ extension RouterModel {
         let saved = node.savedState()
         do {
             try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), toBank: bank, bankName: node.info.name)
-            fileRevision += 1 // menus list the presets
+            viewState.fileRevision += 1 // menus list the presets
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
     #endif
 #if JSFX
 
     func deleteJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID) {
-        guard let node = effectNodes[slotID] as? JSFXNode,
+        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
               Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
         do {
             try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.userBankPath(forPlugin: node.path))
-            fileRevision += 1
+            viewState.fileRevision += 1
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
     #endif
@@ -80,7 +80,7 @@ extension RouterModel {
 
     /// Factory presets (the built-in curves) and the user's own presets of the 10-band EQ.
     func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
-        _ = fileRevision
+        _ = viewState.fileRevision
         let factory = EQCurve.allCases.map { curve in
             var profile = EQProfile(name: "")
             profile.gains = curve.gains
@@ -107,9 +107,9 @@ extension RouterModel {
         bank.set(RPL.Preset(name: name, sliders: EQPresetSliders.sliders(of: profile)))
         do {
             try RPL.save(bank, to: JSFXPresets.eqBankURL)
-            fileRevision += 1
+            viewState.fileRevision += 1
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
 
@@ -119,9 +119,9 @@ extension RouterModel {
         bank.remove(named: preset.name)
         do {
             try RPL.save(bank, to: JSFXPresets.eqBankURL)
-            fileRevision += 1
+            viewState.fileRevision += 1
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
 

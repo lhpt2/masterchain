@@ -39,7 +39,7 @@ struct EffectGraphics: View {
             #endif
         case .audioUnit:
             #if AUDIO_UNITS
-            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+            if let unit = model.audioUnit(slot.id), !model.viewState.reduceGraphics {
                 AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: maxHeight)
                     .id(ObjectIdentifier(unit))
             }

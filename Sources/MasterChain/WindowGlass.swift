@@ -39,7 +39,7 @@ enum WindowGlass {
         }
         var applied: Bool?
         return ModelObservation.applying { [weak model] in
-            guard let glass = model?.glassWindows, glass != applied else { return }
+            guard let glass = model?.viewState.glassWindows, glass != applied else { return }
             applied = glass
             apply(glass)
         }

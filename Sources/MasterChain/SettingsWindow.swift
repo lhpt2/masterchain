@@ -155,7 +155,7 @@ private struct GeneralSettings: View {
         Section("General") {
             Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
             Toggle("Volume keys control MasterChain", isOn: Bindable(model).volumeKeysEnabled)
-            Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model).volumeKeysChangeIdleOutputs)
+            Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model.audioState).volumeKeysChangeIdleOutputs)
                 .disabled(!model.volumeKeysEnabled)
                 .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
             Picker("Quit in the Dock", selection: Binding(get: { _ = dockQuitRevision; return DockQuitBehavior.current },
@@ -170,7 +170,7 @@ private struct GeneralSettings: View {
                     .disabled(!model.overviewHotKeyEnabled)
             }
             .help("The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one.")
-            Picker("Effects in the menu", selection: Bindable(model).menuEffectsMode) {
+            Picker("Effects in the menu", selection: Bindable(model.viewState).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Label(mode.label, systemImage: mode.symbol).tag(mode)
                 }
@@ -220,10 +220,10 @@ private struct AudioSettings: View {
             ClockSampleRatePicker()
             StereoMixCapturePicker(title: Text("New applications come from"))
             HStack {
-                Text(model.isRunning ? "MasterChain plays" : "MasterChain is stopped")
+                Text(model.audioState.isRunning ? "MasterChain plays" : "MasterChain is stopped")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(model.isRunning ? "Stop" : "Start") { model.toggleRunning() }
+                Button(model.audioState.isRunning ? "Stop" : "Start") { model.toggleRunning() }
             }
         } header: {
             Text("Interface")
@@ -254,10 +254,10 @@ private struct RoutingSettings: View {
 
     var body: some View {
         Section("Colors") {
-            Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
-            Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
-                .disabled(!model.colorCodePairs)
-            if model.colorCodePairs {
+            Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
+            Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
+                .disabled(!model.audioState.colorCodePairs)
+            if model.audioState.colorCodePairs {
                 // Mixes by their IDs, pairs by their numbers: rows of the two lists never share an
                 // identity (with indices for both, a mix showed twice).
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, _ in
@@ -268,7 +268,7 @@ private struct RoutingSettings: View {
                 }
             }
             Button("Reset colors") { model.resetPairColors() }
-                .disabled(!model.colorCodePairs)
+                .disabled(!model.audioState.colorCodePairs)
         }
         Section("Outputs in the menu") {
             Toggle("Show all outputs (not only the first 3 pairs)", isOn: $showsAll)
@@ -302,15 +302,15 @@ private struct MixerSettings: View {
             Text("The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model).mixerDocksDefaultMix)
-            Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model).mixerShowsLoudness)
+            Toggle("Dock that mix on the mixer's left", isOn: Bindable(model.mixerState).mixerDocksDefaultMix)
+            Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model.mixerState).mixerShowsLoudness)
                 .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
             LabeledContent("Fader height") {
                 HStack {
-                    Slider(value: Bindable(model).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
+                    Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
                         .frame(width: 180)
                     Text("\(Int((model.mixerFaderShare * 100).rounded())) %").monospacedDigit()
-                    Button("Reset") { model.mixerFaderShare = RouterModel.defaultMixerFaderShare }
+                    Button("Reset") { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
                 }
             }
             Button("Reset all strip widths") { model.resetMixerStripWidths() }
@@ -328,15 +328,15 @@ private struct EffectsSettings: View {
 
     var body: some View {
         Section("Effects") {
-            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model).showGainStaging)
+            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model.effectState).showGainStaging)
             LabeledContent("EQ curve height in the effects window") {
                 Slider(value: $curveHeight, in: 60...300).frame(width: 180)
             }
         }
         #if JSFX
         Section("JSFX") {
-            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model).hideNonAudioJSFX)
-            Toggle("Hide graphics-only JSFX", isOn: Bindable(model).hideGraphicsOnlyJSFX)
+            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model.effectState).hideNonAudioJSFX)
+            Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
             ForEach(model.jsfxFolders, id: \.self) { folder in
                 HStack {
                     Text(folder).lineLimit(1).truncationMode(.middle)
@@ -379,10 +379,10 @@ private struct ChainSettings: View {
 
     var body: some View {
         Section("Saving and loading chains") {
-            Toggle("Save the effects' window positions with the chain", isOn: Bindable(model).saveWindowsWithChains)
-            Toggle("Restore the effects' window positions when loading", isOn: Bindable(model).restoreWindowsWithChains)
+            Toggle("Save the effects' window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
+            Toggle("Restore the effects' window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
             #endif
             Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
                 .font(.caption)
@@ -425,13 +425,13 @@ private struct RackSettings: View {
 
     var body: some View {
         Section("Windows") {
-            Toggle("Glass windows", isOn: Bindable(model).glassWindows)
+            Toggle("Glass windows", isOn: Bindable(model.viewState).glassWindows)
             Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
-            Toggle("Reduce graphics load", isOn: Bindable(model).reduceGraphics)
-            Picker("Meters refresh", selection: Bindable(model).meterFrameRate) {
+            Toggle("Reduce graphics load", isOn: Bindable(model.viewState).reduceGraphics)
+            Picker("Meters refresh", selection: Bindable(model.viewState).meterFrameRate) {
                 ForEach([5, 10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
             }
-            Picker("Plugin graphics at most", selection: Bindable(model).graphicsFrameRate) {
+            Picker("Plugin graphics at most", selection: Bindable(model.viewState).graphicsFrameRate) {
                 ForEach([10, 15, 20, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
             }
             Text("Fewer frames leave the Mac more time for the audio. \"Reduce graphics load\" and the real-time mode lower them further (meters 10, plugin graphics 15).")
@@ -447,8 +447,8 @@ private struct SceneSettings: View {
 
     var body: some View {
         Section("Scenes") {
-            Toggle("Save and load window layout with scenes", isOn: Bindable(model).sceneIncludesWindows)
-            Toggle("Save and load display settings with scenes", isOn: Bindable(model).sceneIncludesDisplay)
+            Toggle("Save and load window layout with scenes", isOn: Bindable(model.viewState).sceneIncludesWindows)
+            Toggle("Save and load display settings with scenes", isOn: Bindable(model.viewState).sceneIncludesDisplay)
             Button("Save scene…") { model.saveScene() }
                 .disabled(model.selectedDevice == nil)
             Button("Show scenes folder") { model.revealScenesFolder() }
@@ -478,7 +478,7 @@ private struct AdvancedSettings: View {
                 model.stop()
                 model.start()
             }
-            .disabled(!model.isRunning)
+            .disabled(!model.audioState.isRunning)
             Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
                 .help("Removes MasterChain's devices and creates them again (when applications no longer find them)")
         }
@@ -574,47 +574,47 @@ extension RouterModel {
         switch category {
         case .general:
             volumeKeysEnabled = false
-            volumeKeysChangeIdleOutputs = false
+            audioState.volumeKeysChangeIdleOutputs = false
             DockQuitBehavior.current = .ask
             overviewHotKeyEnabled = true
             overviewShortcut = .overviewDefault
-            menuEffectsMode = .list
+            viewState.menuEffectsMode = .list
             setStartupScene(nil)
             AppLanguage.system.choose()
         case .audio:
             captureUID = ""
         case .routing:
-            colorCodePairs = false
-            distinctColors = false
+            audioState.colorCodePairs = false
+            audioState.distinctColors = false
             resetPairColors()
             defaults.removeObject(forKey: "routingShowsAllOutputs")
             defaults.removeObject(forKey: "routingMatrixSinglePoints")
         case .mixer:
-            mixerFaderShare = RouterModel.defaultMixerFaderShare
+            mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare
             resetMixerStripWidths()
             resetMixerViews()
             defaults.removeObject(forKey: "mixerShowsIdleDevices")
-            mixerShowsLoudness = true
+            mixerState.mixerShowsLoudness = true
         case .effects:
-            showGainStaging = false
-            hideNonAudioJSFX = true
-            hideGraphicsOnlyJSFX = true
+            effectState.showGainStaging = false
+            effectState.hideNonAudioJSFX = true
+            effectState.hideGraphicsOnlyJSFX = true
             defaults.removeObject(forKey: "hideAppleAudioUnits")
             defaults.removeObject(forKey: "effectsWindowCurveHeight")
             showPlacementInPluginWindows = true
         case .chains:
-            saveWindowsWithChains = true
-            restoreWindowsWithChains = true
-            rackWindowsWithChains = true
+            effectState.saveWindowsWithChains = true
+            effectState.restoreWindowsWithChains = true
+            effectState.rackWindowsWithChains = true
         case .racks:
-            glassWindows = false
+            viewState.glassWindows = false
             minimalTitleBars = false
-            reduceGraphics = false
-            meterFrameRate = GraphicsLoad.defaultMeterRate
-            graphicsFrameRate = GraphicsLoad.defaultGraphicsRate
+            viewState.reduceGraphics = false
+            viewState.meterFrameRate = GraphicsLoad.defaultMeterRate
+            viewState.graphicsFrameRate = GraphicsLoad.defaultGraphicsRate
         case .scenes:
-            sceneIncludesWindows = true
-            sceneIncludesDisplay = true
+            viewState.sceneIncludesWindows = true
+            viewState.sceneIncludesDisplay = true
         case .advanced:
             break
         }
@@ -645,7 +645,7 @@ private struct InterfaceCombinationSection: View {
     @Environment(RouterModel.self) private var model
     /// What is being edited (the model's; applied in one go).
     private var combination: InterfaceCombination {
-        model.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
+        model.audioState.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
     }
 
     var body: some View {
@@ -682,7 +682,7 @@ private struct InterfaceCombinationSection: View {
 
             }
             HStack {
-                let available = model.devices.filter { device in
+                let available = model.audioState.devices.filter { device in
                     !InterfaceCombination.isCombined(device.uid) && !combination.members.contains { $0.uid == device.uid }
                 }
                 Menu("Add an interface") {
@@ -719,7 +719,7 @@ private struct InterfaceCombinationSection: View {
                     Label("Changes not applied yet – audio is set up anew once, when they are.", systemImage: "pencil.circle")
                         .foregroundStyle(.orange)
                     Spacer()
-                    Button("Revert") { model.editedInterfaceCombination = nil }
+                    Button("Revert") { model.audioState.editedInterfaceCombination = nil }
                     Button("Apply") { model.applyEditedInterfaceCombination() }
                         .keyboardShortcut(.defaultAction)
                 }
@@ -758,7 +758,7 @@ private struct InterfaceCombinationSection: View {
         var edited = combination
         edit(&edited)
         if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) { edited.clockUID = nil }
-        model.editedInterfaceCombination = edited
+        model.audioState.editedInterfaceCombination = edited
     }
 }
 
@@ -974,7 +974,7 @@ private struct ClockSampleRatePicker: View {
                 .id(refresh)
                 .help("The interface that gives the clock plays at this rate; MasterChain and the plugins follow it")
             }
-            Toggle("Sample rate changes set audio up anew", isOn: Bindable(model).sampleRateRestarts)
+            Toggle("Sample rate changes set audio up anew", isOn: Bindable(model.audioState).sampleRateRestarts)
                 .help("On (safer): a sample rate change – here or elsewhere, e.g. in Audio MIDI Setup – stops audio and sets it up anew at the new rate. Off: MasterChain follows it live (no gap, but some interfaces and plugins don't take that well).")
         }
     }

@@ -79,7 +79,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         model.claimAudioUnitInterface(slotID, place: "window")
         requestInterface()
         // An interface moved between places (effects window, rack, this window): ask again.
-        observers.append(ModelObservation.changes(of: { [weak model] in _ = model?.auInterfaceRevision }) { [weak self] in
+        observers.append(ModelObservation.changes(of: { [weak model] in _ = model?.effectState.auInterfaceRevision }) { [weak self] in
             self?.requestInterface()
         })
     }
@@ -123,7 +123,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
             let preview = AUPreviewHost(rootView: AnyView(
                 AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environment(model)))
             preview.sizingOptions = []
-            content.pluginSize = model.auInterfaceSizes[slotID] ?? NSSize(width: 480, height: 300)
+            content.pluginSize = model.effectState.auInterfaceSizes[slotID] ?? NSSize(width: 480, height: 300)
             content.pluginView = preview
             fitWindow()
             return
@@ -306,12 +306,12 @@ final class AUWindowContentView: NSView {
                 }
                 // A plugin in a process of its own: noted (shown at its own size when automatic),
                 // and told where it is now.
-                if Self.isRemote(pluginView), model?.remoteAudioUnits.contains(slotID) == false {
+                if Self.isRemote(pluginView), model?.effectState.remoteAudioUnits.contains(slotID) == false {
                     let id = slotID
                     DispatchQueue.main.async { [weak model] in
                         MainActor.assumeIsolated {
                             guard let model else { return }
-                            model.remoteAudioUnits.insert(id)
+                            model.effectState.remoteAudioUnits.insert(id)
                         }
                     }
                 }
@@ -471,7 +471,7 @@ struct AUWindowPreview: View {
 
     var body: some View {
         // A click anywhere on it brings the interface here.
-        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 2 : 1)) { _ in
+        TimelineView(.periodic(from: .now, by: model.viewState.reduceGraphics ? 2 : 1)) { _ in
             Group {
                 if let image = model.audioUnitInterfaceSnapshot(slotID, place: "window") {
                     Image(nsImage: image)

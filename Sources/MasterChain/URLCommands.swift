@@ -44,8 +44,8 @@ extension RouterModel {
         let command = (url.host ?? url.path).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 
         switch command {
-        case "start": if !isRunning { start() }
-        case "stop": if isRunning { stop() }
+        case "start": if !audioState.isRunning { start() }
+        case "stop": if audioState.isRunning { stop() }
         case "toggle": toggleRunning()
         case "restart-audio":
             stop()
@@ -53,24 +53,24 @@ extension RouterModel {
         case "quit": AppDelegate.quit()
         case "scene", "state":
             guard let name = value("name"), let scene = savedScenes().first(where: { $0.name.lowercased() == name.lowercased() }) else {
-                errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")
+                audioState.errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")
                 return
             }
             loadScene(scene.url)
         case "chain":
             guard let pair = pair(for: value("output")) else {
-                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                audioState.errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }
             guard let name = value("name"), let chain = savedChains().first(where: { $0.name.lowercased() == name.lowercased() }) else {
-                errorMessage = String(localized: "No chain named “\(value("name") ?? "")”.")
+                audioState.errorMessage = String(localized: "No chain named “\(value("name") ?? "")”.")
                 return
             }
             let append = ["1", "true", "yes"].contains(value("append")?.lowercased() ?? "")
             loadChain(chain.url, into: pair, append: append)
         case "bypass":
             guard let pair = pair(for: value("output")) else {
-                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                audioState.errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }
             switch value("on")?.lowercased() {
@@ -81,7 +81,7 @@ extension RouterModel {
         case "effects":
             let pair = value("output").flatMap { self.pair(for: $0) }
             if value("output") != nil, pair == nil {
-                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                audioState.errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }
             switch value("action")?.lowercased() {
@@ -108,7 +108,7 @@ extension RouterModel {
             // One chain per rack: without an output, 1/2's.
             let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)
             if pair == nil {
-                errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
+                audioState.errorMessage = String(localized: "No output “\(value("output") ?? "")”.")
                 return
             }
             switch value("action")?.lowercased() {
@@ -118,7 +118,7 @@ extension RouterModel {
             }
         #endif
         default:
-            errorMessage = String(localized: "Unknown command “\(command)”.")
+            audioState.errorMessage = String(localized: "Unknown command “\(command)”.")
         }
     }
 

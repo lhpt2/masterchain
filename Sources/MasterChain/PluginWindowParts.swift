@@ -72,7 +72,7 @@ struct PluginScaleToggle: View {
                     ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.inline)
-                if model.remoteAudioUnits.contains(slotID) {
+                if model.effectState.remoteAudioUnits.contains(slotID) {
                     Divider()
                     Text("Runs in a process of its own – shown at its own size (scaled, its buttons would miss).")
                 }
@@ -85,7 +85,7 @@ struct PluginScaleToggle: View {
                 }
                 .help("Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)")
             } label: {
-                Image(systemName: model.remoteAudioUnits.contains(slotID) ? "exclamationmark.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
+                Image(systemName: model.effectState.remoteAudioUnits.contains(slotID) ? "exclamationmark.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -263,7 +263,7 @@ final class PluginWindowChrome {
         }
         observers.append(ModelObservation.applying { [weak model] in
             // (The glass and title bar settings are read from the defaults: followed here.)
-            _ = (model?.glassWindows, model?.minimalTitleBars)
+            _ = (model?.viewState.glassWindows, model?.minimalTitleBars)
             tint()
         })
     }
@@ -315,7 +315,7 @@ struct InterfaceHereButton: View {
         switch slot.kind {
         case .audioUnit:
             #if AUDIO_UNITS
-            return model.audioUnit(slot.id) != nil && !model.reduceGraphics && model.audioUnitInterfaceOwner(slot.id) != place
+            return model.audioUnit(slot.id) != nil && !model.viewState.reduceGraphics && model.audioUnitInterfaceOwner(slot.id) != place
             #else
             return false
             #endif

@@ -53,19 +53,6 @@ final class RouterModel {
     /// How things are shown: windows, overview, racks, display settings.
     let viewState = ViewState()
 
-    var devices: [OutputDevice] {
-        get { audioState.devices }
-        set { audioState.devices = newValue }
-    }
-    var isRunning: Bool {
-        get { audioState.isRunning }
-        set { audioState.isRunning = newValue }
-    }
-    var errorMessage: String? {
-        get { audioState.errorMessage }
-        set { audioState.errorMessage = newValue }
-    }
-
     var selectedUID: String {
         get { audioState.selectedUID }
         set {
@@ -75,7 +62,7 @@ final class RouterModel {
             loadRoutes()
             loadVolumes()
             loadEffects()
-            if isRunning { start() }
+            if audioState.isRunning { start() }
         }
     }
 
@@ -89,15 +76,8 @@ final class RouterModel {
             audioState.captureUID = newValue
             guard audioState.captureUID != oldValue else { return }
             defaults.set(audioState.captureUID, forKey: Keys.capture)
-            if isRunning { start() }
+            if audioState.isRunning { start() }
         }
-    }
-
-    /// What the running audio captures (`nil`: the system output), to notice when a chosen
-    /// device comes or goes.
-    var capturing: String? {
-        get { audioState.capturing }
-        set { audioState.capturing = newValue }
     }
 
     /// `captureUID` for "all applications on every interface": a tap of everything that plays,
@@ -108,15 +88,15 @@ final class RouterModel {
 
     /// The device being captured, if one is chosen and present.
     var captureDevice: OutputDevice? {
-        captureUID.isEmpty || capturesAllDevices ? nil : devices.first { $0.uid == captureUID }
+        captureUID.isEmpty || capturesAllDevices ? nil : audioState.devices.first { $0.uid == captureUID }
     }
 
-    /// What is captured now, to compare (`capturing`).
+    /// What is captured now, to compare (`audioState.capturing`).
     var captureKey: String? { capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid }
 
     /// Name of the system output (System Settings → Sound), for menus.
     var systemOutputName: String? {
-        CA.defaultOutputDeviceUID().flatMap { uid in devices.first { $0.uid == uid }?.name }
+        CA.defaultOutputDeviceUID().flatMap { uid in audioState.devices.first { $0.uid == uid }?.name }
     }
 
     /// Source per output channel of the selected device (index 0 = output 1).
@@ -149,7 +129,7 @@ final class RouterModel {
         }
     }
 
-    /// The settings of every EQ in all chains (of all devices), each stored under its slot's ID.
+    /// The settings of every EQ in all chains (of all audioState.devices), each stored under its slot's ID.
     /// (Called profiles for historical reasons: EQs used to share named profiles.)
     var eqProfiles: [EQProfile] {
         get { effectState.eqProfiles }
@@ -303,7 +283,7 @@ final class RouterModel {
             mix.name = mix.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return mix
         }
-        mixesLoaded = true
+        mixerState.mixesLoaded = true
         ensureMainMix()
     }
 
@@ -362,12 +342,6 @@ final class RouterModel {
         }
     }
 
-    /// `true` while the volume keys are enabled but the Accessibility permission is missing.
-    var needsAccessibilityPermission: Bool {
-        get { audioState.needsAccessibilityPermission }
-        set { audioState.needsAccessibilityPermission = newValue }
-    }
-
     var launchAtLogin: Bool {
         get { audioState.launchAtLogin }
         set {
@@ -376,7 +350,7 @@ final class RouterModel {
             do {
                 if audioState.launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             } catch {
-                errorMessage = String(localized: "Launch at login: \(error.localizedDescription)")
+                audioState.errorMessage = String(localized: "Launch at login: \(error.localizedDescription)")
             }
         }
     }
@@ -386,24 +360,6 @@ final class RouterModel {
     var mediaKeyTap: MediaKeyTap?
     var permissionTimer: Timer?
     lazy var effectsWindow = EffectsWindowController(model: self)
-    /// Live effect instances by slot ID, reused across changes so filters keep their state.
-    var effectNodes: [UUID: EffectNode] {
-        get { effectState.effectNodes }
-        set { effectState.effectNodes = newValue }
-    }
-    /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
-    var jsfxErrors: [UUID: String] {
-        get { effectState.jsfxErrors }
-        set { effectState.jsfxErrors = newValue }
-    }
-    /// Whether input/output gain knobs and meters are shown for each effect.
-    var showGainStaging: Bool {
-        get { effectState.showGainStaging }
-        set {
-            effectState.showGainStaging = newValue
-            defaults.set(effectState.showGainStaging, forKey: Keys.showGainStaging)
-        }
-    }
 
     /// Folders searched for JSFX plugins (default: REAPER's Effects folder).
     var jsfxFolders: [String] {
@@ -414,77 +370,7 @@ final class RouterModel {
             rescanJSFX()
         }
     }
-    /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
-    /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool {
-        get { effectState.hideGraphicsOnlyJSFX }
-        set {
-            effectState.hideGraphicsOnlyJSFX = newValue
-            defaults.set(effectState.hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX)
-        }
-    }
-    var hideNonAudioJSFX: Bool {
-        get { effectState.hideNonAudioJSFX }
-        set {
-            effectState.hideNonAudioJSFX = newValue
-            defaults.set(effectState.hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX)
-        }
-    }
-    /// Plugins found in `jsfxFolders`.
-    var jsfxCatalog: [JSFXPluginEntry] {
-        get { effectState.jsfxCatalog }
-        set { effectState.jsfxCatalog = newValue }
-    }
-    var isScanningJSFX: Bool {
-        get { effectState.isScanningJSFX }
-        set { effectState.isScanningJSFX = newValue }
-    }
-    var scanGeneration: Int {
-        get { effectState.scanGeneration }
-        set { effectState.scanGeneration = newValue }
-    }
 
-    /// Open graphics windows of JSFX plugins, by slot ID.
-    /// Effects' own windows (plugin graphics or EQ), by slot ID.
-    var jsfxGraphicsWindows: [UUID: any EffectWindow] {
-        get { viewState.jsfxGraphicsWindows }
-        set { viewState.jsfxGraphicsWindows = newValue }
-    }
-    /// Whether the menu shows the plugins' graphics under each pair.
-    /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
-    var menuEffectsMode: MenuEffectsMode {
-        get { viewState.menuEffectsMode }
-        set {
-            viewState.menuEffectsMode = newValue
-            defaults.set(viewState.menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode)
-        }
-    }
-    /// Whether saved chains include the open plugin windows (position, size, placement)…
-    var saveWindowsWithChains: Bool {
-        get { effectState.saveWindowsWithChains }
-        set {
-            effectState.saveWindowsWithChains = newValue
-            defaults.set(effectState.saveWindowsWithChains, forKey: Keys.saveWindowsWithChains)
-        }
-    }
-    /// … and whether loading a chain reopens them.
-    var restoreWindowsWithChains: Bool {
-        get { effectState.restoreWindowsWithChains }
-        set {
-            effectState.restoreWindowsWithChains = newValue
-            defaults.set(effectState.restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains)
-        }
-    }
-    /// Whether saved chains include the chain's rack window (position, size, placement) and the
-    /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
-    /// FX window options.
-    var rackWindowsWithChains: Bool {
-        get { effectState.rackWindowsWithChains }
-        set {
-            effectState.rackWindowsWithChains = newValue
-            defaults.set(effectState.rackWindowsWithChains, forKey: Keys.rackWindowsWithChains)
-        }
-    }
     /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
     /// had then (to show "modified"). Per device UID and pair. Saved.
     var loadedChains: [String: [String: LoadedChain]] {
@@ -512,41 +398,6 @@ final class RouterModel {
         return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
     }
 
-    /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
-    /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
-    var glassWindows: Bool {
-        get { viewState.glassWindows }
-        set {
-            viewState.glassWindows = newValue
-            defaults.set(viewState.glassWindows, forKey: WindowGlass.defaultsKey)
-        }
-    }
-    /// See `GraphicsLoad`.
-    /// How often meters refresh (per second) – Settings → Windows.
-    var meterFrameRate: Int {
-        get { viewState.meterFrameRate }
-        set {
-            viewState.meterFrameRate = newValue
-            defaults.set(viewState.meterFrameRate, forKey: GraphicsLoad.meterRateKey)
-        }
-    }
-
-    /// At most this many frames per second for plugin graphics.
-    var graphicsFrameRate: Int {
-        get { viewState.graphicsFrameRate }
-        set {
-            viewState.graphicsFrameRate = newValue
-            defaults.set(viewState.graphicsFrameRate, forKey: GraphicsLoad.graphicsRateKey)
-        }
-    }
-
-    var reduceGraphics: Bool {
-        get { viewState.reduceGraphics }
-        set {
-            viewState.reduceGraphics = newValue
-            defaults.set(viewState.reduceGraphics, forKey: GraphicsLoad.defaultsKey)
-        }
-    }
     /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
     var pluginMinimalTitleBars: [UUID: Bool] {
         get { viewState.pluginMinimalTitleBars }
@@ -578,33 +429,6 @@ final class RouterModel {
             if viewState.minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
         }
     }
-    /// Whether effects are marked with the color of their output pair.
-    var colorCodePairs: Bool {
-        get { audioState.colorCodePairs }
-        set {
-            audioState.colorCodePairs = newValue
-            defaults.set(audioState.colorCodePairs, forKey: Keys.colorCodePairs)
-        }
-    }
-    /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
-    /// "mix:<ID>" → color); the others use their standard or automatic color.
-    var pairColors: [String: String] {
-        get { audioState.pairColors }
-        set {
-            audioState.pairColors = newValue
-            defaults.set(audioState.pairColors, forKey: Keys.pairColors)
-        }
-    }
-
-    /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
-    /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
-    var distinctColors: Bool {
-        get { audioState.distinctColors }
-        set {
-            audioState.distinctColors = newValue
-            defaults.set(audioState.distinctColors, forKey: "distinctColors")
-        }
-    }
 
     /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
     /// the stereo mix included). Mix sources' chains have none of their own.
@@ -615,12 +439,12 @@ final class RouterModel {
     /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
     var colorEntities: [Int] { Array(0..<pairCount) + mixChainIndices }
 
-    /// An entity's color when none was chosen: the standard colors in turn, or (`distinctColors`)
+    /// An entity's color when none was chosen: the standard colors in turn, or (`audioState.distinctColors`)
     /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
     func automaticColor(_ pair: Int) -> Color {
         let entities = colorEntities
         let index = entities.firstIndex(of: pair) ?? pair
-        guard distinctColors else { return PairColor.standard(for: index).color }
+        guard audioState.distinctColors else { return PairColor.standard(for: index).color }
         let count = max(entities.count, 1)
         // Every other one half a step further on, so that neighbours aren't next to each other on
         // the color wheel.
@@ -632,8 +456,8 @@ final class RouterModel {
 
     /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = pairColors[colorKey(pair)] else {
-            if distinctColors { return nil }
+        guard let saved = audioState.pairColors[colorKey(pair)] else {
+            if audioState.distinctColors { return nil }
             return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
         }
         return PairColor(rawValue: saved)
@@ -641,7 +465,7 @@ final class RouterModel {
 
     /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
-        if let saved = pairColors[colorKey(pair)] {
+        if let saved = audioState.pairColors[colorKey(pair)] {
             if let custom = PairColor.color(hex: saved) { return custom }
             if let preset = PairColor(rawValue: saved) { return preset.color }
         }
@@ -650,16 +474,16 @@ final class RouterModel {
 
     /// The pair's color, or `nil` if color coding is off.
     func pairColor(_ pair: Int) -> Color? {
-        colorCodePairs ? pairColorValue(pair) : nil
+        audioState.colorCodePairs ? pairColorValue(pair) : nil
     }
 
     func setPairColor(_ color: PairColor, for pair: Int) {
-        pairColors[colorKey(pair)] = color.rawValue
+        audioState.pairColors[colorKey(pair)] = color.rawValue
     }
 
     /// Any color, e.g. from the color panel (saved as "#RRGGBB").
     func setCustomPairColor(_ color: NSColor, for pair: Int) {
-        pairColors[colorKey(pair)] = PairColor.hex(color)
+        audioState.pairColors[colorKey(pair)] = PairColor.hex(color)
     }
 
     /// Opens the macOS color panel to pick any color for a pair; changes apply live.
@@ -679,24 +503,10 @@ final class RouterModel {
     let colorPanelTarget = ColorPanelTarget()
 
     func resetPairColors() {
-        pairColors = [:]
+        audioState.pairColors = [:]
     }
 
 
-    /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
-    var startupChains: [String: [String: String]] {
-        get { effectState.startupChains }
-        set {
-            effectState.startupChains = newValue
-            defaults.set(effectState.startupChains, forKey: Keys.startupChains)
-        }
-    }
-
-    /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
-    var openWindowStates: [UUID: ChainPreset.WindowState] {
-        get { viewState.openWindowStates }
-        set { viewState.openWindowStates = newValue }
-    }
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
     var isTerminating = false
     /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
@@ -705,30 +515,8 @@ final class RouterModel {
     var undoHistory: UndoHistory?
     var terminationObserver: NSObjectProtocol?
 
-    /// The effect shown per pair in the menu's "one plugin" view.
-    /// Saved per audio interface and pair, so it is still there after a restart.
-    var menuSelectedSlots: [String: [String: String]] {
-        get { viewState.menuSelectedSlots }
-        set {
-            viewState.menuSelectedSlots = newValue
-            defaults.set(viewState.menuSelectedSlots, forKey: Keys.menuSelectedSlots)
-        }
-    }
-    /// Where the rack window sits (normal, always on top, on the desktop).
-    /// Placement per rack window ("all" or "pair-N"), saved.
-    var rackPlacements: [String: RackPlacement] {
-        get { viewState.rackPlacements }
-        set {
-            viewState.rackPlacements = newValue
-            defaults.set(viewState.rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement)
-        }
-    }
     /// Open rack windows by key.
     #if !MINIMAL
-    var rackWindows: [String: RackWindowController] {
-        get { viewState.rackWindows }
-        set { viewState.rackWindows = newValue }
-    }
 
     /// The chains' single views (windows of their own, a column or a row each), by chain key.
     var singleViews: [String: OverviewColumn] {
@@ -749,29 +537,13 @@ final class RouterModel {
             defaults.set(raw, forKey: Keys.pluginWindowPlacement)
         }
     }
-    /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
-    var pluginWindowReflow: Set<UUID> {
-        get { viewState.pluginWindowReflow }
-        set {
-            viewState.pluginWindowReflow = newValue
-            defaults.set(viewState.pluginWindowReflow.map(\.uuidString), forKey: Keys.pluginWindowReflow)
-        }
-    }
-    /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
-    var pluginWindowGainStaging: Set<UUID> {
-        get { viewState.pluginWindowGainStaging }
-        set {
-            viewState.pluginWindowGainStaging = newValue
-            defaults.set(viewState.pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging)
-        }
-    }
     /// Whether plugin windows show the placement buttons in their title bar.
     var showPlacementInPluginWindows: Bool {
         get { viewState.showPlacementInPluginWindows }
         set {
             viewState.showPlacementInPluginWindows = newValue
             defaults.set(viewState.showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
-            for window in jsfxGraphicsWindows.values { window.setPlacementControlsVisible(viewState.showPlacementInPluginWindows) }
+            for window in viewState.jsfxGraphicsWindows.values { window.setPlacementControlsVisible(viewState.showPlacementInPluginWindows) }
         }
     }
 
@@ -782,47 +554,13 @@ final class RouterModel {
     var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     #endif
 
-    /// Last failed load per slot, so a broken file isn't recompiled on every change.
-    var failedJSFX: [UUID: (path: String, sampleRate: Double)] {
-        get { effectState.failedJSFX }
-        set { effectState.failedJSFX = newValue }
-    }
-
     #if AUDIO_UNITS
-    /// Audio Units: units instantiated (asynchronously) and waiting for their node, loads in
-    /// progress (slot → sample rate), and failed loads (not retried on every change).
-    var loadedAUs: [UUID: (unit: AVAudioUnit, component: AUComponent, sampleRate: Double, state: Data?)] {
-        get { effectState.loadedAUs }
-        set { effectState.loadedAUs = newValue }
-    }
-    var loadingAUs: [UUID: Double] {
-        get { effectState.loadingAUs }
-        set { effectState.loadingAUs = newValue }
-    }
-    var failedAUs: [UUID: (component: AUComponent, sampleRate: Double)] {
-        get { effectState.failedAUs }
-        set { effectState.failedAUs = newValue }
-    }
-    /// Why an Audio Unit slot isn't running, by slot.
-    var auErrors: [UUID: String] {
-        get { effectState.auErrors }
-        set { effectState.auErrors = newValue }
-    }
-    var auStateTimer: Timer? {
-        get { effectState.auStateTimer }
-        set { effectState.auStateTimer = newValue }
-    }
     /// Each Audio Unit's interface, per slot (with the unit it belongs to): asked for once and
     /// then moved between the places that show it. Many plugins have only one interface – asking
     /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
     var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
     /// Slots whose kept interface was handed to a place already (it is never handed out twice).
     var auHandedOut = Set<UUID>()
-    /// Which place shows a slot's interface ("window", "effects", "rack", "menu").
-    var auInterfaceOwners: [UUID: String] {
-        get { effectState.auInterfaceOwners }
-        set { effectState.auInterfaceOwners = newValue }
-    }
     /// Places waiting while a unit is asked for its interface (it's asked only once).
     var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
     /// Units that gave no interface when asked.
@@ -833,16 +571,6 @@ final class RouterModel {
     /// The interface last closed per slot (never shown again: iPlug2 plugins crash then). A unit
     /// that hands it out again counts as giving none.
     var auClosedControllers: [UUID: WeakController] = [:]
-    /// Slots whose unit is loaded anew because it gave no new interface (a fresh instance gives
-    /// one), and those whose plugin window opens again with it.
-    var auReloads: Set<UUID> {
-        get { effectState.auReloads }
-        set { effectState.auReloads = newValue }
-    }
-    var auReopenWindows: Set<UUID> {
-        get { effectState.auReopenWindows }
-        set { effectState.auReopenWindows = newValue }
-    }
     /// Units loaded anew for an interface that haven't given it yet: not loaded anew again.
     var auFreshUnits: Set<ObjectIdentifier> = []
     /// The last picture of each interface, for the previews (taken at most once a second: drawing
@@ -979,7 +707,7 @@ final class RouterModel {
                 // Plugins aren't processing audio while their state is read.
                 self?.router.stop()
                 self?.captureJSFXStates()
-                // What plays to the MasterChain devices goes on where the stereo mix took it from.
+                // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
                 if let self {
                     let captured = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
                     if let captured { MasterChainDevices.handOver(to: captured) }
@@ -1018,7 +746,7 @@ final class RouterModel {
         }
     }
 
-    var selectedDevice: OutputDevice? { devices.first { $0.uid == selectedUID } }
+    var selectedDevice: OutputDevice? { audioState.devices.first { $0.uid == selectedUID } }
 
     func source(for channel: Int) -> ChannelSource {
         channel < routes.count ? routes[channel] : .off
@@ -1045,15 +773,15 @@ final class RouterModel {
         }
         guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
         if InputAccess.isDenied {
-            errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+            audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             return
         }
         InputAccess.request { [weak self] granted in
             guard let self else { return }
             if granted {
-                if self.isRunning { self.start() }
+                if self.audioState.isRunning { self.start() }
             } else {
-                self.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+                self.audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             }
         }
     }
@@ -1089,35 +817,7 @@ final class RouterModel {
         }
     }
 
-    /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
-    var mixerShowsLoudness: Bool {
-        get { mixerState.mixerShowsLoudness }
-        set {
-            mixerState.mixerShowsLoudness = newValue
-            defaults.set(mixerState.mixerShowsLoudness, forKey: "mixerShowsLoudness")
-        }
-    }
-
-    /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    var mixerDocksDefaultMix: Bool {
-        get { mixerState.mixerDocksDefaultMix }
-        set {
-            mixerState.mixerDocksDefaultMix = newValue
-            defaults.set(mixerState.mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix")
-        }
-    }
-
     // MARK: The main mix
-
-    /// Whether the mixes are loaded (the main mix is set up from then on).
-    var mixesLoaded: Bool {
-        get { mixerState.mixesLoaded }
-        set { mixerState.mixesLoaded = newValue }
-    }
-    var ensuringMainMix: Bool {
-        get { mixerState.ensuringMainMix }
-        set { mixerState.ensuringMainMix = newValue }
-    }
 
     /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
     var deviceLastHeard: [String: Date] = [:]
@@ -1162,76 +862,20 @@ final class RouterModel {
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).
     var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
 
-    /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
-    var mixerShowsOutputs: Bool {
-        get { mixerState.mixerShowsOutputs }
-        set {
-            mixerState.mixerShowsOutputs = newValue
-            defaults.set(mixerState.mixerShowsOutputs, forKey: "mixerShowsOutputs")
-        }
-    }
-
     static let mixDragPrefix = "masterchain-mix:"
 
     static let diagnosisMix = UUID()
 
-    /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
-    /// "stereo"), kept across launches.
-    var mixerStripWidths: [String: Double] {
-        get { mixerState.mixerStripWidths }
-        set {
-            mixerState.mixerStripWidths = newValue
-            defaults.set(mixerState.mixerStripWidths, forKey: "mixerStripWidths")
-        }
-    }
-
     static let stripWidthRange: ClosedRange<CGFloat> = 80...420
-
-    /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
-    /// same for all strips; changed with the handle above the faders.
-    var mixerFaderShare: Double {
-        get { mixerState.mixerFaderShare }
-        set {
-            mixerState.mixerFaderShare = newValue
-            defaults.set(mixerState.mixerFaderShare, forKey: "mixerFaderShare")
-        }
-    }
-    /// While the handle is dragged (saved when it ends).
-    var mixerFaderDragShare: Double? {
-        get { mixerState.mixerFaderDragShare }
-        set { mixerState.mixerFaderDragShare = newValue }
-    }
 
     static let defaultMixerFaderShare = 0.6
     static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
     /// The height handle, pan, mute/solo and the value above and below the fader itself.
     static let faderControlsHeight: CGFloat = 68
 
-    /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    var mixerHiddenViews: Set<String> {
-        get { mixerState.mixerHiddenViews }
-        set {
-            mixerState.mixerHiddenViews = newValue
-            defaults.set(mixerState.mixerHiddenViews.sorted(), forKey: "mixerHiddenViews")
-        }
-    }
-
-    /// The latency (frames) each effect's dry signal was last given.
-    var appliedLatencies: [UUID: Int] {
-        get { audioState.appliedLatencies }
-        set { audioState.appliedLatencies = newValue }
-    }
     var latencyTimer: Timer?
 
     let mixerWindow = InputMixerWindow()
-    /// What the mixer window shows (mixer, matrix, graph, rules).
-    var mixerTab: MixerTab {
-        get { mixerState.mixerTab }
-        set {
-            mixerState.mixerTab = newValue
-            defaults.set(mixerState.mixerTab.rawValue, forKey: "mixerTab")
-        }
-    }
 
     // MARK: Rules for applications (see AppRules.swift)
 
@@ -1285,36 +929,6 @@ final class RouterModel {
 
 
 
-    /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
-    /// and the display settings – when saving and when loading.
-    var sceneIncludesWindows: Bool {
-        get { viewState.sceneIncludesWindows }
-        set {
-            viewState.sceneIncludesWindows = newValue
-            defaults.set(viewState.sceneIncludesWindows, forKey: "sceneIncludesWindows")
-        }
-    }
-    var sceneIncludesDisplay: Bool {
-        get { viewState.sceneIncludesDisplay }
-        set {
-            viewState.sceneIncludesDisplay = newValue
-            defaults.set(viewState.sceneIncludesDisplay, forKey: "sceneIncludesDisplay")
-        }
-    }
-
-    /// Bumped when files or saved settings that views list change (scenes, presets): what reads
-    /// them reads this too, so it follows.
-    var fileRevision: Int {
-        get { viewState.fileRevision }
-        set { viewState.fileRevision = newValue }
-    }
-
-    /// Audio Unit windows to reopen once their units are loaded (see `reopenPluginWindows`).
-    var pendingAUWindows: [UUID: ChainPreset.WindowState] {
-        get { effectState.pendingAUWindows }
-        set { effectState.pendingAUWindows = newValue }
-    }
-
     #if JSFX
 
     #endif
@@ -1323,32 +937,6 @@ final class RouterModel {
     /// or `nil` if the slot has no loaded plugin with graphics.
     #if JSFX_GRAPHICS
     #endif
-
-    /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
-    /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
-    /// comes here), else the controls.
-    var rackInterfaceModes: [String: String] {
-        get { viewState.rackInterfaceModes }
-        set {
-            viewState.rackInterfaceModes = newValue
-            defaults.set(viewState.rackInterfaceModes, forKey: "rackInterfaceModes")
-        }
-    }
-
-    /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
-    var auScalings: [String: String] {
-        get { effectState.auScalings }
-        set {
-            effectState.auScalings = newValue
-            defaults.set(effectState.auScalings, forKey: "auInterfaceScaling")
-        }
-    }
-
-    /// Audio Units whose interface comes from a process of their own (seen when it was shown).
-    var remoteAudioUnits: Set<UUID> {
-        get { effectState.remoteAudioUnits }
-        set { effectState.remoteAudioUnits = newValue }
-    }
 
     /// The note for such a plugin, where its interface is shown.
     static let remoteAudioUnitNote = String(localized: "This plugin runs in a process of its own (macOS does that for some plugins, e.g. Intel ones under Rosetta). It checks where the mouse is itself, so it is shown at its own size – scaled, its buttons would miss.")
@@ -1371,29 +959,10 @@ final class RouterModel {
         set {
             effectState.auFolders = newValue
             defaults.set(effectState.auFolders, forKey: "auFolders")
-            extraAudioUnits = AUFolders.register(effectState.auFolders)
+            effectState.extraAudioUnits = AUFolders.register(effectState.auFolders)
         }
     }
-    /// The Audio Units found in `auFolders`.
-    var extraAudioUnits: [AUComponent] {
-        get { effectState.extraAudioUnits }
-        set { effectState.extraAudioUnits = newValue }
-    }
 
-    /// The interface of a slot's Audio Unit for the effects window: the kept one, or a new one
-    /// requested from the unit (`nil` if it has none).
-    /// `place` tells apart the places showing it at the same time (effects window, rack): a
-    /// view can only be in one place, so each gets an interface of its own.
-    /// Changes when an interface moved from one place to another (the places then refresh).
-    var auInterfaceRevision: Int {
-        get { effectState.auInterfaceRevision }
-        set { effectState.auInterfaceRevision = newValue }
-    }
-    /// Natural size of each Audio Unit's interface (for the rack's zoom and width).
-    var auInterfaceSizes: [UUID: CGSize] {
-        get { effectState.auInterfaceSizes }
-        set { effectState.auInterfaceSizes = newValue }
-    }
     #endif
 
     /// Builds the live effect nodes for every pair and hands them to the audio thread.
@@ -1412,7 +981,7 @@ final class RouterModel {
         set {
             audioState.realtimeMode = newValue
             defaults.set(audioState.realtimeMode, forKey: GraphicsLoad.realtimeKey)
-            if isRunning { scheduleRestart(reason: "real-time mode") }
+            if audioState.isRunning { scheduleRestart(reason: "real-time mode") }
         }
     }
 
@@ -1422,24 +991,7 @@ final class RouterModel {
         set {
             audioState.realtimeBufferFrames = newValue
             defaults.set(audioState.realtimeBufferFrames, forKey: "realtimeBufferFrames")
-            if isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
-        }
-    }
-
-    var sampleRateRestarts: Bool {
-        get { audioState.sampleRateRestarts }
-        set {
-            audioState.sampleRateRestarts = newValue
-            defaults.set(audioState.sampleRateRestarts, forKey: "sampleRateRestarts")
-        }
-    }
-
-    /// Whether the volume keys also change outputs nothing is routed to (default: no).
-    var volumeKeysChangeIdleOutputs: Bool {
-        get { audioState.volumeKeysChangeIdleOutputs }
-        set {
-            audioState.volumeKeysChangeIdleOutputs = newValue
-            defaults.set(audioState.volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs")
+            if audioState.isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
         }
     }
 
@@ -1449,32 +1001,6 @@ final class RouterModel {
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
 
-    /// The system output is an aggregate device (e.g. interface + BlackHole): the tap then
-    /// gets only silence while the apps are muted, so the menu shows a warning.
-    /// (MasterChain's own output may be an aggregate device.)
-    var systemOutputIsAggregate: Bool {
-        get { audioState.systemOutputIsAggregate }
-        set { audioState.systemOutputIsAggregate = newValue }
-    }
-    /// The device to use as system output instead: the aggregate's first sub-device that isn't
-    /// a virtual one like BlackHole (usually the audio interface), with its name.
-    var suggestedSystemOutput: (uid: String, name: String)? {
-        get { audioState.suggestedSystemOutput }
-        set { audioState.suggestedSystemOutput = newValue }
-    }
-
-    /// The combination's interfaces there when audio was set up last.
-    var combinationPresentAtStart: [String] {
-        get { audioState.combinationPresentAtStart }
-        set { audioState.combinationPresentAtStart = newValue }
-    }
-
-    /// Settings → Audio: the combination as being edited (applied in one go with "Apply" or when
-    /// the settings close – audio isn't set up anew at every step).
-    var editedInterfaceCombination: InterfaceCombination? {
-        get { audioState.editedInterfaceCombination }
-        set { audioState.editedInterfaceCombination = newValue }
-    }
 }
 
 #if AUDIO_UNITS

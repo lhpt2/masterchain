@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Model, step 2: the 68 properties whose change only saves a setting (or nothing) live only in
+  their state class (`audioState`, `effectState`, `mixerState`, `viewState`), which saves them
+  itself; views and the model use them there (`model.viewState.glassWindows`). `RouterModel`
+  keeps the 28 whose change sets something up (routing, volumes, chains, mixes …).
 - The model's observed state in four classes by subject (`RouterState.swift`: `AudioState`,
   `EffectState`, `MixerState`, `ViewState`); `RouterModel` hands each property on and keeps
   what happens when one changes. Every file that uses the model no longer expands the

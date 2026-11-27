@@ -57,7 +57,7 @@ struct MixerWindowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: Bindable(model).mixerTab) {
+            Picker("View", selection: Bindable(model.mixerState).mixerTab) {
                 ForEach(MixerTab.allCases) { tab in
                     Label(tab.title, systemImage: tab.symbol).tag(tab)
                 }
@@ -68,7 +68,7 @@ struct MixerWindowView: View {
             .padding(.vertical, 8)
             .help("The mixer, the routing as a matrix or a graph, the rules for applications")
             Divider()
-            switch model.mixerTab {
+            switch model.mixerState.mixerTab {
             case .mixer: InputMixerView()
             case .matrix: RoutingMatrixView()
             case .graph: AudioGraphView()
@@ -113,7 +113,7 @@ struct InputMixerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let error = model.errorMessage {
+            if let error = model.audioState.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .font(.callout)
@@ -172,7 +172,7 @@ struct InputMixerView: View {
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
                 }
                 .fixedSize()
-                if !model.isRunning {
+                if !model.audioState.isRunning {
                     Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
                         .font(.callout)
                         .foregroundStyle(.orange)
@@ -185,7 +185,7 @@ struct InputMixerView: View {
                 InfoBadge(text: Text("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own."))
                 // The less used options.
                 Menu {
-                    Toggle("Show the outputs as strips", isOn: Bindable(model).mixerShowsOutputs)
+                    Toggle("Show the outputs as strips", isOn: Bindable(model.mixerState).mixerShowsOutputs)
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
                     Button("Graph…") { model.showGraph() }
@@ -206,17 +206,17 @@ struct InputMixerView: View {
             // The mix new applications go to: docked on the left (unless switched off), the
             // others scroll beside it.
             HStack(alignment: .top, spacing: 10) {
-            if model.mixerDocksDefaultMix {
+            if model.mixerState.mixerDocksDefaultMix {
                 MixerMixGroup(id: model.defaultMix)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.bottom, 8)
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 14) {
-                    ForEach(model.mixerOrder.filter { !(model.mixerDocksDefaultMix && $0 == model.defaultMix) }, id: \.self) { id in
+                    ForEach(model.mixerOrder.filter { !(model.mixerState.mixerDocksDefaultMix && $0 == model.defaultMix) }, id: \.self) { id in
                         MixerMixGroup(id: id)
                     }
-                    if model.mixerShowsOutputs {
+                    if model.mixerState.mixerShowsOutputs {
                         // Set apart from the mixes: more room and a double line, like a desk's
                         // master section.
                         HStack(spacing: 3) {
@@ -237,7 +237,7 @@ struct InputMixerView: View {
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.
             .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
-                                                                        share: model.mixerFaderDragShare ?? model.mixerFaderShare))
+                                                                        share: model.mixerState.mixerFaderDragShare ?? model.mixerState.mixerFaderShare))
             .environment(\.stripPanelHeight, geo.size.height - 28)
             }
         }

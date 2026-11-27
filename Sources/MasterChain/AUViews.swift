@@ -43,7 +43,7 @@ struct AUEditor: View {
                     .disabled(model.audioUnit(slotID) == nil)
                     .help("Show the Audio Unit's own user interface in a separate window")
             }
-            if let error = model.auErrors[slotID] {
+            if let error = model.effectState.auErrors[slotID] {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                 Text("Audio passes through unchanged.")
@@ -59,7 +59,7 @@ struct AUEditor: View {
                 }
                 if showsInterface {
                     AUInterfacePanel(unit: unit, slotID: slotID, place: "effects",
-                                     maxHeight: max(200, detailHeight - (model.showGainStaging ? 190 : 70)))
+                                     maxHeight: max(200, detailHeight - (model.effectState.showGainStaging ? 190 : 70)))
                         .id(ObjectIdentifier(unit)) // another instance (e.g. new sample rate) → new view
                 } else {
                     AUParameterList(unit: unit)
@@ -176,7 +176,7 @@ struct AUInterfacePanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         // A plugin in a process of its own: a note why it isn't scaled.
         .overlay(alignment: .topTrailing) {
-            if available, model.remoteAudioUnits.contains(slotID) {
+            if available, model.effectState.remoteAudioUnits.contains(slotID) {
                 RemotePluginBadge()
             }
         }
@@ -186,7 +186,7 @@ struct AUInterfacePanel: View {
     /// operable); a click brings the real interface here.
     private var livePreview: some View {
         // A click anywhere on it brings the interface here.
-        TimelineView(.periodic(from: .now, by: model.reduceGraphics ? 2 : 1)) { _ in
+        TimelineView(.periodic(from: .now, by: model.viewState.reduceGraphics ? 2 : 1)) { _ in
             Group {
                 if let image = model.audioUnitInterfaceSnapshot(slotID, place: place) {
                     Image(nsImage: image)
@@ -219,7 +219,7 @@ struct AUInterfacePanel: View {
                          onAvailable: { available = $0 },
                          scaling: model.audioUnitScaling(slotID))
             // An interface moved between places: ask again.
-            .id(model.auInterfaceRevision)
+            .id(model.effectState.auInterfaceRevision)
     }
 }
 

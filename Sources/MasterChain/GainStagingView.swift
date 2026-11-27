@@ -392,7 +392,7 @@ struct GainStagingSideStrip: View {
             .padding(.vertical, 10)
             .frame(width: Self.width)
             .frame(maxHeight: .infinity)
-            .background(model.glassWindows ? Color.clear : Color(nsColor: .windowBackgroundColor))
+            .background(model.viewState.glassWindows ? Color.clear : Color(nsColor: .windowBackgroundColor))
             .opacity(slot.bypassed ? 0.5 : 1)
         }
     }

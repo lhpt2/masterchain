@@ -170,9 +170,9 @@ extension RouterModel {
     /// which plays everything else (what plays in no mix of its own, without a strip). There is
     /// always one mix at least.
     func ensureMainMix() {
-        guard mixesLoaded, !ensuringMainMix else { return }
-        ensuringMainMix = true
-        defer { ensuringMainMix = false }
+        guard mixerState.mixesLoaded, !mixerState.ensuringMainMix else { return }
+        mixerState.ensuringMainMix = true
+        defer { mixerState.ensuringMainMix = false }
         // The first one plays on all outputs.
         if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
         let main = defaultMix
@@ -494,25 +494,25 @@ extension RouterModel {
         return NSWorkspace.shared.icon(forFile: url.path)
     }
 
-    /// Makes the MasterChain devices other applications (browser tabs) can play to, on the
+    /// Makes the MasterChain audioState.devices other applications (browser tabs) can play to, on the
     /// selected interface.
     func createMasterChainDevices() {
         guard let interface = selectedDevice?.uid else {
-            errorMessage = String(localized: "Please select an output device.")
+            audioState.errorMessage = String(localized: "Please select an output device.")
             return
         }
         // The interface behind MasterChain's outputs (their clock interface).
         let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
-        if let error = MasterChainDevices.create(on: hardware) { errorMessage = error }
+        if let error = MasterChainDevices.create(on: hardware) { audioState.errorMessage = error }
         refreshDevices()
     }
 
-    /// Removes the MasterChain devices and makes them anew on the selected interface (same
+    /// Removes the MasterChain audioState.devices and makes them anew on the selected interface (same
     /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
     func recreateMasterChainDevices() {
         MasterChainDevices.remove()
         createMasterChainDevices()
-        if isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
+        if audioState.isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
             scheduleRestart(reason: "MasterChain devices made anew")
         }
     }
@@ -520,10 +520,10 @@ extension RouterModel {
     /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
     func addMasterChainDevice() {
         guard let interface = selectedDevice?.uid else {
-            errorMessage = String(localized: "Please select an output device.")
+            audioState.errorMessage = String(localized: "Please select an output device.")
             return
         }
-        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { errorMessage = error }
+        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { audioState.errorMessage = error }
         refreshDevices()
     }
 
@@ -532,7 +532,7 @@ extension RouterModel {
     func removeMasterChainDevice(_ uid: String) {
         MasterChainDevices.removeAdded(uid)
         refreshDevices()
-        if isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
+        if audioState.isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
             scheduleRestart(reason: "MasterChain device removed")
         }
     }
@@ -540,7 +540,7 @@ extension RouterModel {
     /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
     func renameMasterChainDevice(_ uid: String, to name: String) {
         let result = MasterChainDevices.rename(uid, to: name)
-        if let error = result.error { errorMessage = error }
+        if let error = result.error { audioState.errorMessage = error }
         let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
         func renamed(_ mix: InputMix) -> InputMix {
             var mix = mix
@@ -556,7 +556,7 @@ extension RouterModel {
         // Renamed in place: nothing else changes. Made anew (another device for Core Audio,
         // the same UID): its taps take it again live – audio is set up anew only if Core Audio
         // doesn't take that.
-        if result.madeAnew, isRunning, !router.retapDevice(uid) {
+        if result.madeAnew, audioState.isRunning, !router.retapDevice(uid) {
             scheduleRestart(reason: "MasterChain device renamed")
         }
     }
@@ -591,34 +591,34 @@ extension RouterModel {
 
     /// A strip's width: the one it was given, or `default`.
     func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
-        mixerStripWidths[key].map { CGFloat($0) } ?? width
+        mixerState.mixerStripWidths[key].map { CGFloat($0) } ?? width
     }
 
     /// A strip's width (nil: its usual one).
     func setMixerStripWidth(_ width: Double?, for key: String) {
-        mixerStripWidths[key] = width
+        mixerState.mixerStripWidths[key] = width
     }
 
     func resetMixerStripWidths() {
-        mixerStripWidths = [:]
+        mixerState.mixerStripWidths = [:]
     }
 
     /// An effect whose latency changed since: its dry signal follows at once – after a chain
     /// rebuild when it had none before (the delay line is made then).
     func followLatencies() {
-        guard isRunning else { return }
+        guard audioState.isRunning else { return }
         // Only effects that are blended with their dry signal: at 100 % wet the latency
         // doesn't matter (and a change of dry/wet sets the chains up anew anyway).
         let blended = Set((pairEffects + sourceChains.map(\.effects)).flatMap { $0 }.filter { $0.wet < 1 && !$0.bypassed }.map(\.id))
         guard !blended.isEmpty else { return }
         let rate = router.sampleRate
         var rebuild = false
-        for (id, node) in effectNodes where blended.contains(id) {
+        for (id, node) in effectState.effectNodes where blended.contains(id) {
             let latency = node.latencyFrames(sampleRate: rate)
-            let before = appliedLatencies[id] ?? 0
+            let before = audioState.appliedLatencies[id] ?? 0
             guard latency != before else { continue }
             node.setLatency(latency)
-            appliedLatencies[id] = latency
+            audioState.appliedLatencies[id] = latency
             if before == 0, latency > 0 { rebuild = true }
         }
         if rebuild { pushEffects() }
@@ -626,17 +626,17 @@ extension RouterModel {
 
     /// Every plugin view in the mixer shown again.
     func resetMixerViews() {
-        mixerHiddenViews = []
+        mixerState.mixerHiddenViews = []
     }
 
     /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
     func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
-        !mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
+        !mixerState.mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
     }
 
     func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
         let key = "\(strip.uuidString)/\(slotID.uuidString)"
-        if shown { mixerHiddenViews.remove(key) } else { mixerHiddenViews.insert(key) }
+        if shown { mixerState.mixerHiddenViews.remove(key) } else { mixerState.mixerHiddenViews.insert(key) }
     }
 
     /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
@@ -652,7 +652,7 @@ extension RouterModel {
             #endif
         case .audioUnit:
             #if AUDIO_UNITS
-            return audioUnit(slot.id) != nil && !reduceGraphics
+            return audioUnit(slot.id) != nil && !viewState.reduceGraphics
             #else
             return false
             #endif
@@ -684,7 +684,7 @@ extension RouterModel {
 
     /// The mixer window, showing `tab` (else what it showed last).
     func showMixer(_ tab: MixerTab? = nil) {
-        if let tab { mixerTab = tab }
+        if let tab { mixerState.mixerTab = tab }
         mixerWindow.show(model: self)
     }
 
@@ -705,7 +705,7 @@ extension RouterModel {
 
     /// Current input and output peak levels (linear) of a running effect.
     func meterLevels(_ slotID: UUID) -> (input: Float, output: Float)? {
-        guard let node = effectNodes[slotID] else { return nil }
+        guard let node = effectState.effectNodes[slotID] else { return nil }
         return (node.inputPeak, node.outputPeak)
     }
 }

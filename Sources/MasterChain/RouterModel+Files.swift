@@ -25,7 +25,7 @@ extension RouterModel {
 
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
     var currentScene: String? {
-        _ = fileRevision
+        _ = viewState.fileRevision
         return (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
     }
 
@@ -36,7 +36,7 @@ extension RouterModel {
         var prints = defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String] ?? [:]
         prints[selectedUID] = name == nil ? nil : sceneFingerprint()
         defaults.set(prints, forKey: Keys.sceneFingerprints)
-        fileRevision += 1
+        viewState.fileRevision += 1
     }
 
     /// Whether a scene file holds only settings (see `exportSettings`).
@@ -47,7 +47,7 @@ extension RouterModel {
     }
 
     func savedScenes() -> [(name: String, url: URL)] {
-        _ = fileRevision
+        _ = viewState.fileRevision
         let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == MasterChainScene.fileExtension }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
@@ -60,21 +60,21 @@ extension RouterModel {
     func currentSettings() -> MasterChainScene.Settings {
         var settings = MasterChainScene.Settings()
         settings.volumeKeys = volumeKeysEnabled
-        settings.distinctColors = distinctColors
+        settings.distinctColors = audioState.distinctColors
         settings.showsAllOutputs = defaults.bool(forKey: "routingShowsAllOutputs")
         settings.unlinkStereoPairs = defaults.bool(forKey: "routingMatrixSinglePoints")
-        settings.mixerFaderShare = mixerFaderShare
+        settings.mixerFaderShare = mixerState.mixerFaderShare
         settings.mixerShowsIdleDevices = defaults.bool(forKey: "mixerShowsIdleDevices")
-        settings.hideNonAudioJSFX = hideNonAudioJSFX
-        settings.hideGraphicsOnlyJSFX = hideGraphicsOnlyJSFX
+        settings.hideNonAudioJSFX = effectState.hideNonAudioJSFX
+        settings.hideGraphicsOnlyJSFX = effectState.hideGraphicsOnlyJSFX
         settings.hideAppleAudioUnits = defaults.bool(forKey: "hideAppleAudioUnits")
         settings.effectsWindowCurveHeight = defaults.object(forKey: "effectsWindowCurveHeight") as? Double
         settings.jsfxFolders = jsfxFolders
-        settings.saveWindowsWithChains = saveWindowsWithChains
-        settings.restoreWindowsWithChains = restoreWindowsWithChains
-        settings.rackWindowsWithChains = rackWindowsWithChains
-        settings.sceneIncludesWindows = sceneIncludesWindows
-        settings.sceneIncludesDisplay = sceneIncludesDisplay
+        settings.saveWindowsWithChains = effectState.saveWindowsWithChains
+        settings.restoreWindowsWithChains = effectState.restoreWindowsWithChains
+        settings.rackWindowsWithChains = effectState.rackWindowsWithChains
+        settings.sceneIncludesWindows = viewState.sceneIncludesWindows
+        settings.sceneIncludesDisplay = viewState.sceneIncludesDisplay
         settings.language = AppLanguage.current == .system ? "" : AppLanguage.current.rawValue
         return settings
     }
@@ -83,31 +83,31 @@ extension RouterModel {
     /// of its routing, volumes, chains or mixes.
     func applySettings(from scene: MasterChainScene) {
         if let display = scene.display {
-            glassWindows = display.glassWindows
+            viewState.glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
-            reduceGraphics = display.reduceGraphics
-            showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+            viewState.reduceGraphics = display.reduceGraphics
+            effectState.showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { viewState.menuEffectsMode = mode }
         }
-        colorCodePairs = scene.colorCoding
-        pairColors = scene.pairColors
+        audioState.colorCodePairs = scene.colorCoding
+        audioState.pairColors = scene.pairColors
         guard let settings = scene.settings else { return }
         if let value = settings.volumeKeys { volumeKeysEnabled = value }
-        if let value = settings.distinctColors { distinctColors = value }
+        if let value = settings.distinctColors { audioState.distinctColors = value }
         if let value = settings.showsAllOutputs { defaults.set(value, forKey: "routingShowsAllOutputs") }
         if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: "routingMatrixSinglePoints") }
-        if let value = settings.mixerFaderShare { mixerFaderShare = value }
+        if let value = settings.mixerFaderShare { mixerState.mixerFaderShare = value }
         if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: "mixerShowsIdleDevices") }
-        if let value = settings.hideNonAudioJSFX { hideNonAudioJSFX = value }
-        if let value = settings.hideGraphicsOnlyJSFX { hideGraphicsOnlyJSFX = value }
+        if let value = settings.hideNonAudioJSFX { effectState.hideNonAudioJSFX = value }
+        if let value = settings.hideGraphicsOnlyJSFX { effectState.hideGraphicsOnlyJSFX = value }
         if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: "hideAppleAudioUnits") }
         if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: "effectsWindowCurveHeight") }
         if let value = settings.jsfxFolders, value != jsfxFolders { jsfxFolders = value }
-        if let value = settings.saveWindowsWithChains { saveWindowsWithChains = value }
-        if let value = settings.restoreWindowsWithChains { restoreWindowsWithChains = value }
-        if let value = settings.rackWindowsWithChains { rackWindowsWithChains = value }
-        if let value = settings.sceneIncludesWindows { sceneIncludesWindows = value }
-        if let value = settings.sceneIncludesDisplay { sceneIncludesDisplay = value }
+        if let value = settings.saveWindowsWithChains { effectState.saveWindowsWithChains = value }
+        if let value = settings.restoreWindowsWithChains { effectState.restoreWindowsWithChains = value }
+        if let value = settings.rackWindowsWithChains { effectState.rackWindowsWithChains = value }
+        if let value = settings.sceneIncludesWindows { viewState.sceneIncludesWindows = value }
+        if let value = settings.sceneIncludesDisplay { viewState.sceneIncludesDisplay = value }
         if let value = settings.language { (AppLanguage(rawValue: value) ?? .system).choose() }
     }
 
@@ -125,17 +125,17 @@ extension RouterModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         var scene = MasterChainScene(name: url.deletingPathExtension().lastPathComponent, deviceName: "",
                                      routes: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
-                                     colorCoding: colorCodePairs, pairColors: pairColors,
-                                     display: MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
-                                                                       reduceGraphics: reduceGraphics,
-                                                                       showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue))
+                                     colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
+                                     display: MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
+                                                                       reduceGraphics: viewState.reduceGraphics,
+                                                                       showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue))
         scene.settings = currentSettings()
         scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
         do {
             try scene.encoded().write(to: url, options: .atomic)
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
 
@@ -152,7 +152,7 @@ extension RouterModel {
         do {
             applySettings(from: try MasterChainScene.decode(Data(contentsOf: url)))
         } catch {
-            errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
+            audioState.errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
         }
     }
 
@@ -161,7 +161,7 @@ extension RouterModel {
         guard let device = selectedDevice else { return }
         // What to save: as chosen last time (at first: all, the windows and display as set).
         let last = (defaults.stringArray(forKey: "sceneSaveParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
-            ?? Set(ScenePart.allCases.filter { ($0 != .windows || sceneIncludesWindows) && ($0 != .display || sceneIncludesDisplay) })
+            ?? Set(ScenePart.allCases.filter { ($0 != .windows || viewState.sceneIncludesWindows) && ($0 != .display || viewState.sceneIncludesDisplay) })
         guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
                                                  message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
                                                  name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
@@ -185,13 +185,13 @@ extension RouterModel {
             try state.encoded().write(to: url, options: .atomic)
             setCurrentScene(name)
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
 
     /// The current setup as a scene.
     func sceneSnapshot(name: String, deviceName: String, withWindows: Bool) -> MasterChainScene {
-        let windows = withWindows ? jsfxGraphicsWindows : [:]
+        let windows = withWindows ? viewState.jsfxGraphicsWindows : [:]
         return MasterChainScene(
             name: name, deviceName: deviceName,
             routes: routes.map { Int($0.rawValue) },
@@ -202,15 +202,15 @@ extension RouterModel {
             },
             chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
             autoGain: (0..<pairCount).map { isAutoGainOn($0) },
-            colorCoding: colorCodePairs, pairColors: pairColors,
+            colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
             racks: withWindows ? openRackStates() : nil,
-            display: sceneIncludesDisplay
-                ? MasterChainScene.Display(glassWindows: glassWindows, minimalTitleBars: minimalTitleBars,
-                                           reduceGraphics: reduceGraphics,
-                                           showGainStaging: showGainStaging, menuEffectsMode: menuEffectsMode.rawValue)
+            display: viewState.sceneIncludesDisplay
+                ? MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
+                                           reduceGraphics: viewState.reduceGraphics,
+                                           showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue)
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
-                                              name: captureUID.isEmpty ? "" : (devices.first { $0.uid == captureUID }?.name ?? "")),
+                                              name: captureUID.isEmpty ? "" : (audioState.devices.first { $0.uid == captureUID }?.name ?? "")),
             mixer: mixerSnapshot(windows: windows))
     }
 
@@ -311,7 +311,7 @@ extension RouterModel {
         do {
             state = try MasterChainScene.decode(Data(contentsOf: url))
         } catch {
-            errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
+            audioState.errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
             return
         }
         // A settings scene: only the settings (the setup stays as it is).
@@ -326,8 +326,8 @@ extension RouterModel {
         var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
         // All of it: the windows and display as set in the settings.
         if chosen == nil {
-            if !sceneIncludesDisplay { parts.remove(.display) }
-            if !sceneIncludesWindows { parts.remove(.windows) }
+            if !viewState.sceneIncludesDisplay { parts.remove(.display) }
+            if !viewState.sceneIncludesWindows { parts.remove(.windows) }
         }
         ensureRoutes()
         let count = pairCount
@@ -355,18 +355,18 @@ extension RouterModel {
             chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         }
         if parts.contains(.colors) {
-            colorCodePairs = state.colorCoding
-            pairColors = state.pairColors
+            audioState.colorCodePairs = state.colorCoding
+            audioState.pairColors = state.pairColors
         }
         if parts.contains(.capture), let capture = state.capture { captureUID = capture.uid }
         let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
         // After the scene's mixes: its inputs played on channels go through mixes.
         if parts.contains(.display), let display = state.display {
-            glassWindows = display.glassWindows
+            viewState.glassWindows = display.glassWindows
             minimalTitleBars = display.minimalTitleBars
-            reduceGraphics = display.reduceGraphics
-            showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { menuEffectsMode = mode }
+            viewState.reduceGraphics = display.reduceGraphics
+            effectState.showGainStaging = display.showGainStaging
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { viewState.menuEffectsMode = mode }
         }
         if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
         if parts.contains(.channelNames), let names = state.channelNames {
@@ -390,7 +390,7 @@ extension RouterModel {
         if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
                                       skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
                                           + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
-            errorMessage = notice
+            audioState.errorMessage = notice
         }
     }
 
@@ -471,7 +471,7 @@ extension RouterModel {
     /// File name of the state the selected interface loads at launch, or `nil` for the last
     /// state (then the pairs' launch chains apply).
     var startupScene: String? {
-        _ = fileRevision
+        _ = viewState.fileRevision
         return (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
     }
 
@@ -479,7 +479,7 @@ extension RouterModel {
         var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
         all[selectedUID] = fileName
         defaults.set(all, forKey: Keys.startupStates)
-        fileRevision += 1
+        viewState.fileRevision += 1
     }
 
     /// Loads the launch state, if one is set and found. Returns whether it did.
@@ -487,7 +487,7 @@ extension RouterModel {
         guard let fileName = startupScene else { return false }
         let url = scenesFolder.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            errorMessage = String(localized: "The scene “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
+            audioState.errorMessage = String(localized: "The scene “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” set for launch was not found; the last state was kept.")
             return false
         }
         loadScene(url)
@@ -497,7 +497,7 @@ extension RouterModel {
     func deleteScene(_ url: URL) {
         guard Self.confirm(String(localized: "Delete the scene “\(url.deletingPathExtension().lastPathComponent)”?")) else { return }
         try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        fileRevision += 1
+        viewState.fileRevision += 1
     }
 
     func revealScenesFolder() {
@@ -512,7 +512,7 @@ extension RouterModel {
 
     /// Saved chains, alphabetically.
     func savedChains() -> [(name: String, url: URL)] {
-        _ = fileRevision
+        _ = viewState.fileRevision
         let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == ChainPreset.fileExtension }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
@@ -532,15 +532,15 @@ extension RouterModel {
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
         do {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
-            let windows = saveWindowsWithChains ? jsfxGraphicsWindows : [:]
-            let withRack = rackWindowsWithChains
+            let windows = effectState.saveWindowsWithChains ? viewState.jsfxGraphicsWindows : [:]
+            let withRack = effectState.rackWindowsWithChains
             let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
                                      window: { windows[$0]?.windowState },
                                      rack: withRack ? openRackStates()[Self.rackKey(pair: pair)] : nil)
             try preset.encoded().write(to: url, options: .atomic)
             rememberLoadedChain(name, for: pair)
         } catch {
-            errorMessage = error.localizedDescription
+            audioState.errorMessage = error.localizedDescription
         }
     }
 
@@ -557,18 +557,18 @@ extension RouterModel {
             // Replacing names the pair's chain; appending leaves it (now shown as modified).
             if !append { rememberLoadedChain(preset.name, for: pair) }
             if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: preset.skippedSlots) {
-                errorMessage = notice
+                audioState.errorMessage = notice
             }
-            if restoreWindows ?? restoreWindowsWithChains {
+            if restoreWindows ?? effectState.restoreWindowsWithChains {
                 // Same order as in the file; slots that didn't fit into the chain are skipped.
                 for (saved, slot) in zip(preset.slots, result.slots) {
                     guard let window = saved.window, locateSlot(slot.id) != nil else { continue }
                     restorePluginWindow(slot.id, window)
                 }
             }
-            if rackWindowsWithChains, !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
+            if effectState.rackWindowsWithChains, !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
         } catch {
-            errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
+            audioState.errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
         }
     }
 
@@ -577,13 +577,13 @@ extension RouterModel {
     /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
     /// to restore the last state.
     func startupChain(for pair: Int) -> String? {
-        startupChains[selectedUID]?[String(pair)]
+        effectState.startupChains[selectedUID]?[String(pair)]
     }
 
     func setStartupChain(_ fileName: String?, for pair: Int) {
-        var forDevice = startupChains[selectedUID] ?? [:]
+        var forDevice = effectState.startupChains[selectedUID] ?? [:]
         forDevice[String(pair)] = fileName
-        startupChains[selectedUID] = forDevice
+        effectState.startupChains[selectedUID] = forDevice
     }
 
     /// Display name of a pair's launch setting, for menus.
@@ -596,7 +596,7 @@ extension RouterModel {
             guard let fileName = startupChain(for: pair) else { continue }
             let url = chainsFolder.appendingPathComponent(fileName)
             guard FileManager.default.fileExists(atPath: url.path) else {
-                errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
+                audioState.errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
                 continue
             }
             // The replaced effects' windows don't reopen.
@@ -612,18 +612,18 @@ extension RouterModel {
     /// Remembers an open plugin window (position, size, placement, gain staging), so it reopens
     /// at the next launch.
     func rememberOpenWindow(_ slotID: UUID) {
-        guard let state = jsfxGraphicsWindows[slotID]?.windowState else { return }
-        openWindowStates[slotID] = state
+        guard let state = viewState.jsfxGraphicsWindows[slotID]?.windowState else { return }
+        viewState.openWindowStates[slotID] = state
         saveOpenWindowStates()
     }
 
     func forgetOpenWindow(_ slotID: UUID) {
-        guard openWindowStates.removeValue(forKey: slotID) != nil else { return }
+        guard viewState.openWindowStates.removeValue(forKey: slotID) != nil else { return }
         saveOpenWindowStates()
     }
 
     func saveOpenWindowStates() {
-        let raw = Dictionary(uniqueKeysWithValues: openWindowStates.map { ($0.key.uuidString, $0.value) })
+        let raw = Dictionary(uniqueKeysWithValues: viewState.openWindowStates.map { ($0.key.uuidString, $0.value) })
         if let data = try? JSONEncoder().encode(raw) { defaults.set(data, forKey: Keys.openPluginWindows) }
     }
 
@@ -635,13 +635,13 @@ extension RouterModel {
 
     /// Reopens the plugin windows that were open when the app quit (for the selected device's chains).
     func reopenPluginWindows() {
-        for (slotID, state) in openWindowStates {
+        for (slotID, state) in viewState.openWindowStates {
             guard let found = locateSlot(slotID) else { continue }
             if canOpenWindow(slotID) {
                 restorePluginWindow(slotID, state)
             } else if found.slot.audioUnit != nil {
                 // Audio Units load in the background: their window opens once the unit runs.
-                pendingAUWindows[slotID] = state
+                effectState.pendingAUWindows[slotID] = state
             }
         }
     }
@@ -649,12 +649,12 @@ extension RouterModel {
     /// Opens the waiting Audio Unit windows whose units run now (after new chains are built).
     func openPendingAUWindows() {
         #if AUDIO_UNITS
-        guard !pendingAUWindows.isEmpty else { return }
-        for (slotID, state) in pendingAUWindows {
-            if locateSlot(slotID) == nil || failedAUs[slotID] != nil {
-                pendingAUWindows[slotID] = nil
+        guard !effectState.pendingAUWindows.isEmpty else { return }
+        for (slotID, state) in effectState.pendingAUWindows {
+            if locateSlot(slotID) == nil || effectState.failedAUs[slotID] != nil {
+                effectState.pendingAUWindows[slotID] = nil
             } else if isRunningAudioUnit(slotID) {
-                pendingAUWindows[slotID] = nil
+                effectState.pendingAUWindows[slotID] = nil
                 restorePluginWindow(slotID, state)
             }
         }
@@ -664,9 +664,9 @@ extension RouterModel {
     /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
     func restorePluginWindow(_ slotID: UUID, _ state: ChainPreset.WindowState) {
         if let placement = RackPlacement(rawValue: state.placement) { pluginWindowPlacements[slotID] = placement }
-        if state.showsGainStaging { pluginWindowGainStaging.insert(slotID) } else { pluginWindowGainStaging.remove(slotID) }
+        if state.showsGainStaging { viewState.pluginWindowGainStaging.insert(slotID) } else { viewState.pluginWindowGainStaging.remove(slotID) }
         openJSFXGraphics(slotID)
-        jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+        viewState.jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
     }
 
     func deleteChain(_ url: URL) {

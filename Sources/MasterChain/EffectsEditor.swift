@@ -97,7 +97,7 @@ private struct EffectsTitleBarAccessory: View {
     @Environment(RouterModel.self) private var model
 
     var body: some View {
-        Toggle(isOn: Bindable(model).showGainStaging) {
+        Toggle(isOn: Bindable(model.effectState).showGainStaging) {
             Image(systemName: "gauge.with.needle")
         }
         .toggleStyle(.button)
@@ -323,7 +323,7 @@ struct EffectsEditorView: View {
                 }
                 Spacer()
                 // The same toggle as in the title bar, next to the chain's menu.
-                Toggle(isOn: Bindable(model).showGainStaging) {
+                Toggle(isOn: Bindable(model.effectState).showGainStaging) {
                     Image(systemName: "gauge.with.needle")
                 }
                 .toggleStyle(.button)
@@ -434,7 +434,7 @@ struct EffectsEditorView: View {
     private func slotRow(_ slot: EffectSlot, index: Int) -> some View {
         let pair = selection.pair
         let isSelected = slot.id == selection.slotID
-        let failed = model.jsfxErrors[slot.id] != nil
+        let failed = model.effectState.jsfxErrors[slot.id] != nil
         return HStack(spacing: 6) {
             PairColorBar(pair: pair)
             EffectPowerButton(pair: pair, slot: slot)
@@ -447,7 +447,7 @@ struct EffectsEditorView: View {
                 Text(model.slotName(slot))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if model.showGainStaging, !slot.bypassed {
+                if model.effectState.showGainStaging, !slot.bypassed {
                     EffectMeters(slotID: slot.id, compact: true)
                 }
             }
@@ -489,7 +489,7 @@ struct EffectsEditorView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let slot = selectedSlot, model.showGainStaging {
+        if let slot = selectedSlot, model.effectState.showGainStaging {
             GainStagingStrip(slot: slot, pair: selection.pair)
             Divider()
         }
@@ -600,10 +600,10 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
-            Toggle("Save FX window positions with the chain", isOn: Bindable(model).saveWindowsWithChains)
-            Toggle("Restore FX window positions when loading", isOn: Bindable(model).restoreWindowsWithChains)
+            Toggle("Save FX window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
+            Toggle("Restore FX window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
+            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
             #endif
             Divider()
             Button("Show chains folder") { model.revealChainsFolder() }

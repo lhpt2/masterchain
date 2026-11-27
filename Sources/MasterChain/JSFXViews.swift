@@ -72,7 +72,7 @@ struct JSFXEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            if let error = model.jsfxErrors[slotID] {
+            if let error = model.effectState.jsfxErrors[slotID] {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
@@ -100,7 +100,7 @@ struct JSFXEditor: View {
                     }
                     if showsInterface || !hasSliders {
                         JSFXGraphicsPanel(renderer: renderer,
-                                          maxHeight: max(160, detailHeight - (model.showGainStaging ? 220 : 100)))
+                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)))
                     } else {
                         sliders(info)
                     }

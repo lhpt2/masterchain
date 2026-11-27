@@ -575,7 +575,7 @@ struct OverviewPlugin: View {
             #endif
         case .audioUnit:
             #if AUDIO_UNITS
-            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
+            if let unit = model.audioUnit(slot.id), !model.viewState.reduceGraphics {
                 // Its interface, its controls, or both (one below the other) – as chosen here.
                 VStack(alignment: .leading, spacing: 6) {
                     if interfaceMode.showsInterface {

@@ -99,7 +99,7 @@ extension RouterModel {
     func rackPlacement(pair: Int?) -> RackPlacement { rackPlacement(key: Self.rackKey(pair: pair)) }
 
     func rackPlacement(key: String) -> RackPlacement {
-        rackPlacements[key] ?? .normal
+        viewState.rackPlacements[key] ?? .normal
     }
 
     func setRackPlacement(_ placement: RackPlacement, pair: Int?) {
@@ -107,9 +107,9 @@ extension RouterModel {
     }
 
     func setRackPlacement(_ placement: RackPlacement, key: String) {
-        rackPlacements[key] = placement
+        viewState.rackPlacements[key] = placement
         #if !MINIMAL
-        rackWindows[key]?.apply(placement)
+        viewState.rackWindows[key]?.apply(placement)
         #endif
     }
 
@@ -138,12 +138,12 @@ extension RouterModel {
         let sourceChain = Self.rackSourceChain(key: key)
         if let pair, pair >= pairCount { return }
         if let sourceChain, chainIndex(ofSourceChain: sourceChain) == nil { return }
-        let rack = rackWindows[key] ?? RackWindowController(model: self, pair: pair, sourceChain: sourceChain) { [weak self] in
+        let rack = viewState.rackWindows[key] ?? RackWindowController(model: self, pair: pair, sourceChain: sourceChain) { [weak self] in
             guard let self else { return }
-            self.rackWindows[key] = nil
+            self.viewState.rackWindows[key] = nil
             self.saveOpenRacks()
         }
-        rackWindows[key] = rack
+        viewState.rackWindows[key] = rack
         rack.show(placement: rackPlacement(key: key), activate: activate)
         saveOpenRacks()
         #endif
@@ -153,9 +153,9 @@ extension RouterModel {
     func restoreRack(key: String, _ state: ChainPreset.RackWindowState) {
         #if !MINIMAL
         if let pair = Self.rackPair(key: key), pair >= pairCount { return }
-        if let placement = RackPlacement(rawValue: state.placement) { rackPlacements[key] = placement }
+        if let placement = RackPlacement(rawValue: state.placement) { viewState.rackPlacements[key] = placement }
         showRack(key: key, activate: false)
-        rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
+        viewState.rackWindows[key]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
         #endif
     }
 
@@ -163,24 +163,24 @@ extension RouterModel {
         #if !MINIMAL
         guard pair < pairCount else { return }
         if let placement = RackPlacement(rawValue: state.placement) {
-            rackPlacements[Self.rackKey(pair: pair)] = placement
+            viewState.rackPlacements[Self.rackKey(pair: pair)] = placement
         }
         showRack(pair: pair, activate: false)
-        rackWindows[Self.rackKey(pair: pair)]?.restoreFrame(
+        viewState.rackWindows[Self.rackKey(pair: pair)]?.restoreFrame(
             NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
         #endif
     }
 
     func saveOpenRacks() {
         #if !MINIMAL
-        defaults.set(rackWindows.keys.sorted(), forKey: Keys.rackOpen)
+        defaults.set(viewState.rackWindows.keys.sorted(), forKey: Keys.rackOpen)
         #endif
     }
 
     /// Position, size and placement of the open rack windows, by rack key (none in Minimal).
     func openRackStates() -> [String: ChainPreset.RackWindowState] {
         #if !MINIMAL
-        return rackWindows.mapValues(\.rackState)
+        return viewState.rackWindows.mapValues(\.rackState)
         #else
         return [:]
         #endif
@@ -188,7 +188,7 @@ extension RouterModel {
 
     func closeRacks(except keep: Set<String>) {
         #if !MINIMAL
-        for key in rackWindows.keys where !keep.contains(key) { rackWindows[key]?.close() }
+        for key in viewState.rackWindows.keys where !keep.contains(key) { viewState.rackWindows[key]?.close() }
         #endif
     }
 
@@ -203,19 +203,19 @@ extension RouterModel {
     }
 
     func rackInterfaceMode(_ slotID: UUID, place: String) -> RackInterfaceMode? {
-        rackInterfaceModes["\(place)|\(slotID.uuidString)"].flatMap(RackInterfaceMode.init(rawValue:))
+        viewState.rackInterfaceModes["\(place)|\(slotID.uuidString)"].flatMap(RackInterfaceMode.init(rawValue:))
     }
 
     func setRackInterfaceMode(_ mode: RackInterfaceMode?, for slotID: UUID, place: String) {
-        rackInterfaceModes["\(place)|\(slotID.uuidString)"] = mode?.rawValue
+        viewState.rackInterfaceModes["\(place)|\(slotID.uuidString)"] = mode?.rawValue
     }
 
     func audioUnitScaling(_ slotID: UUID) -> AUScaling {
-        auScalings[slotID.uuidString].flatMap(AUScaling.init(rawValue:)) ?? .automatic
+        effectState.auScalings[slotID.uuidString].flatMap(AUScaling.init(rawValue:)) ?? .automatic
     }
 
     func setAudioUnitScaling(_ scaling: AUScaling, for slotID: UUID) {
-        auScalings[slotID.uuidString] = scaling == .automatic ? nil : scaling.rawValue
+        effectState.auScalings[slotID.uuidString] = scaling == .automatic ? nil : scaling.rawValue
     }
 
     /// Whether the interface is scaled at all (not shown at its own size): not when chosen, nor
@@ -223,15 +223,15 @@ extension RouterModel {
     /// is itself, so scaled its buttons would miss.
     func audioUnitScales(_ slotID: UUID) -> Bool {
         let scaling = audioUnitScaling(slotID)
-        return scaling != .ownSize && !(scaling == .automatic && remoteAudioUnits.contains(slotID))
+        return scaling != .ownSize && !(scaling == .automatic && effectState.remoteAudioUnits.contains(slotID))
     }
 
     /// Whether the effect's plugin can be loaded anew (`reloadPlugin`).
     func canReloadPlugin(_ slotID: UUID) -> Bool {
         #if AUDIO_UNITS
-        if effectNodes[slotID] is AUNode { return true }
+        if effectState.effectNodes[slotID] is AUNode { return true }
         #endif
-        return effectNodes[slotID] is JSFXNode
+        return effectState.effectNodes[slotID] is JSFXNode
     }
 
     /// Loads an effect's plugin anew with its current state – for a plugin whose interface got
@@ -239,16 +239,16 @@ extension RouterModel {
     /// it; the other places show the new one.
     func reloadPlugin(_ slotID: UUID) {
         #if AUDIO_UNITS
-        if effectNodes[slotID] is AUNode {
-            let windowOpen = jsfxGraphicsWindows[slotID] != nil
-            auReloads.remove(slotID)
+        if effectState.effectNodes[slotID] is AUNode {
+            let windowOpen = viewState.jsfxGraphicsWindows[slotID] != nil
+            effectState.auReloads.remove(slotID)
             if reloadAudioUnitForInterface(slotID, place: windowOpen ? "window" : "reload") {
-                auInterfaceOwners[slotID] = nil
+                effectState.auInterfaceOwners[slotID] = nil
             }
             return
         }
         #endif
-        if effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
+        if effectState.effectNodes[slotID] is JSFXNode { reloadJSFX(slotID) }
     }
 
     /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with
@@ -256,7 +256,7 @@ extension RouterModel {
     func captureJSFXStates() {
         capturingStates = true
         defer { capturingStates = false }
-        for (id, node) in effectNodes {
+        for (id, node) in effectState.effectNodes {
             guard let jsfx = node as? JSFXNode, let found = locateSlot(id),
                   let data = jsfx.savedState()?.data, !data.isEmpty, data != found.slot.jsfxData else { continue }
             updateSlot(id, in: found.pair) { $0.jsfxData = data }
@@ -265,8 +265,8 @@ extension RouterModel {
 
     /// Loads the plugin file again (e.g. after editing it in a text editor). Slider values stay.
     func reloadJSFX(_ slotID: UUID) {
-        effectNodes[slotID] = nil
-        failedJSFX[slotID] = nil
+        effectState.effectNodes[slotID] = nil
+        effectState.failedJSFX[slotID] = nil
         pushEffects()
     }
 
@@ -286,12 +286,12 @@ extension RouterModel {
     }
 #if JSFX
     func jsfxNode(for slot: EffectSlot, path: String, sliders: [Int: Double], sampleRate: Double) -> JSFXNode? {
-        if let node = effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
+        if let node = effectState.effectNodes[slot.id] as? JSFXNode, node.path == path, node.sampleRate == sampleRate {
             // Audio stopped: nothing would take the queued values, so set them right away.
-            node.setSliders(sliders, immediately: !isRunning)
+            node.setSliders(sliders, immediately: !audioState.isRunning)
             return node
         }
-        if let failed = failedJSFX[slot.id], failed.path == path, failed.sampleRate == sampleRate {
+        if let failed = effectState.failedJSFX[slot.id], failed.path == path, failed.sampleRate == sampleRate {
             return nil // already failed with this file; don't retry on every change
         }
         do {
@@ -299,12 +299,12 @@ extension RouterModel {
             // Its own saved data first (plugins like ReEQ keep their settings there), then the sliders.
             if let data = slot.jsfxData, !data.isEmpty { node.loadState(sliders: sliders, data: data) }
             node.setSliders(sliders, immediately: true) // not running yet: set them right away
-            jsfxErrors[slot.id] = nil
-            failedJSFX[slot.id] = nil
+            effectState.jsfxErrors[slot.id] = nil
+            effectState.failedJSFX[slot.id] = nil
             return node
         } catch {
-            jsfxErrors[slot.id] = error.localizedDescription
-            failedJSFX[slot.id] = (path, sampleRate)
+            effectState.jsfxErrors[slot.id] = error.localizedDescription
+            effectState.failedJSFX[slot.id] = (path, sampleRate)
             return nil
         }
     }
@@ -313,7 +313,7 @@ extension RouterModel {
     /// Whether a slot runs an Audio Unit right now (it then has its own window).
     func isRunningAudioUnit(_ slotID: UUID) -> Bool {
         #if AUDIO_UNITS
-        return effectNodes[slotID] is AUNode
+        return effectState.effectNodes[slotID] is AUNode
         #else
         return false
         #endif
@@ -329,7 +329,7 @@ extension RouterModel {
         capturingStates = true
         defer { capturingStates = false }
         let skipped = Set(defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? [])
-        for (id, node) in effectNodes {
+        for (id, node) in effectState.effectNodes {
             guard let au = node as? AUNode, !onlyChanged || au.hasUnsavedChanges else { continue }
             let name = "\(au.component.manufacturerName) \(au.component.name)"
             if quitting {

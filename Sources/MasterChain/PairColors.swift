@@ -74,7 +74,7 @@ struct PairColorDot: View {
             showsPicker.toggle()
         } label: {
             ZStack {
-                if model.colorCodePairs {
+                if model.audioState.colorCodePairs {
                     Circle().fill(model.pairColorValue(pair))
                     Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.5)
                 } else {
@@ -86,7 +86,7 @@ struct PairColorDot: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(model.colorCodePairs
+        .help(model.audioState.colorCodePairs
               ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
               : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
@@ -106,17 +106,17 @@ private struct PairColorPicker: View {
         VStack(alignment: .leading, spacing: 10) {
             (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
                 .font(.headline)
-            Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
+            Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
                 .toggleStyle(.checkbox)
-            Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
+            Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
                 .toggleStyle(.checkbox)
-                .disabled(!model.colorCodePairs)
+                .disabled(!model.audioState.colorCodePairs)
                 .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
             HStack(spacing: 8) {
                 ForEach(PairColor.allCases) { choice in
                     Button {
                         model.setPairColor(choice, for: pair)
-                        model.colorCodePairs = true
+                        model.audioState.colorCodePairs = true
                     } label: {
                         ZStack {
                             Circle().fill(choice.color)
@@ -134,7 +134,7 @@ private struct PairColorPicker: View {
             }
             HStack {
                 Button("Custom color…") {
-                    model.colorCodePairs = true
+                    model.audioState.colorCodePairs = true
                     model.chooseCustomPairColor(for: pair)
                     onDone()
                 }

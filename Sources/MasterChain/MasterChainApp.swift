@@ -12,7 +12,7 @@ struct MasterChainApp: App {
             ContentView()
                 .environment(model)
         } label: {
-            Image(systemName: model.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2")
+            Image(systemName: model.audioState.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2")
         }
         .menuBarExtraStyle(.window)
     }
@@ -119,7 +119,7 @@ struct ContentView: View {
                 Text("MasterChain").font(.headline)
                 Spacer()
                 Toggle("", isOn: Binding(
-                    get: { model.isRunning },
+                    get: { model.audioState.isRunning },
                     set: { $0 ? model.start() : model.stop() }
                 ))
                 .toggleStyle(.switch)
@@ -151,19 +151,19 @@ struct ContentView: View {
                 EffectsSummaryView()
             }
 
-            if model.systemOutputIsAggregate, model.captureDevice == nil {
+            if model.audioState.systemOutputIsAggregate, model.captureDevice == nil {
                 Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                if let suggestion = model.suggestedSystemOutput {
+                if let suggestion = model.audioState.suggestedSystemOutput {
                     Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
                         .controlSize(.small)
                 }
             }
 
-            if let error = model.errorMessage {
+            if let error = model.audioState.errorMessage {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.red)
@@ -225,7 +225,7 @@ struct EffectsSummaryView: View {
             ForEach(showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
                 pairHeader(pair)
                 if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
-                    switch model.menuEffectsMode {
+                    switch model.viewState.menuEffectsMode {
                     case .compact:
                         EmptyView()
                     case .list:
@@ -244,7 +244,7 @@ struct EffectsSummaryView: View {
             Text("Effects").font(.subheadline).foregroundStyle(.secondary)
             Spacer()
 
-            Picker("View", selection: Bindable(model).menuEffectsMode) {
+            Picker("View", selection: Bindable(model.viewState).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Image(systemName: mode.symbol)
                         .help(Text(mode.label))
@@ -313,16 +313,16 @@ struct EffectsSummaryView: View {
                 Button("Redo") { model.undoHistory?.redo() }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
                 Divider()
-                Toggle("Color by output pair", isOn: Bindable(model).colorCodePairs)
-                Toggle("Distinct colors automatically", isOn: Bindable(model).distinctColors)
-                    .disabled(!model.colorCodePairs)
+                Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
+                Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
+                    .disabled(!model.audioState.colorCodePairs)
                     .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
                 Button("Reset colors") { model.resetPairColors() }
-                    .disabled(!model.colorCodePairs)
+                    .disabled(!model.audioState.colorCodePairs)
                 Divider()
-                Toggle("Glass windows", isOn: Bindable(model).glassWindows)
+                Toggle("Glass windows", isOn: Bindable(model.viewState).glassWindows)
                     .help("Translucent backgrounds for the rack, effects and plugin windows")
-                Toggle("Reduce graphics load", isOn: Bindable(model).reduceGraphics)
+                Toggle("Reduce graphics load", isOn: Bindable(model.viewState).reduceGraphics)
                     .help("Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected.")
                 Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
                     .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
@@ -529,7 +529,7 @@ struct VolumeKeysView: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
                 .toggleStyle(.checkbox)
-            if model.needsAccessibilityPermission {
+            if model.audioState.needsAccessibilityPermission {
                 Text("MasterChain needs the Accessibility permission to use the volume keys.")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -629,7 +629,7 @@ struct RoutingView: View {
         let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
         return HStack(spacing: 0) {
             // The pair's color (when color coding is on).
-            if model.colorCodePairs {
+            if model.audioState.colorCodePairs {
                 PairColorBar(pair: pair, width: 4)
                     .padding(.trailing, 6)
             }
@@ -787,9 +787,9 @@ struct ScenesMenu: View {
             }
             .help("What this audio interface starts with: the last state, or a saved scene with everything (it takes precedence over the pairs' launch chains)")
             Divider()
-            Toggle("Save and load window layout with scenes", isOn: Bindable(model).sceneIncludesWindows)
+            Toggle("Save and load window layout with scenes", isOn: Bindable(model.viewState).sceneIncludesWindows)
                 .help("Open FX, EQ and rack windows with their positions, sizes and placements")
-            Toggle("Save and load display settings with scenes", isOn: Bindable(model).sceneIncludesDisplay)
+            Toggle("Save and load display settings with scenes", isOn: Bindable(model.viewState).sceneIncludesDisplay)
                 .help("Glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu view")
             Divider()
             Button("Show scenes folder") { model.revealScenesFolder() }
@@ -821,7 +821,7 @@ struct StereoMixCapturePicker: View {
                 Text("– device not connected –").tag(model.captureUID)
             }
             Divider()
-            ForEach(model.devices) { device in
+            ForEach(model.audioState.devices) { device in
                 Text(device.name).tag(device.uid)
             }
         } label: {

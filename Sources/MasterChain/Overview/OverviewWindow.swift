@@ -93,7 +93,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
             WindowGlass.install(in: window, tint: nil)
         } else {
             window.styleMask.remove(.fullSizeContentView)
-            let glass: Bool = model?.glassWindows ?? false
+            let glass: Bool = model?.viewState.glassWindows ?? false
             if !glass {
                 WindowGlass.remove(from: window)
                 window.backgroundColor = .windowBackgroundColor

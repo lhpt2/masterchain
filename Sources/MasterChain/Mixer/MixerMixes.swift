@@ -177,13 +177,13 @@ struct DockToggle: View {
 
     var body: some View {
         Button {
-            model.mixerDocksDefaultMix.toggle()
+            model.mixerState.mixerDocksDefaultMix.toggle()
         } label: {
-            Image(systemName: model.mixerDocksDefaultMix ? "pin.fill" : "pin")
+            Image(systemName: model.mixerState.mixerDocksDefaultMix ? "pin.fill" : "pin")
                 .font(.caption2)
         }
         .buttonStyle(.borderless)
-        .help(model.mixerDocksDefaultMix ? Text("Docked on the mixer's left (click: among the other mixes)")
+        .help(model.mixerState.mixerDocksDefaultMix ? Text("Docked on the mixer's left (click: among the other mixes)")
                                          : Text("Among the other mixes (click: dock it on the mixer's left)"))
     }
 }
@@ -214,7 +214,7 @@ struct CaptureSourceMenu: View {
             item(model.systemOutputName.map { String(localized: "System output (\($0))") } ?? String(localized: "System output"), uid: "")
             item(String(localized: "All interfaces (every app, wherever it plays)"), uid: RouterModel.captureAllDevices)
             Divider()
-            ForEach(model.devices) { device in item(device.name, uid: device.uid) }
+            ForEach(model.audioState.devices) { device in item(device.name, uid: device.uid) }
         } label: {
             Text(title).font(.callout)
         }

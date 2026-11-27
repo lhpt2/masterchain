@@ -58,7 +58,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         glassObserver = ModelObservation.applying { [weak self, weak model] in
             guard let self else { return }
             // (The glass and title bar settings are read from the defaults: followed here.)
-            _ = (model?.glassWindows, model?.minimalTitleBars)
+            _ = (model?.viewState.glassWindows, model?.minimalTitleBars)
             PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
             // A source's name, or the mixes its own chain is in, may have changed.
             if self.sourceChain != nil { self.updateTitle() }

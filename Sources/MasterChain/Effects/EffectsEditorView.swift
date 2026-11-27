@@ -198,7 +198,7 @@ struct EffectsEditorView: View {
                     if chain.isEmpty {
                         VStack(spacing: 4) {
                             Text("No effects in this chain yet.")
-                            Text("Choose one in the browser on the left (double-click), or drag one here.")
+                            Text("Add one with ＋ (the plugin browser), or drag one here from another chain.")
                                 .font(.caption)
                         }
                         .foregroundStyle(.secondary)

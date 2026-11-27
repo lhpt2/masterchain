@@ -168,13 +168,20 @@ struct EffectsEditorView: View {
                     }
                 }
             }
-            if !model.mixSources.isEmpty {
+            let sources = model.mixSources.indices.filter { model.mixSources[$0].kind != .others }
+            if !sources.isEmpty {
                 Section("Mixer sources") {
-                    ForEach(model.mixSources.indices, id: \.self) { index in
+                    ForEach(sources, id: \.self) { index in
                         let chain = model.sourceChain(index)
                         chainButton(chain, title: model.pairLabel(chain))
                     }
                 }
+            }
+            // Everything else (what plays in no mix of its own): not one source – apart, last.
+            if let others = model.mixSources.firstIndex(where: { $0.kind == .others }) {
+                Divider()
+                let chain = model.sourceChain(others)
+                chainButton(chain, title: model.pairLabel(chain))
             }
         } label: {
             Label("Mixes & sources", systemImage: "square.stack.3d.up")

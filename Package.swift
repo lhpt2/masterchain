@@ -7,10 +7,10 @@ import PackageDescription
 /// - `graphics`: JSFX with graphics, no Audio Units (their files aren't built).
 /// - `basic`: JSFX without their graphics, no Audio Units.
 let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
-let auFiles = ["AUNode.swift", "AUViews.swift", "AUWindow.swift"]
+let auFiles = ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"]
 let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = {
     switch edition {
-    case "basic": return (auFiles + ["JSFXGraphicsView.swift"], [.define("JSFX")])
+    case "basic": return (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
     case "graphics": return (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
     default: return ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")])
     }

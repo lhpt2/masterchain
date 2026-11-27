@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- The app's sources in folders by subject: `Model/`, `Audio/`, `Plugins/`, `Windows/`, `System/`
+  (beside `Mixer/`, `Overview/`, `Settings/`, `MenuBar/`).
 - The EQ's curve and the volume sliders' gain come from the Rust foundation (`mc_eq_curve`,
   `mc_volume_gain`): the filters drawn are the ones that run; the Swift copy of the filter math
   (biquads, sections, response) is gone. The Swift tests call a function the cleanup had removed

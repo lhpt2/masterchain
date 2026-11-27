@@ -128,6 +128,7 @@ struct EffectsEditorView: View {
                 }
             }
             .pickerStyle(.segmented)
+            ChainLatencyBadge(chainIndex: selection.pair)
             // The input mixer's sources (applications, inputs) with their chains.
             if !model.mixSources.isEmpty {
                 let current = model.sourceIndex(ofChain: selection.pair)

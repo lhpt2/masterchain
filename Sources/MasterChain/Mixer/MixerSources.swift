@@ -202,6 +202,7 @@ struct StripFXList<Link: View>: View {
                 Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 link()
                 Spacer(minLength: 0)
+                if let chainIndex { ChainLatencyBadge(chainIndex: chainIndex) }
                 #if !MINIMAL
                 Button(action: onRack) {
                     Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)

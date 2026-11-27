@@ -205,6 +205,17 @@ extension RouterModel {
         if used != all { eqProfiles.removeAll { !used.contains($0.id) } }
     }
 
+    /// The delay a chain's effects add (lookahead, linear phase …) in ms; 0 while it is bypassed.
+    func chainLatencyMS(_ chainIndex: Int) -> Double {
+        let rate = router.sampleRate
+        guard rate > 0, !isChainBypassed(chainIndex) else { return 0 }
+        var frames = 0
+        for slot in chain(for: chainIndex) where !slot.bypassed {
+            frames += effectState.effectNodes[slot.id]?.latencyFrames(sampleRate: rate) ?? 0
+        }
+        return Double(frames) / rate * 1000
+    }
+
     func isChainBypassed(_ pair: Int) -> Bool {
         if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).bypassed }
         return pair < chainBypassed.count && chainBypassed[pair]

@@ -65,7 +65,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]
         case .scenes: ["scene", "layout", "display", "folder", "szene", "ordner", "anzeige"]
-        case .advanced: ["diagnosis", "processes", "restart", "reset", "diagnose", "prozesse", "neustart", "zurücksetzen"]
+        case .advanced: ["diagnosis", "processes", "restart", "reset", "diagnose", "prozesse", "neustart", "zurücksetzen", "export", "import"]
         }
     }
 }
@@ -239,7 +239,6 @@ private struct AudioSettings: View {
                     .disabled(devices.count >= MasterChainDevices.count)
                 Button("Add a MasterChain device") { model.addMasterChainDevice() }
                     .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
-                Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
             }
             Text("Rename and remove them in the mixer's menu “MasterChain devices”.")
                 .font(.caption)
@@ -423,9 +422,6 @@ private struct RackSettings: View {
     @Environment(RouterModel.self) private var model
 
     var body: some View {
-        Section("Single views") {
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model).rackWindowsWithChains)
-        }
         Section("Windows") {
             Toggle("Glass windows", isOn: Bindable(model).glassWindows)
             Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
@@ -481,14 +477,8 @@ private struct AdvancedSettings: View {
                 model.start()
             }
             .disabled(!model.isRunning)
-        }
-        Section("Windows") {
-            Button("Effects window…") { model.showEffectsEditor() }
-            Button("Input mixer…") { model.showMixer() }
-            Button("Audio graph…") { model.showGraph() }
-            Button("Routing matrix…") { model.showRoutingMatrix() }
-            Button("Rules for applications…") { model.showRules() }
-            Button("Overview…") { model.showOverview() }
+            Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
+                .help("Removes MasterChain's devices and creates them again (when applications no longer find them)")
         }
     }
 }
@@ -517,7 +507,7 @@ struct SettingsEntry: Identifiable {
             titles.map { SettingsEntry(title: String(localized: $0), category: category) }
         }
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
-            + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device", "Make all MasterChain devices anew"])
+            + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 4 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["New applications go to", "Dock that mix on the mixer's left", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
@@ -527,11 +517,10 @@ struct SettingsEntry: Identifiable {
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
                                 "Save and restore the chain's single view (window, layout)", "At launch (this interface)", "Show chains folder"])
-            + entries(.racks, ["Save and restore the chain's single view (window, layout)",
-                               "Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
+            + entries(.racks, ["Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
             + entries(.audio, ["Real-time mode", "Buffer"])
-            + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Effects window…", "Input mixer…"])
+            + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Make all MasterChain devices anew"])
     }
 }
 

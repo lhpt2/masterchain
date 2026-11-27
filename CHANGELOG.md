@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Settings tidied: no second "Windows" section (the window buttons under Advanced went – the
+  menu opens them), the chain's single view only once (Chains & presets), "Make all MasterChain
+  devices anew" under Advanced.
 - Loudness meters (EBU R 128, K-weighted, in the shared engine): mixes and outputs show their
   short-term loudness (3 s) in LUFS below their faders, the momentary one (400 ms) in its
   tooltip (Settings → Mixer turns it off).

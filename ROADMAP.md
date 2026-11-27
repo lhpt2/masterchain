@@ -11,6 +11,13 @@
 
 ## Both
 
+- **Rust as the only source of the file formats** – REAPER preset libraries are read and written
+  by the Rust foundation only (`mc_rpl_parse`/`mc_rpl_serialize`); the Swift side keeps the
+  values. Next, the same way: the EQ's curves (`GraphicEQ.swift` ↔ `core/src/eq.rs`), volume
+  steps (`Volume.swift` ↔ `volume.rs`), then chain files and scenes (`ChainPreset`,
+  `MasterChainScene` ↔ `chain.rs`, `scene.rs`: their values crossing as JSON, read with
+  `JSONDecoder`, so the Rust side decides what a file holds and how older ones are read). The
+  fixtures in `Tests/Fixtures` keep both sides honest until the Swift parsers are gone.
 - **CLAP plugins** – a host in the shared engine (C ABI, e.g. the `clack` crate): the same on
   macOS and Linux. First audio, parameters, state and latency (controls as sliders), then the
   plugins' own interfaces (NSView on the Mac, X11 on Linux) and their main-thread callbacks.

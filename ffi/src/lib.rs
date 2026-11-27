@@ -10,11 +10,13 @@ mod chains;
 mod engine;
 mod eq;
 mod jsfx;
+mod rpl;
 
 pub use chains::*;
 pub use engine::*;
 pub use eq::*;
 pub use jsfx::*;
+pub use rpl::*;
 
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};

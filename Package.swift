@@ -45,8 +45,10 @@ let package = Package(
             linkerSettings: rustLinking
         ),
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
+        // File formats the Rust foundation has come from it (REAPER preset libraries so far).
         .target(
             name: "MasterChainCore",
+            dependencies: ["MasterChainRust"],
             path: "Sources/MasterChainCore"
         ),
         .executableTarget(
@@ -66,7 +68,8 @@ let package = Package(
         .testTarget(
             name: "MasterChainCoreTests",
             dependencies: ["MasterChainCore"],
-            path: "Tests/MasterChainCoreTests"
+            path: "Tests/MasterChainCoreTests",
+            linkerSettings: rustLinking
         ),
         // The Rust foundation against the Swift code it replaces: same input, same output.
         .testTarget(

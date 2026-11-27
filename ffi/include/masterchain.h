@@ -232,6 +232,16 @@ typedef struct McJsfx McJsfx;
  * MIDI only, instrument. Sorted by folder and name. Free with mc_string_free; NULL on failure. */
 char *mc_jsfx_scan(const char *folders, size_t max_files);
 
+/* REAPER preset libraries (.rpl), read and written here only. Their values cross as text, one
+ * line each: the library's name, then per preset its sliders ("index=value", separated by
+ * spaces), a tab, its name. Both return a string to free with mc_string_free, NULL on failure. */
+
+/* A library's values, from the file's text (NULL: not a library). */
+char *mc_rpl_parse(const char *text);
+
+/* A library's file text, from its values. */
+char *mc_rpl_serialize(const char *values);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

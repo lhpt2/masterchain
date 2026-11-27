@@ -20,16 +20,12 @@ final class RPLTests: XCTestCase {
         XCTAssertEqual(bank.presets.map(\.name), ["B"])
     }
 
-    func testBlobLayoutMatchesYSFX() {
-        // 64 values, the name, then 192 more; missing sliders are "-"; NUL at the end.
-        let blob = RPL.blob(for: RPL.Preset(name: "My EQ", sliders: [0: 1.5, 64: 2]))
-        XCTAssertEqual(blob.last, 0)
-        let fields = RPL.tokenize(String(decoding: blob.dropLast(), as: UTF8.self))
-        XCTAssertEqual(fields.count, 257)
-        XCTAssertEqual(fields[0], "1.5")
-        XCTAssertEqual(fields[1], "-")
-        XCTAssertEqual(fields[64], "My EQ")
-        XCTAssertEqual(fields[65], "2")
+    func testValuesCrossToRust() {
+        // The text the values cross as (see mc_rpl_parse): sliders, a tab, the name.
+        let bank = RPL.Bank(name: "JS: x", presets: [RPL.Preset(name: "My\tEQ", sliders: [64: 2, 0: 1.5]), RPL.Preset(name: "Empty", sliders: [:])])
+        XCTAssertEqual(RPL.encode(bank), "JS: x\n0=1.5 64=2.0\tMy EQ\n\tEmpty")
+        XCTAssertEqual(RPL.decode(RPL.encode(bank))?.presets[0].sliders, [0: 1.5, 64: 2])
+        XCTAssertNil(RPL.decode("JS: x\nno tab"))
     }
 
     func testReadsREAPERStyleLibrary() {
@@ -56,13 +52,6 @@ final class RPLTests: XCTestCase {
     func testNotALibrary() {
         XCTAssertNil(RPL.parse("hello"))
         XCTAssertNil(RPL.parse(""))
-    }
-
-    func testNumbers() {
-        XCTAssertEqual(RPL.number(1), "1")
-        XCTAssertEqual(RPL.number(-0.5), "-0.5")
-        XCTAssertEqual(RPL.number(1.41), "1.41")
-        XCTAssertEqual(RPL.number(-0.0), "0")
     }
 
     func testEQPresetSurvivesTheFile() {

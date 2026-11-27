@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- REAPER preset libraries (`.rpl`: EQ and JSFX presets) are read and written by the Rust
+  foundation only (`masterchain_core::rpl`, as on Linux) – `RPL.swift` keeps the values (about 70
+  lines of the parser and writer gone). `MasterChainCore` now links the Rust foundation.
 - The audio router's setup (taps, aggregate device) and format handling (buffer size, sample
   rate, format changes) in extensions of their own (`StereoRouter+Setup`, `+Format`); the
   real-time path stays in `StereoRouter.swift`.

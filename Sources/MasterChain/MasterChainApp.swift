@@ -140,8 +140,7 @@ struct ContentView: View {
 
             if let device = model.selectedDevice {
                 RoutingView(device: device)
-                Divider()
-                VolumeView()
+                VolumeKeysView()
                 Divider()
                 EffectsSummaryView()
             }
@@ -167,10 +166,10 @@ struct ContentView: View {
 
             Divider()
 
-            Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
-                .toggleStyle(.checkbox)
-
+            // One row: launching at login and the app's buttons.
             HStack {
+                Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
+                    .toggleStyle(.checkbox)
                 Button("Refresh devices") { model.refreshDevices() }
                 Spacer()
                 Button("About") { AboutWindow.show() }
@@ -468,71 +467,71 @@ private struct MenuSinglePlugin: View {
 }
 
 /// Volume slider, mute and "follows volume keys" switch per output pair.
-struct VolumeView: View {
+/// A pair's volume in its card in the menu: mute, the level, its value, whether the volume keys
+/// change it.
+struct PairVolumeControls: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    let pair: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Volume").font(.subheadline).foregroundStyle(.secondary)
-
-            ForEach(showsAll ? model.activePairs : Array(model.activePairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
-                let volume = model.volume(for: pair)
-                HStack(spacing: 8) {
-                    PairColorDot(pair: pair)
-                    Text(model.pairLabel(pair))
-                        .monospacedDigit()
-                        .frame(width: 40, alignment: .leading)
-
-                    Button {
-                        model.updateVolume(for: pair) { $0.muted.toggle() }
-                    } label: {
-                        Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .frame(width: 20)
-                            .foregroundStyle(volume.muted ? Color.red : Color.primary)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(volume.muted ? Text("Unmute") : Text("Mute"))
-
-                    Slider(value: Binding(
-                        get: { volume.level },
-                        set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
-                    ), in: 0...1)
-                    .disabled(volume.muted)
-                    .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
-
-                    Text("\(Int((volume.level * 100).rounded()))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 38, alignment: .trailing)
-
-                    Toggle(isOn: Binding(
-                        get: { volume.followsVolumeKeys },
-                        set: { follows in model.updateVolume(for: pair) { $0.followsVolumeKeys = follows } }
-                    )) {
-                        Image(systemName: "keyboard")
-                    }
-                    .toggleStyle(.button)
-                    .disabled(!model.volumeKeysEnabled)
-                    .help("Control this pair with the volume keys")
-                }
+        let volume = model.volume(for: pair)
+        HStack(spacing: 6) {
+            Button {
+                model.updateVolume(for: pair) { $0.muted.toggle() }
+            } label: {
+                Image(systemName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .frame(width: 20)
+                    .foregroundStyle(volume.muted ? Color.red : Color.primary)
             }
+            .buttonStyle(.borderless)
+            .help(volume.muted ? Text("Unmute") : Text("Mute"))
 
-            Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
-                .toggleStyle(.checkbox)
+            Slider(value: Binding(
+                get: { volume.level },
+                set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
+            ), in: 0...1)
+            .controlSize(.small)
+            .disabled(volume.muted)
+            .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
 
-            if model.needsAccessibilityPermission {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MasterChain needs the Accessibility permission to use the volume keys.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Accessibility settings") { model.openAccessibilitySettings() }
-                        .controlSize(.small)
+            Text("\(Int((volume.level * 100).rounded()))%")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
+
+            if model.volumeKeysEnabled {
+                Toggle(isOn: Binding(
+                    get: { volume.followsVolumeKeys },
+                    set: { follows in model.updateVolume(for: pair) { $0.followsVolumeKeys = follows } }
+                )) {
+                    Image(systemName: "keyboard")
                 }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Control this pair with the volume keys")
             }
         }
-        .onAppear { model.ensureRoutes() }
+    }
+}
+
+/// Below the outputs: whether the volume keys control MasterChain (each pair's own switch is in
+/// its card).
+struct VolumeKeysView: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
+                .toggleStyle(.checkbox)
+            if model.needsAccessibilityPermission {
+                Text("MasterChain needs the Accessibility permission to use the volume keys.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open Accessibility settings") { model.openAccessibilitySettings() }
+                    .controlSize(.small)
+            }
+        }
     }
 }
 
@@ -647,16 +646,19 @@ struct RoutingView: View {
                 }
                 // A small output matrix, wide and low: the pair's channels down, the stereo mix
                 // and the first mixes across (all of them in the routing matrix).
-                HStack(alignment: .bottom, spacing: 6) {
+                // Beside it (where there is room): the pair's volume.
+                HStack(alignment: .center, spacing: 10) {
                     OutputMatrix(channels: channels.first!..<(channels.last! + 1),
                                  mixes: Array(0..<min(model.inputMixes.count, Self.mixesInMenu)),
-                                 cell: 22, labelWidth: 44, showsHeader: false, transposed: true)
-                    Spacer(minLength: 0)
+                                 cell: 22, labelWidth: 36, showsHeader: false, transposed: true)
                     if model.inputMixes.count > Self.mixesInMenu {
                         Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
                             .buttonStyle(.borderless)
                             .font(.caption)
                     }
+                    Spacer(minLength: 0)
+                    PairVolumeControls(pair: pair)
+                        .frame(maxWidth: 230)
                 }
             }
         }

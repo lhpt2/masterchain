@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Menu: each output pair's volume (mute, level, volume keys) beside its routing in its card,
+  instead of a list of its own below; "Launch at login" in one row with the buttons.
 - Builds: a release compiles the Swift files in parallel and incrementally by default
   (`SWIFT_WMO=0`; `SWIFT_WMO=1` for the whole-module build as before).
 - The menu shows at most 3 output pairs (routing, volumes, effects); "Show all outputs" shows the

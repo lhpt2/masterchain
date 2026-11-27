@@ -156,12 +156,32 @@ extension RouterModel {
 
     /// The mix new applications go to (the stereo mix when the one chosen is gone).
     var defaultMix: UUID {
-        defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? inputMixes.first?.id ?? UUID()
+        newAppMixes.first ?? UUID()
     }
 
-    /// The main mixes: the mixes that play everything else (what plays in no mix of its own, as
-    /// it is: no strip, unity gain) and that applications without a rule arrive in – one at
-    /// least; "Everything else" can be routed into several (input matrix, a mix's menu).
+    /// The mixes applications that start playing (without a rule) arrive in, in the mixer's
+    /// order – one at least (the stored choice, else the first mix).
+    var newAppMixes: [UUID] {
+        let chosen = Set(mixerState.newAppMixIDs.isEmpty ? defaultMixID.map { [$0] } ?? [] : mixerState.newAppMixIDs)
+        let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
+        return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+    }
+
+    func isNewAppMix(_ id: UUID) -> Bool { newAppMixes.contains(id) }
+
+    /// New applications into a mix too, or not any more (not out of the last one).
+    func setNewAppMix(_ id: UUID, _ on: Bool) {
+        var ids = Set(newAppMixes)
+        if on { ids.insert(id) } else {
+            guard ids.count > 1 else { return }
+            ids.remove(id)
+        }
+        mixerState.newAppMixIDs = inputMixes.map(\.id).filter { ids.contains($0) }
+    }
+
+    /// The mixes that play everything else (what plays in no mix of its own, as it is: no strip,
+    /// unity gain) – one at least; "Everything else" can be routed into several (input matrix, a
+    /// mix's menu). Where new applications arrive is chosen apart (`newAppMixes`).
     var mainMixes: [UUID] {
         inputMixes.filter { $0.sources.contains { $0.kind == .others } }.map(\.id)
     }
@@ -182,20 +202,15 @@ extension RouterModel {
         ensureMainMix()
     }
 
-    /// There is always a mix, and one main mix at least; `defaultMix` (the first place the
-    /// mixer docks, the rules' "all other applications") is one of the main mixes.
+    /// There is always a mix, and everything else plays in one at least.
     func ensureMainMix() {
         guard mixerState.mixesLoaded, !mixerState.ensuringMainMix else { return }
         mixerState.ensuringMainMix = true
         defer { mixerState.ensuringMainMix = false }
         // The first one plays on all outputs.
         if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
-        let mains = mainMixes
-        if mains.isEmpty {
+        if mainMixes.isEmpty {
             updateMix(defaultMix) { $0.sources.insert(MixSource(kind: .others), at: 0) }
-        } else if !mains.contains(defaultMix), let first = mains.first {
-            mixerState.defaultMixID = first
-            defaults.set(first.uuidString, forKey: Keys.defaultMixID)
         }
     }
 
@@ -205,10 +220,10 @@ extension RouterModel {
     }
 
 
-    /// Applications that started playing (in no mix, without a rule) go to every main mix –
-    /// once per launch (taken out there, they play in the main mixes as everything else does).
+    /// Applications that started playing (in no mix, without a rule) go to every mix chosen for
+    /// them – once per launch (taken out there, they play where everything else plays).
     func routeNewApps() {
-        let targets = mainMixes
+        let targets = newAppMixes
         guard !targets.isEmpty else { return }
         let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
         for source in appsInNoMix() {

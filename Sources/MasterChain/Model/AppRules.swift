@@ -133,15 +133,8 @@ struct AppRulesView: View {
                 Text("All other applications")
                     .fontWeight(.semibold)
                     .frame(width: 180, alignment: .leading)
-                Picker("", selection: Binding(get: { model.defaultMix },
-                                              set: { model.defaultMixID = $0 })) {
-                    ForEach(model.mixerOrder, id: \.self) { id in
-                        Text(String(localized: "Into “\(model.displayName(ofMix: id))”")).tag(id)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 240)
-                .help("The main mix: applications that start playing without a rule of their own come here (also in Settings → Mixer)")
+                NewAppMixesMenu(prefix: String(localized: "Into"))
+                    .frame(width: 240, alignment: .leading)
                 Spacer()
             }
             .padding(8)

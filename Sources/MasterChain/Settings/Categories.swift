@@ -49,13 +49,11 @@ struct MixerSettings: View {
 
     var body: some View {
         Section("Mixer") {
-            Picker("New applications go to", selection: Binding(get: { model.defaultMix },
-                                                                 set: { model.defaultMixID = $0 })) {
-                ForEach(model.mixerOrder, id: \.self) { id in
-                    Text(model.displayName(ofMix: id)).tag(id)
-                }
+            LabeledContent("New applications go to") {
+                NewAppMixesMenu()
+                    .fixedSize()
             }
-            Text("The main mix: applications that start playing without a rule of their own arrive there (also in the rules window). Where they come from (system output, all interfaces, a device) shows below its name.")
+            Text("Applications that start playing without a rule of their own arrive in these mixes – several can be chosen (also in the rules window). Where they come from (system output, all interfaces, a device) shows below the first one's name. Where everything else plays (what plays in no mix of its own) is set in the input matrix.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Dock that mix on the mixer's left", isOn: Bindable(model.mixerState).mixerDocksDefaultMix)

@@ -203,6 +203,11 @@ final class MixerState {
     var invertedSources: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.invertedSources) ?? [])
     var sourceChains: [SourceChain] = []
     var defaultMixID: UUID? = UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init)
+    /// The mixes applications that start playing (without a rule of their own) arrive in – one
+    /// strip in each; empty: `defaultMixID`'s.
+    var newAppMixIDs: [UUID] = (UserDefaults.standard.stringArray(forKey: Keys.newAppMixIDs) ?? []).compactMap(UUID.init) {
+        didSet { UserDefaults.standard.set(newAppMixIDs.map(\.uuidString), forKey: Keys.newAppMixIDs) }
+    }
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
     var mixerShowsLoudness: Bool = Stored.bool(Keys.mixerShowsLoudness, true) {
         didSet { UserDefaults.standard.set(mixerShowsLoudness, forKey: Keys.mixerShowsLoudness) }

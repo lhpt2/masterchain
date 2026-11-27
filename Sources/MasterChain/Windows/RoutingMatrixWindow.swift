@@ -193,8 +193,8 @@ struct InputMatrix: View {
     private func cellHelp(_ kind: MixSource.Kind, mix: String, on: Bool, feedback: Bool, lastMain: Bool) -> Text {
         if lastMain { return Text("Everything else plays in one mix at least – route it into another mix first") }
         if kind == .others {
-            return on ? Text("Everything else (applications in no mix of their own) plays in \(mix), and new applications arrive there – click: out")
-                      : Text("Everything else (applications in no mix of their own) into \(mix) as well – new applications arrive there too")
+            return on ? Text("Everything else (what plays in no mix of its own) plays in \(mix) – click: out")
+                      : Text("Everything else (what plays in no mix of its own) into \(mix) as well")
         }
         if feedback { return on ? Text("In \(mix), silent: it would feed back – click: out") : Text("Would feed back into MasterChain") }
         return on ? Text("In \(mix) – click: out") : Text("Into \(mix)")
@@ -432,17 +432,17 @@ struct OutputMatrix: View {
     }
 }
 
-/// Marks the main mix (where applications without a rule arrive).
+/// Marks the mixes applications without a rule arrive in.
 struct FirstContactBadge: View {
     @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {
-        if model.isMainMix(mix) {
+        if model.isNewAppMix(mix) {
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 9))
                 .foregroundStyle(.secondary)
-                .help("Main mix: everything else plays here, applications without a rule arrive here")
+                .help("Applications that start playing without a rule arrive here")
         }
     }
 }

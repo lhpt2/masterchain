@@ -342,7 +342,7 @@ private struct MixNode: View {
     @State private var targeted = false
 
     /// The main mix (applications arrive here, everything else plays here).
-    private var isMain: Bool { model.isMainMix(mix.id) }
+    private var isMain: Bool { model.isNewAppMix(mix.id) }
 
     private func renameMix() {
         if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {

@@ -910,8 +910,8 @@ final class RouterModel {
         set {
             mixerState.defaultMixID = newValue
             defaults.set(mixerState.defaultMixID?.uuidString, forKey: Keys.defaultMixID)
-            // It plays everything else too (a main mix); the other main mixes stay.
-            if let newValue { setMainMix(newValue, true) } else { ensureMainMix() }
+            // New applications come here (and only here).
+            mixerState.newAppMixIDs = newValue.map { [$0] } ?? []
         }
     }
 

@@ -25,7 +25,7 @@ struct MixGroup: View {
                         SourceStrip(mix: mix, source: source)
                     }
                     // No sources yet: the add strip, wider, says how they get here.
-                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isMainMix(mix.id)
+                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
                         ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
                         : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
                 }
@@ -86,11 +86,11 @@ struct MixStrip: View {
             // come from); the others just marked.
             if model.defaultMix == mix.id {
                 NewAppsHeader()
-            } else if model.isMainMix(mix.id) {
-                Label("Main mix", systemImage: "tray.and.arrow.down.fill")
+            } else if model.isNewAppMix(mix.id) {
+                Label("New applications", systemImage: "tray.and.arrow.down.fill")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .help("Everything else plays here too, and applications without a rule arrive here too")
+                    .help("Applications that start playing without a rule arrive here too")
             }
 
             MixFXList(mix: mix)
@@ -201,22 +201,54 @@ struct DockToggle: View {
     }
 }
 
-/// "Everything else plays here" for a mix (in its menu): a main mix – what plays in no mix of
-/// its own plays here, and applications without a rule arrive here. Several mixes can be; the
-/// last one stays.
+/// In a mix's menu: whether new applications arrive here, and whether everything else plays
+/// here (each can be several mixes; the last one stays).
 struct DefaultMixToggle: View {
     @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {
-        let on = model.isMainMix(mix)
+        let arrives = model.isNewAppMix(mix)
         Button {
-            model.setMainMix(mix, !on)
+            model.setNewAppMix(mix, !arrives)
         } label: {
-            if on { Label("Everything else plays here, new applications come here", systemImage: "checkmark") }
-            else { Text("Everything else plays here, new applications come here") }
+            if arrives { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
         }
-        .disabled(on && model.mainMixes.count <= 1)
+        .disabled(arrives && model.newAppMixes.count <= 1)
+        let plays = model.isMainMix(mix)
+        Button {
+            model.setMainMix(mix, !plays)
+        } label: {
+            if plays { Label("Everything else plays here", systemImage: "checkmark") } else { Text("Everything else plays here") }
+        }
+        .disabled(plays && model.mainMixes.count <= 1)
+    }
+}
+
+/// Where new applications go, as a menu of the mixes (several can be chosen; one stays).
+struct NewAppMixesMenu: View {
+    @Environment(RouterModel.self) private var model
+    var prefix: String? = nil
+
+    var body: some View {
+        let chosen = model.newAppMixes
+        Menu {
+            ForEach(model.mixerOrder, id: \.self) { id in
+                let on = chosen.contains(id)
+                Button {
+                    model.setNewAppMix(id, !on)
+                } label: {
+                    if on { Label(model.displayName(ofMix: id), systemImage: "checkmark") } else { Text(model.displayName(ofMix: id)) }
+                }
+                .disabled(on && chosen.count <= 1)
+            }
+        } label: {
+            let names = chosen.map { model.displayName(ofMix: $0) }.joined(separator: ", ")
+            Text(prefix.map { "\($0) \(names)" } ?? names)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .help("The mixes applications that start playing without a rule arrive in (one strip in each, the same chain) – several can be chosen")
     }
 }
 

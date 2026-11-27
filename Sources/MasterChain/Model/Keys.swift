@@ -17,6 +17,7 @@ enum Keys {
     static let colorCodePairs = "colorCodePairs"
     static let currentStates = "currentStatesByDevice"
     static let defaultMixID = "defaultMixID"
+    static let newAppMixIDs = "newAppMixIDs"
     static let device = "outputDeviceUID"
     static let distinctColors = "distinctColors"
     static let dockQuitBehavior = "dockQuitBehavior"

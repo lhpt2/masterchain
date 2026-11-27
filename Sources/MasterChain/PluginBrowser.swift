@@ -28,7 +28,7 @@ private struct PluginRow: Identifiable {
 /// Plugin browser like REAPER's: all formats in one list (the built-in EQ, JSFX plugins, Audio
 /// Units), with categories on the left, search, and the JSFX folder settings.
 struct PluginBrowser: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mode: JSFXBrowserMode
     let onPick: (PluginChoice) -> Void
     let onCancel: () -> Void
@@ -192,11 +192,11 @@ struct PluginBrowser: View {
                         .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
                     #endif
                     if Features.jsfx, !Features.jsfxGraphics {
-                        Toggle("Hide plugins that need graphics", isOn: $model.hideGraphicsOnlyJSFX)
+                        Toggle("Hide plugins that need graphics", isOn: Bindable(model).hideGraphicsOnlyJSFX)
                             .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
                     }
                     if Features.jsfx {
-                        Toggle("Only audio effects", isOn: $model.hideNonAudioJSFX)
+                        Toggle("Only audio effects", isOn: Bindable(model).hideNonAudioJSFX)
                             .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
                     }
                 }

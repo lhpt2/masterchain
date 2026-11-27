@@ -29,7 +29,7 @@ final class InputMixerWindow: NSObject, NSWindowDelegate {
         self.model = model
         model.setMixerVisible(true)
         if window == nil {
-            let hosting = NSHostingController(rootView: InputMixerView().environmentObject(model))
+            let hosting = NSHostingController(rootView: InputMixerView().environment(model))
             hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "Input Mixer")
@@ -95,7 +95,7 @@ func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterMode
 }
 
 struct InputMixerView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
     @State private var showsProcesses = false
     /// In the overview: as high as the part it is given (its own window has a smallest size).
@@ -177,7 +177,7 @@ struct InputMixerView: View {
                     .help("Applications in a mix play only through it; what plays in no other mix plays in the main mix. Applications without a rule arrive in the main mix (marked, Settings → Mixer, rules). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own.")
                 // The less used options.
                 Menu {
-                    Toggle("Show the outputs as strips", isOn: $model.mixerShowsOutputs)
+                    Toggle("Show the outputs as strips", isOn: Bindable(model).mixerShowsOutputs)
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
                     Button("Graph…") { model.showGraph() }
@@ -237,7 +237,7 @@ struct InputMixerView: View {
         .frame(minWidth: embedded ? 0 : 520, maxWidth: .infinity, minHeight: embedded ? 0 : 440, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $showsProcesses) {
             AudioProcessesView { showsProcesses = false }
-                .environmentObject(model)
+                .environment(model)
         }
     }
 }
@@ -263,7 +263,7 @@ extension InputMixerView {
 /// play or record right now (e.g. to see whether a browser plays each site in a process of its
 /// own). Updated every second; can be copied as text.
 private struct AudioProcessesView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let onClose: () -> Void
     @State private var onlyActive = false
 
@@ -336,7 +336,7 @@ private struct AudioProcessesView: View {
 
 /// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
 private struct MixGroup: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let index: Int
     let mix: InputMix
     @State private var targeted = false
@@ -373,7 +373,7 @@ private struct MixGroup: View {
 
 /// What a dragged source looks like.
 private struct SourceDragPreview: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let kind: MixSource.Kind
 
     var body: some View {
@@ -462,7 +462,7 @@ private struct FaderArea<Content: View>: View {
 /// Above a strip's pan control: drag to change the height of all faders together (like the
 /// strips' width at their edge), double-click (or its menu) for the usual height.
 private struct FaderHeightHandle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     @Environment(\.stripTopHeight) private var height
     @Environment(\.stripPanelHeight) private var panelHeight
     /// The fader's height when the handle was grabbed.
@@ -532,7 +532,7 @@ private struct StripTop: ViewModifier {
 
 /// A channel strip's frame.
 private struct StripBackground: ViewModifier {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     var highlighted = false
     /// A mix's color (color coding on): its tint and frame.
     var tint: Color? = nil
@@ -617,7 +617,7 @@ private struct StripBackground: ViewModifier {
 /// A source: its effect chain (shared by all its mixes), pan, mute, level fader with meter,
 /// name.
 private struct SourceStrip: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
     let source: MixSource
 
@@ -740,7 +740,7 @@ private struct SourceStrip: View {
 /// A source's effect chain as in REAPER's mixer: the effects' names (click opens one), a
 /// button for the effects window, the chain's power button.
 private struct SourceFXList: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
     let source: MixSource
 
@@ -771,7 +771,7 @@ private struct SourceFXList: View {
 /// A mix's own effect chain in its strip (on the sum of its sources, before its pan and fader;
 /// the stereo mix's on all of it).
 private struct MixFXList: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
 
     var body: some View {
@@ -790,7 +790,7 @@ private struct MixFXList: View {
 /// their power buttons and small views, buttons for the rack and the effects window, the
 /// chain's power button.
 private struct StripFXList<Link: View>: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let chainIndex: Int?
     let effects: [EffectSlot]
     /// The strip (the plugin views are on or off per strip).
@@ -935,7 +935,7 @@ private struct StripFXList<Link: View>: View {
 /// A source's input gain, before its effect chain (for all mixes it is in): a knob,
 /// double-click for 0 dB.
 private struct SourceInputGain: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let chainKey: String
 
     var body: some View {
@@ -959,7 +959,7 @@ private struct SourceInputGain: View {
 /// JSFX plugin's graphics, an Audio Unit's interface (a preview where another place shows it).
 /// Nothing for effects without one (they are shown as their entry only).
 private struct StripMiniView: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     /// Where it is shown (one place per mix: a shared chain is in several strips).
     let place: String
@@ -999,7 +999,7 @@ private struct StripMiniView: View {
 /// The chain a source runs through in this mix: the shared one, another one of the same source
 /// (used by other mixes – it then runs once for all of them), or a new one of its own.
 private struct ChainChoiceMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
     let source: MixSource
 
@@ -1019,7 +1019,7 @@ private struct ChainChoiceMenu: View {
 
 /// The mix's own strip: outputs, mute, volume fader with meters, name; where it can be routed.
 private struct MixStrip: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let index: Int
     let mix: InputMix
 
@@ -1104,7 +1104,7 @@ private struct MixStrip: View {
 
 /// A mix in the mixer by its ID.
 private struct MixerMixGroup: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let id: UUID
 
     var body: some View {
@@ -1132,7 +1132,7 @@ private struct NewAppsHeader: View {
 
 /// Whether the mix for new applications is docked on the mixer's left.
 private struct DockToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Button {
@@ -1149,7 +1149,7 @@ private struct DockToggle: View {
 
 /// "New applications come here" for a mix (in its menu).
 private struct DefaultMixToggle: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {
@@ -1166,7 +1166,7 @@ private struct DefaultMixToggle: View {
 /// Where new applications come from (the system output, all interfaces, one device), as a menu
 /// that looks like the outputs' menus.
 private struct CaptureSourceMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         Menu {
@@ -1203,7 +1203,7 @@ private struct CaptureSourceMenu: View {
 /// A mix's name, edited in place: taken over without spaces at its start and end when the
 /// field is left or Return is pressed (while typing, spaces between words stay possible).
 private struct MixNameField: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
     @State private var draft = ""
     @State private var editing = false
@@ -1244,7 +1244,7 @@ private struct MixNameField: View {
 
 /// The output pairs a mix plays on – the same as the mixes button in the menu bar.
 private struct OutputPairsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
 
     var body: some View {
@@ -1282,7 +1282,7 @@ private struct OutputPairsMenu: View {
 
 /// An empty strip with the menu to add running applications or the interface's inputs.
 private struct AddSourceStrip: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mix: InputMix
 
     var body: some View {
@@ -1386,7 +1386,7 @@ final class ClosureMenuItem: NSMenuItem {
 /// jumping); a click elsewhere does nothing. Double-click anywhere on it for 0 dB. A dB scale
 /// at its left; its tooltip shows the value.
 private struct VerticalFader: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let db: Double
     let range: ClosedRange<Double>
     /// What it sets (the tooltip, after the value).
@@ -1685,7 +1685,7 @@ private struct MiddleClick: NSViewRepresentable {
 
 /// A source's level in the mix: after its chain, times its level and pan here.
 private struct SourceMeters: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let mixID: UUID
     let source: MixSource
 
@@ -1704,7 +1704,7 @@ private struct SourceMeters: View {
 
 /// The mix's level, left and right.
 private struct MixMeters: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let index: Int
 
     var body: some View {
@@ -1722,7 +1722,7 @@ private struct MixMeters: View {
 /// A mix source's icon: the application's (faded while it isn't running, with `dimsStopped`) or
 /// a symbol for an input or a device. Mixer and audio graph.
 struct SourceIcon: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let kind: MixSource.Kind
     var dimsStopped = true
 
@@ -1815,7 +1815,7 @@ private struct RetroFaderCap: View {
 /// The outputs as strips (when shown): each pair with its effect chain, mute, volume and meters
 /// (after the volume) – what the outputs play, as at a desk's master section.
 private struct OutputsGroup: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1851,7 +1851,7 @@ private struct OutputsGroup: View {
 /// An output pair's strip: its chain, mute, volume (as the volume keys and the menu set it) and
 /// its meters.
 private struct OutputStrip: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
@@ -1934,7 +1934,7 @@ private struct OutputStrip: View {
 /// What an output pair plays: the stereo mix and the input mixes, each switched on or off here
 /// (the same as the mixes' outputs menus).
 private struct PairSourcesMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {

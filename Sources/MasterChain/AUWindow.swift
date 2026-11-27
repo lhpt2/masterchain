@@ -47,10 +47,17 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                                     onHidePlacementControls: onHidePlacementControls,
                                     onPlacementChange: onPlacementChange,
                                     onChange: { [weak self] in self?.onChange?() })
-        observers.append(model.$auScalings.map { $0[slotID.uuidString].flatMap(AUScaling.init(rawValue:)) ?? .automatic }
-            .removeDuplicates().sink { [weak self] scaling in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.content.scaling = scaling } }
-            })
+        observers.append(ModelObservation.applying { [weak self, weak model] in
+            guard let model else { return }
+            let scaling = model.audioUnitScaling(slotID)
+            // Deferred: never change the view from inside an update.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.content.scaling != scaling else { return }
+                    self.content.scaling = scaling
+                }
+            }
+        })
         observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
             onGainStagingChange(show)
             // Deferred: never resize a window from inside a SwiftUI update.
@@ -72,8 +79,8 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         model.claimAudioUnitInterface(slotID, place: "window")
         requestInterface()
         // An interface moved between places (effects window, rack, this window): ask again.
-        observers.append(model.$auInterfaceRevision.dropFirst().sink { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.requestInterface() } }
+        observers.append(ModelObservation.changes(of: { [weak model] in _ = model?.auInterfaceRevision }) { [weak self] in
+            self?.requestInterface()
         })
     }
 
@@ -114,7 +121,7 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
             viewController = nil
             guard let model else { return }
             let preview = AUPreviewHost(rootView: AnyView(
-                AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environmentObject(model)))
+                AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environment(model)))
             preview.sizingOptions = []
             content.pluginSize = model.auInterfaceSizes[slotID] ?? NSSize(width: 480, height: 300)
             content.pluginView = preview
@@ -342,8 +349,8 @@ final class AUWindowContentView: NSView {
     init(slotID: UUID, model: RouterModel, showStrips: Bool) {
         self.slotID = slotID
         self.model = model
-        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environmentObject(model))
-        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environmentObject(model))
+        let leftHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .input).environment(model))
+        let rightHost = NSHostingView(rootView: GainStagingSideStrip(slotID: slotID, side: .output).environment(model))
         leftHost.sizingOptions = []
         rightHost.sizingOptions = []
         left = leftHost
@@ -453,7 +460,7 @@ final class AUPreviewHost: NSHostingView<AnyView> {}
 
 /// Live preview of an Audio Unit's interface shown in another place; a click brings it here.
 struct AUWindowPreview: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let onClaim: () -> Void
 

@@ -3,7 +3,7 @@
 /* Menu */
 "Outputs" = "Ausgänge";
 "Presets" = "Vorlagen";
-"Stereo on all pairs (1/2, 3/4, …)" = "Stereo auf alle Paare (1/2, 3/4, …)";
+"Stereo on all pairs (1/2, 3/4, …)" = "Stereo auf alle Ausgangspaare (1/2, 3/4, …)";
 "Only 1/2" = "Nur 1/2";
 "Mono (L+R) on all" = "Mono (L+R) auf alle";
 "All off" = "Alle aus";
@@ -18,7 +18,7 @@
 "Mute" = "Stummschalten";
 "Unmute" = "Stummschaltung aufheben";
 "%lld%%" = "%lld %%";
-"Control this pair with the volume keys" = "Dieses Paar mit den Lautstärketasten regeln";
+"Control this pair with the volume keys" = "Dieses Ausgangspaar mit den Lautstärketasten regeln";
 "Control with volume keys" = "Mit Lautstärketasten regeln";
 "MasterChain needs the Accessibility permission to use the volume keys." = "Für die Lautstärketasten braucht MasterChain die Berechtigung „Bedienungshilfen“.";
 "Open Accessibility settings" = "Bedienungshilfen öffnen";
@@ -50,7 +50,7 @@
 "Signal flow: routing → effects (top to bottom) → volume" = "Signalfluss: Routing → Effekte (von oben nach unten) → Lautstärke";
 "Add effect" = "Effekt hinzufügen";
 "10-band EQ" = "10-Band-EQ";
-"No effects on this pair." = "Keine Effekte auf diesem Paar.";
+"No effects on this pair." = "Keine Effekte auf diesem Ausgangspaar.";
 "Bypass" = "Ein/Aus (Bypass)";
 "Move up" = "Nach oben";
 "Move down" = "Nach unten";
@@ -98,7 +98,7 @@
 "Folders" = "Ordner";
 
 /* Gain staging */
-"Show input/output gain and level meters for each effect" = "Ein-/Ausgangsverstärkung und Pegelmeter für jeden Effekt zeigen";
+"Show input/output gain and level meters for each effect" = "Ein- und Ausgangspegel und Pegelanzeigen für jeden Effekt zeigen";
 "In" = "In";
 "Out" = "Out";
 "Level" = "Pegel";
@@ -113,7 +113,7 @@
 "Delete" = "Löschen";
 "Show chains folder" = "Ketten-Ordner zeigen";
 "Save effect chain" = "Effektkette speichern";
-"Saves the chain of %@ so you can load it on any pair later." = "Speichert die Kette von %@, damit du sie später auf jedes Paar laden kannst.";
+"Saves the chain of %@ so you can load it on any pair later." = "Speichert die Kette von %@, damit du sie später auf jedes Ausgangspaar laden kannst.";
 "A chain named “%@” already exists. Replace it?" = "Es gibt schon eine Kette namens „%@“. Ersetzen?";
 "The chain could not be loaded: %@" = "Die Kette konnte nicht geladen werden: %@";
 "Delete the chain “%@”?" = "Die Kette „%@“ löschen?";
@@ -134,8 +134,8 @@
 "Save or load effect chains" = "Effektketten speichern oder laden";
 
 /* Chain bypass */
-"Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Paares sind überbrückt. Klicken zum Einschalten.";
-"Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Paares zu überbrücken.";
+"Effects of this pair are bypassed. Click to turn them on." = "Die Effekte dieses Ausgangspaars sind überbrückt. Klicken zum Einschalten.";
+"Click to bypass all effects of this pair." = "Klicken, um alle Effekte dieses Ausgangspaars zu überbrücken.";
 
 /* Gain compensation */
 "Play some audio through the effect first, then match its level." = "Spiele zuerst etwas Audio durch den Effekt und gleiche dann den Pegel an.";
@@ -147,7 +147,7 @@
 
 /* Racks and plugin window placement */
 "Chain %@" = "Kette %@";
-"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein-/Ausgangsverstärkung, Meter und Pegelangleich (Out = In), links und rechts vom Plugin";
+"Show gain staging: input/output gain, meters and Match, left and right of the plugin" = "Gain-Staging zeigen: Ein- und Ausgangspegel, Pegelanzeigen und Pegelangleich (Out = In), links und rechts vom Plugin";
 
 /* Menu effects views */
 "Compact" = "Kompakt";
@@ -332,7 +332,6 @@
 "Add a running application or inputs of the interface" = "Eine laufende App oder Eingänge des Interfaces hinzufügen";
 "Mixer sources" = "Mixer-Quellen";
 "Effect chains of the input mixer's sources" = "Effektketten der Quellen des Eingangsmixers";
-"Stereo mix" = "Stereomix";
 "Input mixer…" = "Eingangsmixer …";
 "Add an effect (or double-click here)" = "Effekt hinzufügen (oder hier doppelklicken)";
 "Add effect…" = "Effekt hinzufügen …";
@@ -366,14 +365,14 @@
 "Remove" = "Entfernen";
 "Remove “%@”" = "„%@“ entfernen";
 "Remove “%@”?" = "„%@“ entfernen?";
-"Applications and browser tabs playing to it go back to their default output. Mixes keep its strip." = "Apps und Browser-Tabs, die darauf spielen, gehen zurück auf ihre Standardausgabe. Die Mixe behalten seinen Strip.";
+"Applications and browser tabs playing to it go back to their default output. Mixes keep its strip." = "Apps und Browser-Tabs, die darauf spielen, gehen zurück auf ihre Standardausgabe. Die Mixe behalten seinen Kanalzug.";
 "There are %lld MasterChain devices already." = "Es gibt schon %lld MasterChain-Geräte.";
 "Plays to" = "Spielt auf";
 "Show idle MasterChain devices" = "Ruhende MasterChain-Geräte zeigen";
 "Solo in this mix: it plays only its soloed sources" = "Solo in diesem Mix: Er spielt nur seine Solo-Quellen";
 "Reset width" = "Breite zurücksetzen";
-"Reset all strip widths" = "Alle Strip-Breiten zurücksetzen";
-"Drag to change the strip's width; double-click for its usual width" = "Ziehen ändert die Breite des Strips; Doppelklick setzt die übliche Breite";
+"Reset all strip widths" = "Alle Kanalzugbreiten zurücksetzen";
+"Drag to change the strip's width; double-click for its usual width" = "Ziehen ändert die Breite des Kanalzugs; Doppelklick setzt die übliche Breite";
 "Reset fader height" = "Faderhöhe zurücksetzen";
 "Drag to change the height of all faders; double-click for their usual height" = "Ziehen ändert die Höhe aller Fader; Doppelklick: die übliche Höhe";
 "Mixes" = "Mixe";
@@ -421,11 +420,11 @@
 "Rename and remove them in the mixer's menu “MasterChain devices”." = "Umbenennen und entfernen im Menü „MasterChain-Geräte“ des Mixers.";
 "Colors" = "Farben";
 "Outputs in the menu" = "Ausgänge im Menü";
-"Show all outputs (not only the first 3 pairs)" = "Alle Ausgänge zeigen (nicht nur die ersten 3 Paare)";
+"Show all outputs (not only the first 3 pairs)" = "Alle Ausgänge zeigen (nicht nur die ersten 3 Ausgangspaare)";
 "Routing matrix…" = "Routing-Matrix …";
 "Audio graph…" = "Audio-Graph …";
 "Fader height" = "Faderhöhe";
-"Show gain staging (input/output gain and meters per effect)" = "Gain Staging zeigen (Ein-/Ausgangsgain und Meter pro Effekt)";
+"Show gain staging (input/output gain and meters per effect)" = "Gain-Staging zeigen (Ein- und Ausgangspegel und Pegelanzeigen pro Effekt)";
 "EQ curve height in the effects window" = "Höhe der EQ-Kurve im Effektfenster";
 "Hide JSFX that don't process audio" = "JSFX ohne Audioverarbeitung ausblenden";
 "Hide graphics-only JSFX" = "Reine Grafik-JSFX ausblenden";
@@ -543,7 +542,7 @@
 "Single plugins instead of the rack" = "Einzelne Plugins statt des Racks";
 "Drag to change the mixer's height; double-click for its usual height" = "Ziehen ändert die Höhe des Mixers; Doppelklick für die übliche Höhe";
 "Belongs to %@" = "Gehört zu %@";
-"Input/output gain and level meters beside this effect" = "Ein-/Ausgangsverstärkung und Pegelanzeigen neben diesem Effekt";
+"Input/output gain and level meters beside this effect" = "Ein- und Ausgangspegel und Pegelanzeigen neben diesem Effekt";
 "Show the plugin's interface here (it leaves the place that shows it now)" = "Die Oberfläche des Plugins hier zeigen (sie verlässt die Stelle, an der sie gerade ist)";
 "Interface and controls" = "Oberfläche und Regler";
 "Add row" = "Reihe hinzufügen";
@@ -721,7 +720,7 @@
 "The main mix: applications without a rule arrive here, and everything else plays here" = "Der Hauptmix: Apps ohne Regel kommen hier an, und alles andere spielt hier";
 "Muted" = "Stumm";
 "Solo: only the soloed mixes play" = "Solo: Nur die Mixe auf Solo spielen";
-"On all pairs (1/2, 3/4, …)" = "Auf allen Paaren (1/2, 3/4, …)";
+"On all pairs (1/2, 3/4, …)" = "Auf allen Ausgangspaaren (1/2, 3/4, …)";
 "Only on 1/2" = "Nur auf 1/2";
 "Off all outputs" = "Von allen Ausgängen";
 

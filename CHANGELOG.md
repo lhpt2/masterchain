@@ -11,6 +11,17 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: clip lamps over the meters of mixes and outputs – the highest peak since the last click,
+  red once it reached 0 dBFS until clicked; the menu bar icon marks a clip and a message to read.
+- Messages have × to close them (problems of the audio go by themselves once it runs again).
+- A chain's latency (its effects' lookahead …) in its mixer strip and the effects window, orange
+  from 20 ms.
+- Mono check per output pair ((L + R) / 2 after its chain; the routing stays) and polarity (Ø) per
+  source, in the shared engine.
+- Empty mixes, chains and overviews say how to fill them.
+- A/B per effect (EQ, JSFX, Audio Unit), beside its presets.
+- A strip's gain stages and their sum in its level's tooltip; German terms evened out
+  (Ausgangspaar, Kanalzug, Ein-/Ausgangspegel).
 - Logging through `os.Logger` (subsystem `de.masterchain.app`, categories audio, plugins, model)
   instead of `NSLog`: filterable in Console.
 - All keys of the settings in one place (`Model/Keys.swift`, 78 of them) instead of a part in

@@ -148,7 +148,8 @@ extension RouterModel {
         if case .eq = slot.kind { return CGSize(width: 300, height: 100) }
         #if AUDIO_UNITS
         if case .audioUnit = slot.kind, !viewState.reduceGraphics, audioUnit(slot.id) != nil {
-            return effectState.auInterfaceSizes[slot.id] ?? CGSize(width: 400, height: 300)
+            if let size = effectState.auInterfaceSizes[slot.id] { return size }
+            return CGSize(width: 400, height: 300)
         }
         #endif
         #if JSFX_GRAPHICS

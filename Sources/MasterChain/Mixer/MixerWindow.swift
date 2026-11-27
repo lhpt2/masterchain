@@ -54,23 +54,29 @@ enum MixerTab: String, CaseIterable, Identifiable {
 
 /// How much a scroll view's content is larger than the scroll view (the largest of those in
 /// a tab): what the window would need to show all of it.
-struct ScrollOverflowKey: PreferenceKey {
+struct ScrollFitKey: PreferenceKey {
     static let defaultValue = CGSize.zero
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
         let next = nextValue()
-        value = CGSize(width: max(value.width, next.width), height: max(value.height, next.height))
+        if next != .zero { value = next }
     }
 }
 
 extension View {
     /// On a scroll view: reports how much its content (measured with `measuresScrollContent`)
-    /// is larger than it.
-    func reportsScrollOverflow(content: CGSize) -> some View {
+    /// is larger (or, negative, smaller) than it – what the window would change by to fit it.
+    /// An axis given as `.nan` isn't fitted (e.g. strips that take whatever height there is).
+    func reportsScrollFit(content: CGSize) -> some View {
         background(GeometryReader { geo in
-                Color.clear.preference(key: ScrollOverflowKey.self,
-                                       value: CGSize(width: max(0, content.width - geo.size.width),
-                                                     height: max(0, content.height - geo.size.height)))
+                Color.clear.preference(key: ScrollFitKey.self,
+                                       value: CGSize(width: content.width.isNaN || content.width <= 0 ? 0 : content.width - geo.size.width,
+                                                     height: content.height.isNaN || content.height <= 0 ? 0 : content.height - geo.size.height))
             })
+    }
+
+    /// On a scroll view: its visible width, into `width` (to center narrower content in it).
+    func measuresVisibleWidth(_ width: Binding<CGFloat>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.wrappedValue = $0 }
     }
 
     /// On a scroll view's content: its size, into `size`.
@@ -81,7 +87,7 @@ extension View {
 
 struct MixerWindowView: View {
     @Environment(RouterModel.self) private var model
-    /// Opened, or another tab: grow once the tab says how much room it needs.
+    /// Opened, or another tab: fit once the tab says how much room it needs (larger or smaller).
     @State private var fitsPending = true
     @State private var overflow = CGSize.zero
 
@@ -106,10 +112,10 @@ struct MixerWindowView: View {
                 case .rules: AppRulesView()
                 }
             }
-            // A tab that needs less room than the window starts at the top, not in the middle.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // A tab that needs less room than the window: centered, from the top.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .onPreferenceChange(ScrollOverflowKey.self) { value in
+        .onPreferenceChange(ScrollFitKey.self) { value in
             overflow = value
             if fitsPending { fit() }
         }
@@ -128,7 +134,8 @@ struct MixerWindowView: View {
     private func fit() {
         guard overflow != .zero else { return }
         fitsPending = false
-        model.mixerWindow.grow(by: CGSize(width: overflow.width + 4, height: overflow.height + 4))
+        model.mixerWindow.resize(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
+                                            height: overflow.height == 0 ? 0 : overflow.height + 4))
     }
 }
 
@@ -162,8 +169,9 @@ struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @State private var showsProcesses = false
-    /// The strips' width (all of them, scrolled or not).
+    /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
+    @State private var stripsVisibleWidth: CGFloat = 0
     /// In the overview: as high as the part it is given (its own window has a smallest size).
     var embedded = false
 
@@ -285,8 +293,11 @@ struct InputMixerView: View {
                 .padding(.bottom, 8)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .measuresScrollContent($stripsSize)
+                // Fewer strips than the room: centered.
+                .frame(minWidth: stripsVisibleWidth)
             }
-            .reportsScrollOverflow(content: CGSize(width: stripsSize.width, height: 0))
+            .measuresVisibleWidth($stripsVisibleWidth)
+            .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
             }
             // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
             // unless changed with the handle above them), the effects above them the rest.

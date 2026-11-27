@@ -105,7 +105,11 @@ struct AudioGraphView: View {
                 .scaleEffect(scale, anchor: .topLeading)
                 // The scaled size, so the scroll view knows what there is to scroll.
                 .frame(width: max(graphSize.width * scale, 1), height: max(graphSize.height * scale, 1), alignment: .topLeading)
+                // Smaller than the room (it scales up to 250 % only): centered.
+                .frame(minWidth: space.size.width, minHeight: space.size.height)
             }
+            // The window fits the graph at 100 % when it opens.
+            .reportsScrollFit(content: graphSize)
             .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             }

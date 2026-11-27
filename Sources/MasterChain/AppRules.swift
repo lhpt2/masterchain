@@ -114,32 +114,10 @@ extension RouterModel {
 
 /// The rules in a window of their own.
 @MainActor
-final class AppRulesWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    private var glass: AnyCancellable?
-
-    func show(model: RouterModel) {
-        if window == nil {
-            let hosting = NSHostingController(rootView: AppRulesView().environment(model))
-            hosting.sizingOptions = [.minSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = String(localized: "Rules")
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 720, height: 360))
-            window.setFrameAutosaveName("MasterChainRules")
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            glass = WindowGlass.follow(window, model: model)
-            self.window = window
-        }
-        DockIcon.set(true, for: "rules")
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        DockIcon.set(false, for: "rules")
+final class AppRulesWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "Rules"), autosaveName: "MasterChainRules", dockKey: "rules",
+                   size: NSSize(width: 720, height: 360)) { AppRulesView() }
     }
 }
 

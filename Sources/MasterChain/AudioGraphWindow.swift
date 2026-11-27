@@ -8,33 +8,10 @@ import SwiftUI
 /// chain runs. Drag a source onto a mix to move it there (⌥: add it there too), a mix onto an
 /// output pair to play it there; the nodes' menus take connections away again.
 @MainActor
-final class AudioGraphWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    /// Follows "Glass windows".
-    private var glass: AnyCancellable?
-
-    func show(model: RouterModel) {
-        if window == nil {
-            let hosting = NSHostingController(rootView: AudioGraphView().environment(model))
-            hosting.sizingOptions = [.minSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = String(localized: "Audio Graph")
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 860, height: 520))
-            window.setFrameAutosaveName("MasterChainAudioGraph")
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            glass = WindowGlass.follow(window, model: model)
-            self.window = window
-        }
-        DockIcon.set(true, for: "graph")
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        DockIcon.set(false, for: "graph")
+final class AudioGraphWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "Audio Graph"), autosaveName: "MasterChainAudioGraph", dockKey: "graph",
+                   size: NSSize(width: 860, height: 520)) { AudioGraphView() }
     }
 }
 

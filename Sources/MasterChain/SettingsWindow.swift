@@ -7,37 +7,16 @@ import SwiftUI
 /// All settings in one window, by category (a sidebar, a search over them). Each setting stays
 /// where it is too (menus, the mixer, the effects window …): both places change the same value.
 @MainActor
-final class SettingsWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    /// Follows "Glass windows".
-    private var glass: AnyCancellable?
-    private weak var model: RouterModel?
-
-    func show(model: RouterModel) {
-        self.model = model
-        if window == nil {
-            let hosting = NSHostingController(rootView: SettingsView().environment(model))
-            hosting.sizingOptions = [.minSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = String(localized: "MasterChain Settings")
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 760, height: 520))
-            window.setFrameAutosaveName("MasterChainSettings")
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            glass = WindowGlass.follow(window, model: model)
-            self.window = window
-        }
-        DockIcon.set(true, for: "settings")
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+final class SettingsWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "MasterChain Settings"), autosaveName: "MasterChainSettings", dockKey: "settings",
+                   size: NSSize(width: 760, height: 520)) { SettingsView() }
     }
 
-    func windowWillClose(_ notification: Notification) {
+    override func windowWillClose(_ notification: Notification) {
         // Channel and interface changes of the combination: applied now, in one go.
         model?.applyEditedInterfaceCombination()
-        DockIcon.set(false, for: "settings")
+        super.windowWillClose(notification)
     }
 }
 

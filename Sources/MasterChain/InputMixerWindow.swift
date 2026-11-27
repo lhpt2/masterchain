@@ -19,42 +19,10 @@ enum DockIcon {
 /// own levels and volume (each source with its own effect chain), in the style of REAPER's
 /// mixer: vertical channel strips, a mix's sources followed by its own strip.
 @MainActor
-final class InputMixerWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    /// Follows "Glass windows".
-    private var glass: AnyCancellable?
-    private weak var model: RouterModel?
-
-    func show(model: RouterModel) {
-        self.model = model
-        if window == nil {
-            let hosting = NSHostingController(rootView: InputMixerView().environment(model))
-            hosting.sizingOptions = [.minSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = String(localized: "Input Mixer")
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 900, height: 520))
-            window.setFrameAutosaveName("MasterChainInputMixer")
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            glass = WindowGlass.follow(window, model: model)
-            self.window = window
-        }
-        DockIcon.set(true, for: "mixer")
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    var isVisible: Bool { window?.isVisible ?? false }
-
-    func hide() {
-        window?.orderOut(nil)
-        DockIcon.set(false, for: "mixer")
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        DockIcon.set(false, for: "mixer")
+final class InputMixerWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "Input Mixer"), autosaveName: "MasterChainInputMixer", dockKey: "mixer",
+                   size: NSSize(width: 900, height: 520)) { InputMixerView() }
     }
 }
 

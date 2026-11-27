@@ -50,32 +50,10 @@ struct StereoLinkButton: View {
 /// right together, or – with every point on its own – just that point; ⇄ swaps a pair's left
 /// and right). Inputs reach the outputs only through a mix.
 @MainActor
-final class RoutingMatrixWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    /// Follows "Glass windows".
-    private var glass: AnyCancellable?
-
-    func show(model: RouterModel) {
-        if window == nil {
-            let hosting = NSHostingController(rootView: RoutingMatrixView().environment(model))
-            hosting.sizingOptions = [.preferredContentSize]
-            let window = NSWindow(contentViewController: hosting)
-            window.title = String(localized: "Routing Matrix")
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setFrameAutosaveName("MasterChainRoutingMatrix")
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            glass = WindowGlass.follow(window, model: model)
-            self.window = window
-        }
-        DockIcon.set(true, for: "matrix")
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        DockIcon.set(false, for: "matrix")
+final class RoutingMatrixWindow: AppWindow {
+    init() {
+        super.init(title: String(localized: "Routing Matrix"), autosaveName: "MasterChainRoutingMatrix", dockKey: "matrix",
+                   sizing: [.preferredContentSize]) { RoutingMatrixView() }
     }
 }
 

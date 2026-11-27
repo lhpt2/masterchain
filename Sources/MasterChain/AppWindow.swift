@@ -1,0 +1,62 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// A window of MasterChain's own (settings, mixer, routing matrix, graph, rules): made when first
+/// shown, its frame kept between launches, glass as set, a Dock icon while it is open.
+@MainActor
+class AppWindow: NSObject, NSWindowDelegate {
+    private(set) var window: NSWindow?
+    private var glass: AnyCancellable?
+    private(set) weak var model: RouterModel?
+    private let title: String
+    private let autosaveName: String
+    private let dockKey: String
+    private let size: NSSize?
+    private let sizing: NSHostingSizingOptions
+    private let content: () -> AnyView
+
+    /// `dockKey`: its name for the Dock icon; `size`: its first size (else the content's).
+    init<Content: View>(title: String, autosaveName: String, dockKey: String, size: NSSize? = nil,
+                        sizing: NSHostingSizingOptions = [.minSize], @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.autosaveName = autosaveName
+        self.dockKey = dockKey
+        self.size = size
+        self.sizing = sizing
+        self.content = { AnyView(content()) }
+    }
+
+    func show(model: RouterModel) {
+        self.model = model
+        if window == nil {
+            let hosting = NSHostingController(rootView: content().environment(model))
+            hosting.sizingOptions = sizing
+            let window = NSWindow(contentViewController: hosting)
+            window.title = title
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            if let size { window.setContentSize(size) }
+            window.setFrameAutosaveName(autosaveName)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            glass = WindowGlass.follow(window, model: model)
+            self.window = window
+        }
+        DockIcon.set(true, for: dockKey)
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    var isVisible: Bool { window?.isVisible ?? false }
+
+    func hide() {
+        window?.orderOut(nil)
+        DockIcon.set(false, for: dockKey)
+    }
+
+    /// Closed: subclasses add what they do then (calling this).
+    func windowWillClose(_ notification: Notification) {
+        DockIcon.set(false, for: dockKey)
+    }
+}

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- File names with `_` instead of `+` (`RouterModel_Mixer.swift`, `StereoRouter_Setup.swift` …).
 - Model, step 2: the 68 properties whose change only saves a setting (or nothing) live only in
   their state class (`audioState`, `effectState`, `mixerState`, `viewState`), which saves them
   itself; views and the model use them there (`model.viewState.glassWindows`). `RouterModel`
@@ -62,7 +63,7 @@ version uses too.
   foundation only (`masterchain_core::rpl`, as on Linux) – `RPL.swift` keeps the values (about 70
   lines of the parser and writer gone). `MasterChainCore` now links the Rust foundation.
 - The audio router's setup (taps, aggregate device) and format handling (buffer size, sample
-  rate, format changes) in extensions of their own (`StereoRouter+Setup`, `+Format`); the
+  rate, format changes) in extensions of their own (`StereoRouter_Setup`, `_Format`); the
   real-time path stays in `StereoRouter.swift`.
 - The overview window's code split into `Sources/MasterChain/Overview/` (model, window, view,
   column view); middle-button scrolling has a file of its own.
@@ -71,8 +72,8 @@ version uses too.
 - An effect's small graphics (menu, mixer strips) come from one view (`EffectGraphics`) that knows
   how each format shows itself, instead of a switch over the formats in each place.
 - `RouterModel` split by subject: `RouterModel.swift` keeps the state (about 1,200 lines instead
-  of 4,500), the rest in `RouterModel+Mixer`, `+Effects`, `+Plugins`, `+Presets`, `+Files`,
-  `+Windows`, `+Outputs`.
+  of 4,500), the rest in `RouterModel_Mixer`, `_Effects`, `_Plugins`, `_Presets`, `_Files`,
+  `_Windows`, `_Outputs`.
 - One window frame for MasterChain's own windows (`AppWindow`: settings, mixer, routing matrix,
   graph, rules) instead of a copy in each.
 - Settings read where they are declared (`Stored.bool/string`), not one by one in the model's

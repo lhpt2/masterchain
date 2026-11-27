@@ -298,7 +298,7 @@ extension RouterModel {
                 } else {
                     tag = String(describing: slot.kind)
                 }
-                result.append("\(slot.id) \(tag) \(slot.bypassed) \(effectNodes[slot.id] != nil)")
+                result.append("\(slot.id) \(tag) \(slot.bypassed) \(effectState.effectNodes[slot.id] != nil)")
             }
         }
         return result

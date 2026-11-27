@@ -684,7 +684,6 @@ final class RouterModel {
     let defaults = UserDefaults.standard
 
     init() {
-        MainThreadWatchdog.start()
         MiddleButtonScrolling.start()
         let defaults = UserDefaults.standard
         effectState.eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
@@ -736,18 +735,18 @@ final class RouterModel {
     /// nothing saved over).
     private func finishLaunch() {
         let began = Date()
-        MainThreadWatchdog.during("launch: devices") { refreshDevices() }
+        refreshDevices()
         // MasterChain plays on outputs of its own (the combination's channels).
-        MainThreadWatchdog.during("launch: own outputs") { setUpOwnOutputs() }
+        setUpOwnOutputs()
         #if AUDIO_UNITS
         // Audio Units of the extra folders, before the chains load them.
-        MainThreadWatchdog.during("launch: Audio Units") { registerExtraAudioUnits() }
+        registerExtraAudioUnits()
         #endif
         loadRoutes()
         loadVolumes()
-        MainThreadWatchdog.during("launch: effects") { loadEffects() }
-        MainThreadWatchdog.during("launch: mixes") { loadMixes() }
-        MainThreadWatchdog.during("launch: app rules") { startAppRules() }
+        loadEffects()
+        loadMixes()
+        startAppRules()
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects() }
         }
@@ -758,15 +757,13 @@ final class RouterModel {
         // Plugins whose latency changes later (a lookahead setting): the dry signal follows.
         latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                MainThreadWatchdog.during("latencies, safety mute") {
-                    self?.followLatencies()
-                    self?.checkSafetyMute()
-                }
+                self?.followLatencies()
+                self?.checkSafetyMute()
             }
         }
         pushSafetyLimit()
-        MainThreadWatchdog.during("launch: media keys") { updateMediaKeyTap(prompt: false) }
-        MainThreadWatchdog.during("launch: JSFX scan") { rescanJSFX() }
+        updateMediaKeyTap(prompt: false)
+        rescanJSFX()
 
         if self.defaults.bool(forKey: Keys.running) {
             // Once the menu bar is up: setting up Core Audio can take a moment at launch.
@@ -784,14 +781,14 @@ final class RouterModel {
         noteAudioUnitCrashedAtQuit()
         // Audio Units keep their settings themselves; copy them into the slots now and then.
         effectState.auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { MainThreadWatchdog.during("Audio Unit states") { self?.captureAudioUnitStates(onlyChanged: true) } }
+            MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
         }
         #endif
         urlCommands = URLCommandHandler(model: self)
         updateOverviewHotKey()
         // JSFX plugins' own data (ReEQ's bands …) copied into their slots now and then.
         jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { MainThreadWatchdog.during("JSFX states") { self?.captureJSFXStates() } }
+            MainActor.assumeIsolated { self?.captureJSFXStates() }
         }
         reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showOverview() }
@@ -821,17 +818,15 @@ final class RouterModel {
         // keep their last state and reopen their FX windows.
         onMainSoon { [weak self] in
             // A state set for launch sets up everything; otherwise the pairs' launch chains.
-            MainThreadWatchdog.during("launch: startup scene, chains") {
-                if self?.applyStartupScene() != true { self?.applyStartupChains() }
-            }
-            MainThreadWatchdog.during("launch: plugin windows") { self?.reopenPluginWindows() }
+            if self?.applyStartupScene() != true { self?.applyStartupChains() }
+            self?.reopenPluginWindows()
         }
         let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
         if !openRacks.isEmpty {
             // After the device and chains are set up, so the racks show the plugins' graphics.
             // Without taking focus from the app you're using.
             DispatchQueue.main.async { [weak self] in
-                MainThreadWatchdog.during("launch: racks") { for key in openRacks { self?.showRack(key: key, activate: false) } }
+                for key in openRacks { self?.showRack(key: key, activate: false) }
             }
         }
         // Undo from the setup as it is once launched (the launch's own changes are no steps).

@@ -286,13 +286,11 @@ extension RouterModel {
             return
         }
         audioState.capturing = captureKey
-        MainThreadWatchdog.during("audio started: effects") { pushEffects() } // filters depend on the device's sample rate
+        pushEffects() // filters depend on the device's sample rate
         audioState.isRunning = true
         defaults.set(true, forKey: Keys.running)
-        MainThreadWatchdog.during("audio started: system output, input access") {
-            checkSystemOutput()
-            checkInputAccess()
-        }
+        checkSystemOutput()
+        checkInputAccess()
     }
 
     func scheduleRestart(reason: String) {
@@ -456,7 +454,7 @@ extension RouterModel {
             deviceListChangedWhileStarting = true
             return
         }
-        MainThreadWatchdog.during("device list changed") { refreshDevices() }
+        refreshDevices()
         // Playing on the combination: an interface of it came or went – audio set up anew (the
         // channels stay where they are, the missing ones placeholders).
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {

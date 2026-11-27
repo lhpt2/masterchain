@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings read where they are declared (`Stored.bool/string`), not one by one in the model's
+  init.
 - One branch for all editions: `make EDITION=full|graphics|basic` (full by default) chooses what
   is built – `Package.swift` reads it (`MASTERCHAIN_EDITION`), each edition builds in a place of
   its own (`.build/<edition>`). The edition branches differed only in those lines of

@@ -47,7 +47,7 @@ final class RouterModel {
     private(set) var isRunning = false
     var errorMessage: String? = nil
 
-    var selectedUID: String {
+    var selectedUID: String = Stored.string(Keys.device) {
         willSet { saveEffectsNow() } // the old device's chains, before the new device's load
         didSet {
             defaults.set(selectedUID, forKey: Keys.device)
@@ -61,7 +61,7 @@ final class RouterModel {
     /// Whose output MasterChain captures as the stereo mix: empty for the system output (it
     /// follows System Settings → Sound), or a device's UID – e.g. BlackHole, so only the apps
     /// playing there go through MasterChain. A device that isn't there: the system output.
-    var captureUID: String = "" {
+    var captureUID: String = Stored.string(Keys.capture) {
         didSet {
             guard captureUID != oldValue else { return }
             defaults.set(captureUID, forKey: Keys.capture)
@@ -306,7 +306,7 @@ final class RouterModel {
     }
 
     /// Whether the keyboard volume keys control MasterChain instead of the system volume.
-    var volumeKeysEnabled: Bool {
+    var volumeKeysEnabled: Bool = Stored.bool(Keys.volumeKeys) {
         didSet {
             defaults.set(volumeKeysEnabled, forKey: Keys.volumeKeys)
             updateMediaKeyTap(prompt: volumeKeysEnabled)
@@ -337,7 +337,7 @@ final class RouterModel {
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
     private(set) var jsfxErrors: [UUID: String] = [:]
     /// Whether input/output gain knobs and meters are shown for each effect.
-    var showGainStaging: Bool {
+    var showGainStaging: Bool = Stored.bool(Keys.showGainStaging) {
         didSet { defaults.set(showGainStaging, forKey: Keys.showGainStaging) }
     }
 
@@ -350,10 +350,10 @@ final class RouterModel {
     }
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
     /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool {
+    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, true) {
         didSet { defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
-    var hideNonAudioJSFX: Bool {
+    var hideNonAudioJSFX: Bool = Stored.bool(Keys.hideNonAudioJSFX, true) {
         didSet { defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
     /// Plugins found in `jsfxFolders`.
@@ -370,17 +370,17 @@ final class RouterModel {
         didSet { defaults.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
     /// Whether saved chains include the open plugin windows (position, size, placement)…
-    var saveWindowsWithChains: Bool {
+    var saveWindowsWithChains: Bool = Stored.bool(Keys.saveWindowsWithChains, true) {
         didSet { defaults.set(saveWindowsWithChains, forKey: Keys.saveWindowsWithChains) }
     }
     /// … and whether loading a chain reopens them.
-    var restoreWindowsWithChains: Bool {
+    var restoreWindowsWithChains: Bool = Stored.bool(Keys.restoreWindowsWithChains, true) {
         didSet { defaults.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
     /// Whether saved chains include the chain's rack window (position, size, placement) and the
     /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
     /// FX window options.
-    var rackWindowsWithChains: Bool {
+    var rackWindowsWithChains: Bool = Stored.bool(Keys.rackWindowsWithChains, true) {
         didSet { defaults.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
     }
     /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
@@ -410,7 +410,7 @@ final class RouterModel {
 
     /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
     /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
-    var glassWindows: Bool {
+    var glassWindows: Bool = Stored.bool(WindowGlass.defaultsKey) {
         didSet { defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
     }
     /// See `GraphicsLoad`.
@@ -424,7 +424,7 @@ final class RouterModel {
         didSet { defaults.set(graphicsFrameRate, forKey: GraphicsLoad.graphicsRateKey) }
     }
 
-    var reduceGraphics: Bool {
+    var reduceGraphics: Bool = Stored.bool(GraphicsLoad.defaultsKey) {
         didSet { defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
@@ -448,7 +448,7 @@ final class RouterModel {
     }
 
     /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
-    var minimalTitleBars: Bool {
+    var minimalTitleBars: Bool = Stored.bool(PairWindowTint.minimalTitleBarsKey) {
         didSet {
             defaults.set(minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
             // Switched for all: every plugin window follows (their own choices go).
@@ -456,7 +456,7 @@ final class RouterModel {
         }
     }
     /// Whether effects are marked with the color of their output pair.
-    var colorCodePairs: Bool {
+    var colorCodePairs: Bool = Stored.bool(Keys.colorCodePairs) {
         didSet { defaults.set(colorCodePairs, forKey: Keys.colorCodePairs) }
     }
     /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
@@ -467,7 +467,7 @@ final class RouterModel {
 
     /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
     /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
-    var distinctColors: Bool = UserDefaults.standard.bool(forKey: "distinctColors") {
+    var distinctColors: Bool = Stored.bool("distinctColors") {
         didSet { defaults.set(distinctColors, forKey: "distinctColors") }
     }
 
@@ -698,23 +698,13 @@ final class RouterModel {
     init() {
         MiddleButtonScrolling.start()
         let defaults = UserDefaults.standard
-        selectedUID = defaults.string(forKey: Keys.device) ?? ""
-        captureUID = defaults.string(forKey: Keys.capture) ?? ""
-        volumeKeysEnabled = defaults.bool(forKey: Keys.volumeKeys)
         eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         // The last chosen view; the list by default.
         menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "") ?? .list
         showPlacementInPluginWindows = true // always shown (the option was removed)
-        saveWindowsWithChains = defaults.object(forKey: Keys.saveWindowsWithChains) as? Bool ?? true
-        restoreWindowsWithChains = defaults.object(forKey: Keys.restoreWindowsWithChains) as? Bool ?? true
-        rackWindowsWithChains = defaults.object(forKey: Keys.rackWindowsWithChains) as? Bool ?? true
         openWindowStates = Self.loadOpenWindowStates(defaults)
         startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
-        colorCodePairs = defaults.bool(forKey: Keys.colorCodePairs)
-        glassWindows = defaults.bool(forKey: WindowGlass.defaultsKey)
-        minimalTitleBars = defaults.bool(forKey: PairWindowTint.minimalTitleBarsKey)
-        reduceGraphics = defaults.bool(forKey: GraphicsLoad.defaultsKey)
         if let data = defaults.data(forKey: Keys.loadedChains),
            let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
             loadedChains = saved
@@ -732,9 +722,6 @@ final class RouterModel {
                 return (id, placement)
             })
         }
-        showGainStaging = defaults.bool(forKey: Keys.showGainStaging)
-        hideNonAudioJSFX = defaults.object(forKey: Keys.hideNonAudioJSFX) as? Bool ?? true
-        hideGraphicsOnlyJSFX = defaults.object(forKey: Keys.hideGraphicsOnlyJSFX) as? Bool ?? true
 
         refreshDevices()
         // MasterChain plays on outputs of its own (the combination's channels).
@@ -1218,7 +1205,7 @@ final class RouterModel {
     }
 
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    var mixerDocksDefaultMix: Bool = UserDefaults.standard.object(forKey: "mixerDocksDefaultMix") as? Bool ?? true {
+    var mixerDocksDefaultMix: Bool = Stored.bool("mixerDocksDefaultMix", true) {
         didSet { defaults.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }
     }
 
@@ -1542,7 +1529,7 @@ final class RouterModel {
     }
 
     /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
-    var mixerShowsOutputs: Bool = UserDefaults.standard.bool(forKey: "mixerShowsOutputs") {
+    var mixerShowsOutputs: Bool = Stored.bool("mixerShowsOutputs") {
         didSet { defaults.set(mixerShowsOutputs, forKey: "mixerShowsOutputs") }
     }
 
@@ -1846,7 +1833,7 @@ final class RouterModel {
         }
     }
 
-    var overviewHotKeyEnabled: Bool = UserDefaults.standard.object(forKey: "overviewHotKey") as? Bool ?? true {
+    var overviewHotKeyEnabled: Bool = Stored.bool("overviewHotKey", true) {
         didSet {
             defaults.set(overviewHotKeyEnabled, forKey: "overviewHotKey")
             updateOverviewHotKey()
@@ -1909,10 +1896,10 @@ final class RouterModel {
 
     /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
     /// and the display settings – when saving and when loading.
-    var sceneIncludesWindows: Bool = UserDefaults.standard.object(forKey: "sceneIncludesWindows") as? Bool ?? true {
+    var sceneIncludesWindows: Bool = Stored.bool("sceneIncludesWindows", true) {
         didSet { defaults.set(sceneIncludesWindows, forKey: "sceneIncludesWindows") }
     }
-    var sceneIncludesDisplay: Bool = UserDefaults.standard.object(forKey: "sceneIncludesDisplay") as? Bool ?? true {
+    var sceneIncludesDisplay: Bool = Stored.bool("sceneIncludesDisplay", true) {
         didSet { defaults.set(sceneIncludesDisplay, forKey: "sceneIncludesDisplay") }
     }
 
@@ -3487,7 +3474,7 @@ final class RouterModel {
     /// Audio Unit interfaces move between places as they are (default), instead of being closed
     /// and asked for anew (`defaults write de.masterchain.app auMoveInterfaces -bool NO`).
     static var movesAudioUnitInterfaces: Bool {
-        UserDefaults.standard.object(forKey: "auMoveInterfaces") as? Bool ?? true
+        Stored.bool("auMoveInterfaces", true)
     }
 
     /// Loads the slot's unit anew (its current state, same sample rate) – for a unit that gives
@@ -4095,7 +4082,7 @@ final class RouterModel {
     /// live.
     /// Real-time mode: a small audio buffer (low latency) and fewer screen updates (meters, plugin
     /// graphics) – audio first.
-    var realtimeMode: Bool = UserDefaults.standard.bool(forKey: GraphicsLoad.realtimeKey) {
+    var realtimeMode: Bool = Stored.bool(GraphicsLoad.realtimeKey) {
         didSet {
             defaults.set(realtimeMode, forKey: GraphicsLoad.realtimeKey)
             if isRunning { scheduleRestart(reason: "real-time mode") }
@@ -4127,7 +4114,7 @@ final class RouterModel {
         return chains.map { chain in chain.filter { !$0.bypassed }.reduce(0) { $0 + (appliedLatencies[$1.id] ?? 0) } }.max() ?? 0
     }
 
-    var sampleRateRestarts: Bool = UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+    var sampleRateRestarts: Bool = Stored.bool("sampleRateRestarts", true) {
         didSet { defaults.set(sampleRateRestarts, forKey: "sampleRateRestarts") }
     }
 
@@ -4155,7 +4142,7 @@ final class RouterModel {
     }
 
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
-    var volumeKeysChangeIdleOutputs: Bool = UserDefaults.standard.bool(forKey: "volumeKeysChangeIdleOutputs") {
+    var volumeKeysChangeIdleOutputs: Bool = Stored.bool("volumeKeysChangeIdleOutputs") {
         didSet { defaults.set(volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs") }
     }
 
@@ -4467,5 +4454,16 @@ enum AUScaling: String, CaseIterable, Identifiable {
         case .layer: return String(localized: "As a picture (JUCE plugins)")
         case .ownSize: return String(localized: "Own size (not scaled)")
         }
+    }
+}
+
+/// Settings kept in the user defaults: their saved value, else the default.
+enum Stored {
+    static func bool(_ key: String, _ fallback: Bool = false) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
+    static func string(_ key: String, _ fallback: String = "") -> String {
+        UserDefaults.standard.string(forKey: key) ?? fallback
     }
 }

@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: narrow strips stay tidy – the FX bar drops the latency first, then puts its buttons
+  into one menu (…); the input gain drops its label, then its value (in the knob's tooltip);
+  texts never break into single letters, and plugin views stay inside their strip (cut at the
+  right, the plugin's window shows all of it).
 - Mixer: every strip's FX bar has a button for the effects window next to the rack button (the
   chain with all its effects); ＋ now adds an effect right away (the plugin browser).
 - Audio is set up off the main thread: making the taps and the aggregate device and starting

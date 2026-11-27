@@ -194,22 +194,25 @@ struct StripFXList<Link: View>: View {
     @ViewBuilder let link: () -> Link
     @Environment(\.stripPanelHeight) private var panelHeight
 
-    var body: some View {
-        // The whole chain bypassed: all its effects grayed out, like bypassed ones.
-        let chainOff = chainIndex.map { model.isChainBypassed($0) } ?? false
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 2) {
-                if let chainIndex { ChainBypassToggle(pair: chainIndex) }
-                Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                link()
-                Spacer(minLength: 0)
-                if let chainIndex { ChainLatencyBadge(chainIndex: chainIndex) }
+    /// The FX bar: the chain's power, "FX", the chain choice, then the latency and the buttons
+    /// (rack, effects window, add) – or, too narrow for them, one menu with all of them.
+    @ViewBuilder
+    private func header(latency: Bool, buttons: Bool) -> some View {
+        HStack(spacing: 2) {
+            if let chainIndex { ChainBypassToggle(pair: chainIndex) }
+            Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                .fixedSize()
+            link()
+            Spacer(minLength: 0)
+            if latency, let chainIndex { ChainLatencyBadge(chainIndex: chainIndex) }
+            if buttons {
                 #if !MINIMAL
                 Button(action: onRack) {
                     Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
                 }
                 .buttonStyle(.borderless)
                 .help(rackHelp)
+                .accessibilityLabel(Text("Single view"))
                 #endif
                 // The chain in the effects window (all its effects, their settings).
                 Button(action: onEditor) {
@@ -219,14 +222,48 @@ struct StripFXList<Link: View>: View {
                 .help(editorHelp)
                 .accessibilityLabel(Text("Effects window"))
                 // An effect added: the effects window with the plugin browser.
-                Button {
-                    if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } else { onEditor() }
-                } label: {
+                Button(action: addEffect) {
                     Image(systemName: "plus").font(.caption2)
                 }
                 .buttonStyle(.borderless)
                 .help("Add an effect (plugin browser)")
                 .accessibilityLabel(Text("Add an effect"))
+            } else {
+                Menu {
+                    Button("Add an effect…", action: addEffect)
+                    Button("Effects window…", action: onEditor)
+                    #if !MINIMAL
+                    Button("Single view…", action: onRack)
+                    #endif
+                    if let chainIndex, model.chainLatencyMS(chainIndex) >= 0.5 {
+                        Divider()
+                        Text(String(format: String(localized: "Latency: %.1f ms"), model.chainLatencyMS(chainIndex)))
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.caption2)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Add an effect, the effects window, the single view")
+            }
+        }
+    }
+
+    private func addEffect() {
+        if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } else { onEditor() }
+    }
+
+    var body: some View {
+        // The whole chain bypassed: all its effects grayed out, like bypassed ones.
+        let chainOff = chainIndex.map { model.isChainBypassed($0) } ?? false
+        VStack(alignment: .leading, spacing: 2) {
+            // As much as the strip's width allows: all buttons and the latency; then without
+            // the latency; then the buttons in one menu. Texts never break into letters.
+            ViewThatFits(in: .horizontal) {
+                header(latency: true, buttons: true)
+                header(latency: false, buttons: true)
+                header(latency: false, buttons: false)
             }
             if panelHeight >= stripListsHiddenBelow {
             GeometryReader { geo in
@@ -303,9 +340,13 @@ struct StripFXList<Link: View>: View {
                             // Like the menu's one-plugin view, small: its curve, graphics or
                             // interface – the others just as an entry.
                             if showsView {
+                                // Never wider than the strip: a wider interface is cut at its
+                                // right edge (its own window shows all of it).
                                 StripMiniView(slot: slot, place: place)
                                     .opacity(slot.bypassed || chainOff ? 0.5 : 1)
                                     .saturation(slot.bypassed || chainOff ? 0 : 1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .clipped()
                             }
                         }
                         // Dropped on it: placed before it.
@@ -313,12 +354,15 @@ struct StripFXList<Link: View>: View {
                     }
                     if effects.isEmpty {
                         Text("No effects – double-click or ＋").font(.caption2).foregroundStyle(.tertiary)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 // As high as the space, so all of it – below and beside the effects, also when
                 // there are some – takes a double-click (opens the plugin browser) and a drop
                 // (the effect goes at the end). The effects take their own clicks.
-                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+                .frame(width: geo.size.width, alignment: .topLeading)
+                .frame(minHeight: geo.size.height, alignment: .topLeading)
                 .background(
                     Color.clear
                         .contentShape(Rectangle())
@@ -341,26 +385,46 @@ struct SourceInputGain: View {
 
     var body: some View {
         let db = model.sourceInputGain(chainKey)
+        // As the strip's width allows: label, value, knob, Ø – then without the label, then
+        // without the value (it is in the knob's tooltip). Never broken into letters.
+        ViewThatFits(in: .horizontal) {
+            row(db, label: true, value: true)
+            row(db, label: false, value: true)
+            row(db, label: false, value: false)
+        }
+        .help("Input gain before the effect chain (double-click the knob: 0 dB)")
+    }
+}
+
+extension SourceInputGain {
+    fileprivate func row(_ db: Double, label: Bool, value: Bool) -> some View {
         HStack(spacing: 4) {
-            Text("Gain").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            if label {
+                Text("Gain").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    .fixedSize()
+            }
             Spacer(minLength: 0)
-            Text(String(format: "%+.1f dB", db))
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(db == 0 ? .secondary : .primary)
+            if value {
+                Text(String(format: "%+.1f dB", db))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(db == 0 ? .secondary : .primary)
+                    .fixedSize()
+            }
             Knob(value: Binding(get: { db }, set: { model.setSourceInputGain($0, for: chainKey) }),
                  range: RouterModel.sourceInputGainRange, defaultValue: 0, name: Text("Input gain"), unit: "dB")
                 .scaleEffect(0.8)
                 .frame(width: 22, height: 22)
+                .help(Text(String(format: "%+.1f dB", db)))
             Toggle(isOn: Binding(get: { model.invertedSources.contains(chainKey) },
                                  set: { on in if on { model.invertedSources.insert(chainKey) } else { model.invertedSources.remove(chainKey) } })) {
                 Text(verbatim: "Ø").font(.caption2.weight(.bold))
             }
             .toggleStyle(.button)
             .controlSize(.mini)
+            .fixedSize()
             .help("Invert the polarity (phase) of this source")
             .accessibilityLabel(Text("Invert polarity"))
         }
-        .help("Input gain before the effect chain (double-click the knob: 0 dB)")
     }
 }
 

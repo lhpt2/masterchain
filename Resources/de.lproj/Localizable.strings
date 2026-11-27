@@ -800,3 +800,7 @@
 "Starting…" = "Startet…";
 "Add an effect (plugin browser)" = "Effekt hinzufügen (Plugin-Browser)";
 "Add an effect" = "Effekt hinzufügen";
+"Single view" = "Einzelansicht";
+"Add an effect…" = "Effekt hinzufügen…";
+"Latency: %.1f ms" = "Latenz: %.1f ms";
+"Add an effect, the effects window, the single view" = "Effekt hinzufügen, Effektfenster, Einzelansicht";

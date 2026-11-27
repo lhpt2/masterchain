@@ -815,3 +815,9 @@
 "Effect chain of a mix (on the sum of its sources, before its pan and fader)" = "Effektkette eines Mixes (auf der Summe seiner Quellen, vor Panorama und Fader)";
 "Effect chain of an output pair · Outputs %@" = "Effektkette eines Ausgangspaars · Ausgänge %@";
 "The output pairs' chains" = "Die Ketten der Ausgangspaare";
+"Everything else plays in one mix at least – route it into another mix first" = "„Alles andere“ spielt in mindestens einem Mix – leite es zuerst in einen anderen Mix";
+"Everything else (applications in no mix of their own) plays in %@, and new applications arrive there – click: out" = "Alles andere (Programme ohne eigenen Mix) spielt in %@, und neue Programme landen dort – Klick: heraus";
+"Everything else (applications in no mix of their own) into %@ as well – new applications arrive there too" = "Alles andere (Programme ohne eigenen Mix) auch in %@ – neue Programme landen dann auch dort";
+"Everything else plays here, new applications come here" = "Alles andere spielt hier, neue Programme kommen hierher";
+"Everything else plays here too, and applications without a rule arrive here too" = "Alles andere spielt auch hier, und Programme ohne Regel landen auch hier";
+"Main mix: everything else plays here, applications without a rule arrive here" = "Hauptmix: Alles andere spielt hier, Programme ohne Regel landen hier";

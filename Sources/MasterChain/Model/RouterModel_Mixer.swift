@@ -159,23 +159,43 @@ extension RouterModel {
         defaultMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil } ?? inputMixes.first?.id ?? UUID()
     }
 
-    /// The main mix – a mix like the others, which applications without a rule arrive in and
-    /// which plays everything else (what plays in no mix of its own, without a strip). There is
-    /// always one mix at least.
+    /// The main mixes: the mixes that play everything else (what plays in no mix of its own, as
+    /// it is: no strip, unity gain) and that applications without a rule arrive in – one at
+    /// least; "Everything else" can be routed into several (input matrix, a mix's menu).
+    var mainMixes: [UUID] {
+        inputMixes.filter { $0.sources.contains { $0.kind == .others } }.map(\.id)
+    }
+
+    func isMainMix(_ id: UUID) -> Bool {
+        inputMixes.first { $0.id == id }?.sources.contains { $0.kind == .others } ?? false
+    }
+
+    /// Everything else into a mix, or out of it (not out of the last one).
+    func setMainMix(_ id: UUID, _ on: Bool) {
+        if on {
+            guard !isMainMix(id) else { return }
+            updateMix(id) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        } else {
+            guard isMainMix(id), mainMixes.count > 1 else { return }
+            updateMix(id) { $0.sources.removeAll { $0.kind == .others } }
+        }
+        ensureMainMix()
+    }
+
+    /// There is always a mix, and one main mix at least; `defaultMix` (the first place the
+    /// mixer docks, the rules' "all other applications") is one of the main mixes.
     func ensureMainMix() {
         guard mixerState.mixesLoaded, !mixerState.ensuringMainMix else { return }
         mixerState.ensuringMainMix = true
         defer { mixerState.ensuringMainMix = false }
         // The first one plays on all outputs.
         if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
-        let main = defaultMix
-        // What plays in no mix of its own plays in the main mix (as it is: no strip of its own,
-        // unity gain), there only.
-        for mix in inputMixes where mix.id != main && mix.sources.contains(where: { $0.kind == .others }) {
-            updateMix(mix.id) { $0.sources.removeAll { $0.kind == .others } }
-        }
-        if let index = inputMixes.firstIndex(where: { $0.id == main }), !inputMixes[index].sources.contains(where: { $0.kind == .others }) {
-            updateMix(main) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        let mains = mainMixes
+        if mains.isEmpty {
+            updateMix(defaultMix) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        } else if !mains.contains(defaultMix), let first = mains.first {
+            mixerState.defaultMixID = first
+            defaults.set(first.uuidString, forKey: Keys.defaultMixID)
         }
     }
 
@@ -185,18 +205,18 @@ extension RouterModel {
     }
 
 
-    /// Applications that started playing (in no mix, without a rule) go to the default mix –
-    /// once per launch (taken out there, they play in the main mix as everything else does).
+    /// Applications that started playing (in no mix, without a rule) go to every main mix –
+    /// once per launch (taken out there, they play in the main mixes as everything else does).
     func routeNewApps() {
-        let target = defaultMix
-        guard inputMixes.contains(where: { $0.id == target }) else { return }
+        let targets = mainMixes
+        guard !targets.isEmpty else { return }
         let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
         for source in appsInNoMix() {
             guard case .app(let bundleID, let name) = source.kind, !ruled.contains(bundleID) else { continue }
             let launch = launchKey(bundleID)
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
-            addSource(.app(bundleID: bundleID, name: name), to: target)
+            for target in targets { addSource(.app(bundleID: bundleID, name: name), to: target) }
         }
     }
 
@@ -236,6 +256,7 @@ extension RouterModel {
             Log.model.note("not adding %@: it would feed back", kind.key)
             return
         }
+        if kind == .others { return setMainMix(mix, true) }
         updateMix(mix) { $0.add(MixSource(kind: kind)) }
         if case .app = kind { return }
         checkInputAccess()
@@ -329,6 +350,10 @@ extension RouterModel {
     }
 
     func removeSource(_ source: UUID, from mix: UUID) {
+        // Everything else: out of a mix only while another one plays it.
+        if inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source })?.kind == .others {
+            return setMainMix(mix, false)
+        }
         updateMix(mix) { $0.sources.removeAll { $0.id == source } }
     }
 

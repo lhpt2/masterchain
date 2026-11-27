@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Several main mixes: “Everything else” (what plays in no mix of its own, without a strip) can
+  be routed into several mixes – in the input matrix (its row now first) or with “Everything
+  else plays here” in a mix's menu. It then plays in each of them, and applications that start
+  playing without a rule arrive in each of them (one strip per mix, the same chain). One mix
+  keeps it at least.
 - Effects window: whose chain it shows is now clear at a glance – a heading with its icon, what
   it belongs to (output pair, mix, mixer source and the mixes it is in) and its name; the output
   pairs stay one click away, the mixes and sources are in one menu.

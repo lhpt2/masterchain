@@ -25,7 +25,7 @@ struct MixGroup: View {
                         SourceStrip(mix: mix, source: source)
                     }
                     // No sources yet: the add strip, wider, says how they get here.
-                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : mix.id == model.defaultMix
+                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isMainMix(mix.id)
                         ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
                         : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
                 }
@@ -71,7 +71,7 @@ struct MixStrip: View {
         VStack(spacing: 4) {
             StripHeader {
                 // The main mix (applications arrive here, everything else plays here): a screen.
-                Image(systemName: model.defaultMix == mix.id ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
+                Image(systemName: model.isMainMix(mix.id) ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
                     // Dragged onto another mix: put before it (on the stereo mix: at the end).
                     .draggable(RouterModel.mixDragPrefix + mix.id.uuidString)
                     .help("Drag onto another mix to put it there")
@@ -82,7 +82,16 @@ struct MixStrip: View {
                     MixNameField(mix: mix)
                 }
             }
-            if model.defaultMix == mix.id { NewAppsHeader() }
+            // The first main mix with what goes for all of them (docking, where new applications
+            // come from); the others just marked.
+            if model.defaultMix == mix.id {
+                NewAppsHeader()
+            } else if model.isMainMix(mix.id) {
+                Label("Main mix", systemImage: "tray.and.arrow.down.fill")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .help("Everything else plays here too, and applications without a rule arrive here too")
+            }
 
             MixFXList(mix: mix)
 
@@ -192,19 +201,22 @@ struct DockToggle: View {
     }
 }
 
-/// "New applications come here" for a mix (in its menu).
+/// "Everything else plays here" for a mix (in its menu): a main mix – what plays in no mix of
+/// its own plays here, and applications without a rule arrive here. Several mixes can be; the
+/// last one stays.
 struct DefaultMixToggle: View {
     @Environment(RouterModel.self) private var model
     let mix: UUID
 
     var body: some View {
-        let on = model.defaultMix == mix
+        let on = model.isMainMix(mix)
         Button {
-            model.defaultMixID = mix
+            model.setMainMix(mix, !on)
         } label: {
-            if on { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
+            if on { Label("Everything else plays here, new applications come here", systemImage: "checkmark") }
+            else { Text("Everything else plays here, new applications come here") }
         }
-        .disabled(on)
+        .disabled(on && model.mainMixes.count <= 1)
     }
 }
 

@@ -135,7 +135,8 @@ struct InputMatrix: View {
         }
         // Pairs beyond the inputs there are now (another interface): at the end of the inputs.
         inputs += pairs.filter { pair in !inputs.contains { $0.key == pair.key } }
-        return tidy(apps) + inputs + tidy(devices) + rest
+        // Everything else first: where the applications without a mix of their own play.
+        return rest + tidy(apps) + inputs + tidy(devices)
     }
 
     /// The inputs that would feed back (read afresh: the combined interfaces can change).
@@ -172,18 +173,31 @@ struct InputMatrix: View {
                     ForEach(model.inputMixes.indices, id: \.self) { index in
                         let mix = model.inputMixes[index]
                         let on = mix.sources.contains { $0.kind.key == kind.key }
-                        cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index), blocked: feedback && !on) {
+                        // Everything else stays in one mix at least.
+                        let lastMain = kind == .others && on && model.mainMixes.count <= 1
+                        cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index),
+                                   blocked: (feedback && !on) || lastMain) {
                             if on {
                                 if let source = mix.sources.first(where: { $0.kind.key == kind.key }) { model.removeSource(source.id, from: mix.id) }
                             } else {
                                 model.addSource(kind, to: mix.id)
                             }
                         }
-                        .help(feedback && !on ? Text("Would feed back into MasterChain") : feedback ? Text("In \(model.mixName(index)), silent: it would feed back – click: out") : on ? Text("In \(model.mixName(index)) – click: out") : Text("Into \(model.mixName(index))"))
+                        .help(cellHelp(kind, mix: model.mixName(index), on: on, feedback: feedback, lastMain: lastMain))
                     }
                 }
             }
         }
+    }
+
+    private func cellHelp(_ kind: MixSource.Kind, mix: String, on: Bool, feedback: Bool, lastMain: Bool) -> Text {
+        if lastMain { return Text("Everything else plays in one mix at least – route it into another mix first") }
+        if kind == .others {
+            return on ? Text("Everything else (applications in no mix of their own) plays in \(mix), and new applications arrive there – click: out")
+                      : Text("Everything else (applications in no mix of their own) into \(mix) as well – new applications arrive there too")
+        }
+        if feedback { return on ? Text("In \(mix), silent: it would feed back – click: out") : Text("Would feed back into MasterChain") }
+        return on ? Text("In \(mix) – click: out") : Text("Into \(mix)")
     }
 
     private func column(_ title: String, color: Color?, mix: UUID) -> some View {
@@ -424,11 +438,11 @@ struct FirstContactBadge: View {
     let mix: UUID
 
     var body: some View {
-        if model.defaultMix == mix {
+        if model.isMainMix(mix) {
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 9))
                 .foregroundStyle(.secondary)
-                .help("Main mix: applications without a rule arrive here")
+                .help("Main mix: everything else plays here, applications without a rule arrive here")
         }
     }
 }

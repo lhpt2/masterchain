@@ -417,9 +417,15 @@ struct AddSourceStrip: View {
     /// The menu right where the mouse is (a SwiftUI menu would open at the strip's edge).
     private func showMenu() {
         let menu = NSMenu()
+        model.refreshFeedbackInputs()
         func add(_ kind: MixSource.Kind, _ title: String) {
-            let item = ClosureMenuItem(title: title) { model.addSource(kind, to: mix.id) }
-            item.isEnabled = !model.mixes(containing: kind.key).contains(mix.id)
+            // An input that would feed MasterChain back into itself: offered, but not to choose.
+            let feedback = RouterModel.source(kind, uses: model.feedbackInputs)
+            let item = ClosureMenuItem(title: feedback ? String(localized: "\(title) – would feed back") : title) { model.addSource(kind, to: mix.id) }
+            item.isEnabled = !feedback && !model.mixes(containing: kind.key).contains(mix.id)
+            if feedback {
+                item.toolTip = String(localized: "A loopback device's input (BlackHole, a MasterChain device …) that MasterChain also plays on: it would feed MasterChain back into itself.")
+            }
             menu.addItem(item)
         }
         menu.autoenablesItems = false

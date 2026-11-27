@@ -227,7 +227,6 @@ final class RouterModel {
     var changingMixes = false
 
     /// A feedback source has been reported (see `mixesChanged`).
-    var reportedFeedback = false
     var feedbackInputs: Set<Int> = []
 
     func changeMixes(_ change: () -> Void) {
@@ -247,11 +246,7 @@ final class RouterModel {
         }
         router.setMixes(engineMixes)
         // Left out: said once (until it is fixed).
-        let feedback = inputMixes.flatMap(\.sources).contains { Self.source($0.kind, uses: feedbackInputs) }
-        if feedback, !reportedFeedback {
-            audioState.errorMessage = String(localized: "A source would feed MasterChain back into itself: an input of a loopback device (BlackHole, a MasterChain device …) that MasterChain also plays on. It stays silent – remove it, or the device from the combined interfaces.")
-        }
-        reportedFeedback = feedback
+        // Sources that would feed back stay silent (`engineMixes`); the input matrix marks them.
         // Only a change of the sources (whose chains run) rebuilds the chains, not every
         // volume step.
         let sources = mixSources

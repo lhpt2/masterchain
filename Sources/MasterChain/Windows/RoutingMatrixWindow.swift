@@ -97,19 +97,46 @@ struct InputMatrix: View {
     private let labelWidth: CGFloat = 170
     private let columnWidth: CGFloat = 70
 
-    /// The sources that can be routed: the applications playing or in a mix, the inputs, the
-    /// MasterChain devices.
+    /// The sources that can be routed, always in the same order (so a row stays where it is when
+    /// it goes into a mix or out of one): the applications (playing or in a mix, by name), the
+    /// inputs (each pair after its channels), the MasterChain devices (by name), the rest. Each
+    /// once: by key, and a row not in any mix that has the name of one that is (an application
+    /// under a helper's ID, a device made anew) is left out.
     private var sources: [MixSource.Kind] {
-        var kinds: [MixSource.Kind] = []
+        let inMixes = model.inputMixes.flatMap(\.sources).map(\.kind)
         var seen = Set<String>()
-        func add(_ kind: MixSource.Kind) {
-            if seen.insert(kind.key).inserted { kinds.append(kind) }
+        var apps: [MixSource.Kind] = [], pairs: [MixSource.Kind] = [], devices: [MixSource.Kind] = [], rest: [MixSource.Kind] = []
+        for kind in inMixes + model.appsInNoMix().map(\.kind) + MasterChainDevices.usable().map({ .device(uid: $0.uid, name: $0.name) }) {
+            guard seen.insert(kind.key).inserted else { continue }
+            switch kind {
+            case .app: apps.append(kind)
+            case .inputPair: pairs.append(kind)
+            case .device: devices.append(kind)
+            case .input: break
+            case .others: rest.append(kind)
+            }
         }
-        for source in model.appsInNoMix() { add(source.kind) }
-        for mix in model.inputMixes { for source in mix.sources { add(source.kind) } }
-        for (index, _) in model.inputNames.enumerated() { add(.input(channel: index)) }
-        for device in MasterChainDevices.usable() { add(.device(uid: device.uid, name: device.name)) }
-        return kinds
+        let routed = Set(inMixes.map(\.key))
+        func tidy(_ kinds: [MixSource.Kind]) -> [MixSource.Kind] {
+            let routedNames = Set(kinds.filter { routed.contains($0.key) }.map { model.sourceName($0) })
+            return kinds.filter { routed.contains($0.key) || !routedNames.contains(model.sourceName($0)) }
+                .sorted { model.sourceName($0).localizedStandardCompare(model.sourceName($1)) == .orderedAscending }
+        }
+        var inputs: [MixSource.Kind] = []
+        for channel in model.inputNames.indices {
+            inputs.append(.input(channel: channel))
+            if channel % 2 == 1, let pair = pairs.first(where: { $0.key == MixSource.Kind.inputPair(firstChannel: channel - 1).key }) {
+                inputs.append(pair)
+            }
+        }
+        // Pairs beyond the inputs there are now (another interface): at the end of the inputs.
+        inputs += pairs.filter { pair in !inputs.contains { $0.key == pair.key } }
+        return tidy(apps) + inputs + tidy(devices) + rest
+    }
+
+    /// The inputs that would feed back (read afresh: the combined interfaces can change).
+    private var feedbackInputs: Set<Int> {
+        InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
     }
 
     var body: some View {
@@ -123,23 +150,32 @@ struct InputMatrix: View {
             }
             .padding(.bottom, 4)
             ForEach(kinds, id: \.key) { kind in
+                let feedback = RouterModel.source(kind, uses: feedbackInputs)
                 HStack(spacing: 0) {
-                    Text(model.sourceName(kind))
-                        .font(.callout)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(width: labelWidth, alignment: .leading)
+                    HStack(spacing: 4) {
+                        if feedback {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(.orange)
+                                .accessibilityLabel(Text("Would feed back"))
+                        }
+                        Text(model.sourceName(kind))
+                            .font(.callout)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .frame(width: labelWidth, alignment: .leading)
+                    .help(feedback ? Text("This input is a loopback device's (BlackHole, a MasterChain device …) that MasterChain also plays on: it would feed MasterChain back into itself, so it stays silent. Take it out, or the device out of the combined interfaces.") : Text(""))
                     ForEach(model.inputMixes.indices, id: \.self) { index in
                         let mix = model.inputMixes[index]
                         let on = mix.sources.contains { $0.kind.key == kind.key }
-                        cellButton(on: on, color: model.pairColor(RouterModel.mixChainBase + index)) {
+                        cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index), blocked: feedback && !on) {
                             if on {
                                 if let source = mix.sources.first(where: { $0.kind.key == kind.key }) { model.removeSource(source.id, from: mix.id) }
                             } else {
                                 model.addSource(kind, to: mix.id)
                             }
                         }
-                        .help(on ? Text("In \(model.mixName(index)) – click: out") : Text("Into \(model.mixName(index))"))
+                        .help(feedback && !on ? Text("Would feed back into MasterChain") : feedback ? Text("In \(model.mixName(index)), silent: it would feed back – click: out") : on ? Text("In \(model.mixName(index)) – click: out") : Text("Into \(model.mixName(index))"))
                     }
                 }
             }
@@ -155,7 +191,7 @@ struct InputMatrix: View {
         .frame(width: columnWidth)
     }
 
-    private func cellButton(on: Bool, color: Color?, action: @escaping () -> Void) -> some View {
+    private func cellButton(on: Bool, color: Color?, blocked: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
                 Rectangle().fill(Color.secondary.opacity(0.07))
@@ -169,6 +205,8 @@ struct InputMatrix: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(blocked)
+        .opacity(blocked ? 0.4 : 1)
     }
 }
 

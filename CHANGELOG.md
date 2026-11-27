@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Input matrix: the rows keep their order (applications by name, then the inputs with each
+  stereo pair after its channels, the MasterChain devices by name) – a row no longer jumps when
+  it goes into a mix or out of one – and each source is there once.
+- Inputs that would feed MasterChain back into itself are marked right where they are routed
+  (input matrix: a mark at the row, its cells locked; the mixer's add menu: “would feed back”),
+  instead of a message in the menu bar.
 - Fixed: the menu bar could hang (beach ball) while the audio started: the wait for Core Audio
   after a stop (up to half a second) no longer blocks the main thread, and at launch the audio
   starts once the menu bar is up. A start that takes longer than 200 ms is logged (Console,

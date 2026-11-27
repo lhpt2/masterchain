@@ -625,3 +625,23 @@ fn a_pair_in_mono_and_a_source_inverted() {
     handle.params().set_source_gains(&[-1.0]);
     assert_eq!(f32::from_bits(handle.params().source_gains[0].load(Ordering::Relaxed)), -1.0);
 }
+
+#[test]
+fn the_safety_mute_silences_a_pair_that_goes_far_too_loud() {
+    let (handle, mut core) = new(4, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right, ChannelSource::Left, ChannelSource::Right]);
+    handle.params().set_gains(&[1.0, 1.0, 0.1, 0.1]);
+    handle.params().set_safety_limit(2.0); // +6 dBFS
+    let loud = Signal { left: vec![4.0; 4], right: vec![0.5; 4], device: vec![], pairs: vec![], apps: vec![] };
+    let out = run(&mut core, &loud, 4, 4);
+    // 1/2 went over: silent, already in this block; 3/4 (quieter) plays on.
+    assert_eq!(out[0], [0.0; 4]);
+    assert_eq!(out[1], [0.0; 4]);
+    assert_eq!(out[2], [0.4; 4]);
+    assert_eq!(handle.params().safety_tripped(), 1);
+    // It stays silent with a quiet signal, until reset.
+    let quiet = Signal { left: vec![0.5; 4], right: vec![0.5; 4], device: vec![], pairs: vec![], apps: vec![] };
+    assert_eq!(run(&mut core, &quiet, 4, 4)[0], [0.0; 4]);
+    handle.params().reset_safety(1);
+    assert_eq!(run(&mut core, &quiet, 4, 4)[0], [0.5; 4]);
+}

@@ -215,6 +215,12 @@ void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, 
 /* The mix's peaks since the last call (linear). */
 void mc_engine_take_mix_meters(McEngine *engine, size_t mix, float *left, float *right);
 
+/* Safety mute: an output pair whose level (after its volume) goes above `limit` (linear; 0: off)
+ * goes silent at once and stays so until reset; which did, a bit per pair. Live / main thread. */
+void mc_engine_set_safety_limit(McEngine *engine, float limit);
+uint64_t mc_engine_safety_tripped(McEngine *engine);
+void mc_engine_reset_safety(McEngine *engine, uint64_t pairs);
+
 /* Output pairs played in mono, (L + R) / 2 on both after their chains: a bit per pair (pairs
  * from 64 on can't be). Live. */
 void mc_engine_set_mono_pairs(McEngine *engine, uint64_t pairs);

@@ -64,6 +64,8 @@ enum Keys {
     static let routingMatrixSinglePoints = "routingMatrixSinglePoints"
     static let routingShowsAllOutputs = "routingShowsAllOutputs"
     static let running = "wasRunning"
+    static let safetyLimitDB = "safetyLimitDB"
+    static let safetyMute = "safetyMute"
     static let sampleRateRestarts = "sampleRateRestarts"
     static let saveWindowsWithChains = "saveWindowsWithChains"
     static let sceneFingerprints = "sceneFingerprintsByDevice"

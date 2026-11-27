@@ -24,6 +24,7 @@ struct AudioSettings: View {
             Text("Interface")
         }
         RealtimeSection()
+        SafetySection()
         InterfaceCombinationSection()
         ChannelNamesSection()
         Section("MasterChain devices") {
@@ -387,6 +388,29 @@ struct ClockSampleRatePicker: View {
 
 /// Real-time mode: a small audio buffer (low latency) and fewer screen updates; what adds
 /// latency besides (the plugins' own).
+/// Safety mute: outputs far too loud go silent (REAPER has it too).
+struct SafetySection: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        Section {
+            Toggle("Mute outputs that go far too loud", isOn: Bindable(model).safetyMute)
+            Picker("Limit", selection: Bindable(model).safetyLimitDB) {
+                ForEach([0.0, 3, 6, 12, 18], id: \.self) { db in
+                    Text(String(format: "%+.0f dBFS", db)).tag(db)
+                }
+            }
+            .disabled(!model.safetyMute)
+        } header: {
+            Text("Safety")
+        } footer: {
+            Text("An output pair whose level goes over the limit goes silent at once – feedback or a plugin gone wild can't blow speakers or ears – and stays so until you let it play again (the mixer and the menu say so).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct RealtimeSection: View {
     @Environment(RouterModel.self) private var model
 

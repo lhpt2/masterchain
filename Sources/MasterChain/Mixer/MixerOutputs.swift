@@ -86,6 +86,20 @@ struct OutputStrip: View {
 
             FaderHeightHandleIfLists()
 
+            if pair < 64, model.audioState.safetyMuted & (1 << UInt64(pair)) != 0 {
+                Button {
+                    model.releaseSafetyMute(pair: pair)
+                } label: {
+                    Label("Safety mute", systemImage: "exclamationmark.octagon.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.red))
+                }
+                .buttonStyle(.plain)
+                .help("Muted for safety: the level went far too high. Click to let these outputs play again.")
+            }
             HStack(spacing: 4) {
                 MuteButton(muted: volume.muted) {
                     model.updateVolume(for: pair) { $0.muted.toggle() }

@@ -276,6 +276,57 @@ final class RouterModel {
         }
     }
 
+    /// Safety mute: an output pair whose level goes above the limit goes silent at once (feedback,
+    /// a plugin gone wild), until it is let play again (REAPER does that too).
+    var safetyMute: Bool {
+        get { audioState.safetyMute }
+        set {
+            audioState.safetyMute = newValue
+            defaults.set(newValue, forKey: Keys.safetyMute)
+            pushSafetyLimit()
+        }
+    }
+
+    var safetyLimitDB: Double {
+        get { audioState.safetyLimitDB }
+        set {
+            audioState.safetyLimitDB = newValue
+            defaults.set(newValue, forKey: Keys.safetyLimitDB)
+            pushSafetyLimit()
+        }
+    }
+
+    func pushSafetyLimit() {
+        router.setSafetyLimit(safetyMute ? Float(pow(10, safetyLimitDB / 20)) : 0)
+    }
+
+    /// What the safety mute silenced, from the engine (checked every second).
+    func checkSafetyMute() {
+        let tripped = router.safetyTripped()
+        guard tripped != audioState.safetyMuted else { return }
+        let new = tripped & ~audioState.safetyMuted
+        audioState.safetyMuted = tripped
+        // Newly silenced: said at once, where the user looks (and in the menu and the mixer).
+        if new != 0 {
+            let pairs = safetyMutedPairs(new).map { pairLabel($0) }.joined(separator: ", ")
+            Log.audio.note("safety mute: outputs %@ went over %.0f dBFS", pairs, safetyLimitDB)
+            hud.show(message: String(localized: "Outputs \(pairs) muted for safety"), symbol: "exclamationmark.octagon.fill")
+        }
+    }
+
+    /// The output pairs in a safety mute mask.
+    func safetyMutedPairs(_ mask: UInt64? = nil) -> [Int] {
+        let mask = mask ?? audioState.safetyMuted
+        return (0..<min(pairCount, 64)).filter { mask & (1 << UInt64($0)) != 0 }
+    }
+
+    /// Lets output pairs play again after the safety mute (all of them: nil).
+    func releaseSafetyMute(pair: Int? = nil) {
+        let pairs: UInt64 = pair.map { $0 < 64 ? 1 << UInt64($0) : 0 } ?? .max
+        router.resetSafety(pairs)
+        checkSafetyMute()
+    }
+
     /// Mix sources (by chain key) whose polarity is inverted (Ø): their input gain negative.
     var invertedSources: Set<String> {
         get { mixerState.invertedSources }
@@ -685,8 +736,12 @@ final class RouterModel {
         observeDeviceList()
         // Plugins whose latency changes later (a lookahead setting): the dry signal follows.
         latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followLatencies() }
+            MainActor.assumeIsolated {
+                self?.followLatencies()
+                self?.checkSafetyMute()
+            }
         }
+        pushSafetyLimit()
         updateMediaKeyTap(prompt: false)
         rescanJSFX()
 

@@ -409,6 +409,10 @@ pub struct Params {
     rms: Vec<AtomicU32>,
     /// A bit per output pair played in mono ((L + R) / 2 on both, after its chain): a check.
     mono_pairs: AtomicU64,
+    /// Safety mute: the level (linear, f32 bits; 0: off) above which an output pair goes
+    /// silent at once, and the pairs that did (a bit each; they stay silent until reset).
+    safety_limit: AtomicU32,
+    safety_tripped: AtomicU64,
     /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
     /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
@@ -441,6 +445,8 @@ impl Params {
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
+            safety_limit: AtomicU32::new(0),
+            safety_tripped: AtomicU64::new(0),
             pair_loudness: (0..channels.div_ceil(2))
                 .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
                 .collect(),
@@ -599,6 +605,23 @@ impl Params {
                 Ordering::Relaxed,
             );
         }
+    }
+
+    /// Safety mute: an output pair whose level goes above `limit` (linear; 0 or less: off) goes
+    /// silent at once, in that very block, and stays so until `reset_safety`. Live.
+    pub fn set_safety_limit(&self, limit: f32) {
+        let limit = if limit.is_finite() && limit > 0.0 { limit } else { 0.0 };
+        self.safety_limit.store(limit.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The output pairs the safety mute silenced (a bit per pair).
+    pub fn safety_tripped(&self) -> u64 {
+        self.safety_tripped.load(Ordering::Relaxed)
+    }
+
+    /// Lets these pairs (a bit each) play again.
+    pub fn reset_safety(&self, pairs: u64) {
+        self.safety_tripped.fetch_and(!pairs, Ordering::Relaxed);
     }
 
     /// Output pairs played in mono (a bit per pair; pairs from 64 on can't be). Live.
@@ -955,6 +978,20 @@ impl Core {
             params.raise_meter(c, peak);
             rms_step(&mut self.channel_power[c], power / n.max(1) as f64, seconds);
             params.rms[c].store((self.channel_power[c].sqrt() as f32).to_bits(), Ordering::Relaxed);
+            // Safety mute: far too loud (feedback, a plugin gone wild) – the pair goes silent.
+            let limit = f32::from_bits(params.safety_limit.load(Ordering::Relaxed));
+            if limit > 0.0 && (peak > limit || !peak.is_finite()) && c / 2 < 64 {
+                params.safety_tripped.fetch_or(1 << (c / 2), Ordering::Relaxed);
+            }
+        }
+        // The silenced pairs: nothing out (also this block, which went over).
+        let tripped = params.safety_tripped.load(Ordering::Relaxed);
+        if tripped != 0 {
+            for (c, buffer) in self.buffers.iter_mut().enumerate() {
+                if c / 2 < 64 && tripped & (1 << (c / 2)) != 0 {
+                    buffer[..n].fill(0.0);
+                }
+            }
         }
         // Each pair's loudness.
         let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));

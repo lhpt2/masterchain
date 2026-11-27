@@ -113,6 +113,7 @@ struct InputMixerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            SafetyMuteBanner()
             if let error = model.audioState.errorMessage {
                 MessageBanner(text: error)
             }

@@ -778,3 +778,15 @@
 /* Feedback */
 "A source would feed MasterChain back into itself: an input of a loopback device (BlackHole, a MasterChain device …) that MasterChain also plays on. It stays silent – remove it, or the device from the combined interfaces." = "Eine Quelle würde MasterChain in sich selbst zurückspeisen: ein Eingang eines Loopback-Geräts (BlackHole, ein MasterChain-Gerät …), auf dem MasterChain auch spielt. Sie bleibt stumm – entferne sie oder das Gerät aus den kombinierten Interfaces.";
 "This input would feed MasterChain back into itself: it is a loopback device's (BlackHole, a MasterChain device …) and MasterChain plays on that device too." = "Dieser Eingang würde MasterChain in sich selbst zurückspeisen: Er gehört zu einem Loopback-Gerät (BlackHole, ein MasterChain-Gerät …), auf dem MasterChain auch spielt.";
+
+/* Safety mute */
+"Outputs %@ muted for safety" = "Ausgänge %@ zur Sicherheit stummgeschaltet";
+"Outputs %@ muted for safety: the level went over %@ dBFS (feedback? a plugin?). Find the cause, then let them play again." = "Ausgänge %@ zur Sicherheit stummgeschaltet: Der Pegel lag über %@ dBFS (Rückkopplung? ein Plugin?). Finde die Ursache und gib sie dann wieder frei.";
+"Let play again" = "Freigeben";
+"Let the outputs play again (they go silent again if the level goes over the limit)" = "Die Ausgänge wieder spielen lassen (sie verstummen erneut, wenn der Pegel die Grenze überschreitet)";
+"Safety mute" = "Sicherheitsabschaltung";
+"Muted for safety: the level went far too high. Click to let these outputs play again." = "Zur Sicherheit stummgeschaltet: Der Pegel war viel zu hoch. Klick gibt diese Ausgänge wieder frei.";
+"Mute outputs that go far too loud" = "Ausgänge stummschalten, wenn sie viel zu laut werden";
+"Limit" = "Grenze";
+"Safety" = "Sicherheit";
+"An output pair whose level goes over the limit goes silent at once – feedback or a plugin gone wild can't blow speakers or ears – and stays so until you let it play again (the mixer and the menu say so)." = "Ein Ausgangspaar, dessen Pegel die Grenze überschreitet, verstummt sofort – Rückkopplung oder ein durchdrehendes Plugin können weder Lautsprecher noch Ohren beschädigen – und bleibt still, bis du es freigibst (Mixer und Menü melden es).";

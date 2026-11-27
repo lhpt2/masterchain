@@ -177,7 +177,7 @@ struct SettingsEntry: Identifiable {
                                 "Save and restore the chain's single view (window, layout)", "At launch (this interface)", "Show chains folder"])
             + entries(.racks, ["Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
-            + entries(.audio, ["Real-time mode", "Buffer"])
+            + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud"])
             + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Make all MasterChain devices anew"])
     }
 }
@@ -208,6 +208,8 @@ extension RouterModel {
             AppLanguage.system.choose()
         case .audio:
             captureUID = ""
+            safetyMute = true
+            safetyLimitDB = 6
         case .routing:
             audioState.colorCodePairs = false
             audioState.distinctColors = false

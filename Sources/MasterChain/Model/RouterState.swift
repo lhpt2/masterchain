@@ -45,6 +45,11 @@ final class AudioState {
     }
     /// The latency (frames) each effect's dry signal was last given.
     var appliedLatencies: [UUID: Int] = [:]
+    /// Safety mute (Settings → Audio): on, its limit in dBFS, and the output pairs it silenced
+    /// (a bit each, as the engine reports them).
+    var safetyMute: Bool = Stored.bool(Keys.safetyMute, true)
+    var safetyLimitDB: Double = UserDefaults.standard.object(forKey: Keys.safetyLimitDB) as? Double ?? 6
+    var safetyMuted: UInt64 = 0
     var realtimeMode: Bool = Stored.bool(GraphicsLoad.realtimeKey)
     var realtimeBufferFrames: Int = {
         let saved = UserDefaults.standard.integer(forKey: Keys.realtimeBufferFrames)

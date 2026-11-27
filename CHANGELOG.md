@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Safety mute (as in REAPER; Settings → Audio, on by default at +6 dBFS): an output pair whose
+  level goes over the limit goes silent at once in the shared engine, in that very block, and
+  stays so until let play again – a notice on screen, a banner in the menu and the mixer, a mark
+  at the strip and the menu bar icon.
+- No feedback loops: the inputs of a loopback device (BlackHole, a MasterChain device …) that
+  MasterChain also plays on can't be a mix source; ones already in a mix stay silent, with a
+  message.
 - Mixer: clip lamps over the meters of mixes and outputs – the highest peak since the last click,
   red once it reached 0 dBFS until clicked; the menu bar icon marks a clip and a message to read.
 - Messages have × to close them (problems of the audio go by themselves once it runs again).

@@ -422,6 +422,42 @@ pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, le
     })
 }
 
+/// Safety mute: an output pair whose level goes above `limit` (linear; 0: off) goes silent at
+/// once and stays so until `mc_engine_reset_safety`. Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_safety_limit(engine: *mut McEngine, limit: f32) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_safety_limit(limit);
+        }
+    })
+}
+
+/// The output pairs the safety mute silenced (a bit per pair).
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_safety_tripped(engine: *mut McEngine) -> u64 {
+    guarded(0, || engine.as_ref().map_or(0, |e| e.params.safety_tripped()))
+}
+
+/// Lets these output pairs (a bit each) play again after the safety mute.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_reset_safety(engine: *mut McEngine, pairs: u64) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.reset_safety(pairs);
+        }
+    })
+}
+
 /// Output pairs played in mono, (L + R) / 2 on both after their chains (a bit per pair). Live.
 ///
 /// # Safety

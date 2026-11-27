@@ -55,6 +55,7 @@ struct ContentView: View {
                 }
             }
 
+            SafetyMuteBanner(compact: true)
             if let error = model.audioState.errorMessage {
                 MessageBanner(text: error, compact: true)
             }

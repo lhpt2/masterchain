@@ -134,6 +134,7 @@ final class StereoRouter {
         mc_engine_set_routes(rustEngine, routesPtr, Self.maxChannels)
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
+        mc_engine_set_safety_limit(rustEngine, safetyLimit)
         pushMixes()
     }
 
@@ -493,6 +494,23 @@ final class StereoRouter {
             gainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
         }
         pushToRustEngine()
+    }
+
+    /// Safety mute: the level (linear; 0: off) above which an output pair goes silent. Live.
+    var safetyLimit: Float = 0
+
+    func setSafetyLimit(_ limit: Float) {
+        safetyLimit = limit
+        if let rustEngine { mc_engine_set_safety_limit(rustEngine, limit) }
+    }
+
+    /// The output pairs the safety mute silenced (a bit per pair).
+    func safetyTripped() -> UInt64 {
+        rustEngine.map { mc_engine_safety_tripped($0) } ?? 0
+    }
+
+    func resetSafety(_ pairs: UInt64) {
+        if let rustEngine { mc_engine_reset_safety(rustEngine, pairs) }
     }
 
     /// Output pairs played in mono (a bit per pair; a check). Live.

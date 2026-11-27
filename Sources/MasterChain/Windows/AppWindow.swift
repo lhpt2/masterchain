@@ -7,8 +7,6 @@ import SwiftUI
 @MainActor
 class AppWindow: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
-    /// The content's smallest size, as SwiftUI lays it out (the window is never set below it).
-    private var contentMinimum: () -> CGSize = { .zero }
     private var glass: AnyCancellable?
     private(set) weak var model: RouterModel?
     private let title: String
@@ -34,14 +32,6 @@ class AppWindow: NSObject, NSWindowDelegate {
         if window == nil {
             let hosting = NSHostingController(rootView: content().environment(model))
             hosting.sizingOptions = sizing
-            // The smallest size its layout allows (the hosting view's constraints, its content's
-            // smallest size included).
-            contentMinimum = { [weak hosting] in
-                guard let hosting else { return .zero }
-                let fitting = hosting.view.fittingSize
-                let swiftUI = hosting.sizeThatFits(in: .zero)
-                return CGSize(width: max(fitting.width, swiftUI.width), height: max(fitting.height, swiftUI.height))
-            }
             let window = NSWindow(contentViewController: hosting)
             window.title = title
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -60,44 +50,21 @@ class AppWindow: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window?.isVisible ?? false }
 
-    /// Larger or smaller by `change` (at most as large as the screen allows, never smaller than
-    /// its content's smallest size or `minimumContent`), its top left corner kept where it can be.
-    func resize(by change: CGSize, minimumContent: CGSize = .zero) {
+    /// Larger by `extra` (at most as large as the screen allows), and at least `minimumContent`
+    /// big; its top left corner kept where it can be. Never smaller: the content's layout keeps
+    /// its own smallest size, a window set below it lets the content stick out.
+    func grow(by extra: CGSize, minimumContent: CGSize = .zero) {
         guard let window else { return }
         let screen = window.screen?.visibleFrame ?? window.frame
         var frame = window.frame
-        let content = contentMinimum()
-        let minimum = CGSize(width: max(window.contentMinSize.width, minimumContent.width, content.width),
-                             height: max(window.contentMinSize.height, minimumContent.height, content.height))
-        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: minimum)).size
-        let size = CGSize(width: min(max(frame.width + change.width, smallest.width), screen.width),
-                          height: min(max(frame.height + change.height, smallest.height), screen.height))
-        guard abs(size.width - frame.width) > 2 || abs(size.height - frame.height) > 2 else { return }
+        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: minimumContent)).size
+        let size = CGSize(width: min(max(frame.width + max(0, extra.width), minimumContent.width > 0 ? smallest.width : 0), screen.width),
+                          height: min(max(frame.height + max(0, extra.height), minimumContent.height > 0 ? smallest.height : 0), screen.height))
+        guard size.width > frame.width + 0.5 || size.height > frame.height + 0.5 else { return }
         frame.origin.y = max(screen.minY, frame.maxY - size.height)
         frame.origin.x = min(frame.minX, screen.maxX - size.width)
         frame.size = size
-        // Without animation, then laid out at once: an animated frame change left the content
-        // arranged for the old size until the window was resized by hand.
-        window.setFrame(frame, display: true, animate: false)
-        window.contentView?.needsLayout = true
-        window.contentView?.layoutSubtreeIfNeeded()
-        // SwiftUI arranges again once it has the new size; if its view still needs more room than
-        // the window gives it (it would stick out above), the window takes that size.
-        DispatchQueue.main.async { [weak window] in
-            guard let window, let view = window.contentView else { return }
-            view.needsLayout = true
-            view.layoutSubtreeIfNeeded()
-            let room = window.contentRect(forFrameRect: window.frame).size
-            let needed = view.fittingSize
-            if needed.width > room.width + 1 || needed.height > room.height + 1 {
-                var frame = window.frame
-                let size = window.frameRect(forContentRect: NSRect(origin: .zero, size: CGSize(width: max(room.width, needed.width),
-                                                                                             height: max(room.height, needed.height)))).size
-                frame.origin.y = frame.maxY - size.height
-                frame.size = size
-                window.setFrame(frame, display: true, animate: false)
-            }
-        }
+        window.setFrame(frame, display: true, animate: true)
     }
 
     func hide() {

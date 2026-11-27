@@ -75,13 +75,13 @@ struct ScrollFitKey: PreferenceKey {
 
 extension View {
     /// On a scroll view: reports how much its content (measured with `measuresScrollContent`)
-    /// is larger (or, negative, smaller) than it – what the window would change by to fit it.
-    /// An axis given as `.nan` isn't fitted (e.g. strips that take whatever height there is).
+    /// is larger than it – what the window grows by to show it. An axis given as `.nan` isn't
+    /// fitted (e.g. strips that take whatever height there is).
     func reportsScrollFit(content: CGSize) -> some View {
         background(GeometryReader { geo in
                 Color.clear.preference(key: ScrollFitKey.self,
-                                       value: CGSize(width: content.width.isNaN || content.width <= 0 ? 0 : content.width - geo.size.width,
-                                                     height: content.height.isNaN || content.height <= 0 ? 0 : content.height - geo.size.height))
+                                       value: CGSize(width: content.width.isNaN ? 0 : max(0, content.width - geo.size.width),
+                                                     height: content.height.isNaN ? 0 : max(0, content.height - geo.size.height)))
             })
     }
 
@@ -94,7 +94,7 @@ extension View {
 
 struct MixerWindowView: View {
     @Environment(RouterModel.self) private var model
-    /// Opened, or another tab: fit once the tab says how much room it needs (larger or smaller).
+    /// Opened, or another tab: grow once the tab says how much more room it needs.
     @State private var fitsPending = true
     @State private var overflow = CGSize.zero
 
@@ -138,12 +138,12 @@ struct MixerWindowView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { fitsPending = false }
     }
 
-    /// To what the tab needs (larger or smaller), never below the tab's smallest size.
+    /// Larger for what the tab needs, and at least the tab's smallest size.
     private func fit() {
         fitsPending = false
-        model.mixerWindow.resize(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
-                                            height: overflow.height == 0 ? 0 : overflow.height + 4),
-                                 minimumContent: model.mixerState.mixerTab.minimumContentSize)
+        model.mixerWindow.grow(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
+                                          height: overflow.height == 0 ? 0 : overflow.height + 4),
+                               minimumContent: model.mixerState.mixerTab.minimumContentSize)
     }
 }
 

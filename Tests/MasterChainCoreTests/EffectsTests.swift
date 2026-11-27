@@ -71,13 +71,11 @@ final class EffectsTests: XCTestCase {
     }
 
     func testLevelMeter() {
-        let samples: [Float] = [0.1, -0.5, 0.25]
         XCTAssertEqual(LevelMeter.decibels(1), 0, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.decibels(0.5), -6.02, accuracy: 0.01)
         XCTAssertEqual(LevelMeter.decibels(0), -60)
         XCTAssertEqual(LevelMeter.meterPosition(1), 60.0 / 66, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.meterPosition(4), 1) // above +6 dB
-        // New peak wins; otherwise falls 20 dB per second.
     }
 
 }

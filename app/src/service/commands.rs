@@ -1,0 +1,396 @@
+//! The control socket's commands (windows and the command line).
+
+use super::*;
+
+impl Service {
+    pub(super) fn pair(&self, text: &str) -> Result<usize, String> {
+        parse_pair(text, self.model.pair_count(), self.model.channels()).ok_or_else(|| format!("There is no output “{text}”."))
+    }
+
+    /// Runs one command; the answer for "ok …" or the error message.
+    pub(super) fn handle(&mut self, line: &str) -> Result<String, String> {
+        let (command, rest) = line.split_once(' ').unwrap_or((line, ""));
+        let rest = rest.trim();
+        match command {
+            // For windows.
+            "poll" => {
+                let meters = self.engine.as_ref().map(|e| e.meters.take()).unwrap_or_default();
+                let levels: Vec<String> = meters.iter().map(|m| format!("{m:.4}")).collect();
+                Ok(format!("{} {}", self.revision, levels.join(" ")))
+            }
+            "snapshot" => json::to_string(&self.snapshot()).map_err(|e| e.to_string()),
+            "set-state" => {
+                let state: State = json::from_str(rest).map_err(|e| e.to_string())?;
+                self.model.apply_state(state);
+                self.changed();
+                Ok(self.revision.to_string())
+            }
+            "clear-message" => {
+                self.message = None;
+                self.revision += 1;
+                Ok(String::new())
+            }
+            // Also for the command line.
+            "start" => {
+                self.start();
+                self.message.clone().filter(|_| self.engine.is_none()).map_or(Ok(String::new()), Err)
+            }
+            "stop" => {
+                self.stop();
+                Ok(String::new())
+            }
+            "status" => Ok(format!(
+                "{} · {} output(s) · {}",
+                if self.engine.is_some() { "running" } else { "stopped" },
+                self.model.pair_count(),
+                if self.model.scene_name.is_empty() { "no scene" } else { &self.model.scene_name },
+            )),
+            "rescan" => {
+                self.devices = Engine::devices();
+                self.find_system_output();
+                let destinations = self.destinations();
+                if let Some(engine) = &mut self.engine {
+                    engine.connect(&destinations);
+                }
+                self.browser = None;
+                self.lv2_world = None; // read again (new plugins); loaded ones keep theirs
+                self.clap_host.rescan();
+                self.revision += 1;
+                Ok(String::new())
+            }
+            "add-output" => {
+                // add-output [<channel> <device>]: a new pair; without: the next free channels.
+                let target = match rest.split_once(' ') {
+                    Some((channel, device)) => OutputTarget { device: device.trim().to_string(), channel: channel.parse().map_err(|_| "add-output [<channel> <device>]")? },
+                    None => self.next_free_output(),
+                };
+                let pair = self.model.add_output(target);
+                self.changed();
+                Ok(self.model.pair_label(pair))
+            }
+            "rules" => json::to_string(&self.rules).map_err(|e| e.to_string()),
+            "set-rules" => {
+                self.rules = json::from_str(rest).map_err(|e| e.to_string())?;
+                self.save_settings();
+                self.sync_pair_sinks();
+                self.apply_rules();
+                Ok(String::new())
+            }
+            "streams" => {
+                let outputs = self.model.pair_count();
+                let streams: Vec<StreamInfo> = crate::pipewire::streams()
+                    .into_iter()
+                    .filter(|s| !s.is_ours())
+                    .map(|s| StreamInfo { id: s.id, output: crate::rules::target(&self.rules, &s.properties, outputs), properties: s.properties })
+                    .collect();
+                json::to_string(&streams).map_err(|e| e.to_string())
+            }
+            "default-outputs" => {
+                // The outputs set up anew from the defaults.
+                let targets = self.default_outputs();
+                self.model.set_outputs(targets);
+                self.changed();
+                Ok(String::new())
+            }
+            "output-defaults" => {
+                // output-defaults all | main-only | main system | main <channel> <device>
+                match rest.split_once(' ').unwrap_or((rest, "")) {
+                    ("all", _) => self.output_defaults.only_main = false,
+                    ("main-only", _) => self.output_defaults.only_main = true,
+                    ("main", "system") => self.output_defaults.main = None,
+                    ("main", target) => {
+                        let (channel, device) = target.split_once(' ').ok_or("output-defaults main system | <channel> <device>")?;
+                        let channel = channel.parse().map_err(|_| "output-defaults main <channel> <device>")?;
+                        self.output_defaults.main = Some(OutputTarget { device: device.trim().to_string(), channel });
+                    }
+                    _ => return Err("output-defaults all | main-only | main system | main <channel> <device>".into()),
+                }
+                self.save_settings();
+                Ok(String::new())
+            }
+            "remove-output" => {
+                let pair = self.pair(rest)?;
+                if !self.model.remove_output(pair) {
+                    return Err("The first output stays.".into());
+                }
+                crate::rules::output_removed(&mut self.rules, pair);
+                self.save_settings();
+                self.pair_sinks.clear(); // numbered by pair: made anew
+                self.changed();
+                self.sync_pair_sinks();
+                self.apply_rules();
+                Ok(String::new())
+            }
+            "output" => {
+                // output <pair> system | <channel> <device>
+                let (pair, target) = rest.split_once(' ').ok_or("output <pair> system | <channel> <device>")?;
+                let pair = self.pair(pair)?;
+                let target = match target.trim().split_once(' ') {
+                    _ if target.trim() == "system" => OutputTarget::system(),
+                    Some((channel, device)) => OutputTarget { device: device.trim().to_string(), channel: channel.parse().map_err(|_| "output <pair> system | <channel> <device>")? },
+                    None => return Err("output <pair> system | <channel> <device>".into()),
+                };
+                self.model.outputs[pair] = target;
+                self.changed();
+                Ok(String::new())
+            }
+            "default" => {
+                self.make_default = rest != "off";
+                if let Some(sink) = &mut self.sink {
+                    if self.make_default {
+                        sink.make_default()?;
+                    } else {
+                        sink.restore_default();
+                    }
+                }
+                self.save_settings();
+                Ok(String::new())
+            }
+            "appearance" => {
+                let mut words = rest.split_whitespace();
+                match (words.next(), words.next()) {
+                    (Some("glass"), _) => self.appearance.glass = true,
+                    (Some("classic"), _) => self.appearance.glass = false,
+                    (Some("transparent"), value) => self.appearance.transparent = value != Some("off"),
+                    (Some("opacity"), Some(value)) => {
+                        self.appearance.opacity = value.parse::<f32>().map_err(|_| "opacity 0.15 … 1")?.clamp(0.15, 1.0)
+                    }
+                    _ => return Err("appearance glass | classic | transparent on|off | opacity <0.15…1>".into()),
+                }
+                self.save_settings();
+                Ok(String::new())
+            }
+            "list" => match rest {
+                "scenes" => Ok(Folders::list(&self.folders.scenes, SCENE_EXTENSION).join("\n")),
+                "chains" => Ok(Folders::list(&self.folders.chains, CHAIN_EXTENSION).join("\n")),
+                "devices" => Ok(self.devices.iter().map(|d| format!("{} ({} ch)", d.name, d.ports.len())).collect::<Vec<_>>().join("\n")),
+                "plugins" => {
+                    let entries = self.browser_entries().to_vec();
+                    json::to_string(&entries).map_err(|e| e.to_string())
+                }
+                "jsfx" => Ok(jsfx_files(&self.folders.jsfx).iter().map(|(name, path)| format!("{name}\t{path}")).collect::<Vec<_>>().join("\n")),
+                "outputs" => Ok((0..self.model.pair_count())
+                    .map(|p| {
+                        let t = &self.model.outputs[p];
+                        let target = if t.is_system() { format!("system output ({})", self.system_device) } else { t.device.clone() };
+                        format!("{}\t{target} {}/{}", self.model.pair_label(p), t.channel + 1, t.channel + 2)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")),
+                _ => Err("list scenes | chains | devices | outputs | jsfx".into()),
+            },
+            "scene" => {
+                let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
+                let notice = self.model.load_scene_file(&path).map_err(|e| format!("“{rest}” couldn't be loaded: {e}"))?;
+                self.message = notice.clone();
+                self.loaded_chains.clear();
+                self.changed();
+                Ok(notice.unwrap_or_default())
+            }
+            "save-scene" => {
+                if rest.is_empty() {
+                    return Err("The scene needs a name.".into());
+                }
+                self.model.scene_name = rest.to_string();
+                self.pull_plugin_values();
+                self.pull_plugin_states();
+                write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.model.scene())?;
+                self.changed();
+                Ok(String::new())
+            }
+            "chain" | "save-chain" => {
+                let (pair, name) = rest.split_once(' ').ok_or("chain <output> <name>")?;
+                let pair = self.pair(pair)?;
+                let name = name.trim();
+                if command == "save-chain" {
+                    if name.is_empty() {
+                        return Err("The chain needs a name.".into());
+                    }
+                    self.pull_plugin_values();
+                    self.pull_plugin_states();
+                    self.model.save_chain_file(pair, name, &self.folders.chains)?;
+                    self.remember_chain(pair, name);
+                    return Ok(String::new());
+                }
+                let path = self.folders.chains.join(format!("{name}.{CHAIN_EXTENSION}"));
+                let notice = self.model.load_chain_file(pair, &path).map_err(|e| format!("“{name}” couldn't be loaded: {e}"))?;
+                self.message = notice.clone();
+                self.changed();
+                self.remember_chain(pair, name);
+                Ok(notice.unwrap_or_default())
+            }
+            "delete-chain" => {
+                let path = self.folders.chains.join(format!("{rest}.{CHAIN_EXTENSION}"));
+                std::fs::remove_file(&path).map_err(|e| format!("“{rest}” couldn't be deleted: {e}"))?;
+                self.loaded_chains.retain(|_, (name, _)| name != rest);
+                self.revision += 1;
+                Ok(String::new())
+            }
+            "rename-chain" => {
+                // Old and new name separated by a tab (names may contain spaces).
+                let (old, new) = rest.split_once('\t').ok_or("rename-chain <old><TAB><new>")?;
+                let new = new.trim();
+                if new.is_empty() || new.contains('/') {
+                    return Err("Choose another name.".into());
+                }
+                let from = self.folders.chains.join(format!("{old}.{CHAIN_EXTENSION}"));
+                let to = self.folders.chains.join(format!("{new}.{CHAIN_EXTENSION}"));
+                if to.exists() {
+                    return Err(format!("There already is a chain “{new}”."));
+                }
+                let text = std::fs::read_to_string(&from).map_err(|e| format!("“{old}”: {e}"))?;
+                let mut chain: masterchain_core::chain::ChainPreset = json::from_str(&text).map_err(|e| e.to_string())?;
+                chain.name = new.to_string();
+                std::fs::write(&to, json::update(&text, &chain).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                let _ = std::fs::remove_file(&from);
+                for (name, _) in self.loaded_chains.values_mut() {
+                    if name == old {
+                        *name = new.to_string();
+                    }
+                }
+                self.revision += 1;
+                Ok(String::new())
+            }
+            "bypass" => {
+                let pair = self.pair(rest.split_whitespace().next().unwrap_or(""))?;
+                let value = match rest.split_whitespace().nth(1) {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => !self.model.chain_bypassed[pair],
+                };
+                self.model.chain_bypassed[pair] = value;
+                self.changed();
+                Ok(String::new())
+            }
+            "add" => {
+                let (pair, what) = rest.split_once(' ').ok_or("add <output> eq | <JSFX name or path>")?;
+                let pair = self.pair(pair)?;
+                let what = what.trim();
+                let added = if what.eq_ignore_ascii_case("eq") {
+                    self.model.add_eq(pair)
+                } else if let Some(id) = what.strip_prefix("clap:") {
+                    let name = self.browser_entries().iter().find(|e| e.kind == "clap" && e.id == id).map(|e| e.name.clone());
+                    let name = name.ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
+                    self.model.add_clap(pair, id, &name)
+                } else if let Some(uri) = what.strip_prefix("lv2:") {
+                    let name = self.browser_entries().iter().find(|e| e.kind == "lv2" && e.id == uri).map(|e| e.name.clone());
+                    let name = name.ok_or_else(|| format!("The LV2 plugin {uri} isn't installed."))?;
+                    self.model.add_lv2(pair, uri, &name)
+                } else {
+                    let files = jsfx_files(&self.folders.jsfx);
+                    let path = files
+                        .iter()
+                        .find(|(name, path)| name == what || path == what)
+                        .or_else(|| files.iter().find(|(name, _)| name.rsplit('/').next() == Some(what)))
+                        .map(|(_, path)| path.clone())
+                        .or_else(|| Path::new(what).is_file().then(|| what.to_string()))
+                        .ok_or_else(|| format!("There is no JSFX effect “{what}”."))?;
+                    self.model.add_jsfx(pair, &path)
+                };
+                added.ok_or("The chain is full.")?;
+                self.changed();
+                let id = self.model.chains[pair].last().map(|s| s.id);
+                match id.and_then(|id| self.plugin_errors.get(&id).cloned()) {
+                    Some(error) => {
+                        let last = self.model.chains[pair].len() - 1;
+                        self.model.remove_slot(pair, last);
+                        self.changed();
+                        Err(error)
+                    }
+                    None => Ok(String::new()),
+                }
+            }
+            "remove" => {
+                let (pair, n) = rest.split_once(' ').ok_or("remove <output> <n>")?;
+                let pair = self.pair(pair)?;
+                let index = n.trim().parse::<usize>().ok().filter(|&i| i >= 1 && i <= self.model.chains[pair].len()).ok_or("No such effect.")?;
+                self.model.remove_slot(pair, index - 1);
+                self.changed();
+                Ok(String::new())
+            }
+            "clap-gui" => {
+                // clap-gui <slot> open|close [<DISPLAY of the asking window>]
+                let mut words = rest.split_whitespace();
+                let slot: Uuid = words.next().and_then(|w| w.parse().ok()).ok_or("clap-gui <slot> open|close")?;
+                let action = words.next().unwrap_or("open");
+                if let Some(display) = words.next() {
+                    if std::env::var_os("DISPLAY").is_none() {
+                        std::env::set_var("DISPLAY", display); // started without one (e.g. systemd)
+                    }
+                }
+                if let Some(bridge) = self.bridges.get(&slot).cloned() {
+                    let pair = self.model.chains.iter().position(|c| c.iter().any(|s| s.id == slot)).unwrap_or(0);
+                    let title = format!("{} – {}", bridge.info.name, self.model.pair_label(pair));
+                    bridge.request(&format!("clap-gui {action} {title}"))?;
+                    self.revision += 1;
+                    return Ok(String::new());
+                }
+                let (_, plugin) = self.clap.get(&slot).ok_or("No such CLAP effect.")?;
+                if action == "close" {
+                    plugin.close_gui();
+                } else {
+                    let pair = self.model.chains.iter().position(|c| c.iter().any(|s| s.id == slot)).unwrap_or(0);
+                    plugin.open_gui(&format!("{} – {}", plugin.name, self.model.pair_label(pair)))?;
+                }
+                self.revision += 1;
+                Ok(String::new())
+            }
+            "lv2-values" | "lv2-outputs" if self.bridges.contains_key(&rest.parse().unwrap_or_default()) => {
+                self.bridges[&rest.parse::<Uuid>().unwrap_or_default()].request(command)
+            }
+            "lv2-values" => {
+                // Control values (symbol=value) and output values (#port=value).
+                let slot: Uuid = rest.parse().map_err(|_| "lv2-values <slot>")?;
+                let plugin = &self.lv2.get(&slot).ok_or("No such LV2 effect.")?.1;
+                let controls = plugin.values().into_iter().map(|(s, v)| format!("{s}={v}"));
+                let outputs = plugin.output_values().into_iter().map(|(p, v)| format!("#{p}={v}"));
+                Ok(controls.chain(outputs).collect::<Vec<_>>().join(" "))
+            }
+            "lv2-set" => {
+                // From a plugin window: set directly (no new configuration, it comes often).
+                let mut words = rest.split_whitespace();
+                let slot: Uuid = words.next().and_then(|w| w.parse().ok()).ok_or("lv2-set <slot> <symbol> <value>")?;
+                let symbol = words.next().ok_or("lv2-set <slot> <symbol> <value>")?;
+                let value: f32 = words.next().and_then(|w| w.parse().ok()).ok_or("lv2-set <slot> <symbol> <value>")?;
+                match self.bridges.get(&slot) {
+                    Some(bridge) => {
+                        bridge.request(&format!("lv2-set {symbol} {value}"))?;
+                    }
+                    None => self.lv2.get(&slot).ok_or("No such LV2 effect.")?.1.set(symbol, value),
+                }
+                for slot_ in self.model.chains.iter_mut().flatten().filter(|s| s.id == slot) {
+                    if let EffectKind::Lv2 { controls, .. } = &mut slot_.kind {
+                        controls.insert(symbol.to_string(), value);
+                    }
+                }
+                self.revision += 1;
+                self.save_due.get_or_insert_with(|| Instant::now() + AUTOSAVE);
+                Ok(String::new())
+            }
+            "lv2-outputs" => {
+                let slot: Uuid = rest.parse().map_err(|_| "lv2-outputs <slot>")?;
+                let plugin = self.lv2.get(&slot).ok_or("No such LV2 effect.")?;
+                Ok(plugin.1.output_values().iter().map(|(p, v)| format!("{p}={v}")).collect::<Vec<_>>().join(" "))
+            }
+            "separate" => {
+                // separate <output> <n> on|off: the n-th effect in a process of its own.
+                let mut words = rest.split_whitespace();
+                let pair = self.pair(words.next().unwrap_or(""))?;
+                let index = words.next().and_then(|n| n.parse::<usize>().ok()).filter(|&i| i >= 1 && i <= self.model.chains[pair].len()).ok_or("separate <output> <n> on|off")?;
+                self.model.chains[pair][index - 1].separate_process = words.next() != Some("off");
+                self.changed();
+                Ok(String::new())
+            }
+            "restart" => {
+                // An effect whose process crashed: a new one.
+                let slot: Uuid = rest.parse().map_err(|_| "restart <slot>")?;
+                self.bridges.remove(&slot);
+                self.plugin_errors.remove(&slot);
+                self.changed();
+                Ok(String::new())
+            }
+            "check-pair" => self.pair(rest).map(|p| p.to_string()),
+            _ => Err(format!("Unknown command “{command}”.")),
+        }
+    }
+}

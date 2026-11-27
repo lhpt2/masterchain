@@ -1,0 +1,701 @@
+//! The background service (`masterchain daemon`): owns the setup, the engine and the virtual
+//! output, saves the setup and answers windows and the command line over the control socket.
+//! Runs without any window.
+
+mod commands;
+mod gfx;
+mod plugins;
+
+pub(crate) use gfx::*;
+pub(crate) use plugins::*;
+use crate::control::{read_message, socket_path, write_message};
+use crate::engine::{Device, Engine};
+use crate::model::{parse_pair, write_config, write_file, Folders, Model, State};
+use masterchain_core::scene::OutputTarget;
+use crate::pipewire::VirtualSink;
+use crate::theme::Appearance;
+use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
+use masterchain_core::effects::EffectKind;
+use masterchain_core::json;
+use masterchain_ysfx::Jsfx;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+use masterchain_core::scene::{Scene, FILE_EXTENSION as SCENE_EXTENSION};
+use serde::{Deserialize, Serialize};
+use std::io::BufReader;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// The setup is kept in memory and written at most this often (and when quitting).
+const AUTOSAVE: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    pub name: String,
+    pub channels: usize,
+    /// Its ports' own names (after "device:"), e.g. playback_FL.
+    #[serde(default)]
+    pub ports: Vec<String>,
+}
+
+/// A plugin control (JSFX slider, LV2 control port), for the windows.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SliderInfo {
+    pub index: u32,
+    /// LV2: the port symbol the value is saved under.
+    pub symbol: String,
+    pub name: String,
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub choices: Vec<String>,
+    /// Values of the choices (LV2); empty: min, min + 1, …
+    pub choice_values: Vec<f64>,
+    pub toggle: bool,
+    pub log: bool,
+}
+
+/// A plugin as the browser lists it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct BrowserEntry {
+    /// "jsfx" or "lv2".
+    pub kind: String,
+    /// JSFX: the file; LV2: the URI.
+    pub id: String,
+    pub name: String,
+    /// JSFX: its folder; LV2: its class (Reverb, EQ, …).
+    pub category: String,
+    pub author: String,
+}
+
+/// A loaded plugin (or why it couldn't be loaded), by slot.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PluginInfo {
+    pub slot: Uuid,
+    pub name: String,
+    pub author: String,
+    pub sliders: Vec<SliderInfo>,
+    /// Size the effect's graphics ask for, if it has graphics.
+    pub gfx: Option<(u32, u32)>,
+    /// JSFX: the preset library that comes with it (next to its file), if there is one.
+    #[serde(default)]
+    pub factory_presets: Option<String>,
+    /// CLAP: the plugin has its own window, and whether it's open (shown by this service).
+    #[serde(default)]
+    pub has_window: bool,
+    #[serde(default)]
+    pub window_open: bool,
+    pub error: Option<String>,
+}
+
+/// What a window shows: the setup plus the service's status.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub revision: u64,
+    pub running: bool,
+    pub make_default: bool,
+    pub message: Option<String>,
+    pub devices: Vec<DeviceInfo>,
+    /// The device the system output plays to.
+    #[serde(default)]
+    pub system_device: String,
+    /// Per pair: whether its output is there (device connected).
+    #[serde(default)]
+    pub outputs_found: Vec<bool>,
+    pub plugins: Vec<PluginInfo>,
+    pub appearance: Appearance,
+    #[serde(default)]
+    pub output_defaults: OutputDefaults,
+    #[serde(default)]
+    pub rules: Vec<crate::rules::Rule>,
+    /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
+    /// changed since.
+    pub chain_presets: Vec<(String, bool)>,
+    pub state: State,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Settings {
+    make_default: bool,
+    #[serde(default)]
+    appearance: Appearance,
+    /// The sink that was the default output before MasterChain (the system output).
+    #[serde(default)]
+    system_output: Option<String>,
+    #[serde(default)]
+    output_defaults: OutputDefaults,
+    /// Which applications go to which output.
+    #[serde(default)]
+    rules: Vec<crate::rules::Rule>,
+}
+
+/// An application playing now, for the rules window.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct StreamInfo {
+    pub id: u32,
+    pub properties: std::collections::BTreeMap<String, String>,
+    /// The output a rule sends it to; none: the main mix (or not through MasterChain).
+    pub output: Option<usize>,
+}
+
+/// How the outputs are set up by default (on the first start, or on request) – always the
+/// same way for the same devices.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OutputDefaults {
+    /// Only the main output (1/2), not every output of the interface.
+    pub only_main: bool,
+    /// The main output (1/2): a device's channel pair; none: the system output.
+    pub main: Option<OutputTarget>,
+}
+
+pub struct Service {
+    model: Model,
+    folders: Folders,
+    devices: Vec<Device>,
+    engine: Option<Engine>,
+    sink: Option<VirtualSink>,
+    make_default: bool,
+    appearance: Appearance,
+    message: Option<String>,
+    /// Counts changes, so windows know when to fetch the setup again.
+    revision: u64,
+    save_due: Option<Instant>,
+    /// Loaded JSFX effects by slot, with the file they were loaded from.
+    jsfx: HashMap<Uuid, (String, Arc<Jsfx>)>,
+    lv2: HashMap<Uuid, (String, Arc<masterchain_lv2::Plugin>)>,
+    clap: HashMap<Uuid, (String, Arc<masterchain_clap::Plugin>)>,
+    /// The installed CLAP plugins and their libraries.
+    clap_host: masterchain_clap::Clap,
+    /// The installed LV2 plugins, read when first needed.
+    lv2_world: Option<masterchain_lv2::World>,
+    /// The browser's list, made when first asked for.
+    browser: Option<Vec<BrowserEntry>>,
+    plugin_errors: HashMap<Uuid, String>,
+    /// Per pair: the chain preset loaded or saved last, with the chain's fingerprint then.
+    loaded_chains: HashMap<usize, (String, u64)>,
+    /// Effects running in a process of their own, by slot.
+    pub(crate) bridges: HashMap<Uuid, Arc<crate::bridge::Bridge>>,
+    /// The sink that was the default output before MasterChain, and the device it is.
+    system_sink: Option<String>,
+    system_device: String,
+    output_defaults: OutputDefaults,
+    /// PipeWire's sinks (for the outputs of the interface).
+    sinks: Vec<crate::pipewire::Sink>,
+    /// No setup saved yet: the outputs are set up from the defaults once devices are known.
+    fresh: bool,
+    last_default_check: Instant,
+    /// Raised when PipeWire announces a change (e.g. of the default output).
+    server_changed: Arc<AtomicBool>,
+    rules: Vec<crate::rules::Rule>,
+    /// Sinks of MasterChain's own for outputs that rules send applications to, by pair.
+    pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
+    last_rules_check: Instant,
+    last_input_check: Instant,
+}
+
+impl Service {
+    fn new() -> Self {
+        let folders = Folders::new();
+        let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
+        let make_default = settings.as_ref().is_none_or(|s| s.make_default);
+        let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
+        let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
+        let rules = settings.as_ref().map(|s| s.rules.clone()).unwrap_or_default();
+        let appearance = settings.map(|s| s.appearance).unwrap_or_default();
+        let mut service = Self {
+            model: Model::new(),
+            folders,
+            devices: Engine::devices(),
+            engine: None,
+            sink: None,
+            make_default,
+            appearance,
+            message: None,
+            revision: 1,
+            save_due: None,
+            jsfx: HashMap::new(),
+            lv2: HashMap::new(),
+            clap: HashMap::new(),
+            clap_host: masterchain_clap::Clap::new(),
+            lv2_world: None,
+            browser: None,
+            plugin_errors: HashMap::new(),
+            loaded_chains: HashMap::new(),
+            bridges: HashMap::new(),
+            system_sink,
+            system_device: String::new(),
+            output_defaults,
+            sinks: Vec::new(),
+            fresh: false,
+            last_default_check: Instant::now(),
+            server_changed: Arc::new(AtomicBool::new(false)),
+            rules,
+            pair_sinks: HashMap::new(),
+            last_rules_check: Instant::now(),
+            last_input_check: Instant::now(),
+        };
+        crate::pipewire::watch_server(service.server_changed.clone());
+        let current = service.folders.current.clone();
+        if std::fs::metadata(&current).is_ok() {
+            match service.model.load_scene_file(&current) {
+                Ok(notice) => service.message = notice,
+                Err(e) => service.message = Some(format!("The last setup couldn't be read: {e}")),
+            }
+        } else {
+            service.fresh = true;
+        }
+        service.start();
+        service
+    }
+
+    /// The system output: the default output before MasterChain took it over (remembered, as
+    /// MasterChain is the default while it runs), and the device that is.
+    fn find_system_output(&mut self) {
+        if let Some(current) = crate::pipewire::default_sink().filter(|s| s != crate::pipewire::SINK_NAME) {
+            if self.system_sink.as_ref() != Some(&current) {
+                self.system_sink = Some(current);
+                self.save_settings();
+            }
+        }
+        let description = self.system_sink.as_deref().and_then(crate::pipewire::sink_description);
+        let matches = |d: &Device| {
+            description.as_deref().is_some_and(|desc| d.name == desc || d.name.contains(desc) || desc.contains(&d.name)) || self.system_sink.as_deref() == Some(d.name.as_str())
+        };
+        self.system_device = self.devices.iter().find(|d| matches(d)).or(self.devices.first()).map(|d| d.name.clone()).unwrap_or_default();
+        self.sinks = crate::pipewire::sinks();
+    }
+
+    /// The outputs rules send applications to: a sink of their own each (made or removed as
+    /// needed), its monitor connected to the output's own input.
+    fn sync_pair_sinks(&mut self) {
+        let wanted: std::collections::BTreeSet<usize> = self.rules.iter().filter(|r| r.enabled && r.output < self.model.pair_count()).map(|r| r.output).collect();
+        self.pair_sinks.retain(|pair, _| wanted.contains(pair));
+        let mut made = false;
+        for &pair in &wanted {
+            if self.pair_sinks.contains_key(&pair) {
+                continue;
+            }
+            let name = format!("masterchain_out{}", pair + 1);
+            let description = format!("MasterChain {}", self.model.pair_label(pair));
+            match crate::pipewire::PairSink::create(&name, &description) {
+                Ok(sink) => {
+                    self.pair_sinks.insert(pair, sink);
+                    made = true;
+                }
+                Err(e) => self.message = Some(format!("The sink for {} couldn't be made: {e}", self.model.pair_label(pair))),
+            }
+        }
+        let Some(engine) = self.engine.as_mut() else { return };
+        for pair in 0..engine.pair_input_names.len() {
+            let sources = match self.pair_sinks.get(&pair) {
+                Some(sink) => {
+                    // A new sink's ports take a moment to show up.
+                    let mut ports: [String; 2] = Default::default();
+                    for _ in 0..if made { 20 } else { 1 } {
+                        ports = Engine::find_ports(&crate::pipewire::sink_port_prefixes(&sink.name, &sink.description), ["monitor_FL", "monitor_FR"]);
+                        if ports.iter().all(|p| !p.is_empty()) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    ports
+                }
+                None => Default::default(),
+            };
+            engine.connect_pair_input(pair, &sources);
+        }
+    }
+
+    /// Sends each application where the rules say: to an output's own sink, or (no rule
+    /// matches) back to the main input if it was on one of those.
+    fn apply_rules(&mut self) {
+        self.last_rules_check = Instant::now();
+        if self.sink.is_none() {
+            return;
+        }
+        let sinks = crate::pipewire::sink_names();
+        for stream in crate::pipewire::streams().into_iter().filter(|s| !s.is_ours()) {
+            let current = sinks.get(&stream.sink).cloned().unwrap_or_default();
+            let wanted = match crate::rules::target(&self.rules, &stream.properties, self.model.pair_count()) {
+                Some(pair) => self.pair_sinks.get(&pair).map(|s| s.name.clone()),
+                None if current.starts_with("masterchain_out") => Some(crate::pipewire::SINK_NAME.to_string()),
+                None => None,
+            };
+            if let Some(wanted) = wanted.filter(|w| *w != current) {
+                crate::pipewire::move_stream(stream.id, &wanted);
+            }
+        }
+    }
+
+    /// The JACK device of a PipeWire sink (pipewire-jack names it after the sink's description).
+    fn device_of(&self, sink: &crate::pipewire::Sink) -> Option<String> {
+        let desc = sink.description.as_str();
+        self.devices.iter().find(|d| d.name == desc || d.name == sink.name || d.name.contains(desc) || desc.contains(&d.name)).map(|d| d.name.clone())
+    }
+
+    /// The outputs as set up by default: the main output as 1/2, then – unless only the main
+    /// one – every other channel pair of the same interface: the rest of its device in order,
+    /// then the interface's other sinks by name.
+    fn default_outputs(&self) -> Vec<OutputTarget> {
+        let main = self.output_defaults.main.clone().unwrap_or_else(OutputTarget::system);
+        let mut targets = vec![main.clone()];
+        if self.output_defaults.only_main {
+            return targets;
+        }
+        let main_device = if main.is_system() { self.system_device.clone() } else { main.device.clone() };
+        let card = self.sinks.iter().find(|s| self.device_of(s).as_deref() == Some(main_device.as_str())).and_then(|s| s.card.clone());
+        let mut others: Vec<String> = self
+            .sinks
+            .iter()
+            .filter(|s| card.is_some() && s.card == card)
+            .filter_map(|s| self.device_of(s))
+            .filter(|d| *d != main_device)
+            .collect();
+        others.sort_by_key(|d| d.to_lowercase());
+        others.dedup();
+        let channels = |device: &str| self.devices.iter().find(|d| d.name == device).map_or(0, |d| d.ports.len());
+        // The main device: its other pairs (on the system output, they follow it).
+        for c in (0..channels(&main_device)).step_by(2).filter(|&c| c != main.channel) {
+            targets.push(OutputTarget { device: if main.is_system() { String::new() } else { main_device.clone() }, channel: c });
+        }
+        for device in others {
+            for c in (0..channels(&device)).step_by(2) {
+                targets.push(OutputTarget { device: device.clone(), channel: c });
+            }
+        }
+        targets
+    }
+
+    /// Someone chose another default output (e.g. a sound card in the desktop's settings):
+    /// that becomes the system output, and MasterChain the default again – applications keep
+    /// playing through it.
+    fn watch_default_output(&mut self, announced: bool) {
+        // When PipeWire announces a change; now and then as well, in case the watch failed.
+        if !self.make_default || self.sink.is_none() || !(announced || self.last_default_check.elapsed() >= Duration::from_secs(10)) {
+            return;
+        }
+        self.last_default_check = Instant::now();
+        let Some(current) = crate::pipewire::default_sink().filter(|s| s != crate::pipewire::SINK_NAME) else { return };
+        self.system_sink = Some(current);
+        self.find_system_output();
+        let destinations = self.destinations();
+        if let Some(engine) = &mut self.engine {
+            engine.connect(&destinations);
+        }
+        if let Some(sink) = &mut self.sink {
+            let _ = sink.make_default();
+        }
+        self.message = Some(format!("System output is now {} – applications still play through MasterChain.", self.system_device));
+        self.save_settings();
+    }
+
+    /// The port each channel plays to (empty: none – device not there).
+    fn destinations(&self) -> Vec<String> {
+        self.model
+            .outputs
+            .iter()
+            .flat_map(|target| {
+                let name = if target.is_system() { &self.system_device } else { &target.device };
+                let ports = self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default();
+                let left = ports.get(target.channel).cloned().unwrap_or_default();
+                // A device with an odd channel left over: that one on both sides.
+                let right = ports.get(target.channel + 1).cloned().unwrap_or_else(|| left.clone());
+                [left, right]
+            })
+            .collect()
+    }
+
+    /// For a new pair: the next channel pair no pair uses yet (system output first, then the
+    /// other devices).
+    fn next_free_output(&self) -> OutputTarget {
+        let used = |device: &str, channel: usize| {
+            self.model.outputs.iter().any(|t| (if t.is_system() { self.system_device.as_str() } else { t.device.as_str() }) == device && t.channel == channel)
+        };
+        let order = std::iter::once(&self.system_device).chain(self.devices.iter().map(|d| &d.name).filter(|n| **n != self.system_device));
+        for name in order {
+            let channels = self.devices.iter().find(|d| d.name == *name).map_or(0, |d| d.ports.len());
+            if let Some(channel) = (0..channels).step_by(2).find(|&c| !used(name, c)) {
+                return OutputTarget { device: name.clone(), channel };
+            }
+        }
+        OutputTarget { device: self.system_device.clone(), channel: 0 }
+    }
+
+    fn start(&mut self) {
+        self.stop();
+        self.devices = Engine::devices();
+        self.find_system_output();
+        if std::mem::take(&mut self.fresh) {
+            let defaults = self.default_outputs();
+            self.model.set_outputs(defaults);
+        }
+        // Made the default only once the outputs play to the system output (below): before,
+        // the system output would already be MasterChain itself.
+        match VirtualSink::create(false) {
+            Ok(sink) => self.sink = Some(sink),
+            Err(e) => self.message = Some(format!("The virtual output couldn't be created: {e}")),
+        }
+        // The sink's ports take a moment to show up in the graph.
+        let mut inputs: [String; 2] = Default::default();
+        for _ in 0..20 {
+            inputs = Engine::find_ports(&VirtualSink::port_prefixes(), ["monitor_FL", "monitor_FR"]);
+            if inputs.iter().all(|p| !p.is_empty()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
+        match Engine::start(&self.destinations(), &inputs, config) {
+            Ok(engine) => {
+                self.engine = Some(engine);
+                self.check_input();
+                self.sync_plugins(); // at the engine's sample rate and block size
+                self.push_config();
+                self.sync_pair_sinks();
+                if self.make_default {
+                    if let Some(sink) = &mut self.sink {
+                        if let Err(e) = sink.make_default() {
+                            self.message = Some(format!("MasterChain couldn't become the default output: {e}"));
+                        }
+                    }
+                }
+                self.apply_rules();
+            }
+            Err(e) => {
+                self.message = Some(e);
+                self.sink = None;
+            }
+        }
+        self.revision += 1;
+    }
+
+    /// Makes sure the virtual output's monitor feeds the engine – found by name in JACK, or
+    /// else linked through PipeWire by the sink's node name. Says so if neither works.
+    fn check_input(&mut self) {
+        self.last_input_check = Instant::now();
+        let Some(engine) = self.engine.as_mut() else { return };
+        if self.sink.is_none() || engine.input_connected() {
+            return;
+        }
+        let ports = Engine::find_ports(&VirtualSink::port_prefixes(), ["monitor_FL", "monitor_FR"]);
+        if ports.iter().all(|p| !p.is_empty()) {
+            engine.connect_input(&[String::new(), String::new()]);
+            engine.connect_input(&ports);
+        }
+        if !engine.input_connected() {
+            crate::pipewire::link_monitor(crate::pipewire::SINK_NAME, &engine.input_names.clone());
+        }
+        if !engine.input_connected() {
+            self.message = Some("MasterChain's input couldn't be connected to the virtual output (MasterChain Input), so applications aren't heard.".into());
+            self.revision += 1;
+        }
+    }
+
+    fn stop(&mut self) {
+        if let Some(engine) = self.engine.take() {
+            engine.stop();
+        }
+        self.sink = None; // gives the default output back
+        self.revision += 1;
+    }
+
+    /// After every change to the setup: to the engine, saved soon, windows notified.
+    fn changed(&mut self) {
+        // A pair more or less: the engine with its ports anew; other changes of the outputs:
+        // connected anew, without interruption.
+        if self.engine.as_ref().is_some_and(|e| e.channels != self.model.channels()) {
+            self.start();
+        } else if self.engine.is_some() {
+            let destinations = self.destinations();
+            if let Some(engine) = &mut self.engine {
+                engine.connect(&destinations);
+            }
+        }
+        self.sync_plugins();
+        self.push_config();
+        self.revision += 1;
+        self.save_due.get_or_insert_with(|| Instant::now() + AUTOSAVE);
+    }
+
+    fn push_config(&mut self) {
+        let plugins = crate::engine::Plugins {
+            jsfx: self.jsfx.iter().map(|(id, (_, fx))| (*id, fx.clone())).collect(),
+            lv2: self.lv2.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
+            clap: self.clap.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
+            bridged: self.bridges.iter().map(|(id, b)| (*id, b.audio.clone())).collect(),
+        };
+        if let Some(engine) = &mut self.engine {
+            let config = self.model.engine_config(engine.sample_rate, &plugins);
+            engine.update(config);
+        }
+    }
+
+
+    fn save(&mut self) {
+        self.pull_plugin_values();
+        self.pull_plugin_states();
+        self.save_due = None;
+        if let Err(e) = write_config(&self.folders.current, &self.model.scene()) {
+            self.message = Some(format!("The setup couldn't be saved: {e}"));
+            self.revision += 1;
+        }
+    }
+
+    fn save_settings(&mut self) {
+        let settings = Settings {
+            make_default: self.make_default,
+            appearance: self.appearance,
+            system_output: self.system_sink.clone(),
+            output_defaults: self.output_defaults.clone(),
+            rules: self.rules.clone(),
+        };
+        let _ = write_config(&self.folders.settings(), &settings);
+        self.revision += 1;
+    }
+
+    /// What a chain preset of the pair would contain, as a number (to see changes).
+    fn chain_fingerprint(&self, pair: usize) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let chain = masterchain_core::chain::ChainPreset::capture("", &self.model.chains[pair], &self.model.profiles);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        json::to_string(&chain).unwrap_or_default().hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Remembers the pair's chain as the preset `name` (after loading or saving it).
+    fn remember_chain(&mut self, pair: usize, name: &str) {
+        self.pull_plugin_values();
+        let fingerprint = self.chain_fingerprint(pair);
+        self.loaded_chains.insert(pair, (name.to_string(), fingerprint));
+        self.revision += 1;
+    }
+
+    fn snapshot(&mut self) -> Snapshot {
+        self.pull_plugin_values();
+        Snapshot {
+            plugins: self.plugin_infos(),
+            appearance: self.appearance,
+            output_defaults: self.output_defaults.clone(),
+            rules: self.rules.clone(),
+            chain_presets: (0..self.model.chains.len())
+                .map(|pair| match self.loaded_chains.get(&pair) {
+                    Some((name, fingerprint)) => (name.clone(), *fingerprint != self.chain_fingerprint(pair)),
+                    None => (String::new(), false),
+                })
+                .collect(),
+            revision: self.revision,
+            running: self.engine.is_some(),
+            make_default: self.make_default,
+            message: self.message.clone(),
+            devices: self
+                .devices
+                .iter()
+                .map(|d| DeviceInfo {
+                    name: d.name.clone(),
+                    channels: d.ports.len(),
+                    ports: d.ports.iter().map(|p| p.split_once(':').map_or(p.as_str(), |(_, n)| n).to_string()).collect(),
+                })
+                .collect(),
+            system_device: self.system_device.clone(),
+            outputs_found: self.destinations().chunks(2).map(|c| c.iter().any(|p| !p.is_empty())).collect(),
+            state: self.model.state(),
+        }
+    }
+}
+
+fn serve(stream: UnixStream, service: Arc<Mutex<Service>>, quit: Arc<AtomicBool>) {
+    let Ok(mut writer) = stream.try_clone() else { return };
+    let mut reader = BufReader::new(stream);
+    while let Ok(Some(line)) = read_message(&mut reader) {
+        let answer = if line.trim() == "quit" {
+            quit.store(true, Ordering::SeqCst);
+            Ok(String::new())
+        } else if let Some(args) = line.strip_prefix("gfx-menu ") {
+            // To the effect's own process, if it runs in one.
+            match bridge_of(&service, args) {
+                Some(bridge) => bridge.request(&line),
+                None => gfx_menu_choice(args),
+            }
+        } else if let Some(args) = line.strip_prefix("gfx ") {
+            // Without holding the service during the frame.
+            match bridge_of(&service, args) {
+                Some(bridge) => bridge.request(&line),
+                None => gfx_request(args, &|slot| service.lock().unwrap().jsfx.get(&slot).map(|(_, fx)| fx.clone())),
+            }
+        } else {
+            service.lock().unwrap().handle(line.trim())
+        };
+        let text = match answer {
+            Ok(text) => format!("ok {text}"),
+            Err(text) => format!("error {text}"),
+        };
+        if write_message(&mut writer, &text).is_err() {
+            break;
+        }
+    }
+}
+
+/// Runs the service until "quit" or a termination signal.
+pub fn run() -> Result<(), String> {
+    let path = socket_path();
+    if UnixStream::connect(&path).is_ok() {
+        return Err("MasterChain is already running in the background.".into());
+    }
+    let _ = std::fs::remove_file(&path); // left over from a crash
+    let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+
+    let quit = Arc::new(AtomicBool::new(false));
+    {
+        let quit = quit.clone();
+        ctrlc::set_handler(move || quit.store(true, Ordering::SeqCst)).map_err(|e| e.to_string())?;
+    }
+    start_gfx_thread();
+    let service = Arc::new(Mutex::new(Service::new()));
+    {
+        let (service, quit) = (service.clone(), quit.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (service, quit) = (service.clone(), quit.clone());
+                std::thread::spawn(move || serve(stream, service, quit));
+            }
+        });
+    }
+    while !quit.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(200));
+        let mut s = service.lock().unwrap();
+        s.check_bridges();
+        let announced = s.server_changed.swap(false, Ordering::Relaxed);
+        s.watch_default_output(announced);
+        if announced || s.last_input_check.elapsed() >= Duration::from_secs(3) {
+            s.check_input();
+        }
+        // New applications (PipeWire announces them) go where the rules say.
+        if announced || s.last_rules_check.elapsed() >= Duration::from_secs(10) {
+            s.apply_rules();
+        }
+        if s.save_due.is_some_and(|t| Instant::now() >= t) {
+            s.save();
+        }
+    }
+    let mut s = service.lock().unwrap();
+    s.save();
+    // Applications routed by rules back to the main input first, then all to the card.
+    s.pair_sinks.clear();
+    s.stop();
+    let _ = std::fs::remove_file(&path);
+    let prefix = "masterchain-gfx-";
+    for entry in std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(prefix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
+}

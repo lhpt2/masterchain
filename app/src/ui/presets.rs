@@ -1,0 +1,217 @@
+//! Effect presets (EQ and JSFX): REAPER preset libraries, as on the Mac.
+
+use super::*;
+
+impl App {
+    /// Your preset library of a slot's effect, and its name inside the file.
+    pub(super) fn user_bank_file(&self, slot: &EffectSlot) -> Option<(std::path::PathBuf, String)> {
+        match &slot.kind {
+            EffectKind::Eq { .. } => Some((self.folders.presets.join("10-band EQ.rpl"), "MasterChain 10-band EQ".into())),
+            EffectKind::Jsfx { path, .. } => {
+                let stem = std::path::Path::new(path).file_stem()?.to_string_lossy().into_owned();
+                let name = self.plugin(slot.id).map_or(stem.clone(), |p| p.name.clone());
+                Some((self.folders.presets.join(format!("{stem}.rpl")), format!("JS: {name}")))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn banks(&mut self, slot: &EffectSlot) -> Option<&(Option<rpl::Bank>, rpl::Bank)> {
+        if !self.preset_banks.contains_key(&slot.id) {
+            let (file, name) = self.user_bank_file(slot)?;
+            let factory = self.plugin(slot.id).and_then(|p| p.factory_presets.clone()).and_then(|p| rpl::Bank::load(std::path::Path::new(&p)));
+            let user = rpl::Bank::load(&file).unwrap_or_else(|| rpl::Bank::new(&name));
+            self.preset_banks.insert(slot.id, (factory, user));
+        }
+        self.preset_banks.get(&slot.id)
+    }
+
+    /// The effect's current values as preset sliders.
+    pub(super) fn current_sliders(&self, slot: &EffectSlot) -> std::collections::BTreeMap<u32, f64> {
+        match &slot.kind {
+            EffectKind::Eq { profile_id } => self.model.profiles.get(profile_id).map(|p| p.preset_sliders().into_iter().collect()).unwrap_or_default(),
+            EffectKind::Jsfx { sliders, .. } => sliders.clone(),
+            _ => Default::default(),
+        }
+    }
+
+    pub(super) fn apply_preset(&mut self, pair: usize, index: usize, preset: &rpl::Preset) {
+        let slot = &mut self.model.chains[pair][index];
+        match &mut slot.kind {
+            EffectKind::Eq { profile_id } => {
+                if let Some(profile) = self.model.profiles.get_mut(profile_id) {
+                    profile.apply_preset_sliders(&preset.sliders);
+                }
+            }
+            EffectKind::Jsfx { sliders, .. } => sliders.extend(preset.sliders.iter().map(|(k, v)| (*k, *v))),
+            _ => return,
+        }
+        self.applied_preset.insert(slot.id, preset.name.clone());
+        self.edited = true;
+    }
+
+    /// Preset menu of an EQ or JSFX: the presets that come with it, yours, save, delete.
+    pub(super) fn effect_presets(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let slot = self.model.chains[pair][index].clone();
+        if let EffectKind::Lv2 { uri, name, .. } = &slot.kind {
+            self.lv2_preset_menu(ui, pair, index, uri, name);
+            return;
+        }
+        if self.user_bank_file(&slot).is_none() {
+            return;
+        }
+        let current = self.applied_preset.get(&slot.id).cloned();
+        let mut apply = None;
+        let mut save = None;
+        let mut delete = None;
+        form_menu(ui, current.clone().map_or("Presets".to_string(), |n| format!("Preset: {n}")), |ui| {
+            let Some((factory, user)) = self.banks(&slot).cloned() else { return };
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                if let Some(factory) = factory.filter(|b| !b.presets.is_empty()) {
+                    ui.weak("Factory");
+                    for preset in &factory.presets {
+                        if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
+                            apply = Some(preset.clone());
+                        }
+                    }
+                    ui.separator();
+                }
+                ui.weak("Yours");
+                if user.presets.is_empty() {
+                    ui.weak("  none yet");
+                }
+                for preset in &user.presets {
+                    if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
+                        apply = Some(preset.clone());
+                    }
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if self.preset_save_name.is_empty() {
+                    self.preset_save_name = current.clone().unwrap_or_default();
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.preset_save_name).hint_text("Preset name").desired_width(150.0));
+                let name = self.preset_save_name.trim().to_string();
+                let exists = user.presets.iter().any(|p| p.name == name);
+                if ui.add_enabled(!name.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
+                    save = Some(name);
+                }
+            });
+            if let Some(name) = current.clone().filter(|n| user.presets.iter().any(|p| p.name == *n)) {
+                if ui.button(format!("Delete “{name}”")).clicked() {
+                    delete = Some(name);
+                }
+            }
+            if apply.is_some() || save.is_some() || delete.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(preset) = apply {
+            self.apply_preset(pair, index, &preset);
+        }
+        if save.is_some() || delete.is_some() {
+            let Some((file, _)) = self.user_bank_file(&slot) else { return };
+            let Some((_, mut user)) = self.banks(&slot).cloned() else { return };
+            if let Some(name) = save {
+                user.set(rpl::Preset { name: name.clone(), sliders: self.current_sliders(&slot) });
+                self.applied_preset.insert(slot.id, name);
+            }
+            if let Some(name) = delete {
+                user.remove(&name);
+                self.applied_preset.remove(&slot.id);
+            }
+            if let Err(e) = user.save(&file) {
+                self.error = Some(format!("The preset couldn't be saved: {e}"));
+            }
+            self.preset_banks.clear(); // other slots of the same effect share the file
+            self.preset_save_name.clear();
+        }
+    }
+
+    /// LV2 presets: the plugin's own and yours (preset bundles in ~/.lv2).
+    pub(super) fn lv2_preset_menu(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, uri: &str, plugin_name: &str) {
+        let id = self.model.chains[pair][index].id;
+        let current = self.applied_preset.get(&id).cloned();
+        let mut apply = None;
+        let mut save = None;
+        let mut delete = None;
+        form_menu(ui, current.clone().map_or("Presets".to_string(), |n| format!("Preset: {n}")), |ui| {
+            if !self.lv2_presets.contains_key(uri) {
+                let list = self.lv2_world().presets(uri);
+                self.lv2_presets.insert(uri.to_string(), list);
+            }
+            let presets = self.lv2_presets[uri].clone();
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (title, user) in [("Factory", false), ("Yours", true)] {
+                    let group: Vec<&masterchain_lv2::Preset> = presets.iter().filter(|p| p.user == user).collect();
+                    if group.is_empty() && !user {
+                        continue;
+                    }
+                    ui.weak(title);
+                    if group.is_empty() {
+                        ui.weak("  none yet");
+                    }
+                    for preset in group {
+                        if ui.selectable_label(current.as_deref() == Some(preset.label.as_str()), &preset.label).clicked() {
+                            apply = Some(preset.clone());
+                        }
+                    }
+                    if !user {
+                        ui.separator();
+                    }
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if self.preset_save_name.is_empty() {
+                    self.preset_save_name = current.clone().unwrap_or_default();
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.preset_save_name).hint_text("Preset name").desired_width(150.0));
+                let name = self.preset_save_name.trim().to_string();
+                let exists = presets.iter().any(|p| p.user && p.label == name);
+                if ui.add_enabled(!name.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
+                    save = Some(name);
+                }
+            });
+            if let Some(mine) = current.as_ref().and_then(|n| presets.iter().find(|p| p.user && p.label == *n)) {
+                if ui.button(format!("Delete “{}”", mine.label)).clicked() {
+                    delete = Some(mine.clone());
+                }
+            }
+            if apply.is_some() || save.is_some() || delete.is_some() {
+                ui.close();
+            }
+        });
+        if let Some(preset) = apply {
+            let values = self.lv2_world().preset_values(&preset.uri);
+            if let EffectKind::Lv2 { controls, .. } = &mut self.model.chains[pair][index].kind {
+                controls.extend(values);
+                self.edited = true;
+            }
+            self.applied_preset.insert(id, preset.label);
+        }
+        if let Some(label) = save {
+            let values: Vec<(String, f32)> = match &self.model.chains[pair][index].kind {
+                EffectKind::Lv2 { controls, .. } => controls.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+                _ => Vec::new(),
+            };
+            let (uri, plugin_name) = (uri.to_string(), plugin_name.to_string());
+            match self.lv2_world().save_preset(&uri, &plugin_name, &label, &values) {
+                Ok(_) => {
+                    self.applied_preset.insert(id, label);
+                }
+                Err(e) => self.error = Some(format!("The preset couldn't be saved: {e}")),
+            }
+            self.lv2_presets.remove(&uri);
+            self.preset_save_name.clear();
+        }
+        if let Some(preset) = delete {
+            if let Err(e) = self.lv2_world().delete_preset(&preset) {
+                self.error = Some(format!("The preset couldn't be deleted: {e}"));
+            }
+            self.applied_preset.remove(&id);
+            self.lv2_presets.remove(uri);
+        }
+    }
+}

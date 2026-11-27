@@ -1,0 +1,133 @@
+import AppKit
+import AudioToolbox
+import CoreAudio
+import Foundation
+import MasterChainCore
+import MasterChainRust
+
+extension StereoRouter {
+
+    /// Real-time mode (Settings → Audio): the small buffer chosen there – low latency, more work
+    /// per second for the Mac. Otherwise the device's own.
+    func applyBufferSize() {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
+            let wanted = UInt32(clamping: max(defaults.integer(forKey: "realtimeBufferFrames"), 0))
+            let frames = wanted > 0 ? wanted : 128
+            let range = CA.bufferFrameRange(aggregateID) ?? frames...frames
+            CA.setUInt32(aggregateID, kAudioDevicePropertyBufferFrameSize, min(max(frames, range.lowerBound), range.upperBound))
+        }
+        bufferFrames = CA.uint32(aggregateID, kAudioDevicePropertyBufferFrameSize)
+    }
+
+    // MARK: - Sample rate
+
+    func readSampleRate() {
+        if let rate = CA.double(aggregateID, kAudioDevicePropertyNominalSampleRate), rate > 0 {
+            sampleRate = rate
+        }
+    }
+
+    func observeSampleRate() {
+        var addr = CA.address(kAudioDevicePropertyNominalSampleRate)
+        let device = aggregateID
+        // The listener goes away with the aggregate device when it is destroyed in `stop()`.
+        AudioObjectAddPropertyListenerBlock(device, &addr, .main) { [weak self] _, _ in
+            guard let self, self.aggregateID == device else { return }
+            self.readSampleRate()
+            self.effects.setSampleRate(self.sampleRate)
+            self.onSampleRateChange?(self.sampleRate)
+        }
+    }
+
+    /// The interface plays at another sample rate: the aggregate device follows it (it usually
+    /// does on its own; else it is set), then the engine and plugins (`observeSampleRate`). If
+    /// the aggregate isn't at the new rate a moment later, audio is set up anew.
+    func followInterfaceRate(_ rate: Double, of uid: String, aggregate: AudioObjectID,
+
+    func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                        _ handler: @escaping () -> Void) {
+        var address = CA.address(selector, scope: scope)
+        guard object != kAudioObjectUnknown, AudioObjectHasProperty(object, &address) else { return }
+        let block: AudioObjectPropertyListenerBlock = { _, _ in handler() }
+        if AudioObjectAddPropertyListenerBlock(object, &address, .main, block) == noErr {
+            listeners.append((object, address, block))
+        }
+    }
+
+    func removeListeners() {
+        for listener in listeners {
+            var address = listener.address
+            AudioObjectRemovePropertyListenerBlock(listener.object, &address, .main, listener.block)
+        }
+        listeners.removeAll()
+    }
+
+    /// Watches what the tap and aggregate device were built for: the interfaces' sample rate
+    /// and channels, and the tap's format. Also watches for overloads right after starting.
+    func observeFormatChanges(outputDeviceUID: String) {
+        startedAt = Date()
+        overloads.removeAll()
+        let aggregate = aggregateID
+        let restart: (String) -> Void = { [weak self] reason in
+            guard let self, self.aggregateID == aggregate else { return }
+            self.onRestartNeeded?(reason)
+        }
+        let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
+        var watched = Set(interfaces)
+        if let captured = capturedUID { watched.insert(captured) } // the tapped one
+        for uid in watched {
+            guard let device = CA.deviceID(forUID: uid) else { continue }
+            var rate = CA.double(device, kAudioDevicePropertyNominalSampleRate)
+            let isInterface = interfaces.contains(uid)
+            listen(device, kAudioDevicePropertyNominalSampleRate) { [weak self] in
+                let now = CA.double(device, kAudioDevicePropertyNominalSampleRate)
+                guard now != rate else { return }
+                rate = now
+                // The interface's rate: followed live (the aggregate takes it, the engine and
+                // plugins follow). Only a device that is only tapped, or a rate the aggregate
+                // doesn't take, sets audio up anew.
+                guard isInterface, let now, now > 0, let self else {
+                    restart("sample rate of \(uid)")
+                    return
+                }
+                // Set to set audio up anew on a rate change (the safer way): so be it.
+                if UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+                    restart("sample rate of \(uid)")
+                    return
+                }
+                self.followInterfaceRate(now, of: uid, aggregate: aggregate, restart: restart)
+            }
+            let channels = CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput)
+            listen(device, kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeOutput) {
+                if CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput) != channels { restart("channels of \(uid)") }
+            }
+        }
+        let tap = tapID
+        let tapChannels = tapChannelsPtr.pointee
+        listen(tap, kAudioTapPropertyFormat) {
+            if (CA.tapChannelCount(tap) ?? tapChannels) != tapChannels { restart("tap format") }
+        }
+        // Applications starting or quitting: the input mixes' taps follow, and an application
+        // that starts gets its dormant tap.
+        listen(CA.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
+            guard let self, self.aggregateID == aggregate else { return }
+            if !self.appTaps.isEmpty { self.followAppProcesses() }
+            // A left-out application that started (or opened a helper): out of the stereo mix too.
+            if !self.excludedApps.isEmpty { self.refreshExclusions() }
+            self.scheduleDormantTapsForNewApps()
+        }
+        // Repeated overloads in the first minute: the device wasn't settled yet when it was set
+        // up (typically at login). Later ones are left alone (a busy Mac, not a setup problem).
+        listen(aggregate, kAudioDeviceProcessorOverload) { [weak self] in
+            guard let self, Date().timeIntervalSince(self.startedAt) < 60 else { return }
+            let now = Date()
+            self.overloads = self.overloads.filter { now.timeIntervalSince($0) < 10 } + [now]
+            if self.overloads.count >= 3 {
+                self.overloads.removeAll()
+                restart("overloads")
+            }
+        }
+    }
+}

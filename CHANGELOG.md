@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- The audio router's setup (taps, aggregate device) and format handling (buffer size, sample
+  rate, format changes) in extensions of their own (`StereoRouter+Setup`, `+Format`); the
+  real-time path stays in `StereoRouter.swift`.
 - The overview window's code split into `Sources/MasterChain/Overview/` (model, window, view,
   column view); middle-button scrolling has a file of its own.
 - The mixer window's code split by subject into `Sources/MasterChain/Mixer/` (window, strip

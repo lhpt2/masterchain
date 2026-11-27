@@ -7,6 +7,7 @@
 #   make              release build -> build/MasterChain.app
 #   make DEBUG=1      debug build (Swift and Rust unoptimized, with debug info)
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
+#   make EDITION=basic|graphics|full   which edition (full by default; see Features.swift)
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
@@ -86,7 +87,11 @@ ifneq ($(SWIFT_BUILD_SYSTEM),)
   SWIFT_SYSTEM := $(shell $(SWIFT) build --help 2>/dev/null | grep -q -- '--build-system' && echo --build-system $(SWIFT_BUILD_SYSTEM))
 endif
 
-SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFTFLAGS)
+# The edition for Package.swift; each one builds in a place of its own (SwiftPM keeps what it
+# read from Package.swift there).
+export MASTERCHAIN_EDITION := $(EDITION)
+SWIFT_SCRATCH = --scratch-path .build/$(EDITION)
+SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
 RUST_LIBRARY := $(BUILD)/rust/libmasterchain.a
@@ -207,7 +212,7 @@ test: rust submodules ## Run the Rust and the Swift tests
 	@printf "$(BLUE)==>$(RESET) Rust tests\n"
 	$(CARGO) test $(foreach c,$(RUST_TESTS),-p $(c)) $(CARGOFLAGS)
 	@printf "$(BLUE)==>$(RESET) Swift tests\n"
-	$(SWIFT) test $(SWIFT_SYSTEM) $(SWIFTFLAGS)
+	$(SWIFT) test $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFTFLAGS)
 
 run: app ## Build and open the app
 	@printf "$(BLUE)==>$(RESET) opening $(BOLD)%s$(RESET)\n" $(APP)
@@ -275,6 +280,7 @@ help: ## Show this help
 
 options: ## Print the resolved build configuration
 	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (mode: %s, architectures: %s)\n\n" "$(MODE)" "$(ARCH_NAME)"
+	@printf "  %-16s %s\n" "EDITION"       "$(EDITION)"
 	@printf "  %-16s %s\n" "SWIFT_BUILD"   "$(SWIFT_BUILD)"
 	@printf "  %-16s %s\n" "CARGO"         "$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) $(CARGOFLAGS)"
 	@printf "  %-16s %s\n" "RUST_TARGETS"  "$(RUST_TARGETS)"

@@ -1,5 +1,20 @@
 // swift-tools-version:5.9
+import Foundation
 import PackageDescription
+
+/// The edition built (`make EDITION=…`, else the full one): what it includes, in `Features.swift`.
+/// - `full`: JSFX with graphics and Audio Units.
+/// - `graphics`: JSFX with graphics, no Audio Units (their files aren't built).
+/// - `basic`: JSFX without their graphics, no Audio Units.
+let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
+let auFiles = ["AUNode.swift", "AUViews.swift", "AUWindow.swift"]
+let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = {
+    switch edition {
+    case "basic": return (auFiles + ["JSFXGraphicsView.swift"], [.define("JSFX")])
+    case "graphics": return (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
+    default: return ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")])
+    }
+}()
 
 /// What the Rust foundation's static library needs at link time (a static library carries no
 /// link flags): ysfx is C++, and its SWELL draws with Cocoa.
@@ -38,10 +53,10 @@ let package = Package(
             name: "MasterChain",
             dependencies: ["MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
-            // This branch's variant (Full): JSFX plugins with graphics and Audio Units
-            // (see Features.swift).
-            // JSFX: the JSFX host ysfx, built into the Rust foundation (with SWELL for Cocoa).
-            swiftSettings: [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")],
+            // The edition's parts (see `edition` above). JSFX: the JSFX host ysfx, built into the
+            // Rust foundation (with SWELL for Cocoa).
+            exclude: editionExcludes,
+            swiftSettings: editionDefines,
             linkerSettings: rustLinking + [
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),

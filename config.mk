@@ -8,6 +8,11 @@ NAME      = MasterChain
 VERSION   = 1.8
 BUNDLE_ID = de.masterchain.app
 
+# --- edition -------------------------------------------------------------------------------
+# What is built (see Sources/MasterChain/Features.swift): full (JSFX with graphics, Audio Units),
+# graphics (JSFX with graphics) or basic (JSFX without graphics). One branch for all of them.
+EDITION ?= full
+
 # --- paths ---------------------------------------------------------------------------------
 # Where `make install` puts the app (PREFIX=~/Applications: for this user only, no password),
 # and the command-line tool `masterchain` (a link into the app; empty: none).

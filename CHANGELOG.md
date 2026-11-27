@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- One branch for all editions: `make EDITION=full|graphics|basic` (full by default) chooses what
+  is built – `Package.swift` reads it (`MASTERCHAIN_EDITION`), each edition builds in a place of
+  its own (`.build/<edition>`). The edition branches differed only in those lines of
+  `Package.swift`.
 - (Branch `no-migrations`) Unused code removed: listening to applications in no mix for meters
   (they have no strip any more), the overview's own middle-button scrolling (all windows have it
   now), the stereo mix's remains in the audio router, the unused per-effect rack zoom (macOS and

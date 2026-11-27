@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- The effects' own windows (JSFX graphics, EQ, Audio Unit) share one base
+  (`PluginWindowController`: window, title bar, frame to remember and put back, gain staging,
+  closing); each keeps only its content and what only it does.
 - The overview's effect graphics come from `EffectGraphics` too (it knows an Audio Unit's
   interface, controls or both now) instead of a copy of it; an Audio Unit's saved state is set
   and left out through `EffectKind.audioUnitState` / `EffectSlot.withoutOwnState`.

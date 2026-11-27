@@ -9,18 +9,11 @@ import SwiftUI
 /// one macOS provides), with the gain staging strips left and right on request – like the JSFX
 /// plugin windows.
 @MainActor
-final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
-    private let window: NSWindow
-    private let state: PluginWindowState
+final class AUWindowController: PluginWindowController {
     private let content: AUWindowContentView
-    private let onClose: () -> Void
-    private var observers: [AnyCancellable] = []
-    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
-    private var chrome: PluginWindowChrome?
     private var viewController: NSViewController?
     /// The unit whose interface this window shows.
     let unit: AUAudioUnit
-    var onChange: (() -> Void)?
 
     init(title: String, unit: AUAudioUnit, slotID: UUID, model: RouterModel,
          placement: RackPlacement, showPlacementControls: Bool = true, showGainStaging: Bool,
@@ -28,25 +21,16 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
          onGainStagingChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void = {},
          onClose: @escaping () -> Void) {
-        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
-        content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
+        let state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
+        let content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
         content.scaling = model.audioUnitScaling(slotID)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
-        self.onClose = onClose
+        self.content = content
         self.unit = unit
-        super.init()
-        window.title = title
-        window.contentView = content
-        window.contentMinSize = NSSize(width: 200, height: 120)
-        window.delegate = self
-        window.center()
-        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model,
-                                    showPlacementControls: showPlacementControls,
-                                    onHidePlacementControls: onHidePlacementControls,
-                                    onPlacementChange: onPlacementChange,
-                                    onChange: { [weak self] in self?.onChange?() })
+        super.init(title: title, size: NSSize(width: 480, height: 320), minSize: NSSize(width: 200, height: 120),
+                   content: content, state: state, slotID: slotID, model: model,
+                   showPlacementControls: showPlacementControls,
+                   onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                   onHidePlacementControls: onHidePlacementControls, onClose: onClose)
         observers.append(ModelObservation.applying { [weak self, weak model] in
             guard let model else { return }
             let scaling = model.audioUnitScaling(slotID)
@@ -58,19 +42,6 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
                 }
             }
         })
-        observers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
-            onGainStagingChange(show)
-            // Deferred: never resize a window from inside a SwiftUI update.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.content.showStrips = show
-                    self.fitWindow(keepingCenter: true)
-                    self.onChange?()
-                }
-            }
-        })
-
         self.model = model
         self.slotID = slotID
         // Opened on purpose: the window takes the interface over from where it is shown (the
@@ -152,49 +123,25 @@ final class AUWindowController: NSObject, NSWindowDelegate, EffectWindow {
         window.setPluginContentSize(contentSize, keepingCenter: keepingCenter)
     }
 
-    var windowState: ChainPreset.WindowState {
-        let frame = window.frame
-        return ChainPreset.WindowState(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height,
-                                       placement: state.placement.rawValue, showsGainStaging: state.showGainStaging)
+    override func gainStagingChanged(_ show: Bool) {
+        content.showStrips = show
+        fitWindow(keepingCenter: true)
     }
 
-    func show() {
+    override func show() {
         // Shown on purpose (again): the interface comes here from wherever it is shown.
         model?.claimAudioUnitInterface(slotID, place: "window")
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        super.show()
     }
 
-    func close() { window.close() }
-
-    func setTitle(_ title: String) {
-        if window.title != title { window.title = title }
-    }
-
-    func setPlacementControlsVisible(_ visible: Bool) {
-        chrome?.setPlacementControlsVisible(visible)
-    }
-
-    func restoreFrame(_ frame: NSRect) {
-        let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
-        if visible {
-            window.setFrame(frame, display: true)
-        } else {
-            window.setContentSize(window.contentRect(forFrameRect: frame).size)
-            window.center()
-        }
-    }
-
-    func windowWillClose(_ notification: Notification) {
+    override func windowWillClose(_ notification: Notification) {
         // Let go of the interface (the unit can close it), then it is free for the other places.
         content.onPluginResize = nil
         content.pluginView = nil // parked: it can move to another place from there
         viewController = nil
         model?.releaseAudioUnitInterface(slotID, place: "window")
-        onClose()
+        super.windowWillClose(notification)
     }
-    func windowDidMove(_ notification: Notification) { onChange?() }
-    func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
 }
 
 /// Plugin view in the middle, gain staging strips left and right (laid out by hand, like the

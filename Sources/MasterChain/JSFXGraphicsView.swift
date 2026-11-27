@@ -669,14 +669,8 @@ final class PluginWindowContentView: NSView {
 
 /// Window showing a JSFX plugin's graphics; resizing it resizes the plugin's canvas.
 @MainActor
-final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
-    private let window: NSWindow
-    private let onClose: () -> Void
+final class JSFXGraphicsWindowController: PluginWindowController {
     private var sizeObserver: AnyCancellable?
-    private var stateObservers: [AnyCancellable] = []
-    private let state: PluginWindowState
-    /// Title bar buttons, badge, tint, placement – the same in every plugin window.
-    private var chrome: PluginWindowChrome?
     /// Width the gain staging strips add to the window (both sides).
     private static let stripsWidth = 2 * PluginWindowContentView.stripWidth
     private let content: PluginWindowContentView
@@ -689,28 +683,19 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
          onReflowChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
          onClose: @escaping () -> Void) {
-        state = PluginWindowState(placement: placement, showGainStaging: showGainStaging, reflow: reflow, offersReflow: true)
+        let state = PluginWindowState(placement: placement, showGainStaging: showGainStaging, reflow: reflow, offersReflow: true)
         let extra = showGainStaging ? Self.stripsWidth : 0
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: renderer.size.width + extra, height: renderer.size.height),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
-        self.onClose = onClose
-        content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging, reflow: reflow)
-        self.renderer = renderer
-        super.init()
-        window.title = title
         // The window decides the size; the plugin's canvas follows it.
-        window.contentView = content
-        window.contentMinSize = NSSize(width: 100, height: 60)
-        window.delegate = self
-        window.center()
-        chrome = PluginWindowChrome(window: window, state: state, slotID: slotID, model: model,
-                                    showPlacementControls: showPlacementControls,
-                                    onHidePlacementControls: onHidePlacementControls,
-                                    onPlacementChange: onPlacementChange,
-                                    onChange: { [weak self] in self?.onChange?() })
+        let content = PluginWindowContentView(renderer: renderer, slotID: slotID, model: model, showStrips: showGainStaging, reflow: reflow)
+        self.content = content
+        self.renderer = renderer
+        super.init(title: title, size: NSSize(width: renderer.size.width + extra, height: renderer.size.height),
+                   minSize: NSSize(width: 100, height: 60), content: content, state: state, slotID: slotID, model: model,
+                   showPlacementControls: showPlacementControls,
+                   onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                   onHidePlacementControls: onHidePlacementControls, onClose: onClose)
 
-        stateObservers.append(state.$reflow.dropFirst().removeDuplicates().sink { [weak self] reflow in
+        observers.append(state.$reflow.dropFirst().removeDuplicates().sink { [weak self] reflow in
             onReflowChange(reflow)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -722,24 +707,6 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
                 }
             }
         })
-        stateObservers.append(state.$showGainStaging.dropFirst().removeDuplicates().sink { [weak self] show in
-            onGainStagingChange(show)
-            // After the click has been handled and SwiftUI has updated the content: changing the
-            // window's frame from inside a SwiftUI update or layout pass crashes AppKit.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.content.showStrips != show else { return }
-                    // Widen or narrow the window by the strips, so the plugin keeps its size.
-                    let canvasWidth = self.content.graphics.frame.width
-                    self.content.showStrips = show
-                    var size = self.window.contentRect(forFrameRect: self.window.frame).size
-                    size.width = canvasWidth + (show ? Self.stripsWidth : 0)
-                    self.window.setPluginContentSize(size, keepingCenter: true)
-                    self.onChange?()
-                }
-            }
-        })
-
         // Follow canvas size changes that don't come from this window (e.g. another plugin
         // loaded into the slot). Resizes by the user land here too, but then nothing changes.
         sizeObserver = renderer.$size
@@ -751,31 +718,20 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
             }
     }
 
-    func setTitle(_ title: String) {
-        if window.title != title { window.title = title }
+    /// Widens or narrows the window by the strips, so the plugin keeps its size.
+    override func gainStagingChanged(_ show: Bool) {
+        guard content.showStrips != show else { return }
+        let canvasWidth = content.graphics.frame.width
+        content.showStrips = show
+        var size = window.contentRect(forFrameRect: window.frame).size
+        size.width = canvasWidth + (show ? Self.stripsWidth : 0)
+        window.setPluginContentSize(size, keepingCenter: true)
     }
 
-    func setPlacementControlsVisible(_ visible: Bool) {
-        chrome?.setPlacementControlsVisible(visible)
-    }
-
-    /// Position, size and options of this window, to save with a chain.
-    var windowState: ChainPreset.WindowState {
-        let frame = window.frame
-        return ChainPreset.WindowState(x: frame.origin.x, y: frame.origin.y, width: frame.width, height: frame.height,
-                                       placement: state.placement.rawValue, showsGainStaging: state.showGainStaging)
-    }
-
-    /// Puts the window at a saved frame (centered instead if that is on no connected screen),
-    /// and gives the plugin the canvas size that frame leaves for it.
-    func restoreFrame(_ frame: NSRect) {
-        let visible = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
-        if visible {
-            window.setFrame(frame, display: true)
-        } else {
-            window.setContentSize(window.contentRect(forFrameRect: frame).size)
-            window.center()
-        }
+    /// Puts the window at a saved frame, and gives the plugin the canvas size that frame leaves
+    /// for it.
+    override func restoreFrame(_ frame: NSRect) {
+        super.restoreFrame(frame)
         // With "plugin follows window size", the restored frame sets the canvas; otherwise the
         // plugin keeps its own size and the window zooms it.
         if state.reflow {
@@ -798,22 +754,4 @@ final class JSFXGraphicsWindowController: NSObject, NSWindowDelegate {
         window.setPluginContentSize(size)
     }
 
-    func show() {
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    func close() {
-        window.close()
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        onClose()
-    }
-
-    /// Called when position, size, placement or gain staging changed (to remember open windows).
-    var onChange: (() -> Void)?
-
-    func windowDidMove(_ notification: Notification) { onChange?() }
-    func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
 }

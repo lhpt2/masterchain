@@ -130,30 +130,21 @@ struct PluginRevealButton: View {
     }
 }
 
-/// A plugin's interface or its controls (the same choice for every plugin in the effects
-/// window) – and, with the button beside it, both: the interface above, the controls below.
+/// A plugin's interface, its controls, or both (the interface above, the controls below) – the
+/// same choice for every plugin in the effects window.
 struct PluginDetailModePicker: View {
     @Binding var mode: RackInterfaceMode
 
     var body: some View {
-        HStack(spacing: 4) {
-            Picker("", selection: Binding(get: { mode == .controls ? RackInterfaceMode.controls : .interface },
-                                          set: { mode = $0 })) {
-                Text("Interface").tag(RackInterfaceMode.interface)
-                Text("Controls").tag(RackInterfaceMode.controls)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .disabled(mode == .both)
-            .help("Show the plugin's own interface or its controls")
-            Toggle(isOn: Binding(get: { mode == .both }, set: { mode = $0 ? .both : .interface })) {
-                Image(systemName: "rectangle.split.1x2")
-            }
-            .toggleStyle(.button)
-            .help("Both: the interface above, the controls below")
-            .accessibilityLabel(Text("Interface and controls"))
+        Picker("", selection: $mode) {
+            Text("Interface").tag(RackInterfaceMode.interface)
+            Text("Controls").tag(RackInterfaceMode.controls)
+            Text("Both").tag(RackInterfaceMode.both)
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("The plugin's own interface, its controls, or both (the interface above, the controls below)")
     }
 }
 

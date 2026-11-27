@@ -55,8 +55,11 @@ struct RoutingMatrixView: View {
     /// Every point on its own; otherwise a click sets a pair's left and right together (as they
     /// are, or swapped).
     @AppStorage(Keys.routingMatrixSinglePoints) private var singlePoints = false
-    /// The matrices' size (to grow the window to, when it opens).
+    /// The matrices' size (the window fits it, when it opens), their own widths (the texts wrap
+    /// to them), and the room they are shown in (they are centered in it).
     @State private var contentSize = CGSize.zero
+    @State private var matrixWidths: [String: CGFloat] = [:]
+    @State private var visibleWidth: CGFloat = 0
 
     var body: some View {
         let channels = model.outputChannelCount
@@ -67,6 +70,8 @@ struct RoutingMatrixView: View {
                     Text("Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     InputMatrix()
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["in"] = $0 }
                     Divider()
                     HStack {
                         Text("Output routing").font(.headline)
@@ -79,13 +84,18 @@ struct RoutingMatrixView: View {
                         Text("Select an output device first.").foregroundStyle(.secondary)
                     } else {
                         OutputMatrix(channels: 0..<channels, mixes: Array(model.inputMixes.indices))
+                            .fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
                     }
                 }
-                .frame(maxWidth: 720, alignment: .leading)
+                // As wide as the matrices (the texts wrap to that), at least a readable width.
+                .frame(width: max(420, matrixWidths.values.max() ?? 0), alignment: .leading)
                 .padding(10)
                 .measuresScrollContent($contentSize)
+                .frame(minWidth: visibleWidth)
             }
-            .reportsScrollOverflow(content: contentSize)
+            .measuresVisibleWidth($visibleWidth)
+            .reportsScrollFit(content: contentSize)
         }
         .padding(12)
         .frame(minWidth: 420, minHeight: 300)

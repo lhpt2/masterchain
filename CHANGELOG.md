@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- The model's observed state in four classes by subject (`RouterState.swift`: `AudioState`,
+  `EffectState`, `MixerState`, `ViewState`); `RouterModel` hands each property on and keeps
+  what happens when one changes. Every file that uses the model no longer expands the
+  observation macros of all 96 properties (about 0.2 s each to compile); views stay as they
+  were (`model.inputMixes` …).
 - Fixed: a mix showed twice in the color settings.
 - Builds: the expressions the compiler took longest on (a strip's background: 4.9 s; others
   0.2–0.7 s) written as plain statements.

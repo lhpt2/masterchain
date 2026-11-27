@@ -114,10 +114,7 @@ struct InputMixerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let error = model.audioState.errorMessage {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+                MessageBanner(text: error)
             }
             // One line that never overlaps: the main actions, then the rest in a menu; texts
             // shorten instead of running into each other.

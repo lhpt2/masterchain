@@ -757,3 +757,4 @@
 "Highest peak since the last click (dBFS); red: it reached 0 dBFS. Click to reset." = "Höchster Spitzenwert seit dem letzten Klick (dBFS); rot: 0 dBFS erreicht. Klick setzt zurück.";
 "Peak" = "Spitze";
 "Clipped" = "Übersteuert";
+"Close the message" = "Meldung schließen";

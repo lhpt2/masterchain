@@ -56,10 +56,7 @@ struct ContentView: View {
             }
 
             if let error = model.audioState.errorMessage {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                MessageBanner(text: error, compact: true)
             }
 
             Divider()

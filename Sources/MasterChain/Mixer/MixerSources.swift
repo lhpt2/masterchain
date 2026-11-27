@@ -391,6 +391,10 @@ struct ChainChoiceMenu: View {
 struct AddSourceStrip: View {
     @Environment(RouterModel.self) private var model
     let mix: InputMix
+    /// While the mix has no sources: how they get here (the strip wider for it).
+    var hint: Text? = nil
+
+    private var width: CGFloat { hint == nil ? 64 : 140 }
 
     var body: some View {
         Button {
@@ -399,15 +403,23 @@ struct AddSourceStrip: View {
             VStack(spacing: 4) {
                 Image(systemName: "plus.circle").font(.title2)
                 Text("Add source").font(.caption)
+                if let hint {
+                    hint
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 6)
+                }
             }
             .foregroundStyle(.secondary)
             // The whole strip opens the menu, not only its text.
-            .frame(width: 64)
+            .frame(width: width)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: 64)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4])))
         .disabled(mix.sources.count >= InputMix.maxSources)

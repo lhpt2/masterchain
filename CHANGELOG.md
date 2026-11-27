@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: an empty mix shows one panel – “Add source” with the hint how sources get there –
+  instead of the hint and the add strip side by side.
 - Mixer window: each button that opens it (menu bar, overview, settings) opens its own tab –
   Mixer the mixer, Matrix the matrix, Graph the graph, Rules the rules; on opening or switching,
   the window grows (as far as the screen allows) to show all strips or the whole matrix. A tab

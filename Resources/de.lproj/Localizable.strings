@@ -768,8 +768,8 @@
 "Add one with ＋ (the plugin browser), or drag one here from another chain." = "Mit ＋ einen hinzufügen (Plugin-Browser) oder aus einer anderen Kette hierher ziehen.";
 "No effects – double-click or ＋" = "Keine Effekte – Doppelklick oder ＋";
 "Add a column or a row above, then drag effects into it – from the effects window, the mixer or a rack." = "Oben eine Spalte oder Zeile hinzufügen und Effekte hineinziehen – aus dem Effektfenster, dem Mixer oder einem Rack.";
-"Applications without a rule of their own arrive here when they play. Drag others here, or add them with ＋." = "Programme ohne eigene Regel landen hier, sobald sie spielen. Andere hierher ziehen oder mit ＋ hinzufügen.";
-"No sources yet: drag an application here (from another mix) or add one with ＋." = "Noch keine Quellen: ein Programm hierher ziehen (aus einem anderen Mix) oder mit ＋ hinzufügen.";
+"Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here." = "Programme ohne eigene Regel landen hier, sobald sie spielen. Klicken, um eine Quelle hinzuzufügen, oder eine hierher ziehen.";
+"No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix." = "Noch keine Quellen. Klicken, um ein Programm, Eingänge oder ein MasterChain-Gerät hinzuzufügen – oder eine aus einem anderen Mix hierher ziehen.";
 "Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)" = "Zwei Einstellungen dieses Effekts vergleichen: wechselt zwischen A und B (Änderungen gehen an die angezeigte; B beginnt als Kopie von A)";
 "Compare A/B" = "A/B vergleichen";
 "Gain stages: %@ = %@ dB" = "Pegelkette: %@ = %@ dB";

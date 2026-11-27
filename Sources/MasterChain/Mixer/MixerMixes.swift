@@ -24,20 +24,12 @@ struct MixGroup: View {
                     ForEach(shown) { source in
                         SourceStrip(mix: mix, source: source)
                     }
-                    if shown.isEmpty {
-                        // Where the sources would be: how they get here.
-                        Text(mix.id == model.defaultMix
-                             ? "Applications without a rule of their own arrive here when they play. Drag others here, or add them with ＋."
-                             : "No sources yet: drag an application here (from another mix) or add one with ＋.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(width: 120)
-                            .padding(.top, 40)
-                    }
+                    // No sources yet: the add strip, wider, says how they get here.
+                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : mix.id == model.defaultMix
+                        ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
+                        : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
                 }
             }
-            AddSourceStrip(mix: mix)
             MixStrip(index: index, mix: mix)
         }
         .padding(6)

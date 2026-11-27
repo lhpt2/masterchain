@@ -270,7 +270,8 @@ final class RouterModel {
     /// chains are `sourceChain(index)`).
     var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
 
-    var pendingMixesSave: DispatchWorkItem?
+    /// The mixes saved a moment after a run of changes.
+    let mixesSave = Debouncer(delay: 0.5)
 
     /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
     func loadMixes() {
@@ -288,18 +289,15 @@ final class RouterModel {
     }
 
     func scheduleMixesSave() {
-        pendingMixesSave?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.saveMixesNow() }
-        }
-        pendingMixesSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        mixesSave.schedule { [weak self] in self?.writeMixes() }
     }
 
+    /// A pending save of the mixes now.
     func saveMixesNow() {
-        guard let pending = pendingMixesSave else { return }
-        pending.cancel()
-        pendingMixesSave = nil
+        mixesSave.flush()
+    }
+
+    private func writeMixes() {
         let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains)
         if let data = InputMixStorage.encode(setup) {
             defaults.set(data, forKey: Keys.inputMixes)
@@ -308,24 +306,21 @@ final class RouterModel {
 
     /// True while Audio Units' states are copied into their slots.
     var capturingStates = false
-    var pendingEffectsSave: DispatchWorkItem?
+    /// The chains saved a moment after a run of changes (a gain slider being dragged, several
+    /// states captured): with Audio Units' states the data can be large.
+    let effectsSave = Debouncer(delay: 0.5)
 
-    /// Saves the chains a moment later, once for a run of changes (a gain slider being dragged,
-    /// several states captured): with Audio Units' states the data can be large.
     func scheduleEffectsSave() {
-        pendingEffectsSave?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.saveEffectsNow() }
-        }
-        pendingEffectsSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        effectsSave.schedule { [weak self] in self?.writeEffects() }
     }
 
-    /// Writes the chains now (before they are read back, the device changes, or the app quits).
+    /// A pending save of the chains now (before they are read back, the device changes, or the
+    /// app quits).
     func saveEffectsNow() {
-        guard let pending = pendingEffectsSave else { return }
-        pending.cancel()
-        pendingEffectsSave = nil
+        effectsSave.flush()
+    }
+
+    private func writeEffects() {
         guard !selectedUID.isEmpty, selectedDevice != nil, let data = EffectStorage.encode(pairEffects) else { return }
         var all = defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]
         all[selectedUID] = data
@@ -715,7 +710,7 @@ final class RouterModel {
                 self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
                 self?.saveMixesNow()
-                self?.eqSaveWork?.perform()
+                self?.eqSave.flush()
             }
         }
         // FX windows that were open when the app quit, at their places – after the chains are
@@ -970,7 +965,8 @@ final class RouterModel {
     /// off): while it stays, a change only of values goes to the running effects directly.
     var pushedStructure: [String] = []
 
-    var eqSaveWork: DispatchWorkItem?
+    /// The EQs' settings saved a moment after a run of changes.
+    let eqSave = Debouncer(delay: 0.5)
 
     /// A sample rate change sets audio up anew (default, the safer way) instead of being followed
     /// live.
@@ -997,7 +993,7 @@ final class RouterModel {
 
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
-    var pendingRestart: DispatchWorkItem?
+    let restartLater = Debouncer(delay: 1)
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
 

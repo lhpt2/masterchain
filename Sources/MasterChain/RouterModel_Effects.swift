@@ -336,15 +336,10 @@ extension RouterModel {
 
     /// The EQ settings saved a moment after the last change (not at every step of a drag).
     func scheduleEQSave() {
-        eqSaveWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let data = EQStorage.encodeProfiles(self.eqProfiles) else { return }
-                self.defaults.set(data, forKey: Keys.eqProfiles)
-            }
+        eqSave.schedule { [weak self] in
+            guard let self, let data = EQStorage.encodeProfiles(self.eqProfiles) else { return }
+            self.defaults.set(data, forKey: Keys.eqProfiles)
         }
-        eqSaveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     func pushEffects() {

@@ -242,20 +242,15 @@ extension RouterModel {
             guard overloadRestarts.count < 2 else { return }
             overloadRestarts.append(now)
         }
-        pendingRestart?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.audioState.isRunning else { return }
-                NSLog("MasterChain: restarting audio (%@)", reason)
-                self.start()
-            }
+        restartLater.schedule { [weak self] in
+            guard let self, self.audioState.isRunning else { return }
+            NSLog("MasterChain: restarting audio (%@)", reason)
+            self.start()
         }
-        pendingRestart = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     func stop() {
-        pendingRestart?.cancel()
+        restartLater.cancel()
         router.stop()
         audioState.isRunning = false
         defaults.set(false, forKey: Keys.running)

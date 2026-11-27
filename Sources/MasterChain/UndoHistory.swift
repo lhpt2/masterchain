@@ -58,7 +58,8 @@ final class UndoHistory {
     let manager = UndoManager()
     /// The state after the last step (or as it was at the start).
     private var baseline: State
-    private var pendingStep: DispatchWorkItem?
+    /// Changes less than a moment apart are one step.
+    private let pendingStep = Debouncer(delay: UndoHistory.stepPause)
     private var observation: AnyCancellable?
     private var monitor: Any?
     private var lastUserAction = Date.distantPast
@@ -82,7 +83,7 @@ final class UndoHistory {
         }
     }
 
-    var canUndo: Bool { manager.canUndo || pendingStep != nil }
+    var canUndo: Bool { manager.canUndo || pendingStep.isPending }
     var canRedo: Bool { manager.canRedo }
     var undoName: String { manager.undoActionName }
     var redoName: String { manager.redoActionName }
@@ -119,18 +120,12 @@ final class UndoHistory {
     }
 
     private func changed() {
-        pendingStep?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.stepNow() }
-        }
-        pendingStep = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stepPause, execute: work)
+        pendingStep.schedule { [weak self] in self?.stepNow() }
     }
 
     /// Makes the changes since the last step a step (if they are one).
     private func stepNow() {
-        pendingStep?.cancel()
-        pendingStep = nil
+        pendingStep.cancel()
         guard let model else { return }
         let now = model.undoState()
         defer { baseline = now }

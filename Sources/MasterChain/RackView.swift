@@ -29,7 +29,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         // The chain as a single view (a column or a row – it took the place of the rack).
         let key = sourceChain.map { RouterModel.rackKey(sourceChain: $0) } ?? RouterModel.rackKey(pair: pair)
         model.ensureSingleView(key)
-        let hosting = NSHostingController(rootView: SingleChainView(key: key).environmentObject(model))
+        let hosting = NSHostingController(rootView: SingleChainView(key: key).environment(model))
         hosting.sizingOptions = []
         window = NSWindow(contentViewController: hosting)
         super.init()
@@ -45,7 +45,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 
         // Controls in the title bar, like the FX windows: all controls / compact, gain staging,
         // effects window, placement.
-        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair, sourceChain: sourceChain).environmentObject(model))
+        let bar = NSHostingView(rootView: RackTitleBarAccessory(pair: pair, sourceChain: sourceChain).environment(model))
         bar.frame.size = bar.fittingSize
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = bar
@@ -55,17 +55,14 @@ final class RackWindowController: NSObject, NSWindowDelegate {
         // Glass background and minimal title bar on request (racks have no pair tint of their
         // own; their columns do).
         // Applied after the setting is stored, hence async.
-        glassObserver = model.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
-                    // A source's name, or the mixes its own chain is in, may have changed.
-                    if self.sourceChain != nil { self.updateTitle() }
-                }
-            }
+        glassObserver = ModelObservation.applying { [weak self, weak model] in
+            guard let self else { return }
+            // (The glass and title bar settings are read from the defaults: followed here.)
+            _ = (model?.glassWindows, model?.minimalTitleBars)
+            PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
+            // A source's name, or the mixes its own chain is in, may have changed.
+            if self.sourceChain != nil { self.updateTitle() }
         }
-        PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -128,7 +125,7 @@ final class RackWindowController: NSObject, NSWindowDelegate {
 /// Rack window title bar: all controls / compact (dial, like the FX windows' gain staging
 /// button), gain staging, effects window, and placement.
 private struct RackTitleBarAccessory: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let pair: Int?
     /// A mixer source's rack: its chain's key.
     var sourceChain: String?

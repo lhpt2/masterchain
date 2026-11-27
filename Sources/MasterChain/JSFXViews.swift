@@ -8,7 +8,7 @@ import SwiftUI
 /// Lists the JSFX plugins found in the search folders, with search and folder settings.
 /// Presets like in REAPER: the plugin's own (factory) presets and your saved ones.
 struct JSFXPresetsMenu: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let pair: Int
     var compact = false
@@ -56,7 +56,7 @@ struct JSFXPresetsMenu: View {
 
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     /// Height of the effects window's detail area: the plugin graphics fill its width, up to
     /// this height minus room for the header (and gain staging), so they scale with the window.
     @Environment(\.effectsDetailHeight) private var detailHeight
@@ -177,7 +177,7 @@ struct JSFXEditor: View {
 /// One control per JSFX slider: a slider for numbers, a menu for choices.
 /// Used in the effects editor and, `compact`, in the rack.
 struct JSFXSliderControls: View {
-    @EnvironmentObject private var model: RouterModel
+    @Environment(RouterModel.self) private var model
     let slotID: UUID
     let pair: Int
     let sliders: [JSFXSlider]

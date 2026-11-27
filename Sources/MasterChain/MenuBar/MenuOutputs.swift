@@ -138,15 +138,24 @@ struct RoutingView: View {
 
     /// How many mixes each pair's card shows (the others: in the routing matrix).
     private static let mixesInMenu = 6
-    /// Up to this many mixes in the card's matrix, its volume fits beside it.
-    private static let mixesBesideVolume = 4
+    /// The menu's matrix: a column per mix (its name once, above all pairs), the pairs' labels
+    /// before it.
+    private static let column: CGFloat = 48
+    private static let labelWidth: CGFloat = 44
+    /// Up to this wide, the pair's volume fits beside its matrix.
+    private static let matrixBesideVolume: CGFloat = 250
 
     private var shownPairs: Int { (shownChannels + 1) / 2 }
+    private var mixCount: Int { min(model.inputMixes.count, Self.mixesInMenu) }
+    private var matrixWidth: CGFloat { Self.labelWidth + CGFloat(mixCount) * Self.column }
+    /// Where the cards' matrices start (their padding and color bar).
+    private var cardLeading: CGFloat { 6 + (model.audioState.colorCodePairs ? 10 : 0) }
 
-    /// One card per output pair: its label (and the driver's names), what it plays in one line,
-    /// the mixes on it; below, a row per channel with its source.
+    /// The mixes' names once, above all pairs; then one card per output pair: one line (two with
+    /// unlinked stereo pairs) – its label, a cell per mix, its volume.
     private var rows: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            if mixCount > 0 { mixHeader }
             ForEach(0..<shownPairs, id: \.self) { pair in
                 pairCard(pair)
             }
@@ -154,9 +163,48 @@ struct RoutingView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var mixHeader: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            Color.clear.frame(width: cardLeading + Self.labelWidth, height: 1)
+            ForEach(0..<mixCount, id: \.self) { index in
+                VStack(spacing: 1) {
+                    HStack(spacing: 2) {
+                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
+                            Circle().fill(color).frame(width: 7, height: 7)
+                        }
+                        FirstContactBadge(mix: model.inputMixes[index].id)
+                    }
+                    Text(model.mixName(index))
+                        .font(.caption.weight(.medium))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if singleChannels {
+                        HStack(spacing: 0) {
+                            Text(verbatim: "L").frame(maxWidth: .infinity)
+                            Text(verbatim: "R").frame(maxWidth: .infinity)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: Self.column)
+                .help(Text(model.mixName(index)))
+            }
+            if model.inputMixes.count > Self.mixesInMenu {
+                Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .padding(.leading, 6)
+            }
+        }
+    }
+
     private func pairCard(_ pair: Int) -> some View {
         let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
         let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
+        let beside = matrixWidth <= Self.matrixBesideVolume
         return HStack(spacing: 0) {
             // The pair's color (when color coding is on).
             if model.audioState.colorCodePairs {
@@ -164,56 +212,74 @@ struct RoutingView: View {
                     .padding(.trailing, 6)
             }
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(model.pairLabel(pair))
-                        .font(.callout.weight(.semibold))
-                        .monospacedDigit()
-                    if let names = pairNames(2 * pair) {
-                        Text(names)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    Spacer(minLength: 4)
-                    Text(summary(pair, channels: channels))
-                        .font(.caption)
-                        .foregroundStyle(off ? .tertiary : .secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                // A small output matrix, wide and low: the pair's channels down, the stereo mix
-                // and the first mixes across (all of them in the routing matrix).
-                // The pair's volume beside it while there is room (up to 4 mixes: each makes the
-                // matrix 2 cells wider), else below it.
-                let mixes = min(model.inputMixes.count, Self.mixesInMenu)
-                let matrix = HStack(spacing: 10) {
-                    OutputMatrix(channels: channels.first!..<(channels.last! + 1),
-                                 mixes: Array(0..<mixes),
-                                 cell: 22, labelWidth: 36, showsHeader: false, transposed: true)
-                    if model.inputMixes.count > Self.mixesInMenu {
-                        Button(String(localized: "+\(model.inputMixes.count - Self.mixesInMenu) mixes: matrix…")) { model.showRoutingMatrix() }
-                            .buttonStyle(.borderless)
-                            .font(.caption)
-                    }
-                }
-                if mixes <= Self.mixesBesideVolume {
-                    HStack(alignment: .center, spacing: 10) {
-                        matrix
+                HStack(alignment: .center, spacing: 8) {
+                    pairMatrix(pair, channels: channels)
+                    if beside {
                         Spacer(minLength: 0)
                         PairVolumeControls(pair: pair)
-                            .frame(maxWidth: 230)
+                            .frame(minWidth: 150, maxWidth: 200)
                     }
-                } else {
-                    matrix
+                }
+                if !beside {
                     PairVolumeControls(pair: pair)
                 }
             }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 3)
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
+        // What it plays, with the interface's names of its channels.
+        .help(Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap { $0 }.joined(separator: " · ")))
+    }
+
+    /// Linked stereo pairs: one line – the pair's label and a cell per mix (on: plays on the pair,
+    /// ⇄ swapped). Unlinked: a line per channel, a cell per side of each mix.
+    @ViewBuilder
+    private func pairMatrix(_ pair: Int, channels: [Int]) -> some View {
+        if singleChannels || channels.count < 2 {
+            HStack(alignment: .top, spacing: 0) {
+                OutputMatrix(channels: channels.first!..<(channels.last! + 1), mixes: Array(0..<mixCount),
+                             cell: Self.column / 2, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
+            }
+        } else {
+            HStack(spacing: 0) {
+                Text(model.pairLabel(pair))
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+                    .frame(width: Self.labelWidth, alignment: .leading)
+                ForEach(0..<mixCount, id: \.self) { index in
+                    mixOnPairCell(index, pair: pair)
+                }
+            }
+        }
+    }
+
+    private func mixOnPairCell(_ index: Int, pair: Int) -> some View {
+        let bits = index < model.inputMixes.count ? model.inputMixes[index].routes(onPair: pair) : 0
+        let on = bits != 0
+        let swapped = bits == InputMix.RouteBit.swapped
+        let color = model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor
+        let name = model.mixName(index)
+        return Button {
+            model.setMixRoutes(index, onPair: pair, on ? 0 : InputMix.RouteBit.straight)
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(on ? color : Color.clear)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
+                    .frame(width: 26, height: 16)
+                if swapped {
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: Self.column, height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(on ? Text("\(name) plays on \(model.pairLabel(pair)) – click: off") : Text("Play \(name) on \(model.pairLabel(pair))"))
+        .accessibilityLabel(Text(name))
+        .accessibilityValue(on ? Text("On") : Text("Off"))
     }
 
     /// What a pair plays, in one line: inputs, the mixes on it, and how many effects its chain
@@ -232,22 +298,4 @@ struct RoutingView: View {
         return line
     }
 
-    /// The driver's own names of a pair's channels (without "5: "), e.g. "Line Out 5/6";
-    /// `nil` when they are only the numbers.
-    private func pairNames(_ first: Int) -> String? {
-        func own(_ channel: Int) -> String? {
-            guard channel < device.channelNames.count else { return nil }
-            var name = device.channelNames[channel]
-            let prefix = "\(channel + 1): "
-            if name.hasPrefix(prefix) { name.removeFirst(prefix.count) }
-            name = name.trimmingCharacters(in: .whitespaces)
-            return name.isEmpty || name == "\(channel + 1)" ? nil : name
-        }
-        let names = [own(first), first + 1 < channelCount ? own(first + 1) : nil].compactMap { $0 }
-        return names.isEmpty ? nil : names.joined(separator: " / ")
-    }
-
-    private func name(_ channel: Int) -> String {
-        channel < device.channelNames.count ? device.channelNames[channel] : String(localized: "Output \(channel + 1)")
-    }
 }

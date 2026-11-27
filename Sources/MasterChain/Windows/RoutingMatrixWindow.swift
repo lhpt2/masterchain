@@ -248,6 +248,7 @@ struct OutputMatrix: View {
         let entities: [(title: String, color: Color?, mix: Int?, id: UUID)] =
             mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0, model.inputMixes[$0].id) }
         return VStack(alignment: .leading, spacing: 0) {
+            if showsHeader {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(entities.indices, id: \.self) { i in
@@ -266,6 +267,7 @@ struct OutputMatrix: View {
                     Text(verbatim: "L").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
                     Text(verbatim: "R").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
                 }
+            }
             }
             ForEach(Array(channels), id: \.self) { channel in
                 HStack(spacing: 0) {

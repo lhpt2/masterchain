@@ -805,3 +805,5 @@
 "Latency: %.1f ms" = "Latenz: %.1f ms";
 "Add an effect, the effects window, the single view" = "Effekt hinzufügen, Effektfenster, Einzelansicht";
 "Waiting for Core Audio (the audio system of macOS) – right after login this can take a moment." = "Warte auf Core Audio (das Audiosystem von macOS) – direkt nach der Anmeldung kann das einen Moment dauern.";
+"On" = "An";
+"Play %@ on %@" = "%@ auf %@ spielen";

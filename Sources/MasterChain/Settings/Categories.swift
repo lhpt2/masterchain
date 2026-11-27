@@ -6,7 +6,7 @@ import SwiftUI
 
 struct RoutingSettings: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    @AppStorage(Keys.routingShowsAllOutputs) private var showsAll = false
 
     var body: some View {
         Section("Colors") {
@@ -45,7 +45,7 @@ struct RoutingSettings: View {
 
 struct MixerSettings: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
 
     var body: some View {
         Section("Mixer") {
@@ -79,8 +79,8 @@ struct MixerSettings: View {
 
 struct EffectsSettings: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
-    @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
+    @AppStorage(Keys.hideAppleAudioUnits) private var hideAppleAudioUnits = false
+    @AppStorage(Keys.effectsWindowCurveHeight) private var curveHeight: Double = 110
 
     var body: some View {
         Section("Effects") {

@@ -160,7 +160,7 @@ struct EQProfileEditor: View {
     @Environment(RouterModel.self) private var model
     let profileID: UUID
     /// Height of the EQ curve in the effects window.
-    @AppStorage("effectsWindowCurveHeight") private var curveHeight: Double = 110
+    @AppStorage(Keys.effectsWindowCurveHeight) private var curveHeight: Double = 110
 
     var body: some View {
         if let profile = model.eqProfile(profileID) {

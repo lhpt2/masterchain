@@ -117,7 +117,7 @@ extension StereoRouter {
         addDormantTaps(processes: processes, own: own)
         layoutTaps()
         for (key, tap) in zip(capturedApps, appTaps) {
-            NSLog("MasterChain: capture %@: tap %u, %ld channels", key, tap.id, tap.channels)
+            Log.audio.note("capture %@: tap %u, %ld channels", key, tap.id, tap.channels)
         }
     }
 
@@ -173,7 +173,7 @@ extension StereoRouter {
         makeDormantTaps(dormantCandidates(processes: processes) + Array(repeating: Self.spareTarget, count: Self.spareTaps),
                         processes: processes, own: own)
         if !dormantTargets.isEmpty {
-            NSLog("MasterChain: %ld dormant taps (%ld spare) made with the aggregate (later captures change nothing)",
+            Log.audio.note("%ld dormant taps (%ld spare) made with the aggregate (later captures change nothing)",
                   dormantTargets.count, spareCount)
         }
     }
@@ -213,7 +213,7 @@ extension StereoRouter {
         }
         if spared > 0 {
             layoutTaps()
-            NSLog("MasterChain: %ld applications started meanwhile took spare taps (tap list unchanged)", spared)
+            Log.audio.note("%ld applications started meanwhile took spare taps (tap list unchanged)", spared)
         }
         guard !remaining.isEmpty else { return }
         let saved = (capturedApps, appTaps, dormantTargets)
@@ -228,7 +228,7 @@ extension StereoRouter {
             return
         }
         layoutTaps()
-        NSLog("MasterChain: %ld dormant taps for applications started meanwhile", made.count)
+        Log.audio.note("%ld dormant taps for applications started meanwhile", made.count)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.isRunning else { return }
             self.layoutTaps()
@@ -281,7 +281,7 @@ extension StereoRouter {
             return ia != ib ? ia < ib : a < b
         }
         if !reported.isEmpty, ordered != active {
-            NSLog("MasterChain: the aggregate lists the taps in another order than they were given; following it")
+            Log.audio.note("the aggregate lists the taps in another order than they were given; following it")
         }
         for app in 0..<Self.maxApps {
             appTapSlotsPtr[app] = -1
@@ -323,7 +323,7 @@ extension StereoRouter {
         expected += order.map { appTaps[$0].channels }
         let fits = streams.count >= expected.count && Array(streams.suffix(expected.count)) == expected
             && streams.dropLast(expected.count).reduce(0, +) == deviceInputsPtr.pointee
-        NSLog("MasterChain: input streams %@, expected the interface's %ld channels then %@: %@",
+        Log.audio.note("input streams %@, expected the interface's %ld channels then %@: %@",
               streams.description, deviceInputsPtr.pointee, expected.description, fits ? "as expected" : "DIFFERENT")
         tapLayoutVerified = fits
         return fits
@@ -373,7 +373,7 @@ extension StereoRouter {
             let tap = appTaps[index]
             if tap.id == kAudioObjectUnknown {
                 if !objects.isEmpty {
-                    NSLog("MasterChain: %@ plays now (it had no tap)", bundleID)
+                    Log.audio.note("%@ plays now (it had no tap)", bundleID)
                     // Its tap now, live (a restart if Core Audio doesn't take it).
                     let own = CA.processObject(for: getpid()).map { [$0] } ?? []
                     let made = makeTap(for: key, processes: processes, own: own)
@@ -391,10 +391,10 @@ extension StereoRouter {
             }
             guard objects != tap.processes else { continue }
             if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)) {
-                NSLog("MasterChain: %@ now has %ld audio processes (tap updated)", bundleID, objects.count)
+                Log.audio.note("%@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {
-                NSLog("MasterChain: the tap of %@ could not follow its processes", bundleID)
+                Log.audio.note("the tap of %@ could not follow its processes", bundleID)
                 restart = true
             }
         }
@@ -403,7 +403,7 @@ extension StereoRouter {
             if Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
                 mainTapExcluded = excluded
             } else {
-                NSLog("MasterChain: the main tap could not follow the captured processes")
+                Log.audio.note("the main tap could not follow the captured processes")
                 restart = true
             }
         }

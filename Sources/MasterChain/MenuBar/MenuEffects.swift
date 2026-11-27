@@ -26,7 +26,7 @@ struct ChainBypassToggle: View {
 
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
-    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    @AppStorage(Keys.routingShowsAllOutputs) private var showsAll = false
     @Environment(RouterModel.self) private var model
 
     var body: some View {

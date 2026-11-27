@@ -60,13 +60,13 @@ enum AUFolders {
             }
             guard CFBundleLoadExecutable(cfBundle),
                   let pointer = CFBundleGetFunctionPointerForName(cfBundle, factoryName as CFString) else {
-                NSLog("MasterChain: %@ has no factory function %@", url.path, factoryName)
+                Log.plugins.note("%@ has no factory function %@", url.path, factoryName)
                 continue
             }
             let factory = unsafeBitCast(pointer, to: AudioComponentFactoryFunction.self)
             // (Swift sees its result as never nil; a failure shows when the unit is loaded.)
             _ = AudioComponentRegister(&description, fullName as CFString, version, factory)
-            NSLog("MasterChain: registered the Audio Unit %@ from %@", fullName, url.path)
+            Log.plugins.note("registered the Audio Unit %@ from %@", fullName, url.path)
             components.append(component)
         }
         registered[url.path] = components

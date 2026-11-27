@@ -12,7 +12,7 @@ extension StereoRouter {
     func applyBufferSize() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
-            let wanted = UInt32(clamping: max(defaults.integer(forKey: "realtimeBufferFrames"), 0))
+            let wanted = UInt32(clamping: max(defaults.integer(forKey: Keys.realtimeBufferFrames), 0))
             let frames = wanted > 0 ? wanted : 128
             let range = CA.bufferFrameRange(aggregateID) ?? frames...frames
             CA.setUInt32(aggregateID, kAudioDevicePropertyBufferFrameSize, min(max(frames, range.lowerBound), range.upperBound))
@@ -46,14 +46,14 @@ extension StereoRouter {
     func followInterfaceRate(_ rate: Double, of uid: String, aggregate: AudioObjectID,
                                      restart: @escaping (String) -> Void) {
         guard aggregateID == aggregate else { return }
-        NSLog("MasterChain: %@ now plays at %.0f Hz; following live", uid, rate)
+        Log.audio.note("%@ now plays at %.0f Hz; following live", uid, rate)
         if CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) != rate {
             CA.setDouble(aggregate, kAudioDevicePropertyNominalSampleRate, rate)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.isRunning, self.aggregateID == aggregate else { return }
             guard CA.double(aggregate, kAudioDevicePropertyNominalSampleRate) == rate else {
-                NSLog("MasterChain: the aggregate device didn't take %.0f Hz", rate)
+                Log.audio.note("the aggregate device didn't take %.0f Hz", rate)
                 restart("sample rate of \(uid)")
                 return
             }
@@ -66,7 +66,7 @@ extension StereoRouter {
             // The taps' channels may have moved meanwhile.
             self.layoutTaps()
             self.verifyTapLayout()
-            NSLog("MasterChain: now at %.0f Hz (live)", rate)
+            Log.audio.note("now at %.0f Hz (live)", rate)
         }
     }
 
@@ -118,7 +118,7 @@ extension StereoRouter {
                     return
                 }
                 // Set to set audio up anew on a rate change (the safer way): so be it.
-                if UserDefaults.standard.object(forKey: "sampleRateRestarts") as? Bool ?? true {
+                if UserDefaults.standard.object(forKey: Keys.sampleRateRestarts) as? Bool ?? true {
                     restart("sample rate of \(uid)")
                     return
                 }

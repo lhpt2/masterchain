@@ -9,7 +9,7 @@ struct AUEditor: View {
     @Environment(RouterModel.self) private var model
     @Environment(\.effectsDetailHeight) private var detailHeight
     /// Show the plugin's own interface here instead of the parameter sliders.
-    @AppStorage("auEditorShowsInterface") private var showsInterface = true
+    @AppStorage(Keys.auEditorShowsInterface) private var showsInterface = true
     let slotID: UUID
     let component: AUComponent
 

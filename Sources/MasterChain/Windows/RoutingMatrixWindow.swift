@@ -54,7 +54,7 @@ struct RoutingMatrixView: View {
     @Environment(RouterModel.self) private var model
     /// Every point on its own; otherwise a click sets a pair's left and right together (as they
     /// are, or swapped).
-    @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
+    @AppStorage(Keys.routingMatrixSinglePoints) private var singlePoints = false
 
     var body: some View {
         let channels = model.outputChannelCount
@@ -176,7 +176,7 @@ struct InputMatrix: View {
 /// (grouped by pair). Also small, for one pair, in the menu.
 struct OutputMatrix: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("routingMatrixSinglePoints") private var singlePoints = false
+    @AppStorage(Keys.routingMatrixSinglePoints) private var singlePoints = false
     /// The channels shown (a pair's two in the menu).
     let channels: Range<Int>
     /// The mixes shown (indices).

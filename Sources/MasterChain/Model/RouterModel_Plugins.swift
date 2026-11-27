@@ -368,7 +368,7 @@ extension RouterModel {
             // Shown somewhere already: it moves here directly, without leaving a window (the
             // place it leaves, or the parking window, gives it up as it is added here).
             if Self.movesAudioUnitInterfaces {
-                NSLog("MasterChain: Audio Unit interface moves to %@", place)
+                Log.plugins.note("Audio Unit interface moves to %@", place)
                 completion(kept.controller)
                 return
             }
@@ -415,12 +415,12 @@ extension RouterModel {
                     // plugins crash when their view comes back) – as if none.
                     var controller = controller
                     if let controller0 = controller, self.auClosedControllers[slotID]?.value === controller0 {
-                        NSLog("MasterChain: the Audio Unit handed out its closed interface again")
+                        Log.plugins.note("the Audio Unit handed out its closed interface again")
                         controller = nil
                     }
                     if controller == nil, self.auHadInterface.contains(unitID) {
                         if attempt < 1 {
-                            NSLog("MasterChain: the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
+                            Log.plugins.note("the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
                             self.requestAudioUnitInterface(slotID, unit: current, place: place, delay: 0.4, attempt: attempt + 1)
                             return
                         }
@@ -446,7 +446,7 @@ extension RouterModel {
     /// Audio Unit interfaces move between places as they are (default), instead of being closed
     /// and asked for anew (`defaults write de.masterchain.app auMoveInterfaces -bool NO`).
     static var movesAudioUnitInterfaces: Bool {
-        Stored.bool("auMoveInterfaces", true)
+        Stored.bool(Keys.auMoveInterfaces, true)
     }
     #endif
 #if AUDIO_UNITS
@@ -455,7 +455,7 @@ extension RouterModel {
     /// out only one interface. A plugin window that asked opens again with the new unit.
     func reloadAudioUnitForInterface(_ slotID: UUID, place: String) -> Bool {
         guard let node = effectState.effectNodes[slotID] as? AUNode, !effectState.auReloads.contains(slotID) else { return false }
-        NSLog("MasterChain: loading the Audio Unit anew for a new interface")
+        Log.plugins.note("loading the Audio Unit anew for a new interface")
         effectState.auReloads.insert(slotID)
         if place == "window" { effectState.auReopenWindows.insert(slotID) }
         loadAudioUnit(slotID, component: node.component, state: node.stateData, sampleRate: node.sampleRate)
@@ -630,7 +630,7 @@ extension RouterModel {
                     // Loaded anew for an interface: the running one stays.
                     if self.effectState.auReloads.remove(slotID) != nil {
                         self.effectState.auReopenWindows.remove(slotID)
-                        NSLog("MasterChain: the Audio Unit could not be loaded anew; it keeps running")
+                        Log.plugins.note("the Audio Unit could not be loaded anew; it keeps running")
                         return
                     }
                     self.effectState.auErrors[slotID] = error?.localizedDescription

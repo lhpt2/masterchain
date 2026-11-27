@@ -74,13 +74,13 @@ extension RouterModel {
     var overviewViews: [SavedOverviewView] {
         get {
             _ = viewState.fileRevision
-            guard let data = defaults.data(forKey: "overviewViews"),
+            guard let data = defaults.data(forKey: Keys.overviewViews),
                   let views = try? JSONDecoder().decode([SavedOverviewView].self, from: data) else { return [] }
             return views
         }
         set {
             viewState.fileRevision += 1
-            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "overviewViews") }
+            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: Keys.overviewViews) }
         }
     }
 
@@ -91,8 +91,8 @@ extension RouterModel {
         var views = overviewViews
         let view = SavedOverviewView(id: views.first { $0.name == name }?.id ?? UUID(), name: name,
                                      columns: overviewColumns,
-                                     showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
-                                     mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380)
+                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
+                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380)
         if let index = views.firstIndex(where: { $0.name == name }) { views[index] = view } else { views.append(view) }
         overviewViews = views
     }
@@ -100,8 +100,8 @@ extension RouterModel {
     /// Shows a saved view: its columns and rows (their interfaces come into them), its mixer half.
     func loadOverviewView(_ view: SavedOverviewView) {
         overviewColumns = view.columns
-        defaults.set(view.showsMixer, forKey: "overviewShowsMixer")
-        defaults.set(view.mixerHeight, forKey: "overviewMixerHeight")
+        defaults.set(view.showsMixer, forKey: Keys.overviewShowsMixer)
+        defaults.set(view.mixerHeight, forKey: Keys.overviewMixerHeight)
         for column in view.columns {
             if column.showsRack {
                 claimRackInterfaces(column)
@@ -138,8 +138,8 @@ extension RouterModel {
                                       isRow: true, fillsWidth: true)]
         }
         return SavedOverviewView(name: preset.name, columns: columns,
-                                 showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
-                                 mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380)
+                                 showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
+                                 mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380)
     }
 
     /// The natural size of an effect's graphics in the overview (its aspect counts); nil: only
@@ -220,8 +220,8 @@ extension RouterModel {
     /// The overview's view now, for a scene.
     func currentOverviewData() -> Data? {
         try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns,
-                                                     showsMixer: defaults.object(forKey: "overviewShowsMixer") as? Bool ?? true,
-                                                     mixerHeight: defaults.object(forKey: "overviewMixerHeight") as? Double ?? 380))
+                                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
+                                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380))
     }
 
     /// A scene's overview view, shown.
@@ -251,7 +251,7 @@ extension RouterModel {
 
     /// The overview's columns, kept.
     static func loadOverviewColumns() -> [OverviewColumn] {
-        guard let data = UserDefaults.standard.data(forKey: "overviewColumns"),
+        guard let data = UserDefaults.standard.data(forKey: Keys.overviewColumns),
               let columns = try? JSONDecoder().decode([OverviewColumn].self, from: data) else {
             return [OverviewColumn(title: String(localized: "Plugins"))]
         }
@@ -259,7 +259,7 @@ extension RouterModel {
     }
 
     func saveOverviewColumns() {
-        if let data = try? JSONEncoder().encode(overviewColumns) { defaults.set(data, forKey: "overviewColumns") }
+        if let data = try? JSONEncoder().encode(overviewColumns) { defaults.set(data, forKey: Keys.overviewColumns) }
     }
 
     /// Docks an effect into a column (before `before`, nil: at the end); it leaves the column it

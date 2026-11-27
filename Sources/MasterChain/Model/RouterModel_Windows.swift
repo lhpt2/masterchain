@@ -355,6 +355,6 @@ extension RouterModel {
         var crashed = defaults.stringArray(forKey: Keys.auCrashedAtQuit) ?? []
         if !crashed.contains(name) { crashed.append(name) }
         defaults.set(crashed, forKey: Keys.auCrashedAtQuit)
-        NSLog("MasterChain: %@ crashed while its state was read at quit; it is left out at quit from now on", name)
+        Log.model.note("%@ crashed while its state was read at quit; it is left out at quit from now on", name)
     }
 }

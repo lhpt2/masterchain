@@ -61,14 +61,14 @@ extension RouterModel {
         var settings = MasterChainScene.Settings()
         settings.volumeKeys = volumeKeysEnabled
         settings.distinctColors = audioState.distinctColors
-        settings.showsAllOutputs = defaults.bool(forKey: "routingShowsAllOutputs")
-        settings.unlinkStereoPairs = defaults.bool(forKey: "routingMatrixSinglePoints")
+        settings.showsAllOutputs = defaults.bool(forKey: Keys.routingShowsAllOutputs)
+        settings.unlinkStereoPairs = defaults.bool(forKey: Keys.routingMatrixSinglePoints)
         settings.mixerFaderShare = mixerState.mixerFaderShare
-        settings.mixerShowsIdleDevices = defaults.bool(forKey: "mixerShowsIdleDevices")
+        settings.mixerShowsIdleDevices = defaults.bool(forKey: Keys.mixerShowsIdleDevices)
         settings.hideNonAudioJSFX = effectState.hideNonAudioJSFX
         settings.hideGraphicsOnlyJSFX = effectState.hideGraphicsOnlyJSFX
-        settings.hideAppleAudioUnits = defaults.bool(forKey: "hideAppleAudioUnits")
-        settings.effectsWindowCurveHeight = defaults.object(forKey: "effectsWindowCurveHeight") as? Double
+        settings.hideAppleAudioUnits = defaults.bool(forKey: Keys.hideAppleAudioUnits)
+        settings.effectsWindowCurveHeight = defaults.object(forKey: Keys.effectsWindowCurveHeight) as? Double
         settings.jsfxFolders = jsfxFolders
         settings.saveWindowsWithChains = effectState.saveWindowsWithChains
         settings.restoreWindowsWithChains = effectState.restoreWindowsWithChains
@@ -94,14 +94,14 @@ extension RouterModel {
         guard let settings = scene.settings else { return }
         if let value = settings.volumeKeys { volumeKeysEnabled = value }
         if let value = settings.distinctColors { audioState.distinctColors = value }
-        if let value = settings.showsAllOutputs { defaults.set(value, forKey: "routingShowsAllOutputs") }
-        if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: "routingMatrixSinglePoints") }
+        if let value = settings.showsAllOutputs { defaults.set(value, forKey: Keys.routingShowsAllOutputs) }
+        if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: Keys.routingMatrixSinglePoints) }
         if let value = settings.mixerFaderShare { mixerState.mixerFaderShare = value }
-        if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: "mixerShowsIdleDevices") }
+        if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: Keys.mixerShowsIdleDevices) }
         if let value = settings.hideNonAudioJSFX { effectState.hideNonAudioJSFX = value }
         if let value = settings.hideGraphicsOnlyJSFX { effectState.hideGraphicsOnlyJSFX = value }
-        if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: "hideAppleAudioUnits") }
-        if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: "effectsWindowCurveHeight") }
+        if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: Keys.hideAppleAudioUnits) }
+        if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: Keys.effectsWindowCurveHeight) }
         if let value = settings.jsfxFolders, value != jsfxFolders { jsfxFolders = value }
         if let value = settings.saveWindowsWithChains { effectState.saveWindowsWithChains = value }
         if let value = settings.restoreWindowsWithChains { effectState.restoreWindowsWithChains = value }
@@ -160,14 +160,14 @@ extension RouterModel {
     func saveScene() {
         guard let device = selectedDevice else { return }
         // What to save: as chosen last time (at first: all, the windows and display as set).
-        let last = (defaults.stringArray(forKey: "sceneSaveParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
+        let last = (defaults.stringArray(forKey: Keys.sceneSaveParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
             ?? Set(ScenePart.allCases.filter { ($0 != .windows || viewState.sceneIncludesWindows) && ($0 != .display || viewState.sceneIncludesDisplay) })
         guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
                                                  message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
                                                  name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
                                                  button: String(localized: "Save")),
               let name = choice.name else { return }
-        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneSaveParts")
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneSaveParts)
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
@@ -401,12 +401,12 @@ extension RouterModel {
             return
         }
         let available = ScenePart.allCases.filter { state.savedParts.contains($0) }
-        let last = (defaults.stringArray(forKey: "sceneLoadParts")).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available)
+        let last = (defaults.stringArray(forKey: Keys.sceneLoadParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available)
         guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
                                                  message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
                                                  name: nil, parts: available, selected: last,
                                                  button: String(localized: "Load")) else { return }
-        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: "sceneLoadParts")
+        defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneLoadParts)
         loadScene(url, parts: choice.parts)
     }
 

@@ -87,7 +87,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 
     static var current: AppLanguage {
-        guard let chosen = (UserDefaults.standard.array(forKey: "AppleLanguages") as? [String])?.first,
+        guard let chosen = (UserDefaults.standard.array(forKey: Keys.appleLanguages) as? [String])?.first,
               UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"] != nil
         else { return .system }
         return chosen.hasPrefix("de") ? .german : .english
@@ -96,9 +96,9 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     /// Takes effect at the next launch.
     func choose() {
         if self == .system {
-            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+            UserDefaults.standard.removeObject(forKey: Keys.appleLanguages)
         } else {
-            UserDefaults.standard.set([rawValue], forKey: "AppleLanguages")
+            UserDefaults.standard.set([rawValue], forKey: Keys.appleLanguages)
         }
     }
 }

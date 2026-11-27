@@ -50,7 +50,7 @@ extension RouterModel {
             let mixID = ruleMix
             guard !inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }),
                   inputMixes.contains(where: { $0.id == mixID }) else { continue }
-            NSLog("MasterChain: rule – %@ into a mix", rule.bundleID)
+            Log.model.note("rule – %@ into a mix", rule.bundleID)
             addSource(.app(bundleID: rule.bundleID, name: app.localizedName ?? rule.name), to: mixID)
             // Its chain, if it has none yet.
             if let chain = rule.chain,
@@ -76,13 +76,13 @@ extension RouterModel {
 
     /// The rules changed: saved, the exclusions to the stereo mix right away.
     func appRulesChanged() {
-        if let data = try? JSONEncoder().encode(appRules) { defaults.set(data, forKey: "appRules") }
+        if let data = try? JSONEncoder().encode(appRules) { defaults.set(data, forKey: Keys.appRules) }
         router.setExcludedApps(excludedByRules)
         applyAppRules()
     }
 
     static func loadAppRules() -> [AppRule] {
-        guard let data = UserDefaults.standard.data(forKey: "appRules"),
+        guard let data = UserDefaults.standard.data(forKey: Keys.appRules),
               let rules = try? JSONDecoder().decode([AppRule].self, from: data) else { return [] }
         return rules
     }

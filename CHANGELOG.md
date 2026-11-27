@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Logging through `os.Logger` (subsystem `de.masterchain.app`, categories audio, plugins, model)
+  instead of `NSLog`: filterable in Console.
+- All keys of the settings in one place (`Model/Keys.swift`, 78 of them) instead of a part in
+  `RouterModel.Keys` and the rest as strings where they were used.
 - The plugin windows' contents share one base (`GainStagingFrameView`: the gain staging strips
   left and right, their separators, the space between them); the Audio Unit's and the JSFX
   plugin's lay out only their middle. The Audio Unit window shows the separators too now.

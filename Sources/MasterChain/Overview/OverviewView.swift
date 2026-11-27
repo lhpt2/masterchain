@@ -6,9 +6,9 @@ import SwiftUI
 struct OverviewView: View {
     @Environment(RouterModel.self) private var model
     /// The mixer's height (dragged at the bar above it), kept.
-    @AppStorage("overviewMixerHeight") private var mixerHeight: Double = 380
+    @AppStorage(Keys.overviewMixerHeight) private var mixerHeight: Double = 380
     /// The mixer half (hidden: the columns and rows reach the window's bottom).
-    @AppStorage("overviewShowsMixer") private var showsMixer = true
+    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
     @State private var dragStart: Double?
     /// The mixer's height while its bar is dragged (applied when the mouse is let go).
     @State private var dragHeight: Double?
@@ -224,7 +224,7 @@ struct ResizeBar: View {
 /// The upper half: the columns side by side, a button to add one.
 struct OverviewColumns: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("overviewShowsMixer") private var showsMixer = true
+    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

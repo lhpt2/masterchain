@@ -61,8 +61,8 @@ enum ChannelNaming {
     /// "Write channel names to the device": your names also go to the device itself, where its
     /// driver gives only standard names and lets them be set.
     static var writesToDevice: Bool {
-        get { UserDefaults.standard.bool(forKey: "channelNamesToDevice") }
-        set { UserDefaults.standard.set(newValue, forKey: "channelNamesToDevice") }
+        get { UserDefaults.standard.bool(forKey: Keys.channelNamesToDevice) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.channelNamesToDevice) }
     }
 
     /// Your names onto the device (see `writesToDevice`); for the combination, onto the
@@ -88,7 +88,7 @@ enum ChannelNaming {
                 }
                 for (deviceUID, number) in targets {
                     let writtenKey = "\(deviceUID)|\(inputs ? "in" : "out")|\(number)"
-                    var ours = UserDefaults.standard.dictionary(forKey: "channelNamesWritten") as? [String: String] ?? [:]
+                    var ours = UserDefaults.standard.dictionary(forKey: Keys.channelNamesWritten) as? [String: String] ?? [:]
                     guard let id = CA.deviceID(forUID: deviceUID) else { continue }
                     let current = CA.channelName(id, channel: number, scope: scope)
                     // Only over a standard name, or one written here before.
@@ -97,7 +97,7 @@ enum ChannelNaming {
                     if CA.setChannelName(id, channel: number, scope: scope, name) {
                         written += 1
                         ours[writtenKey] = name
-                        UserDefaults.standard.set(ours, forKey: "channelNamesWritten")
+                        UserDefaults.standard.set(ours, forKey: Keys.channelNamesWritten)
                     }
                 }
             }

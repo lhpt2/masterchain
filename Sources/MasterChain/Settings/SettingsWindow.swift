@@ -212,20 +212,20 @@ extension RouterModel {
             audioState.colorCodePairs = false
             audioState.distinctColors = false
             resetPairColors()
-            defaults.removeObject(forKey: "routingShowsAllOutputs")
-            defaults.removeObject(forKey: "routingMatrixSinglePoints")
+            defaults.removeObject(forKey: Keys.routingShowsAllOutputs)
+            defaults.removeObject(forKey: Keys.routingMatrixSinglePoints)
         case .mixer:
             mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare
             resetMixerStripWidths()
             resetMixerViews()
-            defaults.removeObject(forKey: "mixerShowsIdleDevices")
+            defaults.removeObject(forKey: Keys.mixerShowsIdleDevices)
             mixerState.mixerShowsLoudness = true
         case .effects:
             effectState.showGainStaging = false
             effectState.hideNonAudioJSFX = true
             effectState.hideGraphicsOnlyJSFX = true
-            defaults.removeObject(forKey: "hideAppleAudioUnits")
-            defaults.removeObject(forKey: "effectsWindowCurveHeight")
+            defaults.removeObject(forKey: Keys.hideAppleAudioUnits)
+            defaults.removeObject(forKey: Keys.effectsWindowCurveHeight)
             showPlacementInPluginWindows = true
         case .chains:
             effectState.saveWindowsWithChains = true

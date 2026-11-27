@@ -76,9 +76,9 @@ struct RoutingView: View {
     @Environment(RouterModel.self) private var model
     let device: OutputDevice
     /// Interfaces with many outputs: show all, or only the first pairs (no scroll bar in the menu).
-    @AppStorage("routingShowsAllOutputs") private var showsAll = false
+    @AppStorage(Keys.routingShowsAllOutputs) private var showsAll = false
     /// Routing one channel at a time instead of stereo pairs (shared with the routing matrix).
-    @AppStorage("routingMatrixSinglePoints") private var singleChannels = false
+    @AppStorage(Keys.routingMatrixSinglePoints) private var singleChannels = false
     /// The pairs the menu shows unless all are (also its volumes and effects).
     static let collapsedPairs = 3
     private static let collapsedChannels = 2 * collapsedPairs

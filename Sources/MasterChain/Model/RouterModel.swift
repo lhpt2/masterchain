@@ -234,7 +234,7 @@ final class RouterModel {
         set {
             mixerState.sourceInputGains = newValue
             router.setSourceInputGains(mixerState.sourceInputGains.mapValues { Float(pow(10, $0 / 20)) })
-            defaults.set(mixerState.sourceInputGains, forKey: "sourceInputGains")
+            defaults.set(mixerState.sourceInputGains, forKey: Keys.sourceInputGains)
         }
     }
     static let sourceInputGainRange: ClosedRange<Double> = -24...24
@@ -248,7 +248,7 @@ final class RouterModel {
 
     /// The saved input gains, to the engine (at launch).
     func loadSourceInputGains() {
-        sourceInputGains = (defaults.dictionary(forKey: "sourceInputGains") as? [String: Double]) ?? [:]
+        sourceInputGains = (defaults.dictionary(forKey: Keys.sourceInputGains) as? [String: Double]) ?? [:]
     }
 
     /// The mixes' order (their chains' indices), as last handed to the engine.
@@ -399,7 +399,7 @@ final class RouterModel {
         set {
             viewState.pluginMinimalTitleBars = newValue
             defaults.set(Dictionary(uniqueKeysWithValues: viewState.pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
-                         forKey: "pluginMinimalTitleBars")
+                         forKey: Keys.pluginMinimalTitleBars)
         }
     }
 
@@ -518,7 +518,7 @@ final class RouterModel {
         get { viewState.singleViews }
         set {
             viewState.singleViews = newValue
-            if let data = try? JSONEncoder().encode(viewState.singleViews) { defaults.set(data, forKey: "singleViews") }
+            if let data = try? JSONEncoder().encode(viewState.singleViews) { defaults.set(data, forKey: Keys.singleViews) }
         }
     }
     #endif
@@ -573,45 +573,6 @@ final class RouterModel {
     var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
     #endif
     let defaults = UserDefaults.standard
-
-    enum Keys {
-        static let inputMixes = "inputMixes"
-        static let auReadingStateAtQuit = "auReadingStateAtQuit"
-        static let auCrashedAtQuit = "auCrashedAtQuit"
-        static let device = "outputDeviceUID"
-        static let routes = "routesByDevice"
-        static let volumes = "pairVolumesByDevice"
-        static let volumeKeys = "volumeKeysEnabled"
-        static let eqProfiles = "eqProfiles"
-        static let effects = "effectChainsByDevice"
-        static let chainBypass = "chainBypassByDevice"
-        static let chainAutoGain = "chainAutoGainByDevice"
-        static let running = "wasRunning"
-        static let capture = "captureDevice"
-        static let jsfxFolders = "jsfxFolders"
-        static let menuEffectsMode = "menuEffectsMode"
-        static let menuSelectedSlots = "menuSelectedSlots"
-        static let saveWindowsWithChains = "saveWindowsWithChains"
-        static let openPluginWindows = "openPluginWindows"
-        static let startupChains = "startupChains"
-        static let colorCodePairs = "colorCodePairs"
-        static let loadedChains = "loadedChains"
-        static let startupStates = "startupStatesByDevice"
-        static let currentStates = "currentStatesByDevice"
-        static let sceneFingerprints = "sceneFingerprintsByDevice"
-        static let pairColors = "pairColors"
-        static let restoreWindowsWithChains = "restoreWindowsWithChains"
-        static let rackWindowsWithChains = "rackWindowsWithChains"
-        static let rackPlacement = "rackPlacements"
-        static let rackOpen = "openRacks"
-        static let pluginWindowPlacement = "pluginWindowPlacements"
-        static let showPlacementInPluginWindows = "showPlacementInPluginWindows"
-        static let pluginWindowGainStaging = "pluginWindowGainStaging"
-        static let pluginWindowReflow = "pluginWindowReflow"
-        static let showGainStaging = "showGainStaging"
-        static let hideNonAudioJSFX = "hideNonAudioJSFX"
-        static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
-    }
 
     init() {
         MiddleButtonScrolling.start()
@@ -804,7 +765,7 @@ final class RouterModel {
         get { mixerState.defaultMixID }
         set {
             mixerState.defaultMixID = newValue
-            defaults.set(mixerState.defaultMixID?.uuidString, forKey: "defaultMixID")
+            defaults.set(mixerState.defaultMixID?.uuidString, forKey: Keys.defaultMixID)
             // What plays in no mix of its own goes along.
             ensureMainMix()
         }
@@ -904,7 +865,7 @@ final class RouterModel {
         get { viewState.overviewShortcut }
         set {
             viewState.overviewShortcut = newValue
-            viewState.overviewShortcut.save(key: "overviewShortcut")
+            viewState.overviewShortcut.save(key: Keys.overviewShortcut)
             updateOverviewHotKey()
         }
     }
@@ -913,7 +874,7 @@ final class RouterModel {
         get { viewState.overviewHotKeyEnabled }
         set {
             viewState.overviewHotKeyEnabled = newValue
-            defaults.set(viewState.overviewHotKeyEnabled, forKey: "overviewHotKey")
+            defaults.set(viewState.overviewHotKeyEnabled, forKey: Keys.overviewHotKey)
             updateOverviewHotKey()
         }
     }
@@ -951,7 +912,7 @@ final class RouterModel {
         get { effectState.auFolders }
         set {
             effectState.auFolders = newValue
-            defaults.set(effectState.auFolders, forKey: "auFolders")
+            defaults.set(effectState.auFolders, forKey: Keys.auFolders)
             effectState.extraAudioUnits = AUFolders.register(effectState.auFolders)
         }
     }
@@ -984,7 +945,7 @@ final class RouterModel {
         get { audioState.realtimeBufferFrames }
         set {
             audioState.realtimeBufferFrames = newValue
-            defaults.set(audioState.realtimeBufferFrames, forKey: "realtimeBufferFrames")
+            defaults.set(audioState.realtimeBufferFrames, forKey: Keys.realtimeBufferFrames)
             if audioState.isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
         }
     }

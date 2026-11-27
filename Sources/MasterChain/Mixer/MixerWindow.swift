@@ -106,7 +106,7 @@ func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterMode
 
 struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @State private var showsProcesses = false
     /// In the overview: as high as the part it is given (its own window has a smallest size).
     var embedded = false

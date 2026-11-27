@@ -18,44 +18,44 @@ final class AudioState {
     var devices: [OutputDevice] = []
     var isRunning: Bool = false
     var errorMessage: String? = nil
-    var selectedUID: String = Stored.string(RouterModel.Keys.device)
-    var captureUID: String = Stored.string(RouterModel.Keys.capture)
+    var selectedUID: String = Stored.string(Keys.device)
+    var captureUID: String = Stored.string(Keys.capture)
     /// What the running audio captures (`nil`: the system output), to notice when a chosen
     /// device comes or goes.
     var capturing: String? = nil
     var routes: [ChannelSource] = []
     var pairVolumes: [PairVolume] = []
-    var volumeKeysEnabled: Bool = Stored.bool(RouterModel.Keys.volumeKeys)
+    var volumeKeysEnabled: Bool = Stored.bool(Keys.volumeKeys)
     /// `true` while the volume keys are enabled but the Accessibility permission is missing.
     var needsAccessibilityPermission: Bool = false
     var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
     /// Whether effects are marked with the color of their output pair.
-    var colorCodePairs: Bool = Stored.bool(RouterModel.Keys.colorCodePairs) {
-        didSet { UserDefaults.standard.set(colorCodePairs, forKey: RouterModel.Keys.colorCodePairs) }
+    var colorCodePairs: Bool = Stored.bool(Keys.colorCodePairs) {
+        didSet { UserDefaults.standard.set(colorCodePairs, forKey: Keys.colorCodePairs) }
     }
     /// Chosen color per routing entity (an output pair: its index; a mix or the stereo mix:
     /// "mix:<ID>" → color); the others use their standard or automatic color.
     var pairColors: [String: String] = [:] {
-        didSet { UserDefaults.standard.set(pairColors, forKey: RouterModel.Keys.pairColors) }
+        didSet { UserDefaults.standard.set(pairColors, forKey: Keys.pairColors) }
     }
     /// Colors not chosen are given automatically, as distinct as possible: hues spread evenly
     /// over all output pairs, mixes and the stereo mix (instead of the eight standard colors).
-    var distinctColors: Bool = Stored.bool("distinctColors") {
-        didSet { UserDefaults.standard.set(distinctColors, forKey: "distinctColors") }
+    var distinctColors: Bool = Stored.bool(Keys.distinctColors) {
+        didSet { UserDefaults.standard.set(distinctColors, forKey: Keys.distinctColors) }
     }
     /// The latency (frames) each effect's dry signal was last given.
     var appliedLatencies: [UUID: Int] = [:]
     var realtimeMode: Bool = Stored.bool(GraphicsLoad.realtimeKey)
     var realtimeBufferFrames: Int = {
-        let saved = UserDefaults.standard.integer(forKey: "realtimeBufferFrames")
+        let saved = UserDefaults.standard.integer(forKey: Keys.realtimeBufferFrames)
         return saved > 0 ? saved : 128
     }()
-    var sampleRateRestarts: Bool = Stored.bool("sampleRateRestarts", true) {
-        didSet { UserDefaults.standard.set(sampleRateRestarts, forKey: "sampleRateRestarts") }
+    var sampleRateRestarts: Bool = Stored.bool(Keys.sampleRateRestarts, true) {
+        didSet { UserDefaults.standard.set(sampleRateRestarts, forKey: Keys.sampleRateRestarts) }
     }
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
-    var volumeKeysChangeIdleOutputs: Bool = Stored.bool("volumeKeysChangeIdleOutputs") {
-        didSet { UserDefaults.standard.set(volumeKeysChangeIdleOutputs, forKey: "volumeKeysChangeIdleOutputs") }
+    var volumeKeysChangeIdleOutputs: Bool = Stored.bool(Keys.volumeKeysChangeIdleOutputs) {
+        didSet { UserDefaults.standard.set(volumeKeysChangeIdleOutputs, forKey: Keys.volumeKeysChangeIdleOutputs) }
     }
     /// The system output is an aggregate device (e.g. interface + BlackHole): the tap then
     /// gets only silence while the apps are muted, so the menu shows a warning.
@@ -84,40 +84,40 @@ final class EffectState {
     /// Load errors of JSFX slots (slot ID → message). Such slots pass the audio through.
     var jsfxErrors: [UUID: String] = [:]
     /// Whether input/output gain knobs and meters are shown for each effect.
-    var showGainStaging: Bool = Stored.bool(RouterModel.Keys.showGainStaging) {
-        didSet { UserDefaults.standard.set(showGainStaging, forKey: RouterModel.Keys.showGainStaging) }
+    var showGainStaging: Bool = Stored.bool(Keys.showGainStaging) {
+        didSet { UserDefaults.standard.set(showGainStaging, forKey: Keys.showGainStaging) }
     }
     var jsfxFolders: [String] = []
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
     /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool = Stored.bool(RouterModel.Keys.hideGraphicsOnlyJSFX, true) {
-        didSet { UserDefaults.standard.set(hideGraphicsOnlyJSFX, forKey: RouterModel.Keys.hideGraphicsOnlyJSFX) }
+    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, true) {
+        didSet { UserDefaults.standard.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
-    var hideNonAudioJSFX: Bool = Stored.bool(RouterModel.Keys.hideNonAudioJSFX, true) {
-        didSet { UserDefaults.standard.set(hideNonAudioJSFX, forKey: RouterModel.Keys.hideNonAudioJSFX) }
+    var hideNonAudioJSFX: Bool = Stored.bool(Keys.hideNonAudioJSFX, true) {
+        didSet { UserDefaults.standard.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
     /// Plugins found in `jsfxFolders`.
     var jsfxCatalog: [JSFXPluginEntry] = []
     var isScanningJSFX: Bool = false
     var scanGeneration: Int = 0
     /// Whether saved chains include the open plugin windows (position, size, placement)…
-    var saveWindowsWithChains: Bool = Stored.bool(RouterModel.Keys.saveWindowsWithChains, true) {
-        didSet { UserDefaults.standard.set(saveWindowsWithChains, forKey: RouterModel.Keys.saveWindowsWithChains) }
+    var saveWindowsWithChains: Bool = Stored.bool(Keys.saveWindowsWithChains, true) {
+        didSet { UserDefaults.standard.set(saveWindowsWithChains, forKey: Keys.saveWindowsWithChains) }
     }
     /// … and whether loading a chain reopens them.
-    var restoreWindowsWithChains: Bool = Stored.bool(RouterModel.Keys.restoreWindowsWithChains, true) {
-        didSet { UserDefaults.standard.set(restoreWindowsWithChains, forKey: RouterModel.Keys.restoreWindowsWithChains) }
+    var restoreWindowsWithChains: Bool = Stored.bool(Keys.restoreWindowsWithChains, true) {
+        didSet { UserDefaults.standard.set(restoreWindowsWithChains, forKey: Keys.restoreWindowsWithChains) }
     }
     /// Whether saved chains include the chain's rack window (position, size, placement) and the
     /// effects' sizes in the rack, and whether loading a chain restores them. Separate from the
     /// FX window options.
-    var rackWindowsWithChains: Bool = Stored.bool(RouterModel.Keys.rackWindowsWithChains, true) {
-        didSet { UserDefaults.standard.set(rackWindowsWithChains, forKey: RouterModel.Keys.rackWindowsWithChains) }
+    var rackWindowsWithChains: Bool = Stored.bool(Keys.rackWindowsWithChains, true) {
+        didSet { UserDefaults.standard.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
     }
     var loadedChains: [String: [String: RouterModel.LoadedChain]] = [:]
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     var startupChains: [String: [String: String]] = [:] {
-        didSet { UserDefaults.standard.set(startupChains, forKey: RouterModel.Keys.startupChains) }
+        didSet { UserDefaults.standard.set(startupChains, forKey: Keys.startupChains) }
     }
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
     var failedJSFX: [UUID: (path: String, sampleRate: Double)] = [:]
@@ -154,13 +154,13 @@ final class EffectState {
     /// Audio Unit windows to reopen once their units are loaded (see `reopenPluginWindows`).
     var pendingAUWindows: [UUID: ChainPreset.WindowState] = [:]
     /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
-    var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: "auInterfaceScaling") as? [String: String]) ?? [:] {
-        didSet { UserDefaults.standard.set(auScalings, forKey: "auInterfaceScaling") }
+    var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: Keys.auInterfaceScaling) as? [String: String]) ?? [:] {
+        didSet { UserDefaults.standard.set(auScalings, forKey: Keys.auInterfaceScaling) }
     }
     /// Audio Units whose interface comes from a process of their own (seen when it was shown).
     var remoteAudioUnits: Set<UUID> = []
     #if AUDIO_UNITS
-    var auFolders: [String] = UserDefaults.standard.stringArray(forKey: "auFolders") ?? []
+    var auFolders: [String] = UserDefaults.standard.stringArray(forKey: Keys.auFolders) ?? []
     #endif
     #if AUDIO_UNITS
     /// The Audio Units found in `auFolders`.
@@ -187,42 +187,42 @@ final class MixerState {
     var inputMixes: [InputMix] = []
     var sourceInputGains: [String: Double] = [:]
     var sourceChains: [SourceChain] = []
-    var defaultMixID: UUID? = UserDefaults.standard.string(forKey: "defaultMixID").flatMap(UUID.init)
+    var defaultMixID: UUID? = UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init)
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
-    var mixerShowsLoudness: Bool = Stored.bool("mixerShowsLoudness", true) {
-        didSet { UserDefaults.standard.set(mixerShowsLoudness, forKey: "mixerShowsLoudness") }
+    var mixerShowsLoudness: Bool = Stored.bool(Keys.mixerShowsLoudness, true) {
+        didSet { UserDefaults.standard.set(mixerShowsLoudness, forKey: Keys.mixerShowsLoudness) }
     }
     /// The mix for new applications docked on the mixer's left (else among the other mixes).
-    var mixerDocksDefaultMix: Bool = Stored.bool("mixerDocksDefaultMix", true) {
-        didSet { UserDefaults.standard.set(mixerDocksDefaultMix, forKey: "mixerDocksDefaultMix") }
+    var mixerDocksDefaultMix: Bool = Stored.bool(Keys.mixerDocksDefaultMix, true) {
+        didSet { UserDefaults.standard.set(mixerDocksDefaultMix, forKey: Keys.mixerDocksDefaultMix) }
     }
     /// Whether the mixes are loaded (the main mix is set up from then on).
     var mixesLoaded: Bool = false
     var ensuringMainMix: Bool = false
     /// Output strips in the mixer (each output pair: its chain, volume, mute, meters).
-    var mixerShowsOutputs: Bool = Stored.bool("mixerShowsOutputs") {
-        didSet { UserDefaults.standard.set(mixerShowsOutputs, forKey: "mixerShowsOutputs") }
+    var mixerShowsOutputs: Bool = Stored.bool(Keys.mixerShowsOutputs) {
+        didSet { UserDefaults.standard.set(mixerShowsOutputs, forKey: Keys.mixerShowsOutputs) }
     }
     /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
     /// "stereo"), kept across launches.
-    var mixerStripWidths: [String: Double] = UserDefaults.standard.dictionary(forKey: "mixerStripWidths") as? [String: Double] ?? [:] {
-        didSet { UserDefaults.standard.set(mixerStripWidths, forKey: "mixerStripWidths") }
+    var mixerStripWidths: [String: Double] = UserDefaults.standard.dictionary(forKey: Keys.mixerStripWidths) as? [String: Double] ?? [:] {
+        didSet { UserDefaults.standard.set(mixerStripWidths, forKey: Keys.mixerStripWidths) }
     }
     /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
     /// same for all strips; changed with the handle above the faders.
-    var mixerFaderShare: Double = UserDefaults.standard.object(forKey: "mixerFaderShare") as? Double
+    var mixerFaderShare: Double = UserDefaults.standard.object(forKey: Keys.mixerFaderShare) as? Double
         ?? RouterModel.defaultMixerFaderShare {
-        didSet { UserDefaults.standard.set(mixerFaderShare, forKey: "mixerFaderShare") }
+        didSet { UserDefaults.standard.set(mixerFaderShare, forKey: Keys.mixerFaderShare) }
     }
     /// While the handle is dragged (saved when it ends).
     var mixerFaderDragShare: Double? = nil
     /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    var mixerHiddenViews: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "mixerHiddenViews") ?? []) {
-        didSet { UserDefaults.standard.set(mixerHiddenViews.sorted(), forKey: "mixerHiddenViews") }
+    var mixerHiddenViews: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.mixerHiddenViews) ?? []) {
+        didSet { UserDefaults.standard.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
     }
     /// What the mixer window shows (mixer, matrix, graph, rules).
-    var mixerTab: MixerTab = MixerTab(rawValue: Stored.string("mixerTab")) ?? .mixer {
-        didSet { UserDefaults.standard.set(mixerTab.rawValue, forKey: "mixerTab") }
+    var mixerTab: MixerTab = MixerTab(rawValue: Stored.string(Keys.mixerTab)) ?? .mixer {
+        didSet { UserDefaults.standard.set(mixerTab.rawValue, forKey: Keys.mixerTab) }
     }
     var appRules: [AppRule] = RouterModel.loadAppRules()
 }
@@ -237,7 +237,7 @@ final class ViewState {
     /// Whether the menu shows the plugins' graphics under each pair.
     /// How the menu shows each pair's effects: compact summary, list of all effects, or one effect.
     var menuEffectsMode: MenuEffectsMode = .list {
-        didSet { UserDefaults.standard.set(menuEffectsMode.rawValue, forKey: RouterModel.Keys.menuEffectsMode) }
+        didSet { UserDefaults.standard.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
     /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
     /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
@@ -257,7 +257,7 @@ final class ViewState {
         didSet { UserDefaults.standard.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
-        ((UserDefaults.standard.dictionary(forKey: "pluginMinimalTitleBars") as? [String: Bool]) ?? [:])
+        ((UserDefaults.standard.dictionary(forKey: Keys.pluginMinimalTitleBars) as? [String: Bool]) ?? [:])
             .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
     var minimalTitleBars: Bool = Stored.bool(PairWindowTint.minimalTitleBarsKey)
     /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
@@ -265,40 +265,40 @@ final class ViewState {
     /// The effect shown per pair in the menu's "one plugin" view.
     /// Saved per audio interface and pair, so it is still there after a restart.
     var menuSelectedSlots: [String: [String: String]] = [:] {
-        didSet { UserDefaults.standard.set(menuSelectedSlots, forKey: RouterModel.Keys.menuSelectedSlots) }
+        didSet { UserDefaults.standard.set(menuSelectedSlots, forKey: Keys.menuSelectedSlots) }
     }
     /// Where the rack window sits (normal, always on top, on the desktop).
     /// Placement per rack window ("all" or "pair-N"), saved.
     var rackPlacements: [String: RackPlacement] = [:] {
-        didSet { UserDefaults.standard.set(rackPlacements.mapValues(\.rawValue), forKey: RouterModel.Keys.rackPlacement) }
+        didSet { UserDefaults.standard.set(rackPlacements.mapValues(\.rawValue), forKey: Keys.rackPlacement) }
     }
     #if !MINIMAL
     var rackWindows: [String: RackWindowController] = [:]
     #endif
     #if !MINIMAL
-    var singleViews: [String: OverviewColumn] = (UserDefaults.standard.data(forKey: "singleViews")
+    var singleViews: [String: OverviewColumn] = (UserDefaults.standard.data(forKey: Keys.singleViews)
         .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]
     #endif
     var pluginWindowPlacements: [UUID: RackPlacement] = [:]
     /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
     var pluginWindowReflow: Set<UUID> = [] {
-        didSet { UserDefaults.standard.set(pluginWindowReflow.map(\.uuidString), forKey: RouterModel.Keys.pluginWindowReflow) }
+        didSet { UserDefaults.standard.set(pluginWindowReflow.map(\.uuidString), forKey: Keys.pluginWindowReflow) }
     }
     /// Plugin windows (by slot) that show gain staging strips next to the plugin, saved.
     var pluginWindowGainStaging: Set<UUID> = [] {
-        didSet { UserDefaults.standard.set(pluginWindowGainStaging.map(\.uuidString), forKey: RouterModel.Keys.pluginWindowGainStaging) }
+        didSet { UserDefaults.standard.set(pluginWindowGainStaging.map(\.uuidString), forKey: Keys.pluginWindowGainStaging) }
     }
     var showPlacementInPluginWindows: Bool = true
     var overviewColumns: [OverviewColumn] = RouterModel.loadOverviewColumns()
-    var overviewShortcut: KeyShortcut = KeyShortcut.load(key: "overviewShortcut") ?? .overviewDefault
-    var overviewHotKeyEnabled: Bool = Stored.bool("overviewHotKey", true)
+    var overviewShortcut: KeyShortcut = KeyShortcut.load(key: Keys.overviewShortcut) ?? .overviewDefault
+    var overviewHotKeyEnabled: Bool = Stored.bool(Keys.overviewHotKey, true)
     /// Whether scenes include the window layout (open FX, EQ and rack windows with positions)
     /// and the display settings – when saving and when loading.
-    var sceneIncludesWindows: Bool = Stored.bool("sceneIncludesWindows", true) {
-        didSet { UserDefaults.standard.set(sceneIncludesWindows, forKey: "sceneIncludesWindows") }
+    var sceneIncludesWindows: Bool = Stored.bool(Keys.sceneIncludesWindows, true) {
+        didSet { UserDefaults.standard.set(sceneIncludesWindows, forKey: Keys.sceneIncludesWindows) }
     }
-    var sceneIncludesDisplay: Bool = Stored.bool("sceneIncludesDisplay", true) {
-        didSet { UserDefaults.standard.set(sceneIncludesDisplay, forKey: "sceneIncludesDisplay") }
+    var sceneIncludesDisplay: Bool = Stored.bool(Keys.sceneIncludesDisplay, true) {
+        didSet { UserDefaults.standard.set(sceneIncludesDisplay, forKey: Keys.sceneIncludesDisplay) }
     }
     /// Bumped when files or saved settings that views list change (scenes, presets): what reads
     /// them reads this too, so it follows.
@@ -306,7 +306,7 @@ final class ViewState {
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
-    var rackInterfaceModes: [String: String] = (UserDefaults.standard.dictionary(forKey: "rackInterfaceModes") as? [String: String]) ?? [:] {
-        didSet { UserDefaults.standard.set(rackInterfaceModes, forKey: "rackInterfaceModes") }
+    var rackInterfaceModes: [String: String] = (UserDefaults.standard.dictionary(forKey: Keys.rackInterfaceModes) as? [String: String]) ?? [:] {
+        didSet { UserDefaults.standard.set(rackInterfaceModes, forKey: Keys.rackInterfaceModes) }
     }
 }

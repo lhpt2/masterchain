@@ -61,7 +61,7 @@ struct JSFXEditor: View {
     /// this height minus room for the header (and gain staging), so they scale with the window.
     @Environment(\.effectsDetailHeight) private var detailHeight
     /// For plugins with graphics and sliders: show the graphics (or else the sliders).
-    @AppStorage("jsfxEditorShowsInterface") private var showsInterface = true
+    @AppStorage(Keys.jsfxEditorShowsInterface) private var showsInterface = true
     let slotID: UUID
     let pair: Int
     let path: String

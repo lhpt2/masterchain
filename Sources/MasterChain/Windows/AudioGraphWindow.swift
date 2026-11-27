@@ -36,7 +36,7 @@ private struct GraphEdge: Hashable {
 struct AudioGraphView: View {
     @Environment(RouterModel.self) private var model
     /// The mixer's "Show idle MasterChain devices": here too.
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     /// The graph's size at 100 %.
     @State private var graphSize: CGSize = .zero
 

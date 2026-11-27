@@ -244,7 +244,7 @@ extension RouterModel {
         }
         restartLater.schedule { [weak self] in
             guard let self, self.audioState.isRunning else { return }
-            NSLog("MasterChain: restarting audio (%@)", reason)
+            Log.model.note("restarting audio (%@)", reason)
             self.start()
         }
     }

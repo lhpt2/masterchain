@@ -10,7 +10,7 @@ struct MixGroup: View {
     let mix: InputMix
     @State private var targeted = false
 
-    @AppStorage("mixerShowsIdleDevices") private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {

@@ -39,10 +39,10 @@ struct PluginBrowser: View {
     @State private var showFolders = false
     @State private var allAudioUnits: [AUComponent] = []
     /// Favorites (rows' IDs, any format), kept.
-    @State private var favorites: [String] = UserDefaults.standard.stringArray(forKey: "pluginFavorites") ?? []
+    @State private var favorites: [String] = UserDefaults.standard.stringArray(forKey: Keys.pluginFavorites) ?? []
     #if AUDIO_UNITS
     /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
-    @AppStorage("hideAppleAudioUnits") private var hideAppleAudioUnits = false
+    @AppStorage(Keys.hideAppleAudioUnits) private var hideAppleAudioUnits = false
     #else
     private let hideAppleAudioUnits = false
     #endif
@@ -73,7 +73,7 @@ struct PluginBrowser: View {
 
     private func toggleFavorite(_ id: String) {
         if favorites.contains(id) { favorites.removeAll { $0 == id } } else { favorites.append(id) }
-        UserDefaults.standard.set(favorites, forKey: "pluginFavorites")
+        UserDefaults.standard.set(favorites, forKey: Keys.pluginFavorites)
     }
 
     private func rows(in category: BrowserCategory) -> [PluginRow] {

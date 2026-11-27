@@ -95,8 +95,8 @@ enum DockQuitBehavior: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static var current: DockQuitBehavior {
-        get { UserDefaults.standard.string(forKey: "dockQuitBehavior").flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "dockQuitBehavior") }
+        get { UserDefaults.standard.string(forKey: Keys.dockQuitBehavior).flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Keys.dockQuitBehavior) }
     }
 
     var title: String {

@@ -204,7 +204,7 @@ final class StereoRouter {
             guard let made = description(for: key, tap: appTaps[index], dormant: dormant, processes: processes, own: own),
                   Self.update(tap: appTaps[index].id, made.description),
                   let channels = CA.tapChannelCount(appTaps[index].id), channels > 0 else {
-                NSLog("MasterChain: the tap of %@ could not take the device made anew", uid)
+                Log.audio.note("the tap of %@ could not take the device made anew", uid)
                 return false
             }
             appTaps[index].channels = channels
@@ -212,7 +212,7 @@ final class StereoRouter {
         }
         if retapped > 0 {
             layoutTaps()
-            NSLog("MasterChain: %ld taps of %@ took the device made anew (live)", retapped, uid)
+            Log.audio.note("%ld taps of %@ took the device made anew (live)", retapped, uid)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 guard let self, self.isRunning else { return }
                 self.layoutTaps()
@@ -398,7 +398,7 @@ final class StereoRouter {
             guard let description = description(for: key, tap: taps[index], dormant: keys[index].isEmpty, processes: processes, own: own),
                   Self.update(tap: taps[index].id, description.description),
                   CA.tapDescription(taps[index].id)?.muteBehavior == description.description.muteBehavior else {
-                NSLog("MasterChain: the tap of %@ could not be taken over or set dormant", key)
+                Log.audio.note("the tap of %@ could not be taken over or set dormant", key)
                 for id in added { AudioHardwareDestroyProcessTap(id) }
                 return false
             }
@@ -408,7 +408,7 @@ final class StereoRouter {
         if !added.isEmpty || !removed.isEmpty {
             guard setTapList(taps) else {
                 for id in added { AudioHardwareDestroyProcessTap(id) }
-                NSLog("MasterChain: the aggregate didn't take the new tap list; audio is set up anew")
+                Log.audio.note("the aggregate didn't take the new tap list; audio is set up anew")
                 return false
             }
         }
@@ -421,7 +421,7 @@ final class StereoRouter {
         if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
             mainTapExcluded = excluded
         }
-        NSLog("MasterChain: captures changed live (%ld new taps, %ld taken over, %ld dormant, %ld removed; tap list %@)",
+        Log.audio.note("captures changed live (%ld new taps, %ld taken over, %ld dormant, %ld removed; tap list %@)",
               added.count, retargeted.count, targets.count, removed.count,
               added.isEmpty && removed.isEmpty ? "unchanged" : "changed")
         if !added.isEmpty || !removed.isEmpty {
@@ -482,7 +482,7 @@ final class StereoRouter {
         let status = withUnsafeMutablePointer(to: &list) {
             AudioObjectSetPropertyData(aggregateID, &address, 0, nil, UInt32(MemoryLayout<CFArray>.size), $0)
         }
-        NSLog("MasterChain: tap list set live (%ld taps): %d", uids.count, status)
+        Log.audio.note("tap list set live (%ld taps): %d", uids.count, status)
         return status == noErr
     }
 

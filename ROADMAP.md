@@ -1,5 +1,16 @@
 # Ideas for later
 
+## Architecture (macOS)
+
+- **Core Audio setup off the main thread** – `StereoRouter.start` creates the tap and the
+  aggregate device on the main thread; the wait after a stop no longer blocks, but a slow
+  `coreaudiod` (at login, an interface waking up) still can. A serial setup queue that hands
+  the finished state back to the main thread needs the router's state (IDs, maps, the engine
+  pointer) behind one owner first.
+- **`RouterModel` smaller still** – `RouterModel.swift` (≈1100 lines) holds init, persistence
+  of many settings and the timers; the settings' load/store could move next to their state
+  classes (`AudioState`, `MixerState` …).
+
 ## Input mixer (macOS)
 
 - **Firefox tabs (branch `feature-firefox-tabs`): what's left** – the extension (`Extensions/firefox`) sends tabs to the
@@ -18,9 +29,9 @@
   `MasterChainScene` ↔ `chain.rs`, `scene.rs`: their values crossing as JSON, read with
   `JSONDecoder`, so the Rust side decides what a file holds and how older ones are read). The
   fixtures in `Tests/Fixtures` keep both sides honest until the Swift parsers are gone.
-- **CLAP plugins** – a host in the shared engine (C ABI, e.g. the `clack` crate): the same on
-  macOS and Linux. First audio, parameters, state and latency (controls as sliders), then the
-  plugins' own interfaces (NSView on the Mac, X11 on Linux) and their main-thread callbacks.
+- **CLAP plugins in the main line** – the host (`clap` crate) runs on Linux, with windows; the
+  Mac side (FFI, effect kind, browser, windows) lives on `feature-clap`: merge it once it has
+  been played with enough.
 
 ## Linux app
 

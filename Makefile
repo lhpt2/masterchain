@@ -6,6 +6,9 @@
 #
 #   make              release build -> build/MasterChain.app
 #   make DEBUG=1      debug build (Swift and Rust unoptimized, with debug info)
+#   make DEV=1        quick builds while working on the app: Swift as a debug build (only
+#                     the files changed are compiled again), the Rust audio engine optimized
+#   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
 #   make EDITION=basic|graphics|full   which edition (full by default; see Features.swift)
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
@@ -65,6 +68,19 @@ else
   CARGO_OUT     := release
 endif
 
+# DEV: Swift unoptimized and incremental (a change compiles only its file and what depends on
+# it, instead of the whole module optimized), Rust optimized as in a release (audio stays as
+# fast; its library isn't built again when switching between DEV and a release).
+ifdef DEV
+  SWIFT_CONFIG := debug
+endif
+
+# A release without whole-module optimization (SWIFT_WMO=0): incremental like DEV, optimized
+# per file (the audio path is the Rust engine's; the Swift code loses little).
+ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
+  SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
+endif
+
 HOST_ARCH := $(shell uname -m)
 ifeq ($(UNIVERSAL),1)
   RUST_TARGETS := aarch64-apple-darwin x86_64-apple-darwin
@@ -91,7 +107,7 @@ endif
 # read from Package.swift there).
 export MASTERCHAIN_EDITION := $(EDITION)
 SWIFT_SCRATCH = --scratch-path .build/$(EDITION)
-SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFTFLAGS)
+SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFT_WMO_FLAGS) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
 RUST_LIBRARY := $(BUILD)/rust/libmasterchain.a
@@ -107,7 +123,7 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app rust swift submodules test run install uninstall clean wipe help options
+.PHONY: all app rust swift submodules test timing run install uninstall clean wipe help options
 
 all: app ## Build the app (default target)
 
@@ -145,7 +161,7 @@ submodules: ## Fetch the git submodules the build needs
 
 # Swift tracks its own dependencies, so this always asks it (a quick no-op when nothing changed).
 swift: rust submodules
-	@printf "$(BLUE)==>$(RESET) building the app ($(MODE), $(ARCH_NAME))\n"
+	@printf "$(BLUE)==>$(RESET) building the app ($(SWIFT_CONFIG), $(ARCH_NAME))\n"
 	$(SWIFT_BUILD)
 
 # --- the app bundle ------------------------------------------------------------------------
@@ -214,6 +230,24 @@ test: rust submodules ## Run the Rust and the Swift tests
 	@printf "$(BLUE)==>$(RESET) Swift tests\n"
 	$(SWIFT) test $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFTFLAGS)
 
+# The app's code compiled anew (debug) with the compiler's timings: the slowest function
+# bodies and the expressions over 100 ms to type-check, in build/swift-timing.txt.
+TIMING_FLAGS = -Xswiftc -Xfrontend -Xswiftc -debug-time-function-bodies \
+               -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100
+timing: rust submodules ## Which Swift code takes longest to compile (build/swift-timing.txt)
+	@printf "$(BLUE)==>$(RESET) compiling the app anew with the compiler's timings\n"
+	@mkdir -p $(BUILD)
+	@find Sources -name '*.swift' -exec touch {} +
+	@$(SWIFT) build -c debug $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(TIMING_FLAGS) $(SWIFTFLAGS) > $(BUILD)/swift-timing.log 2>&1; \
+		status=$$?; \
+		{ echo "Slowest function bodies (ms, file:line, what):"; \
+		  grep -E '^[0-9]+\.[0-9]+ms' $(BUILD)/swift-timing.log | sort -rn | awk '!seen[$$0]++' | head -40; \
+		  echo; echo "Expressions over 100 ms to type-check:"; \
+		  grep -E 'type-check' $(BUILD)/swift-timing.log | sort -u | head -40; } > $(BUILD)/swift-timing.txt; \
+		cat $(BUILD)/swift-timing.txt; \
+		[ $$status -eq 0 ] || { printf "$(RED)==>$(RESET) the build failed, see $(BUILD)/swift-timing.log\n"; exit $$status; }
+	@printf "$(GREEN)==>$(RESET) timings in $(BOLD)%s$(RESET)\n" $(BUILD)/swift-timing.txt
+
 run: app ## Build and open the app
 	@printf "$(BLUE)==>$(RESET) opening $(BOLD)%s$(RESET)\n" $(APP)
 	@open $(APP)
@@ -273,6 +307,8 @@ help: ## Show this help
 	}' $(MAKEFILE_LIST)
 	@printf "\n$(BOLD)variables$(RESET) (combine freely; defaults in config.mk):\n"
 	@printf "  %-14s %s\n" "DEBUG=1"      "debug build (Swift and Rust)"
+	@printf "  %-14s %s\n" "DEV=1"        "quick builds: Swift debug (incremental), Rust optimized"
+	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release without whole-module optimization (incremental)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"

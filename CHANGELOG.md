@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Quicker builds: `make DEV=1` builds Swift as a debug build (incremental: a change compiles
+  only what it affects) with the Rust engine optimized; `SWIFT_WMO=0` makes a release
+  incremental too; `make timing` lists the Swift code that takes longest to compile.
 - Colors (color coding on): a mix's sources in the mixer are framed lightly in their mix's color –
   one color per mix or pair in the mixer, the matrix, the graph and the menu.
 - Fewer windows: the routing matrix, the audio graph and the rules for applications are views of

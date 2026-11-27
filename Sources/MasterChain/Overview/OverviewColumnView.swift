@@ -23,7 +23,44 @@ struct OverviewColumnView: View {
     @State private var dragWidth: Double?
     @State private var dragStart: Double?
 
-    // Its right edge (methods, not closures in the call: those took the compiler almost a second).
+    // Parts of `body` on their own (in one expression they took the compiler about a second).
+
+    /// The effects shown: a whole chain's (the column is its rack), or those docked here.
+    private var shownSlots: [(pair: Int, slot: EffectSlot)] {
+        if column.showsRack {
+            guard let pair = rackIndex else { return [] }
+            return model.chain(for: pair).map { (pair: pair, slot: $0) }
+        }
+        var found: [(pair: Int, slot: EffectSlot)] = []
+        for id in column.slots {
+            if let located = model.locateSlot(id) { found.append((pair: located.pair, slot: located.slot)) }
+        }
+        return found
+    }
+
+    private var borderColor: Color {
+        if targeted { return Color.accentColor }
+        guard let pair = rackIndex else { return Color.secondary.opacity(0.25) }
+        return model.pairColorValue(pair).opacity(0.8)
+    }
+
+    private var borderWidth: CGFloat { rackIndex == nil ? 1 : 1.5 }
+
+    @ViewBuilder private var widthGuide: some View {
+        if let dragWidth {
+            ResizeGuide(axis: .horizontal, size: dragWidth, total: Double(availableWidth))
+                .offset(x: CGFloat(dragWidth) - 1)
+        }
+    }
+
+    @ViewBuilder private var edgeBar: some View {
+        if standalone == nil {
+            ResizeBar(axis: .horizontal, help: widthHelp, onDrag: dragEdge, onEnd: endEdgeDrag, onReset: resetWidth)
+                .offset(x: 6)
+        }
+    }
+
+    // Its right edge.
     private func dragEdge(_ translation: Double) {
         let start: Double = dragStart ?? shownWidth
         dragStart = start
@@ -57,9 +94,7 @@ struct OverviewColumnView: View {
     var body: some View {
         // A whole chain: its effects (side by side in a row, one below the other in a column) –
         // the column itself is the rack, marked in the chain's color.
-        let slots = column.showsRack
-            ? (rackIndex.map { pair in model.chain(for: pair).map { (pair: pair, slot: $0) } } ?? [])
-            : column.slots.compactMap { id in model.locateSlot(id).map { (pair: $0.pair, slot: $0.slot) } }
+        let slots: [(pair: Int, slot: EffectSlot)] = shownSlots
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: column.horizontal ? "rectangle.split.3x1" : "rectangle.split.1x2")
@@ -224,26 +259,14 @@ struct OverviewColumnView: View {
                 RoundedRectangle(cornerRadius: 8).fill(model.pairColorValue(pair).opacity(0.08))
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
-            targeted ? Color.accentColor : rackIndex.map { model.pairColorValue($0).opacity(0.8) } ?? Color.secondary.opacity(0.25),
-            lineWidth: rackIndex == nil ? 1 : 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderColor, lineWidth: borderWidth))
         // A drop on the column (not on an effect): at the end.
         .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { targeted = $0 }
         // While its edge is dragged: where it will be (applied when the mouse is let go – laying
         // the plugins out anew at every step is too slow).
-        .overlay(alignment: .leading) {
-            if let dragWidth {
-                ResizeGuide(axis: .horizontal, size: dragWidth, total: Double(availableWidth))
-                    .offset(x: CGFloat(dragWidth) - 1)
-            }
-        }
+        .overlay(alignment: .leading) { widthGuide }
         // Its right edge changes its width (in the overview).
-        .overlay(alignment: .trailing) {
-            if standalone == nil {
-            ResizeBar(axis: .horizontal, help: widthHelp, onDrag: dragEdge, onEnd: endEdgeDrag, onReset: resetWidth)
-                .offset(x: 6)
-            }
-        }
+        .overlay(alignment: .trailing) { edgeBar }
         .padding(.trailing, standalone == nil ? 8 : 0)
     }
 

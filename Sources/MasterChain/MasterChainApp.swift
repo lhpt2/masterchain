@@ -450,33 +450,9 @@ private struct MenuSinglePlugin: View {
                 }
                 .font(.callout)
 
-                Group {
-                    switch slot.kind {
-                    case .eq(let profileID):
-                        if let profile = model.eqProfile(profileID) {
-                            EQCurveView(profile: profile).frame(height: 60)
-                        }
-                    case .jsfx:
-                        #if JSFX_GRAPHICS
-                        if let renderer = model.graphicsRenderer(slot.id) {
-                            JSFXGraphicsPanel(renderer: renderer, maxHeight: 180)
-                        }
-                        #else
-                        EmptyView()
-                        #endif
-                    case .audioUnit:
-                        #if AUDIO_UNITS
-                        // Its interface (not with "Reduce graphics load"; then use its window).
-                        if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                            AUInterfacePanel(unit: unit, slotID: slot.id, place: "menu", maxHeight: 180)
-                                .id(ObjectIdentifier(unit))
-                        }
-                        #else
-                        EmptyView()
-                        #endif
-                    }
-                }
-                .opacity(slot.bypassed ? 0.5 : 1)
+                // Its interface (not with "Reduce graphics load"; then use its window).
+                EffectGraphics(slot: slot, place: "menu", maxHeight: 180, eqHeight: 60)
+                    .opacity(slot.bypassed ? 0.5 : 1)
             }
             .padding(.leading, 8)
             .overlay(alignment: .leading) { PairColorBar(pair: pair) }

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- An effect's small graphics (menu, mixer strips) come from one view (`EffectGraphics`) that knows
+  how each format shows itself, instead of a switch over the formats in each place.
 - `RouterModel` split by subject: `RouterModel.swift` keeps the state (about 1,200 lines instead
   of 4,500), the rest in `RouterModel+Mixer`, `+Effects`, `+Plugins`, `+Presets`, `+Files`,
   `+Windows`, `+Outputs`.

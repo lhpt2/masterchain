@@ -924,40 +924,12 @@ private struct SourceInputGain: View {
 /// JSFX plugin's graphics, an Audio Unit's interface (a preview where another place shows it).
 /// Nothing for effects without one (they are shown as their entry only).
 private struct StripMiniView: View {
-    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     /// Where it is shown (one place per mix: a shared chain is in several strips).
     let place: String
 
     var body: some View {
-        switch slot.kind {
-        case .eq(let profileID):
-            if let profile = model.eqProfile(profileID) {
-                EQCurveView(profile: profile).frame(height: 36)
-            }
-        case .jsfx:
-            #if JSFX_GRAPHICS
-            // The plugin's embedded view at the slot's own size (compact if it supports it).
-            if let renderer = model.embeddedGraphicsRenderer(slot.id) {
-                JSFXGraphicsEmbed(renderer: renderer, drivesCanvasSize: true)
-                    .id(ObjectIdentifier(renderer))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
-            #else
-            EmptyView()
-            #endif
-        case .audioUnit:
-            #if AUDIO_UNITS
-            if let unit = model.audioUnit(slot.id), !model.reduceGraphics {
-                AUInterfacePanel(unit: unit, slotID: slot.id, place: place, maxHeight: 90)
-                    .id(ObjectIdentifier(unit))
-            }
-            #else
-            EmptyView()
-            #endif
-        }
+        EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36, embeddedJSFXHeight: 60)
     }
 }
 

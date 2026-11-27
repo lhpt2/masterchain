@@ -485,6 +485,7 @@ extension StereoRouter {
         let maps = self.channelMaps
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
+        let enabled = ioEnabledPtr
 
         var procID: AudioDeviceIOProcID?
         // No dispatch queue: the block then runs on Core Audio's own real-time I/O thread. On a
@@ -493,10 +494,16 @@ extension StereoRouter {
         try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
+            // Stopping: silence, and the engine is left alone (it is freed once the I/O stopped).
+            guard enabled.pointee != 0 else {
+                for buffer in output { if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) } }
+                return
+            }
             Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
                         apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
         }, String(localized: "Create IOProc"))
         ioProcID = procID
+        enabled.pointee = 1
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
     }
 }

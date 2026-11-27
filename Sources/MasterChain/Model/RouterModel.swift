@@ -802,7 +802,7 @@ final class RouterModel {
             MainActor.assumeIsolated {
                 self?.isTerminating = true
                 // Plugins aren't processing audio while their state is read.
-                self?.router.stop()
+                self?.router.stop(waiting: true)
                 self?.captureJSFXStates()
                 // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
                 if let self {

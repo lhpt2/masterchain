@@ -113,7 +113,8 @@ final class StereoRouter {
     }
 
     deinit {
-        stop()
+        stop(waiting: true)
+        ioEnabledPtr.deallocate()
         gainsPtr.deallocate()
         tapChannelsPtr.deallocate()
         routesPtr.deallocate()
@@ -559,6 +560,13 @@ final class StereoRouter {
 
     /// The setup queue, first step: the taps and the aggregate device.
     private func buildDevices(outputDeviceUID: String, capturedUID: String?) throws -> BuiltDevices {
+        // Core Audio tears a destroyed aggregate down in the background; one made right after
+        // it with the same sub-devices can stay silent: a moment after the last one (here, on
+        // the setup queue – nobody waits for it).
+        if let destroyed = destroyedOnQueue {
+            let wait = 0.5 - Date().timeIntervalSince(destroyed)
+            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+        }
         try createTap(deviceUID: capturedUID)
         try createAggregate(outputDeviceUID: outputDeviceUID)
         // The interface's own inputs (of each sub-device of a chosen aggregate).
@@ -569,6 +577,15 @@ final class StereoRouter {
                             bufferFrames: applyBufferSize(),
                             channels: min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels))
     }
+
+    /// Setup queue only: when it last destroyed an aggregate device.
+    private var destroyedOnQueue: Date?
+    /// Read by the audio thread: 0 – write silence, leave the engine alone (stopping).
+    let ioEnabledPtr: UnsafeMutablePointer<Int32> = {
+        let pointer = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+        pointer.initialize(to: 0)
+        return pointer
+    }()
 
     /// Being set up (on the setup queue); see `setupQueue`.
     private(set) var isSettingUp = false
@@ -719,7 +736,13 @@ final class StereoRouter {
         return max(0, 0.5 - Date().timeIntervalSince(lastStop))
     }
 
-    func stop() {
+    /// Stops audio. The blocking part – stopping the I/O, destroying the aggregate device and
+    /// the taps – runs on the setup queue: stopping the I/O waits for Core Audio's I/O thread,
+    /// which can hang for seconds (e.g. while macOS asks for permission to record audio), and
+    /// the main thread must not wait for it. The audio thread leaves the engine alone at once;
+    /// a start right after comes behind the teardown (the queue is serial).
+    /// `waiting`: until it is done (quitting).
+    func stop(waiting: Bool = false) {
         // Being set up: that setup takes down what it made, once it is back (see `setupOvertaken`).
         if isSettingUp {
             setupGeneration += 1
@@ -730,28 +753,51 @@ final class StereoRouter {
         pendingDormantTaps = nil
         exclusionTimer?.invalidate()
         exclusionTimer = nil
-        removeListeners()
-        if aggregateID != kAudioObjectUnknown {
-            lastStop = Date()
-            if let ioProcID {
-                AudioDeviceStop(aggregateID, ioProcID)
-                AudioDeviceDestroyIOProcID(aggregateID, ioProcID)
-            }
-            AudioHardwareDestroyAggregateDevice(aggregateID)
-        }
+        // From the next I/O cycle on, the audio thread writes silence and doesn't touch the
+        // engine (or its plugins) any more.
+        ioEnabledPtr.pointee = 0
+        let listeners = self.listeners
+        self.listeners.removeAll()
+        let aggregate = aggregateID
+        let procID = ioProcID
+        let engine = rustEngine
+        let tap = tapID
+        let appTapIDs = appTaps.map(\.id).filter { $0 != kAudioObjectUnknown }
+        if aggregate != kAudioObjectUnknown { lastStop = Date() }
         ioProcID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
-        // The I/O has stopped: nothing uses the shared engine any more.
         effects.attach(nil)
-        if let rustEngine { mc_engine_free(rustEngine) }
         rustEngine = nil
-
-        if tapID != kAudioObjectUnknown {
-            AudioHardwareDestroyProcessTap(tapID)
-        }
         tapID = AudioObjectID(kAudioObjectUnknown)
-        destroyAppTaps()
+        appTaps = []
+        dormantTargets = [:]
+        appTapCountPtr.pointee = 0
+        appCountPtr.pointee = 0
         isRunning = false
+
+        let teardown = { [weak self] in
+            for listener in listeners {
+                var address = listener.address
+                AudioObjectRemovePropertyListenerBlock(listener.object, &address, .main, listener.block)
+            }
+            if aggregate != kAudioObjectUnknown {
+                if let procID {
+                    AudioDeviceStop(aggregate, procID)
+                    AudioDeviceDestroyIOProcID(aggregate, procID)
+                }
+                AudioHardwareDestroyAggregateDevice(aggregate)
+                self?.destroyedOnQueue = Date()
+            }
+            // The I/O has stopped: nothing uses the shared engine any more.
+            if let engine { mc_engine_free(engine) }
+            if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
+            for id in appTapIDs { AudioHardwareDestroyProcessTap(id) }
+        }
+        if waiting {
+            Self.setupQueue.sync(execute: teardown)
+        } else {
+            Self.setupQueue.async(execute: teardown)
+        }
     }
 
     // MARK: - Setup

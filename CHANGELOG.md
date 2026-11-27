@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: the menu bar hung for seconds when audio was set up anew while Core Audio's I/O thread
+  was stuck (e.g. while macOS asked for permission to record audio): stopping audio waited for
+  it on the main thread. Stopping now happens on the setup queue too – the audio thread writes
+  silence and leaves the engine alone at once, the I/O, aggregate device and taps go behind it.
 - Diagnosis: a watchdog notes in the log (Console, category model) when the main thread doesn't
   answer for more than 250 ms – the menu bar can't open then – and which step it was in
   (launch steps, audio setup, plugin states, device list …) with the main thread's call stack at

@@ -50,15 +50,17 @@ class AppWindow: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window?.isVisible ?? false }
 
-    /// Larger or smaller by `change` (at most as large as the screen allows, never smaller than
-    /// its content's smallest size), its top left corner kept where it can be.
-    func resize(by change: CGSize) {
-        guard let window, abs(change.width) > 2 || abs(change.height) > 2 else { return }
+    /// Larger by `extra` (at most as large as the screen allows), and at least `minimumContent`
+    /// big; its top left corner kept where it can be. Never smaller: the content's layout keeps
+    /// its own smallest size, a window set below it lets the content stick out.
+    func grow(by extra: CGSize, minimumContent: CGSize = .zero) {
+        guard let window else { return }
         let screen = window.screen?.visibleFrame ?? window.frame
         var frame = window.frame
-        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
-        let size = CGSize(width: min(max(frame.width + change.width, smallest.width), screen.width),
-                          height: min(max(frame.height + change.height, smallest.height), screen.height))
+        let smallest = window.frameRect(forContentRect: NSRect(origin: .zero, size: minimumContent)).size
+        let size = CGSize(width: min(max(frame.width + max(0, extra.width), minimumContent.width > 0 ? smallest.width : 0), screen.width),
+                          height: min(max(frame.height + max(0, extra.height), minimumContent.height > 0 ? smallest.height : 0), screen.height))
+        guard size.width > frame.width + 0.5 || size.height > frame.height + 0.5 else { return }
         frame.origin.y = max(screen.minY, frame.maxY - size.height)
         frame.origin.x = min(frame.minX, screen.maxX - size.width)
         frame.size = size

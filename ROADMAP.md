@@ -1,5 +1,37 @@
 # Ideas for later
 
+## Next big topics
+
+- **Overview and mixer as one** – both show chains of the same entities (mixes, sources,
+  outputs): the mixer as strips, the overview as columns/rows of plugin interfaces with the
+  mixer below. Idea: one workspace where every strip can unfold into its plugin column (the
+  overview's column = a strip's FX list made large), saved views ("All mixes", "Channel strip")
+  as layouts of that workspace, the overlay as a mode of it.
+- **Configuration files people can read and edit** – today: UserDefaults (plist) for settings
+  on the Mac, JSON scenes/chains; CSON on Linux (comments and layout survive writes). Aim: one
+  text format on both (CSON or TOML) for settings, interfaces, mixes, chains and scenes; stable
+  readable keys, effect parameters by name (not only index), comments kept, units in the names
+  (`volume_db`), a version field and lossless reading of older files; secrets/caches apart.
+- **REAPER interoperability** – chains: write and read `.RfxChain` (JSFX by file and slider
+  values, Audio Units/CLAP by their state blob; the built-in EQ as ReaEQ or a JSFX EQ);
+  mixes: write a project or track template (`.RPP` / `.RTrackTemplate`) – a mix as a folder
+  track, its sources as child tracks with their chains, levels, pans, mutes and the routing to
+  the outputs – so a live setup continues in REAPER; and read one back (folder tracks → mixes,
+  FX → chains) to take a REAPER mix into MasterChain for live use. Parser/writer in the Rust
+  foundation (as `rpl.rs`), shared by both apps.
+- **Remote control: one command set, several ways in** – today `masterchain://` URLs (scenes,
+  chains, bypass, windows, start/stop; from Terminal, Shortcuts, Raycast …). Next: the same
+  commands, extended (volumes, mutes, mix and source levels, safety mute, A/B), over **OSC**
+  (UDP, with feedback: levels, meters, state – e.g. TouchOSC, Open Stage Control) and **MIDI**
+  (controllers with MIDI learn, feedback to motor faders/LEDs). One command table, three
+  transports; on Linux too.
+- **modue** (github.com/modue/modue-sdk) – a JavaScript plugin platform for hardware controllers
+  (keys, knobs, sliders, LED clusters, touch displays) in its own host app (macOS, Windows; no
+  Linux). Integration as a modue plugin that talks to MasterChain over the remote-control
+  commands: `masterchain://` URLs for actions, OSC/WebSocket for feedback (levels on LEDs,
+  names on displays). Waits for the OSC transport.
+
+
 ## Architecture (macOS)
 
 - **`RouterModel` smaller still** – `RouterModel.swift` (≈1100 lines) holds init, persistence

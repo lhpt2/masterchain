@@ -309,7 +309,7 @@ private struct MixerSettings: View {
                 HStack {
                     Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
                         .frame(width: 180)
-                    Text("\(Int((model.mixerFaderShare * 100).rounded())) %").monospacedDigit()
+                    Text("\(Int((model.mixerState.mixerFaderShare * 100).rounded())) %").monospacedDigit()
                     Button("Reset") { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
                 }
             }

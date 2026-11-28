@@ -224,21 +224,29 @@ fn au_data(state: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The property list in REAPER's data of an Audio Unit.
+/// The state in REAPER's data of an Audio Unit: after its header (1001, 0, the inputs' and the
+/// outputs' pin masks, each a count and 8 bytes per pin), the length and the state itself; data
+/// of another layout: the property list in it.
 fn au_state(data: &[u8]) -> Option<Vec<u8>> {
+    let int = |o: usize| data.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
+    if int(0) == Some(1001) {
+        let outputs = 12 + int(8)? * 8;
+        let length_at = outputs + 4 + int(outputs)? * 8;
+        let start = length_at + 4;
+        if let Some(state) = int(length_at).and_then(|l| data.get(start..start + l)) {
+            return Some(state.to_vec());
+        }
+    }
     let start = [b"<?xml".as_slice(), b"bplist".as_slice()].iter().filter_map(|m| data.windows(m.len()).position(|w| w == *m)).min()?;
-    let length = (start >= 4).then(|| u32::from_le_bytes(data[start - 4..start].try_into().unwrap()) as usize);
-    let end = match length {
-        Some(l) if start + l <= data.len() => start + l,
-        _ => data.windows(8).position(|w| w == b"</plist>").map_or(data.len(), |p| p + 8),
-    };
-    Some(data[start..end].to_vec())
+    let end = data.windows(8).position(|w| w == b"</plist>").map_or(data.len(), |p| p + 8);
+    Some(data[start..end.max(start)].to_vec())
 }
 
 fn effect_chunk(effect: &Effect) -> Chunk {
     match effect {
         Effect::Eq { profile } => {
-            let mut chunk = Chunk::new("JS", &[EQ_JSFX_PATH, ""]);
+            // its name as REAPER's alias for the plugin
+            let mut chunk = Chunk::new("JS", &[EQ_JSFX_PATH, &profile.name]);
             let sliders: BTreeMap<u32, f64> = profile.preset_sliders().into_iter().collect();
             chunk.raw(js_values(&sliders));
             chunk
@@ -293,7 +301,7 @@ fn effect_of(chunk: &Chunk) -> Option<Effect> {
             let sliders = js_sliders(chunk);
             if path.trim_end_matches(".jsfx") == EQ_JSFX_PATH {
                 let mut profile = EqProfile::flat(Uuid::new_v4());
-                profile.name = "10-band EQ".into();
+                profile.name = chunk.args.get(1).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| "10-band EQ".into());
                 profile.apply_preset_sliders(&sliders);
                 return Some(Effect::Eq { profile });
             }
@@ -331,52 +339,228 @@ fn effect_of(chunk: &Chunk) -> Option<Effect> {
     }
 }
 
-/// The lines of an effect chain (what an `.RfxChain` holds, and a track's `<FXCHAIN`).
+/// The built-in gain staging's JSFX (`gain_jsfx`) under REAPER's `Effects` folder: an effect's
+/// input and output gain are this plugin before and after it, named by `GAIN_IN` / `GAIN_OUT`,
+/// so REAPER plays the chain as MasterChain does, and MasterChain reads them back as the
+/// effect's gain staging.
+pub const GAIN_JSFX_PATH: &str = "MasterChain/Gain";
+pub const GAIN_IN: &str = "MasterChain input gain";
+pub const GAIN_OUT: &str = "MasterChain output gain";
+
+/// What only MasterChain uses, in a `<MASTERCHAIN` chunk REAPER skips: after an effect, its
+/// window, process and the Audio Unit's codes; before the first effect, the chain's rack window.
+const OWN: &str = "MASTERCHAIN";
+
+/// A value as one line of JSON.
+fn json_line<T: Serialize>(value: &T) -> Option<String> {
+    let text = crate::json::to_string(value).ok()?;
+    Some(text.lines().map(str::trim).collect::<Vec<_>>().join(" "))
+}
+
+fn fx_entry(lines: &mut Vec<Line>, bypassed: bool, chunk: Chunk, wet: Option<f64>, own: Option<Chunk>) {
+    lines.push(Line::Tokens(vec!["BYPASS".into(), if bypassed { "1" } else { "0" }.into(), "0".into(), "0".into()]));
+    lines.push(Line::Chunk(chunk));
+    if let Some(wet) = wet {
+        lines.push(Line::Tokens(vec!["WET".into(), number(wet)]));
+    }
+    lines.push(Line::Tokens(vec!["FLOATPOS".into(), "0".into(), "0".into(), "0".into(), "0".into()]));
+    lines.push(Line::Tokens(vec!["FXID".into(), guid()]));
+    lines.push(Line::Tokens(vec!["WAK".into(), "0".into(), "0".into()]));
+    if let Some(own) = own {
+        lines.push(Line::Chunk(own));
+    }
+}
+
+fn gain_chunk(alias: &str, db: f64) -> Chunk {
+    let mut chunk = Chunk::new("JS", &[GAIN_JSFX_PATH, alias]);
+    chunk.raw(js_values(&[(0, db)].into()));
+    chunk
+}
+
+/// MasterChain's own data of an effect (`None`: nothing beyond what REAPER keeps).
+fn own_chunk(slot: &Slot) -> Option<Chunk> {
+    let mut own = Chunk::new(OWN, &[]);
+    match &slot.effect {
+        // where the plugin is on this computer (REAPER finds it under its Effects folder)
+        Effect::Jsfx { path, .. } if path.starts_with('/') => {
+            own.line(&["PATH", path]);
+        }
+        Effect::AudioUnit { component, .. } => {
+            own.line(&["AU", &component.component_type.to_string(), &component.subtype.to_string(), &component.manufacturer.to_string()]);
+        }
+        Effect::Clap { params, .. } if !params.is_empty() => {
+            let values: Vec<String> = params.iter().map(|(k, v)| format!("{k}={}", number(*v))).collect();
+            own.lines.push(Line::Tokens(std::iter::once("PARAMS".to_string()).chain(values).collect()));
+        }
+        Effect::Lv2 { controls, .. } if !controls.is_empty() => {
+            let values: Vec<String> = controls.iter().map(|(k, v)| format!("{k}={}", number(f64::from(*v)))).collect();
+            own.lines.push(Line::Tokens(std::iter::once("CONTROLS".to_string()).chain(values).collect()));
+        }
+        _ => {}
+    }
+    if slot.separate_process {
+        own.line(&["SEPARATE_PROCESS", "1"]);
+    }
+    if let Some(window) = slot.window.as_ref().and_then(json_line) {
+        own.line(&["WINDOW", &window]);
+    }
+    (!own.lines.is_empty()).then_some(own)
+}
+
+/// The lines of an effect chain (what an `.RfxChain` holds, and a track's `<FXCHAIN`): each
+/// effect with its gain staging around it and its dry/wet as REAPER's own.
 fn chain_lines(slots: &[Slot]) -> Vec<Line> {
     let mut lines = Vec::new();
     for slot in slots {
-        lines.push(Line::Tokens(vec!["BYPASS".into(), if slot.bypassed { "1" } else { "0" }.into(), "0".into(), "0".into()]));
-        lines.push(Line::Chunk(effect_chunk(&slot.effect)));
-        lines.push(Line::Tokens(vec!["FLOATPOS".into(), "0".into(), "0".into(), "0".into(), "0".into()]));
-        lines.push(Line::Tokens(vec!["FXID".into(), guid()]));
-        lines.push(Line::Tokens(vec!["WAK".into(), "0".into(), "0".into()]));
+        if slot.input_gain != 0.0 {
+            fx_entry(&mut lines, slot.bypassed, gain_chunk(GAIN_IN, slot.input_gain), None, None);
+        }
+        let wet = slot.wet.filter(|w| *w < 1.0).map(|w| w.clamp(0.0, 1.0));
+        fx_entry(&mut lines, slot.bypassed, effect_chunk(&slot.effect), wet, own_chunk(slot));
+        if slot.output_gain != 0.0 {
+            fx_entry(&mut lines, slot.bypassed, gain_chunk(GAIN_OUT, slot.output_gain), None, None);
+        }
     }
     lines
 }
 
-/// The effects among chain lines, and how many were left out (kinds MasterChain doesn't run).
-fn slots_of(lines: &[Line]) -> (Vec<Slot>, usize) {
-    let mut slots = Vec::new();
-    let mut skipped = 0;
+/// One effect of a chain as REAPER lists it.
+struct Entry<'a> {
+    bypassed: bool,
+    chunk: &'a Chunk,
+    wet: Option<f64>,
+    own: Option<&'a Chunk>,
+}
+
+fn is_effect(name: &str) -> bool {
+    ["JS", "AU", "CLAP", "LV2", "VST", "DX", "VIDEO_EFFECT", "CONTAINER"].contains(&name)
+}
+
+/// The gain JSFX's role (`Some(true)`: input gain) and value.
+fn gain_of(chunk: &Chunk) -> Option<(bool, f64)> {
+    if chunk.name != "JS" || chunk.args.first()?.trim_end_matches(".jsfx") != GAIN_JSFX_PATH {
+        return None;
+    }
+    let input = match chunk.args.get(1).map(String::as_str) {
+        Some(GAIN_IN) => true,
+        Some(GAIN_OUT) => false,
+        _ => return None,
+    };
+    Some((input, js_sliders(chunk).get(&0).copied().unwrap_or(0.0)))
+}
+
+fn apply_own(slot: &mut Slot, own: &Chunk) {
+    if own.get("SEPARATE_PROCESS").is_some_and(|v| v.first().is_some_and(|v| v == "1")) {
+        slot.separate_process = true;
+    }
+    if let Some(window) = own.get("WINDOW").and_then(|v| v.first()).and_then(|w| crate::json::from_str(w).ok()) {
+        slot.window = Some(window);
+    }
+    let pairs = |key: &str| -> Vec<(String, f64)> {
+        own.get(key)
+            .map(|v| v.iter().filter_map(|p| p.split_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.parse().ok()?))).collect())
+            .unwrap_or_default()
+    };
+    match &mut slot.effect {
+        Effect::Jsfx { path, .. } => {
+            if let Some(full) = own.get("PATH").and_then(|v| v.first()) {
+                *path = full.clone();
+            }
+        }
+        Effect::AudioUnit { component, .. } => {
+            if let Some(codes) = own.get("AU") {
+                let n: Vec<u32> = codes.iter().filter_map(|c| c.parse().ok()).collect();
+                if let [t, s, m] = n[..] {
+                    component.component_type = t;
+                    component.subtype = s;
+                    component.manufacturer = m;
+                }
+            }
+        }
+        Effect::Clap { params, .. } => {
+            params.extend(pairs("PARAMS").into_iter().filter_map(|(k, v)| Some((k.parse().ok()?, v))));
+        }
+        Effect::Lv2 { controls, .. } => {
+            controls.extend(pairs("CONTROLS").into_iter().map(|(k, v)| (k, v as f32)));
+        }
+        _ => {}
+    }
+}
+
+/// The effects among chain lines (gain staging folded back into the effects), the chain's own
+/// MasterChain data, and how many effects were left out (kinds MasterChain doesn't run).
+fn slots_of(lines: &[Line]) -> (Vec<Slot>, Option<&Chunk>, usize) {
+    // REAPER's list: BYPASS, the plugin, WET …, MasterChain's data
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut chain_own = None;
     let mut bypassed = false;
     for line in lines {
         match line {
             Line::Tokens(t) if t.first().is_some_and(|k| k == "BYPASS") => bypassed = t.get(1).is_some_and(|v| v != "0"),
-            Line::Chunk(c) if ["JS", "AU", "CLAP", "LV2", "VST", "DX", "VIDEO_EFFECT", "CONTAINER"].contains(&c.name.as_str()) => {
-                match effect_of(c) {
-                    Some(effect) => slots.push(Slot {
-                        effect,
-                        bypassed,
-                        input_gain: 0.0,
-                        output_gain: 0.0,
-                        wet: None,
-                        window: None,
-                        separate_process: false,
-                    }),
-                    None => skipped += 1,
+            Line::Tokens(t) if t.first().is_some_and(|k| k == "WET") => {
+                if let Some(e) = entries.last_mut() {
+                    e.wet = t.get(1).and_then(|v| v.parse::<f64>().ok()).map(|w| w.clamp(0.0, 1.0));
                 }
+            }
+            Line::Chunk(c) if is_effect(&c.name) => {
+                entries.push(Entry { bypassed, chunk: c, wet: None, own: None });
                 bypassed = false;
             }
+            Line::Chunk(c) if c.name == OWN => match entries.last_mut() {
+                Some(e) => e.own = Some(c),
+                None => chain_own = Some(c),
+            },
             _ => {}
         }
     }
-    (slots, skipped)
+    let mut slots: Vec<Slot> = Vec::new();
+    let mut skipped = 0;
+    let mut input_gain = 0.0;
+    for entry in entries {
+        match gain_of(entry.chunk) {
+            Some((true, db)) => {
+                input_gain += db;
+                continue;
+            }
+            Some((false, db)) if !slots.is_empty() => {
+                slots.last_mut().unwrap().output_gain += db;
+                continue;
+            }
+            _ => {}
+        }
+        let Some(effect) = effect_of(entry.chunk) else {
+            skipped += 1;
+            input_gain = 0.0;
+            continue;
+        };
+        let mut slot = Slot {
+            effect,
+            bypassed: entry.bypassed,
+            input_gain: std::mem::take(&mut input_gain),
+            output_gain: 0.0,
+            wet: entry.wet.filter(|w| *w < 1.0),
+            window: None,
+            separate_process: false,
+        };
+        if let Some(own) = entry.own {
+            apply_own(&mut slot, own);
+        }
+        slots.push(slot);
+    }
+    (slots, chain_own, skipped)
 }
 
-/// A chain as an `.RfxChain` file's text.
+/// A chain as an `.RfxChain` file's text – MasterChain's own chain file, which REAPER reads too.
 pub fn chain_to_rfx(chain: &ChainPreset) -> String {
+    let mut lines = Vec::new();
+    if let Some(rack) = chain.rack.as_ref().and_then(json_line) {
+        let mut own = Chunk::new(OWN, &[]);
+        own.line(&["RACK", &rack]);
+        lines.push(Line::Chunk(own));
+    }
+    lines.extend(chain_lines(&chain.slots));
     let mut out = String::new();
-    for line in chain_lines(&chain.slots) {
+    for line in lines {
         match line {
             Line::Tokens(t) => {
                 out.push_str(&t.iter().map(|t| quote(t)).collect::<Vec<_>>().join(" "));
@@ -404,8 +588,15 @@ pub fn rfx_to_chain(text: &str, name: &str) -> (ChainPreset, usize) {
         Some(inner) => inner,
         None => lines,
     };
-    let (slots, skipped) = slots_of(&lines);
-    (ChainPreset { version: 1, name: name.into(), slots, rack: None }, skipped)
+    let (slots, own, skipped) = slots_of(&lines);
+    let rack = own.and_then(|o| o.get("RACK")).and_then(|v| v.first()).and_then(|r| crate::json::from_str(r).ok());
+    (ChainPreset { version: 1, name: name.into(), slots, rack }, skipped)
+}
+
+/// A chain's file name as an `.RfxChain`.
+pub fn chain_file_name(name: &str) -> String {
+    let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
+    format!("{}.{CHAIN_EXTENSION}", if cleaned.is_empty() { "Chain" } else { &cleaned })
 }
 
 // ---- The input mixer -----------------------------------------------------------------------
@@ -695,7 +886,7 @@ fn ext_value(track: &Chunk, key: &str) -> Option<String> {
 
 fn chain_of(track: &Chunk, key: &str, name: &str, skipped: &mut usize) -> Option<SourceChain> {
     let fx = track.chunk("FXCHAIN")?;
-    let (slots, s) = slots_of(&fx.lines);
+    let (slots, _, s) = slots_of(&fx.lines);
     *skipped += s;
     if slots.is_empty() {
         return None;
@@ -919,6 +1110,14 @@ loop(10,
     s
 }
 
+/// MasterChain's gain staging as a JSFX (`GAIN_JSFX_PATH`): a gain in dB, nothing else.
+pub fn gain_jsfx() -> String {
+    "desc:MasterChain gain (an effect's input or output gain)\n//tags: utility gain\n//author: MasterChain\n\n\
+     slider1:0<-60,24,0.1>Gain (dB)\n\nin_pin:left\nin_pin:right\nout_pin:left\nout_pin:right\n\n\
+     @slider\ngain = 10 ^ (slider1 / 20);\n\n@sample\nspl0 *= gain;\nspl1 *= gain;\n"
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -929,6 +1128,7 @@ mod tests {
 
     fn chain() -> ChainPreset {
         let mut profile = EqProfile::flat(Uuid::new_v4());
+        profile.name = "Warm".into();
         profile.gains[0] = 3.0;
         profile.qs[2] = 2.5;
         profile.preamp = -4.5;
@@ -958,7 +1158,7 @@ mod tests {
     #[test]
     fn chain_through_an_rfxchain() {
         let text = chain_to_rfx(&chain());
-        assert!(text.contains("<JS \"MasterChain/10-band EQ\" \"\""));
+        assert!(text.contains("<JS \"MasterChain/10-band EQ\" Warm"));
         assert!(text.contains("<JS loser/3BandEQ \"\"\n  -12 - 4.5 -"));
         assert!(text.contains("<AU \"AU: AUDelay (Apple)\" \"Apple: AUDelay\" \"\""));
         assert!(text.contains("<CLAP \"CLAP: Surge XT Effects\" org.surge-synth-team.surge-xt-fx \"\""));
@@ -969,16 +1169,56 @@ mod tests {
         let original = chain();
         // the EQ: its values again
         let (Effect::Eq { profile: a }, Effect::Eq { profile: b }) = (&back.slots[0].effect, &original.slots[0].effect) else { panic!() };
-        assert_eq!((a.gains.clone(), a.qs.clone(), a.preamp), (b.gains.clone(), b.qs.clone(), b.preamp));
+        assert_eq!((a.name.clone(), a.gains.clone(), a.qs.clone(), a.preamp), (b.name.clone(), b.gains.clone(), b.qs.clone(), b.preamp));
         // the JSFX: under REAPER's name, its sliders, bypassed
-        assert_eq!(back.slots[1].effect, Effect::Jsfx { path: "loser/3BandEQ".into(), sliders: [(0, -12.0), (2, 4.5)].into() });
+        assert_eq!(back.slots[1].effect, original.slots[1].effect);
+        // REAPER itself goes by the name under its Effects folder
+        let (reaper_only, _) = rfx_to_chain(&text.replace("PATH ", "IGNORED "), "Vocal");
+        assert_eq!(reaper_only.slots[1].effect, Effect::Jsfx { path: "loser/3BandEQ".into(), sliders: [(0, -12.0), (2, 4.5)].into() });
         assert!(back.slots[1].bypassed);
         // the AU: maker, name, state
         let Effect::AudioUnit { component, state } = &back.slots[2].effect else { panic!() };
         assert_eq!((component.manufacturer_name.as_str(), component.name.as_str()), ("Apple", "AUDelay"));
+        assert_eq!((component.component_type, component.subtype, component.manufacturer), (0x61756678, 0x64656c79, 0x6170706c));
         assert_eq!(state.as_deref(), Some(b"<?xml version=\"1.0\"?><plist><dict/></plist>".as_slice()));
         // the CLAP: ID and state
         assert_eq!(back.slots[3].effect, Effect::Clap { id: "org.surge-synth-team.surge-xt-fx".into(), name: "Surge XT Effects".into(), params: BTreeMap::new(), state: Some(vec![1, 2, 3, 250]) });
+    }
+
+    #[test]
+    fn everything_of_masterchain_in_one_file_reaper_reads() {
+        let mut c = chain();
+        c.slots[1].input_gain = -2.0;
+        c.slots[1].output_gain = 1.5;
+        c.slots[1].wet = Some(0.4);
+        c.slots[2].separate_process = true;
+        c.slots[2].window = Some(crate::json::from_str(r#"{"x": 10, "y": 20, "title": "it's \"mine\""}"#).unwrap());
+        c.slots[3].effect = Effect::Clap { id: "a.b".into(), name: "C".into(), params: [(3, 0.25)].into(), state: None };
+        c.rack = Some(crate::json::from_str(r#"{"zoom": 2}"#).unwrap());
+        let text = chain_to_rfx(&c);
+        // REAPER's own: the gain stages as plugins around the effect, its dry/wet
+        assert!(text.contains("<JS MasterChain/Gain \"MasterChain input gain\"\n  -2 -"));
+        assert!(text.contains("<JS MasterChain/Gain \"MasterChain output gain\"\n  1.5 -"));
+        assert!(text.contains("WET 0.4\n"));
+        // the rest in MasterChain's chunks
+        assert!(text.starts_with("<MASTERCHAIN\n  RACK "));
+        assert!(text.contains("SEPARATE_PROCESS 1"));
+        assert!(text.contains("PARAMS 3=0.25"));
+        let (back, skipped) = rfx_to_chain(&text, &c.name);
+        assert_eq!(skipped, 0);
+        assert_eq!(back.slots.len(), 4);
+        let eq_free = |p: &ChainPreset| p.slots[1..].to_vec();
+        assert_eq!(eq_free(&back), eq_free(&c));
+        assert_eq!(back.rack, c.rack);
+        // a gain stage without its effect stays a plugin
+        let lone = "BYPASS 0 0 0\n<JS MasterChain/Gain \"MasterChain output gain\"\n  3 -\n>\n";
+        assert!(matches!(&rfx_to_chain(lone, "x").0.slots[0].effect, Effect::Jsfx { path, .. } if path == GAIN_JSFX_PATH));
+    }
+
+    #[test]
+    fn chain_file_names() {
+        assert_eq!(chain_file_name("Vocal / Live"), "Vocal - Live.RfxChain");
+        assert_eq!(chain_file_name("  "), "Chain.RfxChain");
     }
 
     #[test]

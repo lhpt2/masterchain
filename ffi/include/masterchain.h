@@ -292,6 +292,10 @@ char *mc_reaper_tracks_to_mixer(const char *text, const char *name);
 /* The built-in EQ as a JSFX, for REAPER's Effects/MasterChain/10-band EQ. */
 char *mc_reaper_eq_jsfx(void);
 
+/* The gain staging as a JSFX, for REAPER's Effects/MasterChain/Gain (an effect's input and
+ * output gain are this plugin before and after it in a chain file). */
+char *mc_reaper_gain_jsfx(void);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

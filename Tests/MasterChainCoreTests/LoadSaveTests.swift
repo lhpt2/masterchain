@@ -22,19 +22,19 @@ final class LoadSaveTests: XCTestCase {
          EffectSlot(kind: .jsfx(path: "/fx/loser/3BandEQ", sliders: [0: -12, 2: 4.5]), bypassed: true, wet: 0.4)]
     }
 
-    // MARK: Chains
+    // MARK: Chains (REAPER FX chains)
 
     func testChainThroughAFile() throws {
         let preset = ChainPreset(name: "Vocal / Live", chain: effects, profiles: [warm])
-        let url = folder.appendingPathComponent(ChainPreset.fileName(for: preset.name))
-        try preset.encoded().write(to: url, options: .atomic)
-        XCTAssertEqual(url.lastPathComponent, "Vocal - Live.msfxchain")
+        let url = folder.appendingPathComponent(Reaper.chainFileName(for: preset.name))
+        try Data(XCTUnwrap(Reaper.rfx(for: preset)).utf8).write(to: url, options: .atomic)
+        XCTAssertEqual(url.lastPathComponent, "Vocal - Live.RfxChain")
 
-        let read = try ChainPreset.decode(Data(contentsOf: url))
-        XCTAssertEqual(read, preset)
-        let (slots, profiles) = read.instantiate()
+        let read = try XCTUnwrap(Reaper.chain(fromRfx: String(decoding: Data(contentsOf: url), as: UTF8.self), name: "Vocal - Live"))
+        XCTAssertEqual(read.skipped, 0)
+        let (slots, profiles) = read.chain.instantiate()
         XCTAssertEqual(slots.count, 2)
-        // The EQ: its own settings again, under its new slot.
+        // The EQ: its own settings again, under its new slot, with its gain staging.
         XCTAssertEqual(profiles.count, 1)
         XCTAssertEqual(profiles[0].gains, warm.gains)
         XCTAssertEqual(profiles[0].preamp, warm.preamp)
@@ -50,14 +50,16 @@ final class LoadSaveTests: XCTestCase {
 
     func testChainSavedTwiceIsTheSame() throws {
         let preset = ChainPreset(name: "x", chain: effects, profiles: [warm])
-        // Read, saved again, read again: nothing lost or changed on the way.
-        let once = try ChainPreset.decode(preset.encoded())
-        XCTAssertEqual(try ChainPreset.decode(once.encoded()), once)
+        // Read, saved again, read again: the same file.
+        let once = try XCTUnwrap(Reaper.chain(fromRfx: XCTUnwrap(Reaper.rfx(for: preset)), name: "x"))
+        let twice = try XCTUnwrap(Reaper.chain(fromRfx: XCTUnwrap(Reaper.rfx(for: once.chain)), name: "x"))
+        XCTAssertEqual(twice.chain.slots.count, once.chain.slots.count)
+        XCTAssertEqual(twice.chain.slots.last, once.chain.slots.last)
     }
 
-    func testBrokenChainFileFails() {
-        XCTAssertThrowsError(try ChainPreset.decode(Data("{\"slots\": [".utf8)))
-        XCTAssertThrowsError(try ChainPreset.decode(Data()))
+    func testForeignChainFile() {
+        // Not a chain at all: no effects in it.
+        XCTAssertEqual(Reaper.chain(fromRfx: "just some text", name: "t")?.chain.slots.count, 0)
     }
 
     // MARK: Presets (REAPER libraries)

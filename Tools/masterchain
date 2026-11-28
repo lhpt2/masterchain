@@ -58,7 +58,7 @@ case "$1" in
         case "${2:-}" in
             scenes) find "$SUPPORT/scenes" "$SUPPORT/Scenes" "$SUPPORT/States" -maxdepth 1 \( -name '*.mcscene' -o -name '*.mcstate' \) 2>/dev/null \
                         | sed 's#.*/##; s/\.mc[a-z]*$//' | sort -fu ;;
-            chains) find "$SUPPORT/fx_chains" "$SUPPORT/fx chains" "$SUPPORT/FX Chains" -maxdepth 1 -name '*.msfxchain' 2>/dev/null | sed 's#.*/##; s/\.msfxchain$//' | sort -fu ;;
+            chains) find "$SUPPORT/fx_chains" "$SUPPORT/fx chains" "$SUPPORT/FX Chains" -maxdepth 1 -name '*.RfxChain' 2>/dev/null | sed 's#.*/##; s/\.RfxChain$//' | sort -fu ;;
             *) usage 1 ;;
         esac ;;
     -h|--help|help) usage 0 ;;

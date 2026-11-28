@@ -29,21 +29,22 @@ extension RouterModel {
         captureJSFXStates()
         let panel = NSSavePanel()
         panel.title = String(localized: "Export for REAPER")
-        panel.message = String(localized: "Saves the chain as a REAPER FX chain. Gain staging and dry/wet of single effects don't exist in REAPER and are left out.")
-        panel.nameFieldStringValue = ChainPreset.fileName(for: chainTitle(for: pair).replacingOccurrences(of: " ✱", with: ""))
-            .replacingOccurrences(of: "." + ChainPreset.fileExtension, with: "." + Reaper.chainExtension)
+        panel.message = String(localized: "Saves the chain as a REAPER FX chain, e.g. into REAPER's FX chains folder.")
+        panel.nameFieldStringValue = Reaper.chainFileName(for: chainTitle(for: pair).replacingOccurrences(of: " ✱", with: ""))
         panel.allowedContentTypes = [UTType(filenameExtension: Reaper.chainExtension)].compactMap { $0 }
         panel.directoryURL = Self.reaperSubfolder("FXChains")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let preset = reaperReady(ChainPreset(name: url.deletingPathExtension().lastPathComponent, chain: chain(for: pair), profiles: eqProfiles))
+        let windows = effectState.saveWindowsWithChains ? viewState.jsfxGraphicsWindows : [:]
+        let preset = reaperReady(ChainPreset(name: url.deletingPathExtension().lastPathComponent, chain: chain(for: pair), profiles: eqProfiles,
+                                             window: { windows[$0]?.windowState }))
         guard let text = Reaper.rfx(for: preset) else {
             audioState.errorMessage = String(localized: "The chain could not be exported.")
             return
         }
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
-            installReaperEQIfNeeded(for: [preset])
+            installReaperJSFX(for: [preset])
         } catch {
             audioState.errorMessage = error.localizedDescription
         }
@@ -99,7 +100,7 @@ extension RouterModel {
         }
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
-            installReaperEQIfNeeded(for: mixer.chains.map(\.chain))
+            installReaperJSFX(for: mixer.chains.map(\.chain))
         } catch {
             audioState.errorMessage = error.localizedDescription
         }
@@ -169,7 +170,7 @@ extension RouterModel {
     // MARK: Helpers
 
     /// A chain as REAPER keeps it: Audio Units' state as XML property lists.
-    private func reaperReady(_ preset: ChainPreset) -> ChainPreset {
+    func reaperReady(_ preset: ChainPreset) -> ChainPreset {
         var preset = preset
         preset.slots = preset.slots.map { slot in
             var slot = slot
@@ -181,7 +182,7 @@ extension RouterModel {
 
     /// A chain from REAPER: JSFX found in the JSFX folders, Audio Units found among the
     /// installed ones (by the codes in their state, else by maker and name).
-    private func fromReaper(_ preset: ChainPreset) -> ChainPreset {
+    func fromReaper(_ preset: ChainPreset) -> ChainPreset {
         var preset = preset
         preset.slots = preset.slots.map { slot in
             var slot = slot
@@ -209,19 +210,27 @@ extension RouterModel {
         return preset
     }
 
-    /// Puts the built-in EQ as a JSFX into REAPER's Effects folder when exported chains use it
-    /// (and REAPER is installed), so REAPER finds it.
-    private func installReaperEQIfNeeded(for chains: [ChainPreset]) {
-        let usesEQ = chains.flatMap(\.slots).contains { slot in
+    /// Puts MasterChain's JSFX (the built-in EQ, the gain staging) into REAPER's Effects folder
+    /// when saved chains use them (and REAPER is installed), so REAPER plays them.
+    func installReaperJSFX(for chains: [ChainPreset]) {
+        guard let effects = Self.reaperSubfolder("Effects") else { return }
+        let slots = chains.flatMap(\.slots)
+        let usesEQ = slots.contains { slot in
             if case .eq = slot.effect { return true }
             return false
         }
-        guard usesEQ, let effects = Self.reaperSubfolder("Effects") else { return }
-        let url = effects.appendingPathComponent(Reaper.eqJSFXPath)
-        let text = Reaper.eqJSFX
-        guard (try? String(contentsOf: url, encoding: .utf8)) != text else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(text.utf8).write(to: url, options: .atomic)
+        let usesGain = slots.contains { $0.inputGain != 0 || $0.outputGain != 0 }
+        for (path, text, used) in [(Reaper.eqJSFXPath, Reaper.eqJSFX, usesEQ), (Reaper.gainJSFXPath, Reaper.gainJSFX, usesGain)] where used {
+            let url = effects.appendingPathComponent(path)
+            guard (try? String(contentsOf: url, encoding: .utf8)) != text else { continue }
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(text.utf8).write(to: url, options: .atomic)
+        }
+        // Your EQ presets next to it: REAPER lists them as the plugin's presets.
+        if usesEQ, let presets = try? Data(contentsOf: JSFXPresets.eqBankURL) {
+            let url = effects.appendingPathComponent(Reaper.eqJSFXPath + ".rpl")
+            if (try? Data(contentsOf: url)) != presets { try? presets.write(to: url, options: .atomic) }
+        }
     }
 
     /// What didn't come along from REAPER, as a note (`nil`: everything did).

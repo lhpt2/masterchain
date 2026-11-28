@@ -14,7 +14,6 @@ use crate::model::{parse_pair, write_config, write_file, Folders, Model, State};
 use masterchain_core::scene::OutputTarget;
 use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
-use masterchain_core::chain::FILE_EXTENSION as CHAIN_EXTENSION;
 use masterchain_core::effects::EffectKind;
 use masterchain_core::json;
 use masterchain_ysfx::Jsfx;

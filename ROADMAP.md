@@ -12,12 +12,18 @@
   text format on both (CSON or TOML) for settings, interfaces, mixes, chains and scenes; stable
   readable keys, effect parameters by name (not only index), comments kept, units in the names
   (`volume_db`), a version field and lossless reading of older files; secrets/caches apart.
-- **REAPER interoperability: what's left** – chains and mixes go both ways (`core/src/reaper.rs`,
-  menus on the Mac). Open: dry/wet and gain staging per effect (REAPER has no field for them –
-  as extra `Utility/volume` JSFX, or REAPER's per-FX wet once its chunk line is confirmed), CLAP
-  on the Mac (branch `feature-clap`), the Linux app's menus for it, sends instead of hardware
-  outputs for mixes that play into another mix, AU type/subtype written in REAPER's newer AU
-  line (now: found by maker and name, or the codes in the state).
+- **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
+  tracks (`core/src/reaper.rs`). Open:
+  - checked in REAPER itself: that it skips the `<MASTERCHAIN` blocks and takes `WET` and the AU
+    blocks as written (not testable without REAPER);
+  - scenes as REAPER projects (`.RPP`): mixes and output pairs as tracks, the rest of the scene
+    in a `<MASTERCHAIN` block;
+  - a live link to a running REAPER (a ReaScript or extension that creates the tracks, chains
+    and routing, and follows changes – over OSC or a local socket);
+  - plugin presets: REAPER's own preset files (`presets/*.ini`) read and written, so presets
+    saved in either show up in both (JSFX `.rpl` and `.aupreset` already are shared);
+  - CLAP on the Mac (branch `feature-clap`), the Linux app's menus for import/export, sends
+    instead of hardware outputs for mixes that play into another mix.
 - **Remote control: one command set, several ways in** – today `masterchain://` URLs (scenes,
   chains, bypass, windows, start/stop; from Terminal, Shortcuts, Raycast …). Next: the same
   commands, extended (volumes, mutes, mix and source levels, safety mute, A/B), over **OSC**

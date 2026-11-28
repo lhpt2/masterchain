@@ -53,10 +53,13 @@ final class FixtureTests: XCTestCase {
     }
 
     func testChain() throws {
-        let chain = try ChainPreset.decode(fixture("Vocal.msfxchain"))
-        XCTAssertEqual(chain.name, "Vocal")
-        checkChain(chain)
-        XCTAssertEqual(try ChainPreset.decode(chain.encoded()), chain)
+        // A REAPER FX chain as MasterChain writes it (REAPER reads it too).
+        let read = try XCTUnwrap(Reaper.chain(fromRfx: String(decoding: fixture("Vocal.RfxChain"), as: UTF8.self), name: "Vocal"))
+        XCTAssertEqual(read.skipped, 0)
+        XCTAssertEqual(read.chain.name, "Vocal")
+        checkChain(read.chain)
+        let again = try XCTUnwrap(Reaper.chain(fromRfx: try XCTUnwrap(Reaper.rfx(for: read.chain)), name: "Vocal"))
+        checkChain(again.chain)
     }
 
     func testPresetLibrary() throws {

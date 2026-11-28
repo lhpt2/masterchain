@@ -1,9 +1,9 @@
 import Foundation
 
-/// A saved effect chain (like REAPER's FX chains), self-contained so it can be loaded on any
-/// pair, device or Mac: EQ settings are stored in the file instead of referring to a profile.
+/// A saved effect chain, self-contained so it can be loaded on any pair, device or Mac: EQ
+/// settings are stored with it instead of referring to a profile. Chain files are REAPER FX
+/// chains (`Reaper.rfx(for:)`, `Reaper.chain(fromRfx:name:)`); scenes hold chains in this form.
 public struct ChainPreset: Codable, Equatable, Sendable {
-    public static let fileExtension = "msfxchain"
     public static let currentVersion = 1
 
     public var version: Int
@@ -148,23 +148,5 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                               wet: min(max(saved.wet ?? 1, 0), 1))
         }
         return (slots, newProfiles)
-    }
-
-    public func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
-    }
-
-    public static func decode(_ data: Data) throws -> ChainPreset {
-        try JSONDecoder().decode(ChainPreset.self, from: data)
-    }
-
-    /// A file name for a chain name: characters not allowed in file names are replaced.
-    public static func fileName(for name: String) -> String {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            .map { "/:\\\\".contains($0) ? "-" : $0 }
-        let base = String(cleaned).isEmpty ? "Chain" : String(cleaned)
-        return base + "." + fileExtension
     }
 }

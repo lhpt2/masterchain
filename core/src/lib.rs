@@ -1,6 +1,6 @@
 //! MasterChain's platform-independent logic, shared by the Linux app (and mirroring the
 //! Swift `MasterChainCore` of the macOS app): routing, volume, the 10-band EQ, gain
-//! compensation, effect chains and scenes, finding JSFX plugins. Chain (`.msfxchain`) and scene (`.mcscene`) files
+//! compensation, effect chains and scenes, finding JSFX plugins. Chain files are REAPER FX chains (`.RfxChain`); scene (`.mcscene`) files
 //! are compatible with the macOS app.
 
 pub mod chain;

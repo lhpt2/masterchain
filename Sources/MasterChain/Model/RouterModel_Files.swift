@@ -510,13 +510,23 @@ extension RouterModel {
         AppFolders.folder("fx_chains", former: ["fx chains", "FX Chains"])
     }
 
-    /// Saved chains, alphabetically.
+    /// Saved chains (REAPER FX chains), alphabetically.
     func savedChains() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
         let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == ChainPreset.fileExtension }
+        return files.filter { $0.pathExtension == Reaper.chainExtension }
             .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Reads a chain file (a REAPER FX chain), with how many effects were left out.
+    func readChainFile(_ url: URL) throws -> (preset: ChainPreset, skipped: Int) {
+        let data = try Data(contentsOf: url)
+        let name = url.deletingPathExtension().lastPathComponent
+        guard let imported = Reaper.chain(fromRfx: String(decoding: data, as: UTF8.self), name: name) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return (fromReaper(imported.chain), imported.skipped)
     }
 
     /// Asks for a name and saves the pair's chain as a file.
@@ -527,7 +537,7 @@ extension RouterModel {
         guard let name = Self.askForName(title: String(localized: "Save effect chain"),
                                          message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
                                          defaultName: chainSummary(for: pair)) else { return }
-        let url = chainsFolder.appendingPathComponent(ChainPreset.fileName(for: name))
+        let url = chainsFolder.appendingPathComponent(Reaper.chainFileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
         do {
@@ -537,7 +547,11 @@ extension RouterModel {
             let preset = ChainPreset(name: name, chain: chain(for: pair), profiles: eqProfiles,
                                      window: { windows[$0]?.windowState },
                                      rack: withRack ? openRackStates()[Self.rackKey(pair: pair)] : nil)
-            try preset.encoded().write(to: url, options: .atomic)
+            // A REAPER FX chain that holds all of it (REAPER reads it as it is).
+            guard let text = Reaper.rfx(for: reaperReady(preset)) else { throw CocoaError(.fileWriteUnknown) }
+            try Data(text.utf8).write(to: url, options: .atomic)
+            installReaperJSFX(for: [preset])
+            viewState.fileRevision += 1
             rememberLoadedChain(name, for: pair)
         } catch {
             audioState.errorMessage = error.localizedDescription
@@ -548,7 +562,7 @@ extension RouterModel {
     /// `restoreWindows` overrides the "restore FX window positions" option (e.g. at launch).
     func loadChain(_ url: URL, into pair: Int, append: Bool, restoreWindows: Bool? = nil, restoreRack: Bool = true) {
         do {
-            let preset = try ChainPreset.decode(Data(contentsOf: url))
+            let (preset, skipped) = try readChainFile(url)
             let result = preset.instantiate()
             if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
             updateChain(for: pair) { chain in
@@ -556,7 +570,7 @@ extension RouterModel {
             }
             // Replacing names the pair's chain; appending leaves it (now shown as modified).
             if !append { rememberLoadedChain(preset.name, for: pair) }
-            if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: preset.skippedSlots) {
+            if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: skipped) {
                 audioState.errorMessage = notice
             }
             if restoreWindows ?? effectState.restoreWindowsWithChains {
@@ -577,7 +591,11 @@ extension RouterModel {
     /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
     /// to restore the last state.
     func startupChain(for pair: Int) -> String? {
-        effectState.startupChains[selectedUID]?[String(pair)]
+        // A chain file named by an earlier version: the REAPER FX chain of the same name (as
+        // Tools/convert-msfxchains.sh turns it into).
+        effectState.startupChains[selectedUID]?[String(pair)].map {
+            URL(fileURLWithPath: $0).deletingPathExtension().appendingPathExtension(Reaper.chainExtension).lastPathComponent
+        }
     }
 
     func setStartupChain(_ fileName: String?, for pair: Int) {

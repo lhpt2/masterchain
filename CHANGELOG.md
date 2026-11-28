@@ -11,6 +11,15 @@ version uses too.
 
 ## Unreleased
 
+- Chains are saved as REAPER FX chains (`.RfxChain`) – one file that REAPER opens as it is and
+  that holds all of the chain: REAPER plays dry/wet (its own `WET`) and the gain staging
+  (`MasterChain/Gain`, a JSFX before and after the effect) as MasterChain does; what only
+  MasterChain uses (window positions, a JSFX's full path, an Audio Unit's codes, the rack) rides
+  in `<MASTERCHAIN` blocks REAPER skips. The EQ's name is the plugin's name in REAPER; MasterChain's
+  JSFX (EQ, gain) and your EQ presets go into REAPER's Effects folder when a saved chain uses
+  them. Chains of earlier versions (`.msfxchain`): `Tools/convert-msfxchains.sh` turns them into
+  `.RfxChain` (MasterChain's chains folders, or the files given; `--delete`, `--force`); the
+  apps no longer read them. Linux too.
 - REAPER: an effect chain exports as a REAPER FX chain (`.RfxChain`) and imports from one
   (replacing or appending; chain menu → REAPER) – JSFX with their slider values, Audio Units with
   their state, the built-in EQ as the JSFX “MasterChain/10-band EQ” (put into REAPER's Effects

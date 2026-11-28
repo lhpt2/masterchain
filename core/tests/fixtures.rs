@@ -4,6 +4,7 @@
 use masterchain_core::chain::{ChainPreset, Effect};
 use masterchain_core::json;
 use masterchain_core::routing::ChannelSource;
+use masterchain_core::reaper;
 use masterchain_core::rpl;
 use masterchain_core::scene::Scene;
 use std::path::PathBuf;
@@ -71,15 +72,20 @@ fn scene() {
 
 #[test]
 fn chain() {
-    let text = fixture("Vocal.msfxchain");
-    let chain: ChainPreset = json::from_str(&text).unwrap();
+    // A REAPER FX chain as MasterChain writes it: all of the chain, REAPER reads it too.
+    let text = fixture("Vocal.RfxChain");
+    let (chain, skipped) = reaper::rfx_to_chain(&text, "Vocal");
+    assert_eq!(skipped, 0);
     assert_eq!(chain.name, "Vocal");
     check_chain(&chain);
-    let written = json::update(&text, &chain).unwrap();
-    assert!(written.contains("\"rack\""));
-    assert_eq!(json::from_str::<ChainPreset>(&written).unwrap(), chain);
-    // A new file (JSON for the macOS app) reads the same too.
-    assert_eq!(json::from_str::<ChainPreset>(&json::to_string(&chain).unwrap()).unwrap(), chain);
+    assert!(chain.rack.is_some());
+    // Written again, it reads the same.
+    // (the EQ's settings get an ID of their own each time they are read)
+    let mut again = reaper::rfx_to_chain(&reaper::chain_to_rfx(&chain), "Vocal").0;
+    if let (Effect::Eq { profile: a }, Effect::Eq { profile: b }) = (&mut again.slots[0].effect, &chain.slots[0].effect) {
+        a.id = b.id;
+    }
+    assert_eq!(again, chain);
 }
 
 #[test]

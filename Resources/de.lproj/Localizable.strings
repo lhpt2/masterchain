@@ -819,7 +819,7 @@
 "Export as project…" = "Als Projekt exportieren …";
 "Import mixes from REAPER…" = "Mixe aus REAPER importieren …";
 "Export for REAPER" = "Für REAPER exportieren";
-"Saves the chain as a REAPER FX chain. Gain staging and dry/wet of single effects don't exist in REAPER and are left out." = "Speichert die Kette als REAPER-FX-Kette. Gain-Staging und Dry/Wet einzelner Effekte gibt es in REAPER nicht; sie entfallen.";
+"Saves the chain as a REAPER FX chain, e.g. into REAPER's FX chains folder." = "Speichert die Kette als REAPER-FX-Kette, z. B. in REAPERs Ordner für FX-Ketten.";
 "The chain could not be exported." = "Die Kette konnte nicht exportiert werden.";
 "Import from REAPER" = "Aus REAPER importieren";
 "JSFX, Audio Units and the MasterChain EQ are taken over with their settings; VST plugins are left out." = "JSFX, Audio Units und der MasterChain-EQ werden mit ihren Einstellungen übernommen; VST-Plugins entfallen.";

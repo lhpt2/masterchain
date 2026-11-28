@@ -6,6 +6,7 @@ use masterchain_core::chain::ChainPreset;
 use masterchain_core::effects::{EffectKind, EffectSlot, MAX_SLOTS_PER_PAIR};
 use masterchain_core::eq::{db_to_gain, EqProcessor, EqProfile};
 use masterchain_core::json;
+use masterchain_core::reaper;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
 use masterchain_core::scene::{OutputTarget, Scene};
 use masterchain_core::volume::PairVolume;
@@ -38,6 +39,16 @@ impl Folders {
     }
 
     /// Names of the files with `extension` in `folder`, sorted.
+    /// The saved chains (REAPER FX chains).
+    pub fn chains(folder: &Path) -> Vec<String> {
+        Self::list(folder, reaper::CHAIN_EXTENSION)
+    }
+
+    /// A saved chain's file.
+    pub fn chain_path(folder: &Path, name: &str) -> PathBuf {
+        folder.join(format!("{name}.{}", reaper::CHAIN_EXTENSION))
+    }
+
     pub fn list(folder: &Path, extension: &str) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(folder)
             .into_iter()
@@ -403,16 +414,20 @@ impl Model {
         Ok(version_notice(Scene::skipped_in(&text)))
     }
 
+    /// Loads a chain file (a REAPER FX chain).
     pub fn load_chain_file(&mut self, pair: usize, path: &Path) -> Result<Option<String>, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let chain: ChainPreset = json::from_str(&text).map_err(|e| e.to_string())?;
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let (chain, skipped) = reaper::rfx_to_chain(&text, &name);
         self.apply_chain(pair, &chain);
-        Ok(version_notice(ChainPreset::skipped_in(&text)))
+        Ok(version_notice(skipped))
     }
 
+    /// Saves a pair's chain as a REAPER FX chain (all of it, in the one file REAPER reads).
     pub fn save_chain_file(&self, pair: usize, name: &str, folder: &Path) -> Result<(), String> {
         let chain = ChainPreset::capture(name, &self.chains[pair], &self.profiles);
-        write_file(&folder.join(ChainPreset::file_name(name)), &chain)
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(reaper::chain_file_name(name)), reaper::chain_to_rfx(&chain)).map_err(|e| e.to_string())
     }
 }
 
@@ -517,8 +532,9 @@ mod file_tests {
         let dir = folder("chain");
         let (model, eq) = model_with_effects();
         model.save_chain_file(0, "Vocal / Live", &dir).unwrap();
-        let path = dir.join("Vocal - Live.msfxchain");
+        let path = dir.join("Vocal - Live.RfxChain");
         assert!(path.exists());
+        assert!(std::fs::read_to_string(&path).unwrap().contains("BYPASS"));
 
         let mut other = Model::new();
         other.add_output(OutputTarget::default());
@@ -582,14 +598,12 @@ mod file_tests {
         let dir = folder("broken");
         let mut model = Model::new();
         assert!(model.load_scene_file(&dir.join("none.mcscene")).is_err());
-        let broken = dir.join("broken.msfxchain");
-        std::fs::write(&broken, "{\"slots\": [").unwrap();
-        assert!(model.load_chain_file(0, &broken).is_err());
+        assert!(model.load_chain_file(0, &dir.join("none.RfxChain")).is_err());
         assert!(model.chains[0].is_empty());
-        // Effects of a kind this version doesn't know: left out, and said so.
-        let newer = dir.join("newer.msfxchain");
-        std::fs::write(&newer, r#"{"name":"n","slots":[{"effect":{"vst9":{"id":"x"}},"bypassed":false,"inputGain":0,"outputGain":0}]}"#).unwrap();
-        assert!(model.load_chain_file(0, &newer).unwrap().is_some());
+        // Effects of a kind this version doesn't run (a VST from REAPER): left out, and said so.
+        let reaper = dir.join("reaper.RfxChain");
+        std::fs::write(&reaper, "BYPASS 0 0 0\n<VST \"VST: ReaComp (Cockos)\" reacomp.dll 0 \"\" 1<00> \"\"\n  AAAA\n>\n").unwrap();
+        assert!(model.load_chain_file(0, &reaper).unwrap().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

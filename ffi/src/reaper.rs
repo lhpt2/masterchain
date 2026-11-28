@@ -76,6 +76,12 @@ pub extern "C" fn mc_reaper_eq_jsfx() -> *mut c_char {
     guarded(std::ptr::null_mut(), || returned(reaper::eq_jsfx()))
 }
 
+/// The gain staging as a JSFX, for REAPER's `Effects/MasterChain/Gain`.
+#[no_mangle]
+pub extern "C" fn mc_reaper_gain_jsfx() -> *mut c_char {
+    guarded(std::ptr::null_mut(), || returned(reaper::gain_jsfx()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +111,7 @@ mod tests {
         assert!(imported.contains("\"skippedEffects\": 0"));
         assert!(imported.contains("\"channel\": 1"));
         assert!(take(mc_reaper_eq_jsfx()).starts_with("desc:"));
+        assert!(take(mc_reaper_gain_jsfx()).starts_with("desc:"));
         assert!(unsafe { mc_reaper_chain_to_rfx(c"nope".as_ptr()) }.is_null());
     }
 }

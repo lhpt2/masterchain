@@ -5,11 +5,14 @@ import MasterChainRust
 /// `.RPP`) – both ways. Made and read by the Rust foundation (`masterchain_core::reaper`, the
 /// same on Linux); the values cross as JSON in this app's own format.
 ///
-/// What goes along: JSFX (path under REAPER's `Effects` folder, slider values), Audio Units
-/// (maker, name, state), the built-in EQ as the JSFX `MasterChain/10-band EQ` (`eqJSFX`), bypass;
+/// `.RfxChain` is MasterChain's own chain file too: one file REAPER reads, with all of the chain.
+/// What REAPER uses: JSFX (path under REAPER's `Effects` folder, slider values), Audio Units
+/// (maker, name, state), the built-in EQ as the JSFX `MasterChain/10-band EQ` (`eqJSFX`), bypass,
+/// dry/wet (REAPER's own), gain staging (the JSFX `MasterChain/Gain` around the effect); what only
+/// MasterChain uses (windows, full paths, Audio Unit codes) in `<MASTERCHAIN` blocks REAPER skips;
 /// for the mixer the mixes as folder tracks (volume, pan, mute, solo, chain, hardware outputs),
 /// their sources as the tracks inside (level, pan, mute, solo, chain; inputs as the track's
-/// monitored input). Gain staging and dry/wet per effect don't exist in REAPER.
+/// monitored input).
 public enum Reaper {
     public static let chainExtension = "RfxChain"
     public static let trackTemplateExtension = "RTrackTemplate"
@@ -59,8 +62,20 @@ public enum Reaper {
         return try? JSONDecoder().decode(ImportedMixer.self, from: Data(json.utf8))
     }
 
+    /// A file name for a chain name: characters not allowed in file names are replaced.
+    public static func chainFileName(for name: String) -> String {
+        let cleaned = String(name.trimmingCharacters(in: .whitespacesAndNewlines).map { "/:\\".contains($0) ? "-" : $0 })
+        return (cleaned.isEmpty ? "Chain" : cleaned) + "." + chainExtension
+    }
+
     /// The built-in EQ as a JSFX, for REAPER's `Effects/MasterChain/10-band EQ`.
     public static var eqJSFX: String { taken(mc_reaper_eq_jsfx()) ?? "" }
+
+    /// The gain staging as a JSFX, for REAPER's `Effects/MasterChain/Gain`: an effect's input
+    /// and output gain are this plugin before and after it in a chain file, so REAPER plays the
+    /// chain as MasterChain does.
+    public static let gainJSFXPath = "MasterChain/Gain"
+    public static var gainJSFX: String { taken(mc_reaper_gain_jsfx()) ?? "" }
 
     /// A JSFX path as a chain from REAPER names it (relative to its `Effects` folder), found in
     /// one of `folders`; the path as it is if it is absolute or isn't found.

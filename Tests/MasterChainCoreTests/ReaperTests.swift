@@ -19,7 +19,7 @@ final class ReaperTests: XCTestCase {
         guard case .eq(let profile) = back.chain.slots[0].effect else { return XCTFail("no EQ") }
         XCTAssertEqual(profile.gains, warm.gains)
         XCTAssertEqual(profile.preamp, warm.preamp)
-        XCTAssertEqual(back.chain.slots[1].effect, .jsfx(path: "loser/3BandEQ", sliders: [0: -12, 2: 4.5]))
+        XCTAssertEqual(back.chain.slots[1].effect, preset.slots[1].effect)
         XCTAssertTrue(back.chain.slots[1].bypassed)
     }
 

@@ -16,6 +16,7 @@ use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
 use masterchain_core::effects::EffectKind;
 use masterchain_core::json;
+use masterchain_core::json::Opaque;
 use masterchain_ysfx::Jsfx;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -203,7 +204,9 @@ pub struct Service {
 impl Service {
     fn new() -> Self {
         let folders = Folders::new();
-        let settings = std::fs::read_to_string(folders.settings()).ok().and_then(|t| json::from_str::<Settings>(&t).ok());
+        // The whole state is one file, a scene: its settings under `allSettings`.
+        let scene = std::fs::read_to_string(&folders.settings).ok().and_then(|t| json::from_str::<Scene>(&t).ok());
+        let settings = scene.as_ref().and_then(|s| s.all_settings.as_ref()).and_then(|v| v.decode::<Settings>().ok());
         let make_default = settings.as_ref().is_none_or(|s| s.make_default);
         let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
         let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
@@ -242,9 +245,9 @@ impl Service {
             last_input_check: Instant::now(),
         };
         crate::pipewire::watch_server(service.server_changed.clone());
-        let current = service.folders.current.clone();
-        if std::fs::metadata(&current).is_ok() {
-            match service.model.load_scene_file(&current) {
+        let state = service.folders.settings.clone();
+        if scene.is_some() {
+            match service.model.load_scene_file(&state) {
                 Ok(notice) => service.message = notice,
                 Err(e) => service.message = Some(format!("The last setup couldn't be read: {e}")),
             }
@@ -542,21 +545,56 @@ impl Service {
         self.pull_plugin_values();
         self.pull_plugin_states();
         self.save_due = None;
-        if let Err(e) = write_config(&self.folders.current, &self.model.scene()) {
+        if let Err(e) = write_config(&self.folders.settings, &self.full_scene()) {
             self.message = Some(format!("The setup couldn't be saved: {e}"));
             self.revision += 1;
         }
     }
 
-    fn save_settings(&mut self) {
-        let settings = Settings {
+    /// The settings as a scene holds them (`allSettings`).
+    fn settings(&self) -> Settings {
+        Settings {
             make_default: self.make_default,
             appearance: self.appearance,
             system_output: self.system_sink.clone(),
             output_defaults: self.output_defaults.clone(),
             rules: self.rules.clone(),
-        };
-        let _ = write_config(&self.folders.settings(), &settings);
+        }
+    }
+
+    /// The whole state as a scene: the setup and, under `allSettings`, the settings (with the
+    /// other system's keys of a scene loaded from it kept).
+    pub(crate) fn full_scene(&self) -> Scene {
+        let mut scene = self.model.scene();
+        let mine = json::from_str::<Opaque>(&json::to_string(&self.settings()).unwrap_or_default()).unwrap_or_default();
+        scene.all_settings = Some(match (scene.all_settings.take(), mine) {
+            (Some(Opaque::Object(mut theirs)), Opaque::Object(mine)) => {
+                for (key, value) in mine {
+                    match theirs.iter_mut().find(|(k, _)| *k == key) {
+                        Some(entry) => entry.1 = value,
+                        None => theirs.push((key, value)),
+                    }
+                }
+                Opaque::Object(theirs)
+            }
+            (_, mine) => mine,
+        });
+        scene
+    }
+
+    /// A scene's settings taken over (only the keys these settings have).
+    pub(crate) fn apply_scene_settings(&mut self, scene: &Opaque) {
+        let current = json::from_str::<Opaque>(&json::to_string(&self.settings()).unwrap_or_default()).unwrap_or_default();
+        let Ok(settings) = masterchain_core::scene::overlay_settings(&current, scene).decode::<Settings>() else { return };
+        self.make_default = settings.make_default;
+        self.appearance = settings.appearance;
+        self.system_sink = settings.system_output;
+        self.output_defaults = settings.output_defaults;
+        self.rules = settings.rules;
+    }
+
+    fn save_settings(&mut self) {
+        self.save();
         self.revision += 1;
     }
 

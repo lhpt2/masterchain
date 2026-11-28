@@ -11,6 +11,14 @@ version uses too.
 
 ## Unreleased
 
+- One file for the whole state, and scenes that hold it: a scene's new part *All other
+  settings* is everything of the settings file no other part holds (rules, audio, remote
+  control, plugin folders, language …), so a scene with all parts is MasterChain's whole state;
+  loading it offers to restart for the settings read at launch. Linux: settings and current setup
+  are one file too (`settings.cson`, a scene with the settings under `allSettings`);
+  `Tools/merge-linux-settings.sh` merges the two files of earlier versions. A scene from the
+  other system changes only the settings this one knows. The app's language is in the settings
+  file now too.
 - MasterChain's files are CSON – readable, editable by hand; comments and layout stay when
   MasterChain writes a file again (only what changed changes): on the Mac now
   `settings.cson` in ~/Library/Application Support/MasterChain with all settings and the state

@@ -53,10 +53,13 @@ Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/FXChains`, REAPER 
 the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
 Audio Units are kept in the files and pass audio through.
 
-MasterChain's own configuration – `~/.config/masterchain/settings.cson` (settings, outputs,
-rules) and `current.cson` (the current setup) – is written as CSON (bare keys, no commas) with
+MasterChain's whole state – `~/.config/masterchain/settings.cson`, a scene: the current setup
+and, under `allSettings`, the settings (outputs, rules, appearance) – is written as CSON (bare
+keys, no commas) with
 [cson_edit](https://github.com/lhpt2/cson_edit): edits by hand, comments and layout are kept when
-MasterChain writes the files again. Scenes are CSON too (the same files as on the Mac; JSON scenes
+MasterChain writes the files again; a saved scene holds the same, so it covers the whole state
+(`Tools/merge-linux-settings.sh` turns the two files of earlier versions, `settings.cson` and
+`current.cson`, into the one). Scenes are CSON too (the same files as on the Mac; JSON scenes
 of earlier versions load and are written as CSON the next time).
 
 ## Outputs

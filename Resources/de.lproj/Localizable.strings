@@ -864,3 +864,8 @@
 "Import preset library" = "Preset-Bibliothek importieren";
 "Export preset library" = "Preset-Bibliothek exportieren";
 "“%@” is no preset library." = "„%@“ ist keine Preset-Bibliothek.";
+"All other settings (rules, audio, remote control …)" = "Alle übrigen Einstellungen (Regeln, Audio, Fernsteuerung …)";
+"Restart MasterChain to take all settings of the scene?" = "MasterChain neu starten, um alle Einstellungen der Szene zu übernehmen?";
+"The scene's routing, chains and mixes are in place; some of its other settings take effect when MasterChain starts again." = "Routing, Ketten und Mixe der Szene sind übernommen; einige ihrer übrigen Einstellungen wirken erst nach einem Neustart von MasterChain.";
+"Later" = "Später";
+"Restart" = "Neu starten";

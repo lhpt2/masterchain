@@ -183,6 +183,8 @@ extension RouterModel {
         if !choice.parts.contains(.capture) { state.capture = nil }
         if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
+        // every other setting: with all parts, the scene is MasterChain's whole state
+        if choice.parts.contains(.settings) { state.allSettings = SettingsFile.sceneSettings() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
@@ -391,6 +393,20 @@ extension RouterModel {
             }
         }
         if chosen == nil { setCurrentScene(url.deletingPathExtension().lastPathComponent) }
+        // Every other setting: into the settings file. Much of it is read at launch, so
+        // MasterChain offers to start again.
+        if parts.contains(.settings), let settings = state.allSettings, SettingsFile.apply(sceneSettings: settings) {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Restart MasterChain to take all settings of the scene?")
+            alert.informativeText = String(localized: "The scene's routing, chains and mixes are in place; some of its other settings take effect when MasterChain starts again.")
+            alert.addButton(withTitle: String(localized: "Restart"))
+            alert.addButton(withTitle: String(localized: "Later"))
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn {
+                saveMixesNow()
+                relaunch()
+            }
+        }
         if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
                                       skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
                                           + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
@@ -426,6 +442,7 @@ extension RouterModel {
         case .windows: return String(localized: "Window positions (plugin and rack windows)")
         case .overview: return String(localized: "Overview (columns, rows and mixer)")
         case .channelNames: return String(localized: "Channel names")
+        case .settings: return String(localized: "All other settings (rules, audio, remote control …)")
         }
     }
 

@@ -17,7 +17,9 @@ use uuid::Uuid;
 pub struct Folders {
     pub scenes: PathBuf,
     pub chains: PathBuf,
-    pub current: PathBuf,
+    /// MasterChain's whole state – its settings and the current setup – in one file, a scene
+    /// (as on the Mac): ~/.config/masterchain/settings.cson.
+    pub settings: PathBuf,
     /// Where JSFX effects are looked for: our own folder, then REAPER's.
     pub jsfx: Vec<PathBuf>,
     /// Your JSFX and EQ presets: REAPER's preset files (`js-<plugin>.ini`), saved in REAPER's
@@ -36,7 +38,7 @@ impl Folders {
         Self {
             scenes: data.join("scenes"),
             chains: data.join("FXChains"),
-            current: config.join("current.cson"),
+            settings: config.join("settings.cson"),
             jsfx: vec![data.join("jsfx"), reaper.join("Effects")],
             presets: data.join("presets"),
             reaper_presets: reaper.exists().then(|| reaper.join("presets")),
@@ -373,6 +375,7 @@ impl Model {
             parts: rest.as_ref().and_then(|r| r.parts.clone()),
             overview: rest.as_ref().and_then(|r| r.overview.clone()),
             channel_names: rest.as_ref().and_then(|r| r.channel_names.clone()),
+            all_settings: rest.as_ref().and_then(|r| r.all_settings.clone()),
             mixer: rest.and_then(|r| r.mixer),
             outputs: self.outputs.clone(),
         }

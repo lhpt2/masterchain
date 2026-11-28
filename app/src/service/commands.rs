@@ -182,6 +182,11 @@ impl Service {
             "scene" => {
                 let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
                 let notice = self.model.load_scene_file(&path).map_err(|e| format!("“{rest}” couldn't be loaded: {e}"))?;
+                // its settings too: with them, a scene is the whole state
+                if let Some(settings) = std::fs::read_to_string(&path).ok().and_then(|t| json::from_str::<Scene>(&t).ok()).and_then(|s| s.all_settings) {
+                    self.apply_scene_settings(&settings);
+                    self.save_settings();
+                }
                 self.message = notice.clone();
                 self.loaded_chains.clear();
                 self.changed();
@@ -194,7 +199,7 @@ impl Service {
                 self.model.scene_name = rest.to_string();
                 self.pull_plugin_values();
                 self.pull_plugin_states();
-                write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.model.scene())?;
+                write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.full_scene())?;
                 self.changed();
                 Ok(String::new())
             }

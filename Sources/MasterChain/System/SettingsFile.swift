@@ -27,10 +27,60 @@ enum SettingsFile {
     private static var terminating = false
     private static var quitObserver: NSObjectProtocol?
 
-    /// Keys of macOS and its frameworks, not MasterChain's.
+    /// Keys of macOS and its frameworks, not MasterChain's (the app's language is: macOS keeps a
+    /// per-app choice under "AppleLanguages").
     private static func isOwn(_ key: String) -> Bool {
-        !["NS", "Apple", "com.apple", "AK", "WebKit", "MSApp", "_", "NavPanel", "PKSecure"].contains { key.hasPrefix($0) }
+        if key == Keys.appleLanguages { return true }
+        return !["NS", "Apple", "com.apple", "AK", "WebKit", "MSApp", "_", "NavPanel", "PKSecure"].contains { key.hasPrefix($0) }
             && key != jsonDataKey && key != base64DataKey
+    }
+
+    /// What the other parts of a scene hold (`ScenePart`), and MasterChain's bookkeeping: not in a
+    /// scene's settings.
+    static let notSceneSettings: Set<String> = [
+        // outputs, chains, mixer, capture, colors
+        Keys.routes, Keys.volumes, Keys.effects, Keys.chainBypass, Keys.chainAutoGain, Keys.eqProfiles,
+        Keys.loadedChains, Keys.inputMixes, Keys.sourceInputGains, Keys.defaultMixID, Keys.newAppMixIDs,
+        Keys.dockedMixID, Keys.capture, Keys.colorCodePairs, Keys.pairColors,
+        // display, windows, overview, channel names
+        "glassWindows", "minimalTitleBars", "reduceGraphics", Keys.showGainStaging, Keys.menuEffectsMode,
+        Keys.openPluginWindows, Keys.rackOpen, Keys.rackPlacement, Keys.pluginWindowPlacement,
+        Keys.overviewColumns, Keys.overviewShowsMixer, Keys.overviewMixerHeight, Keys.channelNamesToDevice,
+        // bookkeeping
+        Keys.running, Keys.auCrashedAtQuit, Keys.auReadingStateAtQuit, Keys.channelNamesWritten,
+        Keys.currentStates, Keys.startupStates, Keys.sceneFingerprints, Keys.sampleRateRestarts, Keys.device,
+        Keys.menuSelectedSlots, Keys.mixerTab, "masterChainAddedDevices", "masterChainDeviceNames",
+    ]
+
+    /// The settings for a scene (`ScenePart.settings`): all but what other parts hold, as the
+    /// file has them (with their `jsonData` / `base64Data` lists).
+    static func sceneSettings() -> [String: JSONValue] {
+        let values = fileValues(ownValues().filter { !notSceneSettings.contains($0.key) })
+        return values.compactMapValues { JSONValue(plain: $0) }
+    }
+
+    /// A scene's settings taken over (only the ones it has; the others stay). Returns whether
+    /// anything changed.
+    @discardableResult
+    static func apply(sceneSettings: [String: JSONValue]) -> Bool {
+        let before = ownValues()
+        var values = sceneSettings.mapValues(\.plain)
+        restoreData(&values)
+        var changed = false
+        applying = true
+        for (key, value) in values where isOwn(key) && !notSceneSettings.contains(key) {
+            if value is NSNull {
+                if before[key] != nil { defaults.removeObject(forKey: key); changed = true }
+            } else if let old = before[key] as AnyObject?, old.isEqual(value) {
+                continue
+            } else {
+                defaults.set(value, forKey: key)
+                changed = true
+            }
+        }
+        applying = false
+        if changed { write() }
+        return changed
     }
 
     private static let jsonDataKey = "jsonData"
@@ -55,18 +105,24 @@ enum SettingsFile {
         lastWritten = text
         applying = true
         defer { applying = false }
-        let jsonPaths = (file[jsonDataKey] as? [[String]]) ?? []
-        let base64Paths = (file[base64DataKey] as? [[String]]) ?? []
         var values = file
-        values[jsonDataKey] = nil
-        values[base64DataKey] = nil
-        for path in jsonPaths { restore(&values, path: path) { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) } }
-        for path in base64Paths { restore(&values, path: path) { ($0 as? String).flatMap { Data(base64Encoded: $0) } } }
+        restoreData(&values)
         // what the file no longer has: back to its default
         for key in ownValues().keys where values[key] == nil { defaults.removeObject(forKey: key) }
         for (key, value) in values where isOwn(key) {
             if value is NSNull { defaults.removeObject(forKey: key) } else { defaults.set(value, forKey: key) }
         }
+    }
+
+    /// The values listed in `jsonData` / `base64Data` turned back into data (and the lists
+    /// removed).
+    private static func restoreData(_ values: inout [String: Any]) {
+        let jsonPaths = (values[jsonDataKey] as? [[String]]) ?? []
+        let base64Paths = (values[base64DataKey] as? [[String]]) ?? []
+        values[jsonDataKey] = nil
+        values[base64DataKey] = nil
+        for path in jsonPaths { restore(&values, path: path) { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) } }
+        for path in base64Paths { restore(&values, path: path) { ($0 as? String).flatMap { Data(base64Encoded: $0) } } }
     }
 
     /// The value at `path` turned back into data.
@@ -108,16 +164,22 @@ enum SettingsFile {
         }
     }
 
-    /// Writes the settings into the file (only what changed; comments and layout stay).
-    static func write() {
+    /// Values as the file holds them: data as itself, its places listed.
+    private static func fileValues(_ own: [String: Any]) -> [String: Any] {
         var json: [[String]] = []
         var base64: [[String]] = []
         var values: [String: Any] = [:]
-        for (key, value) in ownValues() {
+        for (key, value) in own {
             values[key] = plain(value, path: [key], json: &json, base64: &base64)
         }
         if !json.isEmpty { values[jsonDataKey] = json.sorted { $0.joined(separator: "/") < $1.joined(separator: "/") } }
         if !base64.isEmpty { values[base64DataKey] = base64.sorted { $0.joined(separator: "/") < $1.joined(separator: "/") } }
+        return values
+    }
+
+    /// Writes the settings into the file (only what changed; comments and layout stay).
+    static func write() {
+        let values = fileValues(ownValues())
         guard let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]) else { return }
         let original = try? String(contentsOf: url, encoding: .utf8)
         guard let text = try? CSON.text(json: String(decoding: data, as: UTF8.self), updating: original),

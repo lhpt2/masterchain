@@ -124,6 +124,7 @@ final class LoadSaveTests: XCTestCase {
             mixer: .init(mixes: [music], chains: [sourceChain], inputGains: ["app:com.apple.Music": -1.5]))
         scene.channelNames = ["Scarlett": ["out1": "Monitor L", "out2": "Monitor R", "in1": "Mic"]]
         scene.overview = Data("{\"columns\":[1,2]}".utf8)
+        scene.allSettings = ["safetyMute": .bool(true), "oscPort": .number(8000), "appRules": .array([.object(["name": .string("Music")])])]
         return scene
     }
 

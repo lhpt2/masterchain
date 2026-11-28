@@ -18,6 +18,8 @@ public enum ScenePart: String, CaseIterable, Codable, Sendable {
     case overview
     /// Your own names for the interfaces' channels.
     case channelNames
+    /// Every other setting – with all parts, a scene holds MasterChain's whole state.
+    case settings
 }
 
 /// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
@@ -51,6 +53,9 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var capture: Capture?
     /// The input mixer: mixes, the stereo mix and the sources' chains. Missing in scenes of
     /// earlier versions: then loading leaves the mixer as it is.
+    /// Every setting no other part holds, as the settings file has them (`ScenePart.settings`):
+    /// with all parts, the scene is MasterChain's whole state. Missing in earlier scenes.
+    public var allSettings: [String: JSONValue]?
     public var mixer: Mixer?
     /// MasterChain's settings (the settings window's), if saved with the scene.
     public var settings: Settings?
@@ -74,6 +79,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         if display == nil { saved.remove(.display) }
         if overview == nil { saved.remove(.overview) }
         if channelNames == nil { saved.remove(.channelNames) }
+        if allSettings == nil { saved.remove(.settings) }
         if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
         return saved
     }

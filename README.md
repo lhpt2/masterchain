@@ -320,12 +320,15 @@ Alfred.
 
 ### Settings file
 
-All settings and the state (chains, mixes, rules, windows …) are in
+All settings and the state (chains, mixes, rules, windows …) are in one file,
 `~/Library/Application Support/MasterChain/settings.cson`, a CSON file to read and edit by hand:
 it is read at launch, written a moment after each change – updated in place, so your comments and
 layout stay – and read again when you save it in an editor (what MasterChain reads live takes effect
 at once, the rest at the next launch). Values MasterChain keeps as data appear as themselves
-(listed under `jsonData`). Scenes and the learned MIDI controls are CSON files too.
+(listed under `jsonData`). Scenes and the learned MIDI controls are CSON files too. A scene
+saved with all its parts holds the whole state: its part *All other settings* is everything of
+`settings.cson` that no other part (routing, chains, mixer, colors, display, windows, overview,
+channel names) holds; loading it offers to restart MasterChain for the settings read at launch.
 
 ### Remote control: OSC and MIDI
 

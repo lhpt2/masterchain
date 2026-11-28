@@ -4,12 +4,14 @@
 //! are compatible with the macOS app.
 
 pub mod chain;
+pub mod control;
 pub mod effects;
 pub mod eq;
 pub mod gain;
 pub mod jsfx;
 pub mod json;
 pub mod loudness;
+pub mod osc;
 pub mod routing;
 pub mod reaper;
 pub mod reaper_presets;

@@ -44,6 +44,11 @@ struct JSFXPresetsMenu: View {
             }
             Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
             Divider()
+            if let path = model.chain(for: pair).first(where: { $0.id == slotID })?.jsfxPath {
+                Button("Import preset library…") { model.importPresetLibrary(forPlugin: path) }
+                Button("Export preset library…") { model.exportPresetLibrary(forPlugin: path) }
+                    .disabled(presets.user.isEmpty)
+            }
             Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
             if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }

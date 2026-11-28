@@ -122,6 +122,30 @@ public enum Reaper {
         return taken(mc_reaper_presets_write(String(decoding: json, as: UTF8.self))) ?? ""
     }
 
+    /// A preset library (`.rpl`, as REAPER exports and imports them) with all of its presets'
+    /// data: its name and presets; nil if the text isn't one.
+    public static func presets(fromLibrary text: String) -> (name: String, presets: [Preset])? {
+        struct Library: Decodable { var name: String; var presets: [PresetValues] }
+        guard let json = taken(mc_rpl_read_presets(text)),
+              let library = try? JSONDecoder().decode(Library.self, from: Data(json.utf8)) else { return nil }
+        return (library.name, library.presets.map { value in
+            Preset(name: value.name,
+                   sliders: Dictionary(uniqueKeysWithValues: (value.sliders ?? [:]).compactMap { key, v in Int(key).map { ($0, v) } }),
+                   data: value.data.flatMap { Data(base64Encoded: $0) } ?? Data())
+        })
+    }
+
+    /// A preset library's file text, named `name` (REAPER: "JS: loser/3BandEQ"), for presets.
+    public static func library(named name: String, presets: [Preset]) -> String {
+        let values = presets.map { preset in
+            PresetValues(name: preset.name,
+                         sliders: Dictionary(uniqueKeysWithValues: preset.sliders.map { (String($0.key), $0.value) }),
+                         data: preset.data.isEmpty ? nil : preset.data.base64EncodedString())
+        }
+        guard let json = try? JSONEncoder().encode(values) else { return "" }
+        return taken(mc_rpl_write_presets(name, String(decoding: json, as: UTF8.self))) ?? ""
+    }
+
     /// The name of a JSFX's preset file (`loser/3BandEQ` → `js-loser_3BandEQ.ini`), for its
     /// path under REAPER's Effects folder or a full path.
     public static func presetFileName(forJSFX path: String) -> String {

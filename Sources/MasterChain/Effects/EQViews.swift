@@ -38,6 +38,9 @@ struct EQPresetsMenu: View {
                 model.updateEQProfile(profileID) { $0.qs = GraphicEQ.defaultQs }
             }
             Divider()
+            Button("Import preset library…") { model.importPresetLibrary(forPlugin: JSFXPresets.eqPluginPath) }
+            Button("Export preset library…") { model.exportPresetLibrary(forPlugin: JSFXPresets.eqPluginPath) }
+                .disabled(presets.user.isEmpty)
             Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
             if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }

@@ -345,6 +345,12 @@ char *mc_control_tracks(const char *mixer);
 /* MasterChain's default OSC pattern config (.ReaperOSC text). */
 char *mc_control_default_config(void);
 
+/* A preset library with all of its presets' data (the plugins' own too), as REAPER exports and
+ * imports them: as JSON {"name", "presets": [{"name", "sliders": {index: value}, "data": base64}]},
+ * and its file text from such presets. */
+char *mc_rpl_read_presets(const char *text);
+char *mc_rpl_write_presets(const char *name, const char *presets);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

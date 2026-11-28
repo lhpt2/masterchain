@@ -859,3 +859,8 @@
 "Learned controls move the same as OSC addresses; with an output chosen, motor faders and LEDs follow." = "Zugewiesene Regler bewegen dasselbe wie die OSC-Adressen; mit gewähltem Ausgang folgen Motorfader und LEDs.";
 "OSC couldn't listen on port %lld – another program may use it." = "OSC konnte nicht auf Port %lld hören – vielleicht nutzt ihn ein anderes Programm.";
 "Master – volume" = "Master – Lautstärke";
+"Import preset library…" = "Preset-Bibliothek importieren …";
+"Export preset library…" = "Preset-Bibliothek exportieren …";
+"Import preset library" = "Preset-Bibliothek importieren";
+"Export preset library" = "Preset-Bibliothek exportieren";
+"“%@” is no preset library." = "„%@“ ist keine Preset-Bibliothek.";

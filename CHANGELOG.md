@@ -40,6 +40,8 @@ version uses too.
     REAPER's presets folder (default when REAPER is installed) or MasterChain's `presets`, both
     read – presets saved in REAPER show up in MasterChain and the other way round. Factory
     presets stay the `.rpl` next to a plugin; the EQ's built-in curves go next to its JSFX.
+    Preset libraries (`.rpl`) as in REAPER: *Import/Export preset library…* in the presets menu
+    of JSFX and the EQ (the plugins' own data goes along).
   - MasterChain's JSFX (EQ, gain) go into REAPER's Effects folder when a saved chain uses them.
   - **The mixes** export as a track template or project and import back (mixer → ⋯ → REAPER):
     each mix a folder track (volume, pan, mute, solo, its chain, a hardware output per output

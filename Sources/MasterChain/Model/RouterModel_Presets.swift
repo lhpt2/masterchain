@@ -123,6 +123,53 @@ extension RouterModel {
         }
     }
 
+    // MARK: Preset libraries (.rpl), as REAPER exports and imports them
+
+    /// Your presets of a plugin (`path`: a JSFX's file, or `JSFXPresets.eqPluginPath`) saved as
+    /// a preset library – REAPER's FX window imports it (Presets → Import preset library).
+    func exportPresetLibrary(forPlugin path: String) {
+        let presets = JSFXPresets.userPresets(forPlugin: path)
+        guard !presets.isEmpty else { return }
+        let reaperName = Reaper.presetFileName(forJSFX: path).dropFirst(3).dropLast(4) // js-….ini
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export preset library")
+        panel.nameFieldStringValue = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent + ".rpl"
+        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap { $0 }
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // named as REAPER names a plugin's library
+        let name = "JS: " + (path.hasPrefix("/") ? String(reaperName).replacingOccurrences(of: "_", with: "/") : path)
+        let text = Reaper.library(named: name, presets: presets.map { Reaper.Preset(name: $0.name, sliders: $0.sliders, data: $0.data) })
+        do {
+            try Data(text.utf8).write(to: url, options: .atomic)
+        } catch {
+            audioState.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// A preset library's presets taken into your presets of a plugin (those of the same name
+    /// replaced), as REAPER imports one.
+    func importPresetLibrary(forPlugin path: String) {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import preset library")
+        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap { $0 }
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url,
+              let data = try? Data(contentsOf: url) else { return }
+        guard let library = Reaper.presets(fromLibrary: String(decoding: data, as: UTF8.self)) else {
+            audioState.errorMessage = String(localized: "“\(url.lastPathComponent)” is no preset library.")
+            return
+        }
+        do {
+            for preset in library.presets {
+                try JSFXPresets.save(JSFXPreset(name: preset.name, sliders: preset.sliders, data: preset.data), forPlugin: path)
+            }
+            viewState.fileRevision += 1
+        } catch {
+            audioState.errorMessage = error.localizedDescription
+        }
+    }
+
     func revealPresetsFolder() {
         try? FileManager.default.createDirectory(at: JSFXPresets.folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(JSFXPresets.folder)

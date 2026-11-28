@@ -118,11 +118,17 @@ fn decode_base64(text: &str) -> Vec<u8> {
 }
 
 pub fn serialize(bank: &Bank) -> String {
-    let mut text = format!("<REAPER_PRESET_LIBRARY {}\n", escape(&bank.name));
-    for preset in &bank.presets {
+    let presets: Vec<JsPreset> = bank.presets.iter().map(|p| JsPreset { name: p.name.clone(), sliders: p.sliders.clone(), data: Vec::new() }).collect();
+    serialize_js(&bank.name, &presets)
+}
+
+/// A preset library with all of its presets' data (the plugins' own too), as REAPER exports
+/// one (FX window → Presets → Export preset library).
+pub fn serialize_js(name: &str, presets: &[JsPreset]) -> String {
+    let mut text = format!("<REAPER_PRESET_LIBRARY {}\n", escape(name));
+    for preset in presets {
         text += &format!("  <PRESET `{}`\n", preset.name.replace('`', "'"));
-        let data = js_blob(&JsPreset { name: preset.name.clone(), sliders: preset.sliders.clone(), data: Vec::new() });
-        let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+        let encoded = base64::engine::general_purpose::STANDARD.encode(js_blob(preset));
         for chunk in encoded.as_bytes().chunks(128) {
             text += "    ";
             text += std::str::from_utf8(chunk).unwrap_or_default();
@@ -202,7 +208,10 @@ mod tests {
         assert_eq!(bank.presets[0].name, "Preset");
         assert_eq!(bank.presets[0].sliders, [(0, 3.0), (2, 0.25)].into_iter().collect());
         // with the plugin's own data, for taking the presets over whole
-        assert_eq!(parse_js(&library).unwrap().1[0].data, vec![1, 2, 3]);
+        let (name, presets) = parse_js(&library).unwrap();
+        assert_eq!(presets[0].data, vec![1, 2, 3]);
+        // and written again with it
+        assert_eq!(parse_js(&serialize_js(&name, &presets)).unwrap(), (name, presets));
     }
 
     #[test]

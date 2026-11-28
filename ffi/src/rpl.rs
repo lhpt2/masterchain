@@ -76,6 +76,43 @@ pub unsafe extern "C" fn mc_rpl_serialize(values: *const c_char) -> *mut c_char 
     })
 }
 
+/// A preset library with all of its presets' data, as JSON
+/// `{"name": …, "presets": [{"name", "sliders": {index: value}, "data": base64}]}` (to be freed
+/// with `mc_string_free`; null if the text isn't a library).
+///
+/// # Safety
+/// `text`: a NUL-terminated string (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_rpl_read_presets(text: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        if text.is_null() {
+            return std::ptr::null_mut();
+        }
+        let Some((name, presets)) = rpl::parse_js(&CStr::from_ptr(text).to_string_lossy()) else { return std::ptr::null_mut() };
+        let Ok(list) = masterchain_core::json::to_string(&presets) else { return std::ptr::null_mut() };
+        let Ok(name) = masterchain_core::json::to_string(&name) else { return std::ptr::null_mut() };
+        returned(format!("{{\"name\": {name}, \"presets\": {list}}}"))
+    })
+}
+
+/// A preset library's file text, named `name`, for presets (JSON as `mc_reaper_presets_read`
+/// gives, the plugins' own data too).
+///
+/// # Safety
+/// `name`, `presets`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_rpl_write_presets(name: *const c_char, presets: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        if name.is_null() || presets.is_null() {
+            return std::ptr::null_mut();
+        }
+        let Ok(list) = masterchain_core::json::from_str::<Vec<masterchain_core::reaper_presets::JsPreset>>(&CStr::from_ptr(presets).to_string_lossy()) else {
+            return std::ptr::null_mut();
+        };
+        returned(rpl::serialize_js(&CStr::from_ptr(name).to_string_lossy(), &list))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +145,14 @@ mod tests {
             assert_eq!(CStr::from_ptr(again).to_str().unwrap(), file.to_str().unwrap());
             crate::mc_string_free(values);
             crate::mc_string_free(again);
+            // with the plugins' own data
+            let presets = CString::new(r#"[{"name":"Warm","sliders":{"0":3},"data":"AAEC"}]"#).unwrap();
+            let library = mc_rpl_write_presets(c"JS: x".as_ptr(), presets.as_ptr());
+            let read = mc_rpl_read_presets(library);
+            let json = CStr::from_ptr(read).to_str().unwrap();
+            assert!(json.contains("\"JS: x\"") && json.contains("AAEC") && json.contains("Warm"), "{json}");
+            crate::mc_string_free(library);
+            crate::mc_string_free(read);
             assert!(mc_rpl_parse(c"hello".as_ptr()).is_null());
         }
     }

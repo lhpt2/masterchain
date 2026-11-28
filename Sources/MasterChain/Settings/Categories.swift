@@ -3,6 +3,7 @@ import Combine
 import CoreAudio
 import MasterChainCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RoutingSettings: View {
     @Environment(RouterModel.self) private var model
@@ -242,5 +243,119 @@ struct AdvancedSettings: View {
             Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
                 .help("Removes MasterChain's devices and creates them again (when applications no longer find them)")
         }
+    }
+}
+
+/// Remote control: OSC with REAPER's addresses, MIDI controllers learned onto them.
+struct RemoteSettings: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.oscEnabled) private var oscEnabled = false
+    @AppStorage(Keys.oscPort) private var oscPort = 8000
+    @AppStorage(Keys.oscHost) private var oscHost = ""
+    @AppStorage(Keys.oscSendPort) private var oscSendPort = 9000
+    @AppStorage(Keys.oscPatternFile) private var patternFile = ""
+    @AppStorage(Keys.midiEnabled) private var midiEnabled = false
+    @AppStorage(Keys.midiInput) private var midiInput = ""
+    @AppStorage(Keys.midiOutput) private var midiOutput = ""
+    @State private var learnAddress = ""
+    @State private var learning = false
+
+    private func apply() { model.remoteControl?.configure() }
+
+    var body: some View {
+        Section {
+            Toggle("Receive OSC", isOn: $oscEnabled)
+            if oscEnabled {
+                TextField("Port", value: $oscPort, format: .number.grouping(.never))
+                HStack {
+                    TextField("Send feedback to", text: $oscHost, prompt: Text("the device that sends"))
+                    TextField("Port", value: $oscSendPort, format: .number.grouping(.never))
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Pattern file (.ReaperOSC)")
+                    Spacer()
+                    Text(patternFile.isEmpty ? String(localized: "MasterChain's (REAPER's addresses)") : URL(fileURLWithPath: patternFile).lastPathComponent)
+                        .foregroundStyle(.secondary)
+                    Button("Choose…") { choosePatternFile() }
+                    if !patternFile.isEmpty { Button("Default") { patternFile = "" } }
+                }
+                Button("Save MasterChain's pattern file…") { savePatternFile() }
+            }
+        } header: {
+            Text("OSC")
+        } footer: {
+            Text("REAPER's OSC addresses: layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a pattern file of REAPER's (.ReaperOSC) can be used. Tracks are numbered as in a REAPER project exported from the mixer – each mix, then its sources; the master is outputs 1/2. MasterChain's own: /masterchain/output/…, /masterchain/scene, /masterchain/mute.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            Toggle("Use MIDI controllers", isOn: $midiEnabled)
+            if midiEnabled {
+                Picker("MIDI input", selection: $midiInput) {
+                    Text("All").tag("")
+                    ForEach(RemoteControl.midiEndpoints(inputs: true), id: \.self) { Text($0).tag($0) }
+                }
+                Picker("MIDI output", selection: $midiOutput) {
+                    Text("None").tag("")
+                    ForEach(RemoteControl.midiEndpoints(inputs: false), id: \.self) { Text($0).tag($0) }
+                }
+                HStack {
+                    Picker("Learn a control", selection: $learnAddress) {
+                        Text("Choose what it moves").tag("")
+                        ForEach(model.remoteControl?.learnableAddresses() ?? [], id: \.address) { Text($0.title).tag($0.address) }
+                    }
+                    Button(learning ? "Move a control…" : "Learn") {
+                        learning.toggle()
+                        model.remoteControl?.learn(learning ? learnAddress : nil)
+                    }
+                    .disabled(learnAddress.isEmpty)
+                }
+                let _ = model.viewState.fileRevision
+                ForEach(model.remoteControl?.learnedControls() ?? [], id: \.control) { item in
+                    HStack {
+                        Text(item.control).monospaced()
+                        Text(item.address).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Forget") { model.remoteControl?.forget(item.control); model.viewState.fileRevision += 1 }
+                    }
+                }
+            }
+        } header: {
+            Text("MIDI")
+        } footer: {
+            Text("Learned controls move the same as OSC addresses; with an output chosen, motor faders and LEDs follow.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: model.viewState.fileRevision) { learning = model.remoteControl?.learning != nil && learning }
+        .onChange(of: oscEnabled) { apply() }
+        .onChange(of: oscPort) { apply() }
+        .onChange(of: oscHost) { apply() }
+        .onChange(of: oscSendPort) { apply() }
+        .onChange(of: patternFile) { apply() }
+        .onChange(of: midiEnabled) { apply() }
+        .onChange(of: midiInput) { apply() }
+        .onChange(of: midiOutput) { apply() }
+        ResetSection(category: .remote)
+    }
+
+    private func choosePatternFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "ReaperOSC")].compactMap { $0 }
+        let reaperOSC = RouterModel.reaperFolder.appendingPathComponent("OSC")
+        panel.directoryURL = FileManager.default.fileExists(atPath: reaperOSC.path) ? reaperOSC : nil
+        NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url { patternFile = url.path }
+    }
+
+    private func savePatternFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "MasterChain.ReaperOSC"
+        let reaperOSC = RouterModel.reaperFolder.appendingPathComponent("OSC")
+        panel.directoryURL = FileManager.default.fileExists(atPath: reaperOSC.path) ? reaperOSC : nil
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? RemoteControl.defaultPatternConfig.write(to: url, atomically: true, encoding: .utf8)
     }
 }

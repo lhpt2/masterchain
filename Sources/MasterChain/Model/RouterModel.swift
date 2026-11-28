@@ -615,6 +615,8 @@ final class RouterModel {
     var isTerminating = false
     /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
     var urlCommands: URLCommandHandler?
+    /// OSC and MIDI (Settings → Remote control).
+    var remoteControl: RemoteControl?
     /// Undo and redo (⌘Z, ⇧⌘Z).
     var undoHistory: UndoHistory?
     var terminationObserver: NSObjectProtocol?
@@ -785,6 +787,7 @@ final class RouterModel {
         }
         #endif
         urlCommands = URLCommandHandler(model: self)
+        remoteControl = RemoteControl(model: self)
         updateOverviewHotKey()
         // JSFX plugins' own data (ReEQ's bands …) copied into their slots now and then.
         jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in

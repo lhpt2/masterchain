@@ -22,7 +22,7 @@ final class SettingsWindow: AppWindow {
 
 /// The settings' categories, with words to find them by.
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general, audio, routing, mixer, effects, chains, racks, scenes, advanced
+    case general, audio, routing, mixer, effects, chains, racks, scenes, remote, advanced
 
     var id: String { rawValue }
 
@@ -36,6 +36,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .chains: "Chains & presets"
         case .racks: "Windows"
         case .scenes: "Scenes"
+        case .remote: "Remote control"
         case .advanced: "Advanced"
         }
     }
@@ -50,6 +51,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .chains: "square.stack.3d.up"
         case .racks: "rectangle.3.group"
         case .scenes: "square.stack"
+        case .remote: "dot.radiowaves.left.and.right"
         case .advanced: "wrench.and.screwdriver"
         }
     }
@@ -65,6 +67,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]
         case .scenes: ["scene", "layout", "display", "folder", "szene", "ordner", "anzeige"]
+        case .remote: ["osc", "midi", "remote", "controller", "touchosc", "reaper", "learn", "fernsteuerung", "steuerung", "lernen", "motorfader"]
         case .advanced: ["diagnosis", "processes", "restart", "reset", "diagnose", "prozesse", "neustart", "zurücksetzen", "export", "import"]
         }
     }
@@ -128,6 +131,7 @@ struct SettingsView: View {
                 case .chains: ChainSettings()
                 case .racks: RackSettings()
                 case .scenes: SceneSettings()
+                case .remote: RemoteSettings()
                 case .advanced: AdvancedSettings()
                 }
             }
@@ -178,6 +182,8 @@ struct SettingsEntry: Identifiable {
                                 "Save chains in REAPER's FX chains folder", "Save presets in REAPER's presets folder", "Show chains folder", "Show presets folder"])
             + entries(.racks, ["Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
+            + entries(.remote, ["Receive OSC", "Port", "Send feedback to", "Pattern file (.ReaperOSC)", "Save MasterChain's pattern file…",
+                                "Use MIDI controllers", "MIDI input", "MIDI output", "Learn a control"])
             + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud"])
             + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Make all MasterChain devices anew"])
     }
@@ -245,6 +251,12 @@ extension RouterModel {
         case .scenes:
             viewState.sceneIncludesWindows = true
             viewState.sceneIncludesDisplay = true
+        case .remote:
+            for key in [Keys.oscEnabled, Keys.oscPort, Keys.oscHost, Keys.oscSendPort, Keys.oscPatternFile,
+                        Keys.midiEnabled, Keys.midiInput, Keys.midiOutput] {
+                defaults.removeObject(forKey: key)
+            }
+            remoteControl?.configure()
         case .advanced:
             break
         }

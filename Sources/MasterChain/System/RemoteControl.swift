@@ -1,0 +1,558 @@
+import AppKit
+import CoreMIDI
+import Foundation
+import MasterChainCore
+import MasterChainRust
+
+/// Remote control: OSC with REAPER's addresses and MIDI controls learned onto them – one command
+/// set from the Rust foundation (`masterchain_core::control`), the same as on Linux. Tracks are
+/// numbered as in a REAPER project exported from the mixer (each mix, then its sources); the
+/// master is outputs 1/2. Feedback (names, faders, mutes, bypass, output meters) goes back to the
+/// OSC device and to learned MIDI controls (motor faders, LEDs) ten times a second.
+///
+/// OSC: a pattern config in REAPER's format (`.ReaperOSC`; Settings → Remote control), so layouts
+/// made for REAPER (TouchOSC, Open Stage Control …) work as they are.
+@MainActor
+final class RemoteControl {
+    private weak var model: RouterModel?
+    private var control: OpaquePointer?
+    private var timer: Timer?
+    /// The tracks as OSC/MIDI number them (1-based on the wire).
+    private var tracks: [(mix: UUID, source: UUID?)] = []
+    /// The last preset chosen per effect by stepping (next/previous).
+    private var presetSteps: [UUID: Int] = [:]
+    private var sendAll = true
+
+    // MIDI
+    private var midiClient = MIDIClientRef()
+    private var midiIn = MIDIPortRef()
+    private var midiOut = MIDIPortRef()
+
+    /// The OSC address the next MIDI control is learned onto, while learning.
+    private(set) var learning: String?
+    /// Whether OSC listens (false: the port couldn't be opened).
+    private(set) var oscRunning = false
+
+    static var bindingsURL: URL { AppFolders.base.appendingPathComponent("MIDI controls.txt") }
+
+    init(model: RouterModel) {
+        self.model = model
+        configure()
+    }
+
+    // MARK: Setup
+
+    /// (Re)starts OSC and MIDI as the settings say.
+    func configure() {
+        stop()
+        let defaults = UserDefaults.standard
+        let oscOn = defaults.bool(forKey: Keys.oscEnabled)
+        let midiOn = defaults.bool(forKey: Keys.midiEnabled)
+        guard oscOn || midiOn else { return }
+        let path = defaults.string(forKey: Keys.oscPatternFile) ?? ""
+        let config = path.isEmpty ? nil : try? String(contentsOfFile: path, encoding: .utf8)
+        control = config.map { mc_control_new($0) } ?? mc_control_new(nil)
+        if let text = try? String(contentsOf: Self.bindingsURL, encoding: .utf8) { mc_control_set_bindings(control, text) }
+        if oscOn {
+            let port = UInt16(clamping: defaults.object(forKey: Keys.oscPort) as? Int ?? 8000)
+            let sendPort = UInt16(clamping: defaults.object(forKey: Keys.oscSendPort) as? Int ?? 9000)
+            let host = defaults.string(forKey: Keys.oscHost) ?? ""
+            let context = Unmanaged.passUnretained(self).toOpaque()
+            oscRunning = mc_control_osc_start(control, port, host, sendPort, { context, command in
+                guard let context, let command else { return }
+                let text = String(cString: command)
+                let address = UInt(bitPattern: context)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
+                        Unmanaged<RemoteControl>.fromOpaque(pointer).takeUnretainedValue().run(text)
+                    }
+                }
+            }, context)
+            if !oscRunning {
+                model?.audioState.errorMessage = String(localized: "OSC couldn't listen on port \(Int(port)) – another program may use it.")
+            }
+        }
+        if midiOn { startMIDI() }
+        sendAll = true
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sendFeedback() }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        stopMIDI()
+        if let control { mc_control_free(control) }
+        control = nil
+        oscRunning = false
+        learning = nil
+    }
+
+    // MARK: Commands
+
+    /// What the Rust foundation sends (`masterchain_core::control::Command`).
+    private struct Command: Decodable {
+        enum Target: Decodable {
+            case track(Int), master, output(Int)
+
+            private enum Keys: String, CodingKey { case track, output }
+
+            init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self), text == "master" {
+                    self = .master
+                    return
+                }
+                let c = try decoder.container(keyedBy: Keys.self)
+                if let n = try c.decodeIfPresent(Int.self, forKey: .track) { self = .track(n); return }
+                self = .output(try c.decode(Int.self, forKey: .output))
+            }
+        }
+
+        var command: String
+        var target: Target?
+        var position: Double?
+        var db: Double?
+        var pan: Double?
+        var on: Bool?
+        var name: String?
+        var fx: Int?
+        var bypassed: Bool?
+        var wet: Double?
+        var param: Int?
+        var step: Int?
+        var open: Bool?
+        var output: Int?
+    }
+
+    /// A strip a command is about.
+    private enum Strip {
+        case mix(UUID)
+        case source(UUID, mix: UUID)
+        case output(Int)
+    }
+
+    private func strip(_ target: Command.Target) -> Strip? {
+        switch target {
+        case .master: return .output(0)
+        case .output(let n): return n >= 1 && n <= (model?.pairCount ?? 0) ? .output(n - 1) : nil
+        case .track(let n):
+            refreshTracks()
+            guard n >= 1, n <= tracks.count else { return nil }
+            let t = tracks[n - 1]
+            return t.source.map { .source($0, mix: t.mix) } ?? .mix(t.mix)
+        }
+    }
+
+    private func refreshTracks() {
+        guard let model else { return }
+        let mixer = MasterChainScene.Mixer(mixes: model.inputMixes, chains: [])
+        guard let json = try? JSONEncoder().encode(mixer),
+              let result = mc_control_tracks(String(decoding: json, as: UTF8.self)) else { return }
+        defer { mc_string_free(result) }
+        struct Ref: Decodable { var mix: UUID; var source: UUID? }
+        let refs = (try? JSONDecoder().decode([Ref].self, from: Data(String(cString: result).utf8))) ?? []
+        tracks = refs.map { ($0.mix, $0.source) }
+    }
+
+    /// The chain index of a strip.
+    private func chainIndex(_ strip: Strip) -> Int? {
+        guard let model else { return nil }
+        switch strip {
+        case .mix(let id): return model.mixChain(of: id)
+        case .source(let id, let mix):
+            guard let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) else { return nil }
+            return model.sourceChain(of: source)
+        case .output(let pair): return pair
+        }
+    }
+
+    /// Runs a command (JSON from the Rust foundation).
+    func run(_ json: String) {
+        guard let model, let command = try? JSONDecoder().decode(Command.self, from: Data(json.utf8)) else { return }
+        let target = command.target.flatMap(strip)
+        switch command.command {
+        case "volume":
+            guard let target else { return }
+            switch target {
+            case .mix(let id):
+                let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: InputMix.volumeRange) }
+                if let db { model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) } }
+            case .source(let id, let mix):
+                let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: MixSource.gainRange) }
+                if let db { model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) } }
+            case .output(let pair):
+                // the slider's position; from dB: its gain is the position squared
+                let level = command.position ?? command.db.map { sqrt(pow(10, $0 / 20)) }
+                if let level { model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) } }
+            }
+        case "pan":
+            guard let target, let pan = command.pan else { return }
+            switch target {
+            case .mix(let id): model.updateMix(id) { $0.pan = pan }
+            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.pan = pan }
+            case .output: break
+            }
+        case "mute":
+            guard let target else { return }
+            switch target {
+            case .mix(let id): model.updateMix(id) { $0.muted = command.on ?? !$0.muted }
+            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.muted = command.on ?? !$0.muted }
+            case .output(let pair): model.updateVolume(for: pair) { $0.muted = command.on ?? !$0.muted }
+            }
+        case "solo":
+            guard let target else { return }
+            switch target {
+            case .mix(let id): model.updateMix(id) { $0.solo = command.on ?? !$0.solo }
+            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.solo = command.on ?? !$0.solo }
+            case .output: break
+            }
+        case "rename":
+            if case .mix(let id) = target, let name = command.name, !name.isEmpty { model.updateMix(id) { $0.name = name } }
+        case "fxBypass", "fxWet", "fxParam", "fxPreset", "fxPresetStep", "fxWindow":
+            guard let target, let index = chainIndex(target), let fx = command.fx else { return }
+            let chain = model.chain(for: index)
+            guard fx >= 1, fx <= chain.count else { return }
+            runEffect(command, slot: chain[fx - 1], chain: index)
+        case "chainBypass":
+            guard let output = command.output, output >= 1, output <= model.pairCount else { return }
+            model.setChainBypassed(command.on ?? !model.isChainBypassed(output - 1), for: output - 1)
+        case "loadChain":
+            guard let output = command.output, output >= 1, output <= model.pairCount, let name = command.name,
+                  let chain = model.savedChains().first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+            model.loadChain(chain.url, into: output - 1, append: false)
+        case "scene":
+            guard let name = command.name,
+                  let scene = model.savedScenes().first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+            model.loadScene(scene.url)
+        case "safetyMute":
+            model.safetyMute = command.on ?? !model.safetyMute
+        default:
+            break
+        }
+    }
+
+    /// The presets of an effect in the order its menu shows them (factory, then yours).
+    private func presets(of slot: EffectSlot) -> [JSFXPreset] {
+        guard let model else { return [] }
+        switch slot.kind {
+        case .eq:
+            let presets = model.eqPresets()
+            return presets.factory + presets.user
+        case .jsfx:
+            #if JSFX
+            let presets = model.jsfxPresets(slot.id)
+            return presets.factory + presets.user
+            #else
+            return []
+            #endif
+        case .audioUnit:
+            return []
+        }
+    }
+
+    private func apply(_ preset: JSFXPreset, to slot: EffectSlot, chain: Int) {
+        guard let model else { return }
+        switch slot.kind {
+        case .eq(let profileID): model.applyEQPreset(preset, to: profileID)
+        case .jsfx:
+            #if JSFX
+            model.applyJSFXPreset(preset, slot: slot.id, in: chain)
+            #endif
+        case .audioUnit: break
+        }
+    }
+
+    private func runEffect(_ command: Command, slot: EffectSlot, chain: Int) {
+        guard let model else { return }
+        switch command.command {
+        case "fxBypass":
+            model.updateSlot(slot.id, in: chain) { $0.bypassed = command.bypassed ?? !$0.bypassed }
+        case "fxWet":
+            if let wet = command.wet { model.setWet(wet, slot: slot.id, in: chain) }
+        case "fxParam":
+            guard let param = command.param, let position = command.position, param >= 1 else { return }
+            setParameter(param, to: min(max(position, 0), 1), slot: slot, chain: chain)
+        case "fxPreset":
+            guard let name = command.name, let preset = presets(of: slot).first(where: { $0.name == name }) else { return }
+            apply(preset, to: slot, chain: chain)
+        case "fxPresetStep":
+            let list = presets(of: slot)
+            guard !list.isEmpty, let step = command.step else { return }
+            let next = ((presetSteps[slot.id] ?? -step) + step + list.count) % list.count
+            presetSteps[slot.id] = next
+            apply(list[next], to: slot, chain: chain)
+        case "fxWindow":
+            if command.open ?? true { model.openEffect(slot.id, in: chain) }
+        default:
+            break
+        }
+    }
+
+    /// An effect's parameter (1-based) set from a position 0…1: the EQ's (bands 1–10, Qs
+    /// 11–20, preamp 21, as its JSFX in REAPER), a JSFX's sliders in their order, an Audio Unit's
+    /// parameters.
+    private func setParameter(_ param: Int, to position: Double, slot: EffectSlot, chain: Int) {
+        guard let model else { return }
+        switch slot.kind {
+        case .eq(let profileID):
+            let index = param - 1
+            let range: ClosedRange<Double> = index < 10 ? GraphicEQ.gainRange : index < 20 ? 0.3...8 : -24...12
+            guard index <= 20 else { return }
+            let value = range.lowerBound + position * (range.upperBound - range.lowerBound)
+            model.updateEQProfile(profileID) { EQPresetSliders.apply([index: value], to: &$0) }
+        case .jsfx:
+            guard let sliders = model.jsfxInfo(slot.id)?.sliders.sorted(by: { $0.index < $1.index }), param <= sliders.count else { return }
+            let slider = sliders[param - 1]
+            var value = slider.min + position * (slider.max - slider.min)
+            if slider.step > 0 { value = (value / slider.step).rounded() * slider.step }
+            model.setJSFXSlider(slider.index, to: value, slot: slot.id, in: chain)
+        case .audioUnit:
+            #if AUDIO_UNITS
+            guard let node = model.effectState.effectNodes[slot.id] as? AUNode,
+                  let parameters = node.unit.parameterTree?.allParameters, param <= parameters.count else { return }
+            let p = parameters[param - 1]
+            p.value = p.minValue + Float(position) * (p.maxValue - p.minValue)
+            #endif
+        }
+    }
+
+    // MARK: Feedback
+
+    /// The state for feedback (`masterchain_core::control::State`).
+    private struct State: Encodable {
+        struct Fx: Encodable { var name: String; var bypassed: Bool; var wet: Double }
+        struct Strip: Encodable {
+            var name: String
+            var position: Double
+            var db: Double
+            var pan: Double = 0
+            var muted: Bool
+            var solo: Bool = false
+            var vu: Double = 0
+            var fx: [Fx] = []
+        }
+        var tracks: [Strip]
+        var outputs: [Strip]
+        var chainBypassed: [Bool]
+        var safetyMuted: Bool
+    }
+
+    private func effects(_ index: Int?) -> [State.Fx] {
+        guard let model, let index else { return [] }
+        return model.chain(for: index).map { State.Fx(name: model.slotName($0), bypassed: $0.bypassed, wet: $0.wet) }
+    }
+
+    private func state() -> State? {
+        guard let model else { return nil }
+        refreshTracks()
+        let strips: [State.Strip] = tracks.compactMap { track in
+            guard let mix = model.inputMixes.first(where: { $0.id == track.mix }) else { return nil }
+            if let sourceID = track.source {
+                guard let source = mix.sources.first(where: { $0.id == sourceID }) else { return nil }
+                return State.Strip(name: model.sourceName(source.kind),
+                                   position: VerticalFader.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
+                                   pan: source.pan, muted: source.muted, solo: source.solo,
+                                   fx: effects(model.sourceChain(of: source)))
+            }
+            return State.Strip(name: model.displayName(ofMix: mix.id),
+                               position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
+                               pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+        }
+        let volumes = model.pairVolumes
+        let outputs: [State.Strip] = (0..<model.pairCount).map { pair in
+            let volume = pair < volumes.count ? volumes[pair] : PairVolume()
+            let gain = volume.level * volume.level
+            let rms = model.outputRMS(pair)
+            let peak = Double(max(rms.left, rms.right))
+            // the meter: -60 … 0 dB
+            let vu = peak > 0 ? min(max((20 * log10(peak) + 60) / 60, 0), 1) : 0
+            return State.Strip(name: model.pairLabel(pair), position: volume.level,
+                               db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, vu: vu, fx: effects(pair))
+        }
+        return State(tracks: strips, outputs: outputs, chainBypassed: (0..<model.pairCount).map { model.isChainBypassed($0) },
+                     safetyMuted: model.safetyMute)
+    }
+
+    private func sendFeedback() {
+        guard let control, let state = state(), let json = try? JSONEncoder().encode(state) else { return }
+        guard let result = mc_control_feedback(control, String(decoding: json, as: UTF8.self), sendAll) else { return }
+        sendAll = false
+        let lines = String(cString: result)
+        mc_string_free(result)
+        for line in lines.split(separator: "\n") {
+            let bytes = line.split(separator: " ").compactMap { UInt8($0, radix: 16) }
+            sendMIDI(bytes)
+        }
+    }
+
+    /// Everything sent again (a controller connected, a page changed).
+    func resend() { sendAll = true }
+
+    // MARK: MIDI
+
+    /// The MIDI sources and destinations by name.
+    static func midiEndpoints(inputs: Bool) -> [String] {
+        let count = inputs ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
+        return (0..<count).compactMap { i in
+            let endpoint = inputs ? MIDIGetSource(i) : MIDIGetDestination(i)
+            var name: Unmanaged<CFString>?
+            guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr, let name else { return nil }
+            return name.takeRetainedValue() as String
+        }
+    }
+
+    private static func endpoint(named name: String, inputs: Bool) -> MIDIEndpointRef? {
+        let count = inputs ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
+        for i in 0..<count {
+            let endpoint = inputs ? MIDIGetSource(i) : MIDIGetDestination(i)
+            var value: Unmanaged<CFString>?
+            if MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &value) == noErr,
+               let value, (value.takeRetainedValue() as String) == name { return endpoint }
+        }
+        return nil
+    }
+
+    private func startMIDI() {
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        let address = UInt(bitPattern: context)
+        guard MIDIClientCreateWithBlock("MasterChain" as CFString, &midiClient, nil) == noErr else { return }
+        let status = MIDIInputPortCreateWithProtocol(midiClient, "MasterChain in" as CFString, ._1_0, &midiIn) { list, _ in
+            // MIDI 1.0 channel voice messages in Universal MIDI Packets (type 2)
+            var messages: [[UInt8]] = []
+            for packet in list.unsafeSequence() {
+                let count = Int(packet.pointee.wordCount)
+                withUnsafeBytes(of: packet.pointee.words) { raw in
+                    let words = raw.bindMemory(to: UInt32.self)
+                    for i in 0..<min(count, words.count) where words[i] >> 28 == 0x2 {
+                        let w = words[i]
+                        messages.append([UInt8((w >> 16) & 0xff), UInt8((w >> 8) & 0x7f), UInt8(w & 0x7f)])
+                    }
+                }
+            }
+            guard !messages.isEmpty else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
+                    let remote = Unmanaged<RemoteControl>.fromOpaque(pointer).takeUnretainedValue()
+                    for message in messages { remote.midiIn(message) }
+                }
+            }
+        }
+        guard status == noErr else { return }
+        MIDIOutputPortCreate(midiClient, "MasterChain out" as CFString, &midiOut)
+        // the chosen input, or all of them
+        let chosen = UserDefaults.standard.string(forKey: Keys.midiInput) ?? ""
+        let count = MIDIGetNumberOfSources()
+        for i in 0..<count {
+            let source = MIDIGetSource(i)
+            if chosen.isEmpty || Self.endpoint(named: chosen, inputs: true) == source {
+                MIDIPortConnectSource(midiIn, source, nil)
+            }
+        }
+    }
+
+    private func stopMIDI() {
+        if midiIn != 0 { MIDIPortDispose(midiIn) }
+        if midiOut != 0 { MIDIPortDispose(midiOut) }
+        if midiClient != 0 { MIDIClientDispose(midiClient) }
+        midiIn = 0
+        midiOut = 0
+        midiClient = 0
+    }
+
+    private func midiIn(_ bytes: [UInt8]) {
+        guard let control else { return }
+        guard let result = bytes.withUnsafeBufferPointer({ mc_control_midi_in(control, $0.baseAddress, $0.count) }) else { return }
+        let text = String(cString: result)
+        mc_string_free(result)
+        if text.contains("\"learned\"") {
+            learning = nil
+            saveBindings()
+            model?.viewState.fileRevision += 1 // the settings list the controls
+            sendAll = true
+            return
+        }
+        run(text)
+    }
+
+    private func sendMIDI(_ bytes: [UInt8]) {
+        guard midiOut != 0, bytes.count == 3,
+              let name = UserDefaults.standard.string(forKey: Keys.midiOutput), !name.isEmpty,
+              let destination = Self.endpoint(named: name, inputs: false) else { return }
+        // a MIDI 1.0 channel voice message as a Universal MIDI Packet (type 2, group 1)
+        var word: UInt32 = 0x2000_0000 | UInt32(bytes[0]) << 16 | UInt32(bytes[1]) << 8 | UInt32(bytes[2])
+        var list = MIDIEventList()
+        let port = midiOut
+        withUnsafeMutablePointer(to: &list) { pointer in
+            let packet = MIDIEventListInit(pointer, ._1_0)
+            _ = MIDIEventListAdd(pointer, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)
+            MIDISendEventList(port, destination, pointer)
+        }
+    }
+
+    /// The next MIDI control moved is learned onto `address` (nil: learning cancelled).
+    func learn(_ address: String?) {
+        guard let control else { return }
+        learning = address
+        mc_control_learn(control, address)
+    }
+
+    /// The learned controls (control, address), from their file.
+    func learnedControls() -> [(control: String, address: String)] {
+        let text = (try? String(contentsOf: Self.bindingsURL, encoding: .utf8)) ?? ""
+        return text.split(separator: "\n").compactMap { line in
+            guard !line.hasPrefix("#"), let space = line.lastIndex(of: " ") else { return nil }
+            return (String(line[..<space]), String(line[line.index(after: space)...]))
+        }
+    }
+
+    /// Forgets a learned control (by its line's control part, e.g. "CC 1 7").
+    func forget(_ control: String) {
+        let text = (try? String(contentsOf: Self.bindingsURL, encoding: .utf8)) ?? ""
+        let kept = text.split(separator: "\n").filter { !$0.hasPrefix(control + " ") }.joined(separator: "\n") + "\n"
+        try? kept.write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
+        if let c = self.control { mc_control_set_bindings(c, kept) }
+    }
+
+    private func saveBindings() {
+        guard let control, let text = mc_control_bindings(control) else { return }
+        defer { mc_string_free(text) }
+        try? FileManager.default.createDirectory(at: AppFolders.base, withIntermediateDirectories: true)
+        try? String(cString: text).write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
+    }
+
+    /// MasterChain's default OSC pattern config, to save as a starting point.
+    static var defaultPatternConfig: String {
+        guard let text = mc_control_default_config() else { return "" }
+        defer { mc_string_free(text) }
+        return String(cString: text)
+    }
+
+    /// What learning offers: the tracks', master's and outputs' main controls, as OSC addresses
+    /// with a name.
+    func learnableAddresses() -> [(title: String, address: String)] {
+        guard let model else { return [] }
+        refreshTracks()
+        var out: [(String, String)] = []
+        for (i, track) in tracks.enumerated() {
+            let mix = model.inputMixes.first { $0.id == track.mix }
+            let name = track.source.flatMap { id in mix?.sources.first { $0.id == id }.map { model.sourceName($0.kind) } }
+                ?? model.displayName(ofMix: track.mix)
+            let n = i + 1
+            for (what, path) in [("volume", "volume"), ("mute", "mute/toggle"), ("solo", "solo/toggle"), ("pan", "pan")] {
+                out.append(("\(n) \(name) – \(what)", "/track/\(n)/\(path)"))
+            }
+        }
+        out.append((String(localized: "Master – volume"), "/master/volume"))
+        for pair in 0..<model.pairCount {
+            let label = model.pairLabel(pair)
+            out.append(("\(label) – volume", "/masterchain/output/\(pair + 1)/volume"))
+            out.append(("\(label) – mute", "/masterchain/output/\(pair + 1)/mute/toggle"))
+            out.append(("\(label) – chain bypass", "/masterchain/output/\(pair + 1)/bypass/toggle"))
+        }
+        out.append((String(localized: "Safety mute"), "/masterchain/mute/toggle"))
+        return out
+    }
+}

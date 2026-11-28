@@ -60,6 +60,16 @@ enum Keys {
     static let rackOpen = "openRacks"
     static let rackPlacement = "rackPlacements"
     static let rackWindowsWithChains = "rackWindowsWithChains"
+    /// Remote control (Settings → Remote control): OSC – on, its port, where feedback goes, a
+    /// pattern config (.ReaperOSC; empty: MasterChain's default) – and MIDI (on, its ports).
+    static let oscEnabled = "oscEnabled"
+    static let oscPort = "oscPort"
+    static let oscHost = "oscHost"
+    static let oscSendPort = "oscSendPort"
+    static let oscPatternFile = "oscPatternFile"
+    static let midiEnabled = "midiEnabled"
+    static let midiInput = "midiInput"
+    static let midiOutput = "midiOutput"
     /// Chains saved in REAPER's FX chains folder (else MasterChain's own).
     static let chainsInReaper = "chainsInReaper"
     /// Your presets saved in REAPER's presets folder (else MasterChain's own).

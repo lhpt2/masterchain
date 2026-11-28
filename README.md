@@ -318,6 +318,18 @@ The same works with `open "masterchain://scene?name=Live"` or
 Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
 Alfred.
 
+### Remote control: OSC and MIDI
+
+Settings → Remote control. **OSC** uses REAPER's addresses and pattern files (`.ReaperOSC`), so
+controller layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a
+pattern file of REAPER's can be chosen. Tracks are numbered as in a REAPER project exported from
+the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
+to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
+`/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
+`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute). Feedback goes to the host and
+port set, or back to the device that sends. **MIDI**: choose what a control moves, press
+*Learn*, move the control; with a MIDI output chosen, motor faders and LEDs follow.
+
 ### JSFX plugins
 
 In the effects editor, choose **Add effect → JSFX plugin…**. A browser lists all plugins found

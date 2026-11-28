@@ -307,6 +307,44 @@ char *mc_reaper_presets_write(const char *presets);
  * "js-loser_3BandEQ.ini"; a full path into REAPER's Effects folder works too). */
 char *mc_reaper_presets_file_name(const char *path);
 
+/* Remote control: OSC with REAPER's addresses (.ReaperOSC pattern configs), MIDI controls learned
+ * onto those addresses, one command set. Commands reach the app as JSON
+ * (masterchain_core::control::Command); the app reports its state as JSON
+ * (masterchain_core::control::State) for feedback. Tracks are numbered as in the mixer's REAPER
+ * export: each mix, then its sources. */
+typedef struct McControl McControl;
+typedef void (*McCommandCallback)(void *context, const char *command);
+
+/* A remote control with a pattern config (.ReaperOSC text; NULL: MasterChain's default). */
+McControl *mc_control_new(const char *config);
+void mc_control_free(McControl *control);
+
+/* Listens for OSC on `port`, sends feedback to host:send_port (host NULL/empty: to the last
+ * sender). Commands arrive through `callback` on the OSC thread. False if the port can't open. */
+bool mc_control_osc_start(McControl *control, uint16_t port, const char *host, uint16_t send_port,
+                          McCommandCallback callback, void *context);
+void mc_control_osc_stop(McControl *control);
+
+/* The app's state: what changed goes out as OSC; returns the MIDI feedback for learned controls,
+ * one message per line as hex bytes ("B0 07 40"). `all`: everything again. */
+char *mc_control_feedback(McControl *control, const char *state, bool all);
+
+/* A MIDI message: the command it gives (JSON) or NULL; while learning, {"learned": address}. */
+char *mc_control_midi_in(McControl *control, const uint8_t *bytes, size_t length);
+
+/* The next MIDI control moved is learned onto `address` (NULL cancels). */
+void mc_control_learn(McControl *control, const char *address);
+
+/* The learned MIDI controls as their file's text; and set from it. */
+char *mc_control_bindings(McControl *control);
+void mc_control_set_bindings(McControl *control, const char *text);
+
+/* The mixer's tracks in OSC/MIDI order: [{"mix": id, "source": id?}]. */
+char *mc_control_tracks(const char *mixer);
+
+/* MasterChain's default OSC pattern config (.ReaperOSC text). */
+char *mc_control_default_config(void);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

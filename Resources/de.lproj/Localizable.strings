@@ -832,4 +832,30 @@
 "Save presets in REAPER's presets folder" = "Presets in REAPERs Preset-Ordner speichern";
 "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's." = "REAPER ist nicht installiert: Ketten und Presets werden in MasterChains Ordnern gespeichert, aufgebaut wie die von REAPER.";
 "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read." = "Ketten sind immer REAPER-FX-Ketten und Presets REAPERs Preset-Dateien; in REAPERs Ordnern gespeichert, listet REAPER sie und MasterChain die von REAPER. Beide Ordner werden immer gelesen.";
-"Show presets folder" = "Preset-Ordner zeigen";
+
+/* Remote control */
+"Remote control" = "Fernsteuerung";
+"Receive OSC" = "OSC empfangen";
+"Port" = "Port";
+"Send feedback to" = "Rückmeldungen senden an";
+"the device that sends" = "das sendende Gerät";
+"Pattern file (.ReaperOSC)" = "Musterdatei (.ReaperOSC)";
+"MasterChain's (REAPER's addresses)" = "MasterChains (REAPERs Adressen)";
+"Choose…" = "Auswählen …";
+"Default" = "Standard";
+"Save MasterChain's pattern file…" = "MasterChains Musterdatei speichern …";
+"OSC" = "OSC";
+"REAPER's OSC addresses: layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a pattern file of REAPER's (.ReaperOSC) can be used. Tracks are numbered as in a REAPER project exported from the mixer – each mix, then its sources; the master is outputs 1/2. MasterChain's own: /masterchain/output/…, /masterchain/scene, /masterchain/mute." = "REAPERs OSC-Adressen: Layouts für REAPER (TouchOSC, Open Stage Control …) funktionieren unverändert, und eine Musterdatei von REAPER (.ReaperOSC) lässt sich verwenden. Spuren sind nummeriert wie in einem aus dem Mixer exportierten REAPER-Projekt – jeder Mix, dann seine Quellen; der Master sind die Ausgänge 1/2. MasterChains eigene: /masterchain/output/…, /masterchain/scene, /masterchain/mute.";
+"Use MIDI controllers" = "MIDI-Controller verwenden";
+"MIDI input" = "MIDI-Eingang";
+"MIDI output" = "MIDI-Ausgang";
+"All" = "Alle";
+"Learn a control" = "Regler zuweisen";
+"Choose what it moves" = "Auswählen, was er bewegt";
+"Move a control…" = "Regler bewegen …";
+"Learn" = "Lernen";
+"Forget" = "Vergessen";
+"MIDI" = "MIDI";
+"Learned controls move the same as OSC addresses; with an output chosen, motor faders and LEDs follow." = "Zugewiesene Regler bewegen dasselbe wie die OSC-Adressen; mit gewähltem Ausgang folgen Motorfader und LEDs.";
+"OSC couldn't listen on port %lld – another program may use it." = "OSC konnte nicht auf Port %lld hören – vielleicht nutzt ihn ein anderes Programm.";
+"Master – volume" = "Master – Lautstärke";

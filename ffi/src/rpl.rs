@@ -5,9 +5,9 @@
 //! sliders (`index=value`, separated by spaces), a tab, its name. Tabs and line breaks in names
 //! become spaces.
 
-use crate::guarded;
+use crate::{guarded, returned};
 use masterchain_core::rpl::{self, Bank, Preset};
-use std::ffi::{c_char, CStr, CString};
+use std::ffi::{c_char, CStr};
 
 fn one_line(text: &str) -> String {
     text.replace(['\t', '\n', '\r'], " ")
@@ -40,10 +40,6 @@ pub fn decode(text: &str) -> Option<Bank> {
         bank.presets.push(Preset { name: name.to_string(), sliders });
     }
     Some(bank)
-}
-
-fn returned(text: String) -> *mut c_char {
-    CString::new(text).map_or(std::ptr::null_mut(), |c| c.into_raw())
 }
 
 /// Parses a preset library (the file's text); its values as the exchange text, to be freed
@@ -116,6 +112,7 @@ pub unsafe extern "C" fn mc_rpl_write_presets(name: *const c_char, presets: *con
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::CString;
 
     #[test]
     fn exchange_text_round_trip() {

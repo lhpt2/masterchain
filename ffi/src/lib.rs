@@ -25,6 +25,19 @@ pub use rpl::*;
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+/// A string handed to the app (to be freed with `mc_string_free`); NUL bytes left out.
+pub(crate) fn returned(text: String) -> *mut c_char {
+    std::ffi::CString::new(text.replace('\0', "")).map_or(std::ptr::null_mut(), |c| c.into_raw())
+}
+
+/// A string from the app (null: none).
+///
+/// # Safety
+/// `text`: a NUL-terminated string or null.
+pub(crate) unsafe fn text_of(text: *const c_char) -> Option<String> {
+    (!text.is_null()).then(|| std::ffi::CStr::from_ptr(text).to_string_lossy().into_owned())
+}
+
 /// Runs `f`, turning a panic into `fallback`.
 pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)

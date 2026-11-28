@@ -344,8 +344,7 @@ struct RemoteSettings: View {
     private func choosePatternFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "ReaperOSC")].compactMap { $0 }
-        let reaperOSC = RouterModel.reaperFolder.appendingPathComponent("OSC")
-        panel.directoryURL = FileManager.default.fileExists(atPath: reaperOSC.path) ? reaperOSC : nil
+        panel.directoryURL = Reaper.folder("OSC")
         NSApp.activate()
         if panel.runModal() == .OK, let url = panel.url { patternFile = url.path }
     }
@@ -353,8 +352,7 @@ struct RemoteSettings: View {
     private func savePatternFile() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "MasterChain.ReaperOSC"
-        let reaperOSC = RouterModel.reaperFolder.appendingPathComponent("OSC")
-        panel.directoryURL = FileManager.default.fileExists(atPath: reaperOSC.path) ? reaperOSC : nil
+        panel.directoryURL = Reaper.folder("OSC")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? RemoteControl.defaultPatternConfig.write(to: url, atomically: true, encoding: .utf8)

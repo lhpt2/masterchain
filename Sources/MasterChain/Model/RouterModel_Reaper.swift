@@ -11,16 +11,6 @@ import UniformTypeIdentifiers
 /// MasterChain's JSFX in REAPER's Effects folder.
 extension RouterModel {
 
-    /// ~/Library/Application Support/REAPER
-    static var reaperFolder: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REAPER")
-    }
-
-    private static func reaperSubfolder(_ name: String) -> URL? {
-        let url = reaperFolder.appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
     // MARK: The mixer
 
     /// Saves the input mixer as a REAPER track template (or a whole project): a folder track per
@@ -35,7 +25,7 @@ extension RouterModel {
         panel.message = String(localized: "Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels.")
         panel.nameFieldStringValue = String(localized: "MasterChain mixes") + "." + ext
         panel.allowedContentTypes = [UTType(filenameExtension: ext)].compactMap { $0 }
-        panel.directoryURL = project ? nil : Self.reaperSubfolder("TrackTemplates")
+        panel.directoryURL = project ? nil : Reaper.folder("TrackTemplates")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         var mixer = mixerSnapshot(windows: [:])
@@ -60,7 +50,7 @@ extension RouterModel {
         panel.title = String(localized: "Import mixes from REAPER")
         panel.message = String(localized: "Folder tracks become mixes, the tracks in them their sources: tracks exported by MasterChain as they were, others by their audio input.")
         panel.allowedContentTypes = [Reaper.trackTemplateExtension, Reaper.projectExtension, "rpp"].compactMap { UTType(filenameExtension: $0) }
-        panel.directoryURL = Self.reaperSubfolder("TrackTemplates")
+        panel.directoryURL = Reaper.folder("TrackTemplates")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url,
               let data = try? Data(contentsOf: url) else { return }
@@ -159,7 +149,7 @@ extension RouterModel {
     /// Puts MasterChain's JSFX (the built-in EQ, the gain staging) into REAPER's Effects folder
     /// when saved chains use them (and REAPER is installed), so REAPER plays them.
     func installReaperJSFX(for chains: [ChainPreset]) {
-        guard let effects = Self.reaperSubfolder("Effects") else { return }
+        guard let effects = Reaper.folder("Effects") else { return }
         let slots = chains.flatMap(\.slots)
         let usesEQ = slots.contains { slot in
             if case .eq = slot.effect { return true }

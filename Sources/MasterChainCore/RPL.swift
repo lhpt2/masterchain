@@ -29,12 +29,12 @@ public enum RPL {
 
     /// Parses a preset library; `nil` if the text isn't one.
     public static func parse(_ text: String) -> Bank? {
-        guard let values = taken(mc_rpl_parse(text)) else { return nil }
+        guard let values = rustString(mc_rpl_parse(text)) else { return nil }
         return decode(values)
     }
 
     public static func serialize(_ bank: Bank) -> String {
-        taken(mc_rpl_serialize(encode(bank))) ?? ""
+        rustString(mc_rpl_serialize(encode(bank))) ?? ""
     }
 
     // MARK: Files
@@ -53,11 +53,6 @@ public enum RPL {
     // MARK: The values as they cross to Rust (see mc_rpl_parse in masterchain.h)
 
     /// A string the Rust foundation returned, freed.
-    private static func taken(_ text: UnsafeMutablePointer<CChar>?) -> String? {
-        guard let text else { return nil }
-        defer { mc_string_free(text) }
-        return String(cString: text)
-    }
 
     /// One line each: the library's name, then per preset its sliders (`index=value`), a tab,
     /// its name.

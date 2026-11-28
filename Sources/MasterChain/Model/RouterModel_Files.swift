@@ -533,9 +533,7 @@ extension RouterModel {
     }
 
     /// REAPER's FX chains folder, if REAPER is installed.
-    var reaperChainsFolder: URL? {
-        FileManager.default.fileExists(atPath: Self.reaperFolder.path) ? Self.reaperFolder.appendingPathComponent("FXChains", isDirectory: true) : nil
-    }
+    var reaperChainsFolder: URL? { Reaper.folder("FXChains") }
 
     /// Where chains are saved (Settings → Chains & presets): REAPER's FX chains folder, or
     /// MasterChain's own.

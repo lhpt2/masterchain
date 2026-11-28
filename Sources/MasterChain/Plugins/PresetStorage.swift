@@ -20,11 +20,7 @@ enum JSFXPresets {
     static var ownFolder: URL { AppFolders.folder("presets") }
 
     /// REAPER's presets folder, if REAPER is installed.
-    static var reaperFolder: URL? {
-        let reaper = RouterModel.reaperFolder
-        guard FileManager.default.fileExists(atPath: reaper.path) else { return nil }
-        return reaper.appendingPathComponent("presets", isDirectory: true)
-    }
+    static var reaperFolder: URL? { Reaper.folder("presets") }
 
     /// Where your presets are saved.
     static var folder: URL {

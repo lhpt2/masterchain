@@ -19,6 +19,10 @@ final class RemoteControl {
     private var timer: Timer?
     /// The tracks as OSC/MIDI number them (1-based on the wire).
     private var tracks: [(mix: UUID, source: UUID?)] = []
+    /// The mixes `tracks` were taken from (taken anew only when they change).
+    private var tracksOf: [InputMix]?
+    /// The MIDI output (found by its name when MIDI starts, or once it is there).
+    private var midiDestination = MIDIEndpointRef()
     /// The last preset chosen per effect by stepping (next/previous).
     private var presetSteps: [UUID: Int] = [:]
     private var sendAll = true
@@ -146,13 +150,13 @@ final class RemoteControl {
     }
 
     private func refreshTracks() {
-        guard let model else { return }
+        guard let model, model.inputMixes != tracksOf else { return }
+        tracksOf = model.inputMixes
         let mixer = MasterChainScene.Mixer(mixes: model.inputMixes, chains: [])
         guard let json = try? JSONEncoder().encode(mixer),
-              let result = mc_control_tracks(String(decoding: json, as: UTF8.self)) else { return }
-        defer { mc_string_free(result) }
+              let result = rustString(mc_control_tracks(String(decoding: json, as: UTF8.self))) else { return }
         struct Ref: Decodable { var mix: UUID; var source: UUID? }
-        let refs = (try? JSONDecoder().decode([Ref].self, from: Data(String(cString: result).utf8))) ?? []
+        let refs = (try? JSONDecoder().decode([Ref].self, from: Data(result.utf8))) ?? []
         tracks = refs.map { ($0.mix, $0.source) }
     }
 
@@ -342,16 +346,9 @@ final class RemoteControl {
     }
 
     /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
-    /// (the windows keep theirs), falling by 20 dB/s like the meters in the window.
-    private var meterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
-
+    /// (the windows keep theirs), falling like the meters in the window (keys of their own).
     private func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
-        let now = Date()
-        let last = meterLevels[key] ?? (0, 0, now)
-        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
-        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
-        meterLevels[key] = (levels.left, levels.right, now)
-        return levels
+        model?.falling(peaks, key: "remote-" + key) ?? peaks
     }
 
     /// A linear level on the meter's scale: -60 … +6 dB as 0 … 1.
@@ -412,10 +409,8 @@ final class RemoteControl {
 
     private func sendFeedback() {
         guard let control, let state = state(), let json = try? JSONEncoder().encode(state) else { return }
-        guard let result = mc_control_feedback(control, String(decoding: json, as: UTF8.self), sendAll) else { return }
+        guard let lines = rustString(mc_control_feedback(control, String(decoding: json, as: UTF8.self), sendAll)) else { return }
         sendAll = false
-        let lines = String(cString: result)
-        mc_string_free(result)
         for line in lines.split(separator: "\n") {
             let bytes = line.split(separator: " ").compactMap { UInt8($0, radix: 16) }
             sendMIDI(bytes)
@@ -479,13 +474,14 @@ final class RemoteControl {
         MIDIOutputPortCreate(midiClient, "MasterChain out" as CFString, &midiOut)
         // the chosen input, or all of them
         let chosen = UserDefaults.standard.string(forKey: Keys.midiInput) ?? ""
-        let count = MIDIGetNumberOfSources()
-        for i in 0..<count {
+        let chosenSource = chosen.isEmpty ? nil : Self.endpoint(named: chosen, inputs: true)
+        for i in 0..<MIDIGetNumberOfSources() {
             let source = MIDIGetSource(i)
-            if chosen.isEmpty || Self.endpoint(named: chosen, inputs: true) == source {
+            if chosen.isEmpty || chosenSource == source {
                 MIDIPortConnectSource(midiIn, source, nil)
             }
         }
+        midiDestination = 0
     }
 
     private func stopMIDI() {
@@ -495,13 +491,12 @@ final class RemoteControl {
         midiIn = 0
         midiOut = 0
         midiClient = 0
+        midiDestination = 0
     }
 
     private func midiIn(_ bytes: [UInt8]) {
         guard let control else { return }
-        guard let result = bytes.withUnsafeBufferPointer({ mc_control_midi_in(control, $0.baseAddress, $0.count) }) else { return }
-        let text = String(cString: result)
-        mc_string_free(result)
+        guard let text = rustString(bytes.withUnsafeBufferPointer({ mc_control_midi_in(control, $0.baseAddress, $0.count) })) else { return }
         if text.contains("\"learned\"") {
             learning = nil
             saveBindings()
@@ -513,9 +508,12 @@ final class RemoteControl {
     }
 
     private func sendMIDI(_ bytes: [UInt8]) {
-        guard midiOut != 0, bytes.count == 3,
-              let name = UserDefaults.standard.string(forKey: Keys.midiOutput), !name.isEmpty,
-              let destination = Self.endpoint(named: name, inputs: false) else { return }
+        guard midiOut != 0, bytes.count == 3 else { return }
+        if midiDestination == 0, let name = UserDefaults.standard.string(forKey: Keys.midiOutput), !name.isEmpty {
+            midiDestination = Self.endpoint(named: name, inputs: false) ?? 0
+        }
+        let destination = midiDestination
+        guard destination != 0 else { return }
         // a MIDI 1.0 channel voice message as a Universal MIDI Packet (type 2, group 1)
         var word: UInt32 = 0x2000_0000 | UInt32(bytes[0]) << 16 | UInt32(bytes[1]) << 8 | UInt32(bytes[2])
         var list = MIDIEventList()
@@ -536,10 +534,9 @@ final class RemoteControl {
 
     /// The learned controls (as people read them, and the OSC address each moves).
     func learnedControls() -> [(title: String, address: String)] {
-        guard let control, let json = mc_control_learned(control) else { return [] }
-        defer { mc_string_free(json) }
+        guard let control, let json = rustString(mc_control_learned(control)) else { return [] }
         struct Learned: Decodable { var title: String; var address: String }
-        let list = (try? JSONDecoder().decode([Learned].self, from: Data(String(cString: json).utf8))) ?? []
+        let list = (try? JSONDecoder().decode([Learned].self, from: Data(json.utf8))) ?? []
         return list.map { ($0.title, $0.address) }
     }
 
@@ -552,19 +549,16 @@ final class RemoteControl {
 
     /// The learned controls into their file (its comments stay).
     private func saveBindings() {
-        guard let control, let text = mc_control_bindings(control) else { return }
-        defer { mc_string_free(text) }
+        guard let control, let text = rustString(mc_control_bindings(control)) else { return }
         let original = try? String(contentsOf: Self.bindingsURL, encoding: .utf8)
-        guard let updated = try? CSON.text(json: String(cString: text), updating: original) else { return }
+        guard let updated = try? CSON.text(json: text, updating: original) else { return }
         try? FileManager.default.createDirectory(at: AppFolders.base, withIntermediateDirectories: true)
         try? updated.write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
     }
 
     /// MasterChain's default OSC pattern config, to save as a starting point.
     static var defaultPatternConfig: String {
-        guard let text = mc_control_default_config() else { return "" }
-        defer { mc_string_free(text) }
-        return String(cString: text)
+        rustString(mc_control_default_config()) ?? ""
     }
 
     /// What learning offers: the tracks', master's and outputs' main controls, as OSC addresses

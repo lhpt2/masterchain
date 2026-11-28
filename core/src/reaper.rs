@@ -20,7 +20,7 @@
 use crate::chain::{ChainPreset, Effect, Slot};
 use crate::effects::AuComponent;
 use crate::eq::{EqProfile, BAND_COUNT};
-use crate::rpl::{number, tokenize};
+use crate::rpl::{decode_base64, number, tokenize};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -190,10 +190,6 @@ fn guid() -> String {
 fn base64_lines(data: &[u8]) -> Vec<String> {
     let text = base64::engine::general_purpose::STANDARD.encode(data);
     text.as_bytes().chunks(128).map(|c| String::from_utf8_lossy(c).into_owned()).collect()
-}
-
-fn decode_base64(text: &str) -> Option<Vec<u8>> {
-    base64::engine::general_purpose::STANDARD.decode(text.trim()).ok()
 }
 
 fn fourcc(code: u32) -> String {
@@ -595,8 +591,7 @@ pub fn rfx_to_chain(text: &str, name: &str) -> (ChainPreset, usize) {
 
 /// A chain's file name as an `.RfxChain`.
 pub fn chain_file_name(name: &str) -> String {
-    let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
-    format!("{}.{CHAIN_EXTENSION}", if cleaned.is_empty() { "Chain" } else { &cleaned })
+    crate::rpl::file_name(name, "Chain", CHAIN_EXTENSION)
 }
 
 // ---- The input mixer -----------------------------------------------------------------------

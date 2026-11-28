@@ -82,30 +82,13 @@ impl Folders {
     }
 }
 
-/// Writes a configuration file: as CSON when new, otherwise into the existing file (keeping
-/// its layout, comments and whatever this version doesn't know).
-pub fn write_config<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_with(path, value, json::to_cson)
-}
-
-/// Writes `value` to `path`, into the existing file if there is one (keeping its comments and
-/// whatever this version doesn't know).
-/// Writes a file (a scene …) as CSON, as on the Mac.
+/// Writes a file (the settings, a scene …) as CSON, as on the Mac: into the existing file
+/// (keeping its comments, layout and whatever this version doesn't know), see `json::cson_file`.
 pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_with(path, value, json::to_cson)
-}
-
-fn write_with<T: serde::Serialize>(path: &Path, value: &T, new: fn(&T) -> Result<String, json::Error>) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    // An existing CSON file: changed where it differs (its comments and layout kept); one of
-    // JSON (an earlier version's) or none: written anew.
-    let text = match std::fs::read_to_string(path) {
-        Ok(original) if !original.trim_start().starts_with('{') => json::update(&original, value),
-        _ => new(value),
-    }
-    .map_err(|e| e.to_string())?;
+    let text = json::cson_file(std::fs::read_to_string(path).ok().as_deref(), value).map_err(|e| e.to_string())?;
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
@@ -643,7 +626,7 @@ mod config_file_tests {
         struct S {
             make_default: bool,
         }
-        write_config(&path, &S { make_default: false }).unwrap();
+        write_file(&path, &S { make_default: false }).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# mine\nmakeDefault: false\n"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);

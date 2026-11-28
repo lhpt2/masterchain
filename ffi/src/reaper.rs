@@ -2,19 +2,11 @@
 //! mixer as tracks (`.RTrackTemplate`, `.RPP`). The values cross as JSON in the macOS app's
 //! own format (`ChainPreset`, `MasterChainScene.Mixer`); the files' text is made and read here.
 
-use crate::guarded;
+use crate::{guarded, returned, text_of};
 use masterchain_core::chain::ChainPreset;
 use masterchain_core::json;
 use masterchain_core::reaper::{self, Mixer};
-use std::ffi::{c_char, CStr, CString};
-
-fn returned(text: String) -> *mut c_char {
-    CString::new(text.replace('\0', "")).map_or(std::ptr::null_mut(), |c| c.into_raw())
-}
-
-unsafe fn text_of(text: *const c_char) -> Option<String> {
-    (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
-}
+use std::ffi::c_char;
 
 /// An `.RfxChain` file's text for a chain (JSON as `ChainPreset`). NULL if it isn't one.
 ///
@@ -125,6 +117,7 @@ pub unsafe extern "C" fn mc_reaper_presets_file_name(path: *const c_char) -> *mu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::{CStr, CString};
 
     fn take(p: *mut c_char) -> String {
         assert!(!p.is_null());

@@ -69,7 +69,7 @@ pub fn parse_js(text: &str) -> Option<(String, Vec<JsPreset>)> {
             i += 1;
         }
         i += 1; // ">"
-        presets.push(js_preset(&name, &decode_base64(&base64)));
+        presets.push(js_preset(&name, &decode_base64(&base64).unwrap_or_default()));
     }
     Some((tokens[1].clone(), presets))
 }
@@ -109,12 +109,19 @@ pub fn tokenize(text: &str) -> Vec<String> {
     tokens
 }
 
-fn decode_base64(text: &str) -> Vec<u8> {
-    let mut padded = text.to_string();
+/// Base64 as REAPER writes it (in lines; padding may be missing); None if it isn't.
+pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut padded: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     while !padded.len().is_multiple_of(4) {
         padded.push('=');
     }
-    base64::engine::general_purpose::STANDARD.decode(padded).unwrap_or_default()
+    base64::engine::general_purpose::STANDARD.decode(padded).ok()
+}
+
+/// A file name for a name: characters no file name may have replaced; empty: `fallback`.
+pub fn file_name(name: &str, fallback: &str, extension: &str) -> String {
+    let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
+    format!("{}.{extension}", if cleaned.is_empty() { fallback } else { &cleaned })
 }
 
 pub fn serialize(bank: &Bank) -> String {

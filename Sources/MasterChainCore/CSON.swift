@@ -17,23 +17,20 @@ public enum CSON {
 
     /// JSON text as a CSON file's text (see `text(_:updating:)`).
     public static func text(json: String, updating original: String? = nil) throws -> String {
-        guard let cson = mc_cson_update(original, json) else { throw Failure.notCSON }
-        defer { mc_string_free(cson) }
-        return String(cString: cson)
+        guard let cson = rustString(mc_cson_update(original, json)) else { throw Failure.notCSON }
+        return cson
     }
 
     /// A value from a CSON (or JSON) file's text, as plain values (dictionaries, arrays,
     /// strings, numbers, booleans).
     public static func object(from text: String) -> Any? {
-        guard let json = mc_cson_to_json(text) else { return nil }
-        defer { mc_string_free(json) }
-        return try? JSONSerialization.jsonObject(with: Data(String(cString: json).utf8), options: [.fragmentsAllowed])
+        guard let json = rustString(mc_cson_to_json(text)) else { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])
     }
 
     /// A value from a CSON (or JSON) file's contents.
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        guard let json = mc_cson_to_json(String(decoding: data, as: UTF8.self)) else { throw Failure.notCSON }
-        defer { mc_string_free(json) }
-        return try JSONDecoder().decode(type, from: Data(String(cString: json).utf8))
+        guard let json = rustString(mc_cson_to_json(String(decoding: data, as: UTF8.self))) else { throw Failure.notCSON }
+        return try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 }

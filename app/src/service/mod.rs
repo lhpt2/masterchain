@@ -10,7 +10,7 @@ pub(crate) use gfx::*;
 pub(crate) use plugins::*;
 use crate::control::{read_message, socket_path, write_message};
 use crate::engine::{Device, Engine};
-use crate::model::{parse_pair, write_config, write_file, Folders, Model, State};
+use crate::model::{parse_pair, write_file, Folders, Model, State};
 use masterchain_core::scene::OutputTarget;
 use crate::pipewire::VirtualSink;
 use crate::theme::Appearance;
@@ -545,7 +545,7 @@ impl Service {
         self.pull_plugin_values();
         self.pull_plugin_states();
         self.save_due = None;
-        if let Err(e) = write_config(&self.folders.settings, &self.full_scene()) {
+        if let Err(e) = write_file(&self.folders.settings, &self.full_scene()) {
             self.message = Some(format!("The setup couldn't be saved: {e}"));
             self.revision += 1;
         }

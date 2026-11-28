@@ -63,10 +63,17 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
 /// isn't CSON (none, JSON of an earlier version, broken): written anew.
 pub fn cson_update_from_text(original: &str, text: &str) -> Result<String, Error> {
     let value: Opaque = from_str(text)?;
-    if original.trim().is_empty() || original.trim_start().starts_with('{') || cson_edit::parse(original).is_err() {
-        return to_cson(&value);
+    cson_file(Some(original), &value)
+}
+
+/// A file's text for a value, as MasterChain writes its files: into the file as it is when it
+/// is CSON (only what differs changes; comments, layout and what this version doesn't know
+/// stay), else (none, JSON of an earlier version, broken) as a new CSON file.
+pub fn cson_file<T: Serialize + ?Sized>(original: Option<&str>, value: &T) -> Result<String, Error> {
+    match original {
+        Some(o) if !o.trim().is_empty() && !o.trim_start().starts_with('{') && cson_edit::parse(o).is_ok() => update(o, value),
+        _ => to_cson(value),
     }
-    update(original, &value)
 }
 
 /// A CSON (or JSON) file's text as JSON, for the macOS app's decoders.

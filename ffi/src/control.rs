@@ -3,11 +3,11 @@
 //! in and sends out (it owns the MIDI ports), learned MIDI controls, and feedback from the app's
 //! state.
 
-use crate::guarded;
+use crate::{guarded, returned, text_of};
 use masterchain_core::control::{self, MidiBinding, State};
 use masterchain_core::json;
 use masterchain_core::osc::{self, Config};
-use std::ffi::{c_char, c_void, CStr, CString};
+use std::ffi::{c_char, c_void, CString};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -37,14 +37,6 @@ struct Osc {
 pub struct McControl {
     shared: Arc<Mutex<Shared>>,
     osc: Option<Osc>,
-}
-
-fn returned(text: String) -> *mut c_char {
-    CString::new(text.replace('\0', "")).map_or(std::ptr::null_mut(), |c| c.into_raw())
-}
-
-unsafe fn text_of(text: *const c_char) -> Option<String> {
-    (!text.is_null()).then(|| CStr::from_ptr(text).to_string_lossy().into_owned())
 }
 
 /// A remote control with a pattern config (`.ReaperOSC` text; null: MasterChain's default; a
@@ -354,6 +346,7 @@ pub extern "C" fn mc_control_default_config() -> *mut c_char {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::CStr;
     use std::sync::mpsc;
 
     fn take(p: *mut c_char) -> Option<String> {

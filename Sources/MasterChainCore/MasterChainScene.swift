@@ -210,8 +210,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     }
 
     public static func fileName(for name: String) -> String {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines).map { "/:\\\\".contains($0) ? "-" : $0 }
-        let base = String(cleaned).isEmpty ? "Scene" : String(cleaned)
-        return base + "." + fileExtension
+        safeFileName(name, fallback: "Scene", extension: fileExtension)
     }
 }

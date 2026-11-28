@@ -15,6 +15,17 @@ import MasterChainRust
 /// monitored input).
 public enum Reaper {
     public static let chainExtension = "RfxChain"
+
+    /// REAPER's resource folder: ~/Library/Application Support/REAPER.
+    public static var resourceFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REAPER", isDirectory: true)
+    }
+
+    /// A folder in REAPER's resource folder (FXChains, presets, Effects, TrackTemplates, OSC …),
+    /// if REAPER is installed.
+    public static func folder(_ name: String) -> URL? {
+        FileManager.default.fileExists(atPath: resourceFolder.path) ? resourceFolder.appendingPathComponent(name, isDirectory: true) : nil
+    }
     public static let trackTemplateExtension = "RTrackTemplate"
     public static let projectExtension = "RPP"
     /// Where the built-in EQ lives under REAPER's `Effects` folder.
@@ -38,12 +49,12 @@ public enum Reaper {
     /// An `.RfxChain` file's text for a chain.
     public static func rfx(for chain: ChainPreset) -> String? {
         guard let json = try? JSONEncoder().encode(chain) else { return nil }
-        return taken(mc_reaper_chain_to_rfx(String(decoding: json, as: UTF8.self)))
+        return rustString(mc_reaper_chain_to_rfx(String(decoding: json, as: UTF8.self)))
     }
 
     /// A chain from an `.RfxChain` file's text (or a track's FX chain).
     public static func chain(fromRfx text: String, name: String) -> ImportedChain? {
-        guard let json = taken(mc_reaper_rfx_to_chain(text, name)) else { return nil }
+        guard let json = rustString(mc_reaper_rfx_to_chain(text, name)) else { return nil }
         guard var imported = try? JSONDecoder().decode(ImportedChain.self, from: Data(json.utf8)) else { return nil }
         imported.skipped += imported.chain.skippedSlots
         return imported
@@ -52,30 +63,29 @@ public enum Reaper {
     /// The input mixer as a track template, or a whole project.
     public static func tracks(for mixer: MasterChainScene.Mixer, project: Bool) -> String? {
         guard let json = try? JSONEncoder().encode(mixer) else { return nil }
-        return taken(mc_reaper_mixer_to_tracks(String(decoding: json, as: UTF8.self), project))
+        return rustString(mc_reaper_mixer_to_tracks(String(decoding: json, as: UTF8.self), project))
     }
 
     /// A track template or project as an input mixer; tracks outside folders form a mix named
     /// `name`.
     public static func mixer(fromTracks text: String, name: String) -> ImportedMixer? {
-        guard let json = taken(mc_reaper_tracks_to_mixer(text, name)) else { return nil }
+        guard let json = rustString(mc_reaper_tracks_to_mixer(text, name)) else { return nil }
         return try? JSONDecoder().decode(ImportedMixer.self, from: Data(json.utf8))
     }
 
     /// A file name for a chain name: characters not allowed in file names are replaced.
     public static func chainFileName(for name: String) -> String {
-        let cleaned = String(name.trimmingCharacters(in: .whitespacesAndNewlines).map { "/:\\".contains($0) ? "-" : $0 })
-        return (cleaned.isEmpty ? "Chain" : cleaned) + "." + chainExtension
+        safeFileName(name, fallback: "Chain", extension: chainExtension)
     }
 
     /// The built-in EQ as a JSFX, for REAPER's `Effects/MasterChain/10-band EQ`.
-    public static var eqJSFX: String { taken(mc_reaper_eq_jsfx()) ?? "" }
+    public static var eqJSFX: String { rustString(mc_reaper_eq_jsfx()) ?? "" }
 
     /// The gain staging as a JSFX, for REAPER's `Effects/MasterChain/Gain`: an effect's input
     /// and output gain are this plugin before and after it in a chain file, so REAPER plays the
     /// chain as MasterChain does.
     public static let gainJSFXPath = "MasterChain/Gain"
-    public static var gainJSFX: String { taken(mc_reaper_gain_jsfx()) ?? "" }
+    public static var gainJSFX: String { rustString(mc_reaper_gain_jsfx()) ?? "" }
 
     // MARK: Presets (REAPER's presets/js-….ini)
 
@@ -94,62 +104,67 @@ public enum Reaper {
         }
     }
 
+    /// A preset as its values cross to the Rust foundation (JSON).
     private struct PresetValues: Codable {
         var name: String
         var sliders: [String: Double]?
         var data: String?
+
+        init(_ preset: Preset) {
+            name = preset.name
+            sliders = Dictionary(uniqueKeysWithValues: preset.sliders.map { (String($0.key), $0.value) })
+            data = preset.data.isEmpty ? nil : preset.data.base64EncodedString()
+        }
+
+        var preset: Preset {
+            Preset(name: name,
+                   sliders: Dictionary(uniqueKeysWithValues: (sliders ?? [:]).compactMap { key, v in Int(key).map { ($0, v) } }),
+                   data: data.flatMap { Data(base64Encoded: $0) } ?? Data())
+        }
     }
 
     /// The presets in a preset file's text.
     public static func presets(fromINI text: String) -> [Preset] {
-        guard let json = taken(mc_reaper_presets_read(text)),
+        guard let json = rustString(mc_reaper_presets_read(text)),
               let values = try? JSONDecoder().decode([PresetValues].self, from: Data(json.utf8)) else { return [] }
         return values.map { value in
-            Preset(name: value.name,
-                   sliders: Dictionary(uniqueKeysWithValues: (value.sliders ?? [:]).compactMap { key, v in Int(key).map { ($0, v) } }),
-                   data: value.data.flatMap { Data(base64Encoded: $0) } ?? Data())
+            value.preset
         }
     }
 
     /// A preset file's text for presets.
     public static func ini(for presets: [Preset]) -> String {
         let values = presets.map { preset in
-            PresetValues(name: preset.name,
-                         sliders: Dictionary(uniqueKeysWithValues: preset.sliders.map { (String($0.key), $0.value) }),
-                         data: preset.data.isEmpty ? nil : preset.data.base64EncodedString())
+            PresetValues(preset)
         }
         guard let json = try? JSONEncoder().encode(values) else { return "" }
-        return taken(mc_reaper_presets_write(String(decoding: json, as: UTF8.self))) ?? ""
+        return rustString(mc_reaper_presets_write(String(decoding: json, as: UTF8.self))) ?? ""
     }
 
     /// A preset library (`.rpl`, as REAPER exports and imports them) with all of its presets'
     /// data: its name and presets; nil if the text isn't one.
     public static func presets(fromLibrary text: String) -> (name: String, presets: [Preset])? {
         struct Library: Decodable { var name: String; var presets: [PresetValues] }
-        guard let json = taken(mc_rpl_read_presets(text)),
+        guard let json = rustString(mc_rpl_read_presets(text)),
               let library = try? JSONDecoder().decode(Library.self, from: Data(json.utf8)) else { return nil }
         return (library.name, library.presets.map { value in
-            Preset(name: value.name,
-                   sliders: Dictionary(uniqueKeysWithValues: (value.sliders ?? [:]).compactMap { key, v in Int(key).map { ($0, v) } }),
-                   data: value.data.flatMap { Data(base64Encoded: $0) } ?? Data())
+            value.preset
         })
     }
 
     /// A preset library's file text, named `name` (REAPER: "JS: loser/3BandEQ"), for presets.
     public static func library(named name: String, presets: [Preset]) -> String {
         let values = presets.map { preset in
-            PresetValues(name: preset.name,
-                         sliders: Dictionary(uniqueKeysWithValues: preset.sliders.map { (String($0.key), $0.value) }),
-                         data: preset.data.isEmpty ? nil : preset.data.base64EncodedString())
+            PresetValues(preset)
         }
         guard let json = try? JSONEncoder().encode(values) else { return "" }
-        return taken(mc_rpl_write_presets(name, String(decoding: json, as: UTF8.self))) ?? ""
+        return rustString(mc_rpl_write_presets(name, String(decoding: json, as: UTF8.self))) ?? ""
     }
 
     /// The name of a JSFX's preset file (`loser/3BandEQ` → `js-loser_3BandEQ.ini`), for its
     /// path under REAPER's Effects folder or a full path.
     public static func presetFileName(forJSFX path: String) -> String {
-        taken(mc_reaper_presets_file_name(path)) ?? "js-preset.ini"
+        rustString(mc_reaper_presets_file_name(path)) ?? "js-preset.ini"
     }
 
     /// The presets of a preset file (none if it doesn't exist).
@@ -198,9 +213,4 @@ public enum Reaper {
         return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? state
     }
 
-    private static func taken(_ text: UnsafeMutablePointer<CChar>?) -> String? {
-        guard let text else { return nil }
-        defer { mc_string_free(text) }
-        return String(cString: text)
-    }
 }

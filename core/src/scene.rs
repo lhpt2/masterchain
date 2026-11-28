@@ -100,8 +100,7 @@ pub fn overlay_settings(current: &Opaque, scene: &Opaque) -> Opaque {
 
 impl Scene {
     pub fn file_name(name: &str) -> String {
-        let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
-        format!("{}.{}", if cleaned.is_empty() { "Scene" } else { &cleaned }, FILE_EXTENSION)
+        crate::rpl::file_name(name, "Scene", FILE_EXTENSION)
     }
 
     /// Effects left out when reading (kinds this version doesn't know), over all chains.

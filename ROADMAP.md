@@ -7,12 +7,12 @@
   mixer below. Idea: one workspace where every strip can unfold into its plugin column (the
   overview's column = a strip's FX list made large), saved views ("All mixes", "Channel strip")
   as layouts of that workspace, the overlay as a mode of it.
-- **Configuration files people can read and edit: what's left** – scenes and learned MIDI
-  controls are CSON on both systems, chains and presets REAPER's formats. Open: the Mac's
-  settings, rules, overview views, interface combinations and window states out of UserDefaults
-  into CSON files (as Linux has `settings.cson`, `current.cson`); comments kept when the Mac
-  writes a CSON file again (now written anew); readable keys and units in the names
-  (`volume_db`), effect parameters by name.
+- **Configuration files people can read and edit: what's left** – settings, scenes and learned
+  MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
+  Open: the Mac's `settings.cson` split like Linux's (settings / current setup), and its stored
+  values readable in themselves (today the app's own keys, e.g. `pairVolumesByDevice`; units in
+  the names, `volume_db`; effect parameters by name); hand edits while running take effect for
+  what the app reads live, the rest at the next launch.
 - **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
   tracks (`core/src/reaper.rs`). Open:
   - checked in REAPER itself: that it skips the `<MASTERCHAIN` blocks and takes `WET` and the AU

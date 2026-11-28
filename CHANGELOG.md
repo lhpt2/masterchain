@@ -11,7 +11,11 @@ version uses too.
 
 ## Unreleased
 
-- MasterChain's files are CSON (readable, editable by hand, comments kept on Linux): scenes
+- MasterChain's files are CSON – readable, editable by hand; comments and layout stay when
+  MasterChain writes a file again (only what changed changes): on the Mac now
+  `settings.cson` in ~/Library/Application Support/MasterChain with all settings and the state
+  (chains, mixes, rules, windows …; read at launch, written a moment after each change, read
+  again when edited from outside – UserDefaults is only the app's working copy), scenes
   (`.mcscene`, the settings export too) on the Mac and on Linux, the learned MIDI controls
   (`MIDI controls.cson`). Written by the Rust foundation; the Mac's values cross to it as JSON.
   JSON scenes of earlier versions still load. Files for REAPER stay in REAPER's formats.

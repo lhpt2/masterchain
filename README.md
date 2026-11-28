@@ -318,6 +318,15 @@ The same works with `open "masterchain://scene?name=Live"` or
 Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
 Alfred.
 
+### Settings file
+
+All settings and the state (chains, mixes, rules, windows …) are in
+`~/Library/Application Support/MasterChain/settings.cson`, a CSON file to read and edit by hand:
+it is read at launch, written a moment after each change – updated in place, so your comments and
+layout stay – and read again when you save it in an editor (what MasterChain reads live takes effect
+at once, the rest at the next launch). Values MasterChain keeps as data appear as themselves
+(listed under `jsonData`). Scenes and the learned MIDI controls are CSON files too.
+
 ### Remote control: OSC and MIDI
 
 Settings → Remote control. **OSC** uses REAPER's addresses and pattern files (`.ReaperOSC`), so

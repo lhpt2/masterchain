@@ -5,7 +5,13 @@ import SwiftUI
 @main
 struct MasterChainApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = RouterModel()
+    @State private var model: RouterModel
+
+    init() {
+        // The settings file first: everything after reads the settings from it.
+        SettingsFile.start()
+        _model = State(initialValue: RouterModel())
+    }
 
     var body: some Scene {
         MenuBarExtra {

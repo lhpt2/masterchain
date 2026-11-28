@@ -229,6 +229,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn odd_keys_survive_cson() {
+        let json = r##"{"pairVolumesByDevice": {"AppleUSBAudioEngine:Focusrite:Scarlett 4i4 USB:1:1,2": [1], "a.b c": {"x": "#no comment"}}, "": 1, "k\"q": true}"##;
+        let cson = cson_update_from_text("", json).unwrap();
+        let back: Opaque = from_str(&cson).unwrap();
+        let want: Opaque = from_str(json).unwrap();
+        assert_eq!(back, want, "{cson}");
+    }
+
+    #[test]
     fn cson_files_keep_their_comments() {
         let original = "# my scene\nname: \"Live\"\nmixer: {\n  x: 1\n}\n";
         let text = cson_update_from_text(original, "{\"name\": \"Stage\", \"routes\": [1]}").unwrap();

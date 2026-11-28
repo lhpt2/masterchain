@@ -33,6 +33,16 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
 fn mixer(app: &mut App, ui: &mut egui::Ui) {
     let now = app.now();
     ui.horizontal(|ui| {
+        ui.label(RichText::new("Layout").color(secondary(ui)));
+        egui::ComboBox::from_id_salt("layout").selected_text(app.layout).show_ui(ui, |ui| {
+            for name in LAYOUTS {
+                if ui.selectable_label(app.layout == name, name).clicked() { apply_layout(app, name); }
+            }
+            ui.separator();
+            let _ = ui.button("Save current layout…");
+            let _ = ui.button("As overlay (over everything)");
+        }).response.on_hover_text("Layouts of the workspace: which strips are unfolded into their plugin column (the overview's views)");
+        ui.separator();
         if ui.button("＋ New mix").clicked() { app.model.add_mix(); }
         ui.menu_button(format!("\u{e44a} MasterChain devices: 4 of 4"), |ui| {
             for d in 1..=4 { let _ = ui.button(format!("Rename “MasterChain Tab {d}”…")); }
@@ -95,6 +105,35 @@ fn mix_group(app: &mut App, ui: &mut egui::Ui, id: Id, height: f32, now: f64) {
     });
 }
 
+/// The layouts of the one workspace (the overview's views become these).
+pub const LAYOUTS: [&str; 4] = ["Mixer", "All mixes open", "Vocal channel open", "Outputs open"];
+
+pub fn apply_layout(app: &mut App, name: &'static str) {
+    app.layout = name;
+    app.expanded.clear();
+    match name {
+        "All mixes open" => { for m in &app.model.mixes { app.expanded.insert(m.id); } }
+        "Vocal channel open" => {
+            if let Some(s) = app.model.mixes.iter().flat_map(|m| &m.sources).find(|s| s.kind == SourceKind::Input(0)) { app.expanded.insert(s.id); }
+            if let Some(m) = app.model.mixes.iter().find(|m| m.name == "Recording") { app.expanded.insert(m.id); app.model.docked_mix = Some(m.id); }
+        }
+        "Outputs open" => { app.model.mixer_shows_outputs = true; for p in 0..2 { app.expanded.insert(crate::app::PAIR_KEY + p); } }
+        _ => {}
+    }
+}
+
+/// The strip's unfold button: its effects as a plugin column (wider), or back.
+fn unfold_button(app: &mut App, ui: &mut egui::Ui, strip: u64) {
+    let open = app.expanded.contains(&strip);
+    if ui.add(egui::Button::new(RichText::new(if open { "\u{e546} Fold" } else { "\u{e546} Unfold" }).small()).corner_radius(10.0))
+        .on_hover_text(if open { "Fold the plugin column back into the strip" } else { "Unfold the strip into its plugin column: the effects' interfaces, here in the strip" })
+        .clicked()
+    {
+        if open { app.expanded.remove(&strip); } else { app.expanded.insert(strip); }
+        app.layout = "Custom";
+    }
+}
+
 fn fx_list(app: &mut App, ui: &mut egui::Ui, key: ChainKey, width: f32) {
     let bypassed = *app.model.chain_bypassed.get(&key).unwrap_or(&false);
     ui.horizontal(|ui| {
@@ -120,6 +159,33 @@ fn fx_list(app: &mut App, ui: &mut egui::Ui, key: ChainKey, width: f32) {
         });
     });
     let slots: Vec<(Id, String, bool, bool, bool)> = app.model.chain(key).iter().map(|s| (s.id, s.name(), s.bypassed, s.has_interface(), s.shows_view)).collect();
+    if width > 300.0 {
+        // unfolded: the plugin column – each effect with its interface, side by side
+        ui.horizontal_wrapped(|ui| {
+            let card = (width - 18.0) / 2.0;
+            for (sid, name, bypassed, _, _) in &slots {
+                crate::theme::glass(ui, 10.0, 5.0, |ui| {
+                    ui.set_width(card - 10.0);
+                    ui.horizontal(|ui| {
+                        if widgets::power(ui, !*bypassed, "Click to bypass this effect.") { if let Some(s) = app.model.slot_mut(key, *sid) { s.bypassed = !s.bypassed; } }
+                        if ui.add(egui::Label::new(RichText::new(name).strong()).truncate().sense(egui::Sense::click())).clicked() { app.show_effects(key, Some(*sid)); }
+                    });
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(card - 10.0, 120.0), egui::Sense::hover());
+                    plugin_preview(ui, r, *sid, *bypassed);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("In 0.0").small().color(secondary(ui)));
+                        ui.label(RichText::new("Wet 100 %").small().color(secondary(ui)));
+                        ui.label(RichText::new("Out 0.0").small().color(secondary(ui)));
+                    });
+                });
+            }
+            if ui.add(egui::Button::new(RichText::new("\u{e3d6}\nAdd an effect").color(secondary(ui))).min_size(Vec2::new(card - 6.0, 150.0)).corner_radius(10.0)).clicked() {
+                app.show_effects(key, None);
+                app.browser_open = true;
+            }
+        });
+        return;
+    }
     for (sid, name, bypassed, has_view, shows) in slots {
         egui::Frame::new().fill(ui.visuals().widgets.inactive.bg_fill).corner_radius(4.0).inner_margin(2.0).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -143,8 +209,10 @@ fn fx_list(app: &mut App, ui: &mut egui::Ui, key: ChainKey, width: f32) {
                     });
                 }
             });
-            if has_view && shows {
-                let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), egui::Sense::hover());
+            if has_view && (shows || width > 300.0) {
+                // unfolded: the plugin's interface large (the overview's column, in the strip)
+                let height = if width > 300.0 { 150.0 } else { 36.0 };
+                let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), egui::Sense::hover());
                 plugin_preview(ui, r, sid, bypassed);
             }
         });
@@ -168,7 +236,7 @@ pub fn plugin_preview(ui: &egui::Ui, rect: egui::Rect, seed: Id, dim: bool) {
 }
 
 fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &SourceKind, tint: Option<Color32>, height: f32, now: f64) {
-    let width = 170.0;
+    let width = if app.expanded.contains(&sid) { 430.0 } else { 170.0 };
     let name = app.model.source_name(kind);
     let chain = app.model.source_chain(sid);
     strip_frame(ui, tint, width, height, |ui| {
@@ -198,8 +266,9 @@ fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &Sourc
                 if inv { app.model.inverted.push(sid) } else { app.model.inverted.retain(|i| *i != sid) }
             }
         });
+        unfold_button(app, ui, sid);
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
-        ui.allocate_ui(Vec2::new(width, (fx_height - 90.0).max(30.0)), |ui| {
+        ui.allocate_ui(Vec2::new(width, (fx_height - 115.0).max(30.0)), |ui| {
             egui::ScrollArea::vertical().id_salt(("src-fx", mix, sid)).show(ui, |ui| fx_list(app, ui, chain, width));
         });
         let (l, r) = (app.model.level(sid, now), app.model.level(sid + 7, now));
@@ -254,7 +323,7 @@ fn add_source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, empty: bool, heig
 }
 
 fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, height: f32, now: f64) {
-    let width = 170.0;
+    let width = if app.expanded.contains(&id) { 430.0 } else { 170.0 };
     let key = ChainKey::Mix(id);
     let plays_else = app.model.plays_everything_else(id);
     let arrives = app.model.new_app_mixes.contains(&id);
@@ -277,8 +346,9 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
             }
             ui.menu_button("\u{e1fe}", |ui| mix_menu(app, ui, id));
         });
+        unfold_button(app, ui, id);
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
-        ui.allocate_ui(Vec2::new(width, (fx_height - 70.0).max(30.0)), |ui| {
+        ui.allocate_ui(Vec2::new(width, (fx_height - 95.0).max(30.0)), |ui| {
             egui::ScrollArea::vertical().id_salt(("mix-fx", id)).show(ui, |ui| fx_list(app, ui, key, width));
         });
         let show_loud = app.model.mixer_shows_loudness;
@@ -340,7 +410,7 @@ fn mix_menu(app: &mut App, ui: &mut egui::Ui, id: Id) {
 }
 
 fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now: f64) {
-    let width = 150.0;
+    let width = if app.expanded.contains(&(crate::app::PAIR_KEY + pair as u64)) { 430.0 } else { 150.0 };
     let tint = rgb(app.model.pair_color(pair));
     let key = ChainKey::Pair(pair);
     strip_frame(ui, tint, width, height, |ui| {
@@ -348,8 +418,9 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
         ui.horizontal(|ui| { widgets::color_dot(ui, tint); ui.label(RichText::new(app.model.pair_title(pair)).strong()); }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
         let plays: Vec<String> = app.model.mixes_on_pair(pair).iter().map(|m| app.model.mix_name(*m)).collect();
         ui.label(RichText::new(if plays.is_empty() { "Nothing".into() } else { plays.join(", ") }).small().color(secondary(ui)));
+        unfold_button(app, ui, crate::app::PAIR_KEY + pair as u64);
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
-        ui.allocate_ui(Vec2::new(width, (fx_height - 60.0).max(30.0)), |ui| {
+        ui.allocate_ui(Vec2::new(width, (fx_height - 85.0).max(30.0)), |ui| {
             egui::ScrollArea::vertical().id_salt(("out-fx", pair)).show(ui, |ui| fx_list(app, ui, key, width));
         });
         let p = &mut app.model.pairs[pair];

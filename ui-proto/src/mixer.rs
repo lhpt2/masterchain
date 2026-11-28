@@ -186,7 +186,7 @@ fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &Sourc
         });
         // input gain and polarity
         let mut gain = *app.model.source_input_gain.get(&sid).unwrap_or(&0.0);
-        ui.horizontal(|ui| {
+        widgets::centered_row(ui, |ui| {
             ui.label(RichText::new("Gain").small().strong().color(secondary(ui)));
             ui.label(RichText::new(format!("{gain:+.1} dB")).small());
             if widgets::knob(ui, &mut gain, -24.0, 24.0, 0.0, 22.0).on_hover_text("Input gain before the effect chain (double-click the knob: 0 dB)").changed() {
@@ -205,7 +205,7 @@ fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &Sourc
         let src = app.model.mixes.iter_mut().find(|m| m.id == mix).and_then(|m| m.sources.iter_mut().find(|s| s.id == sid));
         if let Some(src) = src {
             widgets::pan(ui, &mut src.pan, kind.is_stereo(), width - 20.0);
-            ui.horizontal(|ui| {
+            widgets::centered_row(ui, |ui| {
                 if widgets::letter_button(ui, "M", src.muted, Color32::from_rgb(230, 120, 60), if src.muted { "Muted – click to hear it" } else { "Mute" }) { src.muted = !src.muted; }
                 if widgets::letter_button(ui, "S", src.solo, Color32::from_rgb(230, 210, 60), "Solo in this mix: it plays only its soloed sources") { src.solo = !src.solo; }
                 ui.toggle_value(&mut src.linked, "\u{e2e2}").on_hover_text("Link the fader with this source's linked faders in the other mixes");
@@ -259,14 +259,14 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
     let arrives = app.model.new_app_mixes.contains(&id);
     strip_frame(ui, tint, width, height, |ui| {
         ui.label(RichText::new(if plays_else { "\u{e560}" } else { "\u{e228}" }).size(24.0)).on_hover_text("Drag onto another mix to put it there");
-        let name_resp = ui.horizontal(|ui| {
+        let name_resp = widgets::centered_row(ui, |ui| {
             widgets::color_dot(ui, tint);
             if let Some(m) = app.model.mix_mut(id) {
                 ui.add(egui::TextEdit::singleline(&mut m.name).hint_text("Mix").desired_width(110.0));
             }
         }).response;
         name_resp.context_menu(|ui| mix_menu(app, ui, id));
-        ui.horizontal(|ui| {
+        widgets::centered_row(ui, |ui| {
             if arrives { ui.label("\u{e010}").on_hover_text("Applications that start playing without a rule arrive here"); }
             if plays_else { ui.label("\u{e560}").on_hover_text(EVERYTHING_ELSE_HELP); }
             let docked = app.model.docked_mix == Some(id);
@@ -283,7 +283,7 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
         let show_loud = app.model.mixer_shows_loudness;
         if let Some(m) = app.model.mixes.iter_mut().find(|m| m.id == id) {
             widgets::pan(ui, &mut m.pan, true, width - 20.0);
-            ui.horizontal(|ui| {
+            widgets::centered_row(ui, |ui| {
                 if widgets::letter_button(ui, "M", m.muted, Color32::from_rgb(230, 120, 60), "Mute") { m.muted = !m.muted; }
                 if widgets::letter_button(ui, "S", m.solo, Color32::from_rgb(230, 210, 60), "Solo: only the soloed mixes play") { m.solo = !m.solo; }
             });
@@ -344,7 +344,7 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
     let key = ChainKey::Pair(pair);
     strip_frame(ui, tint, width, height, |ui| {
         ui.label(RichText::new("\u{e44a}").size(24.0));
-        ui.horizontal(|ui| { widgets::color_dot(ui, tint); ui.label(RichText::new(app.model.pair_title(pair)).strong()); }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
+        widgets::centered_row(ui, |ui| { widgets::color_dot(ui, tint); ui.label(RichText::new(app.model.pair_title(pair)).strong()); }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
         let plays: Vec<String> = app.model.mixes_on_pair(pair).iter().map(|m| app.model.mix_name(*m)).collect();
         ui.label(RichText::new(if plays.is_empty() { "Nothing".into() } else { plays.join(", ") }).small().color(secondary(ui)));
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
@@ -355,7 +355,7 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
         if p.safety_muted && ui.button(RichText::new("\u{e3de} Safety mute").color(Color32::RED)).on_hover_text("Muted for safety: the level went far too high. Click to let these outputs play again.").clicked() {
             p.safety_muted = false;
         }
-        ui.horizontal(|ui| {
+        widgets::centered_row(ui, |ui| {
             if widgets::letter_button(ui, "M", p.muted, Color32::from_rgb(230, 120, 60), "Mute") { p.muted = !p.muted; }
             ui.toggle_value(&mut p.mono, "Mono").on_hover_text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is");
         });

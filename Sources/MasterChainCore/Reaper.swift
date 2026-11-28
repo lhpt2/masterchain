@@ -77,6 +77,73 @@ public enum Reaper {
     public static let gainJSFXPath = "MasterChain/Gain"
     public static var gainJSFX: String { taken(mc_reaper_gain_jsfx()) ?? "" }
 
+    // MARK: Presets (REAPER's presets/js-….ini)
+
+    /// A JSFX preset as REAPER's preset files hold it: slider values and the plugin's own data.
+    public struct Preset: Equatable, Sendable {
+        public var name: String
+        /// Slider index (0-based) → value.
+        public var sliders: [Int: Double]
+        /// The plugin's own data (`@serialize`).
+        public var data: Data
+
+        public init(name: String, sliders: [Int: Double], data: Data = Data()) {
+            self.name = name
+            self.sliders = sliders
+            self.data = data
+        }
+    }
+
+    private struct PresetValues: Codable {
+        var name: String
+        var sliders: [String: Double]?
+        var data: String?
+    }
+
+    /// The presets in a preset file's text.
+    public static func presets(fromINI text: String) -> [Preset] {
+        guard let json = taken(mc_reaper_presets_read(text)),
+              let values = try? JSONDecoder().decode([PresetValues].self, from: Data(json.utf8)) else { return [] }
+        return values.map { value in
+            Preset(name: value.name,
+                   sliders: Dictionary(uniqueKeysWithValues: (value.sliders ?? [:]).compactMap { key, v in Int(key).map { ($0, v) } }),
+                   data: value.data.flatMap { Data(base64Encoded: $0) } ?? Data())
+        }
+    }
+
+    /// A preset file's text for presets.
+    public static func ini(for presets: [Preset]) -> String {
+        let values = presets.map { preset in
+            PresetValues(name: preset.name,
+                         sliders: Dictionary(uniqueKeysWithValues: preset.sliders.map { (String($0.key), $0.value) }),
+                         data: preset.data.isEmpty ? nil : preset.data.base64EncodedString())
+        }
+        guard let json = try? JSONEncoder().encode(values) else { return "" }
+        return taken(mc_reaper_presets_write(String(decoding: json, as: UTF8.self))) ?? ""
+    }
+
+    /// The name of a JSFX's preset file (`loser/3BandEQ` → `js-loser_3BandEQ.ini`), for its
+    /// path under REAPER's Effects folder or a full path.
+    public static func presetFileName(forJSFX path: String) -> String {
+        taken(mc_reaper_presets_file_name(path)) ?? "js-preset.ini"
+    }
+
+    /// The presets of a preset file (none if it doesn't exist).
+    public static func loadPresets(_ url: URL) -> [Preset] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return presets(fromINI: String(decoding: data, as: UTF8.self))
+    }
+
+    /// Writes a preset file (no presets: the file goes).
+    public static func savePresets(_ presets: [Preset], to url: URL) throws {
+        guard !presets.isEmpty else {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(ini(for: presets).utf8).write(to: url, options: .atomic)
+    }
+
     /// A JSFX path as a chain from REAPER names it (relative to its `Effects` folder), found in
     /// one of `folders`; the path as it is if it is absolute or isn't found.
     public static func resolveJSFX(_ path: String, in folders: [String]) -> String {

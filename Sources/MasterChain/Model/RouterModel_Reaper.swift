@@ -5,9 +5,10 @@ import Foundation
 import MasterChainCore
 import UniformTypeIdentifiers
 
-/// REAPER interoperability: a chain as an `.RfxChain` and back; the input mixer as a track
-/// template or project (mixes as folder tracks, their sources inside) and back – so a live setup
-/// continues in REAPER, and a REAPER mix can be taken over for live use.
+/// REAPER interoperability beyond the chain files (which are REAPER FX chains anyway): the input
+/// mixer as a track template or project (mixes as folder tracks, their sources inside) and back –
+/// so a live setup continues in REAPER, and a REAPER mix can be taken over for live use; and
+/// MasterChain's JSFX in REAPER's Effects folder.
 extension RouterModel {
 
     /// ~/Library/Application Support/REAPER
@@ -18,61 +19,6 @@ extension RouterModel {
     private static func reaperSubfolder(_ name: String) -> URL? {
         let url = reaperFolder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
-    // MARK: Chains
-
-    /// Saves a chain as an `.RfxChain` (in REAPER's FX chains folder, if REAPER is installed).
-    func exportReaperChain(of pair: Int) {
-        guard !chain(for: pair).isEmpty else { return }
-        captureAudioUnitStates()
-        captureJSFXStates()
-        let panel = NSSavePanel()
-        panel.title = String(localized: "Export for REAPER")
-        panel.message = String(localized: "Saves the chain as a REAPER FX chain, e.g. into REAPER's FX chains folder.")
-        panel.nameFieldStringValue = Reaper.chainFileName(for: chainTitle(for: pair).replacingOccurrences(of: " ✱", with: ""))
-        panel.allowedContentTypes = [UTType(filenameExtension: Reaper.chainExtension)].compactMap { $0 }
-        panel.directoryURL = Self.reaperSubfolder("FXChains")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let windows = effectState.saveWindowsWithChains ? viewState.jsfxGraphicsWindows : [:]
-        let preset = reaperReady(ChainPreset(name: url.deletingPathExtension().lastPathComponent, chain: chain(for: pair), profiles: eqProfiles,
-                                             window: { windows[$0]?.windowState }))
-        guard let text = Reaper.rfx(for: preset) else {
-            audioState.errorMessage = String(localized: "The chain could not be exported.")
-            return
-        }
-        do {
-            try Data(text.utf8).write(to: url, options: .atomic)
-            installReaperJSFX(for: [preset])
-        } catch {
-            audioState.errorMessage = error.localizedDescription
-        }
-    }
-
-    /// Loads an `.RfxChain` into a chain, replacing it or appending to it.
-    func importReaperChain(into pair: Int, append: Bool) {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Import from REAPER")
-        panel.message = String(localized: "JSFX, Audio Units and the MasterChain EQ are taken over with their settings; VST plugins are left out.")
-        panel.allowedContentTypes = [UTType(filenameExtension: Reaper.chainExtension)].compactMap { $0 }
-        panel.directoryURL = Self.reaperSubfolder("FXChains")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? Data(contentsOf: url) else { return }
-        let name = url.deletingPathExtension().lastPathComponent
-        guard let imported = Reaper.chain(fromRfx: String(decoding: data, as: UTF8.self), name: name) else {
-            audioState.errorMessage = String(localized: "“\(name)” is no REAPER FX chain MasterChain can read.")
-            return
-        }
-        let preset = fromReaper(imported.chain)
-        let result = preset.instantiate()
-        if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
-        updateChain(for: pair) { chain in
-            chain = append ? chain + result.slots : result.slots
-        }
-        if !append { rememberLoadedChain(preset.name, for: pair) }
-        audioState.errorMessage = reaperNotice(skippedEffects: imported.skipped, skippedTracks: [], slots: result.slots)
     }
 
     // MARK: The mixer
@@ -226,10 +172,13 @@ extension RouterModel {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? Data(text.utf8).write(to: url, options: .atomic)
         }
-        // Your EQ presets next to it: REAPER lists them as the plugin's presets.
-        if usesEQ, let presets = try? Data(contentsOf: JSFXPresets.eqBankURL) {
+        // The EQ's built-in curves next to it, as its factory presets (your own are in the
+        // presets folder, shared when saved in REAPER's).
+        if usesEQ {
+            let bank = RPL.Bank(name: "JS: " + Reaper.eqJSFXPath,
+                                presets: Self.eqFactoryPresets.map { RPL.Preset(name: $0.name, sliders: $0.sliders) })
             let url = effects.appendingPathComponent(Reaper.eqJSFXPath + ".rpl")
-            if (try? Data(contentsOf: url)) != presets { try? presets.write(to: url, options: .atomic) }
+            if RPL.load(url) != bank { try? RPL.save(bank, to: url) }
         }
     }
 

@@ -241,7 +241,7 @@ extension RouterModel {
         guard let slot = locateSlot(slotID)?.slot else { return }
         switch slot.kind {
         case .eq:
-            revealJSFXPresetsFolder()
+            revealPresetsFolder()
         case .jsfx(let path, _):
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         case .audioUnit(let component, _):

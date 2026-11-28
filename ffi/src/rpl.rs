@@ -82,9 +82,13 @@ mod tests {
 
     #[test]
     fn exchange_text_round_trip() {
-        let mut bank = Bank::new("JS: EQ");
-        bank.set(Preset { name: "Warm\tone".into(), sliders: [(0, 3.0), (10, 1.41), (20, -1.5)].into() });
-        bank.set(Preset { name: "Empty".into(), sliders: Default::default() });
+        let bank = Bank {
+            name: "JS: EQ".into(),
+            presets: vec![
+                Preset { name: "Warm\tone".into(), sliders: [(0, 3.0), (10, 1.41), (20, -1.5)].into() },
+                Preset { name: "Empty".into(), sliders: Default::default() },
+            ],
+        };
         let text = encode(&bank);
         assert_eq!(text, "JS: EQ\n0=3 10=1.41 20=-1.5\tWarm one\n\tEmpty");
         let back = decode(&text).unwrap();

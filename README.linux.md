@@ -33,9 +33,10 @@ and Qt windows, aren't supported; the controls are always available as sliders.
 LV2 presets: the ones that come with a plugin and your own, saved as preset bundles in `~/.lv2`
 (where Ardour, Carla and other hosts find them too). They hold control values.
 
-Presets of the 10-band EQ and of JSFX use REAPER's preset libraries (`.rpl`), as on the Mac:
-the presets that come with a JSFX (the `.rpl` next to it) and your own, saved in
-`~/.local/share/masterchain/jsfx_presets` – REAPER can import them.
+Presets of the 10-band EQ and of JSFX are REAPER's, as on the Mac: the presets that come with a
+JSFX (the `.rpl` next to it) and your own in REAPER's preset files (`js-<plugin>.ini`) – in
+REAPER's `~/.config/REAPER/presets` if REAPER is set up, else `~/.local/share/masterchain/presets`;
+both are read.
 
 **Own process** (FX window, per effect; or `masterchain separate <output> <n> on|off`): the
 plugin runs in a process of its own, like REAPER's bridging. If it crashes, only that effect
@@ -48,7 +49,7 @@ FX chains (presets of a whole chain) are chosen, saved, renamed and deleted at t
 window; ✱ marks a chain changed since it was loaded or saved.
 JSFX files are found in `~/.local/share/masterchain/jsfx` and REAPER's `~/.config/REAPER/Effects`.
 
-Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/fx_chains`) use the same files as
+Scenes (`~/.local/share/masterchain/scenes`) and chains (`…/FXChains`, REAPER FX chains) use the same files as
 the macOS app; JSFX paths from a Mac are found again in the JSFX folders by their relative path.
 Audio Units are kept in the files and pass audio through.
 

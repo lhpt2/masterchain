@@ -60,6 +60,10 @@ enum Keys {
     static let rackOpen = "openRacks"
     static let rackPlacement = "rackPlacements"
     static let rackWindowsWithChains = "rackWindowsWithChains"
+    /// Chains saved in REAPER's FX chains folder (else MasterChain's own).
+    static let chainsInReaper = "chainsInReaper"
+    /// Your presets saved in REAPER's presets folder (else MasterChain's own).
+    static let presetsInReaper = "presetsInReaper"
     static let realtimeBufferFrames = "realtimeBufferFrames"
     static let restoreWindowsWithChains = "restoreWindowsWithChains"
     static let routes = "routesByDevice"

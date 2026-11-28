@@ -2,9 +2,9 @@
 //! (`.RfxChain`) – the chain files MasterChain reads and writes now. With the same code the apps
 //! use (`masterchain_core::reaper`), so nothing of a chain is lost.
 //!
-//! Usage: `msfxchain-to-rfxchain [--delete] [--force] <file or folder>…`
-//! Folders: every `.msfxchain` in them. The new file goes next to the old one; an existing
-//! `.RfxChain` of the same name stays unless `--force`; `--delete` moves nothing but removes the
+//! Usage: `msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…`
+//! Folders: every `.msfxchain` in them. The new file goes into `--to` (default: next to the old
+//! one); an existing `.RfxChain` of the same name stays unless `--force`; `--delete` removes the
 //! old file once the new one is written.
 
 use masterchain_core::chain::{ChainPreset, Slot};
@@ -43,8 +43,14 @@ fn files(args: &[PathBuf]) -> Vec<PathBuf> {
     out
 }
 
-fn convert_file(path: &Path, force: bool, delete: bool) -> Result<String, String> {
-    let target = path.with_extension(reaper::CHAIN_EXTENSION);
+fn convert_file(path: &Path, to: Option<&Path>, force: bool, delete: bool) -> Result<String, String> {
+    let target = match to {
+        Some(folder) => {
+            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            folder.join(path.file_name().unwrap_or_default()).with_extension(reaper::CHAIN_EXTENSION)
+        }
+        None => path.with_extension(reaper::CHAIN_EXTENSION),
+    };
     if target.exists() && !force {
         return Ok(format!("kept {} (exists; --force replaces it)", target.display()));
     }
@@ -61,25 +67,28 @@ fn convert_file(path: &Path, force: bool, delete: bool) -> Result<String, String
 fn main() -> ExitCode {
     let mut force = false;
     let mut delete = false;
+    let mut to: Option<PathBuf> = None;
     let mut paths = Vec::new();
-    for arg in std::env::args().skip(1) {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--to" => to = args.next().map(PathBuf::from),
             "--force" => force = true,
             "--delete" => delete = true,
             "-h" | "--help" => {
-                println!("usage: msfxchain-to-rfxchain [--delete] [--force] <file or folder>…");
+                println!("usage: msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…");
                 return ExitCode::SUCCESS;
             }
             _ => paths.push(PathBuf::from(arg)),
         }
     }
     if paths.is_empty() {
-        eprintln!("usage: msfxchain-to-rfxchain [--delete] [--force] <file or folder>…");
+        eprintln!("usage: msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…");
         return ExitCode::FAILURE;
     }
     let mut failed = false;
     for file in files(&paths) {
-        match convert_file(&file, force, delete) {
+        match convert_file(&file, to.as_deref(), force, delete) {
             Ok(message) => println!("{message}"),
             Err(error) => {
                 eprintln!("{}: {error}", file.display());
@@ -125,8 +134,8 @@ mod tests {
         std::fs::write(dir.join("A.msfxchain"), r#"{"name":"A","slots":[]}"#).unwrap();
         std::fs::write(dir.join("other.txt"), "x").unwrap();
         assert_eq!(files(std::slice::from_ref(&dir)), vec![dir.join("A.msfxchain")]);
-        convert_file(&dir.join("A.msfxchain"), false, true).unwrap();
-        assert!(dir.join("A.RfxChain").exists());
+        convert_file(&dir.join("A.msfxchain"), Some(&dir.join("FXChains")), false, true).unwrap();
+        assert!(dir.join("FXChains/A.RfxChain").exists());
         assert!(!dir.join("A.msfxchain").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

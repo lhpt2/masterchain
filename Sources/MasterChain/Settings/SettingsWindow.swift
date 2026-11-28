@@ -174,7 +174,8 @@ struct SettingsEntry: Identifiable {
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
-                                "Save and restore the chain's single view (window, layout)", "At launch (this interface)", "Show chains folder"])
+                                "Save and restore the chain's single view (window, layout)", "At launch (this interface)",
+                                "Save chains in REAPER's FX chains folder", "Save presets in REAPER's presets folder", "Show chains folder", "Show presets folder"])
             + entries(.racks, ["Glass windows", "Minimal title bars", "Reduce graphics load", "Meters refresh", "Plugin graphics at most"])
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
             + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud"])
@@ -233,6 +234,8 @@ extension RouterModel {
             effectState.saveWindowsWithChains = true
             effectState.restoreWindowsWithChains = true
             effectState.rackWindowsWithChains = true
+            effectState.chainsInReaper = false
+            effectState.presetsInReaper = true
         case .racks:
             viewState.glassWindows = false
             minimalTitleBars = false

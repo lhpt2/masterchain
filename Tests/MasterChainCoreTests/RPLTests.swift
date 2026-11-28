@@ -3,21 +3,13 @@ import XCTest
 
 final class RPLTests: XCTestCase {
     func testRoundTrip() {
-        var bank = RPL.Bank(name: "MasterChain 10-band EQ")
-        bank.set(RPL.Preset(name: "Warm", sliders: [0: 3, 1: 2.5, 10: 1.41, 20: -1.5]))
-        bank.set(RPL.Preset(name: "Bass 'n' \"Treble\"", sliders: [0: -12, 9: 12]))
+        let bank = RPL.Bank(name: "MasterChain 10-band EQ", presets: [
+            RPL.Preset(name: "Warm", sliders: [0: 3, 1: 2.5, 10: 1.41, 20: -1.5]),
+            RPL.Preset(name: "Bass 'n' \"Treble\"", sliders: [0: -12, 9: 12]),
+        ])
         let text = RPL.serialize(bank)
         XCTAssertTrue(text.hasPrefix("<REAPER_PRESET_LIBRARY \"MasterChain 10-band EQ\"\n"))
         XCTAssertEqual(RPL.parse(text), bank)
-    }
-
-    func testSetReplacesByNameAndRemove() {
-        var bank = RPL.Bank(name: "b", presets: [RPL.Preset(name: "A", sliders: [0: 1]), RPL.Preset(name: "B", sliders: [:])])
-        bank.set(RPL.Preset(name: "A", sliders: [0: 2]))
-        XCTAssertEqual(bank.presets.map(\.name), ["A", "B"])
-        XCTAssertEqual(bank.presets[0].sliders, [0: 2])
-        bank.remove(named: "A")
-        XCTAssertEqual(bank.presets.map(\.name), ["B"])
     }
 
     func testValuesCrossToRust() {

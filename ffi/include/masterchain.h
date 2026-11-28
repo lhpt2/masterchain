@@ -296,6 +296,17 @@ char *mc_reaper_eq_jsfx(void);
  * output gain are this plugin before and after it in a chain file). */
 char *mc_reaper_gain_jsfx(void);
 
+/* REAPER's preset file of a JSFX (presets/js-….ini) as JSON:
+ * [{"name", "sliders": {index: value}, "data": base64 of the plugin's own data}]. */
+char *mc_reaper_presets_read(const char *text);
+
+/* A JSFX preset file's text for presets (that JSON). */
+char *mc_reaper_presets_write(const char *presets);
+
+/* The name of a JSFX's preset file in REAPER's presets folder ("loser/3BandEQ" →
+ * "js-loser_3BandEQ.ini"; a full path into REAPER's Effects folder works too). */
+char *mc_reaper_presets_file_name(const char *path);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

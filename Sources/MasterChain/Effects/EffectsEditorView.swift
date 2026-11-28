@@ -497,14 +497,6 @@ struct ChainsMenu: View {
                 }
             }
             Divider()
-            // REAPER's FX chains: both ways.
-            Menu("REAPER") {
-                Button("Export as REAPER FX chain…") { model.exportReaperChain(of: pair) }
-                    .disabled(model.chain(for: pair).isEmpty)
-                Button("Import a REAPER FX chain…") { model.importReaperChain(into: pair, append: false) }
-                Button("Append a REAPER FX chain…") { model.importReaperChain(into: pair, append: true) }
-            }
-            Divider()
             // What this pair starts with when the app launches.
             Menu {
                 Button {

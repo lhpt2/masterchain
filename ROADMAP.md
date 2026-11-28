@@ -20,8 +20,8 @@
     in a `<MASTERCHAIN` block;
   - a live link to a running REAPER (a ReaScript or extension that creates the tracks, chains
     and routing, and follows changes – over OSC or a local socket);
-  - plugin presets: REAPER's own preset files (`presets/*.ini`) read and written, so presets
-    saved in either show up in both (JSFX `.rpl` and `.aupreset` already are shared);
+  - Audio Unit and CLAP presets in REAPER's preset files too (Audio Units share `.aupreset`
+    already); a check in REAPER of the preset file names for JSFX with spaces in their path;
   - CLAP on the Mac (branch `feature-clap`), the Linux app's menus for import/export, sends
     instead of hardware outputs for mixes that play into another mix.
 - **Remote control: one command set, several ways in** – today `masterchain://` URLs (scenes,

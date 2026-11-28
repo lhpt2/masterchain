@@ -441,7 +441,6 @@
 "Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain." = "Jeder Effekt wird mit allen Einstellungen, Gain Staging und Dry/Wet gesichert; Bypass und Auto Gain mit der Kette.";
 "At launch (this interface)" = "Beim Start (dieses Interface)";
 "A scene chosen for launch (General) takes precedence." = "Eine für den Start gewählte Szene (Allgemein) hat Vorrang.";
-"Show JSFX presets folder" = "JSFX-Presetordner zeigen";
 "Show Audio Unit presets folder" = "Audio-Unit-Presetordner zeigen";
 "Unlink stereo pairs" = "Stereopaare entkoppeln";
 "Found" = "Gefunden";
@@ -812,18 +811,9 @@
 "Fold the controls away – more room for the interface" = "Die Regler einklappen – mehr Platz für die Oberfläche";
 
 /* REAPER */
-"Export as REAPER FX chain…" = "Als REAPER-FX-Kette exportieren …";
-"Import a REAPER FX chain…" = "REAPER-FX-Kette importieren …";
-"Append a REAPER FX chain…" = "REAPER-FX-Kette anhängen …";
 "Export as track template…" = "Als Spurvorlage exportieren …";
 "Export as project…" = "Als Projekt exportieren …";
 "Import mixes from REAPER…" = "Mixe aus REAPER importieren …";
-"Export for REAPER" = "Für REAPER exportieren";
-"Saves the chain as a REAPER FX chain, e.g. into REAPER's FX chains folder." = "Speichert die Kette als REAPER-FX-Kette, z. B. in REAPERs Ordner für FX-Ketten.";
-"The chain could not be exported." = "Die Kette konnte nicht exportiert werden.";
-"Import from REAPER" = "Aus REAPER importieren";
-"JSFX, Audio Units and the MasterChain EQ are taken over with their settings; VST plugins are left out." = "JSFX, Audio Units und der MasterChain-EQ werden mit ihren Einstellungen übernommen; VST-Plugins entfallen.";
-"“%@” is no REAPER FX chain MasterChain can read." = "„%@“ ist keine REAPER-FX-Kette, die MasterChain lesen kann.";
 "Export the mixes as a REAPER project" = "Die Mixe als REAPER-Projekt exportieren";
 "Export the mixes as a REAPER track template" = "Die Mixe als REAPER-Spurvorlage exportieren";
 "Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels." = "Jeder Mix wird eine Ordnerspur mit seinen Quellen darin; Eingänge des Interfaces werden die Eingänge der Spuren. Programme können so nicht in REAPER spielen – ihre Spuren behalten Effekte und Pegel.";
@@ -838,3 +828,8 @@
 "Not found in your JSFX folders: %@." = "Nicht in deinen JSFX-Ordnern gefunden: %@.";
 "Audio Units not installed here: %@." = "Hier nicht installierte Audio Units: %@.";
 "Tracks without an audio input were left out: %@." = "Spuren ohne Audioeingang wurden ausgelassen: %@.";
+"Save chains in REAPER's FX chains folder" = "Ketten in REAPERs Ordner für FX-Ketten speichern";
+"Save presets in REAPER's presets folder" = "Presets in REAPERs Preset-Ordner speichern";
+"REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's." = "REAPER ist nicht installiert: Ketten und Presets werden in MasterChains Ordnern gespeichert, aufgebaut wie die von REAPER.";
+"Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read." = "Ketten sind immer REAPER-FX-Ketten und Presets REAPERs Preset-Dateien; in REAPERs Ordnern gespeichert, listet REAPER sie und MasterChain die von REAPER. Beide Ordner werden immer gelesen.";
+"Show presets folder" = "Preset-Ordner zeigen";

@@ -13,14 +13,13 @@ import UniformTypeIdentifiers
 
 extension RouterModel {
 #if JSFX
-    // MARK: JSFX presets (RPL, like REAPER)
+    // MARK: JSFX presets (as in REAPER: factory .rpl, your presets in presets/js-….ini)
 
-    /// Factory presets (from the plugin's `.rpl`) and the user's own presets of a JSFX slot.
+    /// Factory presets (from the plugin's `.rpl`) and your own presets of a JSFX slot.
     func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
         _ = viewState.fileRevision
         guard let node = effectState.effectNodes[slotID] as? JSFXNode else { return ([], []) }
-        return (JSFXPresets.load(bankPath: node.info.factoryBankPath),
-                JSFXPresets.load(bankPath: JSFXPresets.userBankPath(forPlugin: node.path)))
+        return (JSFXPresets.load(bankPath: node.info.factoryBankPath), JSFXPresets.userPresets(forPlugin: node.path))
     }
     #endif
 #if JSFX
@@ -46,8 +45,7 @@ extension RouterModel {
         guard let name = Self.askForName(title: String(localized: "Save preset"),
                                          message: String(localized: "Saves the current settings of “\(node.info.name)”."),
                                          defaultName: "") else { return }
-        let bank = JSFXPresets.userBankPath(forPlugin: node.path)
-        if JSFXPresets.load(bankPath: bank).contains(where: { $0.name == name }),
+        if JSFXPresets.userPresets(forPlugin: node.path).contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
         // Store every slider, so the preset is complete even if defaults change – and the
         // plugin's own data (`@serialize`), where plugins like ReEQ keep their settings.
@@ -55,7 +53,7 @@ extension RouterModel {
         for slider in node.info.sliders { sliders[slider.index] = values[slider.index] ?? slider.defaultValue }
         let saved = node.savedState()
         do {
-            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), toBank: bank, bankName: node.info.name)
+            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), forPlugin: node.path)
             viewState.fileRevision += 1 // menus list the presets
         } catch {
             audioState.errorMessage = error.localizedDescription
@@ -68,7 +66,7 @@ extension RouterModel {
         guard let node = effectState.effectNodes[slotID] as? JSFXNode,
               Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
         do {
-            try JSFXPresets.delete(named: preset.name, fromBank: JSFXPresets.userBankPath(forPlugin: node.path))
+            try JSFXPresets.delete(named: preset.name, forPlugin: node.path)
             viewState.fileRevision += 1
         } catch {
             audioState.errorMessage = error.localizedDescription
@@ -76,18 +74,22 @@ extension RouterModel {
     }
     #endif
 
-    // MARK: EQ presets (same RPL format)
+    // MARK: EQ presets (those of its JSFX in REAPER: presets/js-MasterChain_10-band EQ.ini)
 
-    /// Factory presets (the built-in curves) and the user's own presets of the 10-band EQ.
-    func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
-        _ = viewState.fileRevision
-        let factory = EQCurve.allCases.map { curve in
+    /// The built-in curves as presets (the EQ's factory presets; in REAPER the `.rpl` next to
+    /// its JSFX).
+    static var eqFactoryPresets: [JSFXPreset] {
+        EQCurve.allCases.map { curve in
             var profile = EQProfile(name: "")
             profile.gains = curve.gains
             return JSFXPreset(name: curve.localizedName, sliders: EQPresetSliders.sliders(of: profile))
         }
-        let user = RPL.load(JSFXPresets.eqBankURL)?.presets.map { JSFXPreset(name: $0.name, sliders: $0.sliders) } ?? []
-        return (factory, user)
+    }
+
+    /// Factory presets (the built-in curves) and your own presets of the 10-band EQ.
+    func eqPresets() -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+        _ = viewState.fileRevision
+        return (Self.eqFactoryPresets, JSFXPresets.userPresets(forPlugin: JSFXPresets.eqPluginPath))
     }
 
     /// Sets an EQ profile's bands, Qs and preamp from a preset (its name stays).
@@ -101,12 +103,10 @@ extension RouterModel {
         guard let name = Self.askForName(title: String(localized: "Save preset"),
                                          message: String(localized: "Saves the current settings of the 10-band EQ."),
                                          defaultName: "") else { return }
-        var bank = RPL.load(JSFXPresets.eqBankURL) ?? RPL.Bank(name: JSFXPresets.eqBankName)
-        if bank.presets.contains(where: { $0.name == name }),
+        if JSFXPresets.userPresets(forPlugin: JSFXPresets.eqPluginPath).contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
-        bank.set(RPL.Preset(name: name, sliders: EQPresetSliders.sliders(of: profile)))
         do {
-            try RPL.save(bank, to: JSFXPresets.eqBankURL)
+            try JSFXPresets.save(JSFXPreset(name: name, sliders: EQPresetSliders.sliders(of: profile)), forPlugin: JSFXPresets.eqPluginPath)
             viewState.fileRevision += 1
         } catch {
             audioState.errorMessage = error.localizedDescription
@@ -115,18 +115,16 @@ extension RouterModel {
 
     func deleteEQPreset(_ preset: JSFXPreset) {
         guard Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
-        guard var bank = RPL.load(JSFXPresets.eqBankURL) else { return }
-        bank.remove(named: preset.name)
         do {
-            try RPL.save(bank, to: JSFXPresets.eqBankURL)
+            try JSFXPresets.delete(named: preset.name, forPlugin: JSFXPresets.eqPluginPath)
             viewState.fileRevision += 1
         } catch {
             audioState.errorMessage = error.localizedDescription
         }
     }
 
-    func revealJSFXPresetsFolder() {
-        try? FileManager.default.createDirectory(at: JSFXPresets.userFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(JSFXPresets.userFolder)
+    func revealPresetsFolder() {
+        try? FileManager.default.createDirectory(at: JSFXPresets.folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(JSFXPresets.folder)
     }
 }

@@ -62,16 +62,16 @@ final class LoadSaveTests: XCTestCase {
         XCTAssertEqual(Reaper.chain(fromRfx: "just some text", name: "t")?.chain.slots.count, 0)
     }
 
-    // MARK: Presets (REAPER libraries)
+    // MARK: Presets (REAPER's preset files; factory libraries)
 
-    func testPresetLibraryThroughAFile() {
-        var bank = RPL.Bank(name: "MasterChain EQ")
-        bank.set(RPL.Preset(name: "Warm", sliders: [0: 6, 1: 4, 10: -4.5]))
-        bank.set(RPL.Preset(name: "Bright \"air\" – 2", sliders: [9: 3.25]))
-        bank.set(RPL.Preset(name: "Flat", sliders: [:]))
-        let url = folder.appendingPathComponent("Presets/eq.rpl")
+    func testFactoryLibraryThroughAFile() {
+        let bank = RPL.Bank(name: "MasterChain EQ", presets: [
+            RPL.Preset(name: "Warm", sliders: [0: 6, 1: 4, 10: -4.5]),
+            RPL.Preset(name: "Bright \"air\" – 2", sliders: [9: 3.25]),
+            RPL.Preset(name: "Flat", sliders: [:]),
+        ])
+        let url = folder.appendingPathComponent("Effects/eq.rpl")
         XCTAssertNoThrow(try RPL.save(bank, to: url))
-
         let read = RPL.load(url)
         XCTAssertEqual(read?.name, bank.name)
         XCTAssertEqual(read?.presets.map(\.name), bank.presets.map(\.name))
@@ -83,15 +83,16 @@ final class LoadSaveTests: XCTestCase {
         }
     }
 
-    func testPresetReplacedAndRemovedSurviveTheFile() {
-        var bank = RPL.Bank(name: "b", presets: [RPL.Preset(name: "A", sliders: [0: 1]), RPL.Preset(name: "B", sliders: [0: 2])])
-        bank.set(RPL.Preset(name: "A", sliders: [0: 5]))
-        bank.remove(named: "B")
-        let url = folder.appendingPathComponent("b.rpl")
-        XCTAssertNoThrow(try RPL.save(bank, to: url))
-        let read = RPL.load(url)
-        XCTAssertEqual(read?.presets.map(\.name), ["A"])
-        XCTAssertEqual(read?.presets.first?.sliders[0] ?? .nan, 5, accuracy: 1e-6)
+    func testYourPresetsThroughAREAPERPresetFile() throws {
+        let url = folder.appendingPathComponent("presets/" + Reaper.presetFileName(forJSFX: "loser/3BandEQ"))
+        XCTAssertEqual(url.lastPathComponent, "js-loser_3BandEQ.ini")
+        let presets = [Reaper.Preset(name: "A", sliders: [0: 1]), Reaper.Preset(name: "B", sliders: [0: 2], data: Data([0, 1, 255]))]
+        try Reaper.savePresets(presets, to: url)
+        XCTAssertEqual(Reaper.loadPresets(url), presets)
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).hasPrefix("[General]\nNbPresets=2"))
+        // No presets left: the file goes.
+        try Reaper.savePresets([], to: url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
     func testMissingOrForeignPresetFile() throws {
@@ -99,6 +100,7 @@ final class LoadSaveTests: XCTestCase {
         let url = folder.appendingPathComponent("text.rpl")
         try Data("just some text".utf8).write(to: url)
         XCTAssertNil(RPL.load(url))
+        XCTAssertEqual(Reaper.loadPresets(folder.appendingPathComponent("none.ini")), [])
     }
 
     // MARK: Scenes

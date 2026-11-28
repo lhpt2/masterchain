@@ -44,7 +44,7 @@ struct JSFXPresetsMenu: View {
             }
             Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
             Divider()
-            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+            Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
             if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }
         }

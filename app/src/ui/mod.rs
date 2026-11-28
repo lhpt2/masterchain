@@ -122,7 +122,7 @@ pub struct App {
     rename_edit: String,
     folders: crate::model::Folders,
     /// Effect presets per slot: the library that comes with it, and yours.
-    preset_banks: HashMap<Uuid, (Option<rpl::Bank>, rpl::Bank)>,
+    preset_banks: HashMap<Uuid, (Option<rpl::Bank>, Vec<masterchain_core::reaper_presets::JsPreset>)>,
     /// The effect preset applied last, per slot.
     applied_preset: HashMap<Uuid, String>,
     preset_save_name: String,

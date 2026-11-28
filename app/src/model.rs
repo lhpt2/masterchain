@@ -20,25 +20,38 @@ pub struct Folders {
     pub current: PathBuf,
     /// Where JSFX effects are looked for: our own folder, then REAPER's.
     pub jsfx: Vec<PathBuf>,
-    /// Your JSFX and EQ presets (REAPER preset libraries, one per effect).
+    /// Your JSFX and EQ presets: REAPER's preset files (`js-<plugin>.ini`), saved in REAPER's
+    /// presets folder if REAPER is set up here, else in this one; both are read.
     pub presets: PathBuf,
+    /// REAPER's presets folder (~/.config/REAPER/presets), if REAPER is set up.
+    pub reaper_presets: Option<PathBuf>,
 }
 
 impl Folders {
     pub fn new() -> Self {
         let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
         let config = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
-        let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER/Effects");
+        let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER");
+        // Named as REAPER's folders.
         Self {
             scenes: data.join("scenes"),
-            chains: data.join("fx_chains"),
+            chains: data.join("FXChains"),
             current: config.join("current.cson"),
-            jsfx: vec![data.join("jsfx"), reaper],
-            presets: data.join("jsfx_presets"),
+            jsfx: vec![data.join("jsfx"), reaper.join("Effects")],
+            presets: data.join("presets"),
+            reaper_presets: reaper.exists().then(|| reaper.join("presets")),
         }
     }
 
     /// Names of the files with `extension` in `folder`, sorted.
+    /// The folder your presets are saved in, then the other one.
+    pub fn preset_folders(&self) -> Vec<PathBuf> {
+        match &self.reaper_presets {
+            Some(reaper) => vec![reaper.clone(), self.presets.clone()],
+            None => vec![self.presets.clone()],
+        }
+    }
+
     /// The saved chains (REAPER FX chains).
     pub fn chains(folder: &Path) -> Vec<String> {
         Self::list(folder, reaper::CHAIN_EXTENSION)

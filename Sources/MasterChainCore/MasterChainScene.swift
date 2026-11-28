@@ -94,6 +94,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var saveWindowsWithChains: Bool?
         public var restoreWindowsWithChains: Bool?
         public var rackWindowsWithChains: Bool?
+        public var chainsInReaper: Bool?
+        public var presetsInReaper: Bool?
         public var sceneIncludesWindows: Bool?
         public var sceneIncludesDisplay: Bool?
         /// "" (like the system), "en", "de".

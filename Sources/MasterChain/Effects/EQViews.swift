@@ -38,7 +38,7 @@ struct EQPresetsMenu: View {
                 model.updateEQProfile(profileID) { $0.qs = GraphicEQ.defaultQs }
             }
             Divider()
-            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+            Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
             if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }
         }

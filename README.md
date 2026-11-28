@@ -250,10 +250,14 @@ Once a pair's chain was loaded from or saved as a named chain, the menu shows th
 the list of effects (with ✱ after effects were added, removed or reordered).
 
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
-chains into any pair: replacing its chain, or appended to it. Saved chains are files in
-`~/Library/Application Support/MasterChain/fx_chains`. They are self-contained: EQ settings are
-stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
-and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
+chains into any pair: replacing its chain, or appended to it. Saved chains are REAPER FX chains
+(`.RfxChain`) in `~/Library/Application Support/MasterChain/FXChains`, or in REAPER's FX chains
+folder (Settings → Chains & presets → REAPER); both folders are listed, REAPER's own chains too.
+REAPER opens them as they are: dry/wet is REAPER's own, the gain staging is the JSFX
+`MasterChain/Gain` around the effect, the EQ is the JSFX `MasterChain/10-band EQ` (both put into
+REAPER's Effects folder); what only MasterChain uses rides in blocks REAPER skips. They are
+self-contained: EQ settings are stored in the file, so a chain also works on another Mac (JSFX
+plugins are referenced by path, and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
 screen). Both options are on by default. A separate option, *Save and restore the rack window and
 plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
@@ -266,15 +270,15 @@ saved settings, so loading a chain never changes other EQs.
 **Plugin presets** in the JSFX editor works like REAPER's preset menu:
 - **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
   plugin), as in REAPER.
-- **Save preset…** stores the current slider values under a name. Your presets are saved per
-  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/jsfx_presets`. That's
-  REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
-  preset library*), and libraries from REAPER can be copied there.
-- Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
+- **Save preset…** stores the current slider values (and the plugin's own data, `@serialize`)
+  under a name, in REAPER's own preset files (`presets/js-<plugin>.ini`): in REAPER's presets
+  folder when REAPER is installed (Settings → Chains & presets → REAPER), else in
+  `~/Library/Application Support/MasterChain/presets`. Both are read, so presets saved in REAPER
+  show up here and the other way round.
 
 The **10-band EQ** has the same preset menu, in the same format: its factory presets are the
-built-in curves, and your presets go to `10-band EQ.rpl` in the same folder (sliders 1–10 are the
-band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
+built-in curves, and your presets are those of its JSFX (`js-MasterChain_10-band EQ.ini`; sliders
+1–10 are the band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
 (Earlier versions had named EQ profiles that EQs could share; they are gone. When you update, every
 EQ keeps its current settings as its own.)
 

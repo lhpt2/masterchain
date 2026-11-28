@@ -56,8 +56,7 @@ extension RouterModel {
             if let chain = rule.chain,
                let source = inputMixes.first(where: { $0.id == mixID })?.sources.first(where: { $0.kind.key == key }),
                let index = sourceChain(of: source), self.chain(for: index).isEmpty {
-                let url = chainsFolder.appendingPathComponent(chain)
-                if FileManager.default.fileExists(atPath: url.path) { loadChain(url, into: index, append: false) }
+                if let url = chainFile(named: chain) { loadChain(url, into: index, append: false) }
             }
         }
     }

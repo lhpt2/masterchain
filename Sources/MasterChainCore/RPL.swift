@@ -1,9 +1,10 @@
 import Foundation
 import MasterChainRust
 
-/// REAPER's preset library format (`.rpl`), for presets that are just slider values – like the
-/// built-in EQ's. Read and written by the Rust foundation (`masterchain_core::rpl`, the same as on
-/// Linux), the way ysfx (and REAPER) write it; here are only the values.
+/// REAPER's preset library format (`.rpl`): factory presets (the file next to a plugin, as in
+/// REAPER – the built-in EQ's curves too). Your own presets are REAPER's preset files
+/// (`Reaper.loadPresets`). Read and written by the Rust foundation (`masterchain_core::rpl`, the
+/// same as on Linux); here are only the values.
 public enum RPL {
     public struct Preset: Equatable, Sendable {
         public var name: String
@@ -23,19 +24,6 @@ public enum RPL {
         public init(name: String, presets: [Preset] = []) {
             self.name = name
             self.presets = presets
-        }
-
-        /// Adds a preset, or replaces the one with the same name (keeping its place).
-        public mutating func set(_ preset: Preset) {
-            if let index = presets.firstIndex(where: { $0.name == preset.name }) {
-                presets[index] = preset
-            } else {
-                presets.append(preset)
-            }
-        }
-
-        public mutating func remove(named name: String) {
-            presets.removeAll { $0.name == name }
         }
     }
 

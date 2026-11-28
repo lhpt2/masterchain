@@ -159,11 +159,18 @@ struct ChainSettings: View {
         } header: {
             InterfaceHeader(title: Text("At launch"))
         }
+        Section("REAPER") {
+            Toggle("Save chains in REAPER's FX chains folder", isOn: Bindable(model.effectState).chainsInReaper)
+            Toggle("Save presets in REAPER's presets folder", isOn: Bindable(model.effectState).presetsInReaper)
+            Text(model.reaperChainsFolder == nil
+                 ? "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's."
+                 : "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Folders") {
             Button("Show chains folder") { model.revealChainsFolder() }
-            #if JSFX
-            Button("Show JSFX presets folder") { model.revealJSFXPresetsFolder() }
-            #endif
+            Button("Show presets folder") { model.revealPresetsFolder() }
             #if AUDIO_UNITS
             Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
             #endif

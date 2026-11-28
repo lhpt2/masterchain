@@ -73,6 +73,8 @@ extension RouterModel {
         settings.saveWindowsWithChains = effectState.saveWindowsWithChains
         settings.restoreWindowsWithChains = effectState.restoreWindowsWithChains
         settings.rackWindowsWithChains = effectState.rackWindowsWithChains
+        settings.chainsInReaper = effectState.chainsInReaper
+        settings.presetsInReaper = effectState.presetsInReaper
         settings.sceneIncludesWindows = viewState.sceneIncludesWindows
         settings.sceneIncludesDisplay = viewState.sceneIncludesDisplay
         settings.language = AppLanguage.current == .system ? "" : AppLanguage.current.rawValue
@@ -106,6 +108,8 @@ extension RouterModel {
         if let value = settings.saveWindowsWithChains { effectState.saveWindowsWithChains = value }
         if let value = settings.restoreWindowsWithChains { effectState.restoreWindowsWithChains = value }
         if let value = settings.rackWindowsWithChains { effectState.rackWindowsWithChains = value }
+        if let value = settings.chainsInReaper { effectState.chainsInReaper = value }
+        if let value = settings.presetsInReaper { effectState.presetsInReaper = value }
         if let value = settings.sceneIncludesWindows { viewState.sceneIncludesWindows = value }
         if let value = settings.sceneIncludesDisplay { viewState.sceneIncludesDisplay = value }
         if let value = settings.language { (AppLanguage(rawValue: value) ?? .system).choose() }
@@ -505,18 +509,41 @@ extension RouterModel {
         NSWorkspace.shared.open(scenesFolder)
     }
 
-    /// ~/Library/Application Support/MasterChain/fx_chains
-    var chainsFolder: URL {
-        AppFolders.folder("fx_chains", former: ["fx chains", "FX Chains"])
+    /// MasterChain's own chains folder, named as REAPER's:
+    /// ~/Library/Application Support/MasterChain/FXChains
+    var ownChainsFolder: URL {
+        AppFolders.folder("FXChains")
     }
 
-    /// Saved chains (REAPER FX chains), alphabetically.
+    /// REAPER's FX chains folder, if REAPER is installed.
+    var reaperChainsFolder: URL? {
+        FileManager.default.fileExists(atPath: Self.reaperFolder.path) ? Self.reaperFolder.appendingPathComponent("FXChains", isDirectory: true) : nil
+    }
+
+    /// Where chains are saved (Settings → Chains & presets): REAPER's FX chains folder, or
+    /// MasterChain's own.
+    var chainsFolder: URL {
+        effectState.chainsInReaper ? reaperChainsFolder ?? ownChainsFolder : ownChainsFolder
+    }
+
+    /// Saved chains (REAPER FX chains) in both folders, alphabetically; a name once (the folder
+    /// chains are saved in wins).
     func savedChains() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
-        let files = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == Reaper.chainExtension }
-            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        var seen = Set<String>()
+        let folders = [chainsFolder] + [ownChainsFolder, reaperChainsFolder].compactMap { $0 }.filter { $0 != chainsFolder }
+        return folders.flatMap { folder in
+            ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == Reaper.chainExtension }
+        }
+        .filter { seen.insert($0.lastPathComponent.lowercased()).inserted }
+        .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// A saved chain by its file name (as launch settings and rules name it), in either folder.
+    func chainFile(named fileName: String) -> URL? {
+        savedChains().first { $0.url.lastPathComponent == fileName }?.url
     }
 
     /// Reads a chain file (a REAPER FX chain), with how many effects were left out.
@@ -591,11 +618,7 @@ extension RouterModel {
     /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
     /// to restore the last state.
     func startupChain(for pair: Int) -> String? {
-        // A chain file named by an earlier version: the REAPER FX chain of the same name (as
-        // Tools/convert-msfxchains.sh turns it into).
-        effectState.startupChains[selectedUID]?[String(pair)].map {
-            URL(fileURLWithPath: $0).deletingPathExtension().appendingPathExtension(Reaper.chainExtension).lastPathComponent
-        }
+        effectState.startupChains[selectedUID]?[String(pair)]
     }
 
     func setStartupChain(_ fileName: String?, for pair: Int) {
@@ -612,8 +635,7 @@ extension RouterModel {
     func applyStartupChains() {
         for pair in 0..<pairCount {
             guard let fileName = startupChain(for: pair) else { continue }
-            let url = chainsFolder.appendingPathComponent(fileName)
-            guard FileManager.default.fileExists(atPath: url.path) else {
+            guard let url = chainFile(named: fileName) else {
                 audioState.errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
                 continue
             }

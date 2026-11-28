@@ -12,6 +12,7 @@ pub mod json;
 pub mod loudness;
 pub mod routing;
 pub mod reaper;
+pub mod reaper_presets;
 pub mod rpl;
 pub mod scene;
 pub mod volume;

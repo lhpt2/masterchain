@@ -125,6 +125,15 @@ final class EffectState {
     var rackWindowsWithChains: Bool = Stored.bool(Keys.rackWindowsWithChains, true) {
         didSet { UserDefaults.standard.set(rackWindowsWithChains, forKey: Keys.rackWindowsWithChains) }
     }
+    /// Chains saved in REAPER's FX chains folder, where REAPER lists them (and MasterChain lists
+    /// REAPER's chains too).
+    var chainsInReaper: Bool = Stored.bool(Keys.chainsInReaper) {
+        didSet { UserDefaults.standard.set(chainsInReaper, forKey: Keys.chainsInReaper) }
+    }
+    /// Your presets saved in REAPER's presets folder (both folders are always read).
+    var presetsInReaper: Bool = Stored.bool(Keys.presetsInReaper, true) {
+        didSet { UserDefaults.standard.set(presetsInReaper, forKey: Keys.presetsInReaper) }
+    }
     var loadedChains: [String: [String: RouterModel.LoadedChain]] = [:]
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     var startupChains: [String: [String: String]] = [:] {

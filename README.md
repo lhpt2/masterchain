@@ -237,8 +237,8 @@ bypass, auto gain and colors – and, with the two options in the *Scene* menu (
 the window layout (open FX, EQ and rack windows with positions, sizes and placements) and the display
 settings (glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu
 view). Loading one applies it to the selected interface; channels or pairs it doesn't have are left out. Scenes are `.mcscene` files in
-`~/Library/Application Support/MasterChain/scenes` (states saved by earlier versions are taken
-over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
+`~/Library/Application Support/MasterChain/scenes`, written as CSON (readable, editable by hand;
+JSON scenes of earlier versions load too). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
 interface); it takes precedence over the pairs' launch chains. A ✱ after the scene's name shows that the
 setup changed since it was loaded or saved (window positions don't count).
 

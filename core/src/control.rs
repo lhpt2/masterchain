@@ -387,37 +387,85 @@ pub fn midi_feedback(bindings: &[MidiBinding], messages: &[Message]) -> Vec<Vec<
     out
 }
 
-/// The learned controls as a text file, one per line: `CC <channel> <number> <address>`,
-/// `NOTE <channel> <number> <address>` or `PITCH <channel> <address>`.
-pub fn write_bindings(bindings: &[MidiBinding]) -> String {
-    let mut text = String::from("# MasterChain's learned MIDI controls: the control, then the OSC address it moves.\n");
-    for b in bindings {
-        text += &match b.control {
-            MidiControl::Cc { channel, number } => format!("CC {channel} {number} {}\n", b.address),
-            MidiControl::Note { channel, number } => format!("NOTE {channel} {number} {}\n", b.address),
-            MidiControl::PitchBend { channel } => format!("PITCH {channel} {}\n", b.address),
-        };
-    }
-    text
+/// A learned control as its file holds it.
+#[derive(Serialize, Deserialize)]
+struct FileBinding {
+    /// "cc", "note" or "pitch" (pitch bend).
+    midi: String,
+    channel: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    number: Option<u8>,
+    address: String,
 }
 
+#[derive(Serialize, Deserialize, Default)]
+struct BindingsFile {
+    #[serde(default)]
+    controls: Vec<FileBinding>,
+}
+
+/// The learned controls as their CSON file:
+///
+/// ```text
+/// controls: [
+///   {
+///     midi: "cc"
+///     channel: 1
+///     number: 7
+///     address: "/track/1/volume"
+///   }
+/// ]
+/// ```
+pub fn write_bindings(bindings: &[MidiBinding]) -> String {
+    let controls = bindings
+        .iter()
+        .map(|b| {
+            let (midi, channel, number) = match b.control {
+                MidiControl::Cc { channel, number } => ("cc", channel, Some(number)),
+                MidiControl::Note { channel, number } => ("note", channel, Some(number)),
+                MidiControl::PitchBend { channel } => ("pitch", channel, None),
+            };
+            FileBinding { midi: midi.into(), channel, number, address: b.address.clone() }
+        })
+        .collect();
+    crate::json::to_cson(&BindingsFile { controls }).unwrap_or_default()
+}
+
+/// The learned controls from their file (CSON); what isn't a control is left out.
 pub fn read_bindings(text: &str) -> Vec<MidiBinding> {
-    text.lines()
-        .filter_map(|line| {
-            let line = line.split('#').next()?.trim();
-            let words: Vec<&str> = line.split_whitespace().collect();
-            let (control, address) = match words.as_slice() {
-                ["CC", ch, n, address] => (MidiControl::Cc { channel: ch.parse().ok()?, number: n.parse().ok()? }, address),
-                ["NOTE", ch, n, address] => (MidiControl::Note { channel: ch.parse().ok()?, number: n.parse().ok()? }, address),
-                ["PITCH", ch, address] => (MidiControl::PitchBend { channel: ch.parse().ok()? }, address),
+    let file: BindingsFile = crate::json::from_str(text).unwrap_or_default();
+    file.controls
+        .into_iter()
+        .filter_map(|b| {
+            let control = match (b.midi.as_str(), b.number) {
+                ("cc", Some(number)) => MidiControl::Cc { channel: b.channel, number },
+                ("note", Some(number)) => MidiControl::Note { channel: b.channel, number },
+                ("pitch", _) => MidiControl::PitchBend { channel: b.channel },
                 _ => return None,
             };
-            let channel = match control {
-                MidiControl::Cc { channel, .. } | MidiControl::Note { channel, .. } | MidiControl::PitchBend { channel } => channel,
-            };
-            ((1..=16).contains(&channel) && address.starts_with('/')).then(|| MidiBinding { control, address: address.to_string() })
+            ((1..=16).contains(&b.channel) && b.address.starts_with('/')).then_some(MidiBinding { control, address: b.address })
         })
         .collect()
+}
+
+/// A learned control as the settings list it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Learned {
+    pub title: String,
+    pub address: String,
+}
+
+pub fn learned(bindings: &[MidiBinding]) -> Vec<Learned> {
+    bindings.iter().map(|b| Learned { title: control_title(b.control), address: b.address.clone() }).collect()
+}
+
+/// A control as people read it: "CC 7 (channel 1)", "Note 16 (channel 1)", "Pitch bend (channel 2)".
+pub fn control_title(control: MidiControl) -> String {
+    match control {
+        MidiControl::Cc { channel, number } => format!("CC {number} (channel {channel})"),
+        MidiControl::Note { channel, number } => format!("Note {number} (channel {channel})"),
+        MidiControl::PitchBend { channel } => format!("Pitch bend (channel {channel})"),
+    }
 }
 
 /// Learns a control: binds it to an address (replacing what the control or the address had).
@@ -528,6 +576,8 @@ mod tests {
         assert_eq!(out, vec![vec![0xb0, 7, 64]]);
         // stored as text and read back
         assert_eq!(read_bindings(&write_bindings(&bindings)), bindings);
-        assert!(read_bindings("CC 17 1 /x\nCC 1 2 nope\njunk").is_empty());
+        assert!(write_bindings(&bindings).starts_with("controls: ["));
+        assert!(read_bindings("controls: [\n  { midi: \"cc\", channel: 17, number: 1, address: \"/x\" }\n  { midi: \"cc\", channel: 1, number: 2, address: \"nope\" }\n]").is_empty());
+        assert!(read_bindings("junk").is_empty());
     }
 }

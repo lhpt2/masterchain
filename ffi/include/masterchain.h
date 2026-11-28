@@ -335,9 +335,18 @@ char *mc_control_midi_in(McControl *control, const uint8_t *bytes, size_t length
 /* The next MIDI control moved is learned onto `address` (NULL cancels). */
 void mc_control_learn(McControl *control, const char *address);
 
-/* The learned MIDI controls as their file's text; and set from it. */
+/* The learned MIDI controls as their file's text (CSON); and set from it. */
 char *mc_control_bindings(McControl *control);
 void mc_control_set_bindings(McControl *control, const char *text);
+
+/* The learned MIDI controls for showing them: [{"title", "address"}]; one forgotten by its place. */
+char *mc_control_learned(McControl *control);
+void mc_control_forget(McControl *control, size_t index);
+
+/* JSON (or CSON) text as a CSON file's text, and a CSON (or JSON) file's text as JSON: the app's
+ * files are CSON, its values cross as JSON. */
+char *mc_cson_from_json(const char *text);
+char *mc_cson_to_json(const char *text);
 
 /* The mixer's tracks in OSC/MIDI order: [{"mix": id, "source": id?}]. */
 char *mc_control_tracks(const char *mixer);

@@ -312,12 +312,13 @@ struct RemoteSettings: View {
                     .disabled(learnAddress.isEmpty)
                 }
                 let _ = model.viewState.fileRevision
-                ForEach(model.remoteControl?.learnedControls() ?? [], id: \.control) { item in
+                let learned = model.remoteControl?.learnedControls() ?? []
+                ForEach(learned.indices, id: \.self) { index in
                     HStack {
-                        Text(item.control).monospaced()
-                        Text(item.address).foregroundStyle(.secondary)
+                        Text(learned[index].title)
+                        Text(learned[index].address).monospaced().foregroundStyle(.secondary)
                         Spacer()
-                        Button("Forget") { model.remoteControl?.forget(item.control); model.viewState.fileRevision += 1 }
+                        Button("Forget") { model.remoteControl?.forget(index); model.viewState.fileRevision += 1 }
                     }
                 }
             }

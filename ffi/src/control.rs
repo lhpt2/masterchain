@@ -263,6 +263,35 @@ pub unsafe extern "C" fn mc_control_bindings(control: *mut McControl) -> *mut c_
     })
 }
 
+/// The learned MIDI controls for showing them: JSON `[{"title": "CC 7 (channel 1)", "address": …}]`.
+///
+/// # Safety
+/// `control` from `mc_control_new`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_control_learned(control: *mut McControl) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let Some(control) = control.as_ref() else { return std::ptr::null_mut() };
+        let list = control::learned(&control.shared.lock().unwrap().bindings);
+        json::to_string(&list).map_or(std::ptr::null_mut(), returned)
+    })
+}
+
+/// Forgets a learned MIDI control (its place in `mc_control_learned`'s list).
+///
+/// # Safety
+/// `control` from `mc_control_new`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_control_forget(control: *mut McControl, index: usize) {
+    guarded((), || {
+        if let Some(control) = control.as_mut() {
+            let mut shared = control.shared.lock().unwrap();
+            if index < shared.bindings.len() {
+                shared.bindings.remove(index);
+            }
+        }
+    })
+}
+
 /// Sets the learned MIDI controls from their file's text.
 ///
 /// # Safety
@@ -288,6 +317,28 @@ pub unsafe extern "C" fn mc_control_tracks(mixer: *const c_char) -> *mut c_char 
             return std::ptr::null_mut();
         };
         json::to_string(&control::tracks(&mixer)).map_or(std::ptr::null_mut(), returned)
+    })
+}
+
+/// Any JSON (or CSON) text as a CSON file's text: the macOS app's values written as CSON.
+///
+/// # Safety
+/// `text`: NUL-terminated or null.
+#[no_mangle]
+pub unsafe extern "C" fn mc_cson_from_json(text: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        text_of(text).and_then(|t| json::cson_from_text(&t).ok()).map_or(std::ptr::null_mut(), returned)
+    })
+}
+
+/// A CSON (or JSON) file's text as JSON, for the macOS app's decoders.
+///
+/// # Safety
+/// `text`: NUL-terminated or null.
+#[no_mangle]
+pub unsafe extern "C" fn mc_cson_to_json(text: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        text_of(text).and_then(|t| json::json_from_text(&t).ok()).map_or(std::ptr::null_mut(), returned)
     })
 }
 
@@ -361,10 +412,20 @@ mod tests {
         let midi = take(unsafe { mc_control_feedback(control, state.as_ptr(), true) }).unwrap();
         assert_eq!(midi, "B0 07 40");
         let text = take(unsafe { mc_control_bindings(control) }).unwrap();
-        assert!(text.contains("CC 1 7 /track/1/volume"));
+        assert!(text.contains("address: \"/track/1/volume\""), "{text}");
+        let learned = take(unsafe { mc_control_learned(control) }).unwrap();
+        assert!(learned.contains("CC 7 (channel 1)"), "{learned}");
+        unsafe { mc_control_forget(control, 0) };
+        assert_eq!(take(unsafe { mc_control_learned(control) }).unwrap().trim(), "[]");
         unsafe { mc_control_set_bindings(control, std::ptr::null()) };
         assert!(take(unsafe { mc_control_midi_in(control, [0xb0u8, 7, 127].as_ptr(), 3) }).is_none());
         assert!(take(mc_control_default_config()).unwrap().contains("TRACK_VOLUME"));
+        // CSON for the app's files
+        let cson = take(unsafe { mc_cson_from_json(c"{\"name\": \"Live\", \"routes\": [1, 2]}".as_ptr()) }).unwrap();
+        assert!(cson.starts_with("name: \"Live\""), "{cson}");
+        let json_again = CString::new(cson).unwrap();
+        let back = take(unsafe { mc_cson_to_json(json_again.as_ptr()) }).unwrap();
+        assert!(back.contains("\"routes\""), "{back}");
         unsafe { mc_control_free(control) };
     }
 }

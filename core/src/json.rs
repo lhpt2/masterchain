@@ -1,8 +1,8 @@
 //! Reading and writing the files with `cson_edit`.
 //!
-//! Scenes and chains are written as plain JSON (quoted keys, commas), so the macOS app reads
-//! them; MasterChain's own configuration (settings, the current setup) as CSON. Reading
-//! accepts both. `update` writes a value back into an existing file and keeps
+//! MasterChain's files are CSON – scenes, settings, the current setup, learned MIDI controls –
+//! on both systems (the macOS app's values cross as JSON and are written as CSON here). Reading
+//! accepts JSON too (files of earlier versions). Exchange with REAPER uses REAPER's formats. `update` writes a value back into an existing file and keeps
 //! its comments, layout and everything this version doesn't know.
 
 use cson_edit::{KeyStyle, Node, ParseError, Quote, Separator, Style, Value};
@@ -56,6 +56,19 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     let mut doc = cson_edit::Document::from_serialize(value)?;
     doc.set_style(json_style());
     Ok(doc.to_cson_string())
+}
+
+/// Any JSON or CSON text as a new CSON file (what the macOS app saves its files as: its values
+/// cross as JSON, the file is CSON).
+pub fn cson_from_text(text: &str) -> Result<String, Error> {
+    let value: Opaque = from_str(text)?;
+    to_cson(&value)
+}
+
+/// A CSON (or JSON) file's text as JSON, for the macOS app's decoders.
+pub fn json_from_text(text: &str) -> Result<String, Error> {
+    let value: Opaque = from_str(text)?;
+    to_string(&value)
 }
 
 /// Writes `value` into the file text `original`, changing only what differs. Falls back to a

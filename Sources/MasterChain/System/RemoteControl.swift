@@ -33,7 +33,7 @@ final class RemoteControl {
     /// Whether OSC listens (false: the port couldn't be opened).
     private(set) var oscRunning = false
 
-    static var bindingsURL: URL { AppFolders.base.appendingPathComponent("MIDI controls.txt") }
+    static var bindingsURL: URL { AppFolders.base.appendingPathComponent("MIDI controls.cson") }
 
     init(model: RouterModel) {
         self.model = model
@@ -534,21 +534,20 @@ final class RemoteControl {
         mc_control_learn(control, address)
     }
 
-    /// The learned controls (control, address), from their file.
-    func learnedControls() -> [(control: String, address: String)] {
-        let text = (try? String(contentsOf: Self.bindingsURL, encoding: .utf8)) ?? ""
-        return text.split(separator: "\n").compactMap { line in
-            guard !line.hasPrefix("#"), let space = line.lastIndex(of: " ") else { return nil }
-            return (String(line[..<space]), String(line[line.index(after: space)...]))
-        }
+    /// The learned controls (as people read them, and the OSC address each moves).
+    func learnedControls() -> [(title: String, address: String)] {
+        guard let control, let json = mc_control_learned(control) else { return [] }
+        defer { mc_string_free(json) }
+        struct Learned: Decodable { var title: String; var address: String }
+        let list = (try? JSONDecoder().decode([Learned].self, from: Data(String(cString: json).utf8))) ?? []
+        return list.map { ($0.title, $0.address) }
     }
 
-    /// Forgets a learned control (by its line's control part, e.g. "CC 1 7").
-    func forget(_ control: String) {
-        let text = (try? String(contentsOf: Self.bindingsURL, encoding: .utf8)) ?? ""
-        let kept = text.split(separator: "\n").filter { !$0.hasPrefix(control + " ") }.joined(separator: "\n") + "\n"
-        try? kept.write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
-        if let c = self.control { mc_control_set_bindings(c, kept) }
+    /// Forgets a learned control (its place in `learnedControls()`).
+    func forget(_ index: Int) {
+        guard let control, index >= 0 else { return }
+        mc_control_forget(control, index)
+        saveBindings()
     }
 
     private func saveBindings() {

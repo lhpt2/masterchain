@@ -137,7 +137,7 @@ extension RouterModel {
         scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
         do {
-            try scene.encoded().write(to: url, options: .atomic)
+            try scene.fileData().write(to: url, options: .atomic)
         } catch {
             audioState.errorMessage = error.localizedDescription
         }
@@ -186,7 +186,7 @@ extension RouterModel {
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
-            try state.encoded().write(to: url, options: .atomic)
+            try state.fileData().write(to: url, options: .atomic)
             setCurrentScene(name)
         } catch {
             audioState.errorMessage = error.localizedDescription

@@ -193,8 +193,14 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
+    /// A scene from its file (CSON; JSON of earlier versions too).
     public static func decode(_ data: Data) throws -> MasterChainScene {
-        try JSONDecoder().decode(MasterChainScene.self, from: data)
+        try CSON.decode(MasterChainScene.self, from: data)
+    }
+
+    /// The scene as its file holds it (CSON).
+    public func fileData() throws -> Data {
+        Data(try CSON.text(self).utf8)
     }
 
     public static func fileName(for name: String) -> String {

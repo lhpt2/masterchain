@@ -130,8 +130,11 @@ final class LoadSaveTests: XCTestCase {
     func testSceneThroughAFile() throws {
         let scene = fullScene()
         let url = folder.appendingPathComponent(MasterChainScene.fileName(for: scene.name))
-        try scene.encoded().write(to: url, options: .atomic)
+        try scene.fileData().write(to: url, options: .atomic)
         XCTAssertEqual(url.pathExtension, MasterChainScene.fileExtension)
+        // CSON: readable keys, no braces around the whole file
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix("capture:") || text.contains("\nname: "), text)
 
         let read = try MasterChainScene.decode(Data(contentsOf: url))
         XCTAssertEqual(read, scene)

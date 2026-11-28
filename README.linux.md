@@ -56,7 +56,8 @@ Audio Units are kept in the files and pass audio through.
 MasterChain's own configuration – `~/.config/masterchain/settings.cson` (settings, outputs,
 rules) and `current.cson` (the current setup) – is written as CSON (bare keys, no commas) with
 [cson_edit](https://github.com/lhpt2/cson_edit): edits by hand, comments and layout are kept when
-MasterChain writes the files again. JSON files of earlier versions are converted once.
+MasterChain writes the files again. Scenes are CSON too (the same files as on the Mac; JSON scenes
+of earlier versions load and are written as CSON the next time).
 
 ## Outputs
 

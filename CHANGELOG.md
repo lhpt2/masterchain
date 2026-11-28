@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain's files are CSON (readable, editable by hand, comments kept on Linux): scenes
+  (`.mcscene`, the settings export too) on the Mac and on Linux, the learned MIDI controls
+  (`MIDI controls.cson`). Written by the Rust foundation; the Mac's values cross to it as JSON.
+  JSON scenes of earlier versions still load. Files for REAPER stay in REAPER's formats.
 - Remote control (Settings → Remote control), one command set from the Rust foundation:
   - **OSC** with REAPER's addresses and pattern files (`.ReaperOSC`, read as REAPER reads them):
     layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are. Tracks are
@@ -25,8 +29,8 @@ version uses too.
     and port of your choice or to the device that sends. MasterChain's pattern file can be saved
     as a starting point for your own.
   - **MIDI**: controls learned onto those same addresses (pick what it moves, move the control);
-    with an output chosen, motor faders and LEDs follow. Learned controls are a small text file
-    (`MIDI controls.txt`).
+    with an output chosen, motor faders and LEDs follow. Learned controls are a CSON file
+    (`MIDI controls.cson`).
 - REAPER compatibility as the rule – MasterChain's files are REAPER's:
   - **Chains** are REAPER FX chains (`.RfxChain`): one file that REAPER opens as it is and that
     holds all of the chain – REAPER plays dry/wet (its own `WET`) and the gain staging

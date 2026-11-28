@@ -88,17 +88,20 @@ pub fn write_config<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), S
 
 /// Writes `value` to `path`, into the existing file if there is one (keeping its comments and
 /// whatever this version doesn't know).
+/// Writes a file (a scene …) as CSON, as on the Mac.
 pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_with(path, value, json::to_string)
+    write_with(path, value, json::to_cson)
 }
 
 fn write_with<T: serde::Serialize>(path: &Path, value: &T, new: fn(&T) -> Result<String, json::Error>) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
+    // An existing CSON file: changed where it differs (its comments and layout kept); one of
+    // JSON (an earlier version's) or none: written anew.
     let text = match std::fs::read_to_string(path) {
-        Ok(original) => json::update(&original, value),
-        Err(_) => new(value),
+        Ok(original) if !original.trim_start().starts_with('{') => json::update(&original, value),
+        _ => new(value),
     }
     .map_err(|e| e.to_string())?;
     std::fs::write(path, text).map_err(|e| e.to_string())
@@ -600,7 +603,7 @@ mod file_tests {
         model.load_scene_file(&path).unwrap();
         write_file(&path, &model.scene()).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
-        for kept in ["\"mixer\"", "Music", "inputGains", "glassWindows", "\"parts\"", "Monitor L"] {
+        for kept in ["mixer:", "Music", "inputGains", "glassWindows", "parts:", "Monitor L"] {
             assert!(written.contains(kept), "{kept} lost:\n{written}");
         }
         let _ = std::fs::remove_dir_all(&dir);

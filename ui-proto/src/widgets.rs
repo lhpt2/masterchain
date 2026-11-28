@@ -238,7 +238,7 @@ pub fn matrix_cell(ui: &mut Ui, on: bool, color: Option<Color32>, blocked: bool,
 /// The power button of an effect or a chain: green when on.
 pub fn power(ui: &mut Ui, on: bool, help: &str) -> bool {
     let color = if on { Color32::from_rgb(90, 200, 100) } else { secondary(ui) };
-    ui.add(egui::Button::new(egui::RichText::new("⏻").color(color)).frame(false)).on_hover_text(help).clicked()
+    ui.add(egui::Button::new(egui::RichText::new("\u{e3da}").color(color)).frame(false)).on_hover_text(help).clicked()
 }
 
 pub fn letter_button(ui: &mut Ui, letter: &str, on: bool, on_color: Color32, help: &str) -> bool {
@@ -270,7 +270,7 @@ pub fn pan(ui: &mut Ui, value: &mut f32, stereo: bool, width: f32) -> Response {
 
 /// An (i): its text at once on hover, and on click.
 pub fn info_badge(ui: &mut Ui, text: &str) {
-    let response = ui.add(egui::Label::new(egui::RichText::new("ⓘ").color(secondary(ui))).sense(Sense::click()));
+    let response = ui.add(egui::Label::new(egui::RichText::new("\u{e2ce}").color(secondary(ui))).sense(Sense::click()));
     let id = response.id.with("open");
     let mut open = ui.memory(|m| m.data.get_temp::<bool>(id)).unwrap_or(false);
     if response.clicked() {

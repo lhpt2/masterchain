@@ -117,8 +117,11 @@ impl eframe::App for App {
         }
         self.model.tick(now);
 
+        crate::theme::backdrop(&ctx);
         egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| crate::menu::panel(self, ui));
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                crate::theme::glass(ui, 18.0, 14.0, |ui| crate::menu::panel(self, ui));
+            });
         });
 
         let windows = std::mem::take(&mut self.open);
@@ -128,6 +131,7 @@ impl eframe::App for App {
             // Beside the menu panel (a window manager may place them itself).
             let builder = egui::ViewportBuilder::default().with_title(Self::title(window)).with_inner_size(Self::size(window)).with_position([490.0, 0.0]);
             let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
+                crate::theme::backdrop(ui.ctx());
                 match window {
                     Window::Mixer => crate::mixer::window(self, ui),
                     Window::Effects => crate::effects::window(self, ui),

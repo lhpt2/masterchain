@@ -16,6 +16,10 @@ MC_PROTO_OPEN=mixer,effects cargo run -p masterchain-ui-proto
 
 Names: `mixer`, `matrix`, `graph`, `rules`, `effects`, `overview`, `settings`, `about`.
 
+**Look:** Geist as the typeface, Phosphor icons (both bundled in `assets/fonts`, OFL and MIT),
+and "liquid glass" over a landscape painted by the program itself (`src/theme.rs`): every glass
+surface shows the landscape behind it blurred, tinted, with a light edge and a soft shadow.
+
 The main window is the **menu panel** (on the Mac: the menu bar's panel); everything else opens
 in windows of their own, as on the Mac. "Prototype: simulate" at the bottom of the panel sets
 off states the spec describes (safety mute, an error message, a clip).

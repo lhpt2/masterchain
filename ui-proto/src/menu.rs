@@ -68,7 +68,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     if let Some(error) = app.model.error.clone() {
         ui.horizontal(|ui| {
             widgets::banner(ui, Color32::RED, &error);
-            if ui.small_button("✖").on_hover_text("Close the message").clicked() { app.model.error = None; }
+            if ui.small_button("\u{e4f6}").on_hover_text("Close the message").clicked() { app.model.error = None; }
         });
     }
     ui.separator();
@@ -118,9 +118,9 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 ui.separator();
                 let _ = ui.button("Off all outputs");
             });
-            let link = if app.model.unlinked { "⛓ Link stereo pairs" } else { "🔗 Unlink stereo pairs" };
+            let link = if app.model.unlinked { "\u{e2e4} Link stereo pairs" } else { "\u{e2e2} Unlink stereo pairs" };
             if ui.small_button(link).clicked() { app.model.unlinked = !app.model.unlinked; }
-            if ui.small_button("▦ Matrix").on_hover_text("The routing as a matrix: sources down, output channels across").clicked() {
+            if ui.small_button("\u{e296} Matrix").on_hover_text("The routing as a matrix: sources down, output channels across").clicked() {
                 app.show_mixer(MixerTab::Matrix);
             }
         });
@@ -137,7 +137,7 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 ui.vertical_centered(|ui| {
                     ui.horizontal(|ui| {
                         widgets::color_dot(ui, rgb(app.model.mix_color(*id)));
-                        if app.model.new_app_mixes.contains(id) { ui.label(RichText::new("📥").small()); }
+                        if app.model.new_app_mixes.contains(id) { ui.label(RichText::new("\u{e010}").small()); }
                     });
                     ui.label(RichText::new(app.model.mix_name(*id)).small().strong());
                 });
@@ -147,7 +147,8 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
     let pairs = if app.model.show_all_outputs { app.model.pair_count() } else { app.model.pair_count().min(3) };
     for pair in 0..pairs {
         let off = app.model.mixes_on_pair(pair).is_empty();
-        egui::Frame::new().fill(ui.visuals().faint_bg_color.gamma_multiply(if off { 0.5 } else { 1.5 })).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
+        let _ = off;
+        crate::theme::glass(ui, 10.0, 4.0, |ui| {
             ui.horizontal(|ui| {
                 if app.model.color_by_pair {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(4.0, 22.0), egui::Sense::hover());
@@ -159,7 +160,7 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     let bits = app.model.mixes.iter().find(|m| m.id == *id).and_then(|m| m.routes.get(&pair).copied()).unwrap_or(0);
                     let color = rgb(app.model.mix_color(*id));
                     let r = widgets::matrix_cell(ui, bits != 0, color, false, Vec2::new(column, 22.0));
-                    if bits == SWAPPED { ui.painter().text(r.rect.center(), egui::Align2::CENTER_CENTER, "⇄", egui::FontId::proportional(10.0), Color32::WHITE); }
+                    if bits == SWAPPED { ui.painter().text(r.rect.center(), egui::Align2::CENTER_CENTER, "\u{e0a0}", egui::FontId::proportional(10.0), Color32::WHITE); }
                     let name = app.model.mix_name(*id);
                     let label = app.model.pair_label(pair);
                     if r.on_hover_text(if bits != 0 { format!("{name} plays on {label} – click: off") } else { format!("Play {name} on {label}") }).clicked() {
@@ -169,16 +170,16 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.add_space(6.0);
                 let p = &mut app.model.pairs[pair];
-                if ui.add(egui::Button::new(if p.muted { "🔇" } else { "🔊" }).frame(false)).on_hover_text(if p.muted { "Unmute" } else { "Mute" }).clicked() { p.muted = !p.muted; }
+                if ui.add(egui::Button::new(if p.muted { "\u{e45a}" } else { "\u{e44a}" }).frame(false)).on_hover_text(if p.muted { "Unmute" } else { "Mute" }).clicked() { p.muted = !p.muted; }
                 ui.add_enabled(!p.muted, egui::Slider::new(&mut p.level, 0.0..=1.0).show_value(false));
                 ui.label(RichText::new(format!("{}%", (p.level * 100.0).round())).small().color(secondary(ui)));
-                if app.model.volume_keys { ui.toggle_value(&mut p.follows_keys, "⌨").on_hover_text("Control this pair with the volume keys"); }
+                if app.model.volume_keys { ui.toggle_value(&mut p.follows_keys, "\u{e2d8}").on_hover_text("Control this pair with the volume keys"); }
                 let _ = now;
             });
         }).response.on_hover_text(app.model.pair_title(pair));
     }
     if app.model.pair_count() > 3 {
-        let text = if app.model.show_all_outputs { "⏶ Show fewer outputs".to_string() } else { format!("⏷ Show all outputs ({})", app.model.channels) };
+        let text = if app.model.show_all_outputs { "\u{e13c} Show fewer outputs".to_string() } else { format!("\u{e136} Show all outputs ({})", app.model.channels) };
         if ui.small_button(text).clicked() { app.model.show_all_outputs = !app.model.show_all_outputs; }
     }
 }
@@ -187,7 +188,7 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("Effects").color(secondary(ui)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("⋯", |ui| {
+            ui.menu_button("\u{e1fe}", |ui| {
                 if ui.button("Settings…").clicked() { app.show(Window::Settings); ui.close(); }
                 if ui.button("Rules for applications…").clicked() { app.show_mixer(MixerTab::Rules); ui.close(); }
                 ui.separator();
@@ -201,13 +202,13 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
                 ui.checkbox(&mut app.model.reduce_graphics, "Reduce graphics load");
                 ui.checkbox(&mut app.model.minimal_titles, "Minimal title bars");
             });
-            if ui.small_button("▥").on_hover_text("Overview: columns of plugins with their graphics, the mixer below").clicked() { app.show(Window::Overview); }
-            if ui.small_button("☍").on_hover_text("Audio graph: sources → mixes → outputs; drag to reroute").clicked() { app.show_mixer(MixerTab::Graph); }
-            if ui.small_button("🎚").on_hover_text("Input mixer: mixes of applications and inputs, each with its own effect chain").clicked() { app.show_mixer(MixerTab::Mixer); }
-            if ui.small_button("☰").on_hover_text("Effects window").clicked() { app.show_effects(ChainKey::Pair(0), None); }
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Single, "▣").on_hover_text("One plugin");
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::List, "•").on_hover_text("List");
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Compact, "≡").on_hover_text("Compact");
+            if ui.small_button("\u{e546}").on_hover_text("Overview: columns of plugins with their graphics, the mixer below").clicked() { app.show(Window::Overview); }
+            if ui.small_button("\u{eb58}").on_hover_text("Audio graph: sources → mixes → outputs; drag to reroute").clicked() { app.show_mixer(MixerTab::Graph); }
+            if ui.small_button("\u{e228}").on_hover_text("Input mixer: mixes of applications and inputs, each with its own effect chain").clicked() { app.show_mixer(MixerTab::Mixer); }
+            if ui.small_button("\u{e434}").on_hover_text("Effects window").clicked() { app.show_effects(ChainKey::Pair(0), None); }
+            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Single, "\u{e464}").on_hover_text("One plugin");
+            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::List, "\u{e2f2}").on_hover_text("List");
+            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Compact, "\u{e482}").on_hover_text("Compact");
         });
     });
     let pairs = if app.model.show_all_outputs { app.model.pair_count() } else { app.model.pair_count().min(3) };
@@ -231,7 +232,7 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
                         if let Some(s) = app.model.slot_mut(key, id) { s.bypassed = !s.bypassed; }
                     }
                     ui.label(format!("{}. {name}", i + 1));
-                    if ui.small_button("☰").on_hover_text("Show this effect in the effects window").clicked() { app.show_effects(key, Some(id)); }
+                    if ui.small_button("\u{e434}").on_hover_text("Show this effect in the effects window").clicked() { app.show_effects(key, Some(id)); }
                 });
             }
         }

@@ -14,7 +14,7 @@ pub fn overview(app: &mut App, ui: &mut egui::Ui) {
             ui.heading("Plugins");
             ui.label(RichText::new("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.").small().color(secondary(ui)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("🗔 Windows", |ui| {
+                ui.menu_button("\u{e5da} Windows", |ui| {
                     if ui.button("Effects window").clicked() { app.show_effects(ChainKey::Pair(0), None); }
                     if ui.button("Input mixer").clicked() { app.show_mixer(crate::model::MixerTab::Mixer); }
                     ui.separator();
@@ -24,7 +24,7 @@ pub fn overview(app: &mut App, ui: &mut egui::Ui) {
                     ui.separator();
                     if ui.button("Settings…").clicked() { app.show(crate::app::Window::Settings); }
                 });
-                ui.menu_button("🗐 Views", |ui| {
+                ui.menu_button("\u{e466} Views", |ui| {
                     for v in ["All mixes", "All outputs", "All outputs as rows", "All mixes as rows"] { let _ = ui.button(v); }
                     ui.menu_button("Single Channel Strip", |ui| { for p in 0..app.model.pair_count() { let _ = ui.button(format!("Outputs {}", app.model.pair_label(p))); } });
                     ui.separator();
@@ -45,13 +45,13 @@ pub fn overview(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal_top(|ui| {
                 for key in [ChainKey::Pair(0), ChainKey::Pair(1)].into_iter().chain(app.model.mixes.iter().map(|m| ChainKey::Mix(m.id))).collect::<Vec<_>>() {
                     let color = match key { ChainKey::Pair(p) => app.model.pair_color(p), ChainKey::Mix(m) => app.model.mix_color(m), _ => None };
-                    egui::Frame::new().fill(ui.visuals().faint_bg_color).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
+                    crate::theme::glass(ui, 16.0, 10.0, |ui| {
                         ui.set_width(260.0);
                         ui.horizontal(|ui| {
                             widgets::color_dot(ui, rgb(color));
                             ui.label(RichText::new(app.model.chain_title(key)).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let _ = ui.small_button("🗑").on_hover_text("Remove the column (the effects stay in their chains)");
+                                let _ = ui.small_button("\u{e4a6}").on_hover_text("Remove the column (the effects stay in their chains)");
                                 let _ = ui.small_button("＋").on_hover_text("Add an effect to this column");
                             });
                         });
@@ -62,7 +62,7 @@ pub fn overview(app: &mut App, ui: &mut egui::Ui) {
                                 if widgets::power(ui, !bypassed, "Click to bypass this effect.") { if let Some(s) = app.model.slot_mut(key, id) { s.bypassed = !s.bypassed; } }
                                 ui.add(egui::Label::new(&name).truncate());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("☰").on_hover_text("Edit it in the effects window").clicked() { app.show_effects(key, Some(id)); }
+                                    if ui.small_button("\u{e434}").on_hover_text("Edit it in the effects window").clicked() { app.show_effects(key, Some(id)); }
                                 });
                             });
                             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 90.0), egui::Sense::hover());
@@ -80,7 +80,9 @@ pub fn overview(app: &mut App, ui: &mut egui::Ui) {
 const CATEGORIES: [&str; 9] = ["General", "Audio", "Routing & colors", "Mixer", "Effects & plugins", "Chains & presets", "Windows", "Scenes", "Advanced"];
 
 pub fn settings(app: &mut App, ui: &mut egui::Ui) {
-    egui::Panel::left("settings-side").exact_size(200.0).show(ui, |ui| {
+    egui::Panel::left("settings-side").exact_size(210.0).show_separator_line(false).show(ui, |ui| {
+        crate::theme::glass(ui, 16.0, 10.0, |ui| {
+        ui.set_min_height(ui.available_height() - 22.0);
         ui.add(egui::TextEdit::singleline(&mut app.settings_search).hint_text("Search settings"));
         ui.separator();
         let query = app.settings_search.trim().to_lowercase();
@@ -98,7 +100,9 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
-    egui::CentralPanel::default().show(ui, |ui| {
+    });
+    egui::CentralPanel::default().show(ui, |ui| crate::theme::glass(ui, 16.0, 14.0, |ui| {
+        ui.set_min_size(ui.available_size() - egui::Vec2::splat(30.0));
         egui::ScrollArea::vertical().show(ui, |ui| {
             let m = &mut app.model;
             ui.heading(CATEGORIES[app.settings_category]);
@@ -161,7 +165,7 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(12.0);
             let _ = ui.button("Reset these settings").on_hover_text("Back to the defaults (saved chains, scenes and presets stay)");
         });
-    });
+    }));
 }
 
 // ---- About ---------------------------------------------------------------------------------

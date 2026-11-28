@@ -7,6 +7,7 @@ mod menu;
 mod mixer;
 mod model;
 mod other;
+mod theme;
 mod widgets;
 
 fn main() -> eframe::Result {
@@ -19,18 +20,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native("MasterChain UI prototype", options, Box::new(|cc| {
-        install_fonts(&cc.egui_ctx);
+        theme::install(&cc.egui_ctx);
         Ok(Box::new(app::App::new()))
     }))
-}
-
-/// Inter first (as the Linux app); symbols come from the system's fonts (`system_fonts`).
-fn install_fonts(ctx: &eframe::egui::Context) {
-    use eframe::egui;
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert("Inter".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../../resources/fonts/Inter-Regular.otf"))));
-    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-        family.insert(0, "Inter".into());
-    }
-    ctx.set_fonts(fonts);
 }

@@ -9,14 +9,22 @@ const EQ_BANDS: [&str; 10] = ["31", "63", "125", "250", "500", "1k", "2k", "4k",
 
 pub fn window(app: &mut App, ui: &mut egui::Ui) {
     let key = app.effects_chain;
-    egui::Panel::top("fx-heading").show(ui, |ui| {
-        ui.add_space(6.0);
-        heading(app, ui, key);
-        ui.add_space(6.0);
+    egui::Panel::top("fx-heading").show_separator_line(false).show(ui, |ui| {
+        ui.add_space(8.0);
+        crate::theme::glass(ui, 16.0, 10.0, |ui| heading(app, ui, key));
+        ui.add_space(4.0);
     });
-    egui::Panel::left("fx-chain").exact_size(260.0).show(ui, |ui| sidebar(app, ui, key));
+    egui::Panel::left("fx-chain").exact_size(270.0).show_separator_line(false).show(ui, |ui| {
+        crate::theme::glass(ui, 16.0, 10.0, |ui| {
+            ui.set_min_height(ui.available_height() - 24.0);
+            sidebar(app, ui, key)
+        });
+    });
     egui::CentralPanel::default().show(ui, |ui| {
-        egui::ScrollArea::vertical().show(ui, |ui| detail(app, ui, key));
+        crate::theme::glass(ui, 16.0, 12.0, |ui| {
+            ui.set_min_size(ui.available_size() - Vec2::splat(26.0));
+            egui::ScrollArea::vertical().show(ui, |ui| detail(app, ui, key));
+        });
     });
     if app.browser_open {
         browser(app, ui, key);
@@ -25,7 +33,7 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
 
 fn heading(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
     ui.horizontal(|ui| {
-        let icon = match key { ChainKey::Pair(_) => "🔊", ChainKey::Mix(_) => "🗐", ChainKey::Source(_) => "🗔" };
+        let icon = match key { ChainKey::Pair(_) => "\u{e44a}", ChainKey::Mix(_) => "\u{e466}", ChainKey::Source(_) => "\u{e5da}" };
         ui.label(RichText::new(icon).size(24.0).color(secondary(ui)));
         ui.vertical(|ui| {
             let kind = match key {
@@ -45,7 +53,7 @@ fn heading(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             });
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("🗐 Mixes & sources", |ui| {
+            ui.menu_button("\u{e466} Mixes & sources", |ui| {
                 ui.label(RichText::new("Mixes (on the sum of their sources)").small().color(secondary(ui)));
                 for m in app.model.mixes.iter().map(|m| m.id).collect::<Vec<_>>() {
                     if ui.selectable_label(key == ChainKey::Mix(m), app.model.mix_name(m)).clicked() { app.show_effects(ChainKey::Mix(m), None); ui.close(); }
@@ -87,7 +95,7 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
                 ui.separator();
                 let _ = ui.button("Show chains folder");
             }).response.on_hover_text("Save or load effect chains");
-            ui.toggle_value(&mut app.model.show_gain_staging, "◔").on_hover_text("Show input/output gain and level meters for each effect");
+            ui.toggle_value(&mut app.model.show_gain_staging, "\u{e802}").on_hover_text("Show input/output gain and level meters for each effect");
         });
     });
     ui.separator();
@@ -116,13 +124,13 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             });
         });
     }
-    if ui.button(RichText::new("⊕ Add an effect").color(widgets::accent(ui))).on_hover_text("Add an effect (the plugin browser)").clicked() { app.browser_open = true; }
+    if ui.button(RichText::new("\u{e3d6} Add an effect").color(widgets::accent(ui))).on_hover_text("Add an effect (the plugin browser)").clicked() { app.browser_open = true; }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.horizontal(|ui| {
             if ui.button("＋ Add").on_hover_text("Add effect").clicked() { app.browser_open = true; }
             if ui.button("−").on_hover_text("Remove from chain").clicked() { if let Some(id) = app.effects_slot { app.model.remove_slot(key, id); } }
-            if ui.button("⏶").on_hover_text("Move up").clicked() { if let Some(id) = app.effects_slot { app.model.move_slot(key, id, -1); } }
-            if ui.button("⏷").on_hover_text("Move down").clicked() { if let Some(id) = app.effects_slot { app.model.move_slot(key, id, 1); } }
+            if ui.button("\u{e13c}").on_hover_text("Move up").clicked() { if let Some(id) = app.effects_slot { app.model.move_slot(key, id, -1); } }
+            if ui.button("\u{e136}").on_hover_text("Move down").clicked() { if let Some(id) = app.effects_slot { app.model.move_slot(key, id, 1); } }
         });
         ui.separator();
         ui.label(RichText::new("Signal flow: routing → effects (top to bottom) → volume").small().color(secondary(ui)));
@@ -154,9 +162,9 @@ fn detail(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             EffectKind::AudioUnit { name, maker, .. } => { ui.heading(name); ui.label(RichText::new(maker).color(secondary(ui))); }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let _ = ui.small_button("🗀").on_hover_text(if matches!(slot.kind, EffectKind::Eq { .. }) { "Show the presets folder in Finder" } else { "Show the plugin's file in Finder" });
+            let _ = ui.small_button("\u{e24a}").on_hover_text(if matches!(slot.kind, EffectKind::Eq { .. }) { "Show the presets folder in Finder" } else { "Show the plugin's file in Finder" });
             if !matches!(slot.kind, EffectKind::Eq { .. }) {
-                let _ = ui.small_button("⟳").on_hover_text("Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly");
+                let _ = ui.small_button("\u{e036}").on_hover_text("Reload the plugin (its settings stay) – after editing its file, or when its interface is drawn wrongly");
             }
             let _ = ui.button("Open in window");
             mode_tabs(app, ui);
@@ -187,7 +195,7 @@ fn detail(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
         DetailMode::Controls => controls(app, ui),
         DetailMode::Both => {
             let open = !app.model.controls_collapsed;
-            if ui.add(egui::Button::new(RichText::new(format!("{} Controls", if open { "⏷" } else { "⏵" })).strong().color(secondary(ui))).frame(false))
+            if ui.add(egui::Button::new(RichText::new(format!("{} Controls", if open { "\u{e136}" } else { "\u{e13a}" })).strong().color(secondary(ui))).frame(false))
                 .on_hover_text(if open { "Fold the controls away – more room for the interface" } else { "Show the controls" }).clicked() {
                 app.model.controls_collapsed = open;
             }
@@ -294,12 +302,12 @@ fn browser(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
     egui::Window::new("Add effect").open(&mut open).collapsible(false).default_size([760.0, 480.0]).show(ui.ctx(), |ui| {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut app.browser_query).hint_text("Search by name, manufacturer, folder or tag").desired_width(400.0));
-            let _ = ui.small_button("⟳").on_hover_text("Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)");
+            let _ = ui.small_button("\u{e036}").on_hover_text("Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)");
         });
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(170.0);
-                for c in ["★ Favorites (2)", "All plugins", "Built-in", "JS", "  All JS (128)", "  Analysis (12)", "  EQ (20)", "AU", "  All AU (34)", "  Softube (6)"] {
+                for c in ["\u{e46a} Favorites (2)", "All plugins", "Built-in", "JS", "  All JS (128)", "  Analysis (12)", "  EQ (20)", "AU", "  All AU (34)", "  Softube (6)"] {
                     let _ = ui.selectable_label(c == "All plugins", c);
                 }
             });
@@ -312,7 +320,7 @@ fn browser(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(*format).small().color(secondary(ui)));
                         if ui.selectable_label(false, *name).double_clicked() { chosen = Some((*format, *name, *maker)); }
-                        let _ = ui.small_button("☆").on_hover_text("Add to favorites");
+                        let _ = ui.small_button("\u{e46a}").on_hover_text("Add to favorites");
                         ui.label(RichText::new(*maker).small().color(secondary(ui)));
                     });
                 }

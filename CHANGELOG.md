@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.9 – 2026-11-26
 
 - Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
   it (it kept the rack window's smallest width and was cut at the column's edge).

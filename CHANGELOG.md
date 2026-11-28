@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 1.12 – 2026-11-26
 
 - The stereo mix is gone: the main mix takes its place – an ordinary mix (with the screen icon)
   that applications without a rule arrive in, each with a strip of its own, and that plays
@@ -79,6 +79,9 @@ version uses too.
 - Unused rack code removed (the single views took its place); the "Compact racks" setting went
   with it. In an overview column with a whole chain, the chain's name is shown once (not again on
   every effect, nor when the column's title already says it).
+
+## 1.11 – 2026-11-26
+
 - Single views replace the rack windows: a chain (output, source, mix, stereo mix) opens in a window
   of its own as a column or a row (switch in the title bar), with everything an overview column has
   (plugin sizes, interface/controls, gain staging); kept per chain.
@@ -132,6 +135,9 @@ version uses too.
   (plugins ask very often – JUCE ones reacted a little late).
 - Audio Units, interface scaling "Automatic": the standard way for every plugin (JUCE ones too – no
   longer as a picture); one running in a process of its own at its own size.
+
+## 1.10 – 2026-11-26
+
 - Overview: an Audio Unit shows its interface, its controls or both (one below the other), chosen
   per effect in its header; Controls frees the interface for other places.
 - Plugins in a process of their own are marked: an orange ⓘ on their interface (tooltip: why they
@@ -200,15 +206,18 @@ version uses too.
 - Mixer: "Outputs" stands left of its menu (one line); in a low mixer (the overview's) the strips'
   effects lists are hidden – the FX bar with the chain's power button stays – and the faders get
   shorter instead of the strips running out at the bottom.
+- Audio Units: interface scaling per plugin (rack zoom menu; a button in its window's title bar) –
+  Automatic, Standard, As a picture, Own size. "As a picture" scales what the plugin draws and
+  hands the mouse on in its own coordinates, for plugins that keep drawing at their own size when
+  scaled (JUCE plugins such as Luftikus: chosen automatically for them).
+
+## 1.9 – 2026-11-26
+
 - Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
   it (it kept the rack window's smallest width and was cut at the column's edge).
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay
   (and the dimmed screen) are at the normal window level now, so these windows come above it
   instead of opening behind it and holding on to the mouse.
-- Audio Units: interface scaling per plugin (rack zoom menu; a button in its window's title bar) –
-  Automatic, Standard, As a picture, Own size. "As a picture" scales what the plugin draws and
-  hands the mouse on in its own coordinates, for plugins that keep drawing at their own size when
-  scaled (JUCE plugins such as Luftikus: chosen automatically for them).
 - Overview: the mixer is at least a fifth of the window high (and never lower than its strips
   need); low mixers get short faders instead of strips cut at the bottom.
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide

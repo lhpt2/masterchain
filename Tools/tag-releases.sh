@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
+# From 1.9 on, a release is a branch release/<version> with a commit that sets the version
+# (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
 # Tags that exist already are left as they are (delete one with `git tag -d NAME` and
 # `git push origin :refs/tags/NAME` to set it anew).
 set -euo pipefail
@@ -32,6 +34,11 @@ tags=(
   "v1.8-main d3db4a6 MasterChain 1.8 (Basic) on the Rust foundation"
   "v1.8.1-firefox-tabs a8e3f25 MasterChain 1.8.1: 1.8 with the Firefox extension"
   "v1.8.2-clap 933d943 MasterChain 1.8.2: 1.8 with CLAP effects on clack-host"
+  "v1.9 94c1ec9 MasterChain 1.9: overview overlay, reloading plugins, overview and rack handling"
+  "v1.10 50c1d0d MasterChain 1.10: Audio Unit interface scaling, combined interfaces, Quit in the Dock"
+  "v1.11 76ca6d9 MasterChain 1.11: channel names, sample rate, effects moved and duplicated between chains, single views"
+  "v1.12 e904449 MasterChain 1.12: audio first and real-time mode, output strips, JSFX scanner in the Rust foundation, observation"
+  "v2.0 aeadb98 MasterChain 2.0: without the migration code of earlier versions (breaking), editions as a build option"
 )
 
 names=()

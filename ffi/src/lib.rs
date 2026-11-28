@@ -10,12 +10,14 @@ mod chains;
 mod engine;
 mod eq;
 mod jsfx;
+mod reaper;
 mod rpl;
 
 pub use chains::*;
 pub use engine::*;
 pub use eq::*;
 pub use jsfx::*;
+pub use reaper::*;
 pub use rpl::*;
 
 use std::ffi::c_char;

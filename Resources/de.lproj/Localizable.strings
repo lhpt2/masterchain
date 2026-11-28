@@ -561,7 +561,7 @@
 "Audio graph" = "Audio-Graph";
 "Rules for applications" = "Regeln für Apps";
 "Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings" = "Effektfenster, Rack, Mixer, Routing-Matrix, Audio-Graph, Regeln oder Einstellungen öffnen";
-"More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)" = "Mehr: ruhende MasterChain-Geräte, Graph, Regeln für Apps, Audioprozesse (Diagnose)";
+"More: idle MasterChain devices, the graph, rules for applications, REAPER export and import, audio processes (diagnosis)" = "Mehr: ruhende MasterChain-Geräte, Graph, Regeln für Apps, Export und Import für REAPER, Audioprozesse (Diagnose)";
 "Interface scaling" = "Skalierung der Oberfläche";
 "Automatic" = "Automatisch";
 "Standard" = "Standard";
@@ -810,3 +810,31 @@
 "The plugin's own interface, its controls, or both (the interface above, the controls below)" = "Die eigene Oberfläche des Plugins, seine Regler oder beides (Oberfläche oben, Regler darunter)";
 "Show the controls" = "Die Regler zeigen";
 "Fold the controls away – more room for the interface" = "Die Regler einklappen – mehr Platz für die Oberfläche";
+
+/* REAPER */
+"Export as REAPER FX chain…" = "Als REAPER-FX-Kette exportieren …";
+"Import a REAPER FX chain…" = "REAPER-FX-Kette importieren …";
+"Append a REAPER FX chain…" = "REAPER-FX-Kette anhängen …";
+"Export as track template…" = "Als Spurvorlage exportieren …";
+"Export as project…" = "Als Projekt exportieren …";
+"Import mixes from REAPER…" = "Mixe aus REAPER importieren …";
+"Export for REAPER" = "Für REAPER exportieren";
+"Saves the chain as a REAPER FX chain. Gain staging and dry/wet of single effects don't exist in REAPER and are left out." = "Speichert die Kette als REAPER-FX-Kette. Gain-Staging und Dry/Wet einzelner Effekte gibt es in REAPER nicht; sie entfallen.";
+"The chain could not be exported." = "Die Kette konnte nicht exportiert werden.";
+"Import from REAPER" = "Aus REAPER importieren";
+"JSFX, Audio Units and the MasterChain EQ are taken over with their settings; VST plugins are left out." = "JSFX, Audio Units und der MasterChain-EQ werden mit ihren Einstellungen übernommen; VST-Plugins entfallen.";
+"“%@” is no REAPER FX chain MasterChain can read." = "„%@“ ist keine REAPER-FX-Kette, die MasterChain lesen kann.";
+"Export the mixes as a REAPER project" = "Die Mixe als REAPER-Projekt exportieren";
+"Export the mixes as a REAPER track template" = "Die Mixe als REAPER-Spurvorlage exportieren";
+"Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels." = "Jeder Mix wird eine Ordnerspur mit seinen Quellen darin; Eingänge des Interfaces werden die Eingänge der Spuren. Programme können so nicht in REAPER spielen – ihre Spuren behalten Effekte und Pegel.";
+"MasterChain mixes" = "MasterChain-Mixe";
+"The mixes could not be exported." = "Die Mixe konnten nicht exportiert werden.";
+"Import mixes from REAPER" = "Mixe aus REAPER importieren";
+"Folder tracks become mixes, the tracks in them their sources: tracks exported by MasterChain as they were, others by their audio input." = "Ordnerspuren werden Mixe, die Spuren darin ihre Quellen: von MasterChain exportierte Spuren wie sie waren, andere nach ihrem Audioeingang.";
+"“%@” holds no tracks MasterChain can take as mixes or sources." = "„%@“ enthält keine Spuren, die MasterChain als Mixe oder Quellen übernehmen kann.";
+"Import %lld mix(es) from “%@”" = "%lld Mix(e) aus „%@“ importieren";
+"Replace your mixes with them, or add them to your mixes?" = "Deine Mixe durch sie ersetzen oder sie zu deinen Mixen hinzufügen?";
+"%lld effect(s) MasterChain doesn't run (VST and others) were left out." = "%lld Effekt(e), die MasterChain nicht ausführt (VST u. a.), wurden ausgelassen.";
+"Not found in your JSFX folders: %@." = "Nicht in deinen JSFX-Ordnern gefunden: %@.";
+"Audio Units not installed here: %@." = "Hier nicht installierte Audio Units: %@.";
+"Tracks without an audio input were left out: %@." = "Spuren ohne Audioeingang wurden ausgelassen: %@.";

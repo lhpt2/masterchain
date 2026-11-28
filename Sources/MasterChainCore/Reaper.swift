@@ -1,0 +1,100 @@
+import Foundation
+import MasterChainRust
+
+/// REAPER's files: effect chains (`.RfxChain`) and the input mixer as tracks (`.RTrackTemplate`,
+/// `.RPP`) – both ways. Made and read by the Rust foundation (`masterchain_core::reaper`, the
+/// same on Linux); the values cross as JSON in this app's own format.
+///
+/// What goes along: JSFX (path under REAPER's `Effects` folder, slider values), Audio Units
+/// (maker, name, state), the built-in EQ as the JSFX `MasterChain/10-band EQ` (`eqJSFX`), bypass;
+/// for the mixer the mixes as folder tracks (volume, pan, mute, solo, chain, hardware outputs),
+/// their sources as the tracks inside (level, pan, mute, solo, chain; inputs as the track's
+/// monitored input). Gain staging and dry/wet per effect don't exist in REAPER.
+public enum Reaper {
+    public static let chainExtension = "RfxChain"
+    public static let trackTemplateExtension = "RTrackTemplate"
+    public static let projectExtension = "RPP"
+    /// Where the built-in EQ lives under REAPER's `Effects` folder.
+    public static let eqJSFXPath = "MasterChain/10-band EQ"
+
+    /// A chain read from an `.RfxChain`.
+    public struct ImportedChain: Decodable, Sendable {
+        public var chain: ChainPreset
+        /// Effects of kinds MasterChain doesn't run (VST, …), left out.
+        public var skipped: Int
+    }
+
+    /// The input mixer read from tracks.
+    public struct ImportedMixer: Decodable, Sendable {
+        public var mixer: MasterChainScene.Mixer
+        public var skippedEffects: Int
+        /// Tracks that are no source MasterChain knows (no audio input, no MasterChain data).
+        public var skippedTracks: [String]
+    }
+
+    /// An `.RfxChain` file's text for a chain.
+    public static func rfx(for chain: ChainPreset) -> String? {
+        guard let json = try? JSONEncoder().encode(chain) else { return nil }
+        return taken(mc_reaper_chain_to_rfx(String(decoding: json, as: UTF8.self)))
+    }
+
+    /// A chain from an `.RfxChain` file's text (or a track's FX chain).
+    public static func chain(fromRfx text: String, name: String) -> ImportedChain? {
+        guard let json = taken(mc_reaper_rfx_to_chain(text, name)) else { return nil }
+        guard var imported = try? JSONDecoder().decode(ImportedChain.self, from: Data(json.utf8)) else { return nil }
+        imported.skipped += imported.chain.skippedSlots
+        return imported
+    }
+
+    /// The input mixer as a track template, or a whole project.
+    public static func tracks(for mixer: MasterChainScene.Mixer, project: Bool) -> String? {
+        guard let json = try? JSONEncoder().encode(mixer) else { return nil }
+        return taken(mc_reaper_mixer_to_tracks(String(decoding: json, as: UTF8.self), project))
+    }
+
+    /// A track template or project as an input mixer; tracks outside folders form a mix named
+    /// `name`.
+    public static func mixer(fromTracks text: String, name: String) -> ImportedMixer? {
+        guard let json = taken(mc_reaper_tracks_to_mixer(text, name)) else { return nil }
+        return try? JSONDecoder().decode(ImportedMixer.self, from: Data(json.utf8))
+    }
+
+    /// The built-in EQ as a JSFX, for REAPER's `Effects/MasterChain/10-band EQ`.
+    public static var eqJSFX: String { taken(mc_reaper_eq_jsfx()) ?? "" }
+
+    /// A JSFX path as a chain from REAPER names it (relative to its `Effects` folder), found in
+    /// one of `folders`; the path as it is if it is absolute or isn't found.
+    public static func resolveJSFX(_ path: String, in folders: [String]) -> String {
+        guard !path.hasPrefix("/") else { return path }
+        for folder in folders {
+            for candidate in [path, path + ".jsfx"] {
+                let url = URL(fileURLWithPath: folder).appendingPathComponent(candidate)
+                if FileManager.default.fileExists(atPath: url.path) { return url.path }
+            }
+        }
+        return path
+    }
+
+    /// The type, subtype and manufacturer codes an Audio Unit's state (a property list) names.
+    public static func componentCodes(inState state: Data?) -> (type: UInt32, subtype: UInt32, manufacturer: UInt32)? {
+        guard let state,
+              let plist = try? PropertyListSerialization.propertyList(from: state, format: nil) as? [String: Any],
+              let type = (plist["type"] as? NSNumber)?.uint32Value,
+              let subtype = (plist["subtype"] as? NSNumber)?.uint32Value,
+              let manufacturer = (plist["manufacturer"] as? NSNumber)?.uint32Value else { return nil }
+        return (type, subtype, manufacturer)
+    }
+
+    /// An Audio Unit's state as REAPER keeps it: an XML property list.
+    public static func xmlState(_ state: Data?) -> Data? {
+        guard let state,
+              let plist = try? PropertyListSerialization.propertyList(from: state, format: nil) else { return state }
+        return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? state
+    }
+
+    private static func taken(_ text: UnsafeMutablePointer<CChar>?) -> String? {
+        guard let text else { return nil }
+        defer { mc_string_free(text) }
+        return String(cString: text)
+    }
+}

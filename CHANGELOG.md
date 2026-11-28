@@ -11,6 +11,17 @@ version uses too.
 
 ## Unreleased
 
+- REAPER: an effect chain exports as a REAPER FX chain (`.RfxChain`) and imports from one
+  (replacing or appending; chain menu → REAPER) – JSFX with their slider values, Audio Units with
+  their state, the built-in EQ as the JSFX “MasterChain/10-band EQ” (put into REAPER's Effects
+  folder on export), bypass; VST plugins in a REAPER chain are left out (with a note), JSFX are
+  found in your JSFX folders, Audio Units among the installed ones. The mixes export as a track
+  template or project (mixer → ⋯ → REAPER): each mix a folder track (volume, pan, mute, solo, its
+  chain, a hardware output per output pair), its sources the tracks inside (level, pan, mute,
+  solo, their chains; inputs of the interface as the tracks' monitored inputs) – and import back,
+  replacing or added to your mixes: MasterChain's own data (applications, input gains, own
+  chains) rides along in the tracks; templates made in REAPER work too (folders → mixes, tracks
+  with an audio input → input sources). Read and written by the Rust foundation, shared with Linux.
 - Mixer window: the tabs' contents are centered (strips, matrices, graph narrower than the
   window); on opening or switching tabs the window grows to show the whole tab and to the tab's
   smallest size (it doesn't get smaller on its own – that let the content stick out); the

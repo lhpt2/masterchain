@@ -331,12 +331,40 @@ final class RemoteControl {
             var muted: Bool
             var solo: Bool = false
             var vu: Double = 0
+            var vuLeft: Double = 0
+            var vuRight: Double = 0
             var fx: [Fx] = []
         }
         var tracks: [Strip]
         var outputs: [Strip]
         var chainBypassed: [Bool]
         var safetyMuted: Bool
+    }
+
+    /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
+    /// (the windows keep theirs), falling by 20 dB/s like the meters in the window.
+    private var meterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
+
+    private func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
+        let now = Date()
+        let last = meterLevels[key] ?? (0, 0, now)
+        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
+        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
+        meterLevels[key] = (levels.left, levels.right, now)
+        return levels
+    }
+
+    /// A linear level on the meter's scale: -60 … +6 dB as 0 … 1.
+    private static func meter(_ level: Float) -> Double {
+        level > 0 ? min(max((20 * log10(Double(level)) + 60) / 66, 0), 1) : 0
+    }
+
+    private func withMeters(_ strip: State.Strip, _ levels: (left: Float, right: Float)) -> State.Strip {
+        var strip = strip
+        strip.vuLeft = Self.meter(levels.left)
+        strip.vuRight = Self.meter(levels.right)
+        strip.vu = Self.meter(max(levels.left, levels.right))
+        return strip
     }
 
     private func effects(_ index: Int?) -> [State.Fx] {
@@ -351,25 +379,32 @@ final class RemoteControl {
             guard let mix = model.inputMixes.first(where: { $0.id == track.mix }) else { return nil }
             if let sourceID = track.source {
                 guard let source = mix.sources.first(where: { $0.id == sourceID }) else { return nil }
-                return State.Strip(name: model.sourceName(source.kind),
-                                   position: VerticalFader.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
-                                   pan: source.pan, muted: source.muted, solo: source.solo,
-                                   fx: effects(model.sourceChain(of: source)))
+                let strip = State.Strip(name: model.sourceName(source.kind),
+                                        position: VerticalFader.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
+                                        pan: source.pan, muted: source.muted, solo: source.solo,
+                                        fx: effects(model.sourceChain(of: source)))
+                // a source's level after its chain (shared by the mixes it is in)
+                let peaks = model.mixSources.firstIndex(where: { $0.chainKey == source.chainKey })
+                    .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
+                return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
             }
-            return State.Strip(name: model.displayName(ofMix: mix.id),
-                               position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
-                               pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+            let strip = State.Strip(name: model.displayName(ofMix: mix.id),
+                                    position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
+                                    pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+            let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
+                .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
+            return withMeters(strip, falling(peaks, key: "mix-\(mix.id)"))
         }
         let volumes = model.pairVolumes
+        let channels = model.router.takeChannelMeters(reader: .remote)
         let outputs: [State.Strip] = (0..<model.pairCount).map { pair in
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
-            let rms = model.outputRMS(pair)
-            let peak = Double(max(rms.left, rms.right))
-            // the meter: -60 … 0 dB
-            let vu = peak > 0 ? min(max((20 * log10(peak) + 60) / 60, 0), 1) : 0
-            return State.Strip(name: model.pairLabel(pair), position: volume.level,
-                               db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, vu: vu, fx: effects(pair))
+            let strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
+                                    db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, fx: effects(pair))
+            let left = 2 * pair < channels.count ? channels[2 * pair] : 0
+            let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
+            return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
         return State(tracks: strips, outputs: outputs, chainBypassed: (0..<model.pairCount).map { model.isChainBypassed($0) },
                      safetyMuted: model.safetyMute)

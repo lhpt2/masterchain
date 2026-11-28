@@ -159,8 +159,10 @@ pub struct Strip {
     pub pan: f64,
     pub muted: bool,
     pub solo: bool,
-    /// The level meter, 0…1 (as the meter shows it).
+    /// The level meter, 0…1 (as the meter shows it): both sides, left, right.
     pub vu: f64,
+    pub vu_left: f64,
+    pub vu_right: f64,
     pub fx: Vec<FxState>,
 }
 
@@ -243,8 +245,11 @@ fn strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: 
     if changed(&|s| s.solo) {
         send(action("SOLO"), targets, &|k| "bt".contains(k).then_some(Arg::Int(new.solo as i32)));
     }
-    if old.is_none_or(|o| (o.vu - new.vu).abs() > 0.005) {
-        send(action("VU"), targets, &|k| (k == 'n').then_some(Arg::Float(new.vu as f32)));
+    // meters: when they moved visibly
+    for (name, now, before) in [("VU", new.vu, old.map(|o| o.vu)), ("VU_L", new.vu_left, old.map(|o| o.vu_left)), ("VU_R", new.vu_right, old.map(|o| o.vu_right))] {
+        if before.is_none_or(|b| (b - now).abs() > 0.005) {
+            send(action(name), targets, &|k| (k == 'n').then_some(Arg::Float(now as f32)));
+        }
     }
     for (i, fx) in new.fx.iter().enumerate() {
         let before = old.and_then(|o| o.fx.get(i));
@@ -473,6 +478,15 @@ mod tests {
         let mut moved = state.clone();
         moved.tracks[1].position = 0.6;
         let changes = feedback(&c, Some(&state), &moved);
+        // meters, left and right too
+        let mut loud = state.clone();
+        loud.tracks[0].vu = 0.8;
+        loud.tracks[0].vu_left = 0.8;
+        loud.outputs[0].vu_right = 0.5;
+        let meters = feedback(&c, Some(&state), &loud);
+        for a in ["/track/1/vu", "/track/1/vu/L", "/master/vu/R", "/masterchain/output/1/vu/R"] {
+            assert!(meters.iter().any(|m| m.address == a), "{a} missing: {meters:?}");
+        }
         assert!(changes.iter().all(|m| m.address.starts_with("/track/2/volume")), "{changes:?}");
         assert!(!changes.is_empty());
         // a track gone: cleared

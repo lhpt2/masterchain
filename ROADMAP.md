@@ -27,8 +27,7 @@
 - **Remote control: what's left** – OSC (REAPER's addresses and `.ReaperOSC` files) and MIDI
   learn run on the Mac (`core/src/osc.rs`, `control.rs`). Open: the Linux app (the same core;
   UDP and ALSA/JACK MIDI in its service), the selected-track and bank messages of REAPER's
-  config (`/track/volume`, `DEVICE_TRACK_BANK_SELECT` …), track meters (the mixer's meters take
-  the engine's peaks; a reading of their own is needed), Mackie Control for control surfaces,
+  config (`/track/volume`, `DEVICE_TRACK_BANK_SELECT` …), Mackie Control for control surfaces,
   `masterchain://` URLs through the same command set.
 - **modue** (github.com/modue/modue-sdk) – a JavaScript plugin platform for hardware controllers
   (keys, knobs, sliders, LED clusters, touch displays) in its own host app (macOS, Windows; no

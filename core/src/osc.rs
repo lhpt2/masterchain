@@ -360,6 +360,8 @@ MC_OUTPUT_VOLUME n/masterchain/output/@/volume
 MC_OUTPUT_VOLUME s/masterchain/output/@/volume/str
 MC_OUTPUT_MUTE b/masterchain/output/@/mute t/masterchain/output/@/mute/toggle
 MC_OUTPUT_VU n/masterchain/output/@/vu
+MC_OUTPUT_VU_L n/masterchain/output/@/vu/L
+MC_OUTPUT_VU_R n/masterchain/output/@/vu/R
 MC_OUTPUT_FX_NAME s/masterchain/output/@/fx/@/name
 MC_OUTPUT_FX_BYPASS b/masterchain/output/@/fx/@/bypass
 MC_OUTPUT_FX_WETDRY n/masterchain/output/@/fx/@/wetdry

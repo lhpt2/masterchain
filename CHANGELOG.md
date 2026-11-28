@@ -20,7 +20,8 @@ version uses too.
     name, next/previous preset, its window; the master is outputs 1/2. MasterChain's own:
     `/masterchain/output/<n>/…` (volume, mute, effects, chain bypass, loading a chain),
     `/masterchain/scene`, `/masterchain/mute` (safety mute). Feedback (names, faders, pans, mutes,
-    solos, effects, output meters) goes back ten times a second, only what changed – to a host
+    solos, effects, level meters of tracks, master and outputs – left and right too) goes back ten
+    times a second, only what changed – to a host
     and port of your choice or to the device that sends. MasterChain's pattern file can be saved
     as a starting point for your own.
   - **MIDI**: controls learned onto those same addresses (pick what it moves, move the control);

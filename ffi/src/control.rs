@@ -320,14 +320,16 @@ pub unsafe extern "C" fn mc_control_tracks(mixer: *const c_char) -> *mut c_char 
     })
 }
 
-/// Any JSON (or CSON) text as a CSON file's text: the macOS app's values written as CSON.
+/// A CSON file's text changed to hold the values of a JSON text: comments and layout stay, only
+/// what differs changes (an original that isn't CSON: written anew).
 ///
 /// # Safety
-/// `text`: NUL-terminated or null.
+/// `original`, `json`: NUL-terminated or null.
 #[no_mangle]
-pub unsafe extern "C" fn mc_cson_from_json(text: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn mc_cson_update(original: *const c_char, json: *const c_char) -> *mut c_char {
     guarded(std::ptr::null_mut(), || {
-        text_of(text).and_then(|t| json::cson_from_text(&t).ok()).map_or(std::ptr::null_mut(), returned)
+        let Some(text) = text_of(json) else { return std::ptr::null_mut() };
+        json::cson_update_from_text(&text_of(original).unwrap_or_default(), &text).map_or(std::ptr::null_mut(), returned)
     })
 }
 
@@ -421,11 +423,15 @@ mod tests {
         assert!(take(unsafe { mc_control_midi_in(control, [0xb0u8, 7, 127].as_ptr(), 3) }).is_none());
         assert!(take(mc_control_default_config()).unwrap().contains("TRACK_VOLUME"));
         // CSON for the app's files
-        let cson = take(unsafe { mc_cson_from_json(c"{\"name\": \"Live\", \"routes\": [1, 2]}".as_ptr()) }).unwrap();
+        let cson = take(unsafe { mc_cson_update(std::ptr::null(), c"{\"name\": \"Live\", \"routes\": [1, 2]}".as_ptr()) }).unwrap();
         assert!(cson.starts_with("name: \"Live\""), "{cson}");
         let json_again = CString::new(cson).unwrap();
         let back = take(unsafe { mc_cson_to_json(json_again.as_ptr()) }).unwrap();
         assert!(back.contains("\"routes\""), "{back}");
+        // comments kept when written again
+        let commented = CString::new(format!("# mine\n{}", json_again.to_str().unwrap())).unwrap();
+        let again = take(unsafe { mc_cson_update(commented.as_ptr(), c"{\"name\": \"Stage\"}".as_ptr()) }).unwrap();
+        assert!(again.contains("# mine") && again.contains("Stage") && !again.contains("routes"), "{again}");
         unsafe { mc_control_free(control) };
     }
 }

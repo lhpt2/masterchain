@@ -343,10 +343,12 @@ void mc_control_set_bindings(McControl *control, const char *text);
 char *mc_control_learned(McControl *control);
 void mc_control_forget(McControl *control, size_t index);
 
-/* JSON (or CSON) text as a CSON file's text, and a CSON (or JSON) file's text as JSON: the app's
- * files are CSON, its values cross as JSON. */
-char *mc_cson_from_json(const char *text);
+/* A CSON (or JSON) file's text as JSON: the app's files are CSON, its values cross as JSON. */
 char *mc_cson_to_json(const char *text);
+
+/* A CSON file's text changed to hold the values of a JSON text: comments and layout stay (an
+ * original that isn't CSON, or NULL: written anew). */
+char *mc_cson_update(const char *original, const char *json);
 
 /* The mixer's tracks in OSC/MIDI order: [{"mix": id, "source": id?}]. */
 char *mc_control_tracks(const char *mixer);

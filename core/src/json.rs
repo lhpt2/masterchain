@@ -58,11 +58,15 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     Ok(doc.to_cson_string())
 }
 
-/// Any JSON or CSON text as a new CSON file (what the macOS app saves its files as: its values
-/// cross as JSON, the file is CSON).
-pub fn cson_from_text(text: &str) -> Result<String, Error> {
+/// A CSON file's text changed to hold the values of a JSON (or CSON) text: only what differs
+/// changes, comments and layout stay, keys the values no longer have go. An original that
+/// isn't CSON (none, JSON of an earlier version, broken): written anew.
+pub fn cson_update_from_text(original: &str, text: &str) -> Result<String, Error> {
     let value: Opaque = from_str(text)?;
-    to_cson(&value)
+    if original.trim().is_empty() || original.trim_start().starts_with('{') || cson_edit::parse(original).is_err() {
+        return to_cson(&value);
+    }
+    update(original, &value)
 }
 
 /// A CSON (or JSON) file's text as JSON, for the macOS app's decoders.
@@ -223,6 +227,17 @@ impl<'de> Deserialize<'de> for Opaque {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cson_files_keep_their_comments() {
+        let original = "# my scene\nname: \"Live\"\nmixer: {\n  x: 1\n}\n";
+        let text = cson_update_from_text(original, "{\"name\": \"Stage\", \"routes\": [1]}").unwrap();
+        assert!(text.contains("# my scene"), "{text}");
+        assert!(text.contains("name: \"Stage\"") && text.contains("routes:"), "{text}");
+        assert!(!text.contains("mixer"), "{text}");
+        // JSON of an earlier version: written anew as CSON
+        assert!(cson_update_from_text("{\"name\": \"x\"}", "{\"name\": \"y\"}").unwrap().starts_with("name: \"y\""));
+    }
 
     #[test]
     fn writes_plain_json() {

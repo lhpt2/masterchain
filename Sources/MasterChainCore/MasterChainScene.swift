@@ -198,9 +198,9 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         try CSON.decode(MasterChainScene.self, from: data)
     }
 
-    /// The scene as its file holds it (CSON).
-    public func fileData() throws -> Data {
-        Data(try CSON.text(self).utf8)
+    /// The scene as its file holds it (CSON); `updating` the file as it is (its comments stay).
+    public func fileData(updating original: String? = nil) throws -> Data {
+        Data(try CSON.text(self, updating: original).utf8)
     }
 
     public static func fileName(for name: String) -> String {

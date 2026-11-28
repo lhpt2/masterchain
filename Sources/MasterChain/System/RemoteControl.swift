@@ -550,11 +550,14 @@ final class RemoteControl {
         saveBindings()
     }
 
+    /// The learned controls into their file (its comments stay).
     private func saveBindings() {
         guard let control, let text = mc_control_bindings(control) else { return }
         defer { mc_string_free(text) }
+        let original = try? String(contentsOf: Self.bindingsURL, encoding: .utf8)
+        guard let updated = try? CSON.text(json: String(cString: text), updating: original) else { return }
         try? FileManager.default.createDirectory(at: AppFolders.base, withIntermediateDirectories: true)
-        try? String(cString: text).write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
+        try? updated.write(to: Self.bindingsURL, atomically: true, encoding: .utf8)
     }
 
     /// MasterChain's default OSC pattern config, to save as a starting point.

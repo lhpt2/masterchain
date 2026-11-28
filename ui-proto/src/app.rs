@@ -120,7 +120,7 @@ impl eframe::App for App {
         crate::theme::backdrop(&ctx);
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                crate::theme::glass(ui, 18.0, 14.0, |ui| crate::menu::panel(self, ui));
+                crate::theme::glass_window(ui, 18.0, 14.0, |ui| crate::menu::panel(self, ui));
             });
         });
 

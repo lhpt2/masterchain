@@ -101,7 +101,7 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     });
-    egui::CentralPanel::default().show(ui, |ui| crate::theme::glass(ui, 16.0, 14.0, |ui| {
+    egui::CentralPanel::default().show(ui, |ui| crate::theme::glass_window(ui, 16.0, 14.0, |ui| {
         ui.set_min_size(ui.available_size() - egui::Vec2::splat(30.0));
         egui::ScrollArea::vertical().show(ui, |ui| {
             let m = &mut app.model;

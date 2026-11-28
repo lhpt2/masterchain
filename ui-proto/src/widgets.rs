@@ -303,3 +303,18 @@ pub fn banner(ui: &mut Ui, color: Color32, text: &str) {
         ui.label(egui::RichText::new(text).color(color));
     });
 }
+
+/// A row centered in the width it is given: it is laid out where it was last frame, from its
+/// width then (the first frame it starts left).
+pub fn centered_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    let id = ui.next_auto_id().with("centered-row");
+    let last: f32 = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(0.0);
+    ui.horizontal(|ui| {
+        ui.add_space(((ui.available_width() - last) / 2.0).max(0.0));
+        let start = ui.cursor().min.x;
+        let inner = add(ui);
+        let width = ui.min_rect().max.x - start;
+        ui.ctx().data_mut(|d| d.insert_temp(id, width));
+        inner
+    })
+}

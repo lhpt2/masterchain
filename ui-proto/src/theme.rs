@@ -305,7 +305,7 @@ pub fn backdrop(ctx: &egui::Context) {
 
 /// The shapes of a glass surface over `rect`: shadow, the landscape blurred, a tint, a light
 /// edge (stronger at the top) and a sheen.
-pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32) -> Shape {
+pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32, edge: f32, tint: Option<Color32>) -> Shape {
     let b = backdrop_textures(ctx);
     let (_, image) = cover(ctx, b.aspect);
     let r = CornerRadius::same(radius as u8);
@@ -313,7 +313,7 @@ pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32)
     // soft shadow
     for i in 1..=4 {
         let grow = i as f32 * 2.0;
-        shapes.push(Shape::rect_filled(rect.translate(Vec2::new(0.0, 3.0)).expand(grow), CornerRadius::same((radius + grow) as u8), Color32::from_black_alpha((14.0 / i as f32 * strength) as u8)));
+        shapes.push(Shape::rect_filled(rect.translate(Vec2::new(0.0, 3.0)).expand(grow), CornerRadius::same((radius + grow) as u8), Color32::from_black_alpha((14.0 / i as f32 * strength * edge) as u8)));
     }
     // the blurred landscape, rounded (a textured rounded rect)
     let mut blurred = egui::epaint::RectShape::filled(rect, r, Color32::from_gray(232));
@@ -321,20 +321,53 @@ pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32)
     shapes.push(Shape::Rect(blurred));
     // tint and sheen
     shapes.push(Shape::rect_filled(rect, r, Color32::from_rgba_unmultiplied(255, 255, 255, (16.0 * strength) as u8)));
+    // a color of its own: a wash from the top, fading out downwards
+    if let Some(c) = tint {
+        let mesh_rect = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.min.y + rect.height().min(220.0)));
+        shapes.push(Shape::rect_filled(rect, r, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 22)));
+        let mut mesh = egui::Mesh::default();
+        let top = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 70);
+        let bottom = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 0);
+        let inset = mesh_rect.shrink2(Vec2::new(radius * 0.3, 0.0));
+        let inset = Rect::from_min_max(Pos2::new(inset.min.x, inset.min.y + radius * 0.3), inset.max);
+        mesh.colored_vertex(inset.left_top(), top);
+        mesh.colored_vertex(inset.right_top(), top);
+        mesh.colored_vertex(inset.left_bottom(), bottom);
+        mesh.colored_vertex(inset.right_bottom(), bottom);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(1, 2, 3);
+        shapes.push(Shape::rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.max.x, inset.min.y + 1.0)), CornerRadius { nw: radius as u8, ne: radius as u8, sw: 0, se: 0 }, top));
+        shapes.push(Shape::mesh(mesh));
+    }
     let sheen = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, rect.min.y + rect.height().min(60.0) * 0.5));
     shapes.push(Shape::rect_filled(sheen, CornerRadius { nw: radius as u8, ne: radius as u8, sw: 0, se: 0 }, Color32::from_white_alpha((10.0 * strength) as u8)));
     // edges: bright outline, a brighter top highlight
-    shapes.push(Shape::rect_stroke(rect, r, Stroke::new(1.0, Color32::from_white_alpha((70.0 * strength) as u8)), StrokeKind::Inside));
+    shapes.push(Shape::rect_stroke(rect, r, Stroke::new(1.0, Color32::from_white_alpha((70.0 * strength * edge) as u8)), StrokeKind::Inside));
     shapes.push(Shape::line_segment([Pos2::new(rect.min.x + radius, rect.min.y + 0.5), Pos2::new(rect.max.x - radius, rect.min.y + 0.5)],
-                                    Stroke::new(1.0, Color32::from_white_alpha((150.0 * strength) as u8))));
+                                    Stroke::new(1.0, Color32::from_white_alpha((150.0 * strength * edge) as u8))));
     Shape::Vec(shapes)
 }
 
 /// A glass container around `add`.
+/// Panels inside a window: subtle edges (the window's own glass keeps the bright ones).
 pub fn glass<R>(ui: &mut egui::Ui, radius: f32, margin: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    glass_with(ui, radius, margin, 0.35, None, add)
+}
+
+/// A glass panel washed with a color (a strip's color).
+pub fn glass_tinted<R>(ui: &mut egui::Ui, radius: f32, margin: f32, tint: Option<Color32>, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    glass_with(ui, radius, margin, 0.35, tint, add)
+}
+
+/// The outermost glass of a window: full edges.
+pub fn glass_window<R>(ui: &mut egui::Ui, radius: f32, margin: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    glass_with(ui, radius, margin, 1.0, None, add)
+}
+
+fn glass_with<R>(ui: &mut egui::Ui, radius: f32, margin: f32, edge: f32, tint: Option<Color32>, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     let slot = ui.painter().add(Shape::Noop);
     let response = egui::Frame::new().inner_margin(margin).corner_radius(radius).show(ui, add);
     let rect = response.response.rect;
-    ui.painter().set(slot, glass_shapes(ui.ctx(), rect, radius, 1.0));
+    ui.painter().set(slot, glass_shapes(ui.ctx(), rect, radius, 1.0, edge, tint));
     response
 }

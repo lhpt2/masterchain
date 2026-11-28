@@ -10,8 +10,7 @@ const EVERYTHING_ELSE_HELP: &str = "Everything else: what plays in no mix of its
 pub fn window(app: &mut App, ui: &mut egui::Ui) {
     egui::Panel::top("mixer-tabs").show(ui, |ui| {
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - 300.0) / 2.0).max(0.0));
+        widgets::centered_row(ui, |ui| {
             ui.horizontal(|ui| {
                 for (tab, label) in [(MixerTab::Mixer, "\u{e228} Mixer"), (MixerTab::Matrix, "\u{e296} Matrix"), (MixerTab::Graph, "\u{eb58} Graph"), (MixerTab::Rules, "\u{e434} Rules")] {
                     ui.selectable_value(&mut app.mixer_tab, tab, label);
@@ -71,13 +70,13 @@ fn mixer(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn strip_frame(ui: &mut egui::Ui, tint: Option<Color32>, width: f32, height: f32, add: impl FnOnce(&mut egui::Ui)) {
-    crate::theme::glass(ui, 14.0, 6.0, |ui| {
+    crate::theme::glass_tinted(ui, 14.0, 6.0, tint, |ui| {
         ui.set_width(width);
         ui.set_height(height - 16.0);
-        // the strip's color: a thin line at its top
+        // the strip's color: a line at its top, over the wash
         if let Some(c) = tint {
             let r = ui.max_rect();
-            ui.painter().line_segment([egui::pos2(r.left() + 14.0, r.top() - 3.0), egui::pos2(r.right() - 14.0, r.top() - 3.0)], Stroke::new(2.0, c));
+            ui.painter().line_segment([egui::pos2(r.left() + 12.0, r.top() - 4.0), egui::pos2(r.right() - 12.0, r.top() - 4.0)], Stroke::new(3.0, c));
         }
         ui.vertical_centered(add);
     });
@@ -212,7 +211,7 @@ fn source_strip(app: &mut App, ui: &mut egui::Ui, mix: Id, sid: Id, kind: &Sourc
                 ui.toggle_value(&mut src.linked, "\u{e2e2}").on_hover_text("Link the fader with this source's linked faders in the other mixes");
             });
             let fader_h = ((height - 12.0) * app.model.fader_share - 40.0).max(80.0);
-            ui.horizontal(|ui| {
+            widgets::centered_row(ui, |ui| {
                 widgets::fader(ui, &mut src.gain_db, -60.0, 12.0, tint.unwrap_or(Color32::RED), fader_h, "Level in the mix (double-click: 0 dB)");
                 let holds = &mut app.model.peak_hold;
                 widgets::level_meter(ui, &format!("s{sid}l"), l, None, 5.0, fader_h - 24.0, holds, now);
@@ -290,7 +289,7 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
             });
             let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
             let mut vol = m.volume_db;
-            ui.horizontal(|ui| {
+            widgets::centered_row(ui, |ui| {
                 widgets::fader(ui, &mut vol, -60.0, 12.0, tint.unwrap_or(Color32::RED), fader_h, "Volume of the mix (double-click: 0 dB)");
                 ui.vertical(|ui| {
                     let l = app.model.level(id, now);
@@ -362,7 +361,7 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
         });
         let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
         let mut db = if p.level <= 0.0 { -60.0 } else { (20.0 * p.level.log10()).max(-60.0) };
-        ui.horizontal(|ui| {
+        widgets::centered_row(ui, |ui| {
             if widgets::fader(ui, &mut db, -60.0, 0.0, tint.unwrap_or(Color32::RED), fader_h, "Volume of the outputs (as the volume keys set it; double-click: 0 dB)").changed() {
                 app.model.pairs[pair].level = if db <= -60.0 { 0.0 } else { 10f32.powf(db / 20.0) };
             }

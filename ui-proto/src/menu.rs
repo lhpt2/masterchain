@@ -129,20 +129,30 @@ fn outputs(app: &mut App, ui: &mut egui::Ui, now: f64) {
     let label_w = 44.0;
     let column = if app.model.unlinked { 44.0 } else { ((442.0 - 22.0 - label_w - 158.0) / mixes.len().max(1) as f32).clamp(48.0, 96.0) };
     // header
-    ui.horizontal(|ui| {
-        ui.add_space(12.0 + label_w);
-        ui.spacing_mut().item_spacing.x = 0.0;
-        for id in &mixes {
-            ui.allocate_ui(Vec2::new(column, 30.0), |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.horizontal(|ui| {
-                        widgets::color_dot(ui, rgb(app.model.mix_color(*id)));
-                        if app.model.new_app_mixes.contains(id) { ui.label(RichText::new("\u{e010}").small()); }
-                    });
-                    ui.label(RichText::new(app.model.mix_name(*id)).small().strong());
-                });
-            }).response.on_hover_text(app.model.mix_name(*id));
-        }
+    // laid out exactly like the rows below (same margin, color bar, label width), each column's
+    // dot and name painted centered over its cells
+    egui::Frame::new().inner_margin(4.0).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            if app.model.color_by_pair { ui.allocate_exact_size(Vec2::new(4.0, 30.0), egui::Sense::hover()); }
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.allocate_exact_size(Vec2::new(label_w, 30.0), egui::Sense::hover());
+            for id in &mixes {
+                let (rect, response) = ui.allocate_exact_size(Vec2::new(column, 30.0), egui::Sense::hover());
+                let painter = ui.painter();
+                let c = rect.center_top();
+                let new_apps = app.model.new_app_mixes.contains(id);
+                let dot = if new_apps { c.x - 7.0 } else { c.x };
+                painter.circle_filled(egui::pos2(dot, rect.top() + 7.0), 4.0, rgb(app.model.mix_color(*id)).unwrap_or(secondary(ui)));
+                if new_apps {
+                    painter.text(egui::pos2(c.x + 4.0, rect.top() + 7.0), egui::Align2::LEFT_CENTER, "\u{e010}", egui::FontId::proportional(11.0), ui.visuals().text_color());
+                }
+                let name = app.model.mix_name(*id);
+                let galley = painter.layout(name.clone(), egui::FontId::proportional(11.0), ui.visuals().strong_text_color(), column - 4.0);
+                let galley = if galley.rows.len() > 1 { painter.layout_no_wrap(name.chars().take(9).collect::<String>() + "…", egui::FontId::proportional(11.0), ui.visuals().strong_text_color()) } else { galley };
+                painter.galley(egui::pos2(c.x - galley.size().x / 2.0, rect.top() + 14.0), galley, Color32::WHITE);
+                response.on_hover_text(name);
+            }
+        });
     });
     let pairs = if app.model.show_all_outputs { app.model.pair_count() } else { app.model.pair_count().min(3) };
     for pair in 0..pairs {

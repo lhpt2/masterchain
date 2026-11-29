@@ -534,81 +534,6 @@ final class RouterModel {
         }
     }
 
-    /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
-    /// the stereo mix included). Mix sources' chains have none of their own.
-    func colorKey(_ pair: Int) -> String {
-        mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
-    }
-
-    /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
-    var colorEntities: [Int] { Array(0..<pairCount) + mixChainIndices }
-
-    /// An entity's color when none was chosen: the standard colors in turn, or (`audioState.distinctColors`)
-    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
-    func automaticColor(_ pair: Int) -> Color {
-        let entities = colorEntities
-        let index = entities.firstIndex(of: pair) ?? pair
-        guard audioState.distinctColors else { return PairColor.standard(for: index).color }
-        let count = max(entities.count, 1)
-        // Every other one half a step further on, so that neighbours aren't next to each other on
-        // the color wheel.
-        let ordered = index % 2 == 0 ? index / 2 : (count + 1) / 2 + index / 2
-        let hue = Double(ordered) / Double(count)
-        let dark = count > 12 && index % 3 == 2
-        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
-    }
-
-    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
-    func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = audioState.pairColors[colorKey(pair)] else {
-            if audioState.distinctColors { return nil }
-            return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
-        }
-        return PairColor(rawValue: saved)
-    }
-
-    /// The entity's color (preset, custom or automatic), whether or not color coding is on.
-    func pairColorValue(_ pair: Int) -> Color {
-        if let saved = audioState.pairColors[colorKey(pair)] {
-            if let custom = PairColor.color(hex: saved) { return custom }
-            if let preset = PairColor(rawValue: saved) { return preset.color }
-        }
-        return automaticColor(pair)
-    }
-
-    /// The pair's color, or `nil` if color coding is off.
-    func pairColor(_ pair: Int) -> Color? {
-        audioState.colorCodePairs ? pairColorValue(pair) : nil
-    }
-
-    func setPairColor(_ color: PairColor, for pair: Int) {
-        audioState.pairColors[colorKey(pair)] = color.rawValue
-    }
-
-    /// Any color, e.g. from the color panel (saved as "#RRGGBB").
-    func setCustomPairColor(_ color: NSColor, for pair: Int) {
-        audioState.pairColors[colorKey(pair)] = PairColor.hex(color)
-    }
-
-    /// Opens the macOS color panel to pick any color for a pair; changes apply live.
-    func chooseCustomPairColor(for pair: Int) {
-        let panel = NSColorPanel.shared
-        panel.showsAlpha = false
-        panel.isContinuous = true
-        panel.color = NSColor(pairColorValue(pair))
-        colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
-        panel.setTarget(colorPanelTarget)
-        panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
-        panel.title = mix(ofChain: pair) != nil ? String(localized: "Color of \(pairLabel(pair))")
-            : String(localized: "Color of the outputs \(pairLabel(pair))")
-        NSApp.activate()
-        panel.orderFront(nil)
-    }
-    let colorPanelTarget = ColorPanelTarget()
-
-    func resetPairColors() {
-        audioState.pairColors = [:]
-    }
 
 
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
@@ -661,27 +586,8 @@ final class RouterModel {
     #endif
 
     #if AUDIO_UNITS
-    /// Each Audio Unit's interface, per slot (with the unit it belongs to): asked for once and
-    /// then moved between the places that show it. Many plugins have only one interface – asking
-    /// again moves it away from where it is shown, leaves that place empty, or even crashes them.
-    var auControllers: [UUID: (unit: ObjectIdentifier, controller: NSViewController)] = [:]
-    /// Slots whose kept interface was handed to a place already (it is never handed out twice).
-    var auHandedOut = Set<UUID>()
-    /// Places waiting while a unit is asked for its interface (it's asked only once).
-    var auInterfaceRequests: [UUID: [(place: String, completion: (NSViewController?) -> Void)]] = [:]
-    /// Units that gave no interface when asked.
-    var auWithoutInterface: Set<ObjectIdentifier> = []
-    /// Units that gave an interface once: when one gives none on a later request (it may hand
-    /// out only one, until the old one is gone), it is asked again a moment later.
-    var auHadInterface: Set<ObjectIdentifier> = []
-    /// The interface last closed per slot (never shown again: iPlug2 plugins crash then). A unit
-    /// that hands it out again counts as giving none.
-    var auClosedControllers: [UUID: WeakController] = [:]
-    /// Units loaded anew for an interface that haven't given it yet: not loaded anew again.
-    var auFreshUnits: Set<ObjectIdentifier> = []
-    /// The last picture of each interface, for the previews (taken at most once a second: drawing
-    /// a plugin's interface off-screen can be slow).
-    var auSnapshots: [UUID: (time: Date, image: NSImage)] = [:]
+    /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
+    @ObservationIgnored let auInterfaces = AUInterfaces()
     #endif
     let defaults = UserDefaults.standard
 
@@ -1094,64 +1000,6 @@ final class RouterModel {
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
 
-}
-
-#if AUDIO_UNITS
-/// A weak reference to an interface (to recognize it, without keeping it alive).
-final class WeakController {
-    weak var value: NSViewController?
-    init(_ value: NSViewController) { self.value = value }
-}
-#endif
-
-/// What a rack shows of an effect with an interface of its own.
-enum RackInterfaceMode: String, CaseIterable {
-    case interface, controls, both
-
-    var title: String {
-        switch self {
-        case .interface: return String(localized: "Interface")
-        case .controls: return String(localized: "Controls")
-        case .both: return String(localized: "Interface and controls")
-        }
-    }
-
-    var showsInterface: Bool { self != .controls }
-}
-
-/// How a plugin's interface is scaled to its place.
-enum AUScaling: String, CaseIterable, Identifiable {
-    /// The standard way; a plugin in a process of its own at its own size.
-    case automatic
-    /// AppKit scales the view (drawing and mouse) – works for most plugins.
-    case standard
-    /// The picture is scaled, the mouse handed on in the plugin's own coordinates – for plugins
-    /// that draw at their own size whatever AppKit says (JUCE's, e.g. Luftikus).
-    case layer
-    /// Not scaled: its own size, cut at the edges.
-    case ownSize
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .automatic: return String(localized: "Automatic")
-        case .standard: return String(localized: "Standard")
-        case .layer: return String(localized: "As a picture (JUCE plugins)")
-        case .ownSize: return String(localized: "Own size (not scaled)")
-        }
-    }
-}
-
-/// Settings kept in the user defaults: their saved value, else the default.
-enum Stored {
-    static func bool(_ key: String, _ fallback: Bool = false) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
-    }
-
-    static func string(_ key: String, _ fallback: String = "") -> String {
-        UserDefaults.standard.string(forKey: key) ?? fallback
-    }
 }
 
 /// Views follow the model: its properties read the observed state objects.

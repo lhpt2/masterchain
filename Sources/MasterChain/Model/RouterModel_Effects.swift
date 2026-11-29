@@ -419,15 +419,15 @@ extension RouterModel {
             (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
         })
         // Interfaces of units that are gone close (out of the parking window, if there).
-        for (id, kept) in auControllers where liveUnits[id] != kept.unit { AUViewParking.release(kept.controller.view) }
-        auControllers = auControllers.filter { liveUnits[$0.key] == $0.value.unit }
-        auHandedOut = auHandedOut.filter { auControllers[$0] != nil }
+        for (id, kept) in auInterfaces.controllers where liveUnits[id] != kept.unit { AUViewParking.release(kept.controller.view) }
+        auInterfaces.controllers = auInterfaces.controllers.filter { liveUnits[$0.key] == $0.value.unit }
+        auInterfaces.handedOut = auInterfaces.handedOut.filter { auInterfaces.controllers[$0] != nil }
         effectState.auInterfaceOwners = effectState.auInterfaceOwners.filter { liveUnits[$0.key] != nil }
-        auSnapshots = auSnapshots.filter { auControllers[$0.key] != nil }
-        auWithoutInterface = auWithoutInterface.filter { Set(liveUnits.values).contains($0) }
-        auHadInterface = auHadInterface.filter { Set(liveUnits.values).contains($0) }
-        auClosedControllers = auClosedControllers.filter { liveUnits[$0.key] != nil && $0.value.value != nil }
-        auFreshUnits = auFreshUnits.filter { Set(liveUnits.values).contains($0) }
+        auInterfaces.snapshots = auInterfaces.snapshots.filter { auInterfaces.controllers[$0.key] != nil }
+        auInterfaces.withoutInterface = auInterfaces.withoutInterface.filter { Set(liveUnits.values).contains($0) }
+        auInterfaces.hadInterface = auInterfaces.hadInterface.filter { Set(liveUnits.values).contains($0) }
+        auInterfaces.closedControllers = auInterfaces.closedControllers.filter { liveUnits[$0.key] != nil && $0.value.value != nil }
+        auInterfaces.freshUnits = auInterfaces.freshUnits.filter { Set(liveUnits.values).contains($0) }
         effectState.failedAUs = effectState.failedAUs.filter { slotIDs.contains($0.key) }
         if effectState.auErrors.keys.contains(where: { !slotIDs.contains($0) }) { effectState.auErrors = effectState.auErrors.filter { slotIDs.contains($0.key) } }
         // An Audio Unit window shows one unit; when the slot got another one (other plugin,

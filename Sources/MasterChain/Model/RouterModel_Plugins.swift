@@ -322,17 +322,17 @@ extension RouterModel {
     /// A picture of the slot's interface where another place shows it (for a live preview);
     /// `nil` if none is on screen. Interfaces from another process (AUv3) may come out empty.
     func audioUnitInterfaceSnapshot(_ slotID: UUID, place: String) -> NSImage? {
-        guard audioUnitInterfaceShownElsewhere(slotID, place: place), let kept = auControllers[slotID] else { return nil }
-        if let last = auSnapshots[slotID], Date().timeIntervalSince(last.time) < 1 { return last.image }
+        guard audioUnitInterfaceShownElsewhere(slotID, place: place), let kept = auInterfaces.controllers[slotID] else { return nil }
+        if let last = auInterfaces.snapshots[slotID], Date().timeIntervalSince(last.time) < 1 { return last.image }
         let view = kept.controller.view
         // Only from a window that's actually on screen (no work for hidden or covered ones).
         guard let window = view.window, window.isVisible, window.occlusionState.contains(.visible),
               view.bounds.width > 1, view.bounds.height > 1,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return auSnapshots[slotID]?.image }
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return auInterfaces.snapshots[slotID]?.image }
         view.cacheDisplay(in: view.bounds, to: rep)
         let image = NSImage(size: view.bounds.size)
         image.addRepresentation(rep)
-        auSnapshots[slotID] = (Date(), image)
+        auInterfaces.snapshots[slotID] = (Date(), image)
         return image
     }
     #endif
@@ -347,7 +347,7 @@ extension RouterModel {
 
     /// Whether another place than `place` shows the slot's interface right now.
     func audioUnitInterfaceShownElsewhere(_ slotID: UUID, place: String) -> Bool {
-        guard auControllers[slotID] != nil, let owner = effectState.auInterfaceOwners[slotID] else { return false }
+        guard auInterfaces.controllers[slotID] != nil, let owner = effectState.auInterfaceOwners[slotID] else { return false }
         return owner != place
     }
     #endif
@@ -378,14 +378,14 @@ extension RouterModel {
                             completion: @escaping (NSViewController?) -> Void) {
         let unitID = ObjectIdentifier(unit) // not the unit itself: it isn't Sendable
         var closedHere = false
-        if let kept = auControllers[slotID], kept.unit == unitID {
+        if let kept = auInterfaces.controllers[slotID], kept.unit == unitID {
             if effectState.auInterfaceOwners[slotID] == nil { effectState.auInterfaceOwners[slotID] = place }
             guard effectState.auInterfaceOwners[slotID] == place else {
                 completion(nil)
                 return
             }
-            if !auHandedOut.contains(slotID) {
-                auHandedOut.insert(slotID)
+            if !auInterfaces.handedOut.contains(slotID) {
+                auInterfaces.handedOut.insert(slotID)
                 completion(kept.controller)
                 return
             }
@@ -402,20 +402,20 @@ extension RouterModel {
             // a moment later, once the place that showed it let it go (some units hand out a
             // new one only then).
             kept.controller.view.removeFromSuperview()
-            auClosedControllers[slotID] = WeakController(kept.controller)
-            auControllers[slotID] = nil
-            auHandedOut.remove(slotID)
+            auInterfaces.closedControllers[slotID] = WeakController(kept.controller)
+            auInterfaces.controllers[slotID] = nil
+            auInterfaces.handedOut.remove(slotID)
             closedHere = true
         }
-        if auWithoutInterface.contains(unitID) {
+        if auInterfaces.withoutInterface.contains(unitID) {
             completion(nil)
             return
         }
-        if auInterfaceRequests[slotID] != nil {
-            auInterfaceRequests[slotID]?.append((place, completion))
+        if auInterfaces.requests[slotID] != nil {
+            auInterfaces.requests[slotID]?.append((place, completion))
             return
         }
-        auInterfaceRequests[slotID] = [(place, completion)]
+        auInterfaces.requests[slotID] = [(place, completion)]
         requestAudioUnitInterface(slotID, unit: unit, place: place, delay: closedHere ? 0.25 : 0, attempt: 0)
     }
     #endif
@@ -429,7 +429,7 @@ extension RouterModel {
         let ask = { [weak self] in
             // The slot got another unit (or none) meanwhile: nothing to ask.
             guard let self, let current = self.audioUnit(slotID), ObjectIdentifier(current) == unitID else {
-                for request in self?.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
+                for request in self?.auInterfaces.requests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
                 return
             }
             current.requestViewController { [weak self] controller in
@@ -438,19 +438,19 @@ extension RouterModel {
                     // The one closed before, handed out again: never shown again (iPlug2
                     // plugins crash when their view comes back) – as if none.
                     var controller = controller
-                    if let controller0 = controller, self.auClosedControllers[slotID]?.value === controller0 {
+                    if let controller0 = controller, self.auInterfaces.closedControllers[slotID]?.value === controller0 {
                         Log.plugins.note("the Audio Unit handed out its closed interface again")
                         controller = nil
                     }
-                    if controller == nil, self.auHadInterface.contains(unitID) {
+                    if controller == nil, self.auInterfaces.hadInterface.contains(unitID) {
                         if attempt < 1 {
                             Log.plugins.note("the Audio Unit gave no interface (attempt %ld); asking again", attempt + 1)
                             self.requestAudioUnitInterface(slotID, unit: current, place: place, delay: 0.4, attempt: attempt + 1)
                             return
                         }
                         // It gives out only one: a fresh instance (same state) gives a new one.
-                        if !self.auFreshUnits.contains(unitID), self.reloadAudioUnitForInterface(slotID, place: place) {
-                            for request in self.auInterfaceRequests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
+                        if !self.auInterfaces.freshUnits.contains(unitID), self.reloadAudioUnitForInterface(slotID, place: place) {
+                            for request in self.auInterfaces.requests.removeValue(forKey: slotID) ?? [] { request.completion(nil) }
                             return
                         }
                     }
@@ -490,21 +490,21 @@ extension RouterModel {
 
     /// The unit's answer: kept, and handed to the place that shows it (the others get nil).
     func handOutAudioUnitInterface(_ slotID: UUID, unitID: ObjectIdentifier, controller: NSViewController?) {
-        let waiting = auInterfaceRequests.removeValue(forKey: slotID) ?? []
+        let waiting = auInterfaces.requests.removeValue(forKey: slotID) ?? []
         if let controller {
-            auControllers[slotID] = (unitID, controller)
-            auHadInterface.insert(unitID)
+            auInterfaces.controllers[slotID] = (unitID, controller)
+            auInterfaces.hadInterface.insert(unitID)
             // A fresh instance gave its interface: when it gives none later, it may be loaded
             // anew again (only one that gives none at all isn't, so it can't go round in circles).
-            auFreshUnits.remove(unitID)
+            auInterfaces.freshUnits.remove(unitID)
             if effectState.auInterfaceOwners[slotID] == nil { effectState.auInterfaceOwners[slotID] = waiting.first?.place }
-        } else if !auHadInterface.contains(unitID) {
-            auWithoutInterface.insert(unitID)
+        } else if !auInterfaces.hadInterface.contains(unitID) {
+            auInterfaces.withoutInterface.insert(unitID)
         }
         let owner = effectState.auInterfaceOwners[slotID]
         for request in waiting {
             let given = request.place == owner ? controller : nil
-            if given != nil { auHandedOut.insert(slotID) }
+            if given != nil { auInterfaces.handedOut.insert(slotID) }
             request.completion(given)
         }
     }
@@ -611,7 +611,7 @@ extension RouterModel {
         }
         if let loaded = effectState.loadedAUs[slot.id], loaded.component.isSamePlugin(as: component), loaded.sampleRate == sampleRate {
             effectState.loadedAUs[slot.id] = nil
-            if effectState.auReloads.remove(slot.id) != nil { auFreshUnits.insert(ObjectIdentifier(loaded.unit.auAudioUnit)) }
+            if effectState.auReloads.remove(slot.id) != nil { auInterfaces.freshUnits.insert(ObjectIdentifier(loaded.unit.auAudioUnit)) }
             do {
                 let node = try AUNode(unit: loaded.unit, component: component, sampleRate: sampleRate, maxFrames: EffectEngine.maxFrames)
                 // Again after initializing: some units reset their state then.

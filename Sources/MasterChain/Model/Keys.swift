@@ -1,3 +1,5 @@
+import Foundation
+
 /// The keys of MasterChain's settings in the user defaults, all in one place (a typo can't make
 /// a setting silently start anew).
 enum Keys {
@@ -98,4 +100,15 @@ enum Keys {
     static let volumeKeys = "volumeKeysEnabled"
     static let volumeKeysChangeIdleOutputs = "volumeKeysChangeIdleOutputs"
     static let volumes = "pairVolumesByDevice"
+}
+
+/// Settings kept in the user defaults: their saved value, else the default.
+enum Stored {
+    static func bool(_ key: String, _ fallback: Bool = false) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
+    static func string(_ key: String, _ fallback: String = "") -> String {
+        UserDefaults.standard.string(forKey: key) ?? fallback
+    }
 }

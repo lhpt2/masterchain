@@ -281,12 +281,12 @@ extension RouterModel {
 
     func loadEffects() {
         saveEffectsNow()
-        let savedAutoGain = (defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]])?[selectedUID] ?? []
+        let savedAutoGain: [Bool] = storedForInterface(Keys.chainAutoGain) ?? []
         chainAutoGain = (0..<pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
-        let savedBypass = (defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]])?[selectedUID] ?? []
+        let savedBypass: [Bool] = storedForInterface(Keys.chainBypass) ?? []
         chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
-        let saved = (defaults.dictionary(forKey: Keys.effects) as? [String: Data])?[selectedUID]
+        let saved: Data? = storedForInterface(Keys.effects)
         pairEffects = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid)
             ?? Array(repeating: [], count: pairCount)
         pruneUnusedEQSettings()

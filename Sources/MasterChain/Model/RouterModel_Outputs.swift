@@ -85,7 +85,7 @@ extension RouterModel {
     }
 
     func loadVolumes() {
-        let saved = (defaults.dictionary(forKey: Keys.volumes) as? [String: Data])?[selectedUID]
+        let saved: Data? = storedForInterface(Keys.volumes)
         pairVolumes = Volume.decode(saved, pairCount: pairCount)
     }
 
@@ -237,7 +237,7 @@ extension RouterModel {
     }
 
     func loadRoutes() {
-        let saved = (defaults.dictionary(forKey: Keys.routes) as? [String: [Int]])?[selectedUID]
+        let saved: [Int]? = storedForInterface(Keys.routes)
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
     }
 

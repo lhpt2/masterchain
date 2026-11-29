@@ -107,12 +107,7 @@ final class RouterModel {
         set {
             audioState.routes = newValue
             router.setRoutes(audioState.routes)
-            // Only save while the device is present – otherwise an empty routing would
-            // overwrite the saved one (e.g. interface not yet connected at launch).
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.routes) as? [String: [Int]] ?? [:]
-            all[selectedUID] = RoutingStorage.encode(audioState.routes)
-            defaults.set(all, forKey: Keys.routes)
+            storeForInterface(RoutingStorage.encode(audioState.routes), Keys.routes)
         }
     }
 
@@ -124,10 +119,7 @@ final class RouterModel {
             audioState.pairVolumes = newValue
             router.setChannelGains(Volume.channelGains(audioState.pairVolumes, channelCount: channelCount))
             router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
-            guard !selectedUID.isEmpty, selectedDevice != nil, let data = Volume.encode(audioState.pairVolumes) else { return }
-            var all = defaults.dictionary(forKey: Keys.volumes) as? [String: Data] ?? [:]
-            all[selectedUID] = data
-            defaults.set(all, forKey: Keys.volumes)
+            if let data = Volume.encode(audioState.pairVolumes) { storeForInterface(data, Keys.volumes) }
         }
     }
 
@@ -148,10 +140,7 @@ final class RouterModel {
         set {
             effectState.chainBypassed = newValue
             pushEffects()
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.chainBypass) as? [String: [Bool]] ?? [:]
-            all[selectedUID] = effectState.chainBypassed
-            defaults.set(all, forKey: Keys.chainBypass)
+            storeForInterface(effectState.chainBypassed, Keys.chainBypass)
         }
     }
 
@@ -161,10 +150,7 @@ final class RouterModel {
         set {
             effectState.chainAutoGain = newValue
             pushAutoGain()
-            guard !selectedUID.isEmpty, selectedDevice != nil else { return }
-            var all = defaults.dictionary(forKey: Keys.chainAutoGain) as? [String: [Bool]] ?? [:]
-            all[selectedUID] = effectState.chainAutoGain
-            defaults.set(all, forKey: Keys.chainAutoGain)
+            storeForInterface(effectState.chainAutoGain, Keys.chainAutoGain)
         }
     }
 
@@ -430,10 +416,24 @@ final class RouterModel {
     }
 
     private func writeEffects() {
-        guard !selectedUID.isEmpty, selectedDevice != nil, let data = EffectStorage.encode(pairEffects) else { return }
-        var all = defaults.dictionary(forKey: Keys.effects) as? [String: Data] ?? [:]
-        all[selectedUID] = data
-        defaults.set(all, forKey: Keys.effects)
+        if let data = EffectStorage.encode(pairEffects) { storeForInterface(data, Keys.effects) }
+    }
+
+    // MARK: Saved per interface (`interfaces.<ID>` in settings.cson)
+
+    /// The selected interface's value of a setting kept per interface.
+    func storedForInterface<T>(_ key: String) -> T? {
+        (defaults.dictionary(forKey: key))?[selectedUID] as? T
+    }
+
+    /// Saves the selected interface's value of a setting kept per interface (nil removes it).
+    /// Only while the interface is present – otherwise an empty routing or chain of one not yet
+    /// connected would overwrite the saved one – unless `whenAbsent` (the scene names).
+    func storeForInterface(_ value: Any?, _ key: String, whenAbsent: Bool = false) {
+        guard !selectedUID.isEmpty, whenAbsent || selectedDevice != nil else { return }
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[selectedUID] = value
+        defaults.set(all, forKey: key)
     }
 
     /// Whether the keyboard volume keys control MasterChain instead of the system volume.

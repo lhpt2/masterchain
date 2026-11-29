@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Mac: `settings.cson` is grouped by subject with readable names (`version: 2`): `general`,
+  `audio`, `mixer`, `effects`, `remote` …, one block per audio interface under `interfaces`
+  (routing, `outputs` with `volume_db`, chains, scenes), MasterChain's bookkeeping under `state`,
+  what isn't declared yet under `other`. Scenes' settings are grouped the same way. **Breaking:**
+  a file of the earlier format is neither read nor changed (MasterChain says so at launch);
+  `Tools/convert-mac-settings.sh` converts it and the scenes, keeping copies of the old files.
+  Where each setting goes is declared next to its state class.
 - One file for the whole state, and scenes that hold it: a scene's new part *All other
   settings* is everything of the settings file no other part holds (rules, audio, remote
   control, plugin folders, language …), so a scene with all parts is MasterChain's whole state;

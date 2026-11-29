@@ -26,16 +26,12 @@ extension RouterModel {
     /// Name of the state last loaded or saved on the selected interface (shown in the menu).
     var currentScene: String? {
         _ = viewState.fileRevision
-        return (defaults.dictionary(forKey: Keys.currentStates) as? [String: String])?[selectedUID]
+        return storedForInterface(Keys.currentStates)
     }
 
     func setCurrentScene(_ name: String?) {
-        var all = defaults.dictionary(forKey: Keys.currentStates) as? [String: String] ?? [:]
-        all[selectedUID] = name
-        defaults.set(all, forKey: Keys.currentStates)
-        var prints = defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String] ?? [:]
-        prints[selectedUID] = name == nil ? nil : sceneFingerprint()
-        defaults.set(prints, forKey: Keys.sceneFingerprints)
+        storeForInterface(name, Keys.currentStates, whenAbsent: true)
+        storeForInterface(name == nil ? nil : sceneFingerprint(), Keys.sceneFingerprints, whenAbsent: true)
         viewState.fileRevision += 1
     }
 
@@ -288,7 +284,7 @@ extension RouterModel {
     /// Whether the setup changed since the current scene was loaded or saved (shown as ✱).
     var isCurrentSceneModified: Bool {
         guard currentScene != nil,
-              let saved = (defaults.dictionary(forKey: Keys.sceneFingerprints) as? [String: String])?[selectedUID] else { return false }
+              let saved: String = storedForInterface(Keys.sceneFingerprints) else { return false }
         return saved != sceneFingerprint()
     }
 
@@ -493,13 +489,11 @@ extension RouterModel {
     /// state (then the pairs' launch chains apply).
     var startupScene: String? {
         _ = viewState.fileRevision
-        return (defaults.dictionary(forKey: Keys.startupStates) as? [String: String])?[selectedUID]
+        return storedForInterface(Keys.startupStates)
     }
 
     func setStartupScene(_ fileName: String?) {
-        var all = defaults.dictionary(forKey: Keys.startupStates) as? [String: String] ?? [:]
-        all[selectedUID] = fileName
-        defaults.set(all, forKey: Keys.startupStates)
+        storeForInterface(fileName, Keys.startupStates, whenAbsent: true)
         viewState.fileRevision += 1
     }
 

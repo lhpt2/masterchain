@@ -587,3 +587,17 @@ final class RemoteControl {
         return out
     }
 }
+
+extension RemoteControl {
+    /// Where remote control's settings are in settings.cson (see `SettingField`).
+    static let settingFields: [SettingField] = [
+        .at(Keys.oscEnabled, "remote.osc.enabled"),
+        .at(Keys.oscPort, "remote.osc.port"),
+        .at(Keys.oscHost, "remote.osc.feedback_host"),
+        .at(Keys.oscSendPort, "remote.osc.feedback_port"),
+        .at(Keys.oscPatternFile, "remote.osc.pattern_file"),
+        .at(Keys.midiEnabled, "remote.midi.enabled"),
+        .at(Keys.midiInput, "remote.midi.input"),
+        .at(Keys.midiOutput, "remote.midi.output"),
+    ]
+}

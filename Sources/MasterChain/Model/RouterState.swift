@@ -358,3 +358,120 @@ final class ViewState {
         didSet { UserDefaults.standard.set(rackInterfaceModes, forKey: Keys.rackInterfaceModes) }
     }
 }
+
+// MARK: Where the state classes' settings are in settings.cson (see `SettingField`)
+
+extension AudioState {
+    static let settingFields: [SettingField] = [
+        .at(Keys.appleLanguages, "general.language", .language),
+        .at(Keys.volumeKeys, "general.volume_keys"),
+        .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
+        .at(Keys.dockQuitBehavior, "general.dock_quit"),
+        .at(Keys.device, "audio.interface"),
+        .at(Keys.capture, "audio.capture"),
+        .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
+        .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),
+        .at(Keys.safetyMute, "audio.safety_mute"),
+        .at(Keys.safetyLimitDB, "audio.safety_limit_db"),
+        .at(Keys.sampleRateRestarts, "audio.sample_rate_restarts"),
+        .at("interfaceCombination", "audio.combined_interfaces", .json),
+        .at("channelNames", "audio.channel_names"),
+        .at(Keys.channelNamesToDevice, "audio.write_channel_names"),
+        .at(Keys.routingShowsAllOutputs, "routing.show_all_outputs"),
+        .at(Keys.routingMatrixSinglePoints, "routing.single_points"),
+        .at(Keys.colorCodePairs, "colors.color_coding"),
+        .at(Keys.distinctColors, "colors.distinct"),
+        .at(Keys.pairColors, "colors.chosen"),
+        .perInterface(Keys.routes, "routing"),
+        .perInterface(Keys.volumes, "outputs", .outputVolumes),
+        .perInterface(Keys.currentStates, "current_scene"),
+        .perInterface(Keys.startupStates, "launch_scene"),
+        .perInterface(Keys.sceneFingerprints, "scene_fingerprint"),
+        .at(Keys.running, "state.was_running"),
+        .at(Keys.channelNamesWritten, "state.channel_names_written"),
+        .at("masterChainAddedDevices", "state.masterchain_devices"),
+        .at("masterChainDeviceNames", "state.masterchain_device_names"),
+    ]
+}
+
+extension EffectState {
+    static let settingFields: [SettingField] = [
+        .at(Keys.eqProfiles, "effects.eq_settings", .json),
+        .at(Keys.showGainStaging, "effects.show_gain_staging"),
+        .at(Keys.hideNonAudioJSFX, "effects.hide_non_audio_jsfx"),
+        .at(Keys.hideGraphicsOnlyJSFX, "effects.hide_graphics_only_jsfx"),
+        .at(Keys.hideAppleAudioUnits, "effects.hide_apple_audio_units"),
+        .at(Keys.effectsWindowCurveHeight, "effects.eq_curve_height"),
+        .at(Keys.jsfxFolders, "effects.jsfx_folders"),
+        .at(Keys.auFolders, "effects.audio_unit_folders"),
+        .at(Keys.pluginFavorites, "effects.favorites"),
+        .at(Keys.effectsDetailMode, "effects.detail_mode"),
+        .at(Keys.effectsControlsCollapsed, "effects.controls_collapsed"),
+        .at(Keys.auInterfaceScaling, "effects.audio_unit_scaling"),
+        .at(Keys.auMoveInterfaces, "effects.audio_unit_move_interfaces"),
+        .at(Keys.saveWindowsWithChains, "chains.save_windows"),
+        .at(Keys.restoreWindowsWithChains, "chains.restore_windows"),
+        .at(Keys.rackWindowsWithChains, "chains.save_single_view"),
+        .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
+        .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
+        .at(Keys.loadedChains, "chains.loaded", .json),
+        .perInterface(Keys.effects, "chains", .json),
+        .perInterface(Keys.chainBypass, "chain_bypass"),
+        .perInterface(Keys.chainAutoGain, "auto_gain"),
+        .perInterface(Keys.startupChains, "launch_chains"),
+        .at(Keys.auCrashedAtQuit, "state.audio_unit_crashed_at_quit"),
+        .at(Keys.auReadingStateAtQuit, "state.audio_unit_reading_at_quit"),
+        .at(Keys.menuSelectedSlots, "state.menu_selected_effects"),
+    ]
+}
+
+extension MixerState {
+    static let settingFields: [SettingField] = [
+        .at(Keys.inputMixes, "mixer.mixes", .json),
+        .at(Keys.sourceInputGains, "mixer.input_gains_db"),
+        .at(Keys.invertedSources, "mixer.inverted_sources"),
+        .at(Keys.defaultMixID, "mixer.default_mix"),
+        .at(Keys.newAppMixIDs, "mixer.new_applications_to"),
+        .at(Keys.dockedMixID, "mixer.docked_mix"),
+        .at(Keys.mixerDocksDefaultMix, "mixer.docks_default_mix"),
+        .at(Keys.mixerFaderShare, "mixer.fader_share"),
+        .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),
+        .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
+        .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
+        .at(Keys.mixerStripWidths, "mixer.strip_widths"),
+        .at(Keys.mixerHiddenViews, "mixer.hidden_views"),
+        .at(Keys.mixerTab, "mixer.tab"),
+        .at(Keys.appRules, "rules", .json),
+    ]
+}
+
+extension ViewState {
+    static let settingFields: [SettingField] = [
+        .at(Keys.menuEffectsMode, "display.menu_effects"),
+        .at(WindowGlass.defaultsKey, "display.glass_windows"),
+        .at(PairWindowTint.minimalTitleBarsKey, "display.minimal_title_bars"),
+        .at(GraphicsLoad.defaultsKey, "display.reduce_graphics"),
+        .at(GraphicsLoad.meterRateKey, "display.meter_fps"),
+        .at(GraphicsLoad.graphicsRateKey, "display.plugin_graphics_fps"),
+        .at(Keys.showPlacementInPluginWindows, "windows.placement_controls"),
+        .at(Keys.pluginMinimalTitleBars, "windows.plugin_minimal_title_bars"),
+        .at(Keys.pluginWindowGainStaging, "windows.plugin_gain_staging"),
+        .at(Keys.pluginWindowPlacement, "windows.plugin_placements"),
+        .at(Keys.pluginWindowReflow, "windows.plugin_reflow"),
+        .at(Keys.rackInterfaceModes, "windows.interface_modes"),
+        .at(Keys.rackPlacement, "windows.single_view_placements"),
+        .at(Keys.rackOpen, "windows.open_single_views"),
+        .at(Keys.singleViews, "windows.single_views", .json),
+        .at(Keys.openPluginWindows, "windows.open_plugin_windows", .json),
+        .at(Keys.overviewColumns, "overview.columns", .json),
+        .at(Keys.overviewViews, "overview.views", .json),
+        .at(Keys.overviewShowsMixer, "overview.show_mixer"),
+        .at(Keys.overviewMixerHeight, "overview.mixer_height"),
+        .at(Keys.overviewHotKey, "general.overview_shortcut_enabled"),
+        .at(Keys.overviewShortcut, "general.overview_shortcut", .json),
+        .at(Keys.sceneIncludesWindows, "scenes.include_windows"),
+        .at(Keys.sceneIncludesDisplay, "scenes.include_display"),
+        .at(Keys.sceneSaveParts, "scenes.save_parts"),
+        .at(Keys.sceneLoadParts, "scenes.load_parts"),
+    ]
+}

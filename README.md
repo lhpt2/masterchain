@@ -324,8 +324,34 @@ All settings and the state (chains, mixes, rules, windows …) are in one file,
 `~/Library/Application Support/MasterChain/settings.cson`, a CSON file to read and edit by hand:
 it is read at launch, written a moment after each change – updated in place, so your comments and
 layout stay – and read again when you save it in an editor (what MasterChain reads live takes effect
-at once, the rest at the next launch). Values MasterChain keeps as data appear as themselves
-(listed under `jsonData`). Scenes and the learned MIDI controls are CSON files too. A scene
+at once, the rest at the next launch). It is grouped by subject with readable names – `general`,
+`audio`, `routing`, `colors`, `mixer`, `rules`, `effects`, `chains`, `scenes`, `display`,
+`windows`, `overview`, `remote`, one block per audio interface under `interfaces` (its routing,
+`outputs` with `volume_db`, chains, scenes) and MasterChain's own bookkeeping under `state`:
+
+```
+version: 2
+audio: {
+  buffer_frames: 128
+  safety_limit_db: -0.3
+}
+interfaces: {
+  "BuiltInSpeakerDevice": {
+    outputs: [
+      { volume_db: -6, muted: false, volume_keys: true, mono: false }
+    ]
+  }
+}
+remote: {
+  osc: { enabled: true, port: 8000 }
+}
+```
+
+Where each setting goes is declared next to the state it belongs to (`settingFields` in
+`Model/RouterState.swift`, `System/RemoteControl.swift`). A `settings.cson` of an earlier version
+(the app's internal keys in one list) is neither read nor changed: quit MasterChain and run
+`Tools/convert-mac-settings.sh`, which converts it and the scenes' settings and keeps copies of the
+old files in `backup-settings-v1`. Scenes and the learned MIDI controls are CSON files too. A scene
 saved with all its parts holds the whole state: its part *All other settings* is everything of
 `settings.cson` that no other part (routing, chains, mixer, colors, display, windows, overview,
 channel names) holds; loading it offers to restart MasterChain for the settings read at launch.

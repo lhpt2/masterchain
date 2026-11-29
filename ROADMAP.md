@@ -9,9 +9,9 @@
   as layouts of that workspace, the overlay as a mode of it.
 - **Configuration files people can read and edit: what's left** – settings, scenes and learned
   MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
-  Open: the Mac's stored values readable in themselves (today the app's own keys, e.g.
-  `pairVolumesByDevice`; units in the names, `volume_db`; effect parameters by name); hand edits
-  while running take effect for what the app reads live, the rest at the next launch.
+  The Mac's settings file is grouped with readable names (`version: 2`). Open: chains and mixes
+  in it readable in themselves (effect parameters by name); hand edits while running take
+  effect for what the app reads live, the rest at the next launch.
 - **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
   tracks (`core/src/reaper.rs`). Open:
   - checked in REAPER itself: that it skips the `<MASTERCHAIN` blocks and takes `WET` and the AU
@@ -39,9 +39,9 @@
 
 ## Architecture (macOS)
 
-- **`RouterModel` smaller still** – `RouterModel.swift` (≈1100 lines) holds init, persistence
-  of many settings and the timers; the settings' load/store could move next to their state
-  classes (`AudioState`, `MixerState` …).
+- **`RouterModel` smaller still** – `RouterModel.swift` (≈1000 lines) holds init and the
+  timers; where the settings are stored is declared next to their state classes now, their
+  reading at launch (`RouterModel.init`) could follow.
 
 ## Input mixer (macOS)
 

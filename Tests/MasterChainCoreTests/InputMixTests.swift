@@ -43,7 +43,10 @@ final class InputMixTests: XCTestCase {
         // The first version saved only the mixes.
         let old = try XCTUnwrap(#"[{"name": "B"}]"#.data(using: .utf8))
         XCTAssertEqual(InputMixStorage.decode(old).mixes.first?.name, "B")
-        XCTAssertEqual(InputMixStorage.decode(nil), InputMixSetup())
+        // nothing saved: no mixes, the stereo mix as new (its ID is new each time)
+        let empty = InputMixStorage.decode(nil)
+        XCTAssertTrue(empty.mixes.isEmpty && empty.chains.isEmpty)
+        XCTAssertEqual(empty.main.name, InputMixSetup().main.name)
     }
 
     func testASourceInSeveralMixesIsOneSource() {

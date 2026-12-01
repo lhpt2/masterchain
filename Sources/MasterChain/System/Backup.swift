@@ -50,7 +50,7 @@ enum Backup {
 
     // MARK: What is used
 
-    /// The plugins the files use: JSFX paths and Audio Units, from current.cson, the scenes
+    /// The plugins the files use: JSFX paths and Audio Units, from current.mcscene, the scenes
     /// and the saved chains.
     static func usedPlugins(chainFiles: [ChainPreset]) -> (jsfx: Set<String>, audioUnits: [AUComponent], clap: [String: String]) {
         var jsfx = Set<String>()
@@ -75,7 +75,7 @@ enum Backup {
             }
         }
         var texts: [String] = []
-        if let current = try? String(contentsOf: SettingsFile.fileURL(for: .current), encoding: .utf8) { texts.append(current) }
+        if let current = try? String(contentsOf: CurrentSceneFile.url, encoding: .utf8) { texts.append(current) }
         let scenes = AppFolders.base.appendingPathComponent("scenes")
         for url in (try? FileManager.default.contentsOfDirectory(at: scenes, includingPropertiesForKeys: nil)) ?? []
         where url.pathExtension == MasterChainScene.fileExtension {
@@ -106,6 +106,7 @@ enum Backup {
         // MasterChain's folder, as it is now
         SettingsFile.flush()
         SettingsFile.write()
+        CurrentSceneFile.model?.writeCurrentScene()
         let folder = staging.appendingPathComponent(folderName, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         for item in try fm.contentsOfDirectory(at: AppFolders.base, includingPropertiesForKeys: nil)
@@ -396,6 +397,7 @@ extension RouterModel {
             done.runModal()
             // what the files now say, not what this run still holds
             SettingsFile.stopWriting()
+            CurrentSceneFile.stop()
             relaunch()
         } catch {
             audioState.errorMessage = String(localized: "The backup could not be restored: \(error.localizedDescription)")

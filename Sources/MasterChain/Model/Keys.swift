@@ -8,6 +8,8 @@ enum Keys {
     static let auCrashedAtQuit = "auCrashedAtQuit"
     static let auFolders = "auFolders"
     static let clapFolders = "clapFolders"
+    /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
+    static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"
     static let auMoveInterfaces = "auMoveInterfaces"
     static let auReadingStateAtQuit = "auReadingStateAtQuit"

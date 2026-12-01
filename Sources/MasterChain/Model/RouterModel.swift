@@ -676,6 +676,9 @@ final class RouterModel {
         pushSafetyLimit()
         updateMediaKeyTap(prompt: false)
         rescanJSFX()
+        // What plays now as a scene, current.mcscene (loaded if changed while MasterChain wasn't
+        // running).
+        startCurrentScene()
 
         if self.defaults.bool(forKey: Keys.running) {
             // Once the menu bar is up: setting up Core Audio can take a moment at launch.

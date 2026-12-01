@@ -5,9 +5,9 @@ import MasterChainCore
 /// MasterChain's settings and state as CSON files people can read and edit, in
 /// ~/Library/Application Support/MasterChain:
 /// - `settings.cson`: how MasterChain behaves (the settings window's, rules, remote control …);
-/// - `current.cson`: what plays now – per interface its routing, outputs and chains, the mixes,
-///   the EQs, the colors (what a scene holds; chains readable, see `ReadableChains`);
-/// - `ui-state.cson`: what MasterChain notes for itself – windows, tabs, markers.
+/// - `ui-state.cson`: what MasterChain notes for itself – tabs, strip widths, markers.
+/// What plays now (routing, volumes, chains, mixes, windows …) is `current.mcscene`, a scene
+/// (`CurrentSceneFile`); its values are kept in the working copy only.
 /// Plugins' opaque states are files in `plugin-states`.
 ///
 /// The files are what counts: it is read at launch (before anything reads a setting), written a
@@ -190,7 +190,7 @@ enum SettingsFile {
     static func load() {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             otherFormat = nil
-            for file in SettingField.File.allCases { load(file) }
+            for file in SettingField.File.files { load(file) }
             return
         }
         if let file = CSON.object(from: text) as? [String: Any], !file.isEmpty, formatVersion(file) != version {
@@ -198,7 +198,7 @@ enum SettingsFile {
             return
         }
         otherFormat = nil
-        for file in SettingField.File.allCases { load(file) }
+        for file in SettingField.File.files { load(file) }
     }
 
     /// Reads one file into the settings it holds.
@@ -284,7 +284,7 @@ enum SettingsFile {
     /// Writes the settings into their files (only what changed; comments and layout stay). Not
     /// while settings.cson is of another format.
     static func write() {
-        for file in SettingField.File.allCases { write(file) }
+        for file in SettingField.File.files { write(file) }
     }
 
     private static func write(_ target: SettingField.File) {
@@ -341,6 +341,7 @@ enum SettingsFile {
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: .main) { _ in
             MainActor.assumeIsolated {
                 guard !applying else { return }
+                onChange?()
                 if terminating {
                     write()
                     return
@@ -372,6 +373,8 @@ enum SettingsFile {
         watchers = [:]
     }
     private static var stopped = false
+    /// Called on every change of the working copy (current.mcscene follows it).
+    static var onChange: (() -> Void)?
 
     /// Writes what is pending now.
     static func flush() {
@@ -384,7 +387,7 @@ enum SettingsFile {
     /// Watches the files: a change from outside (an editor) is read in. Editors replace a file,
     /// so its watch starts anew on each write or rename.
     private static func watch() {
-        for file in SettingField.File.allCases { watch(file) }
+        for file in SettingField.File.files { watch(file) }
     }
 
     private static func watch(_ target: SettingField.File) {

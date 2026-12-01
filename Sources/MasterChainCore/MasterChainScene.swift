@@ -70,6 +70,25 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// Your own channel names, per interface (UID → "out3"/"in1" → name); missing in scenes of
     /// earlier versions (then the names stay as they are).
     public var channelNames: [String: [String: String]]?
+    /// Per output pair: where it played when saved – an interface and its channel – so the scene
+    /// finds its outputs on other hardware (`OutputHint`). The same as a Linux scene's `outputs`.
+    /// Missing in earlier scenes.
+    public var outputs: [OutputHint]?
+
+    /// Where an output pair played: the interface (by name, as the other system can match it; on
+    /// the Mac also its ID) and its first channel (0-based: 0 → 1/2, 2 → 3/4). An empty
+    /// `device`: nowhere (a placeholder) or the system output.
+    public struct OutputHint: Codable, Equatable, Sendable {
+        public var device: String
+        public var channel: Int
+        public var uid: String?
+
+        public init(device: String, channel: Int, uid: String? = nil) {
+            self.device = device
+            self.channel = channel
+            self.uid = uid
+        }
+    }
 
     /// The parts it holds.
     public var savedParts: Set<ScenePart> {

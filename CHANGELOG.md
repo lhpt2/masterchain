@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Mac: what plays now is a scene, `current.mcscene` (it replaces current.cson): routing,
+  volumes, chains, mixer, colors, windows, overview, channel names – written a moment after each
+  change, loaded when edited outside MasterChain (at launch too), opened by the Finder like any
+  scene. Scenes name no hardware: they note where their outputs played (`outputs`, per pair: the
+  interface by name and its channel – the same as Linux scenes), and on other hardware an output
+  without an interface goes on the interface of that name; the rest is named for Settings →
+  Audio. The scene loaded, the mixes' defaults and the sources' polarity are in ui-state.cson.
 - One converter for files of earlier versions, a program of its own: `masterchain-convert`
   (`mac-settings`, `linux-settings`, `chains`, `presets`) – in the app bundle
   (`Contents/MacOS`), built with `make convert` or `cargo install --path convert`. It needs

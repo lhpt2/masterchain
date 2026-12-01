@@ -179,6 +179,8 @@ extension RouterModel {
         if !choice.parts.contains(.capture) { state.capture = nil }
         if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
+        // where its outputs play, so other hardware finds them
+        if choice.parts.contains(.outputs) { state.outputs = outputHints() }
         // every other setting: with all parts, the scene is MasterChain's whole state
         if choice.parts.contains(.settings) { state.allSettings = SettingsFile.sceneSettings() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
@@ -333,6 +335,8 @@ extension RouterModel {
             if !viewState.sceneIncludesDisplay { parts.remove(.display) }
             if !viewState.sceneIncludesWindows { parts.remove(.windows) }
         }
+        // Its outputs on this hardware first (more channels may come of it).
+        let outputNote = parts.contains(.outputs) ? state.outputs.flatMap { applyOutputHints($0) } : nil
         ensureRoutes()
         let count = pairCount
         if parts.contains(.outputs) {
@@ -410,6 +414,7 @@ extension RouterModel {
                                           + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
             audioState.errorMessage = notice
         }
+        if let outputNote { audioState.errorMessage = [audioState.errorMessage, outputNote].compactMap { $0 }.joined(separator: " ") }
     }
 
     /// Asks which of a scene's parts to load, then loads them.

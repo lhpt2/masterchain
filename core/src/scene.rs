@@ -55,7 +55,8 @@ pub struct Scene {
     /// with it, a scene is the program's whole state. Each system takes the keys it knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all_settings: Option<Opaque>,
-    /// Linux: where each pair plays (the macOS app ignores this and uses its device).
+    /// Where each pair plays: on Linux the device it plays on; the macOS app notes there where
+    /// its outputs played, and puts outputs without an interface on one of that name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<OutputTarget>,
 }

@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import MasterChainCore
 
-/// Effect chains as MasterChain's files hold them (current.cson, scenes): readable where they
+/// Effect chains as MasterChain's files hold them (current.mcscene, scenes): readable where they
 /// can be, with what can't be read in files of its own.
 ///
 /// - A JSFX's sliders are a list of `{ slider: 3, name: "Threshold (dB)", value: -12 }` (the

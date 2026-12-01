@@ -1,7 +1,7 @@
 import Foundation
 import MasterChainCore
 
-/// Where a setting is (settings.cson, current.cson or ui-state.cson) and how it reads there. Each state class lists its own
+/// Where a setting is (settings.cson, ui-state.cson, or the current scene) and how it reads there. Each state class lists its own
 /// (`settingFields`, next to the class); `SettingsFile` writes and reads the file by them.
 ///
 /// The file is grouped by subject – `general`, `audio`, `routing`, `colors`, `mixer`, `effects`,
@@ -38,10 +38,14 @@ struct SettingField: Sendable {
         /// How MasterChain behaves: settings.cson.
         case settings
         /// What plays now – a scene's parts: routing, volumes, chains, mixes, windows,
-        /// overview: current.cson.
+        /// overview. In no settings file: current.mcscene holds it, as a scene
+        /// (`CurrentSceneFile`).
         case current
         /// What MasterChain notes for itself – tabs, strip widths, markers: ui-state.cson.
         case ui = "ui-state"
+
+        /// The settings files (current.mcscene is written as a scene).
+        static let files: [File] = [.settings, .ui]
     }
 
     let key: String

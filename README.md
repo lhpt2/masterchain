@@ -328,12 +328,12 @@ rest at the next launch):
 | File | What it holds |
 |---|---|
 | `settings.cson` | How MasterChain behaves: `general`, `audio`, `routing`, `display`, `effects` (plugin folders …), `chains`, `scenes`, `rules`, `remote`, per interface what it starts with (`interfaces.<ID>.launch_scene`) |
-| `current.cson` | What plays now – what a scene holds: per interface (`interfaces.<ID>`) its `routing`, `outputs` (with `volume_db`), `chains`; the `mixer`'s mixes and input gains, the EQs, the colors, windows and the overview, the scene loaded |
-| `ui-state.cson` | What MasterChain notes for itself: tabs, strip widths, markers (`app`) |
+| `current.mcscene` | What plays now, as a scene: routing, volumes, chains, the mixer, colors, windows, overview, channel names, and where its outputs play (`outputs`). Edit it, or open it in the Finder like any scene |
+| `ui-state.cson` | What MasterChain notes for itself: tabs, strip widths, the scene loaded, markers (`app`) |
 | `scenes/*.mcscene` | Scenes (CSON; the extension lets the Finder open them in MasterChain) |
 | `plugin-states/` | Plugins' own states, which can't be read: an Audio Unit's as `.aupreset` (a property list), a JSFX's `@serialize` data as `.jsfxdata` – named by plugin and content, shared by every file that uses them |
 
-Chains – in `current.cson` and in scenes – are readable: each effect with its plugin, gains, dry/wet
+Chains – in `current.mcscene` and in scenes – are readable: each effect with its plugin, gains, dry/wet
 and its changed parameters as `params` – a JSFX's sliders `[{ slider: 3, name: "Threshold (dB)",
 value: -12 }]`, an Audio Unit's parameters that differ from its defaults `[{ id: "gain", name:
 "Gain", value: -3 }]`, a CLAP effect's values `[{ id: 7, name: "Drive", value: 0.25 }]`. The `params` count over the plugin's saved state: change a value and save,
@@ -351,16 +351,15 @@ remote: {
   osc: { enabled: true, port: 8000 }
 }
 
-# current.cson
-version: 3
-interfaces: {
-  "BuiltInSpeakerDevice": {
-    outputs: [
-      { volume_db: -6, muted: false, volume_keys: true, mono: false }
-    ]
-  }
-}
 ```
+
+**Scenes name no hardware.** MasterChain plays on outputs of its own ("MasterChain Combined"):
+a scene's routing, volumes and chains are for those. Which interface and channel each of them
+plays on is this Mac's choice (Settings → Audio, in `settings.cson`). A scene notes where its
+outputs played – `outputs: [{ device: "Scarlett 2i2", channel: 0 }, …]`, per output pair, the
+same as a Linux scene's – and loaded on other hardware, an output that plays on no interface there
+goes on the interface of that name if it is connected; what can't be placed is named, to put on an
+interface in Settings → Audio. Outputs already on an interface stay where this Mac has them.
 
 Where each setting goes is declared next to the state it belongs to (`settingFields` in
 `Model/RouterState.swift`, `System/RemoteControl.swift`). Files of an earlier version (one

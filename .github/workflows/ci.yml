@@ -27,6 +27,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: System libraries ysfx builds with on Linux (FreeType, Fontconfig)
+        run: sudo apt-get update -q && sudo apt-get install -yq libfreetype-dev libfontconfig-dev
+      - name: Fetch submodules (the engine builds ysfx and its dr_libs)
+        run: |
+          if [ -f .gitmodules ]; then
+            git submodule update --init ThirdParty/ysfx
+            git -C ThirdParty/ysfx submodule update --init thirdparty/dr_libs
+          fi
       - name: Cache Rust builds
         uses: actions/cache@v4
         with:

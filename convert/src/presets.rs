@@ -3,13 +3,15 @@
 //! (`js-<plugin>.ini`) – what MasterChain and REAPER use for your presets now. The plugins' own
 //! data goes along.
 //!
-//! Usage: `rpl-to-reaper-presets [--to <folder>] [--effects <folder>]… [--delete] <file or folder>…`
+//! Usage: `masterchain-convert presets [--to <folder>] [--effects <folder>]… [--delete] <file or folder>…`
 //!
 //! - `--to`: the presets folder to write into (default: next to the `.rpl` files).
 //! - `--effects`: where to look for the plugin a library belongs to, for its name in REAPER
 //!   (`loser/3BandEQ`); default REAPER's Effects folders. Not found: its file name.
 //! - A preset already in the target file stays; `--delete` removes the `.rpl` once written.
 //! - `10-band EQ.rpl` (the built-in EQ's): its JSFX, `MasterChain/10-band EQ`.
+//! - Without files: the `jsfx_presets` folders of earlier versions, into REAPER's presets folder
+//!   (without REAPER: MasterChain's own `presets`).
 
 use masterchain_core::reaper::EQ_JSFX_PATH;
 use masterchain_core::{reaper_presets, rpl};
@@ -90,9 +92,9 @@ fn default_effects() -> Vec<PathBuf> {
     [home.join("Library/Application Support/REAPER/Effects"), home.join(".config/REAPER/Effects")].into_iter().filter(|p| p.is_dir()).collect()
 }
 
-fn main() -> ExitCode {
-    let usage = "usage: rpl-to-reaper-presets [--to <folder>] [--effects <folder>]… [--delete] <file or folder>…";
-    let mut args = std::env::args().skip(1);
+pub fn run(args: Vec<String>) -> ExitCode {
+    let usage = "usage: masterchain-convert presets [--to <folder>] [--effects <folder>]… [--delete] <file or folder>…";
+    let mut args = args.into_iter();
     let (mut to, mut effects, mut delete, mut paths) = (None, Vec::new(), false, Vec::new());
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -107,8 +109,24 @@ fn main() -> ExitCode {
         }
     }
     if paths.is_empty() {
-        eprintln!("{usage}");
-        return ExitCode::FAILURE;
+        // The presets folders of earlier versions, into REAPER's presets folder (without REAPER:
+        // MasterChain's own `presets` beside them).
+        let reaper = crate::home().join("Library/Application Support/REAPER");
+        let reaper = [reaper, crate::config_home().join("REAPER")].into_iter().find(|p| p.is_dir());
+        for base in crate::data_folders() {
+            let folder = base.join("jsfx_presets");
+            if folder.is_dir() {
+                if to.is_none() {
+                    to = Some(reaper.as_ref().map_or_else(|| base.join("presets"), |r| r.join("presets")));
+                }
+                paths.push(folder);
+            }
+        }
+        if paths.is_empty() {
+            eprintln!("No presets of an earlier version found; give the files or folders to convert.");
+            eprintln!("{usage}");
+            return ExitCode::FAILURE;
+        }
     }
     if effects.is_empty() {
         effects = default_effects();

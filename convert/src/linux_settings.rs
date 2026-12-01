@@ -2,7 +2,7 @@
 //! (`current.cson`) apart; now the whole state is one file, a scene – `settings.cson` with the
 //! settings under `allSettings`, as on the Mac. This turns the two files into that one.
 //!
-//! Usage: `merge-linux-settings [--delete] [<config folder>]` (default: ~/.config/masterchain).
+//! Usage: `masterchain-convert linux-settings [--delete] [<config folder>]` (default: ~/.config/masterchain).
 //! `--delete` removes `current.cson` once merged; a `settings.cson` that already is a scene stays.
 
 use masterchain_core::json::{self, Opaque};
@@ -25,14 +25,14 @@ fn merge(current: &str, settings: Option<&str>) -> Result<Option<String>, String
     json::to_cson(&Opaque::Object(scene)).map(Some).map_err(|e| e.to_string())
 }
 
-fn main() -> ExitCode {
+pub fn run(args: Vec<String>) -> ExitCode {
     let mut delete = false;
     let mut folder = None;
-    for arg in std::env::args().skip(1) {
+    for arg in args {
         match arg.as_str() {
             "--delete" => delete = true,
             "-h" | "--help" => {
-                println!("usage: merge-linux-settings [--delete] [<config folder>]");
+                println!("usage: masterchain-convert linux-settings [--delete] [<config folder>]");
                 return ExitCode::SUCCESS;
             }
             _ => folder = Some(PathBuf::from(arg)),

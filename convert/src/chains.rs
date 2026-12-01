@@ -2,10 +2,11 @@
 //! (`.RfxChain`) – the chain files MasterChain reads and writes now. With the same code the apps
 //! use (`masterchain_core::reaper`), so nothing of a chain is lost.
 //!
-//! Usage: `msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…`
+//! Usage: `masterchain-convert chains [--to <folder>] [--delete] [--force] <file or folder>…`
 //! Folders: every `.msfxchain` in them. The new file goes into `--to` (default: next to the old
 //! one); an existing `.RfxChain` of the same name stays unless `--force`; `--delete` removes the
-//! old file once the new one is written.
+//! old file once the new one is written. Without files: the chain folders of earlier versions
+//! (`fx_chains`, `FX Chains` in MasterChain's folder), into its `FXChains`.
 
 use masterchain_core::chain::{ChainPreset, Slot};
 use masterchain_core::json;
@@ -64,27 +65,42 @@ fn convert_file(path: &Path, to: Option<&Path>, force: bool, delete: bool) -> Re
     Ok(format!("wrote {}{note}", target.display()))
 }
 
-fn main() -> ExitCode {
+pub fn run(args: Vec<String>) -> ExitCode {
     let mut force = false;
     let mut delete = false;
     let mut to: Option<PathBuf> = None;
     let mut paths = Vec::new();
-    let mut args = std::env::args().skip(1);
+    let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--to" => to = args.next().map(PathBuf::from),
             "--force" => force = true,
             "--delete" => delete = true,
             "-h" | "--help" => {
-                println!("usage: msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…");
+                println!("usage: masterchain-convert chains [--to <folder>] [--delete] [--force] <file or folder>…");
                 return ExitCode::SUCCESS;
             }
             _ => paths.push(PathBuf::from(arg)),
         }
     }
     if paths.is_empty() {
-        eprintln!("usage: msfxchain-to-rfxchain [--to <folder>] [--delete] [--force] <file or folder>…");
-        return ExitCode::FAILURE;
+        // The chain folders of earlier versions, into FXChains beside them.
+        for base in crate::data_folders() {
+            for former in ["fx_chains", "fx chains", "FX Chains"] {
+                let folder = base.join(former);
+                if folder.is_dir() {
+                    if to.is_none() {
+                        to = Some(base.join("FXChains"));
+                    }
+                    paths.push(folder);
+                }
+            }
+        }
+        if paths.is_empty() {
+            eprintln!("No chains of an earlier version found; give the files or folders to convert.");
+            eprintln!("usage: masterchain-convert chains [--to <folder>] [--delete] [--force] <file or folder>…");
+            return ExitCode::FAILURE;
+        }
     }
     let mut failed = false;
     for file in files(&paths) {

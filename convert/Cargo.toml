@@ -1,0 +1,17 @@
+[package]
+name = "masterchain-convert"
+description = "Converts MasterChain's files of earlier versions: settings, chains, presets (one program, no MasterChain needed)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "masterchain-convert"
+path = "src/main.rs"
+
+[dependencies]
+masterchain-core = { path = "../core" }
+cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }

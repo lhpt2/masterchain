@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- One converter for files of earlier versions, a program of its own: `masterchain-convert`
+  (`mac-settings`, `linux-settings`, `chains`, `presets`) – in the app bundle
+  (`Contents/MacOS`), built with `make convert` or `cargo install --path convert`. It needs
+  neither MasterChain nor its source; the `Tools/convert-*.sh` and `merge-linux-settings.sh`
+  scripts are gone. MasterChain names the command when it finds settings of an earlier version.
 - Mac: **CLAP effects in the main line** (Full edition; from `feature-clap`, on clack-host):
   the browser, chains, parameters, state and latency, their interfaces in their own windows, the
   effects window, the rack/overview and mixer strips (one place at a time), extra CLAP folders
@@ -25,7 +30,7 @@ version uses too.
   `ui-state.cson` (windows, tabs, markers); `version: 3`. Chains in `current.cson` and in scenes
   are readable: JSFX sliders as `params` (number, name, value; they count over the plugin's saved
   state), plugins' opaque states as files in `plugin-states` (Audio Units as `.aupreset`).
-  **Breaking:** `Tools/convert-mac-settings.sh` converts the files of earlier versions and the
+  **Breaking:** `masterchain-convert mac-settings` converts the files of earlier versions and the
   scenes.
 - Mac: Audio Units' changed parameters by name in current.cson and scenes (`params`, beside the
   state file); they count over the state, as a JSFX's sliders do. Windows and the overview are in
@@ -41,14 +46,14 @@ version uses too.
   (routing, `outputs` with `volume_db`, chains, scenes), MasterChain's bookkeeping under `state`,
   what isn't declared yet under `other`. Scenes' settings are grouped the same way. **Breaking:**
   a file of the earlier format is neither read nor changed (MasterChain says so at launch);
-  `Tools/convert-mac-settings.sh` converts it and the scenes, keeping copies of the old files.
+  `masterchain-convert mac-settings` converts it and the scenes, keeping copies of the old files.
   Where each setting goes is declared next to its state class.
 - One file for the whole state, and scenes that hold it: a scene's new part *All other
   settings* is everything of the settings file no other part holds (rules, audio, remote
   control, plugin folders, language …), so a scene with all parts is MasterChain's whole state;
   loading it offers to restart for the settings read at launch. Linux: settings and current setup
   are one file too (`settings.cson`, a scene with the settings under `allSettings`);
-  `Tools/merge-linux-settings.sh` merges the two files of earlier versions. A scene from the
+  `masterchain-convert linux-settings` merges the two files of earlier versions. A scene from the
   other system changes only the settings this one knows. The app's language is in the settings
   file now too.
 - MasterChain's files are CSON – readable, editable by hand; comments and layout stay when
@@ -98,8 +103,8 @@ version uses too.
     along; templates made in REAPER work too (folders → mixes, tracks with an audio input →
     input sources).
   - Files of earlier versions are translated by scripts, not by the apps:
-    `Tools/convert-msfxchains.sh` (`.msfxchain` → `.RfxChain` in `FXChains`) and
-    `Tools/convert-rpl-presets.sh` (your presets' `.rpl` → REAPER preset files). Launch and rule
+    `masterchain-convert chains` (`.msfxchain` → `.RfxChain` in `FXChains`) and
+    `masterchain-convert presets` (your presets' `.rpl` → REAPER preset files). Launch and rule
     settings that named an `.msfxchain` need choosing again.
   - All of it read and written by the Rust foundation, the same on Linux.
 

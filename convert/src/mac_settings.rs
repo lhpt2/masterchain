@@ -10,7 +10,7 @@
 //! Scenes (`scenes/*.mcscene`) get readable chains too and their settings (`allSettings`) the
 //! version 3 layout. Copies of the old files are kept in `backup-settings`.
 //!
-//! Usage: `convert-mac-settings [<folder>]` (default: ~/Library/Application Support/MasterChain).
+//! Usage: `masterchain-convert mac-settings [<folder>]` (default: ~/Library/Application Support/MasterChain).
 //! Quit MasterChain first. Files already converted stay as they are.
 //!
 //! The table below is where each internal key goes – the same as the app's `settingFields`
@@ -575,12 +575,12 @@ fn convert_folder(folder: &Path) -> Result<Vec<String>, String> {
     Ok(done)
 }
 
-fn main() -> ExitCode {
+pub fn run(args: Vec<String>) -> ExitCode {
     let mut folder = None;
-    for arg in std::env::args().skip(1) {
+    for arg in args {
         match arg.as_str() {
             "-h" | "--help" => {
-                println!("usage: convert-mac-settings [<folder>]   (default: ~/Library/Application Support/MasterChain)");
+                println!("usage: masterchain-convert mac-settings [<folder>]   (default: ~/Library/Application Support/MasterChain)");
                 return ExitCode::SUCCESS;
             }
             _ => folder = Some(PathBuf::from(arg)),

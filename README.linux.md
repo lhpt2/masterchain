@@ -58,7 +58,7 @@ and, under `allSettings`, the settings (outputs, rules, appearance) – is writt
 keys, no commas) with
 [cson_edit](https://github.com/lhpt2/cson_edit): edits by hand, comments and layout are kept when
 MasterChain writes the files again; a saved scene holds the same, so it covers the whole state
-(`Tools/merge-linux-settings.sh` turns the two files of earlier versions, `settings.cson` and
+(`masterchain-convert linux-settings` turns the two files of earlier versions, `settings.cson` and
 `current.cson`, into the one). Scenes are CSON too (the same files as on the Mac; JSON scenes
 of earlier versions load and are written as CSON the next time).
 
@@ -114,5 +114,6 @@ for its own plugin):
 
     sudo apt install libjack-jackd2-dev libfreetype-dev libfontconfig-dev liblilv-dev libsuil-dev pipewire-jack pulseaudio-utils   # Debian/Ubuntu
     cargo install --path app      # → ~/.cargo/bin/masterchain
+    cargo install --path convert  # → ~/.cargo/bin/masterchain-convert (files of earlier versions)
 
 Engine test against a running JACK server: `cargo test -p masterchain -- --ignored`.

@@ -365,8 +365,9 @@ interfaces: {
 Where each setting goes is declared next to the state it belongs to (`settingFields` in
 `Model/RouterState.swift`, `System/RemoteControl.swift`). Files of an earlier version (one
 `settings.cson`) are neither read nor changed: quit MasterChain and run
-`Tools/convert-mac-settings.sh`, which converts them and the scenes and keeps copies of the old
-files in `backup-settings`. A scene saved with all its parts holds the whole state: its part
+`masterchain-convert mac-settings` (the converter, a program of its own inside the app:
+`MasterChain.app/Contents/MacOS/masterchain-convert`; MasterChain shows the command), which
+converts them and the scenes and keeps copies of the old files in `backup-settings`. A scene saved with all its parts holds the whole state: its part
 *All other settings* is everything of `settings.cson` that no other part holds; loading it offers
 to restart MasterChain for the settings read at launch.
 
@@ -381,6 +382,20 @@ and the JSFX with what they import, for Linux the JSFX (a Mac's CLAP builds don'
 the Audio Units into ~/Library/Audio/Plug-Ins/Components, the CLAP effects into
 ~/Library/Audio/Plug-Ins/CLAP and the JSFX into your JSFX folder
 (plugins you have stay), changes the JSFX paths in the files to where they are now, and restarts.
+
+### Files of earlier versions: `masterchain-convert`
+
+MasterChain itself reads only the current formats; one program of its own converts older files
+– it needs neither MasterChain running nor its source (`make convert` builds it; the app has it
+in `Contents/MacOS`, on Linux `cargo install --path convert`). Without files each command looks
+in MasterChain's folders; quit MasterChain first.
+
+```
+masterchain-convert mac-settings [<folder>]       settings of versions 1 and 2, and the scenes
+masterchain-convert linux-settings [--delete]     Linux: settings.cson + current.cson → one file
+masterchain-convert chains [--to <folder>] …      .msfxchain → .RfxChain
+masterchain-convert presets [--to <folder>] …     .rpl → REAPER preset files
+```
 
 ### Remote control: OSC and MIDI
 

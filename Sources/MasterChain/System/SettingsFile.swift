@@ -22,7 +22,8 @@ import MasterChainCore
 ///
 /// A settings.cson of an earlier format (without `version: 3`) is neither read nor written (nor
 /// the other files):
-/// `Tools/convert-mac-settings.sh` converts it (and the scenes' settings).
+/// `masterchain-convert mac-settings` converts it (and the scenes) – a program of its own, in
+/// the app bundle beside MasterChain.
 @MainActor
 enum SettingsFile {
     static var url: URL { fileURL(for: .settings) }
@@ -300,6 +301,12 @@ enum SettingsFile {
         watch(target)
     }
 
+    /// How to run the converter that comes with the app (for the note).
+    private static var converterCommand: String {
+        let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/masterchain-convert").path
+        return "\"\(tool)\" mac-settings"
+    }
+
     /// Says that the file is of another format and how to convert it (once, at launch).
     private static func tellOtherFormat() {
         guard let otherFormat else { return }
@@ -307,12 +314,21 @@ enum SettingsFile {
         alert.alertStyle = .warning
         alert.messageText = String(localized: "settings.cson is of another format")
         alert.informativeText = otherFormat < version
-            ? String(localized: "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run Tools/convert-mac-settings.sh from MasterChain's source folder; it converts the files and your scenes, keeping copies of the old ones.")
+            ? String(localized: "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run in Terminal:\n\n\(converterCommand)\n\nIt converts the files and your scenes, keeping copies of the old ones.")
             : String(localized: "It is from a newer MasterChain. MasterChain neither reads nor changes it, and your changes aren't saved into it.")
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Show in Finder"))
+        if otherFormat < version { alert.addButton(withTitle: String(localized: "Copy the command")) }
         NSApp.activate()
-        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        switch alert.runModal() {
+        case .alertSecondButtonReturn:
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .alertThirdButtonReturn:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(converterCommand, forType: .string)
+        default:
+            break
+        }
     }
 
     // MARK: Following changes

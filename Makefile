@@ -123,7 +123,7 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app rust swift submodules test timing run install uninstall clean wipe help options
+.PHONY: all app rust convert swift submodules test timing run install uninstall clean wipe help options
 
 all: app ## Build the app (default target)
 
@@ -147,6 +147,22 @@ $(RUST_STAMP): $(RUST_SRC) | submodules
 	@touch $@
 	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(RUST_OUT)/lib$(RUST_LIB).a
 
+# --- the converter -------------------------------------------------------------------------
+
+CONVERT     := $(BUILD)/rust/masterchain-convert
+CONVERT_SRC := $(shell find convert core -name '*.rs' -o -name Cargo.toml 2>/dev/null) Cargo.lock
+
+convert: $(CONVERT) ## Build masterchain-convert (files of earlier versions → current ones)
+
+# A program of its own (it needs neither MasterChain nor its source to run); universal like the
+# library.
+$(CONVERT): $(CONVERT_SRC) $(RUST_STAMP)
+	@printf "$(BLUE)==>$(RESET) building masterchain-convert\n"
+	@for target in $(RUST_TARGETS); do \
+		$(CARGO) build -p masterchain-convert --release --target $$target $(CARGOFLAGS) || exit 1; \
+	done
+	lipo -create $(foreach t,$(RUST_TARGETS),target/$(t)/release/masterchain-convert) -output $@
+
 # --- Swift ---------------------------------------------------------------------------------
 
 # The JSFX host (ysfx) is a git submodule; fetched (with its dr_libs) if missing. Only the
@@ -166,7 +182,7 @@ swift: rust submodules
 
 # --- the app bundle ------------------------------------------------------------------------
 
-app: swift ## Build build/MasterChain.app
+app: swift convert ## Build build/MasterChain.app
 	@rm -rf $(APP)
 	@mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	@cp "$$($(SWIFT_BUILD) --show-bin-path)/$(NAME)" $(APP)/Contents/MacOS/$(NAME)
@@ -182,6 +198,8 @@ app: swift ## Build build/MasterChain.app
 	@# Command-line tool (install.sh links it to /usr/local/bin/masterchain).
 	@cp Tools/masterchain $(APP)/Contents/Resources/masterchain
 	@chmod +x $(APP)/Contents/Resources/masterchain
+	@# The converter for files of earlier versions (run on its own; the app only names it).
+	@cp $(CONVERT) $(APP)/Contents/MacOS/masterchain-convert
 	@$(MAKE) --no-print-directory icon
 	@# Licenses of bundled third-party code.
 	@if [ -d ThirdParty/ysfx ]; then \
@@ -191,7 +209,9 @@ app: swift ## Build build/MasterChain.app
 		cp ThirdParty/ysfx/thirdparty/dr_libs/LICENSE $(APP)/Contents/Resources/ThirdPartyLicenses/dr_libs-LICENSE.txt && \
 		cp ThirdParty/ysfx/thirdparty/stb/LICENSE $(APP)/Contents/Resources/ThirdPartyLicenses/stb-LICENSE.txt; \
 	fi
-	@# Signed, so macOS can attach the "System Audio Recording" permission to the app.
+	@# Signed, so macOS can attach the "System Audio Recording" permission to the app (the
+	@# converter beside it first: nested code is signed before its bundle).
+	codesign --force --sign "$(SIGN_IDENTITY)" $(APP)/Contents/MacOS/masterchain-convert
 	codesign --force --sign "$(SIGN_IDENTITY)" $(APP)
 	@printf "$(GREEN)==>$(RESET) built $(BOLD)$(BLUE)%s$(RESET)\n" $(APP)
 

@@ -44,7 +44,7 @@ jobs:
             target
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Rust tests (shared core and the app's C interface)
-        run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi
+        run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi -p masterchain-convert
 
   build-and-test:
     needs: rust-tests

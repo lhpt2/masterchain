@@ -54,7 +54,7 @@ final class AudioState {
     /// Safety mute (Settings → Audio): on, its limit in dBFS, and the output pairs it silenced
     /// (a bit each, as the engine reports them).
     var safetyMute: Bool = Stored.bool(Keys.safetyMute, true)
-    var safetyLimitDB: Double = UserDefaults.standard.object(forKey: Keys.safetyLimitDB) as? Double ?? 6
+    var safetyLimitDB: Double = Stored.double(Keys.safetyLimitDB, 6)
     var safetyMuted: UInt64 = 0
     var realtimeMode: Bool = Stored.bool(GraphicsLoad.realtimeKey)
     var realtimeBufferFrames: Int = {
@@ -174,7 +174,7 @@ final class EffectState {
     /// Audio Unit windows to reopen once their units are loaded (see `reopenPluginWindows`).
     var pendingAUWindows: [UUID: ChainPreset.WindowState] = [:]
     /// How each Audio Unit's interface is scaled (missing: automatically), by slot ID.
-    var auScalings: [String: String] = (UserDefaults.standard.dictionary(forKey: Keys.auInterfaceScaling) as? [String: String]) ?? [:] {
+    var auScalings: [String: String] = Stored.table(Keys.auInterfaceScaling, of: String.self) {
         didSet { UserDefaults.standard.set(auScalings, forKey: Keys.auInterfaceScaling) }
     }
     /// Audio Units whose interface comes from a process of their own (seen when it was shown).
@@ -183,7 +183,7 @@ final class EffectState {
     var abOther: [UUID: EffectABSetting] = [:]
     var abShowsB: Set<UUID> = []
     #if AUDIO_UNITS
-    var auFolders: [String] = UserDefaults.standard.stringArray(forKey: Keys.auFolders) ?? []
+    var auFolders: [String] = Stored.strings(Keys.auFolders)
     #endif
     #if AUDIO_UNITS
     /// The Audio Units found in `auFolders`.
@@ -209,7 +209,7 @@ final class EffectState {
 final class MixerState {
     var inputMixes: [InputMix] = []
     var sourceInputGains: [String: Double] = [:]
-    var invertedSources: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.invertedSources) ?? [])
+    var invertedSources: Set<String> = Set(Stored.strings(Keys.invertedSources))
     var sourceChains: [SourceChain] = []
     /// The mixes applications that start playing (without a rule of their own) arrive in – one
     /// strip in each.
@@ -247,19 +247,18 @@ final class MixerState {
     }
     /// Widths of the mixer's strips the user changed (by key: "source-<id>", "mix-<id>",
     /// "stereo"), kept across launches.
-    var mixerStripWidths: [String: Double] = UserDefaults.standard.dictionary(forKey: Keys.mixerStripWidths) as? [String: Double] ?? [:] {
+    var mixerStripWidths: [String: Double] = Stored.table(Keys.mixerStripWidths, of: Double.self) {
         didSet { UserDefaults.standard.set(mixerStripWidths, forKey: Keys.mixerStripWidths) }
     }
     /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
     /// same for all strips; changed with the handle above the faders.
-    var mixerFaderShare: Double = UserDefaults.standard.object(forKey: Keys.mixerFaderShare) as? Double
-        ?? RouterModel.defaultMixerFaderShare {
+    var mixerFaderShare: Double = Stored.double(Keys.mixerFaderShare, RouterModel.defaultMixerFaderShare) {
         didSet { UserDefaults.standard.set(mixerFaderShare, forKey: Keys.mixerFaderShare) }
     }
     /// While the handle is dragged (saved when it ends).
     var mixerFaderDragShare: Double? = nil
     /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    var mixerHiddenViews: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Keys.mixerHiddenViews) ?? []) {
+    var mixerHiddenViews: Set<String> = Set(Stored.strings(Keys.mixerHiddenViews)) {
         didSet { UserDefaults.standard.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
     }
     /// Raised when the mixer window is opened or shows another tab: it then grows (once) to
@@ -302,7 +301,7 @@ final class ViewState {
         didSet { UserDefaults.standard.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
     }
     var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
-        ((UserDefaults.standard.dictionary(forKey: Keys.pluginMinimalTitleBars) as? [String: Bool]) ?? [:])
+        Stored.table(Keys.pluginMinimalTitleBars, of: Bool.self)
             .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
     var minimalTitleBars: Bool = Stored.bool(PairWindowTint.minimalTitleBarsKey)
     /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
@@ -354,7 +353,7 @@ final class ViewState {
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
-    var rackInterfaceModes: [String: String] = (UserDefaults.standard.dictionary(forKey: Keys.rackInterfaceModes) as? [String: String]) ?? [:] {
+    var rackInterfaceModes: [String: String] = Stored.table(Keys.rackInterfaceModes, of: String.self) {
         didSet { UserDefaults.standard.set(rackInterfaceModes, forKey: Keys.rackInterfaceModes) }
     }
 }

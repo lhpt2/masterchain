@@ -539,15 +539,21 @@ extension RouterModel {
     /// chains are saved in wins).
     func savedChains() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
-        var seen = Set<String>()
-        let folders = [chainsFolder] + [ownChainsFolder, reaperChainsFolder].compactMap { $0 }.filter { $0 != chainsFolder }
-        return folders.flatMap { folder in
-            ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-                .filter { $0.pathExtension == Reaper.chainExtension }
+        // in steps with their types: one chained expression took the type checker 150 ms
+        var folders: [URL] = [chainsFolder]
+        for folder in [ownChainsFolder, reaperChainsFolder] {
+            if let folder, folder != chainsFolder { folders.append(folder) }
         }
-        .filter { seen.insert($0.lastPathComponent.lowercased()).inserted }
-        .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        var seen = Set<String>()
+        var chains: [(name: String, url: URL)] = []
+        for folder in folders {
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for url in files where url.pathExtension == Reaper.chainExtension && seen.insert(url.lastPathComponent.lowercased()).inserted {
+                chains.append((name: url.deletingPathExtension().lastPathComponent, url: url))
+            }
+        }
+        chains.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return chains
     }
 
     /// A saved chain by its file name (as launch settings and rules name it), in either folder.

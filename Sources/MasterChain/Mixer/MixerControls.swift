@@ -491,6 +491,8 @@ struct PeakReadout: View {
                 if new > highest { highest = new }
                 if new >= 1, !clipped { model.viewState.clips.insert(key) }
             }
+            // reset elsewhere too (the menu): the readout starts anew
+            .onChange(of: clipped) { _, now in if !now { highest = 0 } }
             .help(Text("Highest peak since the last click (dBFS); red: it reached 0 dBFS. Click to reset."))
             .accessibilityLabel(Text("Peak"))
             .accessibilityValue(Text(clipped ? String(localized: "Clipped") : String(format: "%.1f dB", LevelMeter.decibels(highest))))

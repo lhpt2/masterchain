@@ -270,88 +270,7 @@ struct StripFXList<Link: View>: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(effects) { slot in
-                        let hasView = model.hasMixerView(slot)
-                        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 2) {
-                                // Bypass, like in the effects window.
-                                if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
-                                // A label, not a button: a click opens the effect, a drag moves
-                                // it (a button would take the drag as a click).
-                                Text(model.slotName(slot))
-                                    .font(.callout)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                    .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
-                                    .strikethrough(slot.bypassed)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
-                                    }
-                                    .help("Click to open, drag to move (⌘: duplicate)")
-                                // Its small view in this strip, on or off (each effect, each strip).
-                                if hasView {
-                                    Button {
-                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
-                                    } label: {
-                                        Image(systemName: showsView ? "eye" : "eye.slash")
-                                            .font(.caption2)
-                                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
-                                }
-                            }
-                            .padding(.horizontal, 3)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
-                            // Dragged by its entry: to another place, or onto another strip
-                            // (moved; with ⌘ held: duplicated).
-                            .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
-                            .contextMenu {
-                                if let chainIndex {
-                                    Button("Open") { model.openEffect(slot.id, in: chainIndex) }
-                                    Button(slot.bypassed ? "Turn on" : "Bypass") {
-                                        model.updateSlot(slot.id, in: chainIndex) { $0.bypassed.toggle() }
-                                    }
-                                    #if !MINIMAL
-                                    Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
-                                    #endif
-                                    if model.canReloadPlugin(slot.id) {
-                                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
-                                    }
-                                    #if !MINIMAL
-                                    EffectTransferMenus(slotID: slot.id, from: chainIndex)
-                                    #endif
-                                    Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
-                                    Divider()
-                                }
-                                if hasView {
-                                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
-                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
-                                    }
-                                    Button("Show all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: stripID) }
-                                    }
-                                    Button("Hide all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: stripID) }
-                                    }
-                                }
-                            }
-                            // Like the menu's one-plugin view, small: its curve, graphics or
-                            // interface – the others just as an entry.
-                            if showsView {
-                                // Never wider than the strip: a wider interface is cut at its
-                                // right edge (its own window shows all of it).
-                                StripMiniView(slot: slot, place: place)
-                                    .opacity(slot.bypassed || chainOff ? 0.5 : 1)
-                                    .saturation(slot.bypassed || chainOff ? 0 : 1)
-                                    // minWidth 0: the strip's width, not the view's own.
-                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                    .clipped()
-                            }
-                        }
-                        // Dropped on it: placed before it.
-                        .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
+                        StripFXEntry(slot: slot, chainIndex: chainIndex, effects: effects, stripID: stripID, place: place, chainOff: chainOff)
                     }
                     if effects.isEmpty {
                         Text("No effects – double-click or ＋").font(.caption2).foregroundStyle(.tertiary)
@@ -586,5 +505,104 @@ struct SourceIcon: View {
         case .others:
             Image(systemName: "ellipsis.circle").resizable().scaledToFit()
         }
+    }
+}
+
+/// One effect in a strip's FX list: its entry (bypass, name, view toggle, menu) and, when shown,
+/// its small view. Own view: keeps `StripFXList`'s body small for the type checker.
+private struct StripFXEntry: View {
+    @Environment(RouterModel.self) private var model
+    let slot: EffectSlot
+    let chainIndex: Int?
+    /// All of the strip's effects (for "show/hide all plugin views").
+    let effects: [EffectSlot]
+    let stripID: UUID
+    let place: String
+    /// The whole chain bypassed.
+    let chainOff: Bool
+
+    var body: some View {
+        let hasView = model.hasMixerView(slot)
+        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) {
+                // Bypass, like in the effects window.
+                if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
+                // A label, not a button: a click opens the effect, a drag moves
+                // it (a button would take the drag as a click).
+                Text(model.slotName(slot))
+                    .font(.callout)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                    .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
+                    .strikethrough(slot.bypassed)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
+                    }
+                    .help("Click to open, drag to move (⌘: duplicate)")
+                // Its small view in this strip, on or off (each effect, each strip).
+                if hasView {
+                    Button {
+                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                    } label: {
+                        Image(systemName: showsView ? "eye" : "eye.slash")
+                            .font(.caption2)
+                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
+                    }
+                    .buttonStyle(.borderless)
+                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
+                }
+            }
+            .padding(.horizontal, 3)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+            // Dragged by its entry: to another place, or onto another strip
+            // (moved; with ⌘ held: duplicated).
+            .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
+            .contextMenu {
+                if let chainIndex {
+                    Button("Open") { model.openEffect(slot.id, in: chainIndex) }
+                    Button(slot.bypassed ? "Turn on" : "Bypass") {
+                        model.updateSlot(slot.id, in: chainIndex) { $0.bypassed.toggle() }
+                    }
+                    #if !MINIMAL
+                    Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
+                    #endif
+                    if model.canReloadPlugin(slot.id) {
+                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
+                    }
+                    #if !MINIMAL
+                    EffectTransferMenus(slotID: slot.id, from: chainIndex)
+                    #endif
+                    Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
+                    Divider()
+                }
+                if hasView {
+                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
+                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                    }
+                    Button("Show all plugin views in this strip") {
+                        for effect in effects { model.setShowsMixerView(true, effect.id, in: stripID) }
+                    }
+                    Button("Hide all plugin views in this strip") {
+                        for effect in effects { model.setShowsMixerView(false, effect.id, in: stripID) }
+                    }
+                }
+            }
+            // Like the menu's one-plugin view, small: its curve, graphics or
+            // interface – the others just as an entry.
+            if showsView {
+                // Never wider than the strip: a wider interface is cut at its
+                // right edge (its own window shows all of it).
+                StripMiniView(slot: slot, place: place)
+                    .opacity(slot.bypassed || chainOff ? 0.5 : 1)
+                    .saturation(slot.bypassed || chainOff ? 0 : 1)
+                    // minWidth 0: the strip's width, not the view's own.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+            }
+        }
+        // Dropped on it: placed before it.
+        .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
     }
 }

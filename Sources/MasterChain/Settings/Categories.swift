@@ -81,36 +81,27 @@ struct EffectsSettings: View {
     @AppStorage(Keys.effectsWindowCurveHeight) private var curveHeight: Double = 110
 
     var body: some View {
+        // The effect state as bindings once (each `Bindable(model.effectState)` is a lookup the
+        // type checker resolves anew).
+        @Bindable var effects = model.effectState
         Section("Effects") {
-            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model.effectState).showGainStaging)
+            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: $effects.showGainStaging)
             LabeledContent("EQ curve height in the effects window") {
                 Slider(value: $curveHeight, in: 60...300).frame(width: 180)
             }
         }
         #if JSFX
         Section("JSFX") {
-            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model.effectState).hideNonAudioJSFX)
-            Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
-            ForEach(model.jsfxFolders, id: \.self) { folder in
-                HStack {
-                    Text(folder).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") { model.removeJSFXFolder(folder) }
-                }
-            }
+            Toggle("Hide JSFX that don't process audio", isOn: $effects.hideNonAudioJSFX)
+            Toggle("Hide graphics-only JSFX", isOn: $effects.hideGraphicsOnlyJSFX)
+            FolderRows(folders: model.jsfxFolders) { model.removeJSFXFolder($0) }
             Button("Add a JSFX folder…") { model.addJSFXFolder() }
         }
         #endif
         #if AUDIO_UNITS
         Section {
             Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
-            ForEach(model.auFolders, id: \.self) { folder in
-                HStack {
-                    Text(folder).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") { model.removeAudioUnitFolder(folder) }
-                }
-            }
+            FolderRows(folders: model.auFolders) { model.removeAudioUnitFolder($0) }
             Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
         } header: {
             Text("Audio Units")
@@ -124,6 +115,22 @@ struct EffectsSettings: View {
             Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
         }
         ResetSection(category: .effects)
+    }
+}
+
+/// Plugin folders, each with a button to remove it.
+private struct FolderRows: View {
+    let folders: [String]
+    let remove: (String) -> Void
+
+    var body: some View {
+        ForEach(folders, id: \.self) { folder in
+            HStack {
+                Text(folder).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Remove") { remove(folder) }
+            }
+        }
     }
 }
 

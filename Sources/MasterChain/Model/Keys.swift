@@ -111,4 +111,18 @@ enum Stored {
     static func string(_ key: String, _ fallback: String = "") -> String {
         UserDefaults.standard.string(forKey: key) ?? fallback
     }
+
+    static func double(_ key: String, _ fallback: Double) -> Double {
+        UserDefaults.standard.object(forKey: key) as? Double ?? fallback
+    }
+
+    static func strings(_ key: String) -> [String] {
+        UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    /// A table by name (`[:]` if none). Typed calls keep the stored properties' initializers
+    /// cheap for the type checker.
+    static func table<Value>(_ key: String, of _: Value.Type) -> [String: Value] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: Value] ?? [:]
+    }
 }

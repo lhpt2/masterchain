@@ -78,17 +78,7 @@ struct JSFXEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let error = model.effectState.jsfxErrors[slotID] {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    ScrollView {
-                        Text(error)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 120)
-                }
+                JSFXLoadError(error: error)
             } else if let info = model.jsfxInfo(slotID) {
                 #if JSFX_GRAPHICS
                 let hasSliders = info.sliders.contains(where: \.isVisible)
@@ -236,5 +226,24 @@ struct JSFXSliderControls: View {
         // Show as many decimals as the step size needs (e.g. step 0.01 → 2 decimals).
         let decimals = step > 0 ? max(0, min(4, Int((-log10(step)).rounded(.up)))) : 2
         return String(format: "%.\(decimals)f", value)
+    }
+}
+
+/// A JSFX that could not be loaded: why (the compiler's message).
+private struct JSFXLoadError: View {
+    let error: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            ScrollView {
+                Text(error)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 120)
+        }
     }
 }

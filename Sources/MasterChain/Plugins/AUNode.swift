@@ -166,16 +166,61 @@ final class AUNode: EffectNode {
         AUParameterListenerNotify(nil, nil, &parameter)
     }
 
-    /// Main thread: the unit's full state as a property list, to save with the slot.
+    /// Main thread: the unit's full state as a property list, to save with the slot – with the
+    /// parameters that differ from the plugin's defaults by name (`paramsKey`), which the files
+    /// show readable and which count over the state when it is applied.
     var stateData: Data? {
         changeFlag.changed = false
-        guard let state = unit.fullState else { return nil }
+        guard var state = unit.fullState else { return nil }
+        let params = Self.changedParameters(of: unit, component: component)
+        if !params.isEmpty { state[Self.paramsKey] = params }
         return try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
     }
 
+    /// Applies a saved state: the unit's own, then the parameters noted with it (changed by hand
+    /// in a file, they win).
     static func applyState(_ data: Data?, to unit: AUAudioUnit) {
         guard let data,
-              let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
-        unit.fullState = state
+              var state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
+        let params = state.removeValue(forKey: paramsKey) as? [[String: Any]] ?? []
+        if !state.isEmpty { unit.fullState = state }
+        guard !params.isEmpty, let tree = unit.parameterTree else { return }
+        let byKeyPath = Dictionary(tree.allParameters.map { ($0.keyPath, $0) }, uniquingKeysWith: { first, _ in first })
+        let byName = Dictionary(tree.allParameters.map { ($0.displayName, $0) }, uniquingKeysWith: { first, _ in first })
+        for param in params {
+            guard let value = (param["value"] as? NSNumber)?.floatValue,
+                  let parameter = (param["id"] as? String).flatMap({ byKeyPath[$0] }) ?? (param["name"] as? String).flatMap({ byName[$0] })
+            else { continue }
+            parameter.value = min(max(AUValue(value), parameter.minValue), parameter.maxValue)
+        }
+    }
+
+    // MARK: Parameters by name
+
+    static var paramsKey: String { ReadableChains.auParamsKey }
+
+    /// Each plugin's parameter values as it came (before any state), by component.
+    /// Main thread only.
+    nonisolated(unsafe) private static var defaultValues: [String: [String: AUValue]] = [:]
+
+    private static func componentKey(_ component: AUComponent) -> String {
+        "\(component.type)-\(component.subtype)-\(component.manufacturer)"
+    }
+
+    /// Notes a freshly instantiated unit's parameter values as the plugin's defaults (call before
+    /// applying a state).
+    static func noteDefaults(of unit: AUAudioUnit, component: AUComponent) {
+        let key = componentKey(component)
+        guard defaultValues[key] == nil, let tree = unit.parameterTree else { return }
+        defaultValues[key] = Dictionary(tree.allParameters.map { ($0.keyPath, $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The parameters that differ from the plugin's defaults (none if those aren't known).
+    private static func changedParameters(of unit: AUAudioUnit, component: AUComponent) -> [[String: Any]] {
+        guard let defaults = defaultValues[componentKey(component)], let tree = unit.parameterTree else { return [] }
+        return tree.allParameters.compactMap { parameter -> [String: Any]? in
+            guard let initial = defaults[parameter.keyPath], abs(parameter.value - initial) > 1e-6 else { return nil }
+            return ["id": parameter.keyPath, "name": parameter.displayName, "value": Double(parameter.value)]
+        }
     }
 }

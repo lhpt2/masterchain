@@ -110,7 +110,9 @@ extension RouterModel {
         var preset = preset
         preset.slots = preset.slots.map { slot in
             var slot = slot
-            if case .audioUnit(let component, let state) = slot.effect { slot.effect = .audioUnit(component, state: Reaper.xmlState(state)) }
+            if case .audioUnit(let component, let state) = slot.effect {
+                slot.effect = .audioUnit(component, state: Reaper.xmlState(Self.withoutParams(state)))
+            }
             return slot
         }
         return preset
@@ -144,6 +146,14 @@ extension RouterModel {
             return slot
         }
         return preset
+    }
+
+    /// An Audio Unit's state without MasterChain's note of its changed parameters (REAPER gives
+    /// the state to the unit as it is; the values are in the state anyway).
+    static func withoutParams(_ state: Data?) -> Data? {
+        guard let state, var plist = try? PropertyListSerialization.propertyList(from: state, format: nil) as? [String: Any],
+              plist.removeValue(forKey: ReadableChains.auParamsKey) != nil else { return state }
+        return try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
     }
 
     /// Puts MasterChain's JSFX (the built-in EQ, the gain staging) into REAPER's Effects folder

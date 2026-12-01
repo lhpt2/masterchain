@@ -8,6 +8,8 @@ import MasterChainCore
 /// - A JSFX's sliders are a list of `{ slider: 3, name: "Threshold (dB)", value: -12 }` (the
 ///   name from the plugin's file, for reading; `slider` or, without it, `name` says which).
 ///   They count over the plugin's own saved data: change a value in the file, and it is used.
+/// - An Audio Unit's parameters that differ from its defaults are a list of
+///   `{ id: "gain", name: "Gain", value: -3 }` beside its state, and count over it too.
 /// - What plugins keep as opaque data – an Audio Unit's state, a JSFX's `@serialize` data – is a
 ///   file in `plugin-states` (`plugin-states/Luftikus-3f9a2c41.aupreset`, an Audio Unit preset
 ///   as macOS has them: a property list), named by its content, so equal states are one file.
@@ -16,6 +18,9 @@ import MasterChainCore
 /// are), so it serves every file with chains in it.
 enum ReadableChains {
     static let folderName = "plugin-states"
+    /// Where an Audio Unit's saved state notes its changed parameters (`[{id, name, value}]`;
+    /// not the unit's own key – taken out before the state is given to it).
+    static let auParamsKey = "MasterChainParams"
     static var folder: URL { AppFolders.base.appendingPathComponent(folderName, isDirectory: true) }
 
     // MARK: Into the file
@@ -70,12 +75,37 @@ enum ReadableChains {
         ((value as? [String: Any])?["_0"] as? [String: Any])?["name"] as? String ?? "Audio Unit"
     }
 
-    /// An Audio Unit's case with its `state` as a file.
+    /// An Audio Unit's case with its `state` as a file and its changed parameters readable
+    /// beside it (`params: [{ id, name, value }]`, see `auParamsKey`).
     private static func withStateFile(_ value: Any, name: String, ext: String) -> Any {
-        guard var unit = value as? [String: Any] else { return value }
-        if let base64 = unit["state"] as? String, let file = stateFile(base64: base64, name: name, ext: ext) {
-            unit["state"] = file
+        guard var unit = value as? [String: Any], let base64 = unit["state"] as? String,
+              let data = Data(base64Encoded: base64) else { return value }
+        var stateData = data
+        if var plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+           let params = plist.removeValue(forKey: auParamsKey) as? [[String: Any]] {
+            unit["params"] = params
+            stateData = (try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)) ?? data
         }
+        if let file = stateFile(base64: stateData.base64EncodedString(), name: name, ext: ext) { unit["state"] = file }
+        return unit
+    }
+
+    /// An Audio Unit's state from its file, with the parameters of the file's `params` (which
+    /// count over the state when it is applied).
+    private static func appAudioUnit(_ value: Any) -> Any {
+        guard var unit = value as? [String: Any] else { return value }
+        var data: Data?
+        if let file = unit["state"] as? String, file.hasPrefix(folderName + "/") {
+            data = try? Data(contentsOf: AppFolders.base.appendingPathComponent(file))
+        } else if let base64 = unit["state"] as? String {
+            data = Data(base64Encoded: base64)
+        }
+        if let params = unit.removeValue(forKey: "params") as? [[String: Any]], !params.isEmpty {
+            var plist = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:]
+            plist[auParamsKey] = params
+            data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        }
+        unit["state"] = data?.base64EncodedString() ?? NSNull()
         return unit
     }
 
@@ -110,12 +140,7 @@ enum ReadableChains {
                 case "jsfx":
                     object[key] = appJSFX(nested)
                 case "audioUnit":
-                    if var unit = nested as? [String: Any] {
-                        if let file = unit["state"] as? String, file.hasPrefix(folderName + "/") {
-                            unit["state"] = stateData(file)
-                        }
-                        object[key] = unit
-                    }
+                    object[key] = appAudioUnit(nested)
                 case "jsfxData":
                     if let file = nested as? String, file.hasPrefix(folderName + "/") { object[key] = stateData(file) }
                 default:

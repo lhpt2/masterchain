@@ -662,6 +662,7 @@ extension RouterModel {
                     self.effectState.failedAUs[slotID] = (component, sampleRate)
                     return
                 }
+                AUNode.noteDefaults(of: unit.auAudioUnit, component: component)
                 AUNode.applyState(state, to: unit.auAudioUnit)
                 self.effectState.loadedAUs[slotID] = (unit, component, sampleRate, state)
                 self.pushEffects()

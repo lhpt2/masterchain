@@ -37,9 +37,10 @@ struct SettingField: Sendable {
     enum File: String, CaseIterable, Sendable {
         /// How MasterChain behaves: settings.cson.
         case settings
-        /// What plays now – routing, volumes, chains, mixes (a scene's parts): current.cson.
+        /// What plays now – a scene's parts: routing, volumes, chains, mixes, windows,
+        /// overview: current.cson.
         case current
-        /// What MasterChain notes for itself – windows, tabs, markers: ui-state.cson.
+        /// What MasterChain notes for itself – tabs, strip widths, markers: ui-state.cson.
         case ui = "ui-state"
     }
 

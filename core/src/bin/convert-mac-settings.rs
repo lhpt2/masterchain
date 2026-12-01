@@ -4,7 +4,7 @@
 //! - version 1: `settings.cson` was a flat list of the app's internal keys;
 //! - version 2: grouped by subject with readable names, but all in `settings.cson`;
 //! - version 3: three files – `settings.cson` (how MasterChain behaves), `current.cson` (what
-//!   plays: routing, outputs, chains, mixes), `ui-state.cson` (windows, tabs, markers) – and
+//!   plays: routing, outputs, chains, mixes, windows), `ui-state.cson` (tabs, markers) – and
 //!   chains readable: JSFX sliders as a list, plugins' opaque states as files in `plugin-states`.
 //!
 //! Scenes (`scenes/*.mcscene`) get readable chains too and their settings (`allSettings`) the
@@ -139,19 +139,19 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("meterFrameRate", At("display.meter_fps"), Plain, Settings),
     ("graphicsFrameRate", At("display.plugin_graphics_fps"), Plain, Settings),
     ("showPlacementInPluginWindows", At("windows.placement_controls"), Plain, Settings),
-    ("pluginMinimalTitleBars", At("windows.plugin_minimal_title_bars"), Plain, Ui),
-    ("pluginWindowGainStaging", At("windows.plugin_gain_staging"), Plain, Ui),
-    ("pluginWindowPlacements", At("windows.plugin_placements"), Plain, Ui),
-    ("pluginWindowReflow", At("windows.plugin_reflow"), Plain, Ui),
-    ("rackInterfaceModes", At("windows.interface_modes"), Plain, Ui),
-    ("rackPlacements", At("windows.single_view_placements"), Plain, Ui),
-    ("openRacks", At("windows.open_single_views"), Plain, Ui),
-    ("singleViews", At("windows.single_views"), Json, Ui),
-    ("openPluginWindows", At("windows.open_plugin_windows"), Json, Ui),
-    ("overviewColumns", At("overview.columns"), Json, Ui),
-    ("overviewViews", At("overview.views"), Json, Ui),
-    ("overviewShowsMixer", At("overview.show_mixer"), Plain, Ui),
-    ("overviewMixerHeight", At("overview.mixer_height"), Plain, Ui),
+    ("pluginMinimalTitleBars", At("windows.plugin_minimal_title_bars"), Plain, Current),
+    ("pluginWindowGainStaging", At("windows.plugin_gain_staging"), Plain, Current),
+    ("pluginWindowPlacements", At("windows.plugin_placements"), Plain, Current),
+    ("pluginWindowReflow", At("windows.plugin_reflow"), Plain, Current),
+    ("rackInterfaceModes", At("windows.interface_modes"), Plain, Current),
+    ("rackPlacements", At("windows.single_view_placements"), Plain, Current),
+    ("openRacks", At("windows.open_single_views"), Plain, Current),
+    ("singleViews", At("windows.single_views"), Json, Current),
+    ("openPluginWindows", At("windows.open_plugin_windows"), Json, Current),
+    ("overviewColumns", At("overview.columns"), Json, Current),
+    ("overviewViews", At("overview.views"), Json, Current),
+    ("overviewShowsMixer", At("overview.show_mixer"), Plain, Current),
+    ("overviewMixerHeight", At("overview.mixer_height"), Plain, Current),
     ("overviewHotKey", At("general.overview_shortcut_enabled"), Plain, Settings),
     ("overviewShortcut", At("general.overview_shortcut"), Json, Settings),
     ("sceneIncludesWindows", At("scenes.include_windows"), Plain, Settings),
@@ -662,7 +662,8 @@ other: { foo: 1 }
         assert!(matches!(at(&current, "interfaces.dev.routing"), Some(Opaque::Array(_))));
         assert!(at(&current, "interfaces.dev.launch_scene").is_none());
         assert!(matches!(at(&ui, "app.was_running"), Some(Opaque::Bool(true))));
-        assert!(matches!(at(&ui, "windows.plugin_reflow"), Some(Opaque::Bool(true))));
+        assert!(matches!(at(&current, "windows.plugin_reflow"), Some(Opaque::Bool(true))));
+        assert!(at(&ui, "windows").is_none());
         assert!(at(&settings, "other.foo").is_some());
         let Some(Opaque::Array(pairs)) = at(&current, "interfaces.dev.chains") else { panic!("chains") };
         assert!(format!("{:?}", pairs).contains("params"));

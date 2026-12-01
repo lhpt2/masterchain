@@ -152,6 +152,12 @@ extension RouterModel {
             return CGSize(width: 400, height: 300)
         }
         #endif
+        #if CLAP
+        // Its size is known once it is shown: a usual one.
+        if case .clap = slot.kind, !viewState.reduceGraphics, clapNode(slot.id)?.hasGUI == true {
+            return CGSize(width: 400, height: 300)
+        }
+        #endif
         #if JSFX_GRAPHICS
         if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
            renderer.size.width > 0, renderer.size.height > 0 {
@@ -285,6 +291,11 @@ extension RouterModel {
         #if AUDIO_UNITS
         for id in slotIDs where audioUnit(id) != nil {
             claimAudioUnitInterface(id, place: place)
+        }
+        #endif
+        #if CLAP
+        for id in slotIDs where clapNode(id)?.hasGUI == true {
+            claimCLAPInterface(id, place: place)
         }
         #endif
     }

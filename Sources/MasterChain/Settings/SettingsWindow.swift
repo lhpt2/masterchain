@@ -176,7 +176,7 @@ struct SettingsEntry: Identifiable {
                                 "Show the loudness (LUFS) of mixes and outputs"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
-                                 "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Placement controls in plugin windows"])
+                                 "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Add a CLAP folder…", "Placement controls in plugin windows"])
             + entries(.chains, ["Save the effects' window positions with the chain", "Restore the effects' window positions when loading",
                                 "Save and restore the chain's single view (window, layout)", "At launch (this interface)",
                                 "Save chains in REAPER's FX chains folder", "Save presets in REAPER's presets folder", "Show chains folder", "Show presets folder"])

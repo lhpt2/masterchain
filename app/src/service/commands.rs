@@ -183,7 +183,11 @@ impl Service {
                 let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
                 let notice = self.model.load_scene_file(&path).map_err(|e| format!("“{rest}” couldn't be loaded: {e}"))?;
                 // its settings too: with them, a scene is the whole state
-                if let Some(settings) = std::fs::read_to_string(&path).ok().and_then(|t| json::from_str::<Scene>(&t).ok()).and_then(|s| s.all_settings) {
+                if let Some(settings) = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|t| masterchain_core::scene::from_file_text(&t, &path).ok())
+                    .and_then(|s| s.all_settings)
+                {
                     self.apply_scene_settings(&settings);
                     self.save_settings();
                 }

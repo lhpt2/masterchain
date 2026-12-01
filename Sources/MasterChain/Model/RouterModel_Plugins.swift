@@ -128,7 +128,7 @@ extension RouterModel {
 
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
-        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) { return true }
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) || clapHasWindow(slotID) { return true }
         return locateSlot(slotID)?.slot.eqProfileID != nil
     }
 
@@ -187,6 +187,29 @@ extension RouterModel {
                     onClose()
                     self?.captureAudioUnitStates()
                 })
+        }
+        #endif
+        #if CLAP
+        if made == nil, let node = clapNode(slotID), node.hasGUI {
+            // The window takes the interface over (the place that showed it shows a note).
+            claimCLAPInterface(slotID, place: "window")
+            var error: String?
+            made = CLAPWindowController(
+                title: pluginWindowTitle(slotID), node: node, slotID: slotID, model: self,
+                placement: pluginWindowPlacement(slotID),
+                showPlacementControls: showPlacementInPluginWindows,
+                showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
+                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+                onHidePlacementControls: onHide,
+                onClose: { [weak self] in
+                    onClose()
+                    self?.releaseCLAPInterface(slotID, place: "window")
+                    self?.captureAudioUnitStates() // its settings into the slot
+                }, error: &error)
+            if made == nil {
+                releaseCLAPInterface(slotID, place: "window")
+                if let error { audioState.errorMessage = error }
+            }
         }
         #endif
         guard let controller = made else { return }
@@ -619,6 +642,18 @@ extension RouterModel {
                     AUNode.applyState(loaded.state, to: node.unit)
                     node.notifyParametersChanged()
                 }
+                #if CLAP
+                // Moved from the plugin's other format without its state: its values by name.
+                if let source = effectState.pendingFormatParams.removeValue(forKey: slot.id) {
+                    let parameters = (node.unit.parameterTree?.allParameters ?? []).filter { $0.flags.contains(.flag_IsWritable) }
+                    let target = parameters.map { PluginFormats.Parameter(name: $0.displayName, min: Double($0.minValue),
+                                                                          max: Double($0.maxValue), value: Double($0.value)) }
+                    let values = PluginFormats.transfer(from: source, to: target)
+                    for (index, value) in values { parameters[index].value = AUValue(value) }
+                    node.notifyParametersChanged()
+                    effectState.formatNotes[slot.id] = String(localized: "Taken over from the other format: \(values.count) of \(source.count) parameters (by name); the rest of its settings start fresh.")
+                }
+                #endif
                 effectState.auErrors[slot.id] = nil
                 return node
             } catch {

@@ -78,6 +78,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         case eq(EQProfile)
         case jsfx(path: String, sliders: [Int: Double])
         case audioUnit(AUComponent, state: Data?)
+        case clap(id: String, name: String, params: [Int: Double], state: Data?)
     }
 
     private enum CodingKeys: String, CodingKey { case version, name, slots, rack }
@@ -116,6 +117,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 effect = .jsfx(path: path, sliders: sliders)
             case .audioUnit(let component, let state):
                 effect = .audioUnit(component, state: state)
+            case .clap(let id, let name, let params, let state):
+                effect = .clap(id: id, name: name, params: params, state: state)
             }
             var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
                              window: window(slot.id))
@@ -142,6 +145,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
                 kind = .jsfx(path: path, sliders: sliders)
             case .audioUnit(let component, let state):
                 kind = .audioUnit(component, state: state)
+            case .clap(let id, let name, let params, let state):
+                kind = .clap(id: id, name: name, params: params, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain,

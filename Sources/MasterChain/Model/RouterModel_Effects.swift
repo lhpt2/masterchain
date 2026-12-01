@@ -136,7 +136,7 @@ extension RouterModel {
     /// Opens an effect: plugins with graphics in their own window, everything else in the
     /// effects editor with the effect selected.
     func openEffect(_ slotID: UUID, in pair: Int) {
-        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) {
+        if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) || clapHasWindow(slotID) {
             openJSFXGraphics(slotID)
         } else {
             showEffectsEditor(pair: pair, slot: slotID)
@@ -387,6 +387,15 @@ extension RouterModel {
                         effectState.jsfxErrors[slot.id] = String(localized: "Audio Units are part of the Full version of MasterChain.")
                         return nil
                         #endif
+                    case .clap(let id, let name, let params, let state):
+                        #if CLAP
+                        return clapNode(for: slot, id: id, name: name, params: params, state: state, sampleRate: sampleRate)
+                        #else
+                        // CLAP effects are part of the Full version: audio passes through.
+                        _ = (id, name, params, state)
+                        effectState.jsfxErrors[slot.id] = String(localized: "CLAP effects are part of the Full version of MasterChain.")
+                        return nil
+                        #endif
                     }
                 }()
                 guard let node else { return nil }
@@ -412,6 +421,14 @@ extension RouterModel {
                            + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
         effectState.jsfxErrors = effectState.jsfxErrors.filter { slotIDs.contains($0.key) }
         effectState.failedJSFX = effectState.failedJSFX.filter { slotIDs.contains($0.key) }
+        #if CLAP
+        effectState.failedCLAP = effectState.failedCLAP.filter { slotIDs.contains($0.key) }
+        effectState.appliedCLAPParams = effectState.appliedCLAPParams.filter { slotIDs.contains($0.key) }
+        // A CLAP window shows one instance: another one (other plugin, sample rate) closes it.
+        for (id, window) in viewState.jsfxGraphicsWindows {
+            if let clapWindow = window as? CLAPWindowController, nodes[id] !== clapWindow.node { clapWindow.close() }
+        }
+        #endif
         #if AUDIO_UNITS
         effectState.loadedAUs = effectState.loadedAUs.filter { slotIDs.contains($0.key) }
         // Kept interfaces of removed slots or replaced units go.

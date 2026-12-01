@@ -10,6 +10,8 @@ import MasterChainCore
 ///   They count over the plugin's own saved data: change a value in the file, and it is used.
 /// - An Audio Unit's parameters that differ from its defaults are a list of
 ///   `{ id: "gain", name: "Gain", value: -3 }` beside its state, and count over it too.
+/// - A CLAP effect's values are a list of `{ id: 7, name: "Drive", value: 0.25 }` (names of
+///   plugins loaded in this session).
 /// - What plugins keep as opaque data – an Audio Unit's state, a JSFX's `@serialize` data – is a
 ///   file in `plugin-states` (`plugin-states/Luftikus-3f9a2c41.aupreset`, an Audio Unit preset
 ///   as macOS has them: a property list), named by its content, so equal states are one file.
@@ -37,6 +39,8 @@ enum ReadableChains {
                     object[key] = readableJSFX(nested)
                 case "audioUnit":
                     object[key] = withStateFile(nested, name: auName(nested), ext: "aupreset")
+                case "clap":
+                    object[key] = readableCLAP(nested)
                 case "jsfxData":
                     if let base64 = nested as? String { object[key] = stateFile(base64: base64, name: "JSFX", ext: "jsfxdata") ?? base64 }
                 default:
@@ -141,6 +145,8 @@ enum ReadableChains {
                     object[key] = appJSFX(nested)
                 case "audioUnit":
                     object[key] = appAudioUnit(nested)
+                case "clap":
+                    object[key] = appCLAP(nested)
                 case "jsfxData":
                     if let file = nested as? String, file.hasPrefix(folderName + "/") { object[key] = stateData(file) }
                 default:
@@ -177,6 +183,49 @@ enum ReadableChains {
     private static func stateData(_ file: String) -> Any {
         let url = AppFolders.base.appendingPathComponent(file)
         return (try? Data(contentsOf: url))?.base64EncodedString() ?? NSNull()
+    }
+
+    // MARK: CLAP
+
+    /// The parameter names of the CLAP effects loaded so far, by plugin ID (`CLAPNode` notes
+    /// them): so the files can name the values. Main thread only.
+    nonisolated(unsafe) static var clapParamNames: [String: [Int: String]] = [:]
+
+    /// A CLAP effect (`{id, name, params: {"7": 0.25}, state}`) with its values as a list with
+    /// their names and its state as a file.
+    private static func readableCLAP(_ value: Any) -> Any {
+        guard var clap = value as? [String: Any] else { return value }
+        let names = (clap["id"] as? String).flatMap { clapParamNames[$0] } ?? [:]
+        if let values = clap["params"] as? [String: Any] {
+            clap["params"] = values.compactMap { key, value -> [String: Any]? in
+                guard let id = Int(key), let number = value as? NSNumber else { return nil }
+                var param: [String: Any] = ["id": id, "value": number]
+                if let name = names[id] { param["name"] = name }
+                return param
+            }.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
+        }
+        if let base64 = clap["state"] as? String,
+           let file = stateFile(base64: base64, name: clap["name"] as? String ?? "CLAP", ext: "clapstate") {
+            clap["state"] = file
+        }
+        return clap
+    }
+
+    private static func appCLAP(_ value: Any) -> Any {
+        guard var clap = value as? [String: Any] else { return value }
+        if let params = clap["params"] as? [[String: Any]] {
+            let pluginID = clap["id"] as? String ?? ""
+            let byName = Dictionary((clapParamNames[pluginID] ?? [:]).map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+            var values: [String: Any] = [:]
+            for param in params {
+                guard let number = param["value"] as? NSNumber,
+                      let id = (param["id"] as? NSNumber)?.intValue ?? (param["name"] as? String).flatMap({ byName[$0] }) else { continue }
+                values[String(id)] = number
+            }
+            clap["params"] = values
+        }
+        if let file = clap["state"] as? String, file.hasPrefix(folderName + "/") { clap["state"] = stateData(file) }
+        return clap
     }
 
     // MARK: JSFX slider names

@@ -205,7 +205,9 @@ impl Service {
     fn new() -> Self {
         let folders = Folders::new();
         // The whole state is one file, a scene: its settings under `allSettings`.
-        let scene = std::fs::read_to_string(&folders.settings).ok().and_then(|t| json::from_str::<Scene>(&t).ok());
+        let scene = std::fs::read_to_string(&folders.settings)
+            .ok()
+            .and_then(|t| masterchain_core::scene::from_file_text(&t, &folders.settings).ok());
         let settings = scene.as_ref().and_then(|s| s.all_settings.as_ref()).and_then(|v| v.decode::<Settings>().ok());
         let make_default = settings.as_ref().is_none_or(|s| s.make_default);
         let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());

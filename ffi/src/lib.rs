@@ -7,6 +7,7 @@
 //! - Functions marked "audio thread" don't allocate, block or call into the system.
 
 mod chains;
+mod clap;
 mod control;
 mod engine;
 mod eq;
@@ -15,6 +16,7 @@ mod reaper;
 mod rpl;
 
 pub use chains::*;
+pub use clap::*;
 pub use control::*;
 pub use engine::*;
 pub use eq::*;

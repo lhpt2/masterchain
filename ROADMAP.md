@@ -11,8 +11,7 @@
   MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
   The Mac's files are grouped with readable names (`version: 3`: settings, current, ui-state),
   chains readable with JSFX sliders by name, plugins' states in `plugin-states`. Audio Units'
-  changed parameters by name as `params` too. Open: CLAP plugins in backups once CLAP is on
-  this line (`feature-clap`); restoring a backup on Linux (unpack by hand for now); unused files in `plugin-states` removed; the EQ's bands by
+  changed parameters by name as `params` too. Open: restoring a backup on Linux (unpack by hand for now); unused files in `plugin-states` removed; the EQ's bands by
   frequency; hand edits while running take effect for what the app reads live, the rest at the
   next launch.
 - **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
@@ -63,9 +62,9 @@
   scene's structure is still defined twice (`MasterChainScene` in Swift, `scene.rs` in Rust,
   with the Mac's parts kept as opaque values there) – one definition in Rust, Swift decoding what
   it hands over. The fixtures in `Tests/Fixtures` keep both sides honest until then.
-- **CLAP plugins in the main line** – the host (`clap` crate) runs on Linux, with windows; the
-  Mac side (FFI, effect kind, browser, windows) lives on `feature-clap`: merge it once it has
-  been played with enough.
+- **CLAP interfaces on the Mac – what's left** – plugins that draw with the GPU may not follow
+  the scaling of fixed-size interfaces; one place at a time (CLAP gives a plugin instance one
+  interface).
 
 ## Linux app
 

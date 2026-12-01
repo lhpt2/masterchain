@@ -411,7 +411,7 @@ impl Model {
 
     pub fn load_scene_file(&mut self, path: &Path) -> Result<Option<String>, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let scene: Scene = json::from_str(&text).map_err(|e| e.to_string())?;
+        let scene = masterchain_core::scene::from_file_text(&text, path).map_err(|e| e.to_string())?;
         self.apply_scene(scene);
         Ok(version_notice(Scene::skipped_in(&text)))
     }

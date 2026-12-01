@@ -293,8 +293,10 @@ extension RouterModel {
     func versionNotice(kind: String, slots: [EffectSlot], skipped: Int) -> String? {
         let audioUnits = Features.audioUnits ? 0 : slots.filter { $0.audioUnit != nil }.count
         let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
+        let claps = Features.clap ? 0 : slots.filter { $0.clapID != nil }.count
         var parts: [String] = []
         if audioUnits > 0 { parts.append(String(localized: "\(audioUnits) Audio Unit(s)")) }
+        if claps > 0 { parts.append(String(localized: "\(claps) CLAP effect(s)")) }
         if jsfx > 0 { parts.append(String(localized: "\(jsfx) JSFX plugin(s)")) }
         var notes: [String] = []
         if !parts.isEmpty {

@@ -185,6 +185,29 @@ final class EffectState {
     #if AUDIO_UNITS
     var auFolders: [String] = Stored.strings(Keys.auFolders)
     #endif
+    /// Per slot: what was taken over when its plugin changed format (shown in the effects window).
+    var formatNotes: [UUID: String] = [:]
+    /// Per slot: parameters (by name) to carry over once its plugin in the other format is loaded.
+    var pendingFormatParams: [UUID: [PluginFormats.Parameter]] = [:]
+    #if CLAP
+    /// More folders with CLAP effects, besides the usual ones.
+    var clapFolders: [String] = Stored.strings(Keys.clapFolders) {
+        didSet { UserDefaults.standard.set(clapFolders, forKey: Keys.clapFolders) }
+    }
+    /// Slots whose CLAP effect couldn't be loaded (with this ID and rate): not tried again on
+    /// every change.
+    var failedCLAP: [UUID: (id: String, sampleRate: Double)] = [:]
+    /// The parameter values last handed to each CLAP effect from its slot (only changes of the
+    /// slot's values – a loaded chain, a scene, a slider – go to the plugin, never stale ones).
+    var appliedCLAPParams: [UUID: [Int: Double]] = [:]
+    /// Which place shows each CLAP effect's interface ("window", "effects", "rack", a mixer
+    /// strip's): a plugin has one interface, shown in one place at a time.
+    var clapGUIOwners: [UUID: String] = [:]
+    #endif
+    #if CLAP && AUDIO_UNITS
+    /// The installed Audio Units, kept a minute (asking macOS takes a moment; menus ask often).
+    var cachedAudioUnits: (time: Date, units: [AUComponent])?
+    #endif
     #if AUDIO_UNITS
     /// The Audio Units found in `auFolders`.
     var extraAudioUnits: [AUComponent] = []
@@ -403,6 +426,7 @@ extension EffectState {
         .at(Keys.effectsWindowCurveHeight, "effects.eq_curve_height"),
         .at(Keys.jsfxFolders, "effects.jsfx_folders"),
         .at(Keys.auFolders, "effects.audio_unit_folders"),
+        .at(Keys.clapFolders, "effects.clap_folders"),
         .at(Keys.pluginFavorites, "effects.favorites"),
         .at(Keys.effectsDetailMode, "effects.detail_mode"),
         .at(Keys.effectsControlsCollapsed, "effects.controls_collapsed"),

@@ -668,6 +668,8 @@ extension RouterModel {
             #else
             return false
             #endif
+        case .clap:
+            return clapHasWindow(slot.id) && !viewState.reduceGraphics
         }
     }
 

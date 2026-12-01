@@ -106,6 +106,8 @@ enum BrowserCategory: Hashable {
     case folder(String)
     case auAll
     case auManufacturer(String)
+    case clapAll
+    case clapVendor(String)
 }
 
 /// What the plugin browser is used for.

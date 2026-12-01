@@ -86,6 +86,9 @@ void mc_chains_add_eq(McChains *chains, size_t pair, McEq *eq, McStage *stage);
 /* (McJsfx: see JSFX below.) */
 struct McJsfx;
 void mc_chains_add_jsfx(McChains *chains, size_t pair, struct McJsfx *jsfx, McStage *stage);
+/* (McClap: see CLAP below.) */
+struct McClap;
+void mc_chains_add_clap(McChains *chains, size_t pair, struct McClap *clap, McStage *stage);
 /* `release(context)` runs once the chains no longer use it (also right away if it can't be
  * added). */
 void mc_chains_add_external(McChains *chains, size_t pair, McProcess process, McRelease release,
@@ -380,6 +383,93 @@ void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
 
 /* Releases the app's handle; chains that still use the effect keep it until replaced. */
 void mc_jsfx_free(McJsfx *jsfx);
+
+/* --- CLAP effects (the same host as on Linux). The engine runs them; everything here but
+ * mc_clap_set and mc_clap_value is for the main thread (the plugins' main thread on macOS). */
+
+typedef struct McClap McClap;
+
+/* An installed effect; the strings are valid until mc_clap_rescan. */
+typedef struct {
+    const char *id;
+    const char *name;
+    const char *vendor;
+    /* The .clap bundle. */
+    const char *path;
+    /* Its CLAP features, comma-separated (e.g. "audio-effect,reverb"). */
+    const char *features;
+} McClapInfo;
+
+/* How many CLAP effects are installed ($CLAP_PATH, ~/Library/Audio/Plug-Ins/CLAP,
+ * /Library/Audio/Plug-Ins/CLAP; looked for once). */
+size_t mc_clap_effect_count(void);
+/* Effect `index`; false if there is none. */
+bool mc_clap_effect(size_t index, McClapInfo *info);
+/* Looks for the installed effects again. */
+void mc_clap_rescan(void);
+/* Folders looked in besides the usual ones (`count` paths; may be NULL); looks again. */
+void mc_clap_set_folders(const char *const *paths, size_t count);
+/* The folders looked in ($CLAP_PATH, the usual ones, the extra ones). */
+size_t mc_clap_search_path_count(void);
+/* Search folder `index` into `buffer` (`size` bytes, NUL-terminated); false if there is none. */
+bool mc_clap_search_path(size_t index, char *buffer, size_t size);
+
+/* Loads an effect by its ID, with saved parameter values (`count` IDs and values; may be NULL)
+ * and/or its whole saved state (may be NULL). NULL on failure, with why in `error`
+ * (`error_size` bytes, NUL-terminated; may be NULL). Free with mc_clap_free. */
+McClap *mc_clap_load(const char *id, double sample_rate, size_t block_size,
+                     const uint32_t *param_ids, const double *param_values, size_t count,
+                     const uint8_t *state, size_t state_size, char *error, size_t error_size);
+
+/* A parameter; the strings are valid until mc_clap_free. */
+typedef struct {
+    uint32_t id;
+    const char *name;
+    /* Its group (e.g. "Filter/Envelope"), may be empty. */
+    const char *module;
+    double min;
+    double max;
+    double default_value;
+    bool stepped;
+    /* Names of the values of a stepped parameter with few values (mc_clap_param_choice). */
+    size_t choice_count;
+} McClapParam;
+
+size_t mc_clap_param_count(McClap *clap);
+/* Parameter `index`; false if there is none. */
+bool mc_clap_param(McClap *clap, size_t index, McClapParam *param);
+/* Name of value `choice` of stepped parameter `index` (NULL if none). */
+const char *mc_clap_param_choice(McClap *clap, size_t index, size_t choice);
+/* A parameter's current value, NaN if there is no such parameter (any thread). */
+double mc_clap_value(McClap *clap, uint32_t id);
+/* Sets a parameter (any thread); takes effect at the next processed block. */
+void mc_clap_set(McClap *clap, uint32_t id, double value);
+
+/* The whole state (CLAP state extension), `*size` bytes; NULL if it has none. Free with
+ * mc_clap_state_free. */
+uint8_t *mc_clap_save_state(McClap *clap, size_t *size);
+void mc_clap_state_free(uint8_t *data, size_t size);
+
+/* Its latency in frames (0 if it reports none). */
+uint32_t mc_clap_latency(McClap *clap);
+
+/* Its window (macOS: embedded into an NSView of the app). */
+bool mc_clap_gui_supported(McClap *clap);
+/* Puts its window into `nsview` and shows it; its size in points to width/height. False if it
+ * couldn't (why in `error`, `error_size` bytes; may be NULL). */
+bool mc_clap_gui_open(McClap *clap, void *nsview, uint32_t *width, uint32_t *height, char *error, size_t error_size);
+void mc_clap_gui_close(McClap *clap);
+/* Whether the user may resize it. */
+bool mc_clap_gui_can_resize(McClap *clap);
+/* Asks it for this size (points); width/height get the size it took. False if it didn't. */
+bool mc_clap_gui_set_size(McClap *clap, uint32_t *width, uint32_t *height);
+/* The size it asked for since the last call (any thread); false if none. */
+bool mc_clap_gui_take_resize_request(McClap *clap, uint32_t *width, uint32_t *height);
+/* Whether it closed its window itself since the last call (any thread). */
+bool mc_clap_gui_take_closed(McClap *clap);
+
+/* Releases the app's handle; chains that still use the effect keep it until replaced. */
+void mc_clap_free(McClap *clap);
 
 #ifdef __cplusplus
 }

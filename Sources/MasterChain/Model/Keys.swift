@@ -7,6 +7,7 @@ enum Keys {
     static let appRules = "appRules"
     static let auCrashedAtQuit = "auCrashedAtQuit"
     static let auFolders = "auFolders"
+    static let clapFolders = "clapFolders"
     static let auInterfaceScaling = "auInterfaceScaling"
     static let auMoveInterfaces = "auMoveInterfaces"
     static let auReadingStateAtQuit = "auReadingStateAtQuit"

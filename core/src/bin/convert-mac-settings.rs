@@ -99,6 +99,7 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("effectsWindowCurveHeight", At("effects.eq_curve_height"), Plain, Settings),
     ("jsfxFolders", At("effects.jsfx_folders"), Plain, Settings),
     ("auFolders", At("effects.audio_unit_folders"), Plain, Settings),
+    ("clapFolders", At("effects.clap_folders"), Plain, Settings),
     ("pluginFavorites", At("effects.favorites"), Plain, Settings),
     ("effectsDetailMode", At("effects.detail_mode"), Plain, Settings),
     ("effectsControlsCollapsed", At("effects.controls_collapsed"), Plain, Settings),
@@ -268,6 +269,33 @@ impl Chains<'_> {
         Some(Opaque::Str(format!("{STATES}/{file}")))
     }
 
+    /// A CLAP effect: its values (`{"7": 0.25}`) as a list, its state as a file.
+    fn readable_clap(&self, clap: &[(String, Opaque)]) -> Opaque {
+        let name = match get(clap, "name") {
+            Some(Opaque::Str(s)) => s.clone(),
+            _ => "CLAP".into(),
+        };
+        Opaque::Object(
+            clap.iter()
+                .map(|(k, v)| match (k.as_str(), v) {
+                    ("params", Opaque::Object(values)) => {
+                        let mut list: Vec<(i64, Opaque)> = values
+                            .iter()
+                            .filter_map(|(id, value)| {
+                                let id: i64 = id.parse().ok()?;
+                                Some((id, Opaque::Object(vec![("id".into(), Opaque::Int(id)), ("value".into(), value.clone())])))
+                            })
+                            .collect();
+                        list.sort_by_key(|(id, _)| *id);
+                        (k.clone(), Opaque::Array(list.into_iter().map(|(_, p)| p).collect()))
+                    }
+                    ("state", Opaque::Str(b64)) => (k.clone(), self.state_file(b64, &name, "clapstate").unwrap_or_else(|| v.clone())),
+                    _ => (k.clone(), v.clone()),
+                })
+                .collect(),
+        )
+    }
+
     /// A JSON value (the app's chains, wherever they are) as version 3 has it.
     fn readable(&self, value: &Opaque) -> Opaque {
         match value {
@@ -278,6 +306,7 @@ impl Chains<'_> {
                     .map(|(key, nested)| {
                         let new = match (key.as_str(), nested) {
                             ("jsfx", Opaque::Object(jsfx)) => readable_jsfx(jsfx),
+                            ("clap", Opaque::Object(clap)) => self.readable_clap(clap),
                             ("audioUnit", Opaque::Object(unit)) => {
                                 let name = get(unit, "_0").and_then(|c| c.get("name")).and_then(|n| match n {
                                     Opaque::Str(s) => Some(s.clone()),
@@ -594,7 +623,7 @@ mod tests {
         "pairVolumesByDevice": {"dev-1": [{"level": 0.5, "muted": true, "followsVolumeKeys": false, "mono": false}, {"level": 0}]},
         "effectChainsByDevice": {"dev-1": [[{"id": "x", "kind": {"jsfx": {"path": "a.jsfx", "sliders": [3, -12, 1, 0.5]}}, "jsfxData": "AAEC"},
                                        {"id": "y", "kind": {"audioUnit": {"_0": {"name": "Luft/ikus"}, "state": "AAEC"}}}]]},
-        "inputMixes": [{"id": "a", "name": "Mix"}],
+        "inputMixes": [{"id": "a", "sources": [], "chains": [{"key": "k", "effects": [{"id": "z", "kind": {"clap": {"id": "org.x", "name": "X", "params": {"7": 0.25}, "state": "AAEC"}}}]}]}],
         "someNewKey": {"blob": {"x": 1}},
         "jsonData": [["inputMixes"], ["someNewKey", "blob"], ["pairVolumesByDevice", "dev-1"]]
     }"#;
@@ -644,6 +673,8 @@ mod tests {
         assert!(matches!(slots[0].get("jsfxData"), Some(Opaque::Str(s)) if s.starts_with("plugin-states/JSFX-") && s.ends_with(".jsfxdata")));
         let state = at(&slots[1], "kind.audioUnit.state");
         assert!(matches!(state, Some(Opaque::Str(s)) if s.starts_with("plugin-states/Luft-ikus-") && s.ends_with(".aupreset")), "{state:?}");
+        let mixes = format!("{:?}", at(&current, "mixer.mixes"));
+        assert!(mixes.contains("clapstate") && mixes.contains("Int(7)"), "{mixes}");
     }
 
     #[test]

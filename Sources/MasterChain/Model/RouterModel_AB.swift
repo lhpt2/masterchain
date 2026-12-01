@@ -9,6 +9,8 @@ struct EffectABSetting {
     var eq: EQProfile?
     var sliders: [Int: Double]?
     var unitState: Data?
+    /// A CLAP effect's parameter values and state.
+    var clap: (params: [Int: Double], state: Data?)?
 }
 
 extension RouterModel {
@@ -43,6 +45,13 @@ extension RouterModel {
             #else
             return EffectABSetting(unitState: state)
             #endif
+        case .clap(_, _, let params, let state):
+            #if CLAP
+            let node = clapNode(slot.id)
+            return EffectABSetting(clap: (node?.values ?? params, node?.stateData ?? state))
+            #else
+            return EffectABSetting(clap: (params, state))
+            #endif
         }
     }
 
@@ -67,6 +76,18 @@ extension RouterModel {
             // Set on the unit already: the slot only keeps it (no chains made anew for it).
             capturingStates = true
             updateSlot(slot.id, in: pair) { $0.kind.audioUnitState = setting.unitState }
+            capturingStates = false
+        case .clap(let id, let name, _, _):
+            guard let clap = setting.clap else { return }
+            #if CLAP
+            // The values on the running plugin; the slot keeps them with the state.
+            if let node = clapNode(slot.id) {
+                for (param, value) in clap.params { node.set(UInt32(clamping: param), value) }
+            }
+            effectState.appliedCLAPParams[slot.id] = clap.params
+            #endif
+            capturingStates = true
+            updateSlot(slot.id, in: pair) { $0.kind = .clap(id: id, name: name, params: clap.params, state: clap.state) }
             capturingStates = false
         }
     }

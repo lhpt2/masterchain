@@ -336,7 +336,7 @@ rest at the next launch):
 Chains – in `current.cson` and in scenes – are readable: each effect with its plugin, gains, dry/wet
 and its changed parameters as `params` – a JSFX's sliders `[{ slider: 3, name: "Threshold (dB)",
 value: -12 }]`, an Audio Unit's parameters that differ from its defaults `[{ id: "gain", name:
-"Gain", value: -3 }]`. The `params` count over the plugin's saved state: change a value and save,
+"Gain", value: -3 }]`, a CLAP effect's values `[{ id: 7, name: "Drive", value: 0.25 }]`. The `params` count over the plugin's saved state: change a value and save,
 and it is used. The
 plugin's opaque state is a reference (`state: "plugin-states/Luftikus-3f9a2c41.aupreset"`).
 
@@ -375,10 +375,11 @@ to restart MasterChain for the settings read at launch.
 Settings → Advanced → *Back up everything…* packs one file (`.tar.xz`, LZMA – `tar -xJf` unpacks
 it anywhere): the folder above (settings, current state, scenes, chains, presets, plugin states)
 and the plugins they use, as the system you choose runs them – for a Mac the Audio Units
-(`.component`; AUv3 come with their app and are listed as missing) and the JSFX with what they
-import, for Linux the JSFX. `backup.cson` in it lists what is in it and what isn't.
+(`.component`; AUv3 come with their app and are listed as missing), the CLAP effects (`.clap`)
+and the JSFX with what they import, for Linux the JSFX (a Mac's CLAP builds don't run there). `backup.cson` in it lists what is in it and what isn't.
 *Restore a backup…* on the other Mac puts the folder in place (yours is kept beside it), installs
-the Audio Units into ~/Library/Audio/Plug-Ins/Components and the JSFX into your JSFX folder
+the Audio Units into ~/Library/Audio/Plug-Ins/Components, the CLAP effects into
+~/Library/Audio/Plug-Ins/CLAP and the JSFX into your JSFX folder
 (plugins you have stay), changes the JSFX paths in the files to where they are now, and restarts.
 
 ### Remote control: OSC and MIDI
@@ -471,6 +472,23 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 **Presets** (effects window and rack): the unit's own factory presets, and your presets as
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
+
+### CLAP effects (Full version, branch `feature-clap`)
+
+The plugin browser lists the CLAP effects in `~/Library/Audio/Plug-Ins/CLAP`,
+`/Library/Audio/Plug-Ins/CLAP` and `$CLAP_PATH` (by vendor; *Show CLAP folder* opens the first,
+*Reload* looks again). They run in the shared engine with the same CLAP host as the Linux
+version: bypass, gain staging, dry/wet with their latency, Out = In. Their parameters are sliders
+(menus for named values) in the effects window and under *Controls* in the rack; their whole
+state (CLAP state extension) is saved with the slot, chains and scenes – in the Linux version's
+format, so chains move between the two. Their own interfaces show in their window, in the
+effects window (*Interface | Controls*), the rack and the mixer – one place at a time (CLAP gives
+a plugin one interface), filling the width there (resizable ones take it, the others are scaled).
+
+A plugin installed both as Audio Unit and as CLAP can switch format in place (*Use the CLAP
+version* / *Use the Audio Unit version* in the effect's context menu; offered in the effects
+window when the plugin of a loaded chain or scene isn't installed here, but its other format is).
+Its whole state carries over for plugins made with JUCE, else its parameters by name.
 
 ### Rules for applications
 

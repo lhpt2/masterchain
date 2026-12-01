@@ -12,6 +12,10 @@ public enum EffectKind: Codable, Equatable, Sendable {
     /// An Audio Unit effect (AUv2 or AUv3). `state` is its full state (a property list), as
     /// last saved; `nil` for the plugin's defaults.
     case audioUnit(AUComponent, state: Data?)
+    /// A CLAP effect, by its plugin ID (`name` for display). `params` holds parameter values by
+    /// parameter ID, `state` its whole state (CLAP state extension) as last saved. The same
+    /// format as the Linux version's (`{"clap": {"id", "name", "params", "state"}}`).
+    case clap(id: String, name: String, params: [Int: Double], state: Data?)
 }
 
 /// Identifies an Audio Unit: its component description and, for display, its names.
@@ -91,6 +95,12 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
 
     public var jsfxPath: String? {
         if case .jsfx(let path, _) = kind { return path }
+        return nil
+    }
+
+    /// The CLAP plugin ID of a CLAP effect.
+    public var clapID: String? {
+        if case .clap(let id, _, _, _) = kind { return id }
         return nil
     }
 }
@@ -180,7 +190,7 @@ public enum EffectChain {
             case .eq(let id): return validProfileIDs.contains(id)
             // Kept even if the file is missing right now (e.g. external drive not mounted);
             // the app shows an error and passes the audio through.
-            case .jsfx, .audioUnit: return true
+            case .jsfx, .audioUnit, .clap: return true
             }
         }.prefix(maxSlotsPerPair))
     }

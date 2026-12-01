@@ -32,6 +32,22 @@ final class EffectsTests: XCTestCase {
         XCTAssertNil(EffectStorage.decode(Data("x".utf8), pairCount: 2, validProfileIDs: []))
     }
 
+    /// A CLAP effect as the Linux version saves it (`{"clap": {"id", "name", "params", "state"}}`)
+    /// reads back, and is written the same way.
+    func testCLAPInTheLinuxFormat() throws {
+        let json = #"{"id":"6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11","kind":{"clap":{"id":"org.x","name":"X","params":{"7":0.25},"state":"AQL/"}},"bypassed":false,"inputGain":0,"outputGain":0}"#
+        let slot = try JSONDecoder().decode(EffectSlot.self, from: Data(json.utf8))
+        XCTAssertEqual(slot.kind, .clap(id: "org.x", name: "X", params: [7: 0.25], state: Data([1, 2, 255])))
+        XCTAssertEqual(slot.clapID, "org.x")
+        let again = try JSONDecoder().decode(EffectSlot.self, from: JSONEncoder().encode(slot))
+        XCTAssertEqual(again, slot)
+        let text = String(decoding: try JSONEncoder().encode(slot), as: UTF8.self)
+        XCTAssertTrue(text.contains(#""clap":{"#), text)
+        // In a saved chain too.
+        let preset = ChainPreset(name: "c", chain: [slot], profiles: [])
+        XCTAssertEqual(try ChainPreset.decode(preset.encoded()).instantiate().slots.first?.kind, slot.kind)
+    }
+
     func testJSFXSlotsSurviveStorageAndSanitizing() {
         let jsfx = EffectSlot(kind: .jsfx(path: "/tmp/missing.jsfx", sliders: [0: -6, 3: 1]))
         let chains = [[EffectSlot(kind: .eq(profileID: a)), jsfx]]

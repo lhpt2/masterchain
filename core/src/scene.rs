@@ -87,6 +87,15 @@ fn one() -> i64 {
     1
 }
 
+/// A scene file's text as a scene: chains the macOS app wrote readable (`readable`) are read
+/// too, their state files beside the scenes folder.
+pub fn from_file_text(text: &str, path: &std::path::Path) -> Result<Scene, json::Error> {
+    let mut value: Opaque = json::from_str(text)?;
+    let folder = path.parent().unwrap_or(std::path::Path::new("."));
+    crate::readable::from_file(&mut value, crate::readable::base_for(folder));
+    value.decode()
+}
+
 /// Settings taken from a scene into `current` (both as plain values): only the keys `current`
 /// has (the other system's keys are left out); the rest stays.
 pub fn overlay_settings(current: &Opaque, scene: &Opaque) -> Opaque {

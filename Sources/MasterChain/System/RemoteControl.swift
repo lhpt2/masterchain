@@ -251,7 +251,7 @@ final class RemoteControl {
             #else
             return []
             #endif
-        case .audioUnit:
+        case .audioUnit, .clap:
             return []
         }
     }
@@ -264,7 +264,7 @@ final class RemoteControl {
             #if JSFX
             model.applyJSFXPreset(preset, slot: slot.id, in: chain)
             #endif
-        case .audioUnit: break
+        case .audioUnit, .clap: break
         }
     }
 
@@ -296,7 +296,7 @@ final class RemoteControl {
 
     /// An effect's parameter (1-based) set from a position 0…1: the EQ's (bands 1–10, Qs
     /// 11–20, preamp 21, as its JSFX in REAPER), a JSFX's sliders in their order, an Audio Unit's
-    /// parameters.
+    /// or CLAP effect's parameters.
     private func setParameter(_ param: Int, to position: Double, slot: EffectSlot, chain: Int) {
         guard let model else { return }
         switch slot.kind {
@@ -318,6 +318,14 @@ final class RemoteControl {
                   let parameters = node.unit.parameterTree?.allParameters, param <= parameters.count else { return }
             let p = parameters[param - 1]
             p.value = p.minValue + Float(position) * (p.maxValue - p.minValue)
+            #endif
+        case .clap:
+            #if CLAP
+            guard let node = model.clapNode(slot.id), param <= node.params.count else { return }
+            let p = node.params[param - 1]
+            var value = p.min + position * (p.max - p.min)
+            if p.stepped { value = value.rounded() }
+            model.setCLAPParam(p.id, to: value, slot: slot.id)
             #endif
         }
     }

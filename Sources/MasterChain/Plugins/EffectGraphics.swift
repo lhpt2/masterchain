@@ -2,7 +2,7 @@ import MasterChainCore
 import SwiftUI
 
 /// An effect's graphics in a small place (the menu, a mixer strip): the EQ's curve, a JSFX
-/// plugin's graphics, an Audio Unit's interface (not with "Reduce graphics load"). The one place
+/// plugin's graphics, an Audio Unit's or CLAP effect's interface (not with "Reduce graphics load"). The one place
 /// that knows how each format shows itself there; nothing for effects without graphics.
 struct EffectGraphics: View {
     @Environment(RouterModel.self) private var model
@@ -58,6 +58,26 @@ struct EffectGraphics: View {
                     if interfaceMode != .interface {
                         ScrollView(.vertical) {
                             AUParameterList(unit: unit)
+                                .font(.caption)
+                        }
+                        .frame(maxHeight: interfaceMode == .controls ? maxHeight : 300)
+                    }
+                }
+            }
+            #else
+            EmptyView()
+            #endif
+        case .clap:
+            #if CLAP
+            if let node = model.clapNode(slot.id), !model.viewState.reduceGraphics {
+                VStack(alignment: .leading, spacing: 6) {
+                    if interfaceMode.showsInterface, node.hasGUI {
+                        CLAPInterfacePanel(slotID: slot.id, node: node, place: place, maxHeight: maxHeight)
+                            .id(ObjectIdentifier(node))
+                    }
+                    if interfaceMode != .interface || !node.hasGUI {
+                        ScrollView(.vertical) {
+                            CLAPParameterList(slotID: slot.id, node: node, compact: true)
                                 .font(.caption)
                         }
                         .frame(maxHeight: interfaceMode == .controls ? maxHeight : 300)

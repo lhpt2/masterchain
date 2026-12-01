@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 /// In the archive:
 /// - `MasterChain/` – the folder ~/Library/Application Support/MasterChain (without its backups);
 /// - `Plugins/AudioUnits/` – the Audio Units used (`.component`; macOS only);
+/// - `Plugins/CLAP/` – the CLAP effects used (`.clap` bundles; for a Mac – Linux needs its own
+///   builds);
 /// - `Plugins/JSFX/` – the JSFX used, with what they import, by their path in their folder;
 /// - `backup.cson` – what it holds: the target system, where each plugin was, what is missing.
 ///
@@ -34,6 +36,8 @@ enum Backup {
         var jsfx: [String: String] = [:]
         /// Audio Units: name → the bundle in the archive (under Plugins/AudioUnits).
         var audioUnits: [String: String] = [:]
+        /// CLAP effects: plugin ID → the bundle in the archive (under Plugins/CLAP).
+        var clap: [String: String] = [:]
         /// Plugins used but not in the archive, with why.
         var missing: [String] = []
     }
@@ -48,15 +52,19 @@ enum Backup {
 
     /// The plugins the files use: JSFX paths and Audio Units, from current.cson, the scenes
     /// and the saved chains.
-    static func usedPlugins(chainFiles: [ChainPreset]) -> (jsfx: Set<String>, audioUnits: [AUComponent]) {
+    static func usedPlugins(chainFiles: [ChainPreset]) -> (jsfx: Set<String>, audioUnits: [AUComponent], clap: [String: String]) {
         var jsfx = Set<String>()
         var units: [AUComponent] = []
+        var clap: [String: String] = [:]
         func walk(_ value: Any) {
             switch value {
             case let array as [Any]:
                 array.forEach(walk)
             case let object as [String: Any]:
                 if let path = (object["jsfx"] as? [String: Any])?["path"] as? String { jsfx.insert(path) }
+                if let effect = object["clap"] as? [String: Any], let id = effect["id"] as? String {
+                    clap[id] = effect["name"] as? String ?? id
+                }
                 if let component = ((object["audioUnit"] as? [String: Any])?["_0"]).flatMap(auComponent),
                    !units.contains(where: { $0.isSamePlugin(as: component) }) {
                     units.append(component)
@@ -78,7 +86,7 @@ enum Backup {
         for chain in chainFiles {
             if let data = try? encoder.encode(chain), let object = try? JSONSerialization.jsonObject(with: data) { walk(object) }
         }
-        return (jsfx, units)
+        return (jsfx, units, clap)
     }
 
     private static func auComponent(_ value: Any) -> AUComponent? {
@@ -151,6 +159,29 @@ enum Backup {
                 try fm.copyItem(at: bundle, to: target)
             }
             manifest.audioUnits[name] = bundle.lastPathComponent
+        }
+        // CLAP effects: bundles built for the system they were installed on
+        let clapRoot = staging.appendingPathComponent("Plugins/CLAP", isDirectory: true)
+        for (id, name) in used.clap.sorted(by: { $0.value < $1.value }) {
+            guard target == .macOS else {
+                manifest.missing.append("CLAP \(name): install its Linux build there (a Mac's .clap doesn't run on Linux)")
+                continue
+            }
+            #if CLAP
+            guard let path = CLAPHost.installed().first(where: { $0.id == id })?.path else {
+                manifest.missing.append("CLAP \(name): not installed")
+                continue
+            }
+            let bundle = URL(fileURLWithPath: path)
+            let target = clapRoot.appendingPathComponent(bundle.lastPathComponent)
+            if !fm.fileExists(atPath: target.path) {
+                try fm.createDirectory(at: clapRoot, withIntermediateDirectories: true)
+                try fm.copyItem(at: bundle, to: target)
+            }
+            manifest.clap[id] = bundle.lastPathComponent
+            #else
+            manifest.missing.append("CLAP \(name): this edition of MasterChain doesn't run CLAP effects")
+            #endif
         }
         if target == .linux {
             manifest.missing.append("MasterChain for Linux reads the scenes, chains, presets and JSFX; its settings are its own (settings.cson there)")
@@ -230,6 +261,17 @@ enum Backup {
             try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", target.path])
         }
 
+        // CLAP effects into the user's CLAP folder (installed ones stay)
+        let clapFolder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Audio/Plug-Ins/CLAP", isDirectory: true)
+        let claps = staging.appendingPathComponent("Plugins/CLAP", isDirectory: true)
+        for bundle in (try? fm.contentsOfDirectory(at: claps, includingPropertiesForKeys: nil)) ?? [] {
+            let target = clapFolder.appendingPathComponent(bundle.lastPathComponent)
+            if fm.fileExists(atPath: target.path) { continue }
+            try fm.createDirectory(at: clapFolder, withIntermediateDirectories: true)
+            try fm.copyItem(at: bundle, to: target)
+            try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", target.path])
+        }
+
         // JSFX into the JSFX folder; the files' paths changed to where they are now
         var replacements: [String: String] = [:]
         let jsfxSource = staging.appendingPathComponent("Plugins/JSFX", isDirectory: true)
@@ -292,7 +334,7 @@ extension RouterModel {
     func createBackup() {
         let ask = NSAlert()
         ask.messageText = String(localized: "Back up MasterChain")
-        ask.informativeText = String(localized: "Settings, the current state, scenes, chains, presets and the plugins they use, in one file. For which system? A Mac gets the Audio Units too; Linux runs JSFX only.")
+        ask.informativeText = String(localized: "Settings, the current state, scenes, chains, presets and the plugins they use, in one file. For which system? A Mac gets the Audio Units and CLAP effects too; for Linux the JSFX (CLAP effects need their Linux builds there).")
         ask.addButton(withTitle: String(localized: "macOS"))
         ask.addButton(withTitle: String(localized: "Linux"))
         ask.addButton(withTitle: String(localized: "Cancel"))
@@ -314,7 +356,7 @@ extension RouterModel {
             let manifest = try Backup.create(at: url, target: target, jsfxFolders: jsfxFolders, chainFiles: chains)
             let done = NSAlert()
             done.messageText = String(localized: "Backup saved")
-            var lines = [String(localized: "\(manifest.audioUnits.count) Audio Unit(s), \(manifest.jsfx.count) JSFX.")]
+            var lines = [String(localized: "\(manifest.audioUnits.count) Audio Unit(s), \(manifest.clap.count) CLAP effect(s), \(manifest.jsfx.count) JSFX.")]
             if !manifest.missing.isEmpty { lines.append(String(localized: "Not in it:") + "\n• " + manifest.missing.joined(separator: "\n• ")) }
             done.informativeText = lines.joined(separator: "\n\n")
             done.runModal()
@@ -332,7 +374,7 @@ extension RouterModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let confirm = NSAlert()
         confirm.messageText = String(localized: "Restore “\(url.lastPathComponent)”?")
-        confirm.informativeText = String(localized: "Its settings, state, scenes, chains and presets replace yours (yours are kept in a folder beside them). Its Audio Units go into ~/Library/Audio/Plug-Ins/Components, its JSFX into your JSFX folder; plugins you have stay. MasterChain restarts then.")
+        confirm.informativeText = String(localized: "Its settings, state, scenes, chains and presets replace yours (yours are kept in a folder beside them). Its Audio Units go into ~/Library/Audio/Plug-Ins/Components, its CLAP effects into ~/Library/Audio/Plug-Ins/CLAP, its JSFX into your JSFX folder; plugins you have stay. MasterChain restarts then.")
         confirm.addButton(withTitle: String(localized: "Restore"))
         confirm.addButton(withTitle: String(localized: "Cancel"))
         guard confirm.runModal() == .alertFirstButtonReturn else { return }

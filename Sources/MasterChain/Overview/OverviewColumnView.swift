@@ -525,19 +525,51 @@ struct OverviewPlugin: View {
         #endif
     }
 
-    /// Interface, controls or both – for effects with an interface of their own (Audio Units).
+    /// Whether the effect has an interface of its own (an Audio Unit, a CLAP effect with one).
+    private var hasOwnInterface: Bool {
+        switch slot.kind {
+        case .audioUnit:
+            #if AUDIO_UNITS
+            return model.audioUnit(slot.id) != nil
+            #else
+            return false
+            #endif
+        case .clap:
+            #if CLAP
+            return model.clapNode(slot.id)?.hasGUI == true
+            #else
+            return false
+            #endif
+        default:
+            return false
+        }
+    }
+
+    /// Interface, controls or both – for effects with an interface of their own (Audio Units,
+    /// CLAP effects).
     @ViewBuilder
     private var interfaceModeMenu: some View {
-        #if AUDIO_UNITS
-        if case .audioUnit = slot.kind, model.audioUnit(slot.id) != nil {
+        if hasOwnInterface {
             Menu {
                 ForEach(RackInterfaceMode.allCases, id: \.self) { mode in
                     Button {
                         model.setRackInterfaceMode(mode, for: slot.id, place: place)
-                        if mode.showsInterface {
-                            model.claimAudioUnitInterface(slot.id, place: place)
+                        if case .clap = slot.kind {
+                            #if CLAP
+                            if mode.showsInterface {
+                                model.claimCLAPInterface(slot.id, place: place)
+                            } else {
+                                model.releaseCLAPInterface(slot.id, place: place)
+                            }
+                            #endif
                         } else {
-                            model.releaseAudioUnitInterface(slot.id, place: place)
+                            #if AUDIO_UNITS
+                            if mode.showsInterface {
+                                model.claimAudioUnitInterface(slot.id, place: place)
+                            } else {
+                                model.releaseAudioUnitInterface(slot.id, place: place)
+                            }
+                            #endif
                         }
                     } label: {
                         if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
@@ -551,7 +583,6 @@ struct OverviewPlugin: View {
             .fixedSize()
             .help("Show its interface, its controls, or both")
         }
-        #endif
     }
 
     private var graphics: some View {

@@ -650,6 +650,10 @@ final class RouterModel {
         // Audio Units of the extra folders, before the chains load them.
         registerExtraAudioUnits()
         #endif
+        #if CLAP
+        // CLAP effects of the extra folders too.
+        CLAPHost.setFolders(clapFolders)
+        #endif
         loadRoutes()
         loadVolumes()
         loadEffects()

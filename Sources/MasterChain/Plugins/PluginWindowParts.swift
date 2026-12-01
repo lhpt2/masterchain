@@ -376,6 +376,12 @@ struct InterfaceHereButton: View {
             #else
             return false
             #endif
+        case .clap:
+            #if CLAP
+            return model.clapNode(slot.id)?.hasGUI == true && !model.viewState.reduceGraphics && model.clapGUIOwners[slot.id] != place
+            #else
+            return false
+            #endif
         default:
             return false
         }
@@ -384,6 +390,9 @@ struct InterfaceHereButton: View {
     private func bringHere() {
         #if AUDIO_UNITS
         if case .audioUnit = slot.kind { model.claimAudioUnitInterface(slot.id, place: place) }
+        #endif
+        #if CLAP
+        if case .clap = slot.kind { model.claimCLAPInterface(slot.id, place: place) }
         #endif
     }
 }

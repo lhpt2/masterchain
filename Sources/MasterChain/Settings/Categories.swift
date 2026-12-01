@@ -111,6 +111,18 @@ struct EffectsSettings: View {
                 .foregroundStyle(.secondary)
         }
         #endif
+        #if CLAP
+        Section {
+            FolderRows(folders: model.clapFolders) { model.removeCLAPFolder($0) }
+            Button("Add a CLAP folder…") { model.addCLAPFolder() }
+        } header: {
+            Text("CLAP effects")
+        } footer: {
+            Text("Looked for in ~/Library/Audio/Plug-Ins/CLAP, /Library/Audio/Plug-Ins/CLAP, $CLAP_PATH and the folders added here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        #endif
         Section("Plugin windows") {
             Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
         }

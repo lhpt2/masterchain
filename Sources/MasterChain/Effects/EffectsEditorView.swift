@@ -86,6 +86,18 @@ struct EffectsEditorView: View {
             #else
             _ = (slotID, component)
             #endif
+        case (.add, .clap(let id, let name)):
+            #if CLAP
+            if let slotID = model.addCLAP(id: id, name: name, to: pair) { selection.slotID = slotID }
+            #else
+            _ = (id, name)
+            #endif
+        case (.replace(let slotID), .clap(let id, let name)):
+            #if CLAP
+            model.replaceWithCLAP(slotID, in: pair, id: id, name: name)
+            #else
+            _ = (slotID, id, name)
+            #endif
         }
     }
     #endif
@@ -405,6 +417,9 @@ struct EffectsEditorView: View {
                 Divider()
             }
             #else
+            #if CLAP && AUDIO_UNITS
+            OtherFormatButton(slotID: slot.id)
+            #endif
             Button("Replace…") {
                 selection.slotID = slot.id
                 selection.jsfxBrowser = .replace(slotID: slot.id)
@@ -419,6 +434,13 @@ struct EffectsEditorView: View {
 
     @ViewBuilder
     private var detail: some View {
+        #if CLAP && AUDIO_UNITS
+        // The same plugin in its other format: offered when this one couldn't be loaded (e.g. it
+        // isn't installed here); what was taken over after a change.
+        if let slot = selectedSlot {
+            OtherFormatNotice(slotID: slot.id)
+        }
+        #endif
         if let slot = selectedSlot, model.effectState.showGainStaging {
             GainStagingStrip(slot: slot, pair: selection.pair)
             Divider()
@@ -454,6 +476,16 @@ struct EffectsEditorView: View {
                 AUEditor(slotID: slot.id, component: component)
                 #else
                 Text("“\(component.name)” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
+                    .foregroundStyle(.secondary)
+                #endif
+            case .clap(let id, let name, _, _):
+                #if CLAP
+                CLAPEditor(slotID: slot.id, pluginID: id, name: name) {
+                    selection.jsfxBrowser = .replace(slotID: slot.id)
+                }
+                #else
+                let _ = id
+                Text("“\(name)” is a CLAP effect – they are part of the Full version of MasterChain; audio passes through this effect unchanged.")
                     .foregroundStyle(.secondary)
                 #endif
             }

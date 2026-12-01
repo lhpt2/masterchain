@@ -52,6 +52,7 @@ extension RouterModel {
         case .eq: return String(localized: "10-band EQ")
         case .jsfx(let path, _): return jsfxInfo(slot.id)?.name ?? URL(fileURLWithPath: path).lastPathComponent
         case .audioUnit(let component, _): return component.name
+        case .clap(_, let name, _, _): return name
         }
     }
 
@@ -231,6 +232,9 @@ extension RouterModel {
         #if AUDIO_UNITS
         if effectState.effectNodes[slotID] is AUNode { return true }
         #endif
+        #if CLAP
+        if effectState.effectNodes[slotID] is CLAPNode { return true }
+        #endif
         // A JSFX plugin also when it failed to load (fixed in its file meanwhile).
         return effectState.effectNodes[slotID] is JSFXNode || locateSlot(slotID)?.slot.jsfxPath != nil
     }
@@ -254,6 +258,16 @@ extension RouterModel {
             #else
             _ = component
             #endif
+        case .clap(let id, _, _, _):
+            #if CLAP
+            if let path = CLAPHost.installed().first(where: { $0.id == id })?.path {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            } else {
+                revealCLAPFolder()
+            }
+            #else
+            _ = id
+            #endif
         }
     }
 
@@ -273,6 +287,22 @@ extension RouterModel {
             effectState.auReloads.remove(slotID)
             if reloadAudioUnitForInterface(slotID, place: windowOpen ? "window" : "reload") {
                 effectState.auInterfaceOwners[slotID] = nil
+            }
+            return
+        }
+        #endif
+        #if CLAP
+        if effectState.effectNodes[slotID] is CLAPNode {
+            // Its state into the slot, then a new instance from it; its window opens again.
+            let windowOpen = viewState.jsfxGraphicsWindows[slotID] != nil
+            captureCLAPStates(onlyChanged: false)
+            viewState.jsfxGraphicsWindows[slotID]?.close()
+            effectState.clapGUIOwners[slotID] = nil
+            effectState.effectNodes[slotID] = nil
+            effectState.failedCLAP[slotID] = nil
+            pushEffects()
+            if windowOpen {
+                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.openJSFXGraphics(slotID) } }
             }
             return
         }
@@ -354,6 +384,11 @@ extension RouterModel {
     /// `quitting`: while the app quits – units that crashed then before are left out (their
     /// state was copied while running, every 30 seconds).
     func captureAudioUnitStates(onlyChanged: Bool = false, quitting: Bool = false) {
+        do {
+            capturingStates = true
+            defer { capturingStates = false }
+            captureCLAPStates(onlyChanged: onlyChanged)
+        }
         #if AUDIO_UNITS
         capturingStates = true
         defer { capturingStates = false }

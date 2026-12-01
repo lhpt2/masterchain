@@ -568,6 +568,9 @@ private struct StripFXEntry: View {
                     #if !MINIMAL
                     Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
                     #endif
+                    #if CLAP && AUDIO_UNITS
+                    OtherFormatButton(slotID: slot.id)
+                    #endif
                     if model.canReloadPlugin(slot.id) {
                         Button("Reload plugin") { model.reloadPlugin(slot.id) }
                     }

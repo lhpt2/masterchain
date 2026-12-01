@@ -1,8 +1,8 @@
 /// What this build of MasterChain includes. The editions share the same code and branch;
 /// `make EDITION=…` (or the environment variable `MASTERCHAIN_EDITION`) chooses one, read by
 /// `Package.swift`:
-/// - `full` (default): JSFX with graphics and Audio Units (`JSFX`, `JSFX_GRAPHICS`,
-///   `AUDIO_UNITS`).
+/// - `full` (default): JSFX with graphics, Audio Units and CLAP effects (`JSFX`, `JSFX_GRAPHICS`,
+///   `AUDIO_UNITS`, `CLAP`).
 /// - `graphics`: JSFX with graphics, no Audio Units (the AU files aren't built).
 /// - `basic`: JSFX without their graphics – `JSFXGraphicsView.swift` isn't built, and code
 ///   marked `#if JSFX_GRAPHICS` neither.
@@ -17,6 +17,12 @@ enum Features {
     static let audioUnits = true
     #else
     static let audioUnits = false
+    #endif
+
+    #if CLAP
+    static let clap = true
+    #else
+    static let clap = false
     #endif
 
     #if JSFX_GRAPHICS && JSFX

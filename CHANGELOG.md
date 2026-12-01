@@ -11,6 +11,15 @@ version uses too.
 
 ## Unreleased
 
+- Mac: **CLAP effects in the main line** (Full edition; from `feature-clap`, on clack-host):
+  the browser, chains, parameters, state and latency, their interfaces in their own windows, the
+  effects window, the rack/overview and mixer strips (one place at a time), extra CLAP folders
+  (Settings → Effects), A/B and remote control of their parameters, and moving a plugin between
+  its Audio Unit and CLAP formats with its state or its parameters by name. In the files their
+  values are a list with names and their state a file in `plugin-states`; backups for a Mac
+  take the `.clap` bundles along.
+- Linux reads the chains the Mac writes readable (JSFX sliders and CLAP values as lists, states
+  in `plugin-states`): scenes stay shared between the systems (`core/src/readable.rs`).
 - Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),
   `current.cson` (what plays: routing, outputs, chains, mixes – what a scene holds) and
   `ui-state.cson` (windows, tabs, markers); `version: 3`. Chains in `current.cson` and in scenes
@@ -574,6 +583,51 @@ first, or start anew. The editions (Minimal, Basic, Graphics, Full) are a build 
   (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as
   columns); the stereo mix's chain also as a column's rack and as a single channel strip.
+
+## 1.8.2 – 2026-11-26 (`feature-clap`)
+
+1.8 plus CLAP effects (Full edition): the CLAP host in the shared engine, now on clack-host.
+
+- CLAP (branch `feature-clap`): the host runs on clack-host instead of clap-sys – the same
+  effects, windows (embedded on the Mac, X11 on Linux), timers and file descriptors, with far less
+  `unsafe` code; host log and thread check for the plugins.
+- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
+  width there is: resizable plugins get that size, the others are scaled (keeping their
+  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
+  drawn by MasterChain, stay in several places at once).
+- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
+  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
+- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
+  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
+
+- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
+  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
+  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
+  their size (at launch, with chains and scenes).
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
+- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
+  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
+  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
+  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
+  file descriptor extensions.
+- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
+  it looked when it found none; one reload button for all formats.
+- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
+  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
+  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
+  plugin is recognized by name and vendor; its whole state carries over for plugins made with
+  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
+  when it was loaded). A note says what was taken over.
+- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
+  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
+  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
+  parameters as sliders and menus in the effects window and the rack, their whole state saved
+  with chains and scenes (the same format as on Linux, so chains move between the two), their
+  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
 
 ## 1.8 – 2026-11-26
 

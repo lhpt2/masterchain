@@ -15,6 +15,7 @@ pub mod osc;
 pub mod routing;
 pub mod reaper;
 pub mod reaper_presets;
+pub mod readable;
 pub mod rpl;
 pub mod scene;
 pub mod volume;

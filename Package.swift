@@ -12,7 +12,7 @@ let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = {
     switch edition {
     case "basic": return (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
     case "graphics": return (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
-    default: return ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS")])
+    default: return ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
     }
 }()
 

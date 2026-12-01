@@ -328,14 +328,16 @@ rest at the next launch):
 | File | What it holds |
 |---|---|
 | `settings.cson` | How MasterChain behaves: `general`, `audio`, `routing`, `display`, `effects` (plugin folders …), `chains`, `scenes`, `rules`, `remote`, per interface what it starts with (`interfaces.<ID>.launch_scene`) |
-| `current.cson` | What plays now – what a scene holds: per interface (`interfaces.<ID>`) its `routing`, `outputs` (with `volume_db`), `chains`; the `mixer`'s mixes and input gains, the EQs, the colors, the scene loaded |
-| `ui-state.cson` | What MasterChain notes for itself: windows, overview, tabs, markers (`app`) |
+| `current.cson` | What plays now – what a scene holds: per interface (`interfaces.<ID>`) its `routing`, `outputs` (with `volume_db`), `chains`; the `mixer`'s mixes and input gains, the EQs, the colors, windows and the overview, the scene loaded |
+| `ui-state.cson` | What MasterChain notes for itself: tabs, strip widths, markers (`app`) |
 | `scenes/*.mcscene` | Scenes (CSON; the extension lets the Finder open them in MasterChain) |
 | `plugin-states/` | Plugins' own states, which can't be read: an Audio Unit's as `.aupreset` (a property list), a JSFX's `@serialize` data as `.jsfxdata` – named by plugin and content, shared by every file that uses them |
 
 Chains – in `current.cson` and in scenes – are readable: each effect with its plugin, gains, dry/wet
-and, for JSFX, its sliders as `params: [{ slider: 3, name: "Threshold (dB)", value: -12 }]`. The
-`params` count over the plugin's saved state: change a value and save, and it is used. The
+and its changed parameters as `params` – a JSFX's sliders `[{ slider: 3, name: "Threshold (dB)",
+value: -12 }]`, an Audio Unit's parameters that differ from its defaults `[{ id: "gain", name:
+"Gain", value: -3 }]`. The `params` count over the plugin's saved state: change a value and save,
+and it is used. The
 plugin's opaque state is a reference (`state: "plugin-states/Luftikus-3f9a2c41.aupreset"`).
 
 ```
@@ -367,6 +369,17 @@ Where each setting goes is declared next to the state it belongs to (`settingFie
 files in `backup-settings`. A scene saved with all its parts holds the whole state: its part
 *All other settings* is everything of `settings.cson` that no other part holds; loading it offers
 to restart MasterChain for the settings read at launch.
+
+### Backup: MasterChain on another computer
+
+Settings → Advanced → *Back up everything…* packs one file (`.tar.xz`, LZMA – `tar -xJf` unpacks
+it anywhere): the folder above (settings, current state, scenes, chains, presets, plugin states)
+and the plugins they use, as the system you choose runs them – for a Mac the Audio Units
+(`.component`; AUv3 come with their app and are listed as missing) and the JSFX with what they
+import, for Linux the JSFX. `backup.cson` in it lists what is in it and what isn't.
+*Restore a backup…* on the other Mac puts the folder in place (yours is kept beside it), installs
+the Audio Units into ~/Library/Audio/Plug-Ins/Components and the JSFX into your JSFX folder
+(plugins you have stay), changes the JSFX paths in the files to where they are now, and restarts.
 
 ### Remote control: OSC and MIDI
 

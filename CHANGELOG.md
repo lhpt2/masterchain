@@ -18,6 +18,13 @@ version uses too.
   state), plugins' opaque states as files in `plugin-states` (Audio Units as `.aupreset`).
   **Breaking:** `Tools/convert-mac-settings.sh` converts the files of earlier versions and the
   scenes.
+- Mac: Audio Units' changed parameters by name in current.cson and scenes (`params`, beside the
+  state file); they count over the state, as a JSFX's sliders do. Windows and the overview are in
+  current.cson (they are a scene's part); ui-state.cson keeps tabs, strip widths and markers.
+- Mac: backup – Settings → Advanced → *Back up everything…*: settings, state, scenes, chains,
+  presets, plugin states and the plugins used (Audio Units for a Mac, JSFX for both) in one
+  `.tar.xz`; *Restore a backup…* sets it up on another Mac (plugins installed, JSFX paths
+  adjusted).
 - Mac: the menu explains the waveform with "!" in the menu bar (a clip lamp lit), with Show and
   Reset.
 - Mac: `settings.cson` is grouped by subject with readable names (`version: 2`): `general`,

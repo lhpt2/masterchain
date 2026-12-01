@@ -185,7 +185,7 @@ struct SettingsEntry: Identifiable {
             + entries(.remote, ["Receive OSC", "Port", "Send feedback to", "Pattern file (.ReaperOSC)", "Save MasterChain's pattern file…",
                                 "Use MIDI controllers", "MIDI input", "MIDI output", "Learn a control"])
             + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud"])
-            + entries(.advanced, ["Export settings…", "Import settings…", "Restart audio", "Make all MasterChain devices anew"])
+            + entries(.advanced, ["Export settings…", "Import settings…", "Back up everything…", "Restore a backup…", "Restart audio", "Make all MasterChain devices anew"])
     }
 }
 

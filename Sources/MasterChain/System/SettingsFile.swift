@@ -287,7 +287,7 @@ enum SettingsFile {
     }
 
     private static func write(_ target: SettingField.File) {
-        guard otherFormat == nil else { return }
+        guard otherFormat == nil, !stopped else { return }
         let values = grouped(ownValues(), in: target)
         guard let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]) else { return }
         let location = fileURL(for: target)
@@ -345,6 +345,17 @@ enum SettingsFile {
         }
         watch()
     }
+
+    /// From now on nothing is written or read (until the next launch): the files were replaced
+    /// as a whole (a backup restored) and MasterChain restarts with them.
+    static func stopWriting() {
+        stopped = true
+        pending?.cancel()
+        pending = nil
+        for watcher in watchers.values { watcher.cancel() }
+        watchers = [:]
+    }
+    private static var stopped = false
 
     /// Writes what is pending now.
     static func flush() {

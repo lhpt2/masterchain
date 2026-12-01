@@ -241,6 +241,18 @@ struct AdvancedSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        Section {
+            HStack {
+                Button("Back up everything…") { model.createBackup() }
+                Button("Restore a backup…") { model.restoreBackup() }
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text("One file (.tar.xz) with the settings, the current state, scenes, chains, presets, plugin states and the plugins they use – for a Mac with the Audio Units, for Linux with the JSFX – to set MasterChain up the same on another computer.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Audio") {
             Button("Restart audio") {
                 model.stop()

@@ -1,7 +1,7 @@
 import Foundation
 import MasterChainCore
 
-/// Where a setting is in settings.cson and how it reads there. Each state class lists its own
+/// Where a setting is (settings.cson, current.cson or ui-state.cson) and how it reads there. Each state class lists its own
 /// (`settingFields`, next to the class); `SettingsFile` writes and reads the file by them.
 ///
 /// The file is grouped by subject – `general`, `audio`, `routing`, `colors`, `mixer`, `effects`,
@@ -20,6 +20,9 @@ struct SettingField: Sendable {
         case outputVolumes
         /// macOS's per-app language list: the language chosen ("" for the system's).
         case language
+        /// JSON data holding effect chains: in the file readable (`ReadableChains`) – JSFX
+        /// sliders by name, plugins' own states as files in `plugin-states`.
+        case chains
     }
 
     enum Place {
@@ -30,18 +33,29 @@ struct SettingField: Sendable {
         case interface(String)
     }
 
+    /// Which file it is in.
+    enum File: String, CaseIterable, Sendable {
+        /// How MasterChain behaves: settings.cson.
+        case settings
+        /// What plays now – routing, volumes, chains, mixes (a scene's parts): current.cson.
+        case current
+        /// What MasterChain notes for itself – windows, tabs, markers: ui-state.cson.
+        case ui = "ui-state"
+    }
+
     let key: String
     let place: Place
     let form: Form
+    let file: File
 
     /// A setting at a dotted path ("audio.buffer_frames").
-    static func at(_ key: String, _ path: String, _ form: Form = .plain) -> SettingField {
-        SettingField(key: key, place: .path(path.split(separator: ".").map(String.init)), form: form)
+    static func at(_ key: String, _ path: String, _ form: Form = .plain, in file: File = .settings) -> SettingField {
+        SettingField(key: key, place: .path(path.split(separator: ".").map(String.init)), form: form, file: file)
     }
 
     /// A setting kept per audio interface, as `interfaces.<ID>.<name>`.
-    static func perInterface(_ key: String, _ name: String, _ form: Form = .plain) -> SettingField {
-        SettingField(key: key, place: .interface(name), form: form)
+    static func perInterface(_ key: String, _ name: String, _ form: Form = .plain, in file: File = .current) -> SettingField {
+        SettingField(key: key, place: .interface(name), form: form, file: file)
     }
 
     // MARK: Converting
@@ -57,6 +71,10 @@ struct SettingField: Sendable {
         case .json:
             guard let data = value as? Data else { return nil }
             return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        case .chains:
+            guard let data = value as? Data,
+                  let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+            return ReadableChains.forFile(object)
         case .outputVolumes:
             guard let data = value as? Data, let volumes = try? JSONDecoder().decode([PairVolume].self, from: data) else { return nil }
             return volumes.map { volume -> [String: Any] in
@@ -76,6 +94,8 @@ struct SettingField: Sendable {
             return value is NSNull ? nil : value
         case .json:
             return try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+        case .chains:
+            return try? JSONSerialization.data(withJSONObject: ReadableChains.fromFile(value), options: [.fragmentsAllowed])
         case .outputVolumes:
             guard let list = value as? [[String: Any]] else { return nil }
             let volumes = list.map { entry -> PairVolume in

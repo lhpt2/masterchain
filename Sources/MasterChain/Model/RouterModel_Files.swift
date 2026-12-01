@@ -133,7 +133,7 @@ extension RouterModel {
         scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
         do {
-            try scene.fileData(updating: try? String(contentsOf: url, encoding: .utf8)).write(to: url, options: .atomic)
+            try scene.readableFileData(updating: try? String(contentsOf: url, encoding: .utf8)).write(to: url, options: .atomic)
         } catch {
             audioState.errorMessage = error.localizedDescription
         }
@@ -150,7 +150,7 @@ extension RouterModel {
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            applySettings(from: try MasterChainScene.decode(Data(contentsOf: url)))
+            applySettings(from: try MasterChainScene.readable(Data(contentsOf: url)))
         } catch {
             audioState.errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
         }
@@ -184,7 +184,7 @@ extension RouterModel {
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
-            try state.fileData(updating: try? String(contentsOf: url, encoding: .utf8)).write(to: url, options: .atomic)
+            try state.readableFileData(updating: try? String(contentsOf: url, encoding: .utf8)).write(to: url, options: .atomic)
             setCurrentScene(name)
         } catch {
             audioState.errorMessage = error.localizedDescription
@@ -311,7 +311,7 @@ extension RouterModel {
     func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil) {
         let state: MasterChainScene
         do {
-            state = try MasterChainScene.decode(Data(contentsOf: url))
+            state = try MasterChainScene.readable(Data(contentsOf: url))
         } catch {
             audioState.errorMessage = String(localized: "The scene could not be loaded: \(error.localizedDescription)")
             return
@@ -412,7 +412,7 @@ extension RouterModel {
 
     /// Asks which of a scene's parts to load, then loads them.
     func loadSceneParts(_ url: URL) {
-        guard let state = try? MasterChainScene.decode(Data(contentsOf: url)), state.settingsOnly != true else {
+        guard let state = try? MasterChainScene.readable(Data(contentsOf: url)), state.settingsOnly != true else {
             loadScene(url)
             return
         }

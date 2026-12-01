@@ -318,23 +318,39 @@ The same works with `open "masterchain://scene?name=Live"` or
 Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
 Alfred.
 
-### Settings file
+### Settings and state files
 
-All settings and the state (chains, mixes, rules, windows …) are in one file,
-`~/Library/Application Support/MasterChain/settings.cson`, a CSON file to read and edit by hand:
-it is read at launch, written a moment after each change – updated in place, so your comments and
-layout stay – and read again when you save it in an editor (what MasterChain reads live takes effect
-at once, the rest at the next launch). It is grouped by subject with readable names – `general`,
-`audio`, `routing`, `colors`, `mixer`, `rules`, `effects`, `chains`, `scenes`, `display`,
-`windows`, `overview`, `remote`, one block per audio interface under `interfaces` (its routing,
-`outputs` with `volume_db`, chains, scenes) and MasterChain's own bookkeeping under `state`:
+In `~/Library/Application Support/MasterChain`, CSON files to read and edit by hand – read at
+launch, written a moment after each change (updated in place, so your comments and layout stay),
+read again when you save one in an editor (what MasterChain reads live takes effect at once, the
+rest at the next launch):
+
+| File | What it holds |
+|---|---|
+| `settings.cson` | How MasterChain behaves: `general`, `audio`, `routing`, `display`, `effects` (plugin folders …), `chains`, `scenes`, `rules`, `remote`, per interface what it starts with (`interfaces.<ID>.launch_scene`) |
+| `current.cson` | What plays now – what a scene holds: per interface (`interfaces.<ID>`) its `routing`, `outputs` (with `volume_db`), `chains`; the `mixer`'s mixes and input gains, the EQs, the colors, the scene loaded |
+| `ui-state.cson` | What MasterChain notes for itself: windows, overview, tabs, markers (`app`) |
+| `scenes/*.mcscene` | Scenes (CSON; the extension lets the Finder open them in MasterChain) |
+| `plugin-states/` | Plugins' own states, which can't be read: an Audio Unit's as `.aupreset` (a property list), a JSFX's `@serialize` data as `.jsfxdata` – named by plugin and content, shared by every file that uses them |
+
+Chains – in `current.cson` and in scenes – are readable: each effect with its plugin, gains, dry/wet
+and, for JSFX, its sliders as `params: [{ slider: 3, name: "Threshold (dB)", value: -12 }]`. The
+`params` count over the plugin's saved state: change a value and save, and it is used. The
+plugin's opaque state is a reference (`state: "plugin-states/Luftikus-3f9a2c41.aupreset"`).
 
 ```
-version: 2
+# settings.cson
+version: 3
 audio: {
   buffer_frames: 128
   safety_limit_db: -0.3
 }
+remote: {
+  osc: { enabled: true, port: 8000 }
+}
+
+# current.cson
+version: 3
 interfaces: {
   "BuiltInSpeakerDevice": {
     outputs: [
@@ -342,19 +358,15 @@ interfaces: {
     ]
   }
 }
-remote: {
-  osc: { enabled: true, port: 8000 }
-}
 ```
 
 Where each setting goes is declared next to the state it belongs to (`settingFields` in
-`Model/RouterState.swift`, `System/RemoteControl.swift`). A `settings.cson` of an earlier version
-(the app's internal keys in one list) is neither read nor changed: quit MasterChain and run
-`Tools/convert-mac-settings.sh`, which converts it and the scenes' settings and keeps copies of the
-old files in `backup-settings-v1`. Scenes and the learned MIDI controls are CSON files too. A scene
-saved with all its parts holds the whole state: its part *All other settings* is everything of
-`settings.cson` that no other part (routing, chains, mixer, colors, display, windows, overview,
-channel names) holds; loading it offers to restart MasterChain for the settings read at launch.
+`Model/RouterState.swift`, `System/RemoteControl.swift`). Files of an earlier version (one
+`settings.cson`) are neither read nor changed: quit MasterChain and run
+`Tools/convert-mac-settings.sh`, which converts them and the scenes and keeps copies of the old
+files in `backup-settings`. A scene saved with all its parts holds the whole state: its part
+*All other settings* is everything of `settings.cson` that no other part holds; loading it offers
+to restart MasterChain for the settings read at launch.
 
 ### Remote control: OSC and MIDI
 

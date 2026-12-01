@@ -9,9 +9,12 @@
   as layouts of that workspace, the overlay as a mode of it.
 - **Configuration files people can read and edit: what's left** – settings, scenes and learned
   MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
-  The Mac's settings file is grouped with readable names (`version: 2`). Open: chains and mixes
-  in it readable in themselves (effect parameters by name); hand edits while running take
-  effect for what the app reads live, the rest at the next launch.
+  The Mac's files are grouped with readable names (`version: 3`: settings, current, ui-state),
+  chains readable with JSFX sliders by name, plugins' states in `plugin-states`. Open: Audio
+  Units' changed parameters by name as `params` too (over their state, as with JSFX – needs the
+  parameter tree when saving); unused files in `plugin-states` removed; the EQ's bands by
+  frequency; hand edits while running take effect for what the app reads live, the rest at the
+  next launch.
 - **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
   tracks (`core/src/reaper.rs`). Open:
   - checked in REAPER itself: that it skips the `<MASTERCHAIN` blocks and takes `WET` and the AU

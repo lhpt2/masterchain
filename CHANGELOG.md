@@ -11,6 +11,15 @@ version uses too.
 
 ## Unreleased
 
+- Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),
+  `current.cson` (what plays: routing, outputs, chains, mixes – what a scene holds) and
+  `ui-state.cson` (windows, tabs, markers); `version: 3`. Chains in `current.cson` and in scenes
+  are readable: JSFX sliders as `params` (number, name, value; they count over the plugin's saved
+  state), plugins' opaque states as files in `plugin-states` (Audio Units as `.aupreset`).
+  **Breaking:** `Tools/convert-mac-settings.sh` converts the files of earlier versions and the
+  scenes.
+- Mac: the menu explains the waveform with "!" in the menu bar (a clip lamp lit), with Show and
+  Reset.
 - Mac: `settings.cson` is grouped by subject with readable names (`version: 2`): `general`,
   `audio`, `mixer`, `effects`, `remote` …, one block per audio interface under `interfaces`
   (routing, `outputs` with `volume_db`, chains, scenes), MasterChain's bookkeeping under `state`,

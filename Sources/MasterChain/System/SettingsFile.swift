@@ -2,10 +2,15 @@ import AppKit
 import Foundation
 import MasterChainCore
 
-/// MasterChain's settings and state as a CSON file people can read and edit:
-/// ~/Library/Application Support/MasterChain/settings.cson (as Linux has its `settings.cson`).
+/// MasterChain's settings and state as CSON files people can read and edit, in
+/// ~/Library/Application Support/MasterChain:
+/// - `settings.cson`: how MasterChain behaves (the settings window's, rules, remote control …);
+/// - `current.cson`: what plays now – per interface its routing, outputs and chains, the mixes,
+///   the EQs, the colors (what a scene holds; chains readable, see `ReadableChains`);
+/// - `ui-state.cson`: what MasterChain notes for itself – windows, tabs, markers.
+/// Plugins' opaque states are files in `plugin-states`.
 ///
-/// The file is what counts: it is read at launch (before anything reads a setting), written a
+/// The files are what counts: it is read at launch (before anything reads a setting), written a
 /// moment after every change – updated in place, so comments and layout written by hand stay –
 /// and read again when it is changed from outside. UserDefaults stays as the app's working copy
 /// (what its views and settings bind to); macOS's own keys there aren't MasterChain's and stay out.
@@ -15,13 +20,15 @@ import MasterChainCore
 /// What isn't declared is under `other` by its internal key (values the app keeps as data there
 /// as themselves, listed in `jsonData`, or base64, listed in `base64Data`).
 ///
-/// A file of an earlier format (without `version: 2`) is neither read nor written:
+/// A settings.cson of an earlier format (without `version: 3`) is neither read nor written (nor
+/// the other files):
 /// `Tools/convert-mac-settings.sh` converts it (and the scenes' settings).
 @MainActor
 enum SettingsFile {
-    static var url: URL { AppFolders.base.appendingPathComponent("settings.cson") }
-    /// The file's format.
-    static let version = 2
+    static var url: URL { fileURL(for: .settings) }
+    static func fileURL(for file: SettingField.File) -> URL { AppFolders.base.appendingPathComponent(file.rawValue + ".cson") }
+    /// The files' format.
+    static let version = 3
 
     /// Every declared setting, by its internal key.
     private static let fields: [String: SettingField] = Dictionary(
@@ -30,10 +37,10 @@ enum SettingsFile {
         uniquingKeysWith: { first, _ in first })
 
     private static let defaults = UserDefaults.standard
-    private static var lastWritten = ""
+    private static var lastWritten: [SettingField.File: String] = [:]
     private static var applying = false
     private static var observer: NSObjectProtocol?
-    private static var watcher: DispatchSourceFileSystemObject?
+    private static var watchers: [SettingField.File: DispatchSourceFileSystemObject] = [:]
     private static var pending: DispatchWorkItem?
     /// Quitting: changes are written at once (what is saved at quit gets into the file).
     private static var terminating = false
@@ -70,7 +77,7 @@ enum SettingsFile {
     /// The settings for a scene (`ScenePart.settings`): all but what other parts hold, grouped
     /// as in the file.
     static func sceneSettings() -> [String: JSONValue] {
-        grouped(ownValues().filter { !notSceneSettings.contains($0.key) }).compactMapValues { JSONValue(plain: $0) }
+        grouped(ownValues().filter { !notSceneSettings.contains($0.key) }, in: .settings).compactMapValues { JSONValue(plain: $0) }
     }
 
     /// A scene's settings taken over (only the ones it has; the others stay). Settings of an
@@ -82,7 +89,7 @@ enum SettingsFile {
         let before = ownValues()
         var changed = false
         applying = true
-        for (key, value) in flat(file) where isOwn(key) && !notSceneSettings.contains(key) {
+        for (key, value) in flat(file, in: .settings) where isOwn(key) && !notSceneSettings.contains(key) {
             if let old = before[key] as AnyObject?, old.isEqual(value) { continue }
             defaults.set(value, forKey: key)
             changed = true
@@ -104,11 +111,14 @@ enum SettingsFile {
 
     // MARK: The file's layout
 
-    /// Settings by internal key, grouped as the file holds them.
-    static func grouped(_ own: [String: Any]) -> [String: Any] {
+    /// Which file a setting is in (undeclared ones: settings.cson's `other`).
+    private static func file(of key: String) -> SettingField.File { fields[key]?.file ?? .settings }
+
+    /// Settings by internal key, grouped as `target` holds them (only its own).
+    static func grouped(_ own: [String: Any], in target: SettingField.File) -> [String: Any] {
         var file: [String: Any] = [versionKey: version]
         var other: [String: Any] = [:]
-        for (key, value) in own {
+        for (key, value) in own where Self.file(of: key) == target {
             guard let field = fields[key] else {
                 other[key] = value
                 continue
@@ -127,11 +137,11 @@ enum SettingsFile {
         return file
     }
 
-    /// The file's settings by internal key.
-    static func flat(_ file: [String: Any]) -> [String: Any] {
+    /// `target`'s settings by internal key.
+    static func flat(_ file: [String: Any], in target: SettingField.File) -> [String: Any] {
         var own: [String: Any] = [:]
         let interfaces = file[interfacesKey] as? [String: Any] ?? [:]
-        for field in fields.values {
+        for field in fields.values where field.file == target {
             switch field.place {
             case .path(let path):
                 if let value = value(in: file, at: path), let converted = field.fromFile(value) { own[field.key] = converted }
@@ -143,7 +153,7 @@ enum SettingsFile {
                 if !table.isEmpty { own[field.key] = table }
             }
         }
-        var other = file[otherKey] as? [String: Any] ?? [:]
+        var other = target == .settings ? file[otherKey] as? [String: Any] ?? [:] : [:]
         restoreData(&other)
         for (key, value) in other where fields[key] == nil && !(value is NSNull) { own[key] = value }
         return own
@@ -173,26 +183,37 @@ enum SettingsFile {
         return all.filter { isOwn($0.key) }
     }
 
-    /// Reads the file into the settings (at launch, and when it changed from outside). No file
-    /// yet: written from the settings as they are. A file of another format is left alone.
+    /// Reads the files into the settings (at launch, and when one changed from outside). A file
+    /// not there yet: written from the settings as they are. If settings.cson is of another
+    /// format, none is read (nor written).
     static func load() {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             otherFormat = nil
-            write()
+            for file in SettingField.File.allCases { load(file) }
             return
         }
-        guard let file = CSON.object(from: text) as? [String: Any] else { return } // broken: left as it is
-        guard file.isEmpty || formatVersion(file) == version else {
+        if let file = CSON.object(from: text) as? [String: Any], !file.isEmpty, formatVersion(file) != version {
             otherFormat = formatVersion(file) ?? 1
             return
         }
         otherFormat = nil
-        lastWritten = text
+        for file in SettingField.File.allCases { load(file) }
+    }
+
+    /// Reads one file into the settings it holds.
+    private static func load(_ target: SettingField.File) {
+        guard let text = try? String(contentsOf: fileURL(for: target), encoding: .utf8) else {
+            write(target)
+            return
+        }
+        guard let file = CSON.object(from: text) as? [String: Any] else { return } // broken: left as it is
+        guard file.isEmpty || formatVersion(file) == version else { return }
+        lastWritten[target] = text
         applying = true
         defer { applying = false }
-        let values = flat(file)
+        let values = flat(file, in: target)
         // what the file no longer has: back to its default
-        for key in ownValues().keys where values[key] == nil { defaults.removeObject(forKey: key) }
+        for key in ownValues().keys where Self.file(of: key) == target && values[key] == nil { defaults.removeObject(forKey: key) }
         for (key, value) in values where isOwn(key) { defaults.set(value, forKey: key) }
     }
 
@@ -259,19 +280,24 @@ enum SettingsFile {
         return values
     }
 
-    /// Writes the settings into the file (only what changed; comments and layout stay). Not
-    /// into a file of another format.
+    /// Writes the settings into their files (only what changed; comments and layout stay). Not
+    /// while settings.cson is of another format.
     static func write() {
+        for file in SettingField.File.allCases { write(file) }
+    }
+
+    private static func write(_ target: SettingField.File) {
         guard otherFormat == nil else { return }
-        let values = grouped(ownValues())
+        let values = grouped(ownValues(), in: target)
         guard let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]) else { return }
-        let original = try? String(contentsOf: url, encoding: .utf8)
+        let location = fileURL(for: target)
+        let original = try? String(contentsOf: location, encoding: .utf8)
         guard let text = try? CSON.text(json: String(decoding: data, as: UTF8.self), updating: original),
               text != original else { return }
         try? FileManager.default.createDirectory(at: AppFolders.base, withIntermediateDirectories: true)
-        try? text.write(to: url, atomically: true, encoding: .utf8)
-        lastWritten = text
-        watch()
+        try? text.write(to: location, atomically: true, encoding: .utf8)
+        lastWritten[target] = text
+        watch(target)
     }
 
     /// Says that the file is of another format and how to convert it (once, at launch).
@@ -281,7 +307,7 @@ enum SettingsFile {
         alert.alertStyle = .warning
         alert.messageText = String(localized: "settings.cson is of another format")
         alert.informativeText = otherFormat < version
-            ? String(localized: "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run Tools/convert-mac-settings.sh from MasterChain's source folder; it converts the file and your scenes, keeping copies of the old ones.")
+            ? String(localized: "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run Tools/convert-mac-settings.sh from MasterChain's source folder; it converts the files and your scenes, keeping copies of the old ones.")
             : String(localized: "It is from a newer MasterChain. MasterChain neither reads nor changes it, and your changes aren't saved into it.")
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Show in Finder"))
@@ -328,26 +354,34 @@ enum SettingsFile {
         write()
     }
 
-    /// Watches the file: a change from outside (an editor) is read in. Editors replace the file,
-    /// so the watch starts anew on each write or rename.
+    /// Watches the files: a change from outside (an editor) is read in. Editors replace a file,
+    /// so its watch starts anew on each write or rename.
     private static func watch() {
-        watcher?.cancel()
-        let fd = open(url.path, O_EVTONLY)
+        for file in SettingField.File.allCases { watch(file) }
+    }
+
+    private static func watch(_ target: SettingField.File) {
+        watchers[target]?.cancel()
+        let location = fileURL(for: target)
+        let fd = open(location.path, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         source.setEventHandler {
             MainActor.assumeIsolated {
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+                guard let text = try? String(contentsOf: location, encoding: .utf8) else {
                     // replaced: watch the new file once it is there
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { watch() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { watch(target) } }
                     return
                 }
-                if text != lastWritten { load() }
-                if source.data.contains(.rename) || source.data.contains(.delete) { watch() }
+                if text != lastWritten[target] {
+                    // settings.cson decides the format of all three
+                    if target == .settings { load() } else if otherFormat == nil { load(target) }
+                }
+                if source.data.contains(.rename) || source.data.contains(.delete) { watch(target) }
             }
         }
         source.setCancelHandler { close(fd) }
         source.resume()
-        watcher = source
+        watchers[target] = source
     }
 }

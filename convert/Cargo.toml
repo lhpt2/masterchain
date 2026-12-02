@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 masterchain-core = { path = "../core" }
-cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+cson_edit = "0.1"
 
 [dev-dependencies]
 uuid = { version = "1", features = ["v4"] }

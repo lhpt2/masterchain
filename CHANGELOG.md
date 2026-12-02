@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- `cson_edit` comes from crates.io (0.1); the vendored copy in `ThirdParty/cson_edit` and the
+  patch for the private repository are gone.
 - The files are written sparingly: settings.cson five seconds after a change, current.mcscene at
   most every 30 seconds while things change (and only when its content changed), both at once
   when the settings window closes, MasterChain quits or goes to the background – so a fader drag doesn't rewrite files on

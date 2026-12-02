@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainRust
 
 // What the mixer does to the mixes, as values: the app applies the result (and sets up audio,
 // saves, makes an undo step). Testable without the app.

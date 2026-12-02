@@ -11,6 +11,7 @@ pub mod gain;
 pub mod jsfx;
 pub mod json;
 pub mod loudness;
+pub mod mixer;
 pub mod osc;
 pub mod plugin_formats;
 pub mod routing;

@@ -346,6 +346,12 @@ void mc_control_set_bindings(McControl *control, const char *text);
 char *mc_control_learned(McControl *control);
 void mc_control_forget(McControl *control, size_t index);
 
+/* What the input mixer does to the mixes (masterchain_core::mixer): `operation` is "sources",
+   "captures", "capturedApps", "moving", "ordered", "orderBy", "orderBefore", "followingLinkedGain",
+   "linkedGain" or "removingMix"; `arguments` a JSON object ("mixes" and what the operation takes).
+   Returns JSON (free with mc_string_free), NULL for an unknown operation or unfitting arguments. */
+char *mc_mixer(const char *operation, const char *arguments);
+
 /* The same plugin in another format (Audio Unit <-> CLAP). Binary states cross as base64 text;
    the returned strings are freed with mc_string_free (NULL: none). */
 bool mc_plugin_is_same(const char *name, const char *vendor, const char *clap_name, const char *clap_vendor, const char *clap_id);

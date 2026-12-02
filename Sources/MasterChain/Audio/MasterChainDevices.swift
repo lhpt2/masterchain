@@ -12,8 +12,18 @@ import MasterChainCore
 /// They keep the same UID, so applications find the device they chose again.
 enum MasterChainDevices {
     static let uidPrefix = "de.masterchain.device."
-    /// The standard devices (Tab 1–4), always there.
-    static let standardCount = 4
+    /// How many standard devices there are (Tab 1, 2, …): the number chosen in the settings, or
+    /// none when they aren't made by default (devices can still be added by hand).
+    static var standardCount: Int {
+        guard createByDefault else { return 0 }
+        return min(max(Stored.int(Keys.masterChainDeviceCount, defaultCount), 1), maxCount)
+    }
+
+    /// The number of standard devices without a choice.
+    static let defaultCount = 4
+
+    /// Whether the standard devices are made by default (at launch, and when the settings say so).
+    static var createByDefault: Bool { Stored.bool(Keys.masterChainDevicesByDefault, true) }
     /// At most this many devices (the standard ones and the added ones).
     static let maxCount = 16
 
@@ -33,8 +43,8 @@ enum MasterChainDevices {
         set { UserDefaults.standard.set(newValue.sorted(), forKey: addedKey) }
     }
 
-    /// The numbers of the devices there should be: the standard ones and the added ones.
-    static var numbers: [Int] { Array(1...standardCount) + added.sorted() }
+    /// The numbers of the devices there should be: the standard ones (if they are made by default) and the added ones.
+    static var numbers: [Int] { (standardCount > 0 ? Array(1...standardCount) : []) + added.sorted() }
 
     /// How many devices there should be.
     static var count: Int { numbers.count }

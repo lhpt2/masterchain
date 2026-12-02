@@ -62,7 +62,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var keywords: [String] {
         switch self {
         case .general: ["login", "launch", "start", "volume keys", "menu", "anmeldung", "start", "lautstärketasten", "menü"]
-        case .audio: ["interface", "device", "output", "capture", "stereo mix", "everything else", "alles andere", "new applications", "neue programme", "masterchain devices", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
+        case .audio: ["interface", "device", "output", "capture", "stereo mix", "everything else", "alles andere", "new applications", "neue programme", "masterchain devices", "tab", "default", "standard", "how many", "wie viele", "standard", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten", "lufs", "loudness", "lautheit"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
@@ -186,7 +186,7 @@ struct SettingsEntry: Identifiable {
             + entries(.scenes, ["Save and load window layout with scenes", "Save and load display settings with scenes", "Save scene…", "Show scenes folder"])
             + entries(.remote, ["Receive OSC", "Port", "Send feedback to", "Pattern file (.ReaperOSC)", "Save MasterChain's pattern file…",
                                 "Use MIDI controllers", "MIDI input", "MIDI output", "Learn a control"])
-            + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud"])
+            + entries(.audio, ["Real-time mode", "Buffer", "Mute outputs that go far too loud", "Make the MasterChain devices by default (at launch)", "How many"])
             + entries(.advanced, ["Export settings…", "Import settings…", "Back up everything…", "Restore a backup…", "Restart audio", "Make all MasterChain devices anew"])
     }
 }
@@ -219,6 +219,8 @@ extension RouterModel {
             captureUID = ""
             safetyMute = true
             safetyLimitDB = 6
+            defaults.removeObject(forKey: Keys.masterChainDevicesByDefault)
+            defaults.removeObject(forKey: Keys.masterChainDeviceCount)
         case .routing:
             audioState.colorCodePairs = false
             audioState.distinctColors = false

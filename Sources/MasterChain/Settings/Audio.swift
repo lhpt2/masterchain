@@ -27,7 +27,26 @@ struct AudioSettings: View {
         SafetySection()
         InterfaceCombinationSection()
         ChannelNamesSection()
+        MasterChainDevicesSection()
+        ResetSection(category: .audio)
+    }
+}
+
+/// MasterChain's devices other applications play to: whether and how many are made by default.
+private struct MasterChainDevicesSection: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.masterChainDevicesByDefault) private var byDefault = true
+    @AppStorage(Keys.masterChainDeviceCount) private var count = MasterChainDevices.defaultCount
+
+    var body: some View {
         Section("MasterChain devices") {
+            Toggle("Make the MasterChain devices by default (at launch)", isOn: $byDefault)
+                .onChange(of: byDefault) { model.masterChainDevicesSettingChanged() }
+            Stepper(value: $count, in: 1...MasterChainDevices.maxCount) {
+                LabeledContent("How many", value: "\(count)")
+            }
+            .disabled(!byDefault)
+            .onChange(of: count) { model.masterChainDevicesSettingChanged() }
             let devices = MasterChainDevices.usable()
             LabeledContent("Devices", value: "\(devices.count) of \(MasterChainDevices.count)")
             HStack {
@@ -36,11 +55,10 @@ struct AudioSettings: View {
                 Button("Add a MasterChain device") { model.addMasterChainDevice() }
                     .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
             }
-            Text("Rename and remove them in the mixer's menu “MasterChain devices”.")
+            Text("Rename and remove them in the mixer's menu “MasterChain devices”. Fewer than there are now: the extra ones stay until you remove them there.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        ResetSection(category: .audio)
     }
 }
 

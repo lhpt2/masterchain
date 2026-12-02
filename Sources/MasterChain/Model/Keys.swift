@@ -8,6 +8,9 @@ enum Keys {
     static let auCrashedAtQuit = "auCrashedAtQuit"
     static let auFolders = "auFolders"
     static let clapFolders = "clapFolders"
+    /// Whether the standard MasterChain devices (Tab 1, 2 …) are made by default, and how many.
+    static let masterChainDevicesByDefault = "masterChainDevicesByDefault"
+    static let masterChainDeviceCount = "masterChainDeviceCount"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"
@@ -107,6 +110,10 @@ enum Keys {
 enum Stored {
     static func bool(_ key: String, _ fallback: Bool = false) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+    }
+
+    static func int(_ key: String, _ fallback: Int) -> Int {
+        UserDefaults.standard.object(forKey: key) as? Int ?? fallback
     }
 
     static func string(_ key: String, _ fallback: String = "") -> String {

@@ -15,15 +15,22 @@ import UniformTypeIdentifiers
 extension RouterModel {
     /// Makes the MasterChain audioState.devices other applications (browser tabs) can play to, on the
     /// selected interface.
-    func createMasterChainDevices() {
+    func createMasterChainDevices(quietly: Bool = false) {
         guard let interface = selectedDevice?.uid else {
-            audioState.errorMessage = String(localized: "Please select an output device.")
+            if !quietly { audioState.errorMessage = String(localized: "Please select an output device.") }
             return
         }
         // The interface behind MasterChain's outputs (their clock interface).
         let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
         if let error = MasterChainDevices.create(on: hardware) { audioState.errorMessage = error }
         refreshDevices()
+    }
+
+    /// What the settings say about the standard devices changed: made now if they are wanted and
+    /// something is missing (fewer or none: the extra ones stay, to remove in the mixer's menu).
+    func masterChainDevicesSettingChanged() {
+        guard MasterChainDevices.count > 0, MasterChainDevices.usable().count < MasterChainDevices.count else { return }
+        createMasterChainDevices(quietly: true)
     }
 
     /// Removes the MasterChain audioState.devices and makes them anew on the selected interface (same

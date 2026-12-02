@@ -388,6 +388,8 @@ extension AudioState {
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),
+        .at(Keys.masterChainDevicesByDefault, "audio.master_chain_devices.create_by_default"),
+        .at(Keys.masterChainDeviceCount, "audio.master_chain_devices.count"),
         .at(Keys.safetyMute, "audio.safety_mute"),
         .at(Keys.safetyLimitDB, "audio.safety_limit_db"),
         .at(Keys.sampleRateRestarts, "audio.sample_rate_restarts"),

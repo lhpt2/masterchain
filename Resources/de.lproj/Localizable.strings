@@ -931,3 +931,6 @@
 "Show in Finder" = "Im Finder zeigen";
 "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run in Terminal:\n\n%@\n\nIt converts the files and your scenes, keeping copies of the old ones." = "Sie stammt von einem früheren MasterChain. Bis sie umgewandelt ist, liest und ändert MasterChain sie nicht, und deine Änderungen werden nicht darin gespeichert. Beende MasterChain und führe im Terminal aus:\n\n%@\n\nDas wandelt die Dateien und deine Szenen um und behält Kopien der alten.";
 "Copy the command" = "Befehl kopieren";
+"Make the MasterChain devices by default (at launch)" = "MasterChain-Geräte standardmäßig anlegen (beim Start)";
+"How many" = "Wie viele";
+"Rename and remove them in the mixer's menu “MasterChain devices”. Fewer than there are now: the extra ones stay until you remove them there." = "Umbenennen und entfernen im Mixer-Menü „MasterChain-Geräte“. Weniger als jetzt: Die überzähligen bleiben, bis du sie dort entfernst.";

@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- More of the platform-independent logic lives in the Rust foundation, for every system: the
+  input mixer's model and what the mixer does to the mixes (`core/src/mixer.rs`, reached from the
+  app through `mc_mixer`) and the Audio Unit ↔ CLAP matching and state conversion
+  (`core/src/plugin_formats.rs`). The Swift types stay as the app's values; a shared fixture
+  (`Tests/Fixtures/Current.mcscene`) checks that both sides read the scene's newer blocks alike.
 - Settings → Audio → MasterChain devices: whether the standard devices (MasterChain Tab 1, 2 …) are
   made by default – at launch, and when the setting changes – and how many (1–16, four by
   default). Off: none are made or asked for, devices can still be added by hand. In the file:

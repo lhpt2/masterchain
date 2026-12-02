@@ -78,7 +78,7 @@ struct JSFXEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let error = model.effectState.jsfxErrors[slotID] {
-                JSFXLoadError(error: error)
+                JSFXLoadErrorNote(error: error)
             } else if let info = model.jsfxInfo(slotID) {
                 #if JSFX_GRAPHICS
                 let hasSliders = info.sliders.contains(where: \.isVisible)
@@ -230,7 +230,7 @@ struct JSFXSliderControls: View {
 }
 
 /// A JSFX that could not be loaded: why (the compiler's message).
-private struct JSFXLoadError: View {
+private struct JSFXLoadErrorNote: View {
     let error: String
 
     var body: some View {

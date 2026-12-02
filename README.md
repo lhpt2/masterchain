@@ -328,8 +328,8 @@ rest at the next launch):
 | File | What it holds |
 |---|---|
 | `settings.cson` | How MasterChain behaves: `general`, `audio`, `routing`, `display`, `effects` (plugin folders …), `chains`, `scenes`, `rules`, `remote`, per interface what it starts with (`interfaces.<ID>.launch_scene`) |
-| `current.mcscene` | What plays now, as a scene: routing, volumes, chains, the mixer, colors, windows, overview, channel names, and where its outputs play (`outputs`). Edit it, or open it in the Finder like any scene |
-| `ui-state.cson` | What MasterChain notes for itself: tabs, strip widths, the scene loaded, markers (`app`) |
+| `current.mcscene` | What plays now, as a scene: routing, volumes, chains, the mixer (with where new applications go, the docked mix, the sources' polarity), colors, windows, overview, channel names, and where its outputs play (`outputs`). Edit it, or open it in the Finder like any scene |
+| `ui-state.cson` | What MasterChain notes for itself: tabs, strip widths, the scene loaded, markers (`app`) – nothing that sounds |
 | `scenes/*.mcscene` | Scenes (CSON; the extension lets the Finder open them in MasterChain) |
 | `plugin-states/` | Plugins' own states, which can't be read: an Audio Unit's as `.aupreset` (a property list), a JSFX's `@serialize` data as `.jsfxdata` – named by plugin and content, shared by every file that uses them |
 

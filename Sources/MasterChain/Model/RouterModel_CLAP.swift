@@ -259,5 +259,8 @@ extension RouterModel {
     var clapGUIOwners: [UUID: String] { effectState.clapGUIOwners }
     #endif
     /// Per slot: what was taken over when its plugin changed format.
-    var formatNotes: [UUID: String] { effectState.formatNotes }
+    var formatNotes: [UUID: String] {
+        get { effectState.formatNotes }
+        set { effectState.formatNotes = newValue }
+    }
 }

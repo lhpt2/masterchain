@@ -453,10 +453,10 @@ extension MixerState {
     static let settingFields: [SettingField] = [
         .at(Keys.inputMixes, "mixer.mixes", .chains, in: .current),
         .at(Keys.sourceInputGains, "mixer.input_gains_db", in: .current),
-        .at(Keys.invertedSources, "mixer.inverted_sources", in: .ui),
+        .at(Keys.invertedSources, "mixer.inverted_sources", in: .current),
         .at(Keys.defaultMixID, "mixer.default_mix", in: .ui),
-        .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .ui),
-        .at(Keys.dockedMixID, "mixer.docked_mix", in: .ui),
+        .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .current),
+        .at(Keys.dockedMixID, "mixer.docked_mix", in: .current),
         .at(Keys.mixerDocksDefaultMix, "mixer.docks_default_mix"),
         .at(Keys.mixerFaderShare, "mixer.fader_share"),
         .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),

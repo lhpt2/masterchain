@@ -230,8 +230,12 @@ extension RouterModel {
                                    window: { windows[$0]?.windowState }),
                 bypassed: chain.bypassed, autoGain: chain.autoGain)
         }
-        return MasterChainScene.Mixer(mixes: inputMixes, chains: chains,
-                                      inputGains: sourceInputGains.filter { keys.contains($0.key) })
+        var mixer = MasterChainScene.Mixer(mixes: inputMixes, chains: chains,
+                                           inputGains: sourceInputGains.filter { keys.contains($0.key) })
+        mixer.newApplicationsTo = mixerState.newAppMixIDs
+        mixer.dockedMix = mixerState.dockedMixID?.uuidString ?? ""
+        mixer.invertedSources = invertedSources.filter { keys.contains($0) }.sorted()
+        return mixer
     }
 
     /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
@@ -256,6 +260,11 @@ extension RouterModel {
         var all = sourceInputGains.filter { !keys.contains($0.key) }
         for (key, db) in mixer.inputGains where abs(db) >= 0.05 { all[key] = db }
         sourceInputGains = all
+        // Where new applications go, the docked mix, the sources' polarity (the others' stay).
+        let mixIDs = Set(inputMixes.map(\.id))
+        if let ids = mixer.newApplicationsTo { mixerState.newAppMixIDs = ids.filter { mixIDs.contains($0) } }
+        if let docked = mixer.dockedMix { mixerState.dockedMixID = UUID(uuidString: docked).flatMap { mixIDs.contains($0) ? $0 : nil } }
+        if let inverted = mixer.invertedSources { invertedSources = invertedSources.subtracting(keys).union(inverted) }
         return slots
     }
 

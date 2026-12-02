@@ -136,6 +136,12 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var chains: [SourceChainPreset]
         /// The sources' input gains in dB (before their chains), by chain key.
         public var inputGains: [String: Double]
+        /// The mixes new applications go to (missing in earlier scenes: as they are).
+        public var newApplicationsTo: [UUID]?
+        /// The mix docked on the mixer's left ("" in the file: none; missing: as it is).
+        public var dockedMix: String?
+        /// The sources played with their polarity inverted, by chain key (missing: as they are).
+        public var invertedSources: [String]?
 
         public init(mixes: [InputMix], chains: [SourceChainPreset], inputGains: [String: Double] = [:]) {
             self.inputGains = inputGains

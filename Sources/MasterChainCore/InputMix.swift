@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainRust
 
 /// An input mix: running applications (captured on their own, taken out of the Mac's normal
 /// output) and inputs of the interface, mixed with their own levels. Each source has an
@@ -321,22 +322,13 @@ public enum InputMixStorage {
     /// What all mixes capture on their own (each once, in order of first use): applications and
     /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
     public static func captures(_ mixes: [InputMix]) -> [String] {
-        var seen = Set<String>()
-        return sources(mixes).compactMap { source -> String? in
-            switch source.kind {
-            case .app, .device: return source.kind.key
-            case .input, .inputPair, .others: return nil
-            }
-        }
-        .filter { seen.insert($0).inserted }
+        MixerCore.call("captures", mixes: mixes) ?? []
     }
 
     /// The applications all mixes take (each once, in order of first use): the ones captured
     /// on their own.
     public static func capturedApps(_ mixes: [InputMix]) -> [String] {
-        var seen = Set<String>()
-        return sources(mixes).compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }
-            .filter { seen.insert($0).inserted }
+        MixerCore.call("capturedApps", mixes: mixes) ?? []
     }
 
     /// Whether a process (its bundle ID) belongs to an application: the app itself or one of

@@ -74,6 +74,10 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// finds its outputs on other hardware (`OutputHint`). The same as a Linux scene's `outputs`.
     /// Missing in earlier scenes.
     public var outputs: [OutputHint]?
+    /// What MasterChain notes beside what plays: in the current scene all of it (the mixer's
+    /// layout, the scene loaded, markers), in saved scenes with their windows the mixer's layout.
+    /// Grouped like the settings file. Missing: as it is.
+    public var state: [String: JSONValue]?
 
     /// Where an output pair played: the interface (by name, as the other system can match it; on
     /// the Mac also its ID) and its first channel (0-based: 0 → 1/2, 2 → 3/4). An empty

@@ -9,7 +9,7 @@
   as layouts of that workspace, the overlay as a mode of it.
 - **Configuration files people can read and edit: what's left** – settings, scenes and learned
   MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
-  The Mac's files are grouped with readable names (`version: 3`: settings, current, ui-state),
+  The Mac's files are grouped with readable names (`version: 3`: settings.cson; what plays and its notes: current.mcscene),
   chains readable with JSFX sliders by name, plugins' states in `plugin-states`. Audio Units'
   changed parameters by name as `params` too. Open: restoring a backup on Linux (unpack by hand for now); unused files in `plugin-states` removed; the EQ's bands by
   frequency; hand edits while running take effect for what the app reads live, the rest at the

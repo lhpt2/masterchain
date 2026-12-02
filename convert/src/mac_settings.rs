@@ -3,10 +3,10 @@
 //!
 //! - version 1: `settings.cson` was a flat list of the app's internal keys;
 //! - version 2: grouped by subject with readable names, but all in `settings.cson`;
-//! - version 3: `settings.cson` (how MasterChain behaves) and `ui-state.cson` (tabs, markers);
-//!   what plays (routing, outputs, chains, mixes, windows) is `current.mcscene`, a scene the app
-//!   writes from the state it keeps itself – at its next launch, so it isn't made here; chains
-//!   readable: JSFX sliders as a list, plugins' opaque states as files in `plugin-states`.
+//! - version 3: `settings.cson` (how MasterChain behaves); everything else – what plays and what
+//!   the app notes beside it – is `current.mcscene`, a scene the app writes from the state it
+//!   keeps itself at its next launch, so it isn't made here; chains readable: JSFX sliders as a
+//!   list, plugins' opaque states as files in `plugin-states`.
 //!
 //! Scenes (`scenes/*.mcscene`) get readable chains too and their settings (`allSettings`) the
 //! version 3 layout. Copies of the old files are kept in `backup-settings`.
@@ -89,7 +89,6 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("startupStatesByDevice", Interface("launch_scene"), Plain, Settings),
     ("sceneFingerprintsByDevice", Interface("scene_fingerprint"), Plain, Ui),
     ("wasRunning", At("app.was_running"), Plain, Ui),
-    ("currentSceneDigest", At("app.current_scene_written"), Plain, Ui),
     ("channelNamesWritten", At("app.channel_names_written"), Plain, Ui),
     ("masterChainAddedDevices", At("app.masterchain_devices"), Plain, Ui),
     ("masterChainDeviceNames", At("app.masterchain_device_names"), Plain, Ui),
@@ -123,10 +122,8 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("inputMixes", At("mixer.mixes"), Chains, Current),
     ("sourceInputGains", At("mixer.input_gains_db"), Plain, Current),
     ("invertedSources", At("mixer.inverted_sources"), Plain, Current),
-    ("defaultMixID", At("mixer.default_mix"), Plain, Ui),
     ("newAppMixIDs", At("mixer.new_applications_to"), Plain, Current),
     ("dockedMixID", At("mixer.docked_mix"), Plain, Current),
-    ("mixerDocksDefaultMix", At("mixer.docks_default_mix"), Plain, Settings),
     ("mixerFaderShare", At("mixer.fader_share"), Plain, Settings),
     ("mixerShowsIdleDevices", At("mixer.show_idle_devices"), Plain, Settings),
     ("mixerShowsLoudness", At("mixer.show_loudness"), Plain, Settings),
@@ -551,15 +548,15 @@ fn convert_folder(folder: &Path) -> Result<Vec<String>, String> {
     if let Ok(text) = std::fs::read_to_string(&settings) {
         if let Some(texts) = convert_settings(&text, &chains)? {
             backup(&settings, &backups, &text)?;
-            // what plays: the app writes current.mcscene from its own state at its next launch
-            for (file, new) in File::ALL.iter().zip(texts).filter(|(f, _)| **f != Current) {
+            // the rest: the app writes current.mcscene from its own state at its next launch
+            for (file, new) in File::ALL.iter().zip(texts).filter(|(f, _)| **f == Settings) {
                 let path = folder.join(file.name());
                 if let Ok(old) = std::fs::read_to_string(&path) {
                     backup(&path, &backups, &old)?;
                 }
                 std::fs::write(&path, new).map_err(|e| format!("{}: {e}", file.name()))?;
             }
-            done.push("settings.cson → settings.cson, ui-state.cson (MasterChain writes current.mcscene at its next launch)".into());
+            done.push("settings.cson (MasterChain writes current.mcscene at its next launch)".into());
         }
     }
     let mut scenes: Vec<PathBuf> = std::fs::read_dir(folder.join("scenes"))

@@ -18,8 +18,10 @@ version uses too.
   interface by name and its channel – the same as Linux scenes), and on other hardware an output
   without an interface goes on the interface of that name; the rest is named for Settings →
   Audio. Scenes hold the mixer whole now: where new applications go, the docked mix and the
-  sources' polarity too (scenes of earlier versions leave them as they are). ui-state.cson keeps
-  only what doesn't sound: tabs, strip widths, the scene loaded, markers.
+  sources' polarity too (scenes of earlier versions leave them as they are). There is no
+  ui-state.cson: what MasterChain notes beside what plays (the mixer's layout and tab, the scene
+  loaded, markers) is current.mcscene's `state` block; saved scenes with their windows hold the
+  mixer's layout too. settings.cson is the only settings file.
 - One converter for files of earlier versions, a program of its own: `masterchain-convert`
   (`mac-settings`, `linux-settings`, `chains`, `presets`) – in the app bundle
   (`Contents/MacOS`), built with `make convert` or `cargo install --path convert`. It needs

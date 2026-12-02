@@ -96,6 +96,7 @@ extension RouterModel {
         state.channelNames = ChannelNaming.exported
         state.overview = currentOverviewData()
         state.outputs = outputHints()
+        state.state = SettingsFile.stateValues(layoutOnly: false)
         state.parts = ScenePart.allCases.filter { CurrentSceneFile.parts.contains($0) }.map(\.rawValue)
         let url = CurrentSceneFile.url
         let original = try? String(contentsOf: url, encoding: .utf8)

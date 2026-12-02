@@ -181,6 +181,8 @@ extension RouterModel {
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
         // where its outputs play, so other hardware finds them
         if choice.parts.contains(.outputs) { state.outputs = outputHints() }
+        // the mixer's layout with the windows
+        if choice.parts.contains(.windows) { state.state = SettingsFile.stateValues(layoutOnly: true) }
         // every other setting: with all parts, the scene is MasterChain's whole state
         if choice.parts.contains(.settings) { state.allSettings = SettingsFile.sceneSettings() }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
@@ -390,6 +392,7 @@ extension RouterModel {
             ChannelNaming.imported(names)
             refreshDevices()
         }
+        if parts.contains(.windows), let notes = state.state { SettingsFile.apply(state: notes) }
         if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
             for (pair, preset) in state.chains.prefix(chains.count).enumerated() {

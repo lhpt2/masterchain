@@ -2,12 +2,11 @@ import AppKit
 import Foundation
 import MasterChainCore
 
-/// MasterChain's settings and state as CSON files people can read and edit, in
-/// ~/Library/Application Support/MasterChain:
-/// - `settings.cson`: how MasterChain behaves (the settings window's, rules, remote control …);
-/// - `ui-state.cson`: what MasterChain notes for itself – tabs, strip widths, markers.
-/// What plays now (routing, volumes, chains, mixes, windows …) is `current.mcscene`, a scene
-/// (`CurrentSceneFile`); its values are kept in the working copy only.
+/// MasterChain's settings as a CSON file people can read and edit,
+/// ~/Library/Application Support/MasterChain/settings.cson: how MasterChain behaves (the settings
+/// window's, rules, remote control …). Everything else – what plays now and what MasterChain
+/// notes beside it (`SettingField.File.state`) – is `current.mcscene`, a scene
+/// (`CurrentSceneFile`); `stateValues` / `apply(state:)` hand the notes to it.
 /// Plugins' opaque states are files in `plugin-states`.
 ///
 /// The files are what counts: it is read at launch (before anything reads a setting), written a
@@ -53,6 +52,8 @@ enum SettingsFile {
     /// per-app choice under "AppleLanguages").
     private static func isOwn(_ key: String) -> Bool {
         if key == Keys.appleLanguages { return true }
+        // in the working copy only (current.mcscene's digest: it can't be in the file it digests)
+        if key == Keys.currentSceneDigest { return false }
         return !["NS", "Apple", "com.apple", "AK", "WebKit", "MSApp", "_", "NavPanel", "PKSecure"].contains { key.hasPrefix($0) }
             && key != jsonDataKey && key != base64DataKey
     }
@@ -62,7 +63,7 @@ enum SettingsFile {
     static let notSceneSettings: Set<String> = [
         // outputs, chains, mixer, capture, colors
         Keys.routes, Keys.volumes, Keys.effects, Keys.chainBypass, Keys.chainAutoGain, Keys.eqProfiles,
-        Keys.loadedChains, Keys.inputMixes, Keys.sourceInputGains, Keys.defaultMixID, Keys.newAppMixIDs,
+        Keys.loadedChains, Keys.inputMixes, Keys.sourceInputGains, Keys.newAppMixIDs,
         Keys.dockedMixID, Keys.capture, Keys.colorCodePairs, Keys.pairColors,
         // display, windows, overview, channel names
         WindowGlass.defaultsKey, PairWindowTint.minimalTitleBarsKey, GraphicsLoad.defaultsKey,
@@ -99,6 +100,27 @@ enum SettingsFile {
         if changed { write() }
         return changed
     }
+
+    /// What MasterChain notes beside what plays (`SettingField.File.state`), grouped as a
+    /// scene's `state` block holds it; `layoutOnly`: only the mixer's layout (for saved scenes).
+    static func stateValues(layoutOnly: Bool) -> [String: JSONValue] {
+        var own = ownValues().filter { fields[$0.key]?.file == .state }
+        if layoutOnly { own = own.filter { layoutKeys.contains($0.key) } }
+        var values = grouped(own, in: .state)
+        values[versionKey] = nil
+        return values.compactMapValues { JSONValue(plain: $0) }
+    }
+
+    /// A scene's `state` block taken over (what it has; the rest stays).
+    static func apply(state: [String: JSONValue]) {
+        applying = true
+        for (key, value) in flat(state.mapValues(\.plain), in: .state) { defaults.set(value, forKey: key) }
+        applying = false
+        onChange?()
+    }
+
+    /// The part of the state saved scenes hold (with their windows): the mixer's layout.
+    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerHiddenViews, Keys.mixerTab]
 
     private static let versionKey = "version"
     private static let interfacesKey = "interfaces"

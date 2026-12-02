@@ -244,17 +244,12 @@ final class MixerState {
         didSet { UserDefaults.standard.set(dockedMixID?.uuidString ?? "", forKey: Keys.dockedMixID) }
     }
 
-    /// Earlier versions had one mix for new applications (docked unless switched off).
-    private static var legacyNewAppMix: UUID? { UserDefaults.standard.string(forKey: Keys.defaultMixID).flatMap(UUID.init) }
-
     private static func storedNewAppMixes() -> [UUID] {
-        if let ids = UserDefaults.standard.stringArray(forKey: Keys.newAppMixIDs) { return ids.compactMap(UUID.init) }
-        return legacyNewAppMix.map { [$0] } ?? []
+        Stored.strings(Keys.newAppMixIDs).compactMap(UUID.init)
     }
 
     private static func storedDockedMix() -> UUID? {
-        if let id = UserDefaults.standard.string(forKey: Keys.dockedMixID) { return UUID(uuidString: id) }
-        return Stored.bool(Keys.mixerDocksDefaultMix, true) ? legacyNewAppMix : nil
+        UserDefaults.standard.string(forKey: Keys.dockedMixID).flatMap(UUID.init)
     }
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
     var mixerShowsLoudness: Bool = Stored.bool(Keys.mixerShowsLoudness, true) {
@@ -406,14 +401,13 @@ extension AudioState {
         .at(Keys.pairColors, "colors.chosen", in: .current),
         .perInterface(Keys.routes, "routing"),
         .perInterface(Keys.volumes, "outputs", .outputVolumes),
-        .perInterface(Keys.currentStates, "current_scene", in: .ui),
+        .perInterface(Keys.currentStates, "current_scene", in: .state),
         .perInterface(Keys.startupStates, "launch_scene", in: .settings),
-        .perInterface(Keys.sceneFingerprints, "scene_fingerprint", in: .ui),
-        .at(Keys.running, "app.was_running", in: .ui),
-        .at(Keys.currentSceneDigest, "app.current_scene_written", in: .ui),
-        .at(Keys.channelNamesWritten, "app.channel_names_written", in: .ui),
-        .at("masterChainAddedDevices", "app.masterchain_devices", in: .ui),
-        .at("masterChainDeviceNames", "app.masterchain_device_names", in: .ui),
+        .perInterface(Keys.sceneFingerprints, "scene_fingerprint", in: .state),
+        .at(Keys.running, "app.was_running", in: .state),
+        .at(Keys.channelNamesWritten, "app.channel_names_written", in: .state),
+        .at("masterChainAddedDevices", "app.masterchain_devices", in: .state),
+        .at("masterChainDeviceNames", "app.masterchain_device_names", in: .state),
     ]
 }
 
@@ -438,14 +432,14 @@ extension EffectState {
         .at(Keys.rackWindowsWithChains, "chains.save_single_view"),
         .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
         .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
-        .at(Keys.loadedChains, "chains.loaded", .json, in: .ui),
+        .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
         .perInterface(Keys.effects, "chains", .chains),
         .perInterface(Keys.chainBypass, "chain_bypass"),
         .perInterface(Keys.chainAutoGain, "auto_gain"),
         .perInterface(Keys.startupChains, "launch_chains", in: .settings),
-        .at(Keys.auCrashedAtQuit, "app.audio_unit_crashed_at_quit", in: .ui),
-        .at(Keys.auReadingStateAtQuit, "app.audio_unit_reading_at_quit", in: .ui),
-        .at(Keys.menuSelectedSlots, "app.menu_selected_effects", in: .ui),
+        .at(Keys.auCrashedAtQuit, "app.audio_unit_crashed_at_quit", in: .state),
+        .at(Keys.auReadingStateAtQuit, "app.audio_unit_reading_at_quit", in: .state),
+        .at(Keys.menuSelectedSlots, "app.menu_selected_effects", in: .state),
     ]
 }
 
@@ -454,17 +448,15 @@ extension MixerState {
         .at(Keys.inputMixes, "mixer.mixes", .chains, in: .current),
         .at(Keys.sourceInputGains, "mixer.input_gains_db", in: .current),
         .at(Keys.invertedSources, "mixer.inverted_sources", in: .current),
-        .at(Keys.defaultMixID, "mixer.default_mix", in: .ui),
         .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .current),
         .at(Keys.dockedMixID, "mixer.docked_mix", in: .current),
-        .at(Keys.mixerDocksDefaultMix, "mixer.docks_default_mix"),
         .at(Keys.mixerFaderShare, "mixer.fader_share"),
         .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
-        .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .ui),
-        .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .ui),
-        .at(Keys.mixerTab, "mixer.tab", in: .ui),
+        .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
+        .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .state),
+        .at(Keys.mixerTab, "mixer.tab", in: .state),
         .at(Keys.appRules, "rules", .json),
     ]
 }

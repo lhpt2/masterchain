@@ -22,6 +22,8 @@ enum CurrentSceneFile {
 
     fileprivate(set) static weak var model: RouterModel?
     fileprivate static var lastWritten = ""
+    /// A digest of the scene as last written (before it is turned into text).
+    fileprivate static var lastSnapshot: String?
     fileprivate static var pending: DispatchWorkItem?
     fileprivate static var watcher: DispatchSourceFileSystemObject?
     /// Loading it: what that changes isn't written back meanwhile.
@@ -103,6 +105,13 @@ extension RouterModel {
         state.state = SettingsFile.stateValues(layoutOnly: false)
         state.parts = ScenePart.allCases.filter { CurrentSceneFile.parts.contains($0) }.map(\.rawValue)
         let url = CurrentSceneFile.url
+        // Nothing changed since the last write (the setup is written a second after each change
+        // of any setting, most of them don't touch it): no file work at all.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let snapshot = (try? encoder.encode(state)).map { CurrentSceneFile.digest(String(decoding: $0, as: UTF8.self)) }
+        if let snapshot, snapshot == CurrentSceneFile.lastSnapshot, FileManager.default.fileExists(atPath: url.path) { return }
+        CurrentSceneFile.lastSnapshot = snapshot
         let original = try? String(contentsOf: url, encoding: .utf8)
         guard let data = try? state.readableFileData(updating: original) else { return }
         let text = String(decoding: data, as: UTF8.self)

@@ -293,6 +293,9 @@ struct RemoteSettings: View {
 
     private func apply() { model.remoteControl?.configure() }
 
+    /// What a controller can be learned onto.
+    private var learnable: [(title: String, address: String)] { model.remoteControl?.learnableAddresses() ?? [] }
+
     var body: some View {
         Section {
             Toggle("Receive OSC", isOn: $oscEnabled)
@@ -334,7 +337,9 @@ struct RemoteSettings: View {
                 HStack {
                     Picker("Learn a control", selection: $learnAddress) {
                         Text("Choose what it moves").tag("")
-                        ForEach(model.remoteControl?.learnableAddresses() ?? [], id: \.address) { Text($0.title).tag($0.address) }
+                        ForEach(learnable, id: \.address) { control in
+                            Text(control.title).tag(control.address)
+                        }
                     }
                     Button(learning ? "Move a control…" : "Learn") {
                         learning.toggle()

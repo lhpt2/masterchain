@@ -88,11 +88,7 @@ struct AudioGraphView: View {
                 .padding(20)
                 .backgroundPreferenceValue(NodeBoundsKey.self) { anchors in
                     GeometryReader { geo in
-                        ForEach(Array(edges), id: \.self) { edge in
-                            if let from = anchors[edge.from], let to = anchors[edge.to] {
-                                connection(from: geo[from], to: geo[to], color: edge.colorKey.flatMap { model.pairColor($0) })
-                            }
-                        }
+                        connections(of: Array(edges), anchors: anchors, in: geo)
                     }
                 }
                 .fixedSize()
@@ -130,6 +126,17 @@ struct AudioGraphView: View {
             content()
         }
         .frame(width: 200, alignment: .leading)
+    }
+
+    /// The curves between the nodes (a function of its own: inside the preference closure the
+    /// compiler took too long over it).
+    private func connections(of edges: [GraphEdge], anchors: [String: Anchor<CGRect>], in geo: GeometryProxy) -> some View {
+        ForEach(edges, id: \.self) { (edge: GraphEdge) in
+            let color: Color? = edge.colorKey.flatMap { model.pairColor($0) }
+            if let from = anchors[edge.from], let to = anchors[edge.to] {
+                connection(from: geo[from], to: geo[to], color: color)
+            }
+        }
     }
 
     /// A curve from a node's right edge to another's left edge.

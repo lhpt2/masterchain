@@ -14,6 +14,15 @@ struct GeneralSettings: View {
     /// The language MasterChain runs in now (a change takes effect at the next launch).
     private static let launchedLanguage = AppLanguage.current
 
+    /// The Dock's quit behavior as a binding (it is kept in the defaults; a change bumps the view).
+    private var dockQuitChoice: Binding<DockQuitBehavior> {
+        Binding(get: { _ = dockQuitRevision; return DockQuitBehavior.current },
+                set: { (choice: DockQuitBehavior) in
+                    DockQuitBehavior.current = choice
+                    dockQuitRevision += 1
+                })
+    }
+
     var body: some View {
         Section("General") {
             Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
@@ -21,8 +30,7 @@ struct GeneralSettings: View {
             Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model.audioState).volumeKeysChangeIdleOutputs)
                 .disabled(!model.volumeKeysEnabled)
                 .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
-            Picker("Quit in the Dock", selection: Binding(get: { _ = dockQuitRevision; return DockQuitBehavior.current },
-                                                            set: { DockQuitBehavior.current = $0; dockQuitRevision += 1 })) {
+            Picker("Quit in the Dock", selection: dockQuitChoice) {
                 ForEach(DockQuitBehavior.allCases) { Text($0.title).tag($0) }
             }
             .help("What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits")

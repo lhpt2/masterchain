@@ -157,7 +157,7 @@ struct VerticalFader: View {
                     .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
                     if case .knob(let startDB, _, _, _) = drag {
-                        Text(Self.valueText(db, range: range) + " dB  Δ " + Self.changeText(from: startDB, to: db, range: range) + " dB")
+                        Text(Self.dragReadout(db, from: startDB, range: range))
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
                             .padding(.horizontal, 3)
@@ -253,6 +253,14 @@ struct VerticalFader: View {
         return String(format: "%+.1f", db - start)
     }
 
+
+    /// While dragged: the value and how much it changed (in steps: one expression of plain
+    /// strings took the compiler too long).
+    static func dragReadout(_ db: Double, from startDB: Double, range: ClosedRange<Double>) -> String {
+        let value: String = valueText(db, range: range)
+        let change: String = changeText(from: startDB, to: db, range: range)
+        return "\(value) dB  Δ \(change) dB"
+    }
     /// The value as in the tooltip: "-∞" at the bottom, else with one decimal and its sign.
     static func valueText(_ db: Double, range: ClosedRange<Double>) -> String {
         db <= range.lowerBound ? "-∞" : String(format: "%+.1f", db)

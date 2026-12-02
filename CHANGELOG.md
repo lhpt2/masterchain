@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio → MasterChain devices: whether the standard devices (MasterChain Tab 1, 2 …) are
+  made by default – at launch, and when the setting changes – and how many (1–16, four by
+  default). Off: none are made or asked for, devices can still be added by hand. In the file:
+  `audio.master_chain_devices.create_by_default` and `.count`.
 - `cson_edit` comes from crates.io (0.1); the vendored copy in `ThirdParty/cson_edit` and the
   patch for the private repository are gone.
 - The files are written sparingly: settings.cson five seconds after a change, current.mcscene at

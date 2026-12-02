@@ -12,6 +12,7 @@ pub mod jsfx;
 pub mod json;
 pub mod loudness;
 pub mod osc;
+pub mod plugin_formats;
 pub mod routing;
 pub mod reaper;
 pub mod reaper_presets;

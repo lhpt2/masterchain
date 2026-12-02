@@ -346,6 +346,14 @@ void mc_control_set_bindings(McControl *control, const char *text);
 char *mc_control_learned(McControl *control);
 void mc_control_forget(McControl *control, size_t index);
 
+/* The same plugin in another format (Audio Unit <-> CLAP). Binary states cross as base64 text;
+   the returned strings are freed with mc_string_free (NULL: none). */
+bool mc_plugin_is_same(const char *name, const char *vendor, const char *clap_name, const char *clap_vendor, const char *clap_id);
+char *mc_plugin_clap_state_from_au(const char *state);
+char *mc_plugin_au_state_from_clap(const char *state, uint32_t type, uint32_t subtype, uint32_t manufacturer, const char *name);
+/* source, target: JSON lists of {name, min, max, value}; returns a JSON object, target index -> value. */
+char *mc_plugin_transfer(const char *source, const char *target);
+
 /* Effect chains readable in files (JSFX sliders and CLAP values as lists with names, plugins'
    states as files in <base>/plugin-states) and back. `value` is JSON (a scene, a chain, anything with
    chains in it); `names` JSON with "jsfxFolders" and the "clap" effects' parameter names, or NULL.

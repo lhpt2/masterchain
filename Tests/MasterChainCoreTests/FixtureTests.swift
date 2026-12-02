@@ -52,6 +52,22 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(try MasterChainScene.decode(scene.encoded()), scene)
     }
 
+    func testCurrentScene() throws {
+        // The macOS app's current setup as a scene (the Rust side reads the same file).
+        let scene = try MasterChainScene.decode(fixture("Current.mcscene"))
+        XCTAssertEqual(scene.outputs?.count, 2)
+        XCTAssertEqual(scene.outputs?[1], MasterChainScene.OutputHint(device: "Scarlett 4i4 USB", channel: 2,
+                                                                      uid: "AppleUSBAudioEngine:Focusrite:Scarlett:1"))
+        XCTAssertEqual(scene.launch, MasterChainScene.Launch(scene: "Live.mcscene", chains: ["0": "Vocal.RfxChain"]))
+        XCTAssertEqual(scene.state?["app"]?.plain as? [String: String], ["current_scene": "Live"])
+        let mixer = try XCTUnwrap(scene.mixer)
+        XCTAssertEqual(mixer.newApplicationsTo?.count, 1)
+        XCTAssertEqual(mixer.dockedMix, mixer.mixes[0].id.uuidString)
+        XCTAssertEqual(mixer.invertedSources, ["input:0"])
+        XCTAssertTrue(scene.savedParts.contains(.outputs) && scene.savedParts.contains(.launch) == true)
+        XCTAssertEqual(try MasterChainScene.decode(scene.encoded()), scene)
+    }
+
     func testChain() throws {
         // A REAPER FX chain as MasterChain writes it (REAPER reads it too).
         let read = try XCTUnwrap(Reaper.chain(fromRfx: String(decoding: fixture("Vocal.RfxChain"), as: UTF8.self), name: "Vocal"))

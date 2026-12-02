@@ -71,6 +71,27 @@ fn scene() {
 }
 
 #[test]
+fn current_scene() {
+    // The macOS app's current setup: its newer blocks (where the outputs played, what it notes,
+    // what it starts with) stay when this side writes the scene back.
+    let text = fixture("Current.mcscene");
+    let scene: Scene = json::from_str(&text).unwrap();
+    assert_eq!(scene.name, "Current");
+    assert_eq!(scene.outputs.len(), 2);
+    assert_eq!((scene.outputs[1].device.as_str(), scene.outputs[1].channel), ("Scarlett 4i4 USB", 2));
+    assert!(scene.launch.is_some() && scene.state.is_some());
+    // the mixer, as the REAPER export reads it, with its extras ignored
+    let mixer: masterchain_core::reaper::Mixer = scene.mixer.as_ref().unwrap().decode().unwrap();
+    assert_eq!(mixer.mixes[0].sources[0].kind.key(), "app:com.apple.Music");
+    assert_eq!(mixer.mixes[0].volume_db, -3.0);
+    let written = json::update(&text, &scene).unwrap();
+    for kept in ["launch", "Vocal.RfxChain", "strip_widths", "newApplicationsTo", "dockedMix", "invertedSources"] {
+        assert!(written.contains(kept), "{kept} lost:\n{written}");
+    }
+    assert_eq!(json::from_str::<Scene>(&written).unwrap(), scene);
+}
+
+#[test]
 fn chain() {
     // A REAPER FX chain as MasterChain writes it: all of the chain, REAPER reads it too.
     let text = fixture("Vocal.RfxChain");

@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- The files are written sparingly: settings.cson five seconds after a change, current.mcscene at
+  most every 30 seconds while things change (and only when its content changed), both at once
+  when MasterChain quits or goes to the background – so a fader drag doesn't rewrite files on
+  the SSD all the time.
 - Scenes can hold what MasterChain starts with – the scene loaded at launch and the chains the
   pairs load (`launch`, a part in the save dialog, off by default; applied when parts are chosen
   at load, never by a plain load). The launch choices are one setting now (`launch.scene`,

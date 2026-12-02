@@ -346,11 +346,11 @@ enum SettingsFile {
                     write()
                     return
                 }
-                // a moment after the last change (not at every step of a drag)
+                // a few seconds after the last change (not at every step of a drag; quitting writes at once)
                 pending?.cancel()
                 let item = DispatchWorkItem { MainActor.assumeIsolated { write() } }
                 pending = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: item)
             }
         }
         quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in

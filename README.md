@@ -321,7 +321,7 @@ Alfred.
 ### Settings and state files
 
 In `~/Library/Application Support/MasterChain`, CSON files to read and edit by hand – read at
-launch, written a moment after each change (updated in place, so your comments and layout stay),
+launch, written a few seconds after a change of a setting and at most every 30 seconds for the current scene, at once when MasterChain quits or goes to the background (updated in place, so your comments and layout stay),
 read again when you save one in an editor (what MasterChain reads live takes effect at once, the
 rest at the next launch):
 

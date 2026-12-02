@@ -6,7 +6,7 @@ import MasterChainCore
 /// What plays now as a scene: ~/Library/Application Support/MasterChain/current.mcscene – the
 /// outputs' routing and volumes, the chains, the mixer, the colors, windows, overview and channel
 /// names, like a scene saved with those parts (the settings are settings.cson's, the display
-/// settings too). Written a moment after each change; read at launch and when it is changed from
+/// settings too). Written sparingly (at most every `delay` seconds while things change, at once at quit and when MasterChain goes to the background); read at launch and when it is changed from
 /// outside (an editor) – then loaded like a scene. A double-click in the Finder opens it in
 /// MasterChain like any scene.
 ///
@@ -40,19 +40,38 @@ enum CurrentSceneFile {
         SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Writes a moment after the last change (not at every step of a drag).
+    /// How long changes are collected before the setup is written: the file isn't rewritten at every
+    /// step (a fader drag, a plugin's state), and the disk is spared. What is pending is written at
+    /// once when MasterChain quits or goes to the background (`flush`).
+    static let delay: TimeInterval = 30
+
+    /// Notes that the setup changed: written after `delay` (not postponed by further changes – a
+    /// steady stream of them still gets written every `delay`).
     static func scheduleWrite() {
-        guard !loading, !stopped, model != nil else { return }
-        pending?.cancel()
-        let item = DispatchWorkItem { MainActor.assumeIsolated { model?.writeCurrentScene() } }
+        guard !loading, !stopped, model != nil, pending == nil else { return }
+        let item = DispatchWorkItem {
+            MainActor.assumeIsolated {
+                pending = nil
+                model?.writeCurrentScene()
+            }
+        }
         pending = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    /// Writes what is pending now.
+    static func flush() {
+        guard let item = pending else { return }
+        item.cancel()
+        pending = nil
+        model?.writeCurrentScene()
     }
 
     /// From now on nothing is written (a backup restored: MasterChain restarts with its files).
     static func stop() {
         stopped = true
         pending?.cancel()
+        pending = nil
         watcher?.cancel()
     }
 
@@ -92,6 +111,12 @@ extension RouterModel {
         // What changes the state is kept in the settings' working copy: every change there
         // schedules a write (debounced).
         SettingsFile.onChange = { CurrentSceneFile.scheduleWrite() }
+        // Quitting, or going to the background: what is pending is written now.
+        for name in [NSApplication.willTerminateNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { CurrentSceneFile.flush() }
+            }
+        }
     }
 
     /// Writes current.mcscene (only what changed; comments and layout stay).
@@ -105,7 +130,7 @@ extension RouterModel {
         state.state = SettingsFile.stateValues(layoutOnly: false)
         state.parts = ScenePart.allCases.filter { CurrentSceneFile.parts.contains($0) }.map(\.rawValue)
         let url = CurrentSceneFile.url
-        // Nothing changed since the last write (the setup is written a second after each change
+        // Nothing changed since the last write (the setup is written some time after each change
         // of any setting, most of them don't touch it): no file work at all.
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

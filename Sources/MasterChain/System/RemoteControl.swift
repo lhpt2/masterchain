@@ -425,9 +425,6 @@ final class RemoteControl {
         }
     }
 
-    /// Everything sent again (a controller connected, a page changed).
-    func resend() { sendAll = true }
-
     // MARK: MIDI
 
     /// The MIDI sources and destinations by name.

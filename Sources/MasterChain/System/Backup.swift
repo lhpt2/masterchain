@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Foundation
 import MasterChainCore
 import UniformTypeIdentifiers
@@ -146,11 +145,7 @@ enum Backup {
                 manifest.missing.append("Audio Unit \(name): runs on macOS only")
                 continue
             }
-            let found = AVAudioUnitComponentManager.shared().components(passingTest: { c, _ in
-                let d = c.audioComponentDescription
-                return d.componentType == unit.type && d.componentSubType == unit.subtype && d.componentManufacturer == unit.manufacturer
-            }).first
-            guard let bundle = found?.componentURL.flatMap(componentBundle) else {
+            guard let bundle = componentBundle(of: unit) else {
                 manifest.missing.append("Audio Unit \(name): part of an app (AUv3) or not installed – install it on the other Mac")
                 continue
             }
@@ -194,13 +189,33 @@ enum Backup {
         return manifest
     }
 
-    /// The `.component` bundle a component's URL is in.
-    private static func componentBundle(_ url: URL) -> URL? {
-        var candidate = url
-        while candidate.path != "/" {
-            if candidate.pathExtension == "component" { return candidate }
-            candidate.deleteLastPathComponent()
+    /// The `.component` bundle of an Audio Unit (AUv2), found by its component codes in the bundles'
+    /// Info.plist – in the usual folders and the ones added in the settings. Nil for one that
+    /// comes with an app (AUv3) or isn't installed.
+    private static func componentBundle(of unit: AUComponent) -> URL? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Audio/Plug-Ins/Components").path
+        let folders = [home, "/Library/Audio/Plug-Ins/Components"] + Stored.strings(Keys.auFolders)
+        for folder in folders {
+            for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix(".component") {
+                let bundle = URL(fileURLWithPath: folder).appendingPathComponent(name)
+                guard let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
+                      let components = info["AudioComponents"] as? [[String: Any]] else { continue }
+                if components.contains(where: { matches($0, unit) }) { return bundle }
+            }
         }
+        return nil
+    }
+
+    /// Whether an entry of a bundle's `AudioComponents` is this component (its codes are four
+    /// characters each).
+    private static func matches(_ entry: [String: Any], _ unit: AUComponent) -> Bool {
+        func code(_ key: String) -> UInt32? {
+            guard let text = entry[key] as? String, text.utf8.count == 4 else { return nil }
+            return text.utf8.reduce(0) { $0 << 8 | UInt32($1) }
+        }
+        return code("type") == unit.type && code("subtype") == unit.subtype && code("manufacturer") == unit.manufacturer
+    }
         return nil
     }
 

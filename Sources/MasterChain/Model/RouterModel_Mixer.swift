@@ -419,48 +419,6 @@ extension RouterModel {
         return done
     }
 
-    /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
-    func mixMeters(_ index: Int) -> (left: Float, right: Float) {
-        falling(router.takeMixMeters(index), key: "mix-\(index)")
-    }
-
-    /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
-    /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
-    func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
-        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else { return (0, 0) }
-        // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
-        let key = source.chainKey
-        let now = Date()
-        let peaks: (left: Float, right: Float)
-        if let cached = sourcePeaks[key], now.timeIntervalSince(cached.time) < 0.02 {
-            peaks = (cached.left, cached.right)
-        } else {
-            peaks = router.takeSourceMeters(index)
-            sourcePeaks[key] = (peaks.left, peaks.right, now)
-        }
-        return falling(peaks, key: "source-\(mix)-\(key)")
-    }
-
-    /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
-    /// An output pair's RMS level (left, right; linear).
-    func outputRMS(_ pair: Int) -> (left: Float, right: Float) {
-        let rms = router.channelRMS()
-        let left = 2 * pair < rms.count ? rms[2 * pair] : 0
-        let right = 2 * pair + 1 < rms.count ? rms[2 * pair + 1] : left
-        return (left, right)
-    }
-
-    func outputMeters(_ pair: Int) -> (left: Float, right: Float) {
-        let now = Date()
-        if now.timeIntervalSince(channelPeaks.time) > 0.015 {
-            channelPeaks = (router.takeChannelMeters(), now)
-        }
-        let peaks = channelPeaks.peaks
-        let left = 2 * pair < peaks.count ? peaks[2 * pair] : 0
-        let right = 2 * pair + 1 < peaks.count ? peaks[2 * pair + 1] : left
-        return falling((left, right), key: "out-\(pair)")
-    }
-
     /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes);
     /// the stereo mix too.
     func moveMix(_ id: UUID, by step: Int) {
@@ -470,15 +428,6 @@ extension RouterModel {
     /// A mix put before another one (nil: at the end).
     func moveMix(_ id: UUID, before other: UUID?) {
         if let ids = inputMixes.order(moving: id, before: other) { setMixerOrder(ids) }
-    }
-
-    func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
-        let now = Date()
-        let last = mixMeterLevels[key] ?? (0, 0, now)
-        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
-        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
-        mixMeterLevels[key] = (levels.left, levels.right, now)
-        return levels
     }
 
     /// Applications that are running now and can be added to a mix (regular apps, not
@@ -506,73 +455,6 @@ extension RouterModel {
         return NSWorkspace.shared.icon(forFile: url.path)
     }
 
-    /// Makes the MasterChain audioState.devices other applications (browser tabs) can play to, on the
-    /// selected interface.
-    func createMasterChainDevices() {
-        guard let interface = selectedDevice?.uid else {
-            audioState.errorMessage = String(localized: "Please select an output device.")
-            return
-        }
-        // The interface behind MasterChain's outputs (their clock interface).
-        let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
-        if let error = MasterChainDevices.create(on: hardware) { audioState.errorMessage = error }
-        refreshDevices()
-    }
-
-    /// Removes the MasterChain audioState.devices and makes them anew on the selected interface (same
-    /// UIDs and names): for a device that misbehaves. Applications playing to them stop.
-    func recreateMasterChainDevices() {
-        MasterChainDevices.remove()
-        createMasterChainDevices()
-        if audioState.isRunning, InputMixStorage.captures(engineMixes).contains(where: { $0.hasPrefix("device:") }) {
-            scheduleRestart(reason: "MasterChain devices made anew")
-        }
-    }
-
-    /// Adds a MasterChain device to the standard ones (Tab 5, 6, …), on the selected interface.
-    func addMasterChainDevice() {
-        guard let interface = selectedDevice?.uid else {
-            audioState.errorMessage = String(localized: "Please select an output device.")
-            return
-        }
-        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { audioState.errorMessage = error }
-        refreshDevices()
-    }
-
-    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
-    /// that UID is there again).
-    func removeMasterChainDevice(_ uid: String) {
-        MasterChainDevices.removeAdded(uid)
-        refreshDevices()
-        if audioState.isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
-            scheduleRestart(reason: "MasterChain device removed")
-        }
-    }
-
-    /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
-    func renameMasterChainDevice(_ uid: String, to name: String) {
-        let result = MasterChainDevices.rename(uid, to: name)
-        if let error = result.error { audioState.errorMessage = error }
-        let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
-        func renamed(_ mix: InputMix) -> InputMix {
-            var mix = mix
-            for index in mix.sources.indices {
-                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
-                    mix.sources[index].kind = .device(uid: uid, name: newName)
-                }
-            }
-            return mix
-        }
-        inputMixes = inputMixes.map(renamed)
-        refreshDevices()
-        // Renamed in place: nothing else changes. Made anew (another device for Core Audio,
-        // the same UID): its taps take it again live – audio is set up anew only if Core Audio
-        // doesn't take that.
-        if result.madeAnew, audioState.isRunning, !router.retapDevice(uid) {
-            scheduleRestart(reason: "MasterChain device renamed")
-        }
-    }
-
     /// Diagnosis: a capture's level after its chain (left, right; linear).
     func captureLevel(_ key: String) -> (Float, Float) {
         guard let source = mixSources.first(where: { $0.kind.key == key }) else { return (0, 0) }
@@ -585,34 +467,6 @@ extension RouterModel {
     func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
                                 layoutVerified: Bool?) {
         router.captureDiagnosis()
-    }
-
-    /// A fader's height in a panel of this height at this share (at least 120 points).
-    static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
-        let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
-        // Low panels (the overview's mixer) get short faders rather than strips cut at the bottom.
-        return max(40, panel * CGFloat(share) - faderControlsHeight)
-    }
-
-    /// The share that gives a fader this height in a panel of this height.
-    static func mixerFaderShare(height: CGFloat, panel: CGFloat) -> Double {
-        guard panel > 0 else { return defaultMixerFaderShare }
-        let share = Double((height + faderControlsHeight) / panel)
-        return min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)
-    }
-
-    /// A strip's width: the one it was given, or `default`.
-    func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
-        mixerState.mixerStripWidths[key].map { CGFloat($0) } ?? width
-    }
-
-    /// A strip's width (nil: its usual one).
-    func setMixerStripWidth(_ width: Double?, for key: String) {
-        mixerState.mixerStripWidths[key] = width
-    }
-
-    func resetMixerStripWidths() {
-        mixerState.mixerStripWidths = [:]
     }
 
     /// An effect whose latency changed since: its dry signal follows at once – after a chain
@@ -634,89 +488,6 @@ extension RouterModel {
             if before == 0, latency > 0 { rebuild = true }
         }
         if rebuild { pushEffects() }
-    }
-
-    /// Every plugin view in the mixer shown again.
-    func resetMixerViews() {
-        mixerState.mixerHiddenViews = []
-    }
-
-    /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
-    func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
-        !mixerState.mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
-    }
-
-    func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
-        let key = "\(strip.uuidString)/\(slotID.uuidString)"
-        if shown { mixerState.mixerHiddenViews.remove(key) } else { mixerState.mixerHiddenViews.insert(key) }
-    }
-
-    /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
-    /// graphics, an Audio Unit's interface (not with "Reduce graphics load").
-    func hasMixerView(_ slot: EffectSlot) -> Bool {
-        switch slot.kind {
-        case .eq(let profileID): return eqProfile(profileID) != nil
-        case .jsfx:
-            #if JSFX_GRAPHICS
-            return jsfxInfo(slot.id)?.hasGraphics == true
-            #else
-            return false
-            #endif
-        case .audioUnit:
-            #if AUDIO_UNITS
-            return audioUnit(slot.id) != nil && !viewState.reduceGraphics
-            #else
-            return false
-            #endif
-        case .clap:
-            return clapHasWindow(slot.id) && !viewState.reduceGraphics
-        }
-    }
-
-    /// Columns of plugins with their graphics on top, the mixer below.
-    func showOverview() {
-        overviewWindow.show(model: self)
-    }
-
-    /// The overview as an overlay over everything (like Spotlight), or hidden again.
-    func toggleOverviewOverlay() {
-        overviewWindow.toggleOverlay(model: self)
-    }
-
-    func updateOverviewHotKey() {
-        overviewHotKey?.unregister()
-        overviewHotKey = nil
-        guard overviewHotKeyEnabled else { return }
-        overviewHotKey = GlobalHotKey(keyCode: overviewShortcut.keyCode, modifiers: overviewShortcut.carbonModifiers) { [weak self] in
-            self?.toggleOverviewOverlay()
-        }
-    }
-
-    func showRules() {
-        showMixer(.rules)
-    }
-
-    /// The mixer window, showing `tab` (else what it showed last).
-    /// The mixer window, showing `tab` (each view's button opens its own).
-    func showMixer(_ tab: MixerTab = .mixer) {
-        mixerState.mixerTab = tab
-        mixerState.mixerFitRequest += 1
-        mixerWindow.show(model: self)
-    }
-
-    /// All settings in one window, by category.
-    func showSettings() {
-        settingsWindow.show(model: self)
-    }
-
-    /// The routing as a matrix (as in REAPER): sources down, output channels across.
-    func showRoutingMatrix() {
-        showMixer(.matrix)
-    }
-
-    /// The audio flow as a graph: sources → mixes → outputs, to reroute by dragging.
-    func showGraph() {
-        showMixer(.graph)
     }
 
     /// Current input and output peak levels (linear) of a running effect.

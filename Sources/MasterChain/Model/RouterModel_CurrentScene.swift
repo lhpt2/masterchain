@@ -114,7 +114,10 @@ extension RouterModel {
         // Quitting, or going to the background: what is pending is written now.
         for name in [NSApplication.willTerminateNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { CurrentSceneFile.flush() }
+                MainActor.assumeIsolated {
+                    SettingsFile.flush()
+                    CurrentSceneFile.flush()
+                }
             }
         }
     }

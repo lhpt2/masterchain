@@ -16,6 +16,8 @@ final class SettingsWindow: AppWindow {
     override func windowWillClose(_ notification: Notification) {
         // Channel and interface changes of the combination: applied now, in one go.
         model?.applyEditedInterfaceCombination()
+        // The settings are written now (and the setup with them): closing is a good moment.
+        SettingsFile.flush()
         super.windowWillClose(notification)
     }
 }

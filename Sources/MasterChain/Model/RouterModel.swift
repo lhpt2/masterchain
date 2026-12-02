@@ -53,33 +53,6 @@ final class RouterModel {
     /// How things are shown: windows, overview, racks, display settings.
     let viewState = ViewState()
 
-    var selectedUID: String {
-        get { audioState.selectedUID }
-        set {
-            saveEffectsNow()
-            audioState.selectedUID = newValue
-            defaults.set(audioState.selectedUID, forKey: Keys.device)
-            loadRoutes()
-            loadVolumes()
-            loadEffects()
-            if audioState.isRunning { start() }
-        }
-    }
-
-    /// Whose output MasterChain captures as the stereo mix: empty for the system output (it
-    /// follows System Settings → Sound), or a device's UID – e.g. BlackHole, so only the apps
-    /// playing there go through MasterChain. A device that isn't there: the system output.
-    var captureUID: String {
-        get { audioState.captureUID }
-        set {
-            let oldValue = audioState.captureUID
-            audioState.captureUID = newValue
-            guard audioState.captureUID != oldValue else { return }
-            defaults.set(audioState.captureUID, forKey: Keys.capture)
-            if audioState.isRunning { start() }
-        }
-    }
-
     /// `captureUID` for "all applications on every interface": a tap of everything that plays,
     /// whatever device it plays to.
     static let captureAllDevices = "*all*"
@@ -100,93 +73,6 @@ final class RouterModel {
         audioState.systemOutputUID.flatMap { uid in audioState.devices.first { $0.uid == uid }?.name }
     }
 
-    /// Source per output channel of the selected device (index 0 = output 1).
-    /// Saved per device, so every audio interface keeps its own routing.
-    var routes: [ChannelSource] {
-        get { audioState.routes }
-        set {
-            audioState.routes = newValue
-            router.setRoutes(audioState.routes)
-            store(RoutingStorage.encode(audioState.routes), Keys.routes)
-        }
-    }
-
-
-    /// Volume per output pair of the selected device (index 0 = 1/2). Saved per device.
-    var pairVolumes: [PairVolume] {
-        get { audioState.pairVolumes }
-        set {
-            audioState.pairVolumes = newValue
-            router.setChannelGains(Volume.channelGains(audioState.pairVolumes, channelCount: channelCount))
-            router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
-            if let data = Volume.encode(audioState.pairVolumes) { store(data, Keys.volumes) }
-        }
-    }
-
-    /// The settings of every EQ in all chains (of all audioState.devices), each stored under its slot's ID.
-    /// (Called profiles for historical reasons: EQs used to share named profiles.)
-    var eqProfiles: [EQProfile] {
-        get { effectState.eqProfiles }
-        set {
-            effectState.eqProfiles = newValue
-            scheduleEQSave()
-            effectsChanged()
-        }
-    }
-
-    /// Whole chain bypassed per output pair (the effects keep their own on/off state). Saved per device.
-    var chainBypassed: [Bool] {
-        get { effectState.chainBypassed }
-        set {
-            effectState.chainBypassed = newValue
-            pushEffects()
-            store(effectState.chainBypassed, Keys.chainBypass)
-        }
-    }
-
-    /// Automatic gain compensation for the whole chain, per output pair. Saved per device.
-    var chainAutoGain: [Bool] {
-        get { effectState.chainAutoGain }
-        set {
-            effectState.chainAutoGain = newValue
-            pushAutoGain()
-            store(effectState.chainAutoGain, Keys.chainAutoGain)
-        }
-    }
-
-    /// Effect chain per output pair of the selected device (index 0 = 1/2). Saved per device.
-    var pairEffects: [[EffectSlot]] {
-        get { effectState.pairEffects }
-        set {
-            effectState.pairEffects = newValue
-            // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
-            if !capturingStates { effectsChanged() }
-            scheduleEffectsSave()
-        }
-    }
-
-    /// The input mixes (Mixer window): applications and inputs, on output pairs or as a
-    /// routing source. Saved for all interfaces.
-    var inputMixes: [InputMix] {
-        get { mixerState.inputMixes }
-        set {
-            mixerState.inputMixes = newValue
-            mixesChanged()
-        }
-    }
-
-    /// The mixes as the engine runs them.
-    /// The mixes as the engine runs them: without sources that would feed MasterChain back into
-    /// itself (see `feedbackInputs`).
-    var engineMixes: [InputMix] {
-        let blocked = feedbackInputs
-        guard !blocked.isEmpty else { return inputMixes }
-        return inputMixes.map { mix in
-            var mix = mix
-            mix.sources.removeAll { Self.source($0.kind, uses: blocked) }
-            return mix
-        }
-    }
 
     /// Input channels that would feed MasterChain back into itself: a loopback device's
     /// inputs while MasterChain plays on that device too. Worked out when the mixes or the
@@ -223,77 +109,8 @@ final class RouterModel {
         mixesChanged()
     }
 
-    func mixesChanged() {
-        refreshFeedbackInputs()
-        guard !changingMixes else { return }
-        // Everything else plays in a mix, whatever changed (a mix removed).
-        ensureEverythingElse()
-        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
-            scheduleRestart(reason: "applications of the input mixes")
-        }
-        router.setMixes(engineMixes)
-        // Left out: said once (until it is fixed).
-        // Sources that would feed back stay silent (`engineMixes`); the input matrix marks them.
-        // Only a change of the sources (whose chains run) rebuilds the chains, not every
-        // volume step.
-        let sources = mixSources
-        // The mixes' chains are addressed by the mixes' order.
-        let mixIDs = inputMixes.map(\.id)
-        if sources != pushedSources || mixIDs != pushedMixIDs {
-            pushedSources = sources
-            pushedMixIDs = mixIDs
-            pushAutoGain()
-            if !capturingStates { pushEffects() }
-        }
-        scheduleMixesSave()
-    }
-
-    /// Per mix source (by chain key): its input gain in dB, before its effect chain.
-    var sourceInputGains: [String: Double] {
-        get { mixerState.sourceInputGains }
-        set {
-            mixerState.sourceInputGains = newValue
-            pushSourceInputGains()
-            defaults.set(mixerState.sourceInputGains, forKey: Keys.sourceInputGains)
-        }
-    }
-
-    /// Safety mute: an output pair whose level goes above the limit goes silent at once (feedback,
-    /// a plugin gone wild), until it is let play again (REAPER does that too).
-    var safetyMute: Bool {
-        get { audioState.safetyMute }
-        set {
-            audioState.safetyMute = newValue
-            defaults.set(newValue, forKey: Keys.safetyMute)
-            pushSafetyLimit()
-        }
-    }
-
-    var safetyLimitDB: Double {
-        get { audioState.safetyLimitDB }
-        set {
-            audioState.safetyLimitDB = newValue
-            defaults.set(newValue, forKey: Keys.safetyLimitDB)
-            pushSafetyLimit()
-        }
-    }
-
     func pushSafetyLimit() {
         router.setSafetyLimit(safetyMute ? Float(pow(10, safetyLimitDB / 20)) : 0)
-    }
-
-    /// What the safety mute silenced, from the engine (checked every second).
-    func checkSafetyMute() {
-        let tripped = router.safetyTripped()
-        guard tripped != audioState.safetyMuted else { return }
-        let new = tripped & ~audioState.safetyMuted
-        audioState.safetyMuted = tripped
-        // Newly silenced: said at once, where the user looks (and in the menu and the mixer).
-        if new != 0 {
-            let pairs = safetyMutedPairs(new).map { pairLabel($0) }.joined(separator: ", ")
-            Log.audio.note("safety mute: outputs %@ went over %.0f dBFS", pairs, safetyLimitDB)
-            hud.show(message: String(localized: "Outputs \(pairs) muted for safety"), symbol: "exclamationmark.octagon.fill")
-        }
     }
 
     /// The output pairs in a safety mute mask.
@@ -307,16 +124,6 @@ final class RouterModel {
         let pairs: UInt64 = pair.map { $0 < 64 ? 1 << UInt64($0) : 0 } ?? .max
         router.resetSafety(pairs)
         checkSafetyMute()
-    }
-
-    /// Mix sources (by chain key) whose polarity is inverted (Ø): their input gain negative.
-    var invertedSources: Set<String> {
-        get { mixerState.invertedSources }
-        set {
-            mixerState.invertedSources = newValue
-            pushSourceInputGains()
-            defaults.set(newValue.sorted(), forKey: Keys.invertedSources)
-        }
     }
 
     /// The sources' input gains (linear, negative for an inverted polarity) to the engine.
@@ -349,39 +156,12 @@ final class RouterModel {
     /// The mixes' order (their chains' indices), as last handed to the engine.
     var pushedMixIDs: [UUID] = []
 
-    /// Per mix source (application, input): its effect chain, the same in every mix it is in
-    /// (it runs once). Kept for sources no mix takes right now, too.
-    var sourceChains: [SourceChain] {
-        get { mixerState.sourceChains }
-        set {
-            mixerState.sourceChains = newValue
-            pushAutoGain()
-            if !capturingStates { effectsChanged() }
-            scheduleMixesSave()
-        }
-    }
-
     /// The sources of all mixes with their chains, each chain once (the engine's order; their
     /// chains are `sourceChain(index)`).
     var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
 
     /// The mixes saved a moment after a run of changes.
     let mixesSave = Debouncer(delay: 0.5)
-
-    /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
-    func loadMixes() {
-        let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
-        sourceChains = setup.chains
-        loadSourceInputGains()
-        // Names saved with spaces at their ends (before they were trimmed) without them.
-        inputMixes = setup.mixes.map { mix in
-            var mix = mix
-            mix.name = mix.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return mix
-        }
-        mixerState.mixesLoaded = true
-        ensureEverythingElse()
-    }
 
     func scheduleMixesSave() {
         mixesSave.schedule { [weak self] in self?.writeMixes() }
@@ -390,13 +170,6 @@ final class RouterModel {
     /// A pending save of the mixes now.
     func saveMixesNow() {
         mixesSave.flush()
-    }
-
-    private func writeMixes() {
-        let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains)
-        if let data = InputMixStorage.encode(setup) {
-            defaults.set(data, forKey: Keys.inputMixes)
-        }
     }
 
     /// True while Audio Units' states are copied into their slots.
@@ -415,10 +188,6 @@ final class RouterModel {
         effectsSave.flush()
     }
 
-    private func writeEffects() {
-        if let data = EffectStorage.encode(pairEffects) { store(data, Keys.effects) }
-    }
-
     // MARK: Saved setup (the working copy of current.mcscene)
 
     /// A value of the setup MasterChain keeps (routing, volumes, chains …); it plays on one
@@ -435,54 +204,11 @@ final class RouterModel {
         if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
     }
 
-    /// Whether the keyboard volume keys control MasterChain instead of the system volume.
-    var volumeKeysEnabled: Bool {
-        get { audioState.volumeKeysEnabled }
-        set {
-            audioState.volumeKeysEnabled = newValue
-            defaults.set(audioState.volumeKeysEnabled, forKey: Keys.volumeKeys)
-            updateMediaKeyTap(prompt: audioState.volumeKeysEnabled)
-        }
-    }
-
-    var launchAtLogin: Bool {
-        get { audioState.launchAtLogin }
-        set {
-            audioState.launchAtLogin = newValue
-            guard audioState.launchAtLogin != (SMAppService.mainApp.status == .enabled) else { return }
-            do {
-                if audioState.launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            } catch {
-                audioState.errorMessage = String(localized: "Launch at login: \(error.localizedDescription)")
-            }
-        }
-    }
-
     let router = StereoRouter()
     let hud = VolumeHUD()
     var mediaKeyTap: MediaKeyTap?
     var permissionTimer: Timer?
     lazy var effectsWindow = EffectsWindowController(model: self)
-
-    /// Folders searched for JSFX plugins (default: REAPER's Effects folder).
-    var jsfxFolders: [String] {
-        get { effectState.jsfxFolders }
-        set {
-            effectState.jsfxFolders = newValue
-            defaults.set(effectState.jsfxFolders, forKey: Keys.jsfxFolders)
-            rescanJSFX()
-        }
-    }
-
-    /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
-    /// had then (to show "modified"). Per pair. Saved.
-    var loadedChains: [String: LoadedChain] {
-        get { effectState.loadedChains }
-        set {
-            effectState.loadedChains = newValue
-            if let data = try? JSONEncoder().encode(effectState.loadedChains) { defaults.set(data, forKey: Keys.loadedChains) }
-        }
-    }
 
     struct LoadedChain: Codable, Equatable {
         var name: String
@@ -501,16 +227,6 @@ final class RouterModel {
         return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
     }
 
-    /// Plugins whose window has its own "minimal title bar" choice (slot → on or off).
-    var pluginMinimalTitleBars: [UUID: Bool] {
-        get { viewState.pluginMinimalTitleBars }
-        set {
-            viewState.pluginMinimalTitleBars = newValue
-            defaults.set(Dictionary(uniqueKeysWithValues: viewState.pluginMinimalTitleBars.map { ($0.key.uuidString, $0.value) }),
-                         forKey: Keys.pluginMinimalTitleBars)
-        }
-    }
-
     /// Whether a plugin's window has a minimal title bar: its own choice, else the setting.
     func pluginMinimalTitleBar(_ slotID: UUID) -> Bool {
         pluginMinimalTitleBars[slotID] ?? minimalTitleBars
@@ -519,18 +235,6 @@ final class RouterModel {
     func setPluginMinimalTitleBar(_ on: Bool, for slotID: UUID) {
         // The same as the setting for all: no choice of its own.
         pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
-    }
-
-    /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
-    var minimalTitleBars: Bool {
-        get { viewState.minimalTitleBars }
-        set {
-            let oldValue = viewState.minimalTitleBars
-            viewState.minimalTitleBars = newValue
-            defaults.set(viewState.minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
-            // Switched for all: every plugin window follows (their own choices go).
-            if viewState.minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
-        }
     }
 
 
@@ -548,34 +252,7 @@ final class RouterModel {
     /// Open rack windows by key.
     #if !MINIMAL
 
-    /// The chains' single views (windows of their own, a column or a row each), by chain key.
-    var singleViews: [String: OverviewColumn] {
-        get { viewState.singleViews }
-        set {
-            viewState.singleViews = newValue
-            if let data = try? JSONEncoder().encode(viewState.singleViews) { defaults.set(data, forKey: Keys.singleViews) }
-        }
-    }
     #endif
-
-    /// Placement per JSFX plugin window (by slot), saved.
-    var pluginWindowPlacements: [UUID: RackPlacement] {
-        get { viewState.pluginWindowPlacements }
-        set {
-            viewState.pluginWindowPlacements = newValue
-            let raw = Dictionary(uniqueKeysWithValues: viewState.pluginWindowPlacements.map { ($0.key.uuidString, $0.value.rawValue) })
-            defaults.set(raw, forKey: Keys.pluginWindowPlacement)
-        }
-    }
-    /// Whether plugin windows show the placement buttons in their title bar.
-    var showPlacementInPluginWindows: Bool {
-        get { viewState.showPlacementInPluginWindows }
-        set {
-            viewState.showPlacementInPluginWindows = newValue
-            defaults.set(viewState.showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
-            for window in viewState.jsfxGraphicsWindows.values { window.setPlacementControlsVisible(viewState.showPlacementInPluginWindows) }
-        }
-    }
 
     #if JSFX_GRAPHICS
     /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
@@ -640,128 +317,6 @@ final class RouterModel {
         }
     }
 
-    /// The launch once Core Audio answers (see `init`): devices, outputs, chains, mixes, audio,
-    /// windows. Until then the menu shows only that MasterChain is starting (nothing to change,
-    /// nothing saved over).
-    private func finishLaunch() {
-        let began = Date()
-        refreshDevices()
-        // MasterChain plays on outputs of its own (the combination's channels).
-        setUpOwnOutputs()
-        #if AUDIO_UNITS
-        // Audio Units of the extra folders, before the chains load them.
-        registerExtraAudioUnits()
-        #endif
-        #if CLAP
-        // CLAP effects of the extra folders too.
-        CLAPHost.setFolders(clapFolders)
-        #endif
-        loadRoutes()
-        loadVolumes()
-        loadEffects()
-        loadMixes()
-        startAppRules()
-        router.onSampleRateChange = { [weak self] _ in
-            MainActor.assumeIsolated { self?.pushEffects() }
-        }
-        router.onRestartNeeded = { [weak self] reason in
-            MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
-        }
-        observeDeviceList()
-        // Plugins whose latency changes later (a lookahead setting): the dry signal follows.
-        latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.followLatencies()
-                self?.checkSafetyMute()
-            }
-        }
-        pushSafetyLimit()
-        updateMediaKeyTap(prompt: false)
-        rescanJSFX()
-        // What plays now as a scene, current.mcscene (loaded if changed while MasterChain wasn't
-        // running).
-        startCurrentScene()
-
-        if self.defaults.bool(forKey: Keys.running) {
-            // Once the menu bar is up: setting up Core Audio can take a moment at launch.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.start() } }
-            // Started with the Mac (launch at login): Core Audio and the interface often still
-            // settle in the first moments (sample rate, clock). Set up once more a little later,
-            // on the device as it is then.
-            if ProcessInfo.processInfo.systemUptime < 180 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                    MainActor.assumeIsolated { self?.scheduleRestart(reason: "launched at login") }
-                }
-            }
-        }
-        #if AUDIO_UNITS
-        noteAudioUnitCrashedAtQuit()
-        // Audio Units keep their settings themselves; copy them into the slots now and then.
-        effectState.auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
-        }
-        #endif
-        urlCommands = URLCommandHandler(model: self)
-        remoteControl = RemoteControl(model: self)
-        updateOverviewHotKey()
-        // JSFX plugins' own data (ReEQ's bands …) copied into their slots now and then.
-        jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.captureJSFXStates() }
-        }
-        reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showOverview() }
-        }
-        terminationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.isTerminating = true
-                // Plugins aren't processing audio while their state is read.
-                self?.router.stop(waiting: true)
-                self?.captureJSFXStates()
-                // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
-                if let self {
-                    let captured = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
-                    if let captured { MasterChainDevices.handOver(to: captured) }
-                }
-                self?.captureAudioUnitStates(quitting: true)
-                self?.saveEffectsNow()
-                self?.saveMixesNow()
-                self?.eqSave.flush()
-            }
-        }
-        // FX windows that were open when the app quit, at their places – after the chains are
-        // loaded and audio has started (plugins are then running at the device's sample rate).
-        // Pairs set to start with a saved chain get it now (with its FX windows); the others
-        // keep their last state and reopen their FX windows.
-        onMainSoon { [weak self] in
-            // A state set for launch sets up everything; otherwise the pairs' launch chains.
-            if self?.applyStartupScene() != true { self?.applyStartupChains() }
-            self?.reopenPluginWindows()
-        }
-        let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
-        if !openRacks.isEmpty {
-            // After the device and chains are set up, so the racks show the plugins' graphics.
-            // Without taking focus from the app you're using.
-            DispatchQueue.main.async { [weak self] in
-                for key in openRacks { self?.showRack(key: key, activate: false) }
-            }
-        }
-        // Undo from the setup as it is once launched (the launch's own changes are no steps).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.undoHistory = UndoHistory(model: self)
-            }
-        }
-        audioState.launched = true
-        // Audio starts right after (if it ran when quit): it stays "starting" until then.
-        if !defaults.bool(forKey: Keys.running) { audioState.isStarting = false }
-        catchUpOnDeviceList()
-        let took = Date().timeIntervalSince(began)
-        if took > 0.2 { Log.model.note("the launch's setup took %.0f ms on the main thread", took * 1000) }
-    }
-
     var selectedDevice: OutputDevice? { audioState.devices.first { $0.uid == selectedUID } }
 
     func source(for channel: Int) -> ChannelSource {
@@ -777,30 +332,6 @@ final class RouterModel {
 
     /// Names of the selected device's input channels (routes can play one of them, mono).
     var inputNames: [String] { selectedDevice?.inputNames ?? [] }
-
-    /// Routes and input mixes that take an input need the microphone permission: asks for it
-    /// (then sets up the audio again, so the inputs come through), or says how to allow it.
-    func checkInputAccess() {
-        let mixesUseInputs = mixSources.contains { source in
-            switch source.kind {
-            case .input, .inputPair: return true
-            case .app, .device, .others: return false
-            }
-        }
-        guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
-        if InputAccess.isDenied {
-            audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
-            return
-        }
-        InputAccess.request { [weak self] granted in
-            guard let self else { return }
-            if granted {
-                if self.audioState.isRunning { self.start() }
-            } else {
-                self.audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
-            }
-        }
-    }
 
     /// Makes sure there is a routing and a volume entry for every output of the device.
     func ensureRoutes() {
@@ -882,51 +413,14 @@ final class RouterModel {
 
     // MARK: Rules for applications (see AppRules.swift)
 
-    /// What MasterChain does with applications on its own (leave out, into a mix with a chain).
-    var appRules: [AppRule] {
-        get { mixerState.appRules }
-        set {
-            mixerState.appRules = newValue
-            appRulesChanged()
-        }
-    }
     /// Launches (bundle ID # process ID) a rule already acted on.
     var appliedRuleLaunches: Set<String> = []
     var appRulesTimer: Timer?
-
-    /// The overview's columns of docked plugins (see OverviewWindow.swift).
-    var overviewColumns: [OverviewColumn] {
-        get { viewState.overviewColumns }
-        set {
-            viewState.overviewColumns = newValue
-            saveOverviewColumns()
-        }
-    }
 
     let overviewWindow = OverviewWindow()
     var overviewHotKey: GlobalHotKey?
     /// MasterChain opened again while it runs: the overview.
     var reopenObserver: NSObjectProtocol?
-
-    /// The shortcut that shows and hides the overview overlay, in every application (⇧⌘M unless
-    /// chosen in Settings → General).
-    var overviewShortcut: KeyShortcut {
-        get { viewState.overviewShortcut }
-        set {
-            viewState.overviewShortcut = newValue
-            viewState.overviewShortcut.save(key: Keys.overviewShortcut)
-            updateOverviewHotKey()
-        }
-    }
-
-    var overviewHotKeyEnabled: Bool {
-        get { viewState.overviewHotKeyEnabled }
-        set {
-            viewState.overviewHotKeyEnabled = newValue
-            defaults.set(viewState.overviewHotKeyEnabled, forKey: Keys.overviewHotKey)
-            updateOverviewHotKey()
-        }
-    }
 
     let settingsWindow = SettingsWindow()
 
@@ -975,29 +469,6 @@ final class RouterModel {
 
     /// The EQs' settings saved a moment after a run of changes.
     let eqSave = Debouncer(delay: 0.5)
-
-    /// A sample rate change sets audio up anew (default, the safer way) instead of being followed
-    /// live.
-    /// Real-time mode: a small audio buffer (low latency) and fewer screen updates (meters, plugin
-    /// graphics) – audio first.
-    var realtimeMode: Bool {
-        get { audioState.realtimeMode }
-        set {
-            audioState.realtimeMode = newValue
-            defaults.set(audioState.realtimeMode, forKey: GraphicsLoad.realtimeKey)
-            if audioState.isRunning { scheduleRestart(reason: "real-time mode") }
-        }
-    }
-
-    /// The real-time mode's buffer (frames).
-    var realtimeBufferFrames: Int {
-        get { audioState.realtimeBufferFrames }
-        set {
-            audioState.realtimeBufferFrames = newValue
-            defaults.set(audioState.realtimeBufferFrames, forKey: Keys.realtimeBufferFrames)
-            if audioState.isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
-        }
-    }
 
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.

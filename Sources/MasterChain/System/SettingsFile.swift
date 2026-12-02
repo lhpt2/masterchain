@@ -376,12 +376,15 @@ enum SettingsFile {
     /// Called on every change of the working copy (current.mcscene follows it).
     static var onChange: (() -> Void)?
 
-    /// Writes what is pending now.
+    /// Writes what is pending now (the settings window closing, MasterChain going to the
+    /// background, quitting).
     static func flush() {
-        guard let pending else { return }
-        pending.cancel()
-        self.pending = nil
-        write()
+        if let pending {
+            pending.cancel()
+            self.pending = nil
+            write()
+        }
+        CurrentSceneFile.flush()
     }
 
     /// Watches the files: a change from outside (an editor) is read in. Editors replace a file,

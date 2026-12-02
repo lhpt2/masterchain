@@ -57,10 +57,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// with all parts, the scene is MasterChain's whole state. Missing in earlier scenes.
     public var allSettings: [String: JSONValue]?
     public var mixer: Mixer?
-    /// MasterChain's settings (the settings window's), if saved with the scene.
-    public var settings: Settings?
-    /// A settings scene: only `settings`, `display` and the colors count – loading it leaves the
-    /// routing, volumes, chains and mixes as they are.
+    /// A settings scene: only `allSettings`, `display`, the colors and the channel names count –
+    /// loading it leaves the routing, volumes, chains and mixes as they are.
     public var settingsOnly: Bool?
     /// The parts saved with it (`ScenePart` raw values); missing (scenes of earlier versions):
     /// all of them.
@@ -105,32 +103,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         if allSettings == nil { saved.remove(.settings) }
         if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
         return saved
-    }
-
-    /// MasterChain's settings, as the settings window shows them (each missing one: left as it is).
-    public struct Settings: Codable, Equatable, Sendable {
-        public var volumeKeys: Bool?
-        public var distinctColors: Bool?
-        public var showsAllOutputs: Bool?
-        public var unlinkStereoPairs: Bool?
-        public var mixerFaderShare: Double?
-        public var mixerShowsIdleDevices: Bool?
-        public var hideNonAudioJSFX: Bool?
-        public var hideGraphicsOnlyJSFX: Bool?
-        public var hideAppleAudioUnits: Bool?
-        public var effectsWindowCurveHeight: Double?
-        public var jsfxFolders: [String]?
-        public var saveWindowsWithChains: Bool?
-        public var restoreWindowsWithChains: Bool?
-        public var rackWindowsWithChains: Bool?
-        public var chainsInReaper: Bool?
-        public var presetsInReaper: Bool?
-        public var sceneIncludesWindows: Bool?
-        public var sceneIncludesDisplay: Bool?
-        /// "" (like the system), "en", "de".
-        public var language: String?
-
-        public init() {}
     }
 
     /// The input mixer as saved with a scene.

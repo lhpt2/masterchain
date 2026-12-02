@@ -52,33 +52,8 @@ extension RouterModel {
 
     // MARK: Settings as a scene
 
-    /// MasterChain's settings now (the settings window's).
-    func currentSettings() -> MasterChainScene.Settings {
-        var settings = MasterChainScene.Settings()
-        settings.volumeKeys = volumeKeysEnabled
-        settings.distinctColors = audioState.distinctColors
-        settings.showsAllOutputs = defaults.bool(forKey: Keys.routingShowsAllOutputs)
-        settings.unlinkStereoPairs = defaults.bool(forKey: Keys.routingMatrixSinglePoints)
-        settings.mixerFaderShare = mixerState.mixerFaderShare
-        settings.mixerShowsIdleDevices = defaults.bool(forKey: Keys.mixerShowsIdleDevices)
-        settings.hideNonAudioJSFX = effectState.hideNonAudioJSFX
-        settings.hideGraphicsOnlyJSFX = effectState.hideGraphicsOnlyJSFX
-        settings.hideAppleAudioUnits = defaults.bool(forKey: Keys.hideAppleAudioUnits)
-        settings.effectsWindowCurveHeight = defaults.object(forKey: Keys.effectsWindowCurveHeight) as? Double
-        settings.jsfxFolders = jsfxFolders
-        settings.saveWindowsWithChains = effectState.saveWindowsWithChains
-        settings.restoreWindowsWithChains = effectState.restoreWindowsWithChains
-        settings.rackWindowsWithChains = effectState.rackWindowsWithChains
-        settings.chainsInReaper = effectState.chainsInReaper
-        settings.presetsInReaper = effectState.presetsInReaper
-        settings.sceneIncludesWindows = viewState.sceneIncludesWindows
-        settings.sceneIncludesDisplay = viewState.sceneIncludesDisplay
-        settings.language = AppLanguage.current == .system ? "" : AppLanguage.current.rawValue
-        return settings
-    }
-
-    /// Takes the settings from a scene file: its settings, display settings and colors – nothing
-    /// of its routing, volumes, chains or mixes.
+    /// Takes the settings from a scene file: all its settings (`allSettings`), display settings
+    /// and colors – nothing of its routing, volumes, chains or mixes.
     func applySettings(from scene: MasterChainScene) {
         if let display = scene.display {
             viewState.glassWindows = display.glassWindows
@@ -89,26 +64,7 @@ extension RouterModel {
         }
         audioState.colorCodePairs = scene.colorCoding
         audioState.pairColors = scene.pairColors
-        guard let settings = scene.settings else { return }
-        if let value = settings.volumeKeys { volumeKeysEnabled = value }
-        if let value = settings.distinctColors { audioState.distinctColors = value }
-        if let value = settings.showsAllOutputs { defaults.set(value, forKey: Keys.routingShowsAllOutputs) }
-        if let value = settings.unlinkStereoPairs { defaults.set(value, forKey: Keys.routingMatrixSinglePoints) }
-        if let value = settings.mixerFaderShare { mixerState.mixerFaderShare = value }
-        if let value = settings.mixerShowsIdleDevices { defaults.set(value, forKey: Keys.mixerShowsIdleDevices) }
-        if let value = settings.hideNonAudioJSFX { effectState.hideNonAudioJSFX = value }
-        if let value = settings.hideGraphicsOnlyJSFX { effectState.hideGraphicsOnlyJSFX = value }
-        if let value = settings.hideAppleAudioUnits { defaults.set(value, forKey: Keys.hideAppleAudioUnits) }
-        if let value = settings.effectsWindowCurveHeight { defaults.set(value, forKey: Keys.effectsWindowCurveHeight) }
-        if let value = settings.jsfxFolders, value != jsfxFolders { jsfxFolders = value }
-        if let value = settings.saveWindowsWithChains { effectState.saveWindowsWithChains = value }
-        if let value = settings.restoreWindowsWithChains { effectState.restoreWindowsWithChains = value }
-        if let value = settings.rackWindowsWithChains { effectState.rackWindowsWithChains = value }
-        if let value = settings.chainsInReaper { effectState.chainsInReaper = value }
-        if let value = settings.presetsInReaper { effectState.presetsInReaper = value }
-        if let value = settings.sceneIncludesWindows { viewState.sceneIncludesWindows = value }
-        if let value = settings.sceneIncludesDisplay { viewState.sceneIncludesDisplay = value }
-        if let value = settings.language { (AppLanguage(rawValue: value) ?? .system).choose() }
+        if let settings = scene.allSettings { SettingsFile.apply(sceneSettings: settings) }
     }
 
     /// Saves MasterChain's settings as a settings scene (in the scenes folder, or where you
@@ -129,7 +85,7 @@ extension RouterModel {
                                      display: MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
                                                                        reduceGraphics: viewState.reduceGraphics,
                                                                        showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue))
-        scene.settings = currentSettings()
+        scene.allSettings = SettingsFile.sceneSettings()
         scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
         do {

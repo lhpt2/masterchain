@@ -58,22 +58,18 @@ enum SettingsFile {
             && key != jsonDataKey && key != base64DataKey
     }
 
-    /// What the other parts of a scene hold (`ScenePart`), and MasterChain's bookkeeping: not in a
-    /// scene's settings.
+    /// Settings of settings.cson that a scene's other parts hold (`ScenePart.display`, the
+    /// channel names, the launch choices) or that belong to this Mac: not in a scene's settings.
+    /// (What isn't in settings.cson – what plays, the notes – is in a scene's other parts anyway.)
     static let notSceneSettings: Set<String> = [
-        // outputs, chains, mixer, capture, colors
-        Keys.routes, Keys.volumes, Keys.effects, Keys.chainBypass, Keys.chainAutoGain, Keys.eqProfiles,
-        Keys.loadedChains, Keys.inputMixes, Keys.sourceInputGains, Keys.newAppMixIDs,
-        Keys.dockedMixID, Keys.capture, Keys.colorCodePairs, Keys.pairColors,
-        // display, windows, overview, channel names
+        // display
         WindowGlass.defaultsKey, PairWindowTint.minimalTitleBarsKey, GraphicsLoad.defaultsKey,
-        Keys.showGainStaging, Keys.menuEffectsMode, Keys.openPluginWindows, Keys.rackOpen,
-        Keys.rackPlacement, Keys.pluginWindowPlacement, Keys.overviewColumns, Keys.overviewShowsMixer,
-        Keys.overviewMixerHeight, Keys.channelNamesToDevice,
-        // bookkeeping
-        Keys.running, Keys.auCrashedAtQuit, Keys.auReadingStateAtQuit, Keys.channelNamesWritten,
-        Keys.currentStates, Keys.startupStates, Keys.sceneFingerprints, Keys.sampleRateRestarts, Keys.device,
-        Keys.menuSelectedSlots, Keys.mixerTab, "masterChainAddedDevices", "masterChainDeviceNames",
+        Keys.showGainStaging, Keys.menuEffectsMode,
+        // channel names, launch choices, this Mac's interface
+        Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device,
+        // which interface each of MasterChain's outputs plays on, and the interfaces' channel names:
+        // this Mac's (a scene notes where its outputs played, `outputs`, and has its channel names)
+        "interfaceCombination", "channelNames",
     ]
 
     /// The settings for a scene (`ScenePart.settings`): all but what other parts hold, grouped

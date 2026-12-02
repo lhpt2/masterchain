@@ -14,14 +14,8 @@ struct SettingField: Sendable {
         case plain
         /// The app keeps it as JSON data; the file holds it as itself.
         case json
-        /// The output pairs' volumes (JSON data of `[PairVolume]`): in dB, with mute, volume keys,
-        /// mono.
-        case outputVolumes
         /// macOS's per-app language list: the language chosen ("" for the system's).
         case language
-        /// JSON data holding effect chains: in the file readable (`ReadableChains`) – JSFX
-        /// sliders by name, plugins' own states as files in `plugin-states`.
-        case chains
     }
 
     /// Where it is kept.
@@ -54,9 +48,6 @@ struct SettingField: Sendable {
 
     // MARK: Converting
 
-    /// The lowest volume written in dB (silence).
-    private static let silenceDB = -150.0
-
     /// The value as the file holds it (nil: none to write).
     func toFile(_ value: Any) -> Any? {
         switch form {
@@ -65,17 +56,6 @@ struct SettingField: Sendable {
         case .json:
             guard let data = value as? Data else { return nil }
             return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-        case .chains:
-            guard let data = value as? Data,
-                  let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
-            return ReadableChains.forFile(object)
-        case .outputVolumes:
-            guard let data = value as? Data, let volumes = try? JSONDecoder().decode([PairVolume].self, from: data) else { return nil }
-            return volumes.map { volume -> [String: Any] in
-                let gain = volume.level * volume.level
-                return ["volume_db": gain > 0 ? (20 * log10(gain) * 100).rounded() / 100 : Self.silenceDB,
-                        "muted": volume.muted, "volume_keys": volume.followsVolumeKeys, "mono": volume.mono]
-            }
         case .language:
             return (value as? [String])?.first ?? ""
         }
@@ -88,18 +68,6 @@ struct SettingField: Sendable {
             return value is NSNull ? nil : value
         case .json:
             return try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
-        case .chains:
-            return try? JSONSerialization.data(withJSONObject: ReadableChains.fromFile(value), options: [.fragmentsAllowed])
-        case .outputVolumes:
-            guard let list = value as? [[String: Any]] else { return nil }
-            let volumes = list.map { entry -> PairVolume in
-                let db = (entry["volume_db"] as? NSNumber)?.doubleValue ?? 0
-                return PairVolume(level: db <= Self.silenceDB ? 0 : min(sqrt(pow(10, db / 20)), 1),
-                                  muted: entry["muted"] as? Bool ?? false,
-                                  followsVolumeKeys: entry["volume_keys"] as? Bool ?? true,
-                                  mono: entry["mono"] as? Bool ?? false)
-            }
-            return try? JSONEncoder().encode(volumes)
         case .language:
             guard let language = value as? String, !language.isEmpty else { return nil }
             return [language]

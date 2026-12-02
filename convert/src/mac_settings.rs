@@ -24,8 +24,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const VERSION: i64 = 3;
-/// Volumes at or below this are silence.
-const SILENCE_DB: f64 = -150.0;
 
 /// Where a setting is in the file (a dotted path).
 enum Place {
@@ -37,9 +35,7 @@ use Place::Path as At;
 enum Form {
     Plain,
     Json,
-    OutputVolumes,
     Language,
-    Chains,
 }
 use Form::*;
 
@@ -52,7 +48,6 @@ enum File {
 use File::*;
 
 impl File {
-    const ALL: [File; 3] = [Settings, Current, Ui];
     fn name(self) -> &'static str {
         match self {
             Settings => "settings.cson",
@@ -84,7 +79,7 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("distinctColors", At("colors.distinct"), Plain, Settings),
     ("pairColors", At("colors.chosen"), Plain, Current),
     ("routesByDevice", At("outputs.routing"), Plain, Current),
-    ("pairVolumesByDevice", At("outputs.volumes"), OutputVolumes, Current),
+    ("pairVolumesByDevice", At("outputs.volumes"), Plain, Current),
     ("currentStatesByDevice", At("app.current_scene"), Plain, Ui),
     ("startupStatesByDevice", At("launch.scene"), Plain, Settings),
     ("sceneFingerprintsByDevice", At("app.scene_fingerprint"), Plain, Ui),
@@ -112,14 +107,14 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("chainsInReaper", At("chains.in_reaper_folder"), Plain, Settings),
     ("presetsInReaper", At("chains.presets_in_reaper_folder"), Plain, Settings),
     ("loadedChains", At("chains.loaded"), Json, Ui),
-    ("effectChainsByDevice", At("chains.output_chains"), Chains, Current),
+    ("effectChainsByDevice", At("chains.output_chains"), Plain, Current),
     ("chainBypassByDevice", At("chains.bypass"), Plain, Current),
     ("chainAutoGainByDevice", At("chains.auto_gain"), Plain, Current),
     ("startupChains", At("launch.chains"), Plain, Settings),
     ("auCrashedAtQuit", At("app.audio_unit_crashed_at_quit"), Plain, Ui),
     ("auReadingStateAtQuit", At("app.audio_unit_reading_at_quit"), Plain, Ui),
     ("menuSelectedSlots", At("app.menu_selected_effects"), Plain, Ui),
-    ("inputMixes", At("mixer.mixes"), Chains, Current),
+    ("inputMixes", At("mixer.mixes"), Plain, Current),
     ("sourceInputGains", At("mixer.input_gains_db"), Plain, Current),
     ("invertedSources", At("mixer.inverted_sources"), Plain, Current),
     ("newAppMixIDs", At("mixer.new_applications_to"), Plain, Current),
@@ -211,13 +206,6 @@ fn number(value: Option<&Opaque>) -> Option<f64> {
     }
 }
 
-fn boolean(value: Option<&Opaque>, default: bool) -> bool {
-    match value {
-        Some(Opaque::Bool(b)) => *b,
-        _ => default,
-    }
-}
-
 // MARK: Readable chains
 
 /// Makes chains readable with the code the apps use (`masterchain_core::readable`): the plugins'
@@ -244,34 +232,13 @@ fn of_the_interface(table: &[(String, Opaque)]) -> Option<&Opaque> {
 }
 
 /// A value of a version 1 file as version 3 holds it (None: nothing to write).
-fn convert(form: Form, value: &Opaque, chains: &Chains) -> Option<Opaque> {
+fn convert(form: Form, value: &Opaque) -> Option<Opaque> {
     if matches!(value, Opaque::Null) {
         return None;
     }
     Some(match form {
         // JSON data was in the old file as itself already (listed in `jsonData`)
         Plain | Json => value.clone(),
-        Chains => chains.readable(value),
-        OutputVolumes => {
-            let Opaque::Array(pairs) = value else { return None };
-            Opaque::Array(
-                pairs
-                    .iter()
-                    .map(|pair| {
-                        let Opaque::Object(pair) = pair else { return Opaque::Null };
-                        let level = number(get(pair, "level")).unwrap_or(1.0).clamp(0.0, 1.0);
-                        let gain = level * level;
-                        let db = if gain > 0.0 { (20.0 * gain.log10() * 100.0).round() / 100.0 } else { SILENCE_DB };
-                        Opaque::Object(vec![
-                            ("volume_db".into(), Opaque::Float(db)),
-                            ("muted".into(), Opaque::Bool(boolean(get(pair, "muted"), false))),
-                            ("volume_keys".into(), Opaque::Bool(boolean(get(pair, "followsVolumeKeys"), true))),
-                            ("mono".into(), Opaque::Bool(boolean(get(pair, "mono"), false))),
-                        ])
-                    })
-                    .collect(),
-            )
-        }
         Language => match value {
             Opaque::Array(list) => list.first().cloned().unwrap_or(Opaque::Str(String::new())),
             other => other.clone(),
@@ -298,9 +265,10 @@ fn new_file() -> Vec<(String, Opaque)> {
     vec![("version".to_string(), Opaque::Int(VERSION))]
 }
 
-/// Version 1 (flat) settings as version 3's files hold them.
-fn from_v1(old: &[(String, Opaque)], chains: &Chains) -> [Vec<(String, Opaque)>; 3] {
-    let mut files = [new_file(), new_file(), new_file()];
+/// Version 1 (flat) settings as version 3's settings.cson holds them. (What plays and the app's
+/// notes aren't settings now: the app writes current.mcscene from its own state.)
+fn from_v1(old: &[(String, Opaque)]) -> Vec<(String, Opaque)> {
+    let mut settings = new_file();
     let mut other = Vec::new();
     for (key, value) in old {
         if key == "jsonData" || key == "base64Data" {
@@ -311,17 +279,18 @@ fn from_v1(old: &[(String, Opaque)], chains: &Chains) -> [Vec<(String, Opaque)>;
             if let Opaque::Object(table) = value {
                 if let Some(v) = of_the_interface(table) {
                     let path = if key == "startupStates" { ["launch", "scene"] } else { ["launch", "chains"] };
-                    set(&mut files[Settings as usize], &path, v.clone());
+                    set(&mut settings, &path, v.clone());
                 }
             }
             continue;
         }
         match field(key) {
-            Some((_, At(path), form, file)) => {
-                if let Some(v) = convert(*form, value, chains) {
-                    set(&mut files[*file as usize], &path.split('.').collect::<Vec<_>>(), v);
+            Some((_, At(path), form, Settings)) => {
+                if let Some(v) = convert(*form, value) {
+                    set(&mut settings, &path.split('.').collect::<Vec<_>>(), v);
                 }
             }
+            Some(_) => {}
             None => other.push((key.clone(), value.clone())),
         }
     }
@@ -332,9 +301,9 @@ fn from_v1(old: &[(String, Opaque)], chains: &Chains) -> [Vec<(String, Opaque)>;
                 other.push((list.into(), paths));
             }
         }
-        files[Settings as usize].push(("other".into(), Opaque::Object(other)));
+        settings.push(("other".into(), Opaque::Object(other)));
     }
-    files
+    settings
 }
 
 /// Where version 2 had a path of version 3 (its bookkeeping was under `state`).
@@ -342,19 +311,13 @@ fn v2_path(path: &str) -> String {
     path.strip_prefix("app.").map_or_else(|| path.to_string(), |rest| format!("state.{rest}"))
 }
 
-/// Version 2 (grouped, one file) settings as version 3's files hold them.
-fn from_v2(old: &Opaque, chains: &Chains) -> [Vec<(String, Opaque)>; 3] {
-    let mut files = [new_file(), new_file(), new_file()];
-    for (_, place, form, file) in FIELDS {
-        let target = &mut files[*file as usize];
-        let fix = |v: &Opaque| if *form == Chains { chains.readable(v) } else { v.clone() };
-        match place {
-            At(path) => {
-                let old_path = v2_path(path);
-                if let Some(v) = value_at(old, &old_path.split('.').collect::<Vec<_>>()) {
-                    set(target, &path.split('.').collect::<Vec<_>>(), fix(v));
-                }
-            }
+/// Version 2 (grouped, one file) settings as version 3's settings.cson holds them.
+fn from_v2(old: &Opaque) -> Vec<(String, Opaque)> {
+    let mut settings = new_file();
+    for (_, At(path), _, _) in FIELDS.iter().filter(|(.., file)| *file == Settings) {
+        let old_path = v2_path(path);
+        if let Some(v) = value_at(old, &old_path.split('.').collect::<Vec<_>>()) {
+            set(&mut settings, &path.split('.').collect::<Vec<_>>(), v.clone());
         }
     }
     // earlier versions kept the launch choices per interface: the combined device's
@@ -362,30 +325,29 @@ fn from_v2(old: &Opaque, chains: &Chains) -> [Vec<(String, Opaque)>; 3] {
         if let Some(block) = of_the_interface(interfaces) {
             for (from, to) in [("launch_scene", "scene"), ("launch_chains", "chains")] {
                 if let Some(v) = block.get(from) {
-                    set(&mut files[Settings as usize], &["launch", to], v.clone());
+                    set(&mut settings, &["launch", to], v.clone());
                 }
             }
         }
     }
     if let Some(other) = old.get("other") {
-        files[Settings as usize].push(("other".into(), other.clone()));
+        settings.push(("other".into(), other.clone()));
     }
-    files
+    settings
 }
 
-/// The three files' texts from settings.cson's (None: already version 3).
-fn convert_settings(text: &str, chains: &Chains) -> Result<Option<[String; 3]>, String> {
+/// settings.cson's new text (None: already version 3).
+fn convert_settings(text: &str) -> Result<Option<String>, String> {
     let settings: Opaque = json::from_str(text).map_err(|e| e.to_string())?;
-    let files = match format_version(&settings) {
+    let new = match format_version(&settings) {
         v if v >= VERSION => return Ok(None),
-        2 => from_v2(&settings, chains),
+        2 => from_v2(&settings),
         _ => {
             let Opaque::Object(old) = &settings else { return Err("not a table of settings".into()) };
-            from_v1(old, chains)
+            from_v1(old)
         }
     };
-    let [a, b, c] = files.map(|f| json::to_cson(&Opaque::Object(f)).map_err(|e| e.to_string()));
-    Ok(Some([a?, b?, c?]))
+    json::to_cson(&Opaque::Object(new)).map(Some).map_err(|e| e.to_string())
 }
 
 // MARK: Scenes
@@ -400,13 +362,13 @@ fn convert_scene(text: &str, chains: &Chains) -> Result<Option<String>, String> 
         let settings = &scene[index].1;
         let new = match format_version(settings) {
             v if v >= VERSION => None,
-            2 => Some(from_v2(settings, chains)),
+            2 => Some(from_v2(settings)),
             _ => match settings {
-                Opaque::Object(old) => Some(from_v1(old, chains)),
+                Opaque::Object(old) => Some(from_v1(old)),
                 _ => None,
             },
         };
-        if let Some([settings, ..]) = new {
+        if let Some(settings) = new {
             scene[index].1 = Opaque::Object(settings);
         }
     }
@@ -434,16 +396,10 @@ fn convert_folder(folder: &Path) -> Result<Vec<String>, String> {
     let mut done = Vec::new();
     let settings = folder.join(File::Settings.name());
     if let Ok(text) = std::fs::read_to_string(&settings) {
-        if let Some(texts) = convert_settings(&text, &chains)? {
+        if let Some(new) = convert_settings(&text)? {
             backup(&settings, &backups, &text)?;
             // the rest: the app writes current.mcscene from its own state at its next launch
-            for (file, new) in File::ALL.iter().zip(texts).filter(|(f, _)| **f == Settings) {
-                let path = folder.join(file.name());
-                if let Ok(old) = std::fs::read_to_string(&path) {
-                    backup(&path, &backups, &old)?;
-                }
-                std::fs::write(&path, new).map_err(|e| format!("{}: {e}", file.name()))?;
-            }
+            std::fs::write(&settings, new).map_err(|e| format!("{}: {e}", File::Settings.name()))?;
             done.push("settings.cson (MasterChain writes current.mcscene at its next launch)".into());
         }
     }
@@ -517,8 +473,8 @@ mod tests {
         "jsonData": [["inputMixes"], ["someNewKey", "blob"]]
     }"#;
 
-    fn files(text: &str) -> [Opaque; 3] {
-        convert_settings(text, &dry()).unwrap().unwrap().map(|t| json::from_str(&t).unwrap())
+    fn settings_of(text: &str) -> Opaque {
+        json::from_str(&convert_settings(text).unwrap().unwrap()).unwrap()
     }
 
     fn at<'a>(o: &'a Opaque, path: &str) -> Option<&'a Opaque> {
@@ -527,7 +483,7 @@ mod tests {
 
     #[test]
     fn version_1_into_the_settings_grouped() {
-        let [settings, ..] = files(V1);
+        let settings = settings_of(V1);
         assert_eq!(number(settings.get("version")), Some(3.0));
         assert!(matches!(at(&settings, "general.language"), Some(Opaque::Str(s)) if s == "de"));
         assert_eq!(number(at(&settings, "audio.buffer_frames")), Some(128.0));
@@ -552,14 +508,14 @@ state: { was_running: true }
 interfaces: { "dev": { routing: [1, 2], launch_scene: "Live.mcscene", launch_chains: { "1": "Bass.RfxChain" } } }
 other: { foo: 1 }
 "#;
-        let [settings, ..] = files(v2);
+        let settings = settings_of(v2);
         assert_eq!(number(at(&settings, "audio.buffer_frames")), Some(64.0));
         assert!(matches!(at(&settings, "launch.scene"), Some(Opaque::Str(s)) if s == "Live.mcscene"));
         assert!(matches!(at(&settings, "launch.chains.1"), Some(Opaque::Str(s)) if s == "Bass.RfxChain"));
         assert!(at(&settings, "other.foo").is_some());
         assert!(at(&settings, "interfaces").is_none());
         let text = json::to_cson(&settings).unwrap();
-        assert!(convert_settings(&text, &dry()).unwrap().is_none());
+        assert!(convert_settings(&text).unwrap().is_none());
     }
 
     #[test]

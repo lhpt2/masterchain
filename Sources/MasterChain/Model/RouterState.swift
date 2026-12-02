@@ -402,7 +402,7 @@ extension AudioState {
         .at(Keys.distinctColors, "colors.distinct"),
         .at(Keys.pairColors, "colors.chosen", in: .current),
         .at(Keys.routes, "outputs.routing", in: .current),
-        .at(Keys.volumes, "outputs.volumes", .outputVolumes, in: .current),
+        .at(Keys.volumes, "outputs.volumes", in: .current),
         .at(Keys.currentStates, "app.current_scene", in: .state),
         .at(Keys.startupStates, "launch.scene"),
         .at(Keys.sceneFingerprints, "app.scene_fingerprint", in: .state),
@@ -435,7 +435,7 @@ extension EffectState {
         .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
         .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
         .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
-        .at(Keys.effects, "chains.output_chains", .chains, in: .current),
+        .at(Keys.effects, "chains.output_chains", in: .current),
         .at(Keys.chainBypass, "chains.bypass", in: .current),
         .at(Keys.chainAutoGain, "chains.auto_gain", in: .current),
         .at(Keys.startupChains, "launch.chains"),
@@ -447,7 +447,7 @@ extension EffectState {
 
 extension MixerState {
     static let settingFields: [SettingField] = [
-        .at(Keys.inputMixes, "mixer.mixes", .chains, in: .current),
+        .at(Keys.inputMixes, "mixer.mixes", in: .current),
         .at(Keys.sourceInputGains, "mixer.input_gains_db", in: .current),
         .at(Keys.invertedSources, "mixer.inverted_sources", in: .current),
         .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .current),

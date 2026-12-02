@@ -16,8 +16,6 @@ import UniformTypeIdentifiers
 extension RouterModel {
     // MARK: Saved chains (like REAPER's FX chains)
 
-    }
-
     /// MasterChain's own chains folder, named as REAPER's:
     /// ~/Library/Application Support/MasterChain/FXChains
     var ownChainsFolder: URL {

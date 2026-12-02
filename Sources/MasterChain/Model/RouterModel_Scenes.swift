@@ -502,4 +502,6 @@ extension RouterModel {
 
     func revealScenesFolder() {
         try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(scenesFolder)
+    }
 }

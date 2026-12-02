@@ -107,7 +107,7 @@ final class RouterModel {
         set {
             audioState.routes = newValue
             router.setRoutes(audioState.routes)
-            storeForInterface(RoutingStorage.encode(audioState.routes), Keys.routes)
+            store(RoutingStorage.encode(audioState.routes), Keys.routes)
         }
     }
 
@@ -119,7 +119,7 @@ final class RouterModel {
             audioState.pairVolumes = newValue
             router.setChannelGains(Volume.channelGains(audioState.pairVolumes, channelCount: channelCount))
             router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
-            if let data = Volume.encode(audioState.pairVolumes) { storeForInterface(data, Keys.volumes) }
+            if let data = Volume.encode(audioState.pairVolumes) { store(data, Keys.volumes) }
         }
     }
 
@@ -140,7 +140,7 @@ final class RouterModel {
         set {
             effectState.chainBypassed = newValue
             pushEffects()
-            storeForInterface(effectState.chainBypassed, Keys.chainBypass)
+            store(effectState.chainBypassed, Keys.chainBypass)
         }
     }
 
@@ -150,7 +150,7 @@ final class RouterModel {
         set {
             effectState.chainAutoGain = newValue
             pushAutoGain()
-            storeForInterface(effectState.chainAutoGain, Keys.chainAutoGain)
+            store(effectState.chainAutoGain, Keys.chainAutoGain)
         }
     }
 
@@ -416,24 +416,23 @@ final class RouterModel {
     }
 
     private func writeEffects() {
-        if let data = EffectStorage.encode(pairEffects) { storeForInterface(data, Keys.effects) }
+        if let data = EffectStorage.encode(pairEffects) { store(data, Keys.effects) }
     }
 
-    // MARK: Saved per interface (`interfaces.<ID>` in settings.cson)
+    // MARK: Saved setup (the working copy of current.mcscene)
 
-    /// The selected interface's value of a setting kept per interface.
-    func storedForInterface<T>(_ key: String) -> T? {
-        (defaults.dictionary(forKey: key))?[selectedUID] as? T
+    /// A value of the setup MasterChain keeps (routing, volumes, chains …); it plays on one
+    /// device of its own, so there is one of each.
+    func stored<T>(_ key: String) -> T? {
+        defaults.object(forKey: key) as? T
     }
 
-    /// Saves the selected interface's value of a setting kept per interface (nil removes it).
-    /// Only while the interface is present – otherwise an empty routing or chain of one not yet
-    /// connected would overwrite the saved one – unless `whenAbsent` (the scene names).
-    func storeForInterface(_ value: Any?, _ key: String, whenAbsent: Bool = false) {
+    /// Keeps a value of the setup (nil removes it). Only while the interface is present –
+    /// otherwise an empty routing or chain of one not yet connected would overwrite the saved one
+    /// – unless `whenAbsent` (the scene names).
+    func store(_ value: Any?, _ key: String, whenAbsent: Bool = false) {
         guard !selectedUID.isEmpty, whenAbsent || selectedDevice != nil else { return }
-        var all = defaults.dictionary(forKey: key) ?? [:]
-        all[selectedUID] = value
-        defaults.set(all, forKey: key)
+        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
     }
 
     /// Whether the keyboard volume keys control MasterChain instead of the system volume.
@@ -476,8 +475,8 @@ final class RouterModel {
     }
 
     /// Name of the saved chain each pair was last loaded from or saved as, with the effects it
-    /// had then (to show "modified"). Per device UID and pair. Saved.
-    var loadedChains: [String: [String: LoadedChain]] {
+    /// had then (to show "modified"). Per pair. Saved.
+    var loadedChains: [String: LoadedChain] {
         get { effectState.loadedChains }
         set {
             effectState.loadedChains = newValue
@@ -491,14 +490,14 @@ final class RouterModel {
     }
 
     func rememberLoadedChain(_ name: String, for pair: Int) {
-        loadedChains[selectedUID, default: [:]][String(pair)] = LoadedChain(name: name, slotIDs: chain(for: pair).map(\.id))
+        loadedChains[String(pair)] = LoadedChain(name: name, slotIDs: chain(for: pair).map(\.id))
     }
 
     /// What the menu shows for a pair: the name of its loaded chain (with ✱ once effects were
     /// added, removed or reordered), or a summary of its effects.
     func chainTitle(for pair: Int) -> String {
         let current = chain(for: pair)
-        guard !current.isEmpty, let loaded = loadedChains[selectedUID]?[String(pair)] else { return chainSummary(for: pair) }
+        guard !current.isEmpty, let loaded = loadedChains[String(pair)] else { return chainSummary(for: pair) }
         return loaded.slotIDs == current.map(\.id) ? loaded.name : loaded.name + " ✱"
     }
 
@@ -594,19 +593,22 @@ final class RouterModel {
     init() {
         MiddleButtonScrolling.start()
         let defaults = UserDefaults.standard
+        // No saved setup in the working copy (routing is always stored once there is one): it
+        // comes from current.mcscene (see `CurrentSceneFile.needsLoad`).
+        CurrentSceneFile.needsLoad = defaults.array(forKey: Keys.routes) == nil
         effectState.eqProfiles = EQStorage.decodeProfiles(defaults.data(forKey: Keys.eqProfiles))
         effectState.jsfxFolders = defaults.stringArray(forKey: Keys.jsfxFolders) ?? [JSFXScanner.reaperEffectsFolder()]
         // The last chosen view; the list by default.
         viewState.menuEffectsMode = MenuEffectsMode(rawValue: defaults.string(forKey: Keys.menuEffectsMode) ?? "") ?? .list
         viewState.showPlacementInPluginWindows = true // always shown (the option was removed)
         viewState.openWindowStates = Self.loadOpenWindowStates(defaults)
-        effectState.startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: [String: String]] ?? [:]
+        effectState.startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: String] ?? [:]
         if let data = defaults.data(forKey: Keys.loadedChains),
-           let saved = try? JSONDecoder().decode([String: [String: LoadedChain]].self, from: data) {
+           let saved = try? JSONDecoder().decode([String: LoadedChain].self, from: data) {
             effectState.loadedChains = saved
         }
         audioState.pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
-        viewState.menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: [String: String]] ?? [:]
+        viewState.menuSelectedSlots = defaults.dictionary(forKey: Keys.menuSelectedSlots) as? [String: String] ?? [:]
         viewState.pluginWindowGainStaging = Set((defaults.stringArray(forKey: Keys.pluginWindowGainStaging) ?? []).compactMap(UUID.init(uuidString:)))
         viewState.pluginWindowReflow = Set((defaults.stringArray(forKey: Keys.pluginWindowReflow) ?? []).compactMap(UUID.init(uuidString:)))
         if let saved = defaults.dictionary(forKey: Keys.rackPlacement) as? [String: String] {

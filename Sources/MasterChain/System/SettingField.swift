@@ -5,9 +5,8 @@ import MasterChainCore
 /// (`settingFields`, next to the class); `SettingsFile` writes and reads the file by them.
 ///
 /// The file is grouped by subject – `general`, `audio`, `routing`, `colors`, `mixer`, `effects`,
-/// `chains`, `scenes`, `display`, `windows`, `overview`, `remote` – with one block per audio
-/// interface under `interfaces` (its routing, outputs, chains …) and the app's own bookkeeping
-/// under `state`. Names are readable, with their unit where they have one (`volume_db`).
+/// `chains`, `scenes`, `launch`, `display`, `windows`, `overview`, `remote`. Names are readable,
+/// with their unit where they have one (`volume_db`).
 struct SettingField: Sendable {
     /// How the value reads in the file.
     enum Form {
@@ -23,14 +22,6 @@ struct SettingField: Sendable {
         /// JSON data holding effect chains: in the file readable (`ReadableChains`) – JSFX
         /// sliders by name, plugins' own states as files in `plugin-states`.
         case chains
-    }
-
-    enum Place {
-        /// At a path in the file (`["audio", "buffer_frames"]`).
-        case path([String])
-        /// Per audio interface (the value is a table by the interface's ID): under
-        /// `interfaces.<ID>.<name>`.
-        case interface(String)
     }
 
     /// Where it is kept.
@@ -51,18 +42,14 @@ struct SettingField: Sendable {
     }
 
     let key: String
-    let place: Place
+    /// Its place in the file (`["audio", "buffer_frames"]`).
+    let path: [String]
     let form: Form
     let file: File
 
     /// A setting at a dotted path ("audio.buffer_frames").
     static func at(_ key: String, _ path: String, _ form: Form = .plain, in file: File = .settings) -> SettingField {
-        SettingField(key: key, place: .path(path.split(separator: ".").map(String.init)), form: form, file: file)
-    }
-
-    /// A setting kept per audio interface, as `interfaces.<ID>.<name>`.
-    static func perInterface(_ key: String, _ name: String, _ form: Form = .plain, in file: File = .current) -> SettingField {
-        SettingField(key: key, place: .interface(name), form: form, file: file)
+        SettingField(key: key, path: path.split(separator: ".").map(String.init), form: form, file: file)
     }
 
     // MARK: Converting

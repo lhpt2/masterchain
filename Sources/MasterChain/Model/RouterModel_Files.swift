@@ -23,15 +23,15 @@ extension RouterModel {
         AppFolders.folder("scenes", former: ["Scenes", "States"])
     }
 
-    /// Name of the state last loaded or saved on the selected interface (shown in the menu).
+    /// Name of the state last loaded or saved (shown in the menu).
     var currentScene: String? {
         _ = viewState.fileRevision
-        return storedForInterface(Keys.currentStates)
+        return stored(Keys.currentStates)
     }
 
     func setCurrentScene(_ name: String?) {
-        storeForInterface(name, Keys.currentStates, whenAbsent: true)
-        storeForInterface(name == nil ? nil : sceneFingerprint(), Keys.sceneFingerprints, whenAbsent: true)
+        store(name, Keys.currentStates, whenAbsent: true)
+        store(name == nil ? nil : sceneFingerprint(), Keys.sceneFingerprints, whenAbsent: true)
         viewState.fileRevision += 1
     }
 
@@ -117,7 +117,9 @@ extension RouterModel {
         guard let device = selectedDevice else { return }
         // What to save: as chosen last time (at first: all, the windows and display as set).
         let last = (defaults.stringArray(forKey: Keys.sceneSaveParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) }
-            ?? Set(ScenePart.allCases.filter { ($0 != .windows || viewState.sceneIncludesWindows) && ($0 != .display || viewState.sceneIncludesDisplay) })
+            ?? Set(ScenePart.allCases.filter {
+                ($0 != .windows || viewState.sceneIncludesWindows) && ($0 != .display || viewState.sceneIncludesDisplay) && $0 != .launch
+            })
         guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
                                                  message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
                                                  name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
@@ -135,6 +137,8 @@ extension RouterModel {
         if !choice.parts.contains(.capture) { state.capture = nil }
         if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
         if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
+        // what MasterChain starts with (optional)
+        if choice.parts.contains(.launch) { state.launch = MasterChainScene.Launch(scene: startupScene, chains: effectState.startupChains) }
         // where its outputs play, so other hardware finds them
         if choice.parts.contains(.outputs) { state.outputs = outputHints() }
         // the mixer's layout with the windows
@@ -253,7 +257,7 @@ extension RouterModel {
     /// Whether the setup changed since the current scene was loaded or saved (shown as ✱).
     var isCurrentSceneModified: Bool {
         guard currentScene != nil,
-              let saved: String = storedForInterface(Keys.sceneFingerprints) else { return false }
+              let saved: String = stored(Keys.sceneFingerprints) else { return false }
         return saved != sceneFingerprint()
     }
 
@@ -323,7 +327,7 @@ extension RouterModel {
                 if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
                 chains.append(result.slots)
                 // The pairs no longer show a saved chain's name.
-                loadedChains[selectedUID]?[String(pair)] = nil
+                loadedChains[String(pair)] = nil
             }
             pairEffects = chains
             chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
@@ -349,6 +353,11 @@ extension RouterModel {
             refreshDevices()
         }
         if parts.contains(.windows), let notes = state.state { SettingsFile.apply(state: notes) }
+        // What it starts with, only when chosen (a scene loaded from the menu leaves the Mac's launch choice alone).
+        if chosen != nil, parts.contains(.launch), let launch = state.launch {
+            setStartupScene(launch.scene)
+            effectState.startupChains = launch.chains
+        }
         if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
             for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
@@ -392,7 +401,7 @@ extension RouterModel {
             return
         }
         let available = ScenePart.allCases.filter { state.savedParts.contains($0) }
-        let last = (defaults.stringArray(forKey: Keys.sceneLoadParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available)
+        let last = (defaults.stringArray(forKey: Keys.sceneLoadParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available).subtracting([.launch])
         guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
                                                  message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
                                                  name: nil, parts: available, selected: last,
@@ -414,6 +423,7 @@ extension RouterModel {
         case .overview: return String(localized: "Overview (columns, rows and mixer)")
         case .channelNames: return String(localized: "Channel names")
         case .settings: return String(localized: "All other settings (rules, audio, remote control …)")
+        case .launch: return String(localized: "What MasterChain starts with (the scene and chains loaded at launch)")
         }
     }
 
@@ -460,15 +470,15 @@ extension RouterModel {
         return (nil, chosen)
     }
 
-    /// File name of the state the selected interface loads at launch, or `nil` for the last
+    /// File name of the scene MasterChain loads at launch, or `nil` for the last
     /// state (then the pairs' launch chains apply).
     var startupScene: String? {
         _ = viewState.fileRevision
-        return storedForInterface(Keys.startupStates)
+        return stored(Keys.startupStates)
     }
 
     func setStartupScene(_ fileName: String?) {
-        storeForInterface(fileName, Keys.startupStates, whenAbsent: true)
+        store(fileName, Keys.startupStates, whenAbsent: true)
         viewState.fileRevision += 1
     }
 
@@ -605,16 +615,14 @@ extension RouterModel {
 
     // MARK: Chain at launch
 
-    /// File name of the saved chain a pair loads at launch (on the selected device), or `nil`
+    /// File name of the saved chain a pair loads at launch, or `nil`
     /// to restore the last state.
     func startupChain(for pair: Int) -> String? {
-        effectState.startupChains[selectedUID]?[String(pair)]
+        effectState.startupChains[String(pair)]
     }
 
     func setStartupChain(_ fileName: String?, for pair: Int) {
-        var forDevice = effectState.startupChains[selectedUID] ?? [:]
-        forDevice[String(pair)] = fileName
-        effectState.startupChains[selectedUID] = forDevice
+        effectState.startupChains[String(pair)] = fileName
     }
 
     /// Display name of a pair's launch setting, for menus.

@@ -27,11 +27,11 @@ const VERSION: i64 = 3;
 const SILENCE_DB: f64 = -150.0;
 const STATES: &str = "plugin-states";
 
+/// Where a setting is in the file (a dotted path).
 enum Place {
     Path(&'static str),
-    Interface(&'static str),
 }
-use Place::{Interface, Path as At};
+use Place::Path as At;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Form {
@@ -83,11 +83,11 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("colorCodePairs", At("colors.color_coding"), Plain, Current),
     ("distinctColors", At("colors.distinct"), Plain, Settings),
     ("pairColors", At("colors.chosen"), Plain, Current),
-    ("routesByDevice", Interface("routing"), Plain, Current),
-    ("pairVolumesByDevice", Interface("outputs"), OutputVolumes, Current),
-    ("currentStatesByDevice", Interface("current_scene"), Plain, Ui),
-    ("startupStatesByDevice", Interface("launch_scene"), Plain, Settings),
-    ("sceneFingerprintsByDevice", Interface("scene_fingerprint"), Plain, Ui),
+    ("routesByDevice", At("outputs.routing"), Plain, Current),
+    ("pairVolumesByDevice", At("outputs.volumes"), OutputVolumes, Current),
+    ("currentStatesByDevice", At("app.current_scene"), Plain, Ui),
+    ("startupStatesByDevice", At("launch.scene"), Plain, Settings),
+    ("sceneFingerprintsByDevice", At("app.scene_fingerprint"), Plain, Ui),
     ("wasRunning", At("app.was_running"), Plain, Ui),
     ("channelNamesWritten", At("app.channel_names_written"), Plain, Ui),
     ("masterChainAddedDevices", At("app.masterchain_devices"), Plain, Ui),
@@ -112,10 +112,10 @@ const FIELDS: &[(&str, Place, Form, File)] = &[
     ("chainsInReaper", At("chains.in_reaper_folder"), Plain, Settings),
     ("presetsInReaper", At("chains.presets_in_reaper_folder"), Plain, Settings),
     ("loadedChains", At("chains.loaded"), Json, Ui),
-    ("effectChainsByDevice", Interface("chains"), Chains, Current),
-    ("chainBypassByDevice", Interface("chain_bypass"), Plain, Current),
-    ("chainAutoGainByDevice", Interface("auto_gain"), Plain, Current),
-    ("startupChains", Interface("launch_chains"), Plain, Settings),
+    ("effectChainsByDevice", At("chains.output_chains"), Chains, Current),
+    ("chainBypassByDevice", At("chains.bypass"), Plain, Current),
+    ("chainAutoGainByDevice", At("chains.auto_gain"), Plain, Current),
+    ("startupChains", At("launch.chains"), Plain, Settings),
     ("auCrashedAtQuit", At("app.audio_unit_crashed_at_quit"), Plain, Ui),
     ("auReadingStateAtQuit", At("app.audio_unit_reading_at_quit"), Plain, Ui),
     ("menuSelectedSlots", At("app.menu_selected_effects"), Plain, Ui),
@@ -358,6 +358,12 @@ fn readable_jsfx(jsfx: &[(String, Opaque)]) -> Opaque {
 
 // MARK: Settings
 
+/// The entry of a table by interface ID that is MasterChain's (the combined device), else the
+/// first: earlier versions kept the launch choices per interface.
+fn of_the_interface(table: &[(String, Opaque)]) -> Option<&Opaque> {
+    table.iter().find(|(id, _)| id == "de.masterchain.combined").or_else(|| table.first()).map(|(_, v)| v)
+}
+
 /// A value of a version 1 file as version 3 holds it (None: nothing to write).
 fn convert(form: Form, value: &Opaque, chains: &Chains) -> Option<Opaque> {
     if matches!(value, Opaque::Null) {
@@ -421,18 +427,20 @@ fn from_v1(old: &[(String, Opaque)], chains: &Chains) -> [Vec<(String, Opaque)>;
         if key == "jsonData" || key == "base64Data" {
             continue;
         }
+        // earlier versions kept the launch choices per interface: the combined device's
+        if key == "startupStates" || key == "startupChains" {
+            if let Opaque::Object(table) = value {
+                if let Some(v) = of_the_interface(table) {
+                    let path = if key == "startupStates" { ["launch", "scene"] } else { ["launch", "chains"] };
+                    set(&mut files[Settings as usize], &path, v.clone());
+                }
+            }
+            continue;
+        }
         match field(key) {
             Some((_, At(path), form, file)) => {
                 if let Some(v) = convert(*form, value, chains) {
                     set(&mut files[*file as usize], &path.split('.').collect::<Vec<_>>(), v);
-                }
-            }
-            Some((_, Interface(name), form, file)) => {
-                let Opaque::Object(table) = value else { continue };
-                for (id, value) in table {
-                    if let Some(v) = convert(*form, value, chains) {
-                        set(&mut files[*file as usize], &["interfaces", id, name], v);
-                    }
                 }
             }
             None => other.push((key.clone(), value.clone())),
@@ -468,13 +476,14 @@ fn from_v2(old: &Opaque, chains: &Chains) -> [Vec<(String, Opaque)>; 3] {
                     set(target, &path.split('.').collect::<Vec<_>>(), fix(v));
                 }
             }
-            Interface(name) => {
-                if let Some(Opaque::Object(interfaces)) = old.get("interfaces") {
-                    for (id, block) in interfaces {
-                        if let Some(v) = block.get(name) {
-                            set(target, &["interfaces", id, name], fix(v));
-                        }
-                    }
+        }
+    }
+    // earlier versions kept the launch choices per interface: the combined device's
+    if let Some(Opaque::Object(interfaces)) = old.get("interfaces") {
+        if let Some(block) = of_the_interface(interfaces) {
+            for (from, to) in [("launch_scene", "scene"), ("launch_chains", "chains")] {
+                if let Some(v) = block.get(from) {
+                    set(&mut files[Settings as usize], &["launch", to], v.clone());
                 }
             }
         }
@@ -619,13 +628,12 @@ mod tests {
         "realtimeBufferFrames": 128,
         "oscPort": 8000,
         "wasRunning": true,
-        "routesByDevice": {"dev-1": [1, 2, -1], "AppleUSBAudioEngine:Focusrite:Scarlett 2i2:14200000:1,2": [0]},
-        "pairVolumesByDevice": {"dev-1": [{"level": 0.5, "muted": true, "followsVolumeKeys": false, "mono": false}, {"level": 0}]},
-        "effectChainsByDevice": {"dev-1": [[{"id": "x", "kind": {"jsfx": {"path": "a.jsfx", "sliders": [3, -12, 1, 0.5]}}, "jsfxData": "AAEC"},
-                                       {"id": "y", "kind": {"audioUnit": {"_0": {"name": "Luft/ikus"}, "state": "AAEC"}}}]]},
-        "inputMixes": [{"id": "a", "sources": [], "chains": [{"key": "k", "effects": [{"id": "z", "kind": {"clap": {"id": "org.x", "name": "X", "params": {"7": 0.25}, "state": "AAEC"}}}]}]}],
+        "startupStates": {"AppleUSBAudioEngine:Focusrite:Scarlett 2i2:14200000:1,2": "Old.mcscene", "de.masterchain.combined": "Live.mcscene"},
+        "startupChains": {"de.masterchain.combined": {"0": "Vocal.RfxChain"}},
+        "routesByDevice": {"dev-1": [1, 2, -1]},
+        "inputMixes": [{"id": "a", "name": "Mix"}],
         "someNewKey": {"blob": {"x": 1}},
-        "jsonData": [["inputMixes"], ["someNewKey", "blob"], ["pairVolumesByDevice", "dev-1"]]
+        "jsonData": [["inputMixes"], ["someNewKey", "blob"]]
     }"#;
 
     fn files(text: &str) -> [Opaque; 3] {
@@ -637,69 +645,61 @@ mod tests {
     }
 
     #[test]
-    fn version_1_into_three_files() {
-        let [settings, current, ui] = files(V1);
-        for f in [&settings, &current, &ui] {
-            assert_eq!(number(f.get("version")), Some(3.0));
-        }
+    fn version_1_into_the_settings_grouped() {
+        let [settings, ..] = files(V1);
+        assert_eq!(number(settings.get("version")), Some(3.0));
         assert!(matches!(at(&settings, "general.language"), Some(Opaque::Str(s)) if s == "de"));
         assert_eq!(number(at(&settings, "audio.buffer_frames")), Some(128.0));
         assert_eq!(number(at(&settings, "remote.osc.port")), Some(8000.0));
-        assert!(matches!(at(&ui, "app.was_running"), Some(Opaque::Bool(true))));
-        let device = at(&current, "interfaces.dev-1").unwrap();
-        assert!(matches!(device.get("routing"), Some(Opaque::Array(a)) if a.len() == 3));
-        assert!(current.get("interfaces").and_then(|i| i.get("AppleUSBAudioEngine:Focusrite:Scarlett 2i2:14200000:1,2")).is_some());
-        let Some(Opaque::Array(outputs)) = device.get("outputs") else { panic!("outputs") };
-        assert_eq!(number(outputs[0].get("volume_db")), Some(-12.04)); // level 0.5 → gain 0.25
-        assert_eq!(number(outputs[1].get("volume_db")), Some(SILENCE_DB));
-        assert!(matches!(at(&current, "mixer.mixes"), Some(Opaque::Array(_))));
-        assert!(settings.get("interfaces").is_none());
-        // undeclared keys under settings' `other`, with their data list
+        // the launch choices of the combined device
+        assert!(matches!(at(&settings, "launch.scene"), Some(Opaque::Str(s)) if s == "Live.mcscene"));
+        assert!(matches!(at(&settings, "launch.chains.0"), Some(Opaque::Str(s)) if s == "Vocal.RfxChain"));
+        // what plays isn't a setting (the app writes current.mcscene from its own state)
+        assert!(at(&settings, "outputs").is_none() && at(&settings, "mixer.mixes").is_none());
+        // undeclared keys under `other`, with their data list
         let other = settings.get("other").unwrap();
         assert!(other.get("someNewKey").is_some());
         assert!(matches!(other.get("jsonData"), Some(Opaque::Array(a)) if a.len() == 1));
     }
 
     #[test]
-    fn chains_readable_states_as_files() {
-        let [_, current, _] = files(V1);
-        let Some(Opaque::Array(pairs)) = at(&current, "interfaces.dev-1.chains") else { panic!("chains") };
-        let Opaque::Array(slots) = &pairs[0] else { panic!("pair") };
-        let jsfx = at(&slots[0], "kind.jsfx").unwrap();
-        assert!(jsfx.get("sliders").is_none());
-        let Some(Opaque::Array(params)) = jsfx.get("params") else { panic!("params") };
-        assert_eq!(number(params[0].get("slider")), Some(1.0)); // sorted by slider
-        assert_eq!(number(params[1].get("value")), Some(-12.0));
-        assert!(matches!(slots[0].get("jsfxData"), Some(Opaque::Str(s)) if s.starts_with("plugin-states/JSFX-") && s.ends_with(".jsfxdata")));
-        let state = at(&slots[1], "kind.audioUnit.state");
-        assert!(matches!(state, Some(Opaque::Str(s)) if s.starts_with("plugin-states/Luft-ikus-") && s.ends_with(".aupreset")), "{state:?}");
-        let mixes = format!("{:?}", at(&current, "mixer.mixes"));
-        assert!(mixes.contains("clapstate") && mixes.contains("Int(7)"), "{mixes}");
-    }
-
-    #[test]
-    fn version_2_split_and_converted_files_stay() {
+    fn version_2_settings_and_launch_choices() {
         let v2 = r#"
 version: 2
 audio: { buffer_frames: 64 }
 state: { was_running: true }
-windows: { reflow: true, plugin_reflow: true }
-interfaces: { "dev": { routing: [1, 2], launch_scene: "Live.mcscene", chains: [[{ id: "x", kind: { jsfx: { path: "a", sliders: [0, 1] } } }]] } }
+interfaces: { "dev": { routing: [1, 2], launch_scene: "Live.mcscene", launch_chains: { "1": "Bass.RfxChain" } } }
 other: { foo: 1 }
 "#;
-        let [settings, current, ui] = files(v2);
+        let [settings, ..] = files(v2);
         assert_eq!(number(at(&settings, "audio.buffer_frames")), Some(64.0));
-        assert!(matches!(at(&settings, "interfaces.dev.launch_scene"), Some(Opaque::Str(_))));
-        assert!(matches!(at(&current, "interfaces.dev.routing"), Some(Opaque::Array(_))));
-        assert!(at(&current, "interfaces.dev.launch_scene").is_none());
-        assert!(matches!(at(&ui, "app.was_running"), Some(Opaque::Bool(true))));
-        assert!(matches!(at(&current, "windows.plugin_reflow"), Some(Opaque::Bool(true))));
-        assert!(at(&ui, "windows").is_none());
+        assert!(matches!(at(&settings, "launch.scene"), Some(Opaque::Str(s)) if s == "Live.mcscene"));
+        assert!(matches!(at(&settings, "launch.chains.1"), Some(Opaque::Str(s)) if s == "Bass.RfxChain"));
         assert!(at(&settings, "other.foo").is_some());
-        let Some(Opaque::Array(pairs)) = at(&current, "interfaces.dev.chains") else { panic!("chains") };
-        assert!(format!("{:?}", pairs).contains("params"));
+        assert!(at(&settings, "interfaces").is_none());
         let text = json::to_cson(&settings).unwrap();
         assert!(convert_settings(&text, &dry()).unwrap().is_none());
+    }
+
+    #[test]
+    fn chains_readable_states_as_files_in_scenes() {
+        let scene = r#"{"name": "S", "chains": [{"name": "A", "slots": [
+            {"effect": {"jsfx": {"path": "a.jsfx", "sliders": [3, -12, 1, 0.5]}}},
+            {"effect": {"audioUnit": {"_0": {"name": "Luft/ikus"}, "state": "AAEC"}}},
+            {"effect": {"clap": {"id": "org.x", "name": "X", "params": {"7": 0.25}, "state": "AAEC"}}}]}]}"#;
+        let text = convert_scene(scene, &dry()).unwrap().unwrap();
+        let new: Opaque = json::from_str(&text).unwrap();
+        let Some(Opaque::Array(chains)) = new.get("chains") else { panic!("chains") };
+        let Some(Opaque::Array(slots)) = chains[0].get("slots") else { panic!("slots") };
+        let jsfx = at(&slots[0], "effect.jsfx").unwrap();
+        assert!(jsfx.get("sliders").is_none());
+        let Some(Opaque::Array(params)) = jsfx.get("params") else { panic!("params") };
+        assert_eq!(number(params[0].get("slider")), Some(1.0)); // sorted by slider
+        assert_eq!(number(params[1].get("value")), Some(-12.0));
+        let state = at(&slots[1], "effect.audioUnit.state");
+        assert!(matches!(state, Some(Opaque::Str(s)) if s.starts_with("plugin-states/Luft-ikus-") && s.ends_with(".aupreset")), "{state:?}");
+        let clap = format!("{:?}", slots[2]);
+        assert!(clap.contains("clapstate") && clap.contains("Int(7)"), "{clap}");
     }
 
     #[test]

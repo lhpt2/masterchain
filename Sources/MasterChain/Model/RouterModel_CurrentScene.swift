@@ -18,7 +18,7 @@ import MasterChainCore
 enum CurrentSceneFile {
     static var url: URL { AppFolders.base.appendingPathComponent("current." + MasterChainScene.fileExtension) }
     /// The parts it holds.
-    static let parts: Set<ScenePart> = Set(ScenePart.allCases).subtracting([.settings, .display])
+    static let parts: Set<ScenePart> = Set(ScenePart.allCases).subtracting([.settings, .display, .launch])
 
     fileprivate(set) static weak var model: RouterModel?
     fileprivate static var lastWritten = ""
@@ -27,6 +27,10 @@ enum CurrentSceneFile {
     /// Loading it: what that changes isn't written back meanwhile.
     fileprivate static var loading = false
     fileprivate static var stopped = false
+    /// The working copy has none of the setup yet (MasterChain's first launch with this file, or
+    /// the preferences were cleared): it comes from current.mcscene. Noted at the start of
+    /// `init`, before anything stores a default.
+    static var needsLoad = false
 
     /// A digest of a text (noted with the state: a file changed while MasterChain wasn't running
     /// is loaded at launch).
@@ -77,7 +81,7 @@ extension RouterModel {
     func startCurrentScene() {
         CurrentSceneFile.model = self
         if let text = try? String(contentsOf: CurrentSceneFile.url, encoding: .utf8),
-           CurrentSceneFile.digest(text) != defaults.string(forKey: Keys.currentSceneDigest) {
+           CurrentSceneFile.needsLoad || CurrentSceneFile.digest(text) != defaults.string(forKey: Keys.currentSceneDigest) {
             loadCurrentScene()
         } else {
             writeCurrentScene()

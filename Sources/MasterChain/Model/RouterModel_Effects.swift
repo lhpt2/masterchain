@@ -146,7 +146,7 @@ extension RouterModel {
     /// The effect the menu's "one plugin" view shows for a pair (the first, if none was chosen).
     func menuSlot(for pair: Int) -> EffectSlot? {
         let chain = chain(for: pair)
-        let selected = viewState.menuSelectedSlots[selectedUID]?[String(pair)].flatMap(UUID.init(uuidString:))
+        let selected = viewState.menuSelectedSlots[String(pair)].flatMap(UUID.init(uuidString:))
         return chain.first { $0.id == selected } ?? chain.first
     }
 
@@ -155,7 +155,7 @@ extension RouterModel {
         let chain = chain(for: pair)
         guard !chain.isEmpty else { return }
         let index = chain.firstIndex { $0.id == menuSlot(for: pair)?.id } ?? 0
-        viewState.menuSelectedSlots[selectedUID, default: [:]][String(pair)] = chain[(index + step + chain.count) % chain.count].id.uuidString
+        viewState.menuSelectedSlots[String(pair)] = chain[(index + step + chain.count) % chain.count].id.uuidString
     }
 
     /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.
@@ -281,12 +281,12 @@ extension RouterModel {
 
     func loadEffects() {
         saveEffectsNow()
-        let savedAutoGain: [Bool] = storedForInterface(Keys.chainAutoGain) ?? []
+        let savedAutoGain: [Bool] = stored(Keys.chainAutoGain) ?? []
         chainAutoGain = (0..<pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
-        let savedBypass: [Bool] = storedForInterface(Keys.chainBypass) ?? []
+        let savedBypass: [Bool] = stored(Keys.chainBypass) ?? []
         chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
-        let saved: Data? = storedForInterface(Keys.effects)
+        let saved: Data? = stored(Keys.effects)
         pairEffects = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid)
             ?? Array(repeating: [], count: pairCount)
         pruneUnusedEQSettings()

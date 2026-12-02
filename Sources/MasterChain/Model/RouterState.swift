@@ -134,9 +134,9 @@ final class EffectState {
     var presetsInReaper: Bool = Stored.bool(Keys.presetsInReaper, true) {
         didSet { UserDefaults.standard.set(presetsInReaper, forKey: Keys.presetsInReaper) }
     }
-    var loadedChains: [String: [String: RouterModel.LoadedChain]] = [:]
+    var loadedChains: [String: RouterModel.LoadedChain] = [:]
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
-    var startupChains: [String: [String: String]] = [:] {
+    var startupChains: [String: String] = [:] {
         didSet { UserDefaults.standard.set(startupChains, forKey: Keys.startupChains) }
     }
     /// Last failed load per slot, so a broken file isn't recompiled on every change.
@@ -326,7 +326,7 @@ final class ViewState {
     var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
     /// The effect shown per pair in the menu's "one plugin" view.
     /// Saved per audio interface and pair, so it is still there after a restart.
-    var menuSelectedSlots: [String: [String: String]] = [:] {
+    var menuSelectedSlots: [String: String] = [:] {
         didSet { UserDefaults.standard.set(menuSelectedSlots, forKey: Keys.menuSelectedSlots) }
     }
     /// Where the rack window sits (normal, always on top, on the desktop).
@@ -399,11 +399,11 @@ extension AudioState {
         .at(Keys.colorCodePairs, "colors.color_coding", in: .current),
         .at(Keys.distinctColors, "colors.distinct"),
         .at(Keys.pairColors, "colors.chosen", in: .current),
-        .perInterface(Keys.routes, "routing"),
-        .perInterface(Keys.volumes, "outputs", .outputVolumes),
-        .perInterface(Keys.currentStates, "current_scene", in: .state),
-        .perInterface(Keys.startupStates, "launch_scene", in: .settings),
-        .perInterface(Keys.sceneFingerprints, "scene_fingerprint", in: .state),
+        .at(Keys.routes, "outputs.routing", in: .current),
+        .at(Keys.volumes, "outputs.volumes", .outputVolumes, in: .current),
+        .at(Keys.currentStates, "app.current_scene", in: .state),
+        .at(Keys.startupStates, "launch.scene"),
+        .at(Keys.sceneFingerprints, "app.scene_fingerprint", in: .state),
         .at(Keys.running, "app.was_running", in: .state),
         .at(Keys.channelNamesWritten, "app.channel_names_written", in: .state),
         .at("masterChainAddedDevices", "app.masterchain_devices", in: .state),
@@ -433,10 +433,10 @@ extension EffectState {
         .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
         .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
         .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
-        .perInterface(Keys.effects, "chains", .chains),
-        .perInterface(Keys.chainBypass, "chain_bypass"),
-        .perInterface(Keys.chainAutoGain, "auto_gain"),
-        .perInterface(Keys.startupChains, "launch_chains", in: .settings),
+        .at(Keys.effects, "chains.output_chains", .chains, in: .current),
+        .at(Keys.chainBypass, "chains.bypass", in: .current),
+        .at(Keys.chainAutoGain, "chains.auto_gain", in: .current),
+        .at(Keys.startupChains, "launch.chains"),
         .at(Keys.auCrashedAtQuit, "app.audio_unit_crashed_at_quit", in: .state),
         .at(Keys.auReadingStateAtQuit, "app.audio_unit_reading_at_quit", in: .state),
         .at(Keys.menuSelectedSlots, "app.menu_selected_effects", in: .state),

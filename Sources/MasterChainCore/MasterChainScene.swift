@@ -20,6 +20,9 @@ public enum ScenePart: String, CaseIterable, Codable, Sendable {
     case channelNames
     /// Every other setting – with all parts, a scene holds MasterChain's whole state.
     case settings
+    /// What MasterChain starts with: the scene it loads at launch and the chains its pairs load
+    /// (otherwise settings of the Mac; optional here).
+    case launch
 }
 
 /// A MasterChain scene: the complete setup for an audio interface ("meta preset"): routing, aux links,
@@ -76,6 +79,20 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     /// layout, the scene loaded, markers), in saved scenes with their windows the mixer's layout.
     /// Grouped like the settings file. Missing: as it is.
     public var state: [String: JSONValue]?
+    /// What MasterChain starts with, if saved with the scene (`ScenePart.launch`).
+    public var launch: Launch?
+
+    /// The scene MasterChain loads at launch (its file name; nil: the last state) and the saved
+    /// chains the pairs load then (pair number → chain file name).
+    public struct Launch: Codable, Equatable, Sendable {
+        public var scene: String?
+        public var chains: [String: String]
+
+        public init(scene: String?, chains: [String: String]) {
+            self.scene = scene
+            self.chains = chains
+        }
+    }
 
     /// Where an output pair played: the interface (by name, as the other system can match it; on
     /// the Mac also its ID) and its first channel (0-based: 0 → 1/2, 2 → 3/4). An empty
@@ -94,13 +111,15 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
 
     /// The parts it holds.
     public var savedParts: Set<ScenePart> {
-        var saved = parts.map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(ScenePart.allCases)
+        // (scenes of earlier versions: all parts they had; the launch choice is newer)
+        var saved = parts.map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(ScenePart.allCases).subtracting([.launch])
         if mixer == nil { saved.remove(.mixer) }
         if capture == nil { saved.remove(.capture) }
         if display == nil { saved.remove(.display) }
         if overview == nil { saved.remove(.overview) }
         if channelNames == nil { saved.remove(.channelNames) }
         if allSettings == nil { saved.remove(.settings) }
+        if launch == nil { saved.remove(.launch) }
         if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
         return saved
     }

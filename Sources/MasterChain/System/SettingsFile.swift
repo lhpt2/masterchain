@@ -119,7 +119,6 @@ enum SettingsFile {
     private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerHiddenViews, Keys.mixerTab]
 
     private static let versionKey = "version"
-    private static let interfacesKey = "interfaces"
     private static let otherKey = "other"
     private static let jsonDataKey = "jsonData"
     private static let base64DataKey = "base64Data"
@@ -142,14 +141,7 @@ enum SettingsFile {
                 other[key] = value
                 continue
             }
-            switch field.place {
-            case .path(let path):
-                if let converted = field.toFile(value) { set(&file, path, converted) }
-            case .interface(let name):
-                for (id, value) in value as? [String: Any] ?? [:] {
-                    if let converted = field.toFile(value) { set(&file, [interfacesKey, id, name], converted) }
-                }
-            }
+            if let converted = field.toFile(value) { set(&file, field.path, converted) }
         }
         let others = fileValues(other)
         if !others.isEmpty { file[otherKey] = others }
@@ -159,18 +151,8 @@ enum SettingsFile {
     /// `target`'s settings by internal key.
     static func flat(_ file: [String: Any], in target: SettingField.File) -> [String: Any] {
         var own: [String: Any] = [:]
-        let interfaces = file[interfacesKey] as? [String: Any] ?? [:]
         for field in fields.values where field.file == target {
-            switch field.place {
-            case .path(let path):
-                if let value = value(in: file, at: path), let converted = field.fromFile(value) { own[field.key] = converted }
-            case .interface(let name):
-                var table: [String: Any] = [:]
-                for (id, block) in interfaces {
-                    if let value = (block as? [String: Any])?[name], let converted = field.fromFile(value) { table[id] = converted }
-                }
-                if !table.isEmpty { own[field.key] = table }
-            }
+            if let value = valueAt(in: file, at: field.path), let converted = field.fromFile(value) { own[field.key] = converted }
         }
         var other = target == .settings ? file[otherKey] as? [String: Any] ?? [:] : [:]
         restoreData(&other)
@@ -189,9 +171,9 @@ enum SettingsFile {
         object[first] = nested
     }
 
-    private static func value(in object: [String: Any], at path: [String]) -> Any? {
+    private static func valueAt(in object: [String: Any], at path: [String]) -> Any? {
         guard let first = path.first, let value = object[first] else { return nil }
-        return path.count == 1 ? value : (value as? [String: Any]).flatMap { Self.value(in: $0, at: Array(path.dropFirst())) }
+        return path.count == 1 ? value : (value as? [String: Any]).flatMap { Self.valueAt(in: $0, at: Array(path.dropFirst())) }
     }
 
     // MARK: Reading

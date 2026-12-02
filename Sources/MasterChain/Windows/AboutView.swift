@@ -171,8 +171,32 @@ struct ChangelogView: View {
         return result
     }
 
+    /// The text as Markdown, long words breakable (SwiftUI breaks lines only at spaces: a long key
+    /// name or path would run out of the window).
     private func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        let parsed = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        var result = AttributedString()
+        for run in parsed.runs {
+            if run.link != nil {
+                result += AttributedString(parsed[run.range])
+            } else {
+                var piece = AttributedString(Self.breakable(String(parsed[run.range].characters)))
+                piece.mergeAttributes(run.attributes)
+                result += piece
+            }
+        }
+        return result
+    }
+
+    /// Words longer than `limit` get invisible break points after their separators (. / _ - : ,).
+    static func breakable(_ text: String, limit: Int = 24) -> String {
+        text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+            guard word.count > limit else { return String(word) }
+            return word.reduce(into: "") { out, character in
+                out.append(character)
+                if "./_-:,)".contains(character) { out.append("\u{200B}") }
+            }
+        }.joined(separator: " ")
     }
 
     var body: some View {

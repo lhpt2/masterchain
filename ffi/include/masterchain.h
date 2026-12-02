@@ -346,6 +346,13 @@ void mc_control_set_bindings(McControl *control, const char *text);
 char *mc_control_learned(McControl *control);
 void mc_control_forget(McControl *control, size_t index);
 
+/* Effect chains readable in files (JSFX sliders and CLAP values as lists with names, plugins'
+   states as files in <base>/plugin-states) and back. `value` is JSON (a scene, a chain, anything with
+   chains in it); `names` JSON with "jsfxFolders" and the "clap" effects' parameter names, or NULL.
+   Returns JSON (free with mc_string_free), or NULL. */
+char *mc_chains_to_file(const char *value, const char *base, const char *names);
+char *mc_chains_from_file(const char *value, const char *base, const char *names);
+
 /* A CSON (or JSON) file's text as JSON: the app's files are CSON, its values cross as JSON. */
 char *mc_cson_to_json(const char *text);
 

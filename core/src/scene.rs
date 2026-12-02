@@ -51,6 +51,12 @@ pub struct Scene {
     pub overview: Option<Opaque>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_names: Option<Opaque>,
+    /// What the macOS app notes beside what plays (the current scene's `state`), and what it starts
+    /// with (`launch`: the scene and chains loaded at launch); kept as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<Opaque>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Opaque>,
     /// Every setting no other part holds (Mac: the settings file's keys; Linux: its settings):
     /// with it, a scene is the program's whole state. Each system takes the keys it knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,7 +99,7 @@ fn one() -> i64 {
 pub fn from_file_text(text: &str, path: &std::path::Path) -> Result<Scene, json::Error> {
     let mut value: Opaque = json::from_str(text)?;
     let folder = path.parent().unwrap_or(std::path::Path::new("."));
-    crate::readable::from_file(&mut value, crate::readable::base_for(folder));
+    crate::readable::from_file(&mut value, crate::readable::base_for(folder), &crate::readable::Names::default());
     value.decode()
 }
 

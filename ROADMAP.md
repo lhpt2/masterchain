@@ -61,7 +61,8 @@
   written by the Rust foundation; the Swift side keeps the values (crossing as JSON). Open: a
   scene's structure is still defined twice (`MasterChainScene` in Swift, `scene.rs` in Rust,
   with the Mac's parts kept as opaque values there) – one definition in Rust, Swift decoding what
-  it hands over. The fixtures in `Tests/Fixtures` keep both sides honest until then.
+  it hands over. The fixtures in `Tests/Fixtures` keep both sides honest until then (the
+  readable chains are Rust's alone now).
 - **CLAP interfaces on the Mac – what's left** – plugins that draw with the GPU may not follow
   the scaling of fixed-size interfaces; one place at a time (CLAP gives a plugin instance one
   interface).

@@ -358,6 +358,8 @@ impl Model {
             parts: rest.as_ref().and_then(|r| r.parts.clone()),
             overview: rest.as_ref().and_then(|r| r.overview.clone()),
             channel_names: rest.as_ref().and_then(|r| r.channel_names.clone()),
+            state: rest.as_ref().and_then(|r| r.state.clone()),
+            launch: rest.as_ref().and_then(|r| r.launch.clone()),
             all_settings: rest.as_ref().and_then(|r| r.all_settings.clone()),
             mixer: rest.and_then(|r| r.mixer),
             outputs: self.outputs.clone(),

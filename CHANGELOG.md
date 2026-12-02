@@ -11,6 +11,18 @@ version uses too.
 
 ## Unreleased
 
+- Scenes can hold what MasterChain starts with – the scene loaded at launch and the chains the
+  pairs load (`launch`, a part in the save dialog, off by default; applied when parts are chosen
+  at load, never by a plain load). The launch choices are one setting now (`launch.scene`,
+  `launch.chains` in settings.cson), as are routing, volumes and chains in the working copy:
+  MasterChain plays on one device of its own, so nothing is kept per interface any more.
+- The readable chains (JSFX sliders and CLAP values as lists with names, an Audio Unit's changed
+  parameters, states as files in `plugin-states`, Audio Unit states as XML `.aupreset`) are made
+  by the Rust foundation for both systems and the converter (`core/src/readable.rs`); the Mac's
+  Swift copy is gone. (A JSFX's sliders weren't listed by name before: Swift encodes `[Int:
+  Double]` as an object, which the Swift copy didn't expect.)
+- current.mcscene is written only when its snapshot changed; code files split
+  (`RouterModel_Scenes`, `_Files`, `_WindowStates`).
 - Mac: what plays now is a scene, `current.mcscene` (it replaces current.cson): routing,
   volumes, chains, mixer, colors, windows, overview, channel names – written a moment after each
   change, loaded when edited outside MasterChain (at launch too), opened by the Finder like any

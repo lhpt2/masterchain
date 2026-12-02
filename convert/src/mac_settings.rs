@@ -19,13 +19,13 @@
 //! JSFX slider names aren't known here: the app adds them the next time it writes the files.
 
 use masterchain_core::json::{self, Opaque};
+use masterchain_core::readable::{self, Names};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const VERSION: i64 = 3;
 /// Volumes at or below this are silence.
 const SILENCE_DB: f64 = -150.0;
-const STATES: &str = "plugin-states";
 
 /// Where a setting is in the file (a dotted path).
 enum Place {
@@ -218,142 +218,21 @@ fn boolean(value: Option<&Opaque>, default: bool) -> bool {
     }
 }
 
-// MARK: Plugin states and readable chains
+// MARK: Readable chains
 
-fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut buffer, mut bits) = (0u32, 0);
-    for byte in text.bytes().filter(|b| !b.is_ascii_whitespace()) {
-        if byte == b'=' {
-            break;
-        }
-        let value = TABLE.iter().position(|&c| c == byte)? as u32;
-        buffer = (buffer << 6) | value;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buffer >> bits) as u8);
-        }
-    }
-    Some(out)
-}
-
-/// FNV-1a: names a state file by its content.
-fn content_hash(data: &[u8]) -> String {
-    let hash = data.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3));
-    format!("{:08x}", hash >> 32)
-}
-
-/// Writes plugins' states into `plugin-states` and makes the chains readable.
+/// Makes chains readable with the code the apps use (`masterchain_core::readable`): the plugins'
+/// states go to `plugin-states` in `folder`. (JSFX slider and CLAP parameter names aren't known
+/// here: the app adds them the next time it writes the files.)
 struct Chains<'a> {
     folder: &'a Path,
-    /// Not writing (tests).
-    dry: bool,
 }
 
 impl Chains<'_> {
-    fn state_file(&self, base64: &str, name: &str, ext: &str) -> Option<Opaque> {
-        let data = base64_decode(base64)?;
-        let clean: String = name.chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
-        let file = format!("{}-{}.{ext}", clean.trim(), content_hash(&data));
-        if !self.dry {
-            let dir = self.folder.join(STATES);
-            std::fs::create_dir_all(&dir).ok()?;
-            let path = dir.join(&file);
-            if !path.exists() {
-                std::fs::write(path, &data).ok()?;
-            }
-        }
-        Some(Opaque::Str(format!("{STATES}/{file}")))
-    }
-
-    /// A CLAP effect: its values (`{"7": 0.25}`) as a list, its state as a file.
-    fn readable_clap(&self, clap: &[(String, Opaque)]) -> Opaque {
-        let name = match get(clap, "name") {
-            Some(Opaque::Str(s)) => s.clone(),
-            _ => "CLAP".into(),
-        };
-        Opaque::Object(
-            clap.iter()
-                .map(|(k, v)| match (k.as_str(), v) {
-                    ("params", Opaque::Object(values)) => {
-                        let mut list: Vec<(i64, Opaque)> = values
-                            .iter()
-                            .filter_map(|(id, value)| {
-                                let id: i64 = id.parse().ok()?;
-                                Some((id, Opaque::Object(vec![("id".into(), Opaque::Int(id)), ("value".into(), value.clone())])))
-                            })
-                            .collect();
-                        list.sort_by_key(|(id, _)| *id);
-                        (k.clone(), Opaque::Array(list.into_iter().map(|(_, p)| p).collect()))
-                    }
-                    ("state", Opaque::Str(b64)) => (k.clone(), self.state_file(b64, &name, "clapstate").unwrap_or_else(|| v.clone())),
-                    _ => (k.clone(), v.clone()),
-                })
-                .collect(),
-        )
-    }
-
-    /// A JSON value (the app's chains, wherever they are) as version 3 has it.
     fn readable(&self, value: &Opaque) -> Opaque {
-        match value {
-            Opaque::Array(items) => Opaque::Array(items.iter().map(|v| self.readable(v)).collect()),
-            Opaque::Object(entries) => Opaque::Object(
-                entries
-                    .iter()
-                    .map(|(key, nested)| {
-                        let new = match (key.as_str(), nested) {
-                            ("jsfx", Opaque::Object(jsfx)) => readable_jsfx(jsfx),
-                            ("clap", Opaque::Object(clap)) => self.readable_clap(clap),
-                            ("audioUnit", Opaque::Object(unit)) => {
-                                let name = get(unit, "_0").and_then(|c| c.get("name")).and_then(|n| match n {
-                                    Opaque::Str(s) => Some(s.clone()),
-                                    _ => None,
-                                });
-                                Opaque::Object(
-                                    unit.iter()
-                                        .map(|(k, v)| match (k.as_str(), v) {
-                                            ("state", Opaque::Str(b64)) => (
-                                                k.clone(),
-                                                self.state_file(b64, name.as_deref().unwrap_or("Audio Unit"), "aupreset").unwrap_or_else(|| v.clone()),
-                                            ),
-                                            _ => (k.clone(), v.clone()),
-                                        })
-                                        .collect(),
-                                )
-                            }
-                            ("jsfxData", Opaque::Str(b64)) => self.state_file(b64, "JSFX", "jsfxdata").unwrap_or_else(|| nested.clone()),
-                            _ => self.readable(nested),
-                        };
-                        (key.clone(), new)
-                    })
-                    .collect(),
-            ),
-            other => other.clone(),
-        }
+        let mut value = value.clone();
+        readable::to_file(&mut value, self.folder, &Names::default());
+        value
     }
-}
-
-/// A JSFX's sliders (`[index, value, index, value …]`) as a list.
-fn readable_jsfx(jsfx: &[(String, Opaque)]) -> Opaque {
-    let mut out: Vec<(String, Opaque)> = jsfx.iter().filter(|(k, _)| k != "sliders").cloned().collect();
-    if let Some(Opaque::Array(flat)) = get(jsfx, "sliders") {
-        let mut params: Vec<(i64, Opaque)> = flat
-            .chunks(2)
-            .filter_map(|pair| match pair {
-                [index, value] => {
-                    let index = number(Some(index))? as i64;
-                    number(Some(value))?;
-                    Some((index, Opaque::Object(vec![("slider".into(), Opaque::Int(index)), ("value".into(), value.clone())])))
-                }
-                _ => None,
-            })
-            .collect();
-        params.sort_by_key(|(i, _)| *i);
-        out.push(("params".into(), Opaque::Array(params.into_iter().map(|(_, p)| p).collect())));
-    }
-    Opaque::Object(out)
 }
 
 // MARK: Settings
@@ -551,7 +430,7 @@ fn backup(path: &Path, backup: &Path, text: &str) -> Result<(), String> {
 
 fn convert_folder(folder: &Path) -> Result<Vec<String>, String> {
     let backups = folder.join("backup-settings");
-    let chains = Chains { folder, dry: false };
+    let chains = Chains { folder };
     let mut done = Vec::new();
     let settings = folder.join(File::Settings.name());
     if let Ok(text) = std::fs::read_to_string(&settings) {
@@ -619,8 +498,10 @@ pub fn run(args: Vec<String>) -> ExitCode {
 mod tests {
     use super::*;
 
+    /// A folder for the state files of a test.
     fn dry() -> Chains<'static> {
-        Chains { folder: Path::new(""), dry: true }
+        let folder = Box::leak(std::env::temp_dir().join(format!("mc-convert-{}", std::process::id())).into_boxed_path());
+        Chains { folder }
     }
 
     const V1: &str = r#"{
@@ -714,12 +595,5 @@ other: { foo: 1 }
         assert!(text.contains("params"));
         assert!(convert_scene(&text, &dry()).unwrap().is_none());
         assert!(convert_scene("name: \"x\"\n", &dry()).unwrap().is_none());
-    }
-
-    #[test]
-    fn base64_and_names() {
-        assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");
-        assert_eq!(content_hash(b"a"), content_hash(b"a"));
-        assert_ne!(content_hash(b"a"), content_hash(b"b"));
     }
 }

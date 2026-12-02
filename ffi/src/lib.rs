@@ -12,6 +12,7 @@ mod control;
 mod engine;
 mod eq;
 mod jsfx;
+mod readable;
 mod reaper;
 mod rpl;
 
@@ -21,6 +22,7 @@ pub use control::*;
 pub use engine::*;
 pub use eq::*;
 pub use jsfx::*;
+pub use readable::*;
 pub use reaper::*;
 pub use rpl::*;
 

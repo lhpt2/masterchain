@@ -216,8 +216,6 @@ enum Backup {
         }
         return code("type") == unit.type && code("subtype") == unit.subtype && code("manufacturer") == unit.manufacturer
     }
-        return nil
-    }
 
     /// A JSFX's path relative to the JSFX folder it is in (else its file name).
     private static func relativePath(_ path: String, in folders: [String]) -> String {

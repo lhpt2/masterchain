@@ -50,6 +50,8 @@ final class StereoRouter {
     /// MasterChain's combination of interfaces: per channel the aggregate's channel, -1 for a
     /// missing interface's placeholder (outputs, then inputs); the counts (0: no map).
     let channelMaps = ChannelMaps()
+    /// Delay compensation per output (Settings → Audio), after the engine.
+    let outputDelays = OutputDelays()
     let rustApps = UnsafeMutablePointer<McInput>.allocate(capacity: 2 * StereoRouter.maxApps)
 
     /// What the input mixes capture on their own, by `MixSource.Kind.key`: applications
@@ -128,6 +130,7 @@ final class StereoRouter {
         deviceInputsPtr.deallocate()
         rustApps.deallocate()
         channelMaps.free()
+        outputDelays.free()
     }
 
     /// The live settings to the shared engine, if it runs.
@@ -702,6 +705,8 @@ final class StereoRouter {
     /// One I/O cycle through the shared engine: it gets the channels where Core Audio has them.
     /// The aggregate's input channels: the device's inputs, the main tap's channels, then the
     /// captures' taps (two channels per application, a device stream's channels).
+    /// Returns how many outputs the engine wrote.
+    @discardableResult
     static func render(engine: OpaquePointer,
                                input: UnsafeMutableAudioBufferListPointer,
                                output: UnsafeMutableAudioBufferListPointer,
@@ -709,7 +714,7 @@ final class StereoRouter {
                                apps: AppChannels,
                                inputs: UnsafeMutablePointer<McInput>,
                                outputs: UnsafeMutablePointer<McOutput>,
-                               maps: ChannelMaps) {
+                               maps: ChannelMaps) -> Int {
         func described(_ channel: SourceChannel?) -> McInput {
             guard let channel else { return McInput(data: nil, stride: 1, frames: 0) }
             return McInput(data: channel.data, stride: channel.stride, frames: channel.frames)
@@ -774,6 +779,7 @@ final class StereoRouter {
             }
         }
         mc_engine_process(engine, left, right, inputs, deviceInputs, apps.inputs, appCount, outputs, count, frames)
+        return count
     }
 }
 

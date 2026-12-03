@@ -1,0 +1,126 @@
+import Foundation
+import MasterChainRust
+
+/// Delay compensation: interfaces take different times to get the sound out (their converters,
+/// drivers, what comes after them). A delay in ms per interface – and, with the advanced
+/// option, per output of an interface – lines them up again. Saved per interface UID:
+/// `["all": ms, "out3": ms, …]` (Settings → Audio → Delay compensation).
+enum DelayCompensation {
+    private static let key = "outputDelays"
+    /// The longest delay an output can get.
+    static let maxMS = 500.0
+
+    static var all: [String: [String: Double]] {
+        get { UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+
+    /// Delays per output too (Settings → Audio), not only per interface.
+    static var perOutput: Bool {
+        get { UserDefaults.standard.bool(forKey: Keys.delayPerOutput) }
+        set { UserDefaults.standard.set(newValue, forKey: Keys.delayPerOutput) }
+    }
+
+    private static func outputKey(_ index: Int) -> String { "out\(index + 1)" }
+
+    /// The delay of a whole interface, in ms.
+    static func interface(_ uid: String) -> Double { all[uid]?["all"] ?? 0 }
+
+    /// The delay of an interface's output (0-based) on top of the interface's, in ms.
+    static func output(_ uid: String, index: Int) -> Double { all[uid]?[outputKey(index)] ?? 0 }
+
+    static func setInterface(_ uid: String, _ ms: Double) { set(uid, "all", ms) }
+    static func setOutput(_ uid: String, index: Int, _ ms: Double) { set(uid, outputKey(index), ms) }
+
+    private static func set(_ uid: String, _ field: String, _ ms: Double) {
+        var current = all
+        var entry = current[uid] ?? [:]
+        let value = min(max(ms, 0), maxMS)
+        entry[field] = value > 0 ? value : nil
+        current[uid] = entry.isEmpty ? nil : entry
+        all = current
+    }
+
+    /// What an interface's output (0-based) is delayed by in all, in ms.
+    static func total(_ uid: String, index: Int) -> Double {
+        min(interface(uid) + (perOutput ? output(uid, index: index) : 0), maxMS)
+    }
+
+    /// The delays go with an interface recognized under another UID (on another USB port).
+    static func move(from old: String, to new: String) {
+        var current = all
+        guard let entry = current.removeValue(forKey: old), current[new] == nil else { return }
+        current[new] = entry
+        all = current
+    }
+}
+
+/// The delays as the audio thread applies them, per MasterChain output (after the engine, on
+/// what goes to the interface): a ring buffer per delayed output, allocated on the main thread
+/// the first time it is needed and kept until the router goes (so the audio thread never sees
+/// one freed). Delays change live; a changed one starts from silence.
+final class OutputDelays: @unchecked Sendable {
+    /// Room for the longest delay at 192 kHz plus the largest I/O cycle.
+    static let capacity = Int(DelayCompensation.maxMS / 1000 * 192_000) + 8192
+    private let rings = UnsafeMutablePointer<UnsafeMutablePointer<Float>?>.allocate(capacity: StereoRouter.maxChannels)
+    /// Wanted delay per output, in frames (set on the main thread).
+    private let delays = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    /// The delay the audio thread applies now, and where it writes (audio thread only).
+    private let applied = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    private let positions = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+
+    init() {
+        rings.initialize(repeating: nil, count: StereoRouter.maxChannels)
+        delays.initialize(repeating: 0, count: StereoRouter.maxChannels)
+        applied.initialize(repeating: 0, count: StereoRouter.maxChannels)
+        positions.initialize(repeating: 0, count: StereoRouter.maxChannels)
+    }
+
+    /// The delays per output in frames (main thread). Outputs beyond the list: none.
+    func set(frames: [Int]) {
+        for c in 0..<StereoRouter.maxChannels {
+            let wanted = c < frames.count ? min(max(frames[c], 0), Self.capacity - 8192) : 0
+            if wanted > 0, rings[c] == nil {
+                let ring = UnsafeMutablePointer<Float>.allocate(capacity: Self.capacity)
+                ring.initialize(repeating: 0, count: Self.capacity)
+                rings[c] = ring
+            }
+            delays[c] = wanted
+        }
+    }
+
+    /// Delays the outputs the engine wrote (audio thread).
+    func process(_ outputs: UnsafeMutablePointer<McOutput>, count: Int) {
+        let capacity = Self.capacity
+        for c in 0..<min(count, StereoRouter.maxChannels) {
+            let delay = delays[c]
+            if delay != applied[c] {
+                // From silence: what the ring held belongs to another delay.
+                if let ring = rings[c] { memset(ring, 0, capacity * MemoryLayout<Float>.size) }
+                applied[c] = delay
+                positions[c] = 0
+            }
+            guard delay > 0, let ring = rings[c], let data = outputs[c].data else { continue }
+            let stride = Int(outputs[c].stride)
+            let frames = min(Int(outputs[c].frames), 8192)
+            var position = positions[c]
+            for i in 0..<frames {
+                ring[position] = data[i * stride]
+                var read = position - delay
+                if read < 0 { read += capacity }
+                data[i * stride] = ring[read]
+                position += 1
+                if position == capacity { position = 0 }
+            }
+            positions[c] = position
+        }
+    }
+
+    func free() {
+        for c in 0..<StereoRouter.maxChannels { rings[c]?.deallocate() }
+        rings.deallocate()
+        delays.deallocate()
+        applied.deallocate()
+        positions.deallocate()
+    }
+}

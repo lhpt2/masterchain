@@ -77,6 +77,50 @@ extension RouterModel {
         audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)
     }
 
+    // MARK: Delay compensation
+
+    /// MasterChain's outputs as they are on the interfaces now: the interface (UID) and its
+    /// channel (0-based) per output; nil where one plays nowhere.
+    func outputPlaces() -> [(uid: String, index: Int)?] {
+        if InterfaceCombination.isCombined(selectedUID) {
+            return (InterfaceCombination.current?.channels(inputs: false) ?? []).map { channel in
+                guard let uid = channel.device, let index = channel.index, !InterfaceCombination.isPlaceholder(uid) else { return nil }
+                return (uid, index)
+            }
+        }
+        return (0..<(selectedDevice?.outputChannels ?? 0)).map { (selectedUID, $0) }
+    }
+
+    /// The delays (Settings → Audio → Delay compensation) handed to the audio thread – after
+    /// audio was set up, the sample rate changed, or a delay was changed.
+    func applyOutputDelays() {
+        let rate = router.sampleRate > 0 ? router.sampleRate : 48_000
+        router.outputDelays.set(frames: outputPlaces().map { place in
+            guard let place else { return 0 }
+            return Int((DelayCompensation.total(place.uid, index: place.index) / 1000 * rate).rounded())
+        })
+    }
+
+    /// The delay set for an output pair (its left output), in ms.
+    func outputDelayMS(_ pair: Int) -> Double {
+        let places = outputPlaces()
+        guard pair * 2 < places.count, let place = places[pair * 2] else { return 0 }
+        return DelayCompensation.total(place.uid, index: place.index)
+    }
+
+    /// Each interface in use delayed so its outputs come out with the slowest one's (by the
+    /// output latency the interfaces report – what comes after them, e.g. a wireless system or
+    /// a speaker's own processing, isn't known and is added by hand).
+    func alignInterfaceDelays() {
+        let rate = router.sampleRate
+        guard rate > 0, !audioState.deviceLatencies.isEmpty else { return }
+        let ms = audioState.deviceLatencies.mapValues { Double($0.output) / rate * 1000 }
+        let slowest = ms.values.max() ?? 0
+        for (uid, own) in ms { DelayCompensation.setInterface(uid, slowest - own) }
+        applyOutputDelays()
+        viewState.fileRevision += 1
+    }
+
     /// The interface an output pair plays on now (its UID).
     func interfaceUID(ofPair pair: Int) -> String? {
         guard InterfaceCombination.isCombined(selectedUID) else { return selectedUID }
@@ -94,7 +138,7 @@ extension RouterModel {
         let device = audioState.deviceLatencies[uid]?.output ?? 0
         let buffers = 2 * max(runningBufferFrames, 0)
         let frames = audioState.inputLatency + buffers + device
-        return Double(frames) / rate * 1000 + chainLatencyMS(pair)
+        return Double(frames) / rate * 1000 + chainLatencyMS(pair) + outputDelayMS(pair)
     }
 
     /// The parts of `outputLatencyMS`, for its tooltip.
@@ -103,7 +147,7 @@ extension RouterModel {
         guard rate > 0, let uid = interfaceUID(ofPair: pair) else { return "" }
         func ms(_ frames: Int) -> String { String(format: "%.1f ms", Double(frames) / rate * 1000) }
         let device = audioState.deviceLatencies[uid]?.output ?? 0
-        return String(localized: "In: \(ms(audioState.inputLatency)) · buffers: \(ms(2 * runningBufferFrames)) · plugins: \(String(format: "%.1f ms", chainLatencyMS(pair))) · interface out: \(ms(device))")
+        return String(localized: "In: \(ms(audioState.inputLatency)) · buffers: \(ms(2 * runningBufferFrames)) · plugins: \(String(format: "%.1f ms", chainLatencyMS(pair))) · delay: \(String(format: "%.1f ms", outputDelayMS(pair))) · interface out: \(ms(device))")
     }
 
     // MARK: When the interface goes

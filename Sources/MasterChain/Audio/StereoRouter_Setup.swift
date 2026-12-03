@@ -475,6 +475,7 @@ extension StereoRouter {
         let rustInputs = self.rustInputs
         let rustOutputs = self.rustOutputs
         let maps = self.channelMaps
+        let delays = self.outputDelays
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
@@ -496,8 +497,9 @@ extension StereoRouter {
                 for buffer in output { if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) } }
                 return
             }
-            Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
-                        apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
+            let written = Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
+                                      apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
+            delays.process(rustOutputs, count: written)
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
             let took = (mach_absolute_time() &- began) &* numer / denom

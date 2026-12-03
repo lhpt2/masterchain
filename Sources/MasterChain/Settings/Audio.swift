@@ -25,6 +25,7 @@ struct AudioSettings: View {
         }
         RealtimeSection()
         OperatingSafetySection()
+        DelayCompensationSection()
         SafetySection()
         InterfaceCombinationSection()
         ChannelNamesSection()

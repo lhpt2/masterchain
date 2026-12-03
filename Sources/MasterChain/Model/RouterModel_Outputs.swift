@@ -294,6 +294,7 @@ extension RouterModel {
         audioState.isRunning = true
         defaults.set(true, forKey: Keys.running)
         measureLatencies()
+        applyOutputDelays()
         checkSystemOutput()
         checkInputAccess()
     }
@@ -409,6 +410,7 @@ extension RouterModel {
             Log.model.note("interface %@ recognized as %@ (another USB port)", member.uid, new)
             combination?.replaceUID(member.uid, with: new)
             ChannelNaming.move(from: member.uid, to: new)
+            DelayCompensation.move(from: member.uid, to: new)
             claimed.insert(new)
         }
         if let combination, combination != InterfaceCombination.current { InterfaceCombination.current = combination }
@@ -422,6 +424,8 @@ extension RouterModel {
         if !selected.isEmpty, !InterfaceCombination.isCombined(selected), !present.contains(selected),
            let new = CA.presentUID(for: selected, among: present, claimed: claimed) {
             selectedUID = new
+            ChannelNaming.move(from: selected, to: new)
+            DelayCompensation.move(from: selected, to: new)
         }
     }
 

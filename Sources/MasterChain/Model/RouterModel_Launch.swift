@@ -38,7 +38,7 @@ extension RouterModel {
         loadMixes()
         startAppRules()
         router.onSampleRateChange = { [weak self] _ in
-            MainActor.assumeIsolated { self?.pushEffects() }
+            MainActor.assumeIsolated { self?.pushEffects(); self?.applyOutputDelays() }
         }
         router.onRestartNeeded = { [weak self] reason in
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }

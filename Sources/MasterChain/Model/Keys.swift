@@ -29,6 +29,8 @@ enum Keys {
     /// Identical interfaces (the same model) on different USB ports told apart (default: no – an
     /// interface is recognized on any port).
     static let devicesByPort = "devicesByUSBPort"
+    /// Delay compensation per interface output too, not only per interface (Settings → Audio).
+    static let delayPerOutput = "delayPerOutput"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).

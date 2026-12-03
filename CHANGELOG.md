@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Each channel of an interface is on one of MasterChain's outputs (or inputs) at most: choosing
+  one that is already on another channel moves it (the other becomes a placeholder; the menu
+  says where it is now), a combination saved with doubles keeps the first, and a scene's output
+  hints don't put an output on a channel that is taken.
 - Operating safety in view: the mixer's foot, the menu and Settings → Audio show the audio
   thread's load (its longest cycle in the last second, measured in the I/O cycle itself), the
   dropouts since audio was set up (late cycles and Core Audio's overloads; click to count from

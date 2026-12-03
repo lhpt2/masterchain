@@ -197,7 +197,9 @@ extension RouterModel {
             if let current, !InterfaceCombination.isPlaceholder(current) { continue }
             guard let device = audioState.devices.first(where: { $0.uid == hint.uid && !InterfaceCombination.isCombined($0.uid) })
                     ?? audioState.devices.first(where: { $0.name == hint.device && !InterfaceCombination.isCombined($0.uid) }),
-                  hint.channel + 1 < device.outputChannels else {
+                  hint.channel + 1 < device.outputChannels,
+                  // each interface channel on one of MasterChain's outputs only
+                  !channels.contains(where: { $0.device == device.uid && ($0.index == hint.channel || $0.index == hint.channel + 1) }) else {
                 missing.append("\(pairLabel(pair)) → \(hint.device) \(hint.channel + 1)/\(hint.channel + 2)")
                 continue
             }

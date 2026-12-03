@@ -41,10 +41,31 @@ struct InterfaceCombination: Codable, Equatable {
     var outputChannels: [Channel]?
     var inputChannels: [Channel]?
 
-    /// Its channels: its own, or the interfaces' in order.
+    /// Its channels: its own, or the interfaces' in order. An interface's channel is on one of
+    /// them at most (one that is on several – saved that way before – is on the first).
     func channels(inputs: Bool) -> [Channel] {
-        if let own = inputs ? inputChannels : outputChannels { return own }
+        if let own = inputs ? inputChannels : outputChannels { return Self.unique(own) }
         return Self.inOrder(members, inputs: inputs)
+    }
+
+    /// Each interface channel on one of MasterChain's channels only: the others that had it
+    /// become placeholders. `keeping`: the one that keeps it (just put there); else the first.
+    static func unique(_ channels: [Channel], keeping: Int? = nil) -> [Channel] {
+        var taken = Set<String>()
+        func key(_ channel: Channel) -> String? {
+            guard let device = channel.device, let index = channel.index, !isPlaceholder(device) else { return nil }
+            return "\(device)|\(index)"
+        }
+        if let keeping, keeping < channels.count, let kept = key(channels[keeping]) { taken.insert(kept) }
+        return channels.enumerated().map { number, channel in
+            guard number != keeping, let k = key(channel) else { return channel }
+            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil)
+        }
+    }
+
+    /// The MasterChain channel (0-based) an interface's channel is on, if any.
+    func number(of device: String, index: Int, inputs: Bool) -> Int? {
+        channels(inputs: inputs).firstIndex { $0.device == device && $0.index == index }
     }
 
     /// The interfaces' channels one after the other.
@@ -66,8 +87,11 @@ struct InterfaceCombination: Codable, Equatable {
         return result
     }
 
-    mutating func setChannels(_ channels: [Channel], inputs: Bool) {
-        if inputs { inputChannels = channels } else { outputChannels = channels }
+    /// Sets its channels, each interface channel on one of them only (`keeping`: the one that
+    /// keeps an interface channel that is on several – the one just changed).
+    mutating func setChannels(_ channels: [Channel], inputs: Bool, keeping: Int? = nil) {
+        let unique = Self.unique(channels, keeping: keeping)
+        if inputs { inputChannels = unique } else { outputChannels = unique }
     }
 
     /// The name of an interface's channel as last seen.

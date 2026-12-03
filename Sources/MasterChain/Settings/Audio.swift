@@ -297,6 +297,8 @@ struct CombinedChannelsColumn: View {
     @Environment(RouterModel.self) private var model
     let combination: InterfaceCombination
     let inputs: Bool
+    /// The channels as changed (each interface channel on one of them only: where one was put
+    /// anew, the channel that had it before becomes a placeholder).
     let onChange: ([InterfaceCombination.Channel]) -> Void
 
     var body: some View {
@@ -336,7 +338,7 @@ struct CombinedChannelsColumn: View {
                     Picker("", selection: Binding(get: { tag(channel) }, set: { new in
                         var all = channels
                         all[number] = Self.channel(from: new)
-                        onChange(all)
+                        onChange(InterfaceCombination.unique(all, keeping: number))
                     })) {
                         Text("Placeholder (plays nowhere)").tag("")
                         ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
@@ -344,7 +346,14 @@ struct CombinedChannelsColumn: View {
                             if !names.isEmpty {
                                 Divider()
                                 ForEach(names.indices, id: \.self) { index in
-                                    Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                    // Already on another channel: said so (choosing it moves it here).
+                                    let other = channels.firstIndex { $0.device == member.uid && $0.index == index }
+                                    if let other, other != number {
+                                        Text(String(localized: "\(member.name): \(names[index]) (now on \(other + 1), moves here)"))
+                                            .tag("\(member.uid)|\(index)")
+                                    } else {
+                                        Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                    }
                                 }
                             }
                         }

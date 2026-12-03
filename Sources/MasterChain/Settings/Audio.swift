@@ -97,6 +97,20 @@ struct InterfaceCombinationSection: View {
                         .toggleStyle(.checkbox)
                         .help("The interface whose clock the others follow")
                     }
+                    if !InterfaceCombination.isPlaceholder(member.uid) {
+                        Button {
+                            change { combination in
+                                for inputs in [false, true] {
+                                    let current = combination.channels(inputs: inputs)
+                                    let new = InterfaceCombination.inOrder([member], inputs: inputs).filter { channel in
+                                        !current.contains { $0.device == channel.device && $0.index == channel.index }
+                                    }
+                                    combination.setChannels(current + new, inputs: inputs)
+                                }
+                            }
+                        } label: { Image(systemName: "plus.rectangle.on.rectangle") }
+                        .help("Add its channels as outputs and inputs of MasterChain (those not on one yet), at the end")
+                    }
                     Button { change { $0.members.swapAt(index, index - 1) } } label: { Image(systemName: "chevron.up") }
                         .disabled(index == 0)
                     Button { change { $0.members.swapAt(index, index + 1) } } label: { Image(systemName: "chevron.down") }
@@ -117,12 +131,9 @@ struct InterfaceCombinationSection: View {
                             change {
                                 let member = InterfaceCombination.Member(uid: device.uid, name: device.name,
                                                                          outputNames: device.channelNames, inputNames: device.inputNames)
-                                // Its channels at the end of the combined device's (remove what you don't need).
-                                let outputs = $0.channels(inputs: false) + InterfaceCombination.inOrder([member], inputs: false)
-                                let inputs = $0.channels(inputs: true) + InterfaceCombination.inOrder([member], inputs: true)
+                                // No channels of its own yet: put MasterChain's outputs and
+                                // inputs on its channels below (or add them all with its button).
                                 $0.members.append(member)
-                                $0.setChannels(outputs, inputs: false)
-                                $0.setChannels(inputs, inputs: true)
                             }
                         }
                     }
@@ -187,6 +198,10 @@ struct InterfaceCombinationSection: View {
     /// An edit: kept as edited – applied in one go with "Apply" or when the settings close.
     private func change(_ edit: (inout InterfaceCombination) -> Void) {
         var edited = combination
+        // The channels as they are: adding, moving or removing an interface doesn't add, move
+        // or remove any of MasterChain's (an older combination had them follow its interfaces).
+        if edited.outputChannels == nil { edited.outputChannels = combination.channels(inputs: false) }
+        if edited.inputChannels == nil { edited.inputChannels = combination.channels(inputs: true) }
         edit(&edited)
         if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) { edited.clockUID = nil }
         model.audioState.editedInterfaceCombination = edited

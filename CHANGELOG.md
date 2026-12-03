@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Adding an interface to the combination no longer adds outputs and inputs to MasterChain:
+  put them on its channels in the channel lists, or add all of its channels with the button in
+  its row.
 - Your names for MasterChain's outputs and inputs stay with them when you put them on another
   interface or another of its channels (or add an interface): the name belongs to MasterChain's
   channel now, not to the interface channel behind it (whose name shows grey until you give

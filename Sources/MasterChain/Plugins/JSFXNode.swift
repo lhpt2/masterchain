@@ -159,6 +159,24 @@ final class JSFXNode: EffectNode {
     }
     #endif
 
+    /// Main thread: the plugin's own slider values now – with those it changed itself (its
+    /// graphics: ReEQ keeps its bands in hidden sliders) – noted as sent, so `setSliders` sends
+    /// what differs from them. Sliders whose value set from here still waits for the next block
+    /// keep that value. Nil if the plugin can't say.
+    func currentSliders() -> [Int: Double]? {
+        guard let saved = savedState() else { return nil }
+        var values: [Int: Double] = [:]
+        for slider in info.sliders {
+            if mc_jsfx_slider_pending(jsfx, UInt32(slider.index)), let sent = sentValues[slider.index] {
+                values[slider.index] = sent
+            } else if let value = saved.sliders[slider.index] {
+                values[slider.index] = value
+                sentValues[slider.index] = value
+            }
+        }
+        return values
+    }
+
     /// Main thread: sets slider values (index → value). Sliders not in `values` get their default.
     /// `immediately`: set them right away on this thread – only while the audio thread doesn't
     /// use the node (a new node, or audio stopped), so the plugin and its graphics show the

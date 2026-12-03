@@ -111,6 +111,16 @@ pub unsafe extern "C" fn mc_jsfx_set_slider(jsfx: *mut McJsfx, index: u32, value
     })
 }
 
+/// Whether a value set with `mc_jsfx_set_slider` still waits for the next block (any thread):
+/// the effect's own value of that slider isn't the one set yet.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_jsfx_slider_pending(jsfx: *mut McJsfx, index: u32) -> bool {
+    guarded(false, || jsfx.as_ref().is_some_and(|j| j.0.is_pending(index)))
+}
+
 /// Processes `frames` samples of each channel in place (audio thread).
 ///
 /// # Safety

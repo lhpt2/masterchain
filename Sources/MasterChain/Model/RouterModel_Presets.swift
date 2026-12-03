@@ -25,13 +25,20 @@ extension RouterModel {
 #if JSFX
 
     func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
-        // Its own data (plugins like ReEQ keep their settings there): loaded into the plugin.
-        if !preset.data.isEmpty, let node = effectState.effectNodes[slotID] as? JSFXNode {
-            node.loadState(sliders: preset.sliders, data: preset.data)
-        }
+        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
+              let slot = chain(for: pair).first(where: { $0.id == slotID }),
+              case .jsfx(let path, _) = slot.kind else { return }
+        // What the plugin changed itself (its graphics) into the slot first: otherwise the
+        // node takes the preset's values for already sent and the plugin keeps its own.
+        captureJSFXState(node, slot: slot, in: pair)
+        // Its own data (`@serialize`), if it has any, loaded into the plugin with the sliders.
+        if !preset.data.isEmpty { node.loadState(sliders: preset.sliders, data: preset.data) }
+        // Every slider: those the preset doesn't name get their default.
+        var sliders: [Int: Double] = [:]
+        for definition in node.info.sliders { sliders[definition.index] = preset.sliders[definition.index] ?? definition.defaultValue }
         updateSlot(slotID, in: pair) { slot in
-            guard case .jsfx(let path, _) = slot.kind else { return }
-            slot.kind = .jsfx(path: path, sliders: preset.sliders)
+            slot.kind = .jsfx(path: path, sliders: sliders)
+            if !preset.data.isEmpty { slot.jsfxData = preset.data }
         }
     }
     #endif
@@ -40,8 +47,11 @@ extension RouterModel {
     /// Asks for a name and saves the slot's current slider values as a user preset.
     func saveJSFXPreset(slot slotID: UUID, in pair: Int) {
         guard let node = effectState.effectNodes[slotID] as? JSFXNode,
-              let slot = chain(for: pair).first(where: { $0.id == slotID }),
-              case .jsfx(_, let values) = slot.kind else { return }
+              let slot = chain(for: pair).first(where: { $0.id == slotID }) else { return }
+        // The plugin's values as they are now (also those it changed itself, in its graphics).
+        captureJSFXState(node, slot: slot, in: pair)
+        guard let current = chain(for: pair).first(where: { $0.id == slotID }),
+              case .jsfx(_, let values) = current.kind else { return }
         guard let name = Self.askForName(title: String(localized: "Save preset"),
                                          message: String(localized: "Saves the current settings of “\(node.info.name)”."),
                                          defaultName: "") else { return }

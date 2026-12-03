@@ -244,4 +244,13 @@ mod tests {
         assert_eq!(js_file_name("loser/3BandEQ"), "js-loser_3BandEQ.ini");
         assert_eq!(js_file_name("/Users/me/Library/Application Support/REAPER/Effects/MasterChain/10-band EQ"), "js-MasterChain_10-band EQ.ini");
     }
+
+    // A plugin's own data (ReEQ's settings): NUL bytes and all, through the file and back.
+    #[test]
+    fn serialized_data_through_the_file() {
+        let data: Vec<u8> = (0..2000u32).map(|i| (i * 7 % 256) as u8).collect();
+        let preset = JsPreset { name: "Bright".into(), sliders: [(0, 1.0), (3, -2.5)].into(), data: data.clone() };
+        let back = read_js(&write_js(std::slice::from_ref(&preset)));
+        assert_eq!(back, vec![preset]);
+    }
 }

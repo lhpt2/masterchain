@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- JSFX presets of plugins that set their own sliders in their graphics (ReEQ keeps its bands in
+  hidden sliders) save and load again: MasterChain reads the plugin's values back before saving
+  a preset, before applying one and every 30 seconds (so scenes and the chains keep them too).
+  Before, a saved preset held the values from before the changes in the graphics, and applying
+  one did nothing because MasterChain took its values for already sent.
 - More of the platform-independent logic lives in the Rust foundation, for every system: the
   input mixer's model and what the mixer does to the mixes (`core/src/mixer.rs`, reached from the
   app through `mc_mixer`) and the Audio Unit ↔ CLAP matching and state conversion

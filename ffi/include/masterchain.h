@@ -399,6 +399,9 @@ ysfx_t *mc_jsfx_handle(McJsfx *jsfx);
 /* Sets a slider (any thread); takes effect at the next processed block. */
 void mc_jsfx_set_slider(McJsfx *jsfx, uint32_t index, double value);
 
+/* Whether a value set with mc_jsfx_set_slider still waits for the next block (any thread). */
+bool mc_jsfx_slider_pending(McJsfx *jsfx, uint32_t index);
+
 /* Processes `frames` samples of each channel in place (audio thread). */
 void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
 

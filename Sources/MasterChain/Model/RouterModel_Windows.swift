@@ -310,15 +310,40 @@ extension RouterModel {
         if effectState.effectNodes[slotID] is JSFXNode || locateSlot(slotID)?.slot.jsfxPath != nil { reloadJSFX(slotID) }
     }
 
-    /// Copies the JSFX plugins' own saved data (`@serialize`) into their slots, so it is kept with
-    /// the chains, scenes and between launches (like the Audio Units' states).
+    /// Copies the JSFX plugins' own state into their slots – the slider values they changed
+    /// themselves (their graphics: ReEQ's bands are hidden sliders) and their saved data
+    /// (`@serialize`) – so it is kept with the chains, scenes, presets and between launches
+    /// (like the Audio Units' states).
     func captureJSFXStates() {
         capturingStates = true
         defer { capturingStates = false }
         for (id, node) in effectState.effectNodes {
-            guard let jsfx = node as? JSFXNode, let found = locateSlot(id),
-                  let data = jsfx.savedState()?.data, !data.isEmpty, data != found.slot.jsfxData else { continue }
-            updateSlot(id, in: found.pair) { $0.jsfxData = data }
+            guard let jsfx = node as? JSFXNode, let found = locateSlot(id) else { continue }
+            captureJSFXState(jsfx, slot: found.slot, in: found.pair)
+        }
+    }
+
+    /// One plugin's state into its slot (see `captureJSFXStates`).
+    func captureJSFXState(_ jsfx: JSFXNode, slot: EffectSlot, in pair: Int) {
+        guard case .jsfx(let path, let stored) = slot.kind else { return }
+        var sliders = stored
+        if let current = jsfx.currentSliders() {
+            for definition in jsfx.info.sliders {
+                guard let value = current[definition.index],
+                      value != (stored[definition.index] ?? definition.defaultValue) else { continue }
+                sliders[definition.index] = value
+            }
+        }
+        let data = jsfx.savedState()?.data ?? Data()
+        let dataChanged = !data.isEmpty && data != slot.jsfxData
+        guard sliders != stored || dataChanged else { return }
+        // The plugin has these already: nothing to send, no undo step.
+        let wasCapturing = capturingStates
+        capturingStates = true
+        defer { capturingStates = wasCapturing }
+        updateSlot(slot.id, in: pair) { slot in
+            slot.kind = .jsfx(path: path, sliders: sliders)
+            if dataChanged { slot.jsfxData = data }
         }
     }
 

@@ -105,11 +105,13 @@ struct MixStrip: View {
             PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
                 model.updateMix(mix.id) { $0.pan = pan }
             }
+            .midiLearnable(.mix(mix.id), .pan)
 
             HStack(spacing: 4) {
                 MuteButton(muted: mix.muted) {
                     model.updateMix(mix.id) { $0.muted.toggle() }
                 }
+                .midiLearnable(.mix(mix.id), .mute)
                 SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
                     model.updateMix(mix.id) { $0.solo.toggle() }
                 }
@@ -122,6 +124,7 @@ struct MixStrip: View {
                               retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
+                .midiLearnable(.mix(mix.id), .volume)
                 MixMeters(index: index)
             }
 

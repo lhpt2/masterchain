@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- MIDI learn on the control, as in a DAW: right-click a fader, mute button or pan control in the
+  mixer (mixes, sources, outputs) → MIDI Learn, then move the MIDI control. The control is
+  outlined while it learns; the menu shows what is learned onto it and forgets it. MIDI is
+  switched on for it if it was off. The list in Settings → Remote control stays for the rest.
 - (Full) CLAP effects have presets: Presets → Save preset… in the effects window keeps the effect's
   values and state as `presets/clap/<plugin ID>/<name>.clappreset` (CSON, readable like the
   scenes' chains: the values by name, the state in `plugin-states` beside it); applying one loads

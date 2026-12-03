@@ -105,6 +105,7 @@ struct OutputStrip: View {
                 MuteButton(muted: volume.muted) {
                     model.updateVolume(for: pair) { $0.muted.toggle() }
                 }
+                .midiLearnable(.output(pair), .mute)
                 Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
                     Text("Mono").font(.caption2.weight(.semibold))
                 }
@@ -122,6 +123,7 @@ struct OutputStrip: View {
                     let new = level(db)
                     model.updateVolume(for: pair) { $0.level = new }
                 }
+                .midiLearnable(.output(pair), .volume)
                 TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
                     let levels = model.outputMeters(pair)
                     let rms = model.outputRMS(pair)

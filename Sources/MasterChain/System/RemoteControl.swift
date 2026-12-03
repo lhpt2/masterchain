@@ -504,6 +504,7 @@ final class RemoteControl {
         guard let text = rustString(bytes.withUnsafeBufferPointer({ mc_control_midi_in(control, $0.baseAddress, $0.count) })) else { return }
         if text.contains("\"learned\"") {
             learning = nil
+            model?.viewState.midiLearning = nil
             saveBindings()
             model?.viewState.fileRevision += 1 // the settings list the controls
             sendAll = true
@@ -534,7 +535,32 @@ final class RemoteControl {
     func learn(_ address: String?) {
         guard let control else { return }
         learning = address
+        model?.viewState.midiLearning = address
         mc_control_learn(control, address)
+    }
+
+    /// The address of a strip's control as OSC and MIDI know it: `/track/<n>/<path>` (n as the
+    /// tracks are numbered: each mix, then its sources). Nil if it isn't a track.
+    func trackAddress(mix: UUID, source: UUID?, _ path: String) -> String? {
+        refreshTracks()
+        guard let index = tracks.firstIndex(where: { $0.mix == mix && $0.source == source }) else { return nil }
+        return "/track/\(index + 1)/\(path)"
+    }
+
+    /// The MIDI controls learned onto an address, as people read them ("CC 7 (channel 1)").
+    func learnedControls(for address: String) -> [String] {
+        learnedControls().filter { $0.address == address }.map { $0.title }
+    }
+
+    /// Forgets every MIDI control learned onto an address.
+    func forget(address: String) {
+        guard let control else { return }
+        // from the last: the places of those before stay
+        for (index, learned) in learnedControls().enumerated().reversed() where learned.address == address {
+            mc_control_forget(control, index)
+        }
+        saveBindings()
+        model?.viewState.fileRevision += 1
     }
 
     /// The learned controls (as people read them, and the OSC address each moves).

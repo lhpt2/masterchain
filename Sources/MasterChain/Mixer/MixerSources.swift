@@ -49,11 +49,13 @@ struct SourceStrip: View {
             PanControl(pan: source.pan, stereo: source.kind.isStereo, name: model.sourceName(source.kind)) { pan in
                 model.updateSource(source.id, in: mix.id) { $0.pan = pan }
             }
+            .midiLearnable(.source(source.id, mix: mix.id), .pan)
 
             HStack(spacing: 4) {
                 MuteButton(muted: source.muted) {
                     model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
                 }
+                .midiLearnable(.source(source.id, mix: mix.id), .mute)
                 SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
                     model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
                 }
@@ -79,6 +81,7 @@ struct SourceStrip: View {
                               name: model.sourceName(source.kind)) { db in
                     model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
                 }
+                .midiLearnable(.source(source.id, mix: mix.id), .volume)
                 SourceMeters(mixID: mix.id, source: source)
             }
 

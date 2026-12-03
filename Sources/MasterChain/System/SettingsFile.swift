@@ -66,7 +66,7 @@ enum SettingsFile {
         WindowGlass.defaultsKey, PairWindowTint.minimalTitleBarsKey, GraphicsLoad.defaultsKey,
         Keys.showGainStaging, Keys.menuEffectsMode,
         // channel names, launch choices, this Mac's interface
-        Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device,
+        Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device, Keys.fallbackDevice,
         // which interface each of MasterChain's outputs plays on, and the interfaces' channel names:
         // this Mac's (a scene notes where its outputs played, `outputs`, and has its channel names)
         "interfaceCombination", "channelNames",

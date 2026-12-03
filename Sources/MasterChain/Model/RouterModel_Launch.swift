@@ -49,6 +49,7 @@ extension RouterModel {
             MainActor.assumeIsolated {
                 self?.followLatencies()
                 self?.checkSafetyMute()
+                self?.updateHealth()
             }
         }
         pushSafetyLimit()

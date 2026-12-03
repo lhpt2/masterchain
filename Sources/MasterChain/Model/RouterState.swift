@@ -77,6 +77,21 @@ final class AudioState {
     var suggestedSystemOutput: (uid: String, name: String)? = nil
     /// The combination's interfaces there when audio was set up last.
     var combinationPresentAtStart: [String] = []
+
+    // Operating safety (`RouterModel_Health`)
+    /// The audio thread's load in the last second (its longest cycle, as a share of the time a
+    /// cycle has; 1 = it just made it).
+    var cpuLoad: Double = 0
+    /// Dropouts since audio was set up (late cycles, overloads).
+    var dropouts: Int = 0
+    /// When the last dropout was noticed.
+    var lastDropout: Date?
+    /// The interfaces' own latency as measured when audio started (frames, by UID).
+    var deviceLatencies: [String: DeviceLatency] = [:]
+    /// The aggregate's input side (the captures' and inputs' way in), frames.
+    var inputLatency: Int = 0
+    /// Failed starts in a row (retried a few times while the interface is there).
+    var startRetries: Int = 0
     /// Settings → Audio: the combination as being edited (applied in one go with "Apply" or when
     /// the settings close – audio isn't set up anew at every step).
     var editedInterfaceCombination: InterfaceCombination? = nil
@@ -388,6 +403,7 @@ extension AudioState {
         .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
         .at(Keys.device, "audio.interface"),
+        .at(Keys.fallbackDevice, "audio.fallback_interface"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),

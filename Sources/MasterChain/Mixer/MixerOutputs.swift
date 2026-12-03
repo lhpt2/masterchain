@@ -144,14 +144,22 @@ struct OutputStrip: View {
 
             LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB) { model.router.pairLoudness(pair) }
 
-            Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
-                                 set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {
-                Text("Volume keys").font(.caption)
+            // Below the fader (as high as the other strips' footers): the volume keys and the
+            // latency to these outputs.
+            HStack(spacing: 4) {
+                Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
+                                     set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {
+                    Text("Volume keys").font(.caption).lineLimit(1)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                .help("The keyboard's volume keys change these outputs")
+                Spacer(minLength: 0)
+                OutputLatencyText(pair: pair)
+                    .lineLimit(1)
+                    .layoutPriority(1)
             }
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
-            .help("The keyboard's volume keys change these outputs")
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
     }

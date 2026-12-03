@@ -478,12 +478,17 @@ extension StereoRouter {
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
+        let perf = perfPtr
+        perf[3] = 0 // the dropouts count on (until reset by hand); the sample time starts anew
+        let timebase = perf[5]
+        let (numer, denom) = (max(timebase >> 32, 1), max(timebase & 0xFFFF_FFFF, 1))
 
         var procID: AudioDeviceIOProcID?
         // No dispatch queue: the block then runs on Core Audio's own real-time I/O thread. On a
         // queue it would wait for an ordinary thread, which misses deadlines when the Mac is
         // busy (e.g. right after login).
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, outputTime in
+            let began = mach_absolute_time()
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
             // Stopping: silence, and the engine is left alone (it is freed once the I/O stopped).
@@ -493,6 +498,21 @@ extension StereoRouter {
             }
             Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
                         apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
+            // How long it took (the load), and whether this cycle came late: the output's sample
+            // time a cycle ahead of where the last one ended means cycles were dropped.
+            let took = (mach_absolute_time() &- began) &* numer / denom
+            if took > perf[0] { perf[0] = took }
+            var frames: UInt64 = 0
+            if let first = output.first, first.mNumberChannels > 0 {
+                frames = UInt64(Int(first.mDataByteSize) / (MemoryLayout<Float>.size * Int(first.mNumberChannels)))
+            }
+            perf[1] = frames
+            if outputTime.pointee.mFlags.contains(.sampleTimeValid) {
+                let now = outputTime.pointee.mSampleTime
+                let last = Double(bitPattern: perf[3])
+                if perf[3] != 0, frames > 0, now > last + Double(frames) * 1.5 { perf[2] &+= 1 }
+                perf[3] = (now + Double(frames)).bitPattern
+            }
         }, String(localized: "Create IOProc"))
         ioProcID = procID
         enabled.pointee = 1

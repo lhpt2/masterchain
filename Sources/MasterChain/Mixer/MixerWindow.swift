@@ -121,6 +121,16 @@ struct MixerWindowView: View {
             }
             // A tab that needs less room than the window: centered, from the top.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Always in view: how the audio keeps up.
+            if model.audioState.isRunning {
+                Divider()
+                HStack {
+                    HealthStatusLine()
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+            }
         }
         .onPreferenceChange(ScrollFitKey.self) { value in
             overflow = value

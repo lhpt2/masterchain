@@ -285,12 +285,15 @@ extension RouterModel {
         if let error {
             audioState.isRunning = false
             audioState.errorMessage = error.localizedDescription
+            retryFailedStart()
             return
         }
+        audioState.startRetries = 0
         audioState.capturing = captureKey
         pushEffects() // filters depend on the device's sample rate
         audioState.isRunning = true
         defaults.set(true, forKey: Keys.running)
+        measureLatencies()
         checkSystemOutput()
         checkInputAccess()
     }
@@ -456,21 +459,25 @@ extension RouterModel {
             deviceListChangedWhileStarting = true
             return
         }
+        let before = audioState.devices
         refreshDevices()
         // Playing on the combination: an interface of it came or went – audio set up anew (the
-        // channels stay where they are, the missing ones placeholders).
+        // channels stay where they are, the missing ones placeholders), and said so.
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {
             let present = InterfaceCombination.current?.presentUIDs ?? []
             if present != audioState.combinationPresentAtStart {
+                noteCombinationChange(present: present)
                 start()
                 return
             }
         }
+        // The interface gone: on the fallback (Settings → Audio); back: on it again.
+        if followInterfaceAvailability(before: before) { return }
         // Interface unplugged → stop cleanly; plugged back in → resume automatically.
         if audioState.isRunning, selectedDevice == nil {
             router.stop()
             audioState.isRunning = false
-            audioState.errorMessage = String(localized: "Output device was disconnected.")
+            audioState.errorMessage = String(localized: "Output device was disconnected – MasterChain plays again as soon as it is back. A fallback interface can stand in meanwhile (Settings → Audio).")
         } else if !audioState.isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
             start()
         } else if audioState.isRunning, audioState.capturing != captureKey {

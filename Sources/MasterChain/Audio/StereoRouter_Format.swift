@@ -139,7 +139,9 @@ extension StereoRouter {
         // Repeated overloads in the first minute: the device wasn't settled yet when it was set
         // up (typically at login). Later ones are left alone (a busy Mac, not a setup problem).
         listen(aggregate, kAudioDeviceProcessorOverload) { [weak self] in
-            guard let self, Date().timeIntervalSince(self.startedAt) < 60 else { return }
+            guard let self else { return }
+            self.perfPtr[4] &+= 1 // shown as a dropout (Settings, the mixer's status line)
+            guard Date().timeIntervalSince(self.startedAt) < 60 else { return }
             let now = Date()
             self.overloads = self.overloads.filter { now.timeIntervalSince($0) < 10 } + [now]
             if self.overloads.count >= 3 {

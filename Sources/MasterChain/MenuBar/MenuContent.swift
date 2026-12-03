@@ -274,6 +274,9 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
+            // How the audio keeps up (load, dropouts, buffer; the outputs' latency in its tooltip).
+            HealthStatusLine()
+
             ScenesMenu()
 
             StereoMixCapturePicker(title: Text("Redirect from"))

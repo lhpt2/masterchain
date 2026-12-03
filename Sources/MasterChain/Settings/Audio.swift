@@ -24,6 +24,7 @@ struct AudioSettings: View {
             Text("Interface")
         }
         RealtimeSection()
+        OperatingSafetySection()
         SafetySection()
         InterfaceCombinationSection()
         ChannelNamesSection()

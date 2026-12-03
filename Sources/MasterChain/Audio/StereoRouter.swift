@@ -115,6 +115,7 @@ final class StereoRouter {
     deinit {
         stop(waiting: true)
         ioEnabledPtr.deallocate()
+        perfPtr.deallocate()
         gainsPtr.deallocate()
         tapChannelsPtr.deallocate()
         routesPtr.deallocate()
@@ -337,6 +338,39 @@ final class StereoRouter {
 
     /// Setup queue only: when it last destroyed an aggregate device.
     private var destroyedOnQueue: Date?
+    /// What the audio thread notes about itself, read by `performance()` (each word written by
+    /// one thread only; a torn read only skews one reading):
+    /// 0 the longest cycle since the last reading (ns), 1 the cycles' frames,
+    /// 2 dropouts seen by the audio thread (cycles that came late: the I/O's sample time jumped),
+    /// 3 the last cycle's output sample time (bits of a Double), 4 overloads Core Audio reported
+    /// (main thread), 5 the mach timebase (numer << 32 | denom).
+    let perfPtr: UnsafeMutablePointer<UInt64> = {
+        let pointer = UnsafeMutablePointer<UInt64>.allocate(capacity: 6)
+        pointer.initialize(repeating: 0, count: 6)
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        pointer[5] = UInt64(timebase.numer) << 32 | UInt64(timebase.denom)
+        return pointer
+    }()
+    /// How the audio thread keeps up: the load (the longest cycle since the last call, as a share
+    /// of the time a cycle has), the dropouts since audio started (late cycles, or the overloads
+    /// Core Audio reported, whichever counted more). Main thread, about once a second.
+    func performance() -> (load: Double, dropouts: Int) {
+        let peak = perfPtr[0]
+        perfPtr[0] = 0 // the audio thread may have just written a larger one: the next reading has it
+        let frames = Double(perfPtr[1])
+        let budget = frames > 0 && sampleRate > 0 ? frames / sampleRate * 1e9 : 0
+        let load = budget > 0 && isRunning ? Double(peak) / budget : 0
+        // One dropout is often both: a late cycle and Core Audio's overload note.
+        return (load, Int(max(perfPtr[2], perfPtr[4])))
+    }
+
+    /// Counted anew (audio set up anew, or the count reset by hand).
+    func resetDropouts() {
+        perfPtr[4] = 0
+        perfPtr[2] = 0
+    }
+
     /// Read by the audio thread: 0 – write silence, leave the engine alone (stopping).
     let ioEnabledPtr: UnsafeMutablePointer<Int32> = {
         let pointer = UnsafeMutablePointer<Int32>.allocate(capacity: 1)

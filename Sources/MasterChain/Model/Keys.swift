@@ -26,6 +26,10 @@ enum Keys {
     static let newAppMixIDs = "newAppMixIDs"
     static let dockedMixID = "dockedMixID"
     static let device = "outputDeviceUID"
+    /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
+    static let fallbackDevice = "fallbackDeviceUID"
+    /// Playing on the fallback: the interface it stands in for (switched back once it's there).
+    static let failoverFrom = "failoverFromUID"
     static let distinctColors = "distinctColors"
     static let dockQuitBehavior = "dockQuitBehavior"
     static let effects = "effectChainsByDevice"

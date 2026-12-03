@@ -1,0 +1,179 @@
+import CoreAudio
+import Foundation
+import MasterChainCore
+
+/// An interface's own latency (frames): its output side, from Core Audio.
+struct DeviceLatency: Equatable {
+    var output: Int
+}
+
+/// Operating safety: how the audio thread keeps up (load, dropouts), the latency of each output,
+/// and what happens when the interface goes: played on a fallback interface while it is away
+/// (Settings → Audio), switched back once it is there again; a start that fails while it is
+/// there is tried again.
+extension RouterModel {
+    // MARK: Load and dropouts
+
+    /// Once a second (the latency timer): the audio thread's load and dropouts.
+    func updateHealth() {
+        guard audioState.isRunning else {
+            if audioState.cpuLoad != 0 { audioState.cpuLoad = 0 }
+            return
+        }
+        let perf = router.performance()
+        // Set only when it shows differently (every change redraws what shows it).
+        if abs(perf.load - audioState.cpuLoad) >= 0.01 { audioState.cpuLoad = perf.load }
+        if perf.dropouts != audioState.dropouts {
+            if perf.dropouts > audioState.dropouts { audioState.lastDropout = Date() }
+            audioState.dropouts = perf.dropouts
+        }
+    }
+
+    /// Counts the dropouts from zero again.
+    func resetDropouts() {
+        router.resetDropouts()
+        audioState.dropouts = 0
+        audioState.lastDropout = nil
+    }
+
+    // MARK: Latency per output
+
+    private static func frames(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope) -> Int {
+        var address = CA.address(selector, scope: scope)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard object != kAudioObjectUnknown, AudioObjectHasProperty(object, &address),
+              AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return 0 }
+        return Int(value)
+    }
+
+    /// A device's latency in a scope: its own, its safety offset and its first stream's.
+    private static func latency(of device: AudioObjectID, scope: AudioObjectPropertyScope) -> Int {
+        var total = frames(device, kAudioDevicePropertyLatency, scope: scope)
+            + frames(device, kAudioDevicePropertySafetyOffset, scope: scope)
+        var address = CA.address(kAudioDevicePropertyStreams, scope: scope)
+        var size: UInt32 = 0
+        if AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size >= UInt32(MemoryLayout<AudioStreamID>.size) {
+            var streams = [AudioStreamID](repeating: 0, count: Int(size) / MemoryLayout<AudioStreamID>.size)
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &streams) == noErr, let first = streams.first {
+                total += frames(first, kAudioStreamPropertyLatency, scope: kAudioObjectPropertyScopeGlobal)
+            }
+        }
+        return total
+    }
+
+    /// Once audio runs: the interfaces' and the aggregate's latencies (Core Audio is asked once,
+    /// not while drawing).
+    func measureLatencies() {
+        var latencies: [String: DeviceLatency] = [:]
+        let uids = InterfaceCombination.isCombined(selectedUID)
+            ? (InterfaceCombination.current?.presentUIDs ?? [])
+            : [selectedUID]
+        for uid in uids {
+            guard let id = CA.deviceID(forUID: uid) else { continue }
+            latencies[uid] = DeviceLatency(output: Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+        }
+        audioState.deviceLatencies = latencies
+        audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)
+    }
+
+    /// The interface an output pair plays on now (its UID).
+    func interfaceUID(ofPair pair: Int) -> String? {
+        guard InterfaceCombination.isCombined(selectedUID) else { return selectedUID }
+        let channels = InterfaceCombination.current?.channels(inputs: false) ?? []
+        guard pair * 2 < channels.count, let uid = channels[pair * 2].device, !InterfaceCombination.isPlaceholder(uid) else { return nil }
+        return uid
+    }
+
+    /// How long the sound takes through MasterChain to an output pair, in ms: in (the
+    /// aggregate's input side), a buffer in and one out, the chain's plugins, then the
+    /// interface's output side. Nil while audio doesn't run or the pair plays nowhere.
+    func outputLatencyMS(_ pair: Int) -> Double? {
+        let rate = router.sampleRate
+        guard audioState.isRunning, rate > 0, let uid = interfaceUID(ofPair: pair) else { return nil }
+        let device = audioState.deviceLatencies[uid]?.output ?? 0
+        let buffers = 2 * max(runningBufferFrames, 0)
+        let frames = audioState.inputLatency + buffers + device
+        return Double(frames) / rate * 1000 + chainLatencyMS(pair)
+    }
+
+    /// The parts of `outputLatencyMS`, for its tooltip.
+    func outputLatencyParts(_ pair: Int) -> String {
+        let rate = router.sampleRate
+        guard rate > 0, let uid = interfaceUID(ofPair: pair) else { return "" }
+        func ms(_ frames: Int) -> String { String(format: "%.1f ms", Double(frames) / rate * 1000) }
+        let device = audioState.deviceLatencies[uid]?.output ?? 0
+        return String(localized: "In: \(ms(audioState.inputLatency)) · buffers: \(ms(2 * runningBufferFrames)) · plugins: \(String(format: "%.1f ms", chainLatencyMS(pair))) · interface out: \(ms(device))")
+    }
+
+    // MARK: When the interface goes
+
+    /// The interface to play on while the chosen one is gone (Settings → Audio; empty: none).
+    var fallbackUID: String {
+        get { defaults.string(forKey: Keys.fallbackDevice) ?? "" }
+        set { defaults.set(newValue, forKey: Keys.fallbackDevice) }
+    }
+
+    /// Playing on the fallback: the interface it stands in for.
+    var failoverFrom: String? {
+        get { defaults.string(forKey: Keys.failoverFrom).flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue ?? "", forKey: Keys.failoverFrom) }
+    }
+
+    /// After the device list changed: the chosen interface gone → its fallback (if set and
+    /// there); back → on it again. Returns whether it switched (audio is set up anew then).
+    /// `before`: the devices before the change (for the names of those gone).
+    func followInterfaceAvailability(before: [OutputDevice]) -> Bool {
+        let present = Set(audioState.devices.map(\.uid))
+        func name(_ uid: String) -> String { (before + audioState.devices).first { $0.uid == uid }?.name ?? uid }
+        // Back: on the interface again.
+        if let original = failoverFrom, present.contains(original) {
+            failoverFrom = nil
+            let fallback = selectedUID
+            selectedUID = original // sets audio up anew if it runs
+            if !audioState.isRunning, defaults.bool(forKey: Keys.running) { start() }
+            audioState.errorMessage = String(localized: "“\(name(original))” is back – playing on it again (instead of “\(name(fallback))”).")
+            return true
+        }
+        // Gone: on the fallback, if there is one.
+        let wanted = audioState.isRunning || defaults.bool(forKey: Keys.running)
+        let fallback = fallbackUID
+        guard wanted, selectedDevice == nil, failoverFrom == nil, !fallback.isEmpty, fallback != selectedUID,
+              present.contains(fallback) else { return false }
+        let gone = selectedUID
+        failoverFrom = gone
+        selectedUID = fallback
+        if !audioState.isRunning { start() }
+        audioState.errorMessage = String(localized: "“\(name(gone))” is gone – playing on the fallback “\(name(fallback))” until it is back.")
+        return true
+    }
+
+    /// Playing on a combination of interfaces: says which of them went or came back (their
+    /// outputs are silent meanwhile).
+    func noteCombinationChange(present: [String]) {
+        guard let combination = InterfaceCombination.current else { return }
+        let before = Set(audioState.combinationPresentAtStart), now = Set(present)
+        let names = { (uids: Set<String>) in combination.members.filter { uids.contains($0.uid) }.map(\.name).joined(separator: ", ") }
+        let gone = before.subtracting(now), back = now.subtracting(before)
+        if !gone.isEmpty {
+            audioState.errorMessage = String(localized: "Missing: \(names(gone)) – its outputs are silent until it is back (the others play on).")
+        } else if !back.isEmpty {
+            audioState.errorMessage = String(localized: "Back: \(names(back)) – its outputs play again.")
+        }
+    }
+
+    /// A start failed while the interface is there: tried again a few times (an interface just
+    /// plugged in often isn't ready at once).
+    func retryFailedStart() {
+        guard selectedDevice != nil, defaults.bool(forKey: Keys.running), audioState.startRetries < 3 else { return }
+        audioState.startRetries += 1
+        let delay = [2.0, 5.0, 10.0][audioState.startRetries - 1]
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.audioState.isRunning, !self.audioState.isStarting else { return }
+                Log.model.note("retrying the audio start (%ld)", self.audioState.startRetries)
+                self.start()
+            }
+        }
+    }
+}

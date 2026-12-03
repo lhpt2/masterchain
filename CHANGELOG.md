@@ -11,6 +11,17 @@ version uses too.
 
 ## Unreleased
 
+- Operating safety in view: the mixer's foot, the menu and Settings → Audio show the audio
+  thread's load (its longest cycle in the last second, measured in the I/O cycle itself), the
+  dropouts since audio was set up (late cycles and Core Audio's overloads; click to count from
+  zero; the last one's time in the tooltip) and the buffer. Each output shows its latency under
+  its fader (in, two buffers, the chain's plugins, the interface's output side; parts in the
+  tooltip).
+- When the interface goes: a fallback interface (Settings → Audio → Operating safety) plays
+  until it is back, then MasterChain switches back by itself; without one it waits and resumes.
+  With a combination of interfaces, the message names the missing interface (its outputs are
+  silent, the others play on) and the one that came back. A start that fails while the
+  interface is there is tried again (after 2, 5 and 10 seconds).
 - MIDI learn on the control, as in a DAW: right-click a fader, mute button or pan control in the
   mixer (mixes, sources, outputs) → MIDI Learn, then move the MIDI control. The control is
   outlined while it learns; the menu shows what is learned onto it and forgets it. MIDI is

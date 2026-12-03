@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Interfaces are recognized on any USB port: plugged into another one, an interface keeps its
+  channel names, its place and channels in a combination, and its role as fallback or stereo
+  mix source. A new setting (Settings → Audio → Operating safety) tells two identical
+  interfaces apart by their port instead. Identical interfaces get unique names ("Scarlett 2i2
+  (2)"), so their channels can be told apart in the combination and the mixer.
 - Each channel of an interface is on one of MasterChain's outputs (or inputs) at most: choosing
   one that is already on another channel moves it (the other becomes a placeholder; the menu
   says where it is now), a combination saved with doubles keeps the first, and a scene's output

@@ -30,6 +30,22 @@ struct OutputDevice: Identifiable, Hashable {
     var outputChannels: Int { channelNames.count }
 }
 
+extension Array where Element == OutputDevice {
+    /// Each device's name once: identical ones (two interfaces of the same model) numbered in the
+    /// order of their UIDs ("Scarlett 2i2", "Scarlett 2i2 (2)") – the names the settings, the
+    /// mixer and the channel names show, so each channel's name says which interface it is on.
+    func uniquelyNamed() -> [OutputDevice] {
+        var byName: [String: [String]] = [:]
+        for device in self { byName[device.name, default: []].append(device.uid) }
+        return map { device in
+            guard let uids = byName[device.name], uids.count > 1,
+                  let place = uids.sorted().firstIndex(of: device.uid), place > 0 else { return device }
+            return OutputDevice(id: device.id, uid: device.uid, name: "\(device.name) (\(place + 1))",
+                                channelNames: device.channelNames, inputNames: device.inputNames)
+        }
+    }
+}
+
 /// Names of your own for an interface's outputs and inputs (Settings → Audio), per interface
 /// and channel; they replace the driver's names everywhere.
 enum ChannelNaming {
@@ -51,6 +67,15 @@ enum ChannelNaming {
         for (device, channels) in names { current[device] = channels.isEmpty ? nil : channels }
         all = current
         for device in names.keys { writeToDevice(device) }
+    }
+
+    /// The names given to an interface's channels go with it (recognized under another UID: on
+    /// another USB port).
+    static func move(from old: String, to new: String) {
+        var current = all
+        guard let names = current.removeValue(forKey: old), current[new] == nil else { return }
+        current[new] = names
+        all = current
     }
 
     /// The name given to a channel (1-based), if any.
@@ -252,6 +277,38 @@ enum CA {
                                 inputNames: ChannelNaming.apply(inputNames, device: uid, inputs: true))
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        .uniquelyNamed()
+    }
+
+    // MARK: Devices recognized wherever they are plugged in
+
+    /// A device's identity without where it is plugged in. macOS names a USB audio device
+    /// `AppleUSBAudioEngine:<maker>:<product>:<serial or USB location>:<interfaces>`; a device
+    /// without a serial number gets its USB port's location there, so the same interface on
+    /// another port has another UID. Without that part, it is the same. Other UIDs as they are.
+    static func portIndependentKey(_ uid: String) -> String {
+        let parts = uid.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count >= 5, parts[0] == "AppleUSBAudioEngine" else { return uid }
+        return (parts[0..<3] + parts[4...]).joined(separator: ":")
+    }
+
+    /// Whether identical devices (the same model) on different USB ports count as different ones
+    /// (Settings → Audio). Off: an interface is recognized on any port.
+    static var devicesByPort: Bool { UserDefaults.standard.bool(forKey: Keys.devicesByPort) }
+
+    /// The UIDs of all devices there now.
+    static func allDeviceUIDs() -> [String] {
+        allDeviceIDs().compactMap { string($0, kAudioDevicePropertyDeviceUID) }
+    }
+
+    /// The device there now that a saved UID means: itself, else (devices not told apart by port)
+    /// the same model on another port – one not `claimed` by another saved UID.
+    static func presentUID(for saved: String, among present: [String], claimed: Set<String>) -> String? {
+        if present.contains(saved) { return saved }
+        guard !devicesByPort else { return nil }
+        let key = portIndependentKey(saved)
+        guard key != saved else { return nil }
+        return present.first { $0 != saved && !claimed.contains($0) && portIndependentKey($0) == key }
     }
 
     /// Channel name as reported by the driver (e.g. "Line Out 3"). Many drivers report none.

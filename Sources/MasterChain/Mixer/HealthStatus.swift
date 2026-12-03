@@ -95,6 +95,7 @@ struct OutputLatencyText: View {
 struct OperatingSafetySection: View {
     @Environment(RouterModel.self) private var model
     @State private var fallback = ""
+    @AppStorage(Keys.devicesByPort) private var devicesByPort = false
 
     var body: some View {
         Section {
@@ -115,6 +116,11 @@ struct OperatingSafetySection: View {
                 Label(String(localized: "Playing on the fallback now, instead of \(original)."), systemImage: "arrow.triangle.swap")
                     .foregroundStyle(.orange)
             }
+            Toggle("Tell identical interfaces apart by their USB port", isOn: $devicesByPort)
+                .onChange(of: devicesByPort) { model.deviceListChanged() }
+            Text("Off: an interface is recognized on whichever USB port it is plugged into – its channels, names and place in a combination go with it. On: two interfaces of the same model are told apart by their port, so each must stay on its own. (Interfaces with a serial number are always told apart.)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             LabeledContent("Now") { HealthStatusLine() }
         } header: {
             Text("Operating safety")

@@ -404,6 +404,7 @@ extension AudioState {
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
         .at(Keys.device, "audio.interface"),
         .at(Keys.fallbackDevice, "audio.fallback_interface"),
+        .at(Keys.devicesByPort, "audio.devices_by_usb_port"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),

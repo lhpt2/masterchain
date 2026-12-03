@@ -393,7 +393,40 @@ extension RouterModel {
 
     /// The combination of interfaces (Settings → Audio): its channels as last seen kept, its
     /// aggregate device made anew when an interface came or went.
+    /// Interfaces recognized wherever they are plugged in: saved UIDs that aren't there now taken
+    /// over by the same model on another USB port (unless identical interfaces are told apart by
+    /// port, Settings → Audio) – the combination's members, their channel names, the fallback and
+    /// the stereo mix's device.
+    func rehomeDevices() {
+        guard !CA.devicesByPort else { return }
+        let present = CA.allDeviceUIDs()
+        var claimed = Set<String>()
+        var combination = InterfaceCombination.current
+        // The members there under their own UID claim it first.
+        for member in combination?.members ?? [] where present.contains(member.uid) { claimed.insert(member.uid) }
+        for member in combination?.members ?? [] where !present.contains(member.uid) {
+            guard let new = CA.presentUID(for: member.uid, among: present, claimed: claimed) else { continue }
+            Log.model.note("interface %@ recognized as %@ (another USB port)", member.uid, new)
+            combination?.replaceUID(member.uid, with: new)
+            ChannelNaming.move(from: member.uid, to: new)
+            claimed.insert(new)
+        }
+        if let combination, combination != InterfaceCombination.current { InterfaceCombination.current = combination }
+        for key in [Keys.fallbackDevice, Keys.capture] {
+            guard let saved = defaults.string(forKey: key), !saved.isEmpty, !present.contains(saved),
+                  let new = CA.presentUID(for: saved, among: present, claimed: []) else { continue }
+            defaults.set(new, forKey: key)
+            if key == Keys.capture { audioState.captureUID = new }
+        }
+        let selected = selectedUID
+        if !selected.isEmpty, !InterfaceCombination.isCombined(selected), !present.contains(selected),
+           let new = CA.presentUID(for: selected, among: present, claimed: claimed) {
+            selectedUID = new
+        }
+    }
+
     func syncInterfaceCombination() {
+        rehomeDevices()
         guard var combination = InterfaceCombination.current, !combination.members.isEmpty else { return }
         let before = combination
         combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })

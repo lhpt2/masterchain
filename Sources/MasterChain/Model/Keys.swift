@@ -26,6 +26,9 @@ enum Keys {
     static let newAppMixIDs = "newAppMixIDs"
     static let dockedMixID = "dockedMixID"
     static let device = "outputDeviceUID"
+    /// Identical interfaces (the same model) on different USB ports told apart (default: no – an
+    /// interface is recognized on any port).
+    static let devicesByPort = "devicesByUSBPort"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).

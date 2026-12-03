@@ -130,6 +130,18 @@ struct InterfaceCombination: Codable, Equatable {
 
     static func isPresent(_ uid: String) -> Bool { CA.deviceID(forUID: uid) != nil }
 
+    /// A member recognized under another UID (the same interface on another USB port): its
+    /// place, channels and names go with it.
+    mutating func replaceUID(_ old: String, with new: String) {
+        for index in members.indices where members[index].uid == old { members[index].uid = new }
+        func moved(_ channels: [Channel]?) -> [Channel]? {
+            channels?.map { $0.device == old ? Channel(device: new, index: $0.index) : $0 }
+        }
+        outputChannels = moved(outputChannels)
+        inputChannels = moved(inputChannels)
+        if clockUID == old { clockUID = new }
+    }
+
     /// The members there now, in order.
     var presentUIDs: [String] { members.map(\.uid).filter(Self.isPresent) }
 

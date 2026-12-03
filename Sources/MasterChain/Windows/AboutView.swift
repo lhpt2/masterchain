@@ -10,6 +10,10 @@ enum AboutWindow {
     static func show() {
         if window == nil {
             let hosting = NSHostingController(rootView: AboutView())
+            // Only the smallest size from the content: by default the window takes the content's
+            // ideal size, which for text is one line per paragraph – the window grew wider than
+            // the screen and the changelog ran out of it instead of wrapping.
+            hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "About MasterChain")
             window.styleMask = [.titled, .closable, .resizable]
@@ -204,30 +208,36 @@ struct ChangelogView: View {
             Text("No changelog found in the app.").foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        switch line {
-                        case .version(let title):
-                            if index > 0 { Divider().padding(.vertical, 6) }
-                            Text(markdown(title)).font(.title3.weight(.semibold))
-                        case .section(let title):
-                            Text(markdown(title)).font(.headline).padding(.top, 4)
-                        case .item(let text, let level):
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
-                                Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
+            // The lines wrap at the window's width (given exactly: a scroll view would otherwise
+            // let them be as wide as they like).
+            GeometryReader { geometry in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            switch line {
+                            case .version(let title):
+                                if index > 0 { Divider().padding(.vertical, 6) }
+                                Text(markdown(title)).font(.title3.weight(.semibold))
+                            case .section(let title):
+                                Text(markdown(title)).font(.headline).padding(.top, 4)
+                            case .item(let text, let level):
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
+                                    Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.leading, CGFloat(level) * 16)
+                            case .text(let text):
+                                Text(markdown(text)).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.leading, CGFloat(level) * 16)
-                        case .text(let text):
-                            Text(markdown(text)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .textSelection(.enabled)
+                    .padding(12)
+                    .frame(width: max(geometry.size.width, 1), alignment: .leading)
                 }
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
             }
         }
     }

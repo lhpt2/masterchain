@@ -38,7 +38,12 @@ struct DelayCompensationSection: View {
             Toggle("Delay single outputs too (advanced)", isOn: $perOutput)
                 .onChange(of: perOutput) { model.applyOutputDelays() }
                 .help("A delay per output on top of its interface's – e.g. for speakers at different distances.")
+            if let reference = model.delayReferenceName() {
+                LabeledContent("Reference (0 ms, sounds latest)") { Text(reference).foregroundStyle(.secondary) }
+            }
             HStack {
+                Button("Set latest as reference") { model.setLatestOutputAsReference() }
+                    .help("The output that sounds latest (the smallest delay) gets 0 ms; all others are lowered by as much, so they keep their differences – no output is delayed more than needed.")
                 Button("Align to the slowest interface") { model.alignInterfaceDelays() }
                     .disabled(!model.audioState.isRunning || model.audioState.deviceLatencies.count < 2)
                     .help("Sets each interface's delay from the output latencies the interfaces report, so all sound with the slowest. What comes after them isn't known – add that by hand.")

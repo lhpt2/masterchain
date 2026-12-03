@@ -121,6 +121,47 @@ extension RouterModel {
         viewState.fileRevision += 1
     }
 
+    /// The output that sounds latest (the smallest delay) becomes the reference: its delay 0,
+    /// every other output's lowered by as much – the differences between them stay. Returns
+    /// whether anything changed.
+    @discardableResult
+    func setLatestOutputAsReference() -> Bool {
+        let places = outputPlaces().compactMap { $0 }
+        guard let reference = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min(), reference > 0 else { return false }
+        for uid in Set(places.map(\.uid)) {
+            let indices = places.filter { $0.uid == uid }.map(\.index)
+            let totals = Dictionary(uniqueKeysWithValues: indices.map { ($0, DelayCompensation.total(uid, index: $0)) })
+            let lowest = totals.values.min() ?? 0
+            DelayCompensation.setInterface(uid, lowest - reference)
+            if DelayCompensation.perOutput {
+                for (index, total) in totals { DelayCompensation.setOutput(uid, index: index, total - lowest) }
+            }
+        }
+        applyOutputDelays()
+        viewState.fileRevision += 1
+        return true
+    }
+
+    /// The output(s) with the smallest delay now – the reference the others are delayed to.
+    func delayReferenceName() -> String? {
+        let places = outputPlaces().compactMap { $0 }
+        guard let lowest = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min() else { return nil }
+        let latest = places.filter { DelayCompensation.total($0.uid, index: $0.index) == lowest }
+        let devices = Set(latest.map(\.uid))
+        // A whole interface, or its outputs by name.
+        return devices.map { uid in
+            let device = audioState.devices.first { $0.uid == uid }
+            let name = device?.name ?? uid
+            let all = places.filter { $0.uid == uid }.count
+            let these = latest.filter { $0.uid == uid }
+            if these.count == all { return name }
+            let outputs = these.map { place in
+                device.flatMap { place.index < $0.channelNames.count ? $0.channelNames[place.index] : nil } ?? "\(place.index + 1)"
+            }
+            return "\(name): " + outputs.joined(separator: ", ")
+        }.sorted().joined(separator: " · ")
+    }
+
     /// The interface an output pair plays on now (its UID).
     func interfaceUID(ofPair pair: Int) -> String? {
         guard InterfaceCombination.isCombined(selectedUID) else { return selectedUID }

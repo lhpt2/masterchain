@@ -14,7 +14,9 @@ version uses too.
 - Delay compensation (Settings → Audio): a delay in ms (up to 500) per interface in use, and
   as an advanced option per output on top, so interfaces with different latencies – and what
   comes after them – sound together. "Align to the slowest interface" sets the interfaces'
-  delays from the output latencies they report. Applied live after the plugins; each output's
+  delays from the output latencies they report. "Set latest as reference" gives the output that
+  sounds latest 0 ms and lowers all others by as much (their differences stay); the reference
+  is shown. Applied live after the plugins; each output's
   latency under its fader includes it. The delays go with an interface to another USB port.
 - Interfaces are recognized on any USB port: plugged into another one, an interface keeps its
   channel names, its place and channels in a combination, and its role as fallback or stereo

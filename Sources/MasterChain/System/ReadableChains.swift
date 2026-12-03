@@ -21,11 +21,12 @@ enum ReadableChains {
     nonisolated(unsafe) static var clapParamNames: [String: [Int: String]] = [:]
 
     /// A JSON value (as decoded) with its chains readable, the states written to their files.
-    static func forFile(_ value: Any) -> Any { call(value, toFile: true) ?? value }
+    /// `base`: the folder whose `plugin-states` holds the states (MasterChain's own by default).
+    static func forFile(_ value: Any, base: URL = AppFolders.base) -> Any { call(value, toFile: true, base: base) ?? value }
 
     /// A JSON value from a file, as the app's types decode it: sliders and values as maps,
     /// states as data (base64).
-    static func fromFile(_ value: Any) -> Any { call(value, toFile: false) ?? value }
+    static func fromFile(_ value: Any, base: URL = AppFolders.base) -> Any { call(value, toFile: false, base: base) ?? value }
 
     /// What the Rust side needs to name things: the JSFX folders, the CLAP effects' parameters.
     private static var names: String {
@@ -34,10 +35,10 @@ enum ReadableChains {
         return (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
-    private static func call(_ value: Any, toFile: Bool) -> Any? {
+    private static func call(_ value: Any, toFile: Bool, base url: URL) -> Any? {
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else { return nil }
         let json = String(decoding: data, as: UTF8.self)
-        let base = AppFolders.base.path
+        let base = url.path
         let result = toFile ? rustString(mc_chains_to_file(json, base, names)) : rustString(mc_chains_from_file(json, base, names))
         return result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: [.fragmentsAllowed]) }
     }

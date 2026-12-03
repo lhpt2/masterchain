@@ -20,6 +20,7 @@ struct CLAPEditor: View {
                 Text(name).font(.headline)
                 Text("CLAP").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                CLAPPresetsMenu(slotID: slotID)
                 if model.clapHasWindow(slotID) {
                     Picker("", selection: $showsInterface) {
                         Text("Interface").tag(true)

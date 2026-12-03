@@ -473,6 +473,9 @@ void mc_clap_set(McClap *clap, uint32_t id, double value);
  * mc_clap_state_free. */
 uint8_t *mc_clap_save_state(McClap *clap, size_t *size);
 void mc_clap_state_free(uint8_t *data, size_t size);
+/* Loads a whole saved state into the running effect (a preset); its parameters' values are read
+ * back. False if it has no state support or refused it. Main thread. */
+bool mc_clap_load_state(McClap *clap, const uint8_t *data, size_t size);
 
 /* Its latency in frames (0 if it reports none). */
 uint32_t mc_clap_latency(McClap *clap);

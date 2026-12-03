@@ -290,6 +290,22 @@ pub unsafe extern "C" fn mc_clap_save_state(clap: *mut McClap, size: *mut usize)
     })
 }
 
+/// Loads a whole saved state into the running effect (a preset); its parameters' values are read
+/// back. False if it has no state support or refused it. Main thread.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`; `data`: `size` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn mc_clap_load_state(clap: *mut McClap, data: *const u8, size: usize) -> bool {
+    guarded(false, || {
+        let Some(c) = clap.as_ref() else { return false };
+        if data.is_null() || size == 0 {
+            return false;
+        }
+        c.plugin.load_state(std::slice::from_raw_parts(data, size))
+    })
+}
+
 /// Frees what `mc_clap_save_state` returned.
 ///
 /// # Safety

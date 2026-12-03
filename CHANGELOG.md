@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- (Full) CLAP effects have presets: Presets → Save preset… in the effects window keeps the effect's
+  values and state as `presets/clap/<plugin ID>/<name>.clappreset` (CSON, readable like the
+  scenes' chains: the values by name, the state in `plugin-states` beside it); applying one loads
+  the state into the running effect (new: `mc_clap_load_state`) and then its values.
 - JSFX presets of plugins that set their own sliders in their graphics (ReEQ keeps its bands in
   hidden sliders) save and load again: MasterChain reads the plugin's values back before saving
   a preset, before applying one and every 30 seconds (so scenes and the chains keep them too).

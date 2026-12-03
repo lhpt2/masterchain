@@ -541,6 +541,40 @@ impl Plugin {
         })
     }
 
+    /// Main thread work: loads a whole saved state into the running plugin (a preset), every
+    /// instance of it; its parameters' values are read back. False if it has no state support or
+    /// refused the state.
+    pub fn load_state(&self, state: &[u8]) -> bool {
+        let key = self.key;
+        let state = state.to_vec();
+        let ids: Vec<u32> = self.params.iter().map(|p| p.id).collect();
+        let loaded = run(move || {
+            REGISTRY.with(|r| {
+                let mut r = r.borrow_mut();
+                let instances = r.instances.get_mut(&key)?;
+                let mut values = None;
+                for (index, instance) in instances.iter_mut().enumerate() {
+                    let handle = instance.plugin_handle();
+                    let ext = handle.get_extension::<PluginState>()?;
+                    ext.load(&handle, &mut std::io::Cursor::new(&state)).ok()?;
+                    if index == 0 {
+                        let params = handle.get_extension::<PluginParams>();
+                        values = Some(ids.iter().map(|id| params.as_ref().and_then(|p| p.get_value(&handle, ClapId::new(*id)))).collect::<Vec<_>>());
+                    }
+                }
+                values
+            })
+        });
+        let Some(values) = loaded else { return false };
+        for (i, value) in values.into_iter().enumerate() {
+            if let Some(value) = value {
+                self.values[i].store(value.to_bits(), Ordering::Relaxed);
+            }
+            self.pending[i].store(false, Ordering::Release);
+        }
+        true
+    }
+
     /// The plugin's latency in frames (0 without).
     pub fn latency(&self) -> u32 {
         let key = self.key;
@@ -866,6 +900,15 @@ mod tests {
         let state = plugin.save_state().expect("state");
         let again = clap.instantiate(&eq.id, 48_000.0, 256, &[], Some(&state)).unwrap();
         assert_eq!(again.value(master.id), Some(-6.0));
+        // … and into a running instance (a preset applied).
+        let running = clap.instantiate(&eq.id, 48_000.0, 256, &[], None).unwrap();
+        assert!(running.load_state(&state));
+        assert_eq!(running.value(master.id), Some(-6.0));
+        let (mut l, mut r) = (vec![0.5f32; 4096], vec![0.5f32; 4096]);
+        running.process(&mut l, &mut r);
+        let (mut l, mut r) = (vec![0.5f32; 4096], vec![0.5f32; 4096]);
+        running.process(&mut l, &mut r);
+        assert!((l[4000] - 0.25).abs() < 0.03, "{}", l[4000]);
         // Saved values without a state too.
         let third = clap.instantiate(&eq.id, 48_000.0, 256, &[(master.id, -6.0)], None).unwrap();
         let (mut l, mut r) = (vec![0.5f32; 4096], vec![0.5f32; 4096]);

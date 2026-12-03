@@ -190,6 +190,16 @@ final class CLAPNode: EffectNode {
     /// Whether it closed its window itself since the last call.
     func takeGUIClosed() -> Bool { mc_clap_gui_take_closed(clap) }
 
+    /// Loads a whole saved state into the running plugin (a preset); its values are read back.
+    /// False if it has no state support or refused it.
+    @discardableResult
+    func loadState(_ data: Data) -> Bool {
+        guard !data.isEmpty else { return false }
+        return data.withUnsafeBytes { raw in
+            mc_clap_load_state(clap, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+        }
+    }
+
     /// The plugin's whole state (CLAP state extension), nil if it has none.
     var stateData: Data? {
         var size = 0

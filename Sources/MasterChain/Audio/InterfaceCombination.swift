@@ -33,6 +33,9 @@ struct InterfaceCombination: Codable, Equatable {
         var device: String?
         /// 0-based, on that interface.
         var index: Int?
+        /// Your name for this channel of MasterChain's: it stays with it whichever interface
+        /// (channel) it is put on – and on a placeholder.
+        var name: String? = nil
     }
 
     /// The combined device's own outputs and inputs (added and removed in Settings, each put on
@@ -59,7 +62,7 @@ struct InterfaceCombination: Codable, Equatable {
         if let keeping, keeping < channels.count, let kept = key(channels[keeping]) { taken.insert(kept) }
         return channels.enumerated().map { number, channel in
             guard number != keeping, let k = key(channel) else { return channel }
-            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil)
+            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name)
         }
     }
 
@@ -96,6 +99,14 @@ struct InterfaceCombination: Codable, Equatable {
 
     /// The name of an interface's channel as last seen.
     func channelName(_ channel: Channel, inputs: Bool) -> String? {
+        // Your name for MasterChain's channel – whatever interface it is on.
+        if let own = channel.name, !own.isEmpty { return own }
+        return interfaceChannelName(channel, inputs: inputs)
+    }
+
+    /// The name of the interface channel a channel is on (your name for that interface channel,
+    /// else the interface's and the driver's), nil for a placeholder.
+    func interfaceChannelName(_ channel: Channel, inputs: Bool) -> String? {
         guard let device = channel.device, let index = channel.index,
               let member = members.first(where: { $0.uid == device }) else { return nil }
         // The interface channel's own name (Settings → Channel names) – one name for both.
@@ -135,11 +146,31 @@ struct InterfaceCombination: Codable, Equatable {
     mutating func replaceUID(_ old: String, with new: String) {
         for index in members.indices where members[index].uid == old { members[index].uid = new }
         func moved(_ channels: [Channel]?) -> [Channel]? {
-            channels?.map { $0.device == old ? Channel(device: new, index: $0.index) : $0 }
+            channels?.map { channel in
+                var moved = channel
+                if channel.device == old { moved.device = new }
+                return moved
+            }
         }
         outputChannels = moved(outputChannels)
         inputChannels = moved(inputChannels)
         if clockUID == old { clockUID = new }
+    }
+
+    /// Names given to MasterChain's channels by their number (as before, under the combined
+    /// device's UID) taken onto the channels themselves, so they stay with them whichever
+    /// interface they are put on. Returns whether any were.
+    mutating func adoptNamesByNumber() -> Bool {
+        guard let legacy = ChannelNaming.exported[Self.uid], !legacy.isEmpty else { return false }
+        for inputs in [false, true] {
+            var list = channels(inputs: inputs)
+            for number in list.indices where list[number].name == nil {
+                list[number].name = ChannelNaming.name(device: Self.uid, channel: number + 1, inputs: inputs)
+            }
+            if inputs { inputChannels = list } else { outputChannels = list }
+        }
+        ChannelNaming.removeAll(device: Self.uid)
+        return true
     }
 
     /// The members there now, in order.

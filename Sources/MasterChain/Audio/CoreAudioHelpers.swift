@@ -140,6 +140,13 @@ enum ChannelNaming {
         all = names
     }
 
+    /// All names given to a device's channels taken back.
+    static func removeAll(device: String) {
+        var names = all
+        guard names.removeValue(forKey: device) != nil else { return }
+        all = names
+    }
+
     /// The names with the ones given replacing the driver's ("3: Kick").
     static func apply(_ names: [String], device: String, inputs: Bool) -> [String] {
         names.enumerated().map { index, original in
@@ -260,6 +267,9 @@ enum CA {
                     let channels = combination.channels(inputs: inputs)
                     let fromAggregate = base.enumerated().map { number, original -> String in
                         // The interface channel's own name comes first.
+                        if number < channels.count, !(channels[number].name ?? "").isEmpty {
+                            return "\(number + 1): \(original)"
+                        }
                         if number < channels.count, let device = channels[number].device, let index = channels[number].index,
                            ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) != nil {
                             return "\(number + 1): \(original)"

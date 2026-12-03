@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Your names for MasterChain's outputs and inputs stay with them when you put them on another
+  interface or another of its channels (or add an interface): the name belongs to MasterChain's
+  channel now, not to the interface channel behind it (whose name shows grey until you give
+  one). Names given before are taken over – by number, or the interface channel's when you
+  change it. Renaming takes effect at once, without setting audio up anew.
 - Delay compensation (Settings → Audio): a delay in ms (up to 500) per interface in use, and
   as an advanced option per output on top, so interfaces with different latencies – and what
   comes after them – sound together. "Align to the slowest interface" sets the interfaces'

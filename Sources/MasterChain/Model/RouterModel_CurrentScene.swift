@@ -204,8 +204,8 @@ extension RouterModel {
                 continue
             }
             while channels.count < index + 2 { channels.append(InterfaceCombination.Channel(device: nil, index: nil)) }
-            channels[index] = InterfaceCombination.Channel(device: device.uid, index: hint.channel)
-            channels[index + 1] = InterfaceCombination.Channel(device: device.uid, index: hint.channel + 1)
+            channels[index] = InterfaceCombination.Channel(device: device.uid, index: hint.channel, name: channels[index].name)
+            channels[index + 1] = InterfaceCombination.Channel(device: device.uid, index: hint.channel + 1, name: channels[index + 1].name)
             if !combination.members.contains(where: { $0.uid == device.uid }) {
                 combination.members.append(.init(uid: device.uid, name: device.name,
                                                  outputNames: device.channelNames, inputNames: device.inputNames))

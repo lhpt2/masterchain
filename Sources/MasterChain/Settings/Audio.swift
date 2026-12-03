@@ -163,9 +163,14 @@ struct InterfaceCombinationSection: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 Button("Set up from the interfaces in order") {
-                    change {
-                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: false), inputs: false)
-                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: true), inputs: true)
+                    change { combination in
+                        // Your names stay with the numbers.
+                        for inputs in [false, true] {
+                            let names = combination.channels(inputs: inputs).map(\.name)
+                            var list = InterfaceCombination.inOrder(combination.members, inputs: inputs)
+                            for number in list.indices where number < names.count { list[number].name = names[number] }
+                            combination.setChannels(list, inputs: inputs)
+                        }
                     }
                 }
                 .help("All channels of the interfaces, one after the other (replaces both lists)")
@@ -291,6 +296,50 @@ struct ChannelNameField: View {
     }
 }
 
+/// Your name for one of MasterChain's channels (combination): taken as typed (a moment after
+/// the last key), with Return and when the field is left – at once, no new audio setup.
+struct CombinedChannelNameField: View {
+    @Environment(RouterModel.self) private var model
+    let number: Int
+    let inputs: Bool
+    let stored: String
+    let placeholder: String
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var pendingSave: DispatchWorkItem?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(placeholder))
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity)
+            .focused($focused)
+            .onAppear {
+                text = stored
+                loaded = true
+            }
+            .onChange(of: stored) { _, new in if !focused { text = new } }
+            .onChange(of: text) { _, new in
+                guard loaded, new != stored else { return }
+                pendingSave?.cancel()
+                let work = DispatchWorkItem { save() }
+                pendingSave = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+            }
+            .onSubmit(save)
+            .onChange(of: focused) { _, isFocused in if !isFocused { save() } }
+            .onDisappear(perform: save)
+    }
+
+    private func save() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard loaded, text.trimmingCharacters(in: .whitespaces) != stored else { return }
+        model.renameCombinedChannel(number, inputs: inputs, to: text)
+    }
+}
+
 /// The combined device's own outputs (or inputs): added and removed here, each on an
 /// interface's channel or a placeholder, with a name of your own – the numbers stay whatever the
 /// interfaces have.
@@ -311,22 +360,12 @@ struct CombinedChannelsColumn: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-                        // On an interface's channel: that channel's name (the same everywhere);
-                        // a placeholder: a name of its own.
-                        Group {
-                        if let device = channel.device, let index = channel.index {
-                            ChannelNameField(device: device, channel: index + 1, inputs: inputs,
-                                             placeholder: combination.members.first { $0.uid == device }.map { member in
-                                                 let names = inputs ? member.inputNames : member.outputNames
-                                                 return index < names.count ? "\(member.name): \(names[index])" : member.name
-                                             })
-                                .id("\(inputs ? "in" : "out")\(number)\(device)\(index)")
-                        } else {
-                            ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
-                                             placeholder: String(localized: "Placeholder"))
-                                .id("\(inputs ? "in" : "out")\(number)")
-                        }
-                        }
+                        // Your name for MasterChain's channel: it stays with it whichever
+                        // interface channel it is put on (the interface channel's name shown grey).
+                        CombinedChannelNameField(number: number, inputs: inputs, stored: channel.name ?? "",
+                                                 placeholder: combination.interfaceChannelName(channel, inputs: inputs)
+                                                     ?? String(localized: "Placeholder"))
+                            .id("\(inputs ? "in" : "out")\(number)")
                             .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {
                             var all = channels
@@ -338,7 +377,13 @@ struct CombinedChannelsColumn: View {
                     }
                     Picker("", selection: Binding(get: { tag(channel) }, set: { new in
                         var all = channels
+                        // The name stays with MasterChain's channel – also one given to the
+                        // interface channel it was on (taken onto it now).
+                        let name = all[number].name ?? all[number].device.flatMap { device in
+                            all[number].index.flatMap { ChannelNaming.name(device: device, channel: $0 + 1, inputs: inputs) }
+                        }
                         all[number] = Self.channel(from: new)
+                        all[number].name = name
                         onChange(InterfaceCombination.unique(all, keeping: number))
                     })) {
                         Text("Placeholder (plays nowhere)").tag("")

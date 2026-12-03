@@ -433,6 +433,7 @@ extension RouterModel {
         rehomeDevices()
         guard var combination = InterfaceCombination.current, !combination.members.isEmpty else { return }
         let before = combination
+        _ = combination.adoptNamesByNumber()
         combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
         if combination != before { InterfaceCombination.current = combination }
         if !combination.deviceIsCurrent, let error = combination.apply() { audioState.errorMessage = error }
@@ -460,6 +461,30 @@ extension RouterModel {
         guard selectedUID != InterfaceCombination.uid else { return }
         selectedUID = InterfaceCombination.uid
         defaults.set(InterfaceCombination.uid, forKey: Keys.device)
+        refreshDevices()
+    }
+
+    /// Your name for one of MasterChain's channels (0-based `number`; empty: the interface
+    /// channel's name again). Taken at once – no new audio setup – into the combination in use
+    /// and the one being edited.
+    func renameCombinedChannel(_ number: Int, inputs: Bool, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let value: String? = trimmed.isEmpty ? nil : trimmed
+        func renamed(_ combination: InterfaceCombination, like reference: InterfaceCombination.Channel?) -> InterfaceCombination? {
+            var list = combination.channels(inputs: inputs)
+            guard number < list.count else { return nil }
+            // In the other list: only where the same interface channel is at that number.
+            if let reference, list[number].device != reference.device || list[number].index != reference.index { return nil }
+            list[number].name = value
+            var changed = combination
+            if inputs { changed.inputChannels = list } else { changed.outputChannels = list }
+            return changed
+        }
+        let edited = audioState.editedInterfaceCombination
+        let current = InterfaceCombination.current
+        let reference = (edited ?? current).flatMap { number < $0.channels(inputs: inputs).count ? $0.channels(inputs: inputs)[number] : nil }
+        if let edited, let changed = renamed(edited, like: nil) { audioState.editedInterfaceCombination = changed }
+        if let current, let changed = renamed(current, like: edited == nil ? nil : reference) { InterfaceCombination.current = changed }
         refreshDevices()
     }
 

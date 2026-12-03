@@ -20,7 +20,7 @@ struct ChainBypassToggle: View {
         .buttonStyle(.borderless)
         .disabled(model.chain(for: pair).isEmpty)
         .help(bypassed ? Text("Effects of this pair are bypassed. Click to turn them on.")
-                       : Text("Click to bypass all effects of this pair."))
+            : Text("Click to bypass all effects of this pair."))
     }
 }
 
@@ -48,12 +48,10 @@ struct EffectsSummaryView: View {
         }
     }
 
-    /// "Effects", then icons: view (compact / list / one plugin), rack, effects window, more.
+    /// "Effects", with centered view tabs.
     private var header: some View {
-        HStack(spacing: 10) {
-            Text("Effects").font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-
+        ZStack {
+            // Centered tabs
             Picker("View", selection: Bindable(model.viewState).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Image(systemName: mode.symbol)
@@ -67,83 +65,16 @@ struct EffectsSummaryView: View {
             .fixedSize()
             .help("Compact summary, list of all effects, or one plugin at a time")
 
-            #if !MINIMAL
-            // A single view per chain: the outputs', the mixes'.
-            Menu {
-                Section("Outputs") {
-                    ForEach(model.chainPairs, id: \.self) { pair in
-                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
-                    }
-                }
-                Section("Mixes") {
-                    ForEach(model.inputMixes) { mix in
-                        Button(model.mixChain(of: mix.id).map { model.pairLabel($0) } ?? mix.name) { model.showMixRack(mix.id) }
-                    }
-                }
-            } label: {
-                Image(systemName: "rectangle.split.3x1")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
-            #endif
+            // Left title
+            HStack {
+                Text("Effects")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
 
-            Button { model.showEffectsEditor() } label: {
-                Image(systemName: "slider.horizontal.3")
+                Spacer()
             }
-            .buttonStyle(.borderless)
-            .help("Effects window")
-
-            Button { model.showMixer() } label: {
-                Image(systemName: "slider.vertical.3")
-            }
-            .buttonStyle(.borderless)
-            .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
-
-            Button { model.showGraph() } label: {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-            }
-            .buttonStyle(.borderless)
-            .help("Audio graph: sources → mixes → outputs; drag to reroute")
-
-            Button { model.showOverview() } label: {
-                Image(systemName: "rectangle.split.3x1")
-            }
-            .buttonStyle(.borderless)
-            .help("Overview: columns of plugins with their graphics, the mixer below")
-
-            Menu {
-                Button("Settings…") { model.showSettings() }
-                    .keyboardShortcut(",", modifiers: .command)
-                Button("Rules for applications…") { model.showRules() }
-                Divider()
-                Button("Undo") { model.undoHistory?.undo() }
-                    .keyboardShortcut("z", modifiers: .command)
-                Button("Redo") { model.undoHistory?.redo() }
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
-                Divider()
-                Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
-                Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
-                    .disabled(!model.audioState.colorCodePairs)
-                    .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
-                Button("Reset colors") { model.resetPairColors() }
-                    .disabled(!model.audioState.colorCodePairs)
-                Divider()
-                Toggle("Glass windows", isOn: Bindable(model.viewState).glassWindows)
-                    .help("Translucent backgrounds for the rack, effects and plugin windows")
-                Toggle("Reduce graphics load", isOn: Bindable(model.viewState).reduceGraphics)
-                    .help("Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected.")
-                Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
-                    .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More: color coding by output pair, glass windows")
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func pairHeader(_ pair: Int) -> some View {
@@ -189,7 +120,7 @@ struct EffectPowerButton: View {
         }
         .buttonStyle(.borderless)
         .help(slot.bypassed ? Text("This effect is bypassed. Click to turn it on.")
-                            : Text("Click to bypass this effect."))
+            : Text("Click to bypass this effect."))
     }
 }
 

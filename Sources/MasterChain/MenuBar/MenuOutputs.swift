@@ -25,10 +25,10 @@ struct PairVolumeControls: View {
             Slider(value: Binding(
                 get: { volume.level },
                 set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
-            ), in: 0...1)
-            .controlSize(.small)
-            .disabled(volume.muted)
-            .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
+            ), in: 0 ... 1)
+                .controlSize(.small)
+                .disabled(volume.muted)
+                .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
 
             Text("\(Int((volume.level * 100).rounded()))%")
                 .font(.caption.monospacedDigit())
@@ -123,8 +123,8 @@ struct RoutingView: View {
                     showsAll.toggle()
                 } label: {
                     Label(showsAll ? String(localized: "Show fewer outputs")
-                                   : String(localized: "Show all outputs (\(channelCount))"),
-                          systemImage: showsAll ? "chevron.up" : "chevron.down")
+                        : String(localized: "Show all outputs (\(channelCount))"),
+                        systemImage: showsAll ? "chevron.up" : "chevron.down")
                         .font(.caption)
                 }
                 .buttonStyle(.borderless)
@@ -133,8 +133,13 @@ struct RoutingView: View {
         .onAppear { model.ensureRoutes() }
     }
 
-    private var channelCount: Int { min(device.outputChannels, StereoRouter.maxChannels) }
-    private var shownChannels: Int { showsAll ? channelCount : min(channelCount, Self.collapsedChannels) }
+    private var channelCount: Int {
+        min(device.outputChannels, StereoRouter.maxChannels)
+    }
+
+    private var shownChannels: Int {
+        showsAll ? channelCount : min(channelCount, Self.collapsedChannels)
+    }
 
     /// How many mixes each pair's card shows (the others: in the routing matrix).
     private static let mixesInMenu = 6
@@ -148,18 +153,29 @@ struct RoutingView: View {
     private static let minColumn: CGFloat = 48
     private static let maxColumn: CGFloat = 96
 
-    private var shownPairs: Int { (shownChannels + 1) / 2 }
-    private var mixCount: Int { min(model.inputMixes.count, Self.mixesInMenu) }
+    private var shownPairs: Int {
+        (shownChannels + 1) / 2
+    }
+
+    private var mixCount: Int {
+        min(model.inputMixes.count, Self.mixesInMenu)
+    }
+
     /// Where the cards' matrices start (their padding and color bar).
-    private var cardLeading: CGFloat { 6 + (model.audioState.colorCodePairs ? 10 : 0) }
+    private var cardLeading: CGFloat {
+        6 + (model.audioState.colorCodePairs ? 10 : 0)
+    }
+
     /// The room for the mixes' columns: with the volume beside, or the whole width.
     private func room(beside: Bool) -> CGFloat {
         Self.menuWidth - cardLeading - 6 - Self.labelWidth - (beside ? Self.volumeWidth : 0)
     }
+
     /// The volume beside the matrix while the columns fit at their smallest.
     private var volumeBeside: Bool {
         CGFloat(mixCount) * (singleChannels ? 2 * Self.unlinkedCell : Self.minColumn) <= room(beside: true)
     }
+
     /// The cells of the unlinked matrices (a channel per line, a side per cell): as small as
     /// they always were.
     private static let unlinkedCell: CGFloat = 22
@@ -167,7 +183,9 @@ struct RoutingView: View {
     /// The columns as wide as there is room (the names get it), within bounds; unlinked: two
     /// small cells per mix.
     private var column: CGFloat {
-        if singleChannels { return 2 * Self.unlinkedCell }
+        if singleChannels {
+            return 2 * Self.unlinkedCell
+        }
         guard mixCount > 0 else { return Self.minColumn }
         return min(Self.maxColumn, max(Self.minColumn, (room(beside: volumeBeside) / CGFloat(mixCount)).rounded(.down)))
     }
@@ -176,8 +194,10 @@ struct RoutingView: View {
     /// unlinked stereo pairs) – its label, a cell per mix, its volume.
     private var rows: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if mixCount > 0 { mixHeader }
-            ForEach(0..<shownPairs, id: \.self) { pair in
+            if mixCount > 0 {
+                mixHeader
+            }
+            ForEach(0 ..< shownPairs, id: \.self) { pair in
                 pairCard(pair)
             }
         }
@@ -187,7 +207,7 @@ struct RoutingView: View {
     private var mixHeader: some View {
         HStack(alignment: .bottom, spacing: 0) {
             Color.clear.frame(width: cardLeading + Self.labelWidth, height: 1)
-            ForEach(0..<mixCount, id: \.self) { index in
+            ForEach(0 ..< mixCount, id: \.self) { index in
                 VStack(spacing: 1) {
                     HStack(spacing: 2) {
                         if let color = model.pairColor(RouterModel.mixChainBase + index) {
@@ -233,6 +253,11 @@ struct RoutingView: View {
                     .padding(.trailing, 6)
             }
             VStack(alignment: .leading, spacing: 3) {
+                if let text = model.outputPairName(pair) {
+                    Text(text)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                }
                 HStack(alignment: .center, spacing: 8) {
                     pairMatrix(pair, channels: channels)
                     if beside {
@@ -260,7 +285,7 @@ struct RoutingView: View {
     private func pairMatrix(_ pair: Int, channels: [Int]) -> some View {
         if singleChannels || channels.count < 2 {
             HStack(alignment: .top, spacing: 0) {
-                OutputMatrix(channels: channels.first!..<(channels.last! + 1), mixes: Array(0..<mixCount),
+                OutputMatrix(channels: channels.first! ..< (channels.last! + 1), mixes: Array(0 ..< mixCount),
                              cell: Self.unlinkedCell, labelWidth: Self.labelWidth, showsHeader: false, transposed: true)
             }
         } else {
@@ -269,7 +294,7 @@ struct RoutingView: View {
                     .font(.callout.weight(.semibold))
                     .monospacedDigit()
                     .frame(width: Self.labelWidth, alignment: .leading)
-                ForEach(0..<mixCount, id: \.self) { index in
+                ForEach(0 ..< mixCount, id: \.self) { index in
                     mixOnPairCell(index, pair: pair)
                 }
             }
@@ -309,14 +334,19 @@ struct RoutingView: View {
         let sources = channels.map { model.source(for: $0) }
         var parts: [String] = []
         let inputs = sources.compactMap(\.inputIndex).map { String(localized: "In \($0 + 1)") }
-        if !inputs.isEmpty { parts.append(inputs.joined(separator: "/")) }
+        if !inputs.isEmpty {
+            parts.append(inputs.joined(separator: "/"))
+        }
         let mixes = model.mixes(onPair: pair).map { model.mixName($0) }
         parts += mixes
-        if parts.isEmpty { return String(localized: "Off") }
+        if parts.isEmpty {
+            return String(localized: "Off")
+        }
         let effects = model.chain(for: pair).filter { !$0.bypassed }.count
         var line = parts.joined(separator: " + ")
-        if effects > 0 { line += " · " + String(localized: "\(effects) FX") }
+        if effects > 0 {
+            line += " · " + String(localized: "\(effects) FX")
+        }
         return line
     }
-
 }

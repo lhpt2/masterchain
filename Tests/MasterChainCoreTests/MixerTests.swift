@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class TapChannelIndexTests: XCTestCase {
     func testDeviceInputsComeBeforeTheTap() {

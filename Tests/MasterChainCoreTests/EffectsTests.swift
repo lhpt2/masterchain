@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class EffectsTests: XCTestCase {
     private let a = UUID(), b = UUID()
@@ -16,7 +16,7 @@ final class EffectsTests: XCTestCase {
     func testSanitizeDropsUnknownProfilesAndLimitsLength() {
         let unknown = UUID()
         let chain = [EffectSlot(kind: .eq(profileID: unknown))]
-            + (0..<12).map { _ in EffectSlot(kind: .eq(profileID: a)) }
+            + (0 ..< 12).map { _ in EffectSlot(kind: .eq(profileID: a)) }
         let result = EffectChain.sanitize(chain, validProfileIDs: [a])
         XCTAssertEqual(result.count, EffectChain.maxSlotsPerPair)
         XCTAssertTrue(result.allSatisfy { $0.eqProfileID == a })
@@ -41,7 +41,7 @@ final class EffectsTests: XCTestCase {
         XCTAssertEqual(slot.clapID, "org.x")
         let again = try JSONDecoder().decode(EffectSlot.self, from: JSONEncoder().encode(slot))
         XCTAssertEqual(again, slot)
-        let text = String(decoding: try JSONEncoder().encode(slot), as: UTF8.self)
+        let text = try String(decoding: JSONEncoder().encode(slot), as: UTF8.self)
         XCTAssertTrue(text.contains(#""clap":{"#), text)
         // In a saved chain too.
         let preset = ChainPreset(name: "c", chain: [slot], profiles: [])
@@ -93,5 +93,4 @@ final class EffectsTests: XCTestCase {
         XCTAssertEqual(LevelMeter.meterPosition(1), 60.0 / 66, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.meterPosition(4), 1) // above +6 dB
     }
-
 }

@@ -1,5 +1,5 @@
-import Combine
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -8,7 +8,9 @@ import SwiftUI
 enum EffectDrag {
     static let prefix = "masterchain-effect:"
 
-    static func text(pair: Int, slot: UUID) -> String { "\(prefix)\(pair):\(slot.uuidString)" }
+    static func text(pair: Int, slot: UUID) -> String {
+        "\(prefix)\(pair):\(slot.uuidString)"
+    }
 
     static func decode(_ text: String) -> (pair: Int, slot: UUID)? {
         guard text.hasPrefix(prefix) else { return nil }
@@ -106,7 +108,9 @@ struct EffectTransferMenus: View {
         let sources = model.mixSources.compactMap { source in
             model.chainIndex(ofSourceChain: source.chainKey).map { ($0, model.sourceName(source.kind)) }
         }
-        if !sources.isEmpty { list.append((-1, "")); list += sources }
+        if !sources.isEmpty {
+            list.append((-1, "")); list += sources
+        }
         let mixes = model.inputMixes.enumerated().compactMap { index, mix in
             model.mixChain(of: mix.id).map { ($0, model.mixName(index)) }
         }

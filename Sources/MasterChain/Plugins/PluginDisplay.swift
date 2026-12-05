@@ -6,13 +6,15 @@ enum RackInterfaceMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .interface: return String(localized: "Interface")
-        case .controls: return String(localized: "Controls")
-        case .both: return String(localized: "Interface and controls")
+        case .interface: String(localized: "Interface")
+        case .controls: String(localized: "Controls")
+        case .both: String(localized: "Interface and controls")
         }
     }
 
-    var showsInterface: Bool { self != .controls }
+    var showsInterface: Bool {
+        self != .controls
+    }
 }
 
 /// How a plugin's interface is scaled to its place.
@@ -27,14 +29,16 @@ enum AUScaling: String, CaseIterable, Identifiable {
     /// Not scaled: its own size, cut at the edges.
     case ownSize
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .automatic: return String(localized: "Automatic")
-        case .standard: return String(localized: "Standard")
-        case .layer: return String(localized: "As a picture (JUCE plugins)")
-        case .ownSize: return String(localized: "Own size (not scaled)")
+        case .automatic: String(localized: "Automatic")
+        case .standard: String(localized: "Standard")
+        case .layer: String(localized: "As a picture (JUCE plugins)")
+        case .ownSize: String(localized: "Own size (not scaled)")
         }
     }
 }

@@ -17,8 +17,9 @@ class AppWindow: NSObject, NSWindowDelegate {
     private let content: () -> AnyView
 
     /// `dockKey`: its name for the Dock icon; `size`: its first size (else the content's).
-    init<Content: View>(title: String, autosaveName: String, dockKey: String, size: NSSize? = nil,
-                        sizing: NSHostingSizingOptions = [.minSize], @ViewBuilder content: @escaping () -> Content) {
+    init(title: String, autosaveName: String, dockKey: String, size: NSSize? = nil,
+         sizing: NSHostingSizingOptions = [.minSize], @ViewBuilder content: @escaping () -> some View)
+    {
         self.title = title
         self.autosaveName = autosaveName
         self.dockKey = dockKey
@@ -35,7 +36,9 @@ class AppWindow: NSObject, NSWindowDelegate {
             let window = NSWindow(contentViewController: hosting)
             window.title = title
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            if let size { window.setContentSize(size) }
+            if let size {
+                window.setContentSize(size)
+            }
             window.setFrameAutosaveName(autosaveName)
             window.isReleasedWhenClosed = false
             window.delegate = self
@@ -48,7 +51,9 @@ class AppWindow: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    var isVisible: Bool { window?.isVisible ?? false }
+    var isVisible: Bool {
+        window?.isVisible ?? false
+    }
 
     /// Larger by `extra` (at most as large as the screen allows), and at least `minimumContent`
     /// big; its top left corner kept where it can be. Never smaller: the content's layout keeps
@@ -73,7 +78,7 @@ class AppWindow: NSObject, NSWindowDelegate {
     }
 
     /// Closed: subclasses add what they do then (calling this).
-    func windowWillClose(_ notification: Notification) {
+    func windowWillClose(_: Notification) {
         DockIcon.set(false, for: dockKey)
     }
 }

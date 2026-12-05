@@ -1,20 +1,21 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
 extension RouterModel {
-
     /// The chain index ("pair") of mix source `index` (in `mixSources`).
-    func sourceChain(_ index: Int) -> Int { Self.sourceChainBase + index }
+    func sourceChain(_ index: Int) -> Int {
+        Self.sourceChainBase + index
+    }
 
     /// The chain index of a mix's source.
     func sourceChain(of source: MixSource) -> Int? {
@@ -53,11 +54,13 @@ extension RouterModel {
     }
 
     /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
-    static func mixChainKey(_ mixID: UUID) -> String { "mix:" + mixID.uuidString }
+    static func mixChainKey(_ mixID: UUID) -> String {
+        "mix:" + mixID.uuidString
+    }
 
     /// The chain index of a mix.
     func mixChain(of mixID: UUID) -> Int? {
-        return inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
+        inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
     }
 
     /// The mix whose chain this is, if it is one.
@@ -68,12 +71,14 @@ extension RouterModel {
 
     /// The chain indices of all mixes.
     var mixChainIndices: [Int] {
-        (0..<min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 }
+        (0 ..< min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 }
     }
 
     /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.
     func chainKey(ofChain index: Int) -> String? {
-        if let source = sourceIndex(ofChain: index) { return mixSources[source].chainKey }
+        if let source = sourceIndex(ofChain: index) {
+            return mixSources[source].chainKey
+        }
         return mix(ofChain: index).map { Self.mixChainKey($0.id) }
     }
 
@@ -103,10 +108,10 @@ extension RouterModel {
             channel < names.count ? names[channel] : String(localized: "Input \(channel + 1)")
         }
         switch kind {
-        case .app(_, let name): return name
-        case .input(let channel): return input(channel)
-        case .inputPair(let first): return "\(input(first)) + \(input(first + 1))"
-        case .device(_, let name): return name
+        case let .app(_, name): return name
+        case let .input(channel): return input(channel)
+        case let .inputPair(first): return "\(input(first)) + \(input(first + 1))"
+        case let .device(_, name): return name
         case .others: return String(localized: "Everything else")
         }
     }
@@ -137,21 +142,26 @@ extension RouterModel {
     }
 
     /// The mixes in the mixer's order.
-    var mixerOrder: [UUID] { inputMixes.map(\.id) }
+    var mixerOrder: [UUID] {
+        inputMixes.map(\.id)
+    }
 
     /// A mix's name: its own, or "Mix n" by its place in the mixer.
     func displayName(ofMix id: UUID) -> String {
         let mix = inputMixes.first { $0.id == id }
         let name = mix?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !name.isEmpty { return name }
+        if !name.isEmpty {
+            return name
+        }
         return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
     }
-
 
     /// The mixes in a new order.
     func setMixerOrder(_ ids: [UUID]) {
         let mixes = inputMixes.ordered(ids)
-        if mixes.map(\.id) != inputMixes.map(\.id) { inputMixes = mixes }
+        if mixes.map(\.id) != inputMixes.map(\.id) {
+            inputMixes = mixes
+        }
     }
 
     /// The mix new applications go to (the stereo mix when the one chosen is gone).
@@ -168,7 +178,9 @@ extension RouterModel {
         return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
     }
 
-    func isNewAppMix(_ id: UUID) -> Bool { newAppMixes.contains(id) }
+    func isNewAppMix(_ id: UUID) -> Bool {
+        newAppMixes.contains(id)
+    }
 
     /// What "Everything else" is (its tooltips).
     static var everythingElseHelp: String {
@@ -178,7 +190,9 @@ extension RouterModel {
     /// New applications into a mix too, or not any more (not out of the last one).
     func setNewAppMix(_ id: UUID, _ on: Bool) {
         var ids = Set(newAppMixes)
-        if on { ids.insert(id) } else {
+        if on {
+            ids.insert(id)
+        } else {
             guard ids.count > 1 else { return }
             ids.remove(id)
         }
@@ -214,9 +228,11 @@ extension RouterModel {
         mixerState.ensuringEverythingElse = true
         defer { mixerState.ensuringEverythingElse = false }
         // The first one plays on all outputs.
-        if inputMixes.isEmpty { inputMixes = [InputMix(name: "", outputPairs: Array(0..<pairCount))] }
-        if everythingElseMixes.isEmpty {
-            if let first = inputMixes.first?.id { updateMix(first) { $0.sources.insert(MixSource(kind: .others), at: 0) } }
+        if inputMixes.isEmpty {
+            inputMixes = [InputMix(name: "", outputPairs: Array(0 ..< pairCount))]
+        }
+        if everythingElseMixes.isEmpty, let first = inputMixes.first?.id {
+            updateMix(first) { $0.sources.insert(MixSource(kind: .others), at: 0) }
         }
     }
 
@@ -225,7 +241,6 @@ extension RouterModel {
         return "default:\(bundleID)#\(pid)"
     }
 
-
     /// Applications that started playing (in no mix, without a rule) go to every mix chosen for
     /// them – once per launch (taken out there, they play where everything else plays).
     func routeNewApps() {
@@ -233,11 +248,13 @@ extension RouterModel {
         guard !targets.isEmpty else { return }
         let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
         for source in appsInNoMix() {
-            guard case .app(let bundleID, let name) = source.kind, !ruled.contains(bundleID) else { continue }
+            guard case let .app(bundleID, name) = source.kind, !ruled.contains(bundleID) else { continue }
             let launch = launchKey(bundleID)
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
-            for target in targets { addSource(.app(bundleID: bundleID, name: name), to: target) }
+            for target in targets {
+                addSource(.app(bundleID: bundleID, name: name), to: target)
+            }
         }
     }
 
@@ -264,7 +281,9 @@ extension RouterModel {
         guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
         // Routes that played this mix go off; later mixes move up one place.
         let shifted = routes.removingMix(at: index)
-        if shifted != routes { routes = shifted }
+        if shifted != routes {
+            routes = shifted
+        }
         // The sources' chains stay (for when a source is added again).
         inputMixes.remove(at: index)
     }
@@ -277,9 +296,13 @@ extension RouterModel {
             Log.model.note("not adding %@: it would feed back", kind.key)
             return
         }
-        if kind == .others { return setPlaysEverythingElse(mix, true) }
+        if kind == .others {
+            return setPlaysEverythingElse(mix, true)
+        }
         updateMix(mix) { $0.add(MixSource(kind: kind)) }
-        if case .app = kind { return }
+        if case .app = kind {
+            return
+        }
         checkInputAccess()
     }
 
@@ -305,7 +328,9 @@ extension RouterModel {
         let level = key.flatMap { inputMixes.linkedGain(for: $0, except: source) }
         updateSource(source, in: mix) { source in
             source.linkedGain = linked
-            if linked, let level { source.gainDB = level }
+            if linked, let level {
+                source.gainDB = level
+            }
         }
     }
 
@@ -321,7 +346,9 @@ extension RouterModel {
         // A linked fader moves the same source's linked faders in the other mixes.
         if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
             let followed = inputMixes.followingLinkedGain(of: changed, in: mix)
-            if followed != inputMixes { inputMixes = followed }
+            if followed != inputMixes {
+                inputMixes = followed
+            }
         }
     }
 
@@ -344,17 +371,21 @@ extension RouterModel {
     /// Whether a source is a MasterChain (or other) device nothing plays to now – no other
     /// application does output on it (the mixer hides its strip then).
     func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
-        guard case .device(let uid, _) = kind else { return false }
+        guard case let .device(uid, _) = kind else { return false }
         let now = Date()
         if now.timeIntervalSince(processesRead.time) > 1 {
             processesRead = (now, CA.audioProcessInfos().filter(\.playing))
         }
         let own = getpid()
-        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) { return false }
+        if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) {
+            return false
+        }
         // Core Audio doesn't always name the device a process plays to (an aggregate's sub-device
         // instead): what MasterChain hears on it counts too, for a few seconds.
         let peaks = router.takeCaptureMeters("device:\(uid)")
-        if max(peaks.left, peaks.right) > 0.0001 { deviceLastHeard[uid] = now }
+        if max(peaks.left, peaks.right) > 0.0001 {
+            deviceLastHeard[uid] = now
+        }
         return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
     }
 
@@ -366,8 +397,10 @@ extension RouterModel {
     }
 
     /// Opens the effect chain of a mix's source in the effects window.
-    func openSourceChain(_ source: MixSource, in mix: UUID) {
-        if let chain = sourceChain(of: source) { showEffectsEditor(pair: chain) }
+    func openSourceChain(_ source: MixSource, in _: UUID) {
+        if let chain = sourceChain(of: source) {
+            showEffectsEditor(pair: chain)
+        }
     }
 
     func removeSource(_ source: UUID, from mix: UUID) {
@@ -382,7 +415,9 @@ extension RouterModel {
     /// it already: only taken out of the first.
     func moveSource(_ source: UUID, from mix: UUID, to target: UUID) {
         let mixes = inputMixes.moving(source: source, from: mix, to: target)
-        if mixes != inputMixes { changeMixes { inputMixes = mixes } }
+        if mixes != inputMixes {
+            changeMixes { inputMixes = mixes }
+        }
     }
 
     /// A drop in the mixer: on a mix (`target`), or on the stereo mix (nil). Returns whether it
@@ -392,7 +427,8 @@ extension RouterModel {
         let target = target ?? everythingElseMixes.first ?? inputMixes.first?.id ?? UUID()
         // A mix dragged by its strip's top: before the mix it is dropped on.
         if let item = items.first(where: { $0.hasPrefix(Self.mixDragPrefix) }),
-           let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count))) {
+           let moved = UUID(uuidString: String(item.dropFirst(Self.mixDragPrefix.count)))
+        {
             moveMix(moved, before: target)
             return true
         }
@@ -401,7 +437,7 @@ extension RouterModel {
         var done = false
         for item in items {
             switch MixerDrag(item) {
-            case .source(let mix, let source):
+            case let .source(mix, source):
                 guard mix != target else { continue }
                 if duplicates, let found = inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == source }) {
                     copySource(found, to: target)
@@ -409,7 +445,7 @@ extension RouterModel {
                     moveSource(source, from: mix, to: target)
                 }
                 done = true
-            case .app(let bundleID, let name):
+            case let .app(bundleID, name):
                 addSource(.app(bundleID: bundleID, name: name), to: target)
                 done = true
             case nil:
@@ -422,12 +458,16 @@ extension RouterModel {
     /// A mix one place to the left (-1) or right (+1) in the mixer (and in every list of mixes);
     /// the stereo mix too.
     func moveMix(_ id: UUID, by step: Int) {
-        if let ids = inputMixes.order(moving: id, by: step) { setMixerOrder(ids) }
+        if let ids = inputMixes.order(moving: id, by: step) {
+            setMixerOrder(ids)
+        }
     }
 
     /// A mix put before another one (nil: at the end).
     func moveMix(_ id: UUID, before other: UUID?) {
-        if let ids = inputMixes.order(moving: id, before: other) { setMixerOrder(ids) }
+        if let ids = inputMixes.order(moving: id, before: other) {
+            setMixerOrder(ids)
+        }
     }
 
     /// Applications that are running now and can be added to a mix (regular apps, not
@@ -450,7 +490,9 @@ extension RouterModel {
 
     /// The application's icon (also when it isn't running).
     func appIcon(_ bundleID: String) -> NSImage? {
-        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon { return icon }
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first, let icon = app.icon {
+            return icon
+        }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
     }
@@ -465,7 +507,8 @@ extension RouterModel {
 
     /// Diagnosis of the captures (see `StereoRouter.captureDiagnosis`).
     func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [StereoRouter.CaptureInfo],
-                                layoutVerified: Bool?) {
+                                layoutVerified: Bool?)
+    {
         router.captureDiagnosis()
     }
 
@@ -475,7 +518,7 @@ extension RouterModel {
         guard audioState.isRunning else { return }
         // Only effects that are blended with their dry signal: at 100 % wet the latency
         // doesn't matter (and a change of dry/wet sets the chains up anew anyway).
-        let blended = Set((pairEffects + sourceChains.map(\.effects)).flatMap { $0 }.filter { $0.wet < 1 && !$0.bypassed }.map(\.id))
+        let blended = Set((pairEffects + sourceChains.map(\.effects)).flatMap(\.self).filter { $0.wet < 1 && !$0.bypassed }.map(\.id))
         guard !blended.isEmpty else { return }
         let rate = router.sampleRate
         var rebuild = false
@@ -485,9 +528,13 @@ extension RouterModel {
             guard latency != before else { continue }
             node.setLatency(latency)
             audioState.appliedLatencies[id] = latency
-            if before == 0, latency > 0 { rebuild = true }
+            if before == 0, latency > 0 {
+                rebuild = true
+            }
         }
-        if rebuild { pushEffects() }
+        if rebuild {
+            pushEffects()
+        }
     }
 
     /// Current input and output peak levels (linear) of a running effect.
@@ -505,8 +552,12 @@ extension RouterModel {
     func chainGainDB(_ index: Int) -> Double {
         guard !isChainBypassed(index) else { return 0 }
         var db = 0.0
-        for slot in chain(for: index) where !slot.bypassed { db += slot.inputGain + slot.outputGain }
-        if isAutoGainOn(index) { db += autoGainDB(index) }
+        for slot in chain(for: index) where !slot.bypassed {
+            db += slot.inputGain + slot.outputGain
+        }
+        if isAutoGainOn(index) {
+            db += autoGainDB(index)
+        }
         return db
     }
 
@@ -514,7 +565,9 @@ extension RouterModel {
     /// −3.0 = −10.5 dB".
     func gainStages(of source: MixSource, in mix: InputMix) -> String {
         var stages: [(String, Double)] = [(String(localized: "In"), sourceInputGain(source.chainKey))]
-        if let chain = sourceChain(of: source) { stages.append((String(localized: "FX"), chainGainDB(chain))) }
+        if let chain = sourceChain(of: source) {
+            stages.append((String(localized: "FX"), chainGainDB(chain)))
+        }
         stages.append((String(localized: "Fader"), source.muted || source.gainDB <= MixSource.gainRange.lowerBound ? -.infinity : source.gainDB))
         stages.append((String(localized: "Mix"), mix.muted ? -.infinity : mix.volumeDB))
         return Self.gainStagesText(stages)
@@ -523,16 +576,19 @@ extension RouterModel {
     /// A mix's gain stages: its chain's gain staging and its fader.
     func gainStages(of mix: InputMix) -> String {
         var stages: [(String, Double)] = []
-        if let chain = mixChain(of: mix.id) { stages.append((String(localized: "FX"), chainGainDB(chain))) }
+        if let chain = mixChain(of: mix.id) {
+            stages.append((String(localized: "FX"), chainGainDB(chain)))
+        }
         stages.append((String(localized: "Mix"), mix.muted ? -.infinity : mix.volumeDB))
         return Self.gainStagesText(stages)
     }
 
     static func gainStagesText(_ stages: [(String, Double)]) -> String {
-        func db(_ value: Double) -> String { value.isFinite ? String(format: "%+.1f", value) : "−∞" }
+        func db(_ value: Double) -> String {
+            value.isFinite ? String(format: "%+.1f", value) : "−∞"
+        }
         let total = stages.reduce(0.0) { $0 + $1.1 }
         let parts = stages.map { "\($0.0) \(db($0.1))" }.joined(separator: " · ")
         return String(localized: "Gain stages: \(parts) = \(db(total)) dB")
     }
 }
-

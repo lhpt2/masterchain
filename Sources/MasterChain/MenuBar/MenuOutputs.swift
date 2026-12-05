@@ -24,7 +24,7 @@ struct PairVolumeControls: View {
 
             Slider(value: Binding(
                 get: { volume.level },
-                set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } }
+                set: { level in model.updateVolume(for: pair) { $0.level = level; $0.muted = false } },
             ), in: 0 ... 1)
                 .controlSize(.small)
                 .disabled(volume.muted)
@@ -38,7 +38,7 @@ struct PairVolumeControls: View {
             if model.volumeKeysEnabled {
                 Toggle(isOn: Binding(
                     get: { volume.followsVolumeKeys },
-                    set: { follows in model.updateVolume(for: pair) { $0.followsVolumeKeys = follows } }
+                    set: { follows in model.updateVolume(for: pair) { $0.followsVolumeKeys = follows } },
                 )) {
                     Image(systemName: "keyboard")
                 }
@@ -112,7 +112,7 @@ struct RoutingView: View {
 
             // The first 3 pairs, and the rest on request. All of them: scrollable above 12 channels
             // (a fixed height – an unbounded ScrollView would collapse in the menu bar window).
-            if showsAll && channelCount > 12 {
+            if showsAll, channelCount > 12 {
                 ScrollView { rows.padding(.trailing, 8) }
                     .frame(height: 320)
             } else {
@@ -255,8 +255,8 @@ struct RoutingView: View {
             VStack(alignment: .leading, spacing: 3) {
                 if let text = model.outputPairName(pair) {
                     Text(text)
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                 }
                 HStack(alignment: .center, spacing: 8) {
                     pairMatrix(pair, channels: channels)
@@ -276,7 +276,7 @@ struct RoutingView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
         // What it plays, with the interface's names of its channels.
-        .help(Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap { $0 }.joined(separator: " · ")))
+        .help(Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap(\.self).joined(separator: " · ")))
     }
 
     /// Linked stereo pairs: one line – the pair's label and a cell per mix (on: plays on the pair,

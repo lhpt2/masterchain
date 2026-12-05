@@ -6,8 +6,10 @@ import MasterChainCore
 struct JSFXPreset: Identifiable, Hashable {
     var name: String
     var sliders: [Int: Double]
-    var data: Data = Data()
-    var id: String { name }
+    var data: Data = .init()
+    var id: String {
+        name
+    }
 }
 
 /// Your JSFX and EQ presets, in REAPER's own preset files (`presets/js-<plugin>.ini`, one per
@@ -17,10 +19,14 @@ struct JSFXPreset: Identifiable, Hashable {
 /// as in REAPER.
 enum JSFXPresets {
     /// ~/Library/Application Support/MasterChain/presets
-    static var ownFolder: URL { AppFolders.folder("presets") }
+    static var ownFolder: URL {
+        AppFolders.folder("presets")
+    }
 
     /// REAPER's presets folder, if REAPER is installed.
-    static var reaperFolder: URL? { Reaper.folder("presets") }
+    static var reaperFolder: URL? {
+        Reaper.folder("presets")
+    }
 
     /// Where your presets are saved.
     static var folder: URL {
@@ -29,7 +35,7 @@ enum JSFXPresets {
 
     /// The folders presets are read from: the one they are saved in first.
     static var folders: [URL] {
-        [folder] + [ownFolder, reaperFolder].compactMap { $0 }.filter { $0 != folder }
+        [folder] + [ownFolder, reaperFolder].compactMap(\.self).filter { $0 != folder }
     }
 
     /// The built-in EQ's presets belong to its JSFX (`Reaper.eqJSFXPath`), as in REAPER.
@@ -54,7 +60,11 @@ enum JSFXPresets {
         let url = file(forPlugin: path, in: folder)
         var presets = Reaper.loadPresets(url)
         let saved = Reaper.Preset(name: preset.name, sliders: preset.sliders, data: preset.data)
-        if let index = presets.firstIndex(where: { $0.name == preset.name }) { presets[index] = saved } else { presets.append(saved) }
+        if let index = presets.firstIndex(where: { $0.name == preset.name }) {
+            presets[index] = saved
+        } else {
+            presets.append(saved)
+        }
         do { try Reaper.savePresets(presets, to: url) } catch { throw PresetError.cannotWrite(url.path) }
     }
 
@@ -73,7 +83,7 @@ enum JSFXPresets {
         case cannotWrite(String)
         var errorDescription: String? {
             switch self {
-            case .cannotWrite(let path): return String(localized: "The preset file could not be saved: \(path)")
+            case let .cannotWrite(path): String(localized: "The preset file could not be saved: \(path)")
             }
         }
     }

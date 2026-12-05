@@ -60,12 +60,15 @@ enum Backup {
             case let array as [Any]:
                 array.forEach(walk)
             case let object as [String: Any]:
-                if let path = (object["jsfx"] as? [String: Any])?["path"] as? String { jsfx.insert(path) }
+                if let path = (object["jsfx"] as? [String: Any])?["path"] as? String {
+                    jsfx.insert(path)
+                }
                 if let effect = object["clap"] as? [String: Any], let id = effect["id"] as? String {
                     clap[id] = effect["name"] as? String ?? id
                 }
                 if let component = ((object["audioUnit"] as? [String: Any])?["_0"]).flatMap(auComponent),
-                   !units.contains(where: { $0.isSamePlugin(as: component) }) {
+                   !units.contains(where: { $0.isSamePlugin(as: component) })
+                {
                     units.append(component)
                 }
                 object.values.forEach(walk)
@@ -74,16 +77,23 @@ enum Backup {
             }
         }
         var texts: [String] = []
-        if let current = try? String(contentsOf: CurrentSceneFile.url, encoding: .utf8) { texts.append(current) }
+        if let current = try? String(contentsOf: CurrentSceneFile.url, encoding: .utf8) {
+            texts.append(current)
+        }
         let scenes = AppFolders.base.appendingPathComponent("scenes")
         for url in (try? FileManager.default.contentsOfDirectory(at: scenes, includingPropertiesForKeys: nil)) ?? []
-        where url.pathExtension == MasterChainScene.fileExtension {
-            if let text = try? String(contentsOf: url, encoding: .utf8) { texts.append(text) }
+            where url.pathExtension == MasterChainScene.fileExtension
+        {
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                texts.append(text)
+            }
         }
         texts.compactMap(CSON.object(from:)).forEach(walk)
         let encoder = JSONEncoder()
         for chain in chainFiles {
-            if let data = try? encoder.encode(chain), let object = try? JSONSerialization.jsonObject(with: data) { walk(object) }
+            if let data = try? encoder.encode(chain), let object = try? JSONSerialization.jsonObject(with: data) {
+                walk(object)
+            }
         }
         return (jsfx, units, clap)
     }
@@ -109,7 +119,8 @@ enum Backup {
         let folder = staging.appendingPathComponent(folderName, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         for item in try fm.contentsOfDirectory(at: AppFolders.base, includingPropertiesForKeys: nil)
-        where !left.contains(item.lastPathComponent) && !item.lastPathComponent.hasPrefix(".") {
+            where !left.contains(item.lastPathComponent) && !item.lastPathComponent.hasPrefix(".")
+        {
             try fm.copyItem(at: item, to: folder.appendingPathComponent(item.lastPathComponent))
         }
 
@@ -164,26 +175,26 @@ enum Backup {
                 continue
             }
             #if CLAP
-            guard let path = CLAPHost.installed().first(where: { $0.id == id })?.path else {
-                manifest.missing.append("CLAP \(name): not installed")
-                continue
-            }
-            let bundle = URL(fileURLWithPath: path)
-            let target = clapRoot.appendingPathComponent(bundle.lastPathComponent)
-            if !fm.fileExists(atPath: target.path) {
-                try fm.createDirectory(at: clapRoot, withIntermediateDirectories: true)
-                try fm.copyItem(at: bundle, to: target)
-            }
-            manifest.clap[id] = bundle.lastPathComponent
+                guard let path = CLAPHost.installed().first(where: { $0.id == id })?.path else {
+                    manifest.missing.append("CLAP \(name): not installed")
+                    continue
+                }
+                let bundle = URL(fileURLWithPath: path)
+                let target = clapRoot.appendingPathComponent(bundle.lastPathComponent)
+                if !fm.fileExists(atPath: target.path) {
+                    try fm.createDirectory(at: clapRoot, withIntermediateDirectories: true)
+                    try fm.copyItem(at: bundle, to: target)
+                }
+                manifest.clap[id] = bundle.lastPathComponent
             #else
-            manifest.missing.append("CLAP \(name): this edition of MasterChain doesn't run CLAP effects")
+                manifest.missing.append("CLAP \(name): this edition of MasterChain doesn't run CLAP effects")
             #endif
         }
         if target == .linux {
             manifest.missing.append("MasterChain for Linux reads the scenes, chains, presets and JSFX; its settings are its own (settings.cson there)")
         }
 
-        try Data(try CSON.text(manifest).utf8).write(to: staging.appendingPathComponent(manifestName))
+        try Data(CSON.text(manifest).utf8).write(to: staging.appendingPathComponent(manifestName))
         try? fm.removeItem(at: destination)
         try run("/usr/bin/tar", ["-cJf", destination.path, "-C", staging.path, "."])
         return manifest
@@ -201,7 +212,9 @@ enum Backup {
                 let bundle = URL(fileURLWithPath: folder).appendingPathComponent(name)
                 guard let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")),
                       let components = info["AudioComponents"] as? [[String: Any]] else { continue }
-                if components.contains(where: { matches($0, unit) }) { return bundle }
+                if components.contains(where: { matches($0, unit) }) {
+                    return bundle
+                }
             }
         }
         return nil
@@ -221,7 +234,9 @@ enum Backup {
     private static func relativePath(_ path: String, in folders: [String]) -> String {
         for folder in folders {
             let root = (folder as NSString).standardizingPath + "/"
-            if path.hasPrefix(root) { return String(path.dropFirst(root.count)) }
+            if path.hasPrefix(root) {
+                return String(path.dropFirst(root.count))
+            }
         }
         return (path as NSString).lastPathComponent
     }
@@ -268,7 +283,9 @@ enum Backup {
         let units = staging.appendingPathComponent("Plugins/AudioUnits", isDirectory: true)
         for bundle in (try? fm.contentsOfDirectory(at: units, includingPropertiesForKeys: nil)) ?? [] {
             let target = components.appendingPathComponent(bundle.lastPathComponent)
-            if fm.fileExists(atPath: target.path) { continue }
+            if fm.fileExists(atPath: target.path) {
+                continue
+            }
             try fm.createDirectory(at: components, withIntermediateDirectories: true)
             try fm.copyItem(at: bundle, to: target)
             // copied from another Mac: not quarantined, so macOS loads it
@@ -280,7 +297,9 @@ enum Backup {
         let claps = staging.appendingPathComponent("Plugins/CLAP", isDirectory: true)
         for bundle in (try? fm.contentsOfDirectory(at: claps, includingPropertiesForKeys: nil)) ?? [] {
             let target = clapFolder.appendingPathComponent(bundle.lastPathComponent)
-            if fm.fileExists(atPath: target.path) { continue }
+            if fm.fileExists(atPath: target.path) {
+                continue
+            }
             try fm.createDirectory(at: clapFolder, withIntermediateDirectories: true)
             try fm.copyItem(at: bundle, to: target)
             try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", target.path])
@@ -293,7 +312,9 @@ enum Backup {
             for case let file as URL in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
                 let relative = String(file.path.dropFirst(jsfxSource.path.count + 1))
                 let target = jsfxFolder.appendingPathComponent(relative)
-                if fm.fileExists(atPath: target.path) { continue }
+                if fm.fileExists(atPath: target.path) {
+                    continue
+                }
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.copyItem(at: file, to: target)
             }
@@ -324,7 +345,9 @@ enum Backup {
             for (old, new) in replacements {
                 text = text.replacingOccurrences(of: "\"\(old)\"", with: "\"\(new)\"")
             }
-            if text != before { try? text.write(to: file, atomically: true, encoding: .utf8) }
+            if text != before {
+                try? text.write(to: file, atomically: true, encoding: .utf8)
+            }
         }
     }
 
@@ -371,7 +394,9 @@ extension RouterModel {
             let done = NSAlert()
             done.messageText = String(localized: "Backup saved")
             var lines = [String(localized: "\(manifest.audioUnits.count) Audio Unit(s), \(manifest.clap.count) CLAP effect(s), \(manifest.jsfx.count) JSFX.")]
-            if !manifest.missing.isEmpty { lines.append(String(localized: "Not in it:") + "\n• " + manifest.missing.joined(separator: "\n• ")) }
+            if !manifest.missing.isEmpty {
+                lines.append(String(localized: "Not in it:") + "\n• " + manifest.missing.joined(separator: "\n• "))
+            }
             done.informativeText = lines.joined(separator: "\n\n")
             done.runModal()
         } catch {
@@ -383,7 +408,7 @@ extension RouterModel {
     func restoreBackup() {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Restore a MasterChain backup")
-        panel.allowedContentTypes = [UTType(filenameExtension: "xz")].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "xz")].compactMap(\.self)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let confirm = NSAlert()

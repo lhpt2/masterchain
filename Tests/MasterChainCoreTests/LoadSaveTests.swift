@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 /// Presets, chains and scenes through real files: saved into a folder of their own, read back,
 /// and what comes back is what went in.
@@ -110,8 +110,8 @@ final class LoadSaveTests: XCTestCase {
         let input = MixSource(kind: .inputPair(firstChannel: 0), gainDB: 2, muted: true)
         let music = InputMix(name: "Music", sources: [app, input], volumeDB: -6, pan: 0.1, outputPairs: [0, 1])
         let sourceChain = MasterChainScene.SourceChainPreset(key: "app:com.apple.Music",
-                                                            chain: ChainPreset(name: "Music", chain: effects, profiles: [warm]),
-                                                            bypassed: false, autoGain: true)
+                                                             chain: ChainPreset(name: "Music", chain: effects, profiles: [warm]),
+                                                             bypassed: false, autoGain: true)
         var scene = MasterChainScene(
             name: "Live: Stage", deviceName: "Scarlett 4i4 USB", routes: [1, 2, 64, 65],
             volumes: [PairVolume(level: 0.8, muted: false, followsVolumeKeys: true, mono: true),
@@ -121,7 +121,8 @@ final class LoadSaveTests: XCTestCase {
             colorCoding: true, pairColors: ["0": "#3366CC", "mix": "#CC3333"],
             display: .init(glassWindows: true, minimalTitleBars: false, reduceGraphics: false, showGainStaging: true, menuEffectsMode: "list"),
             capture: .init(uid: "BlackHole16ch_UID", name: "BlackHole 16ch"),
-            mixer: .init(mixes: [music], chains: [sourceChain], inputGains: ["app:com.apple.Music": -1.5]))
+            mixer: .init(mixes: [music], chains: [sourceChain], inputGains: ["app:com.apple.Music": -1.5]),
+        )
         scene.channelNames = ["Scarlett": ["out1": "Monitor L", "out2": "Monitor R", "in1": "Mic"]]
         scene.overview = Data("{\"columns\":[1,2]}".utf8)
         scene.allSettings = ["safetyMute": .bool(true), "oscPort": .number(8000), "appRules": .array([.object(["name": .string("Music")])])]

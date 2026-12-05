@@ -20,7 +20,7 @@ struct RoutingSettings: View {
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, _ in
                     colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
                 }
-                ForEach(0..<model.pairCount, id: \.self) { pair in
+                ForEach(0 ..< model.pairCount, id: \.self) { pair in
                     colorRow(String(localized: "Outputs \(model.pairLabel(pair))"), chain: pair)
                 }
             }
@@ -87,41 +87,41 @@ struct EffectsSettings: View {
         Section("Effects") {
             Toggle("Show gain staging (input/output gain and meters per effect)", isOn: $effects.showGainStaging)
             LabeledContent("EQ curve height in the effects window") {
-                Slider(value: $curveHeight, in: 60...300).frame(width: 180)
+                Slider(value: $curveHeight, in: 60 ... 300).frame(width: 180)
             }
         }
         #if JSFX
-        Section("JSFX") {
-            Toggle("Hide JSFX that don't process audio", isOn: $effects.hideNonAudioJSFX)
-            Toggle("Hide graphics-only JSFX", isOn: $effects.hideGraphicsOnlyJSFX)
-            FolderRows(folders: model.jsfxFolders) { model.removeJSFXFolder($0) }
-            Button("Add a JSFX folder…") { model.addJSFXFolder() }
-        }
+            Section("JSFX") {
+                Toggle("Hide JSFX that don't process audio", isOn: $effects.hideNonAudioJSFX)
+                Toggle("Hide graphics-only JSFX", isOn: $effects.hideGraphicsOnlyJSFX)
+                FolderRows(folders: model.jsfxFolders) { model.removeJSFXFolder($0) }
+                Button("Add a JSFX folder…") { model.addJSFXFolder() }
+            }
         #endif
         #if AUDIO_UNITS
-        Section {
-            Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
-            FolderRows(folders: model.auFolders) { model.removeAudioUnitFolder($0) }
-            Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
-        } header: {
-            Text("Audio Units")
-        } footer: {
-            Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+            Section {
+                Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+                FolderRows(folders: model.auFolders) { model.removeAudioUnitFolder($0) }
+                Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
+            } header: {
+                Text("Audio Units")
+            } footer: {
+                Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         #endif
         #if CLAP
-        Section {
-            FolderRows(folders: model.clapFolders) { model.removeCLAPFolder($0) }
-            Button("Add a CLAP folder…") { model.addCLAPFolder() }
-        } header: {
-            Text("CLAP effects")
-        } footer: {
-            Text("Looked for in ~/Library/Audio/Plug-Ins/CLAP, /Library/Audio/Plug-Ins/CLAP, $CLAP_PATH and the folders added here.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+            Section {
+                FolderRows(folders: model.clapFolders) { model.removeCLAPFolder($0) }
+                Button("Add a CLAP folder…") { model.addCLAPFolder() }
+            } header: {
+                Text("CLAP effects")
+            } footer: {
+                Text("Looked for in ~/Library/Audio/Plug-Ins/CLAP, /Library/Audio/Plug-Ins/CLAP, $CLAP_PATH and the folders added here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         #endif
         Section("Plugin windows") {
             Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
@@ -155,7 +155,7 @@ struct ChainSettings: View {
             Toggle("Save the effects' window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
             Toggle("Restore the effects' window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
+                Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
             #endif
             Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
                 .font(.caption)
@@ -165,7 +165,7 @@ struct ChainSettings: View {
             ForEach(model.chainPairs, id: \.self) { pair in
                 Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
                     get: { model.startupChain(for: pair) ?? "" },
-                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) }
+                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) },
                 )) {
                     Text("Last state").tag("")
                     ForEach(model.savedChains(), id: \.url) { chain in
@@ -183,8 +183,8 @@ struct ChainSettings: View {
             Toggle("Save chains in REAPER's FX chains folder", isOn: Bindable(model.effectState).chainsInReaper)
             Toggle("Save presets in REAPER's presets folder", isOn: Bindable(model.effectState).presetsInReaper)
             Text(model.reaperChainsFolder == nil
-                 ? "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's."
-                 : "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read.")
+                ? "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's."
+                : "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -192,7 +192,7 @@ struct ChainSettings: View {
             Button("Show chains folder") { model.revealChainsFolder() }
             Button("Show presets folder") { model.revealPresetsFolder() }
             #if AUDIO_UNITS
-            Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
+                Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
             #endif
             Button("Show scenes folder") { model.revealScenesFolder() }
         }
@@ -291,10 +291,14 @@ struct RemoteSettings: View {
     @State private var learnAddress = ""
     @State private var learning = false
 
-    private func apply() { model.remoteControl?.configure() }
+    private func apply() {
+        model.remoteControl?.configure()
+    }
 
     /// What a controller can be learned onto.
-    private var learnable: [(title: String, address: String)] { model.remoteControl?.learnableAddresses() ?? [] }
+    private var learnable: [(title: String, address: String)] {
+        model.remoteControl?.learnableAddresses() ?? []
+    }
 
     var body: some View {
         Section {
@@ -312,7 +316,9 @@ struct RemoteSettings: View {
                     Text(patternFile.isEmpty ? String(localized: "MasterChain's (REAPER's addresses)") : URL(fileURLWithPath: patternFile).lastPathComponent)
                         .foregroundStyle(.secondary)
                     Button("Choose…") { choosePatternFile() }
-                    if !patternFile.isEmpty { Button("Default") { patternFile = "" } }
+                    if !patternFile.isEmpty {
+                        Button("Default") { patternFile = "" }
+                    }
                 }
                 Button("Save MasterChain's pattern file…") { savePatternFile() }
             }
@@ -379,10 +385,12 @@ struct RemoteSettings: View {
 
     private func choosePatternFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "ReaperOSC")].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "ReaperOSC")].compactMap(\.self)
         panel.directoryURL = Reaper.folder("OSC")
         NSApp.activate()
-        if panel.runModal() == .OK, let url = panel.url { patternFile = url.path }
+        if panel.runModal() == .OK, let url = panel.url {
+            patternFile = url.path
+        }
     }
 
     private func savePatternFile() {

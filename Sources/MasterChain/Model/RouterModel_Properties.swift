@@ -1,12 +1,12 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -23,7 +23,9 @@ extension RouterModel {
             loadRoutes()
             loadVolumes()
             loadEffects()
-            if audioState.isRunning { start() }
+            if audioState.isRunning {
+                start()
+            }
         }
     }
 
@@ -37,7 +39,9 @@ extension RouterModel {
             audioState.captureUID = newValue
             guard audioState.captureUID != oldValue else { return }
             defaults.set(audioState.captureUID, forKey: Keys.capture)
-            if audioState.isRunning { start() }
+            if audioState.isRunning {
+                start()
+            }
         }
     }
 
@@ -59,7 +63,9 @@ extension RouterModel {
             audioState.pairVolumes = newValue
             router.setChannelGains(Volume.channelGains(audioState.pairVolumes, channelCount: channelCount))
             router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
-            if let data = Volume.encode(audioState.pairVolumes) { store(data, Keys.volumes) }
+            if let data = Volume.encode(audioState.pairVolumes) {
+                store(data, Keys.volumes)
+            }
         }
     }
 
@@ -100,7 +106,9 @@ extension RouterModel {
         set {
             effectState.pairEffects = newValue
             // Only a captured Audio Unit state (nothing that changes the sound): no new chains.
-            if !capturingStates { effectsChanged() }
+            if !capturingStates {
+                effectsChanged()
+            }
             scheduleEffectsSave()
         }
     }
@@ -175,7 +183,9 @@ extension RouterModel {
         set {
             mixerState.sourceChains = newValue
             pushAutoGain()
-            if !capturingStates { effectsChanged() }
+            if !capturingStates {
+                effectsChanged()
+            }
             scheduleMixesSave()
         }
     }
@@ -196,7 +206,11 @@ extension RouterModel {
             audioState.launchAtLogin = newValue
             guard audioState.launchAtLogin != (SMAppService.mainApp.status == .enabled) else { return }
             do {
-                if audioState.launchAtLogin { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                if audioState.launchAtLogin {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
             } catch {
                 audioState.errorMessage = String(localized: "Launch at login: \(error.localizedDescription)")
             }
@@ -219,7 +233,9 @@ extension RouterModel {
         get { effectState.loadedChains }
         set {
             effectState.loadedChains = newValue
-            if let data = try? JSONEncoder().encode(effectState.loadedChains) { defaults.set(data, forKey: Keys.loadedChains) }
+            if let data = try? JSONEncoder().encode(effectState.loadedChains) {
+                defaults.set(data, forKey: Keys.loadedChains)
+            }
         }
     }
 
@@ -241,7 +257,9 @@ extension RouterModel {
             viewState.minimalTitleBars = newValue
             defaults.set(viewState.minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
             // Switched for all: every plugin window follows (their own choices go).
-            if viewState.minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty { pluginMinimalTitleBars = [:] }
+            if viewState.minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty {
+                pluginMinimalTitleBars = [:]
+            }
         }
     }
 
@@ -250,7 +268,9 @@ extension RouterModel {
         get { viewState.singleViews }
         set {
             viewState.singleViews = newValue
-            if let data = try? JSONEncoder().encode(viewState.singleViews) { defaults.set(data, forKey: Keys.singleViews) }
+            if let data = try? JSONEncoder().encode(viewState.singleViews) {
+                defaults.set(data, forKey: Keys.singleViews)
+            }
         }
     }
 
@@ -270,7 +290,9 @@ extension RouterModel {
         set {
             viewState.showPlacementInPluginWindows = newValue
             defaults.set(viewState.showPlacementInPluginWindows, forKey: Keys.showPlacementInPluginWindows)
-            for window in viewState.jsfxGraphicsWindows.values { window.setPlacementControlsVisible(viewState.showPlacementInPluginWindows) }
+            for window in viewState.jsfxGraphicsWindows.values {
+                window.setPlacementControlsVisible(viewState.showPlacementInPluginWindows)
+            }
         }
     }
 
@@ -321,7 +343,9 @@ extension RouterModel {
         set {
             audioState.realtimeMode = newValue
             defaults.set(audioState.realtimeMode, forKey: GraphicsLoad.realtimeKey)
-            if audioState.isRunning { scheduleRestart(reason: "real-time mode") }
+            if audioState.isRunning {
+                scheduleRestart(reason: "real-time mode")
+            }
         }
     }
 
@@ -331,7 +355,9 @@ extension RouterModel {
         set {
             audioState.realtimeBufferFrames = newValue
             defaults.set(audioState.realtimeBufferFrames, forKey: Keys.realtimeBufferFrames)
-            if audioState.isRunning, realtimeMode { scheduleRestart(reason: "real-time buffer") }
+            if audioState.isRunning, realtimeMode {
+                scheduleRestart(reason: "real-time buffer")
+            }
         }
     }
 }

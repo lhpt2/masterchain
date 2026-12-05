@@ -1,16 +1,15 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
-
 
 /// Scenes: saving and loading the whole setup (or parts), settings as a scene, the scene loaded at
 /// launch.
@@ -60,11 +59,15 @@ extension RouterModel {
             minimalTitleBars = display.minimalTitleBars
             viewState.reduceGraphics = display.reduceGraphics
             effectState.showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { viewState.menuEffectsMode = mode }
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
+                viewState.menuEffectsMode = mode
+            }
         }
         audioState.colorCodePairs = scene.colorCoding
         audioState.pairColors = scene.pairColors
-        if let settings = scene.allSettings { SettingsFile.apply(sceneSettings: settings) }
+        if let settings = scene.allSettings {
+            SettingsFile.apply(sceneSettings: settings)
+        }
     }
 
     /// Saves MasterChain's settings as a settings scene (in the scenes folder, or where you
@@ -101,12 +104,12 @@ extension RouterModel {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import settings")
         panel.message = String(localized: "Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are.")
-        panel.allowedContentTypes = [UTType(filenameExtension: MasterChainScene.fileExtension)].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: MasterChainScene.fileExtension)].compactMap(\.self)
         panel.directoryURL = scenesFolder
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            applySettings(from: try MasterChainScene.readable(Data(contentsOf: url)))
+            try applySettings(from: MasterChainScene.readable(Data(contentsOf: url)))
         } catch {
             audioState.errorMessage = String(localized: "The settings could not be imported: \(error.localizedDescription)")
         }
@@ -124,27 +127,48 @@ extension RouterModel {
                                                  message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
                                                  name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
                                                  button: String(localized: "Save")),
-              let name = choice.name else { return }
+            let name = choice.name else { return }
         defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneSaveParts)
         let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
-           !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?")) { return }
+           !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?"))
+        {
+            return
+        }
         captureAudioUnitStates()
         captureJSFXStates()
         var state = sceneSnapshot(name: name, deviceName: device.name, withWindows: choice.parts.contains(.windows))
-        if !choice.parts.contains(.display) { state.display = nil }
-        if !choice.parts.contains(.mixer) { state.mixer = nil }
-        if !choice.parts.contains(.capture) { state.capture = nil }
-        if choice.parts.contains(.channelNames) { state.channelNames = ChannelNaming.exported }
-        if choice.parts.contains(.overview) { state.overview = currentOverviewData() }
+        if !choice.parts.contains(.display) {
+            state.display = nil
+        }
+        if !choice.parts.contains(.mixer) {
+            state.mixer = nil
+        }
+        if !choice.parts.contains(.capture) {
+            state.capture = nil
+        }
+        if choice.parts.contains(.channelNames) {
+            state.channelNames = ChannelNaming.exported
+        }
+        if choice.parts.contains(.overview) {
+            state.overview = currentOverviewData()
+        }
         // what MasterChain starts with (optional)
-        if choice.parts.contains(.launch) { state.launch = MasterChainScene.Launch(scene: startupScene, chains: effectState.startupChains) }
+        if choice.parts.contains(.launch) {
+            state.launch = MasterChainScene.Launch(scene: startupScene, chains: effectState.startupChains)
+        }
         // where its outputs play, so other hardware finds them
-        if choice.parts.contains(.outputs) { state.outputs = outputHints() }
+        if choice.parts.contains(.outputs) {
+            state.outputs = outputHints()
+        }
         // the mixer's layout with the windows
-        if choice.parts.contains(.windows) { state.state = SettingsFile.stateValues(layoutOnly: true) }
+        if choice.parts.contains(.windows) {
+            state.state = SettingsFile.stateValues(layoutOnly: true)
+        }
         // every other setting: with all parts, the scene is MasterChain's whole state
-        if choice.parts.contains(.settings) { state.allSettings = SettingsFile.sceneSettings() }
+        if choice.parts.contains(.settings) {
+            state.allSettings = SettingsFile.sceneSettings()
+        }
         state.parts = ScenePart.allCases.filter { choice.parts.contains($0) }.map(\.rawValue)
         do {
             try FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
@@ -161,13 +185,13 @@ extension RouterModel {
         return MasterChainScene(
             name: name, deviceName: deviceName,
             routes: routes.map { Int($0.rawValue) },
-            volumes: (0..<pairCount).map { volume(for: $0) },
-            chains: (0..<pairCount).map { pair in
+            volumes: (0 ..< pairCount).map { volume(for: $0) },
+            chains: (0 ..< pairCount).map { pair in
                 ChainPreset(name: pairLabel(pair), chain: chain(for: pair), profiles: eqProfiles,
                             window: { windows[$0]?.windowState })
             },
-            chainBypassed: (0..<pairCount).map { isChainBypassed($0) },
-            autoGain: (0..<pairCount).map { isAutoGainOn($0) },
+            chainBypassed: (0 ..< pairCount).map { isChainBypassed($0) },
+            autoGain: (0 ..< pairCount).map { isAutoGainOn($0) },
             colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
             racks: withWindows ? openRackStates() : nil,
             display: viewState.sceneIncludesDisplay
@@ -177,7 +201,8 @@ extension RouterModel {
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
                                               name: captureUID.isEmpty ? "" : (audioState.devices.first { $0.uid == captureUID }?.name ?? "")),
-            mixer: mixerSnapshot(windows: windows))
+            mixer: mixerSnapshot(windows: windows),
+        )
     }
 
     /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
@@ -190,7 +215,8 @@ extension RouterModel {
                 key: chain.key,
                 chain: ChainPreset(name: chain.key, chain: chain.effects, profiles: eqProfiles,
                                    window: { windows[$0]?.windowState }),
-                bypassed: chain.bypassed, autoGain: chain.autoGain)
+                bypassed: chain.bypassed, autoGain: chain.autoGain,
+            )
         }
         var mixer = MasterChainScene.Mixer(mixes: inputMixes, chains: chains,
                                            inputGains: sourceInputGains.filter { keys.contains($0.key) })
@@ -203,12 +229,18 @@ extension RouterModel {
     /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
     /// slots; the chains it doesn't have stay for sources added later). Returns the new slots.
     func applyMixer(_ mixer: MasterChainScene.Mixer) -> [EffectSlot] {
-        for source in mixSources { for slot in sourceChainEntry(source.chainKey).effects { forgetOpenWindow(slot.id) } }
+        for source in mixSources {
+            for slot in sourceChainEntry(source.chainKey).effects {
+                forgetOpenWindow(slot.id)
+            }
+        }
         var chains = sourceChains
         var slots: [EffectSlot] = []
         for saved in mixer.chains {
             let result = saved.chain.instantiate()
-            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            if !result.newProfiles.isEmpty {
+                eqProfiles += result.newProfiles
+            }
             slots += result.slots
             chains.removeAll { $0.key == saved.key }
             chains.append(SourceChain(key: saved.key, effects: result.slots, bypassed: saved.bypassed, autoGain: saved.autoGain))
@@ -220,13 +252,21 @@ extension RouterModel {
         // The scene's sources' input gains (the others' stay).
         let keys = Set(mixer.chains.map(\.key)).union(mixer.mixes.flatMap(\.sources).map(\.chainKey))
         var all = sourceInputGains.filter { !keys.contains($0.key) }
-        for (key, db) in mixer.inputGains where abs(db) >= 0.05 { all[key] = db }
+        for (key, db) in mixer.inputGains where abs(db) >= 0.05 {
+            all[key] = db
+        }
         sourceInputGains = all
         // Where new applications go, the docked mix, the sources' polarity (the others' stay).
         let mixIDs = Set(inputMixes.map(\.id))
-        if let ids = mixer.newApplicationsTo { mixerState.newAppMixIDs = ids.filter { mixIDs.contains($0) } }
-        if let docked = mixer.dockedMix { mixerState.dockedMixID = UUID(uuidString: docked).flatMap { mixIDs.contains($0) ? $0 : nil } }
-        if let inverted = mixer.invertedSources { invertedSources = invertedSources.subtracting(keys).union(inverted) }
+        if let ids = mixer.newApplicationsTo {
+            mixerState.newAppMixIDs = ids.filter { mixIDs.contains($0) }
+        }
+        if let docked = mixer.dockedMix {
+            mixerState.dockedMixID = UUID(uuidString: docked).flatMap { mixIDs.contains($0) ? $0 : nil }
+        }
+        if let inverted = mixer.invertedSources {
+            invertedSources = invertedSources.subtracting(keys).union(inverted)
+        }
         return slots
     }
 
@@ -240,7 +280,9 @@ extension RouterModel {
             var chain = chain
             chain.slots = chain.slots.map { slot in
                 var slot = slot
-                if case .audioUnit(let component, _) = slot.effect { slot.effect = .audioUnit(component, state: nil) }
+                if case let .audioUnit(component, _) = slot.effect {
+                    slot.effect = .audioUnit(component, state: nil)
+                }
                 return slot
             }
             return chain
@@ -268,9 +310,15 @@ extension RouterModel {
         let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
         let claps = Features.clap ? 0 : slots.filter { $0.clapID != nil }.count
         var parts: [String] = []
-        if audioUnits > 0 { parts.append(String(localized: "\(audioUnits) Audio Unit(s)")) }
-        if claps > 0 { parts.append(String(localized: "\(claps) CLAP effect(s)")) }
-        if jsfx > 0 { parts.append(String(localized: "\(jsfx) JSFX plugin(s)")) }
+        if audioUnits > 0 {
+            parts.append(String(localized: "\(audioUnits) Audio Unit(s)"))
+        }
+        if claps > 0 {
+            parts.append(String(localized: "\(claps) CLAP effect(s)"))
+        }
+        if jsfx > 0 {
+            parts.append(String(localized: "\(jsfx) JSFX plugin(s)"))
+        }
         var notes: [String] = []
         if !parts.isEmpty {
             notes.append(String(localized: "This \(kind) was made with a bigger version of MasterChain: \(parts.joined(separator: ", ")) aren't available here – audio passes through them unchanged."))
@@ -303,41 +351,53 @@ extension RouterModel {
         var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
         // All of it: the windows and display as set in the settings.
         if chosen == nil {
-            if !viewState.sceneIncludesDisplay { parts.remove(.display) }
-            if !viewState.sceneIncludesWindows { parts.remove(.windows) }
+            if !viewState.sceneIncludesDisplay {
+                parts.remove(.display)
+            }
+            if !viewState.sceneIncludesWindows {
+                parts.remove(.windows)
+            }
         }
         // Its outputs on this hardware first (more channels may come of it).
         let outputNote = parts.contains(.outputs) ? state.outputs.flatMap { applyOutputHints($0) } : nil
         ensureRoutes()
         let count = pairCount
         if parts.contains(.outputs) {
-            routes = (0..<channelCount).map { i in
+            routes = (0 ..< channelCount).map { i in
                 i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
             }
-            pairVolumes = (0..<count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
+            pairVolumes = (0 ..< count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
         }
         // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
         var chains: [[EffectSlot]] = []
         if parts.contains(.chains) {
-            for pair in 0..<count { for slot in chain(for: pair) { forgetOpenWindow(slot.id) } }
-            for pair in 0..<count {
+            for pair in 0 ..< count {
+                for slot in chain(for: pair) {
+                    forgetOpenWindow(slot.id)
+                }
+            }
+            for pair in 0 ..< count {
                 guard pair < state.chains.count else { chains.append([]); continue }
                 let preset = state.chains[pair]
                 let result = preset.instantiate()
-                if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+                if !result.newProfiles.isEmpty {
+                    eqProfiles += result.newProfiles
+                }
                 chains.append(result.slots)
                 // The pairs no longer show a saved chain's name.
                 loadedChains[String(pair)] = nil
             }
             pairEffects = chains
-            chainBypassed = (0..<count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
-            chainAutoGain = (0..<count).map { $0 < state.autoGain.count && state.autoGain[$0] }
+            chainBypassed = (0 ..< count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
+            chainAutoGain = (0 ..< count).map { $0 < state.autoGain.count && state.autoGain[$0] }
         }
         if parts.contains(.colors) {
             audioState.colorCodePairs = state.colorCoding
             audioState.pairColors = state.pairColors
         }
-        if parts.contains(.capture), let capture = state.capture { captureUID = capture.uid }
+        if parts.contains(.capture), let capture = state.capture {
+            captureUID = capture.uid
+        }
         let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
         // After the scene's mixes: its inputs played on channels go through mixes.
         if parts.contains(.display), let display = state.display {
@@ -345,14 +405,20 @@ extension RouterModel {
             minimalTitleBars = display.minimalTitleBars
             viewState.reduceGraphics = display.reduceGraphics
             effectState.showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) { viewState.menuEffectsMode = mode }
+            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
+                viewState.menuEffectsMode = mode
+            }
         }
-        if parts.contains(.overview), let data = state.overview { loadOverviewData(data) }
+        if parts.contains(.overview), let data = state.overview {
+            loadOverviewData(data)
+        }
         if parts.contains(.channelNames), let names = state.channelNames {
             ChannelNaming.imported(names)
             refreshDevices()
         }
-        if parts.contains(.windows), let notes = state.state { SettingsFile.apply(state: notes) }
+        if parts.contains(.windows), let notes = state.state {
+            SettingsFile.apply(state: notes)
+        }
         // What it starts with, only when chosen (a scene loaded from the menu leaves the Mac's launch choice alone).
         if chosen != nil, parts.contains(.launch), let launch = state.launch {
             setStartupScene(launch.scene)
@@ -362,16 +428,22 @@ extension RouterModel {
             // The effects' windows where they were (Audio Units only once they're loaded).
             for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
                 for (saved, slot) in zip(preset.slots, chains[pair]) {
-                    if let window = saved.window, canOpenWindow(slot.id) { restorePluginWindow(slot.id, window) }
+                    if let window = saved.window, canOpenWindow(slot.id) {
+                        restorePluginWindow(slot.id, window)
+                    }
                 }
             }
             // Exactly the scene's rack windows.
             if let racks = state.racks {
                 closeRacks(except: Set(racks.keys))
-                for (key, rack) in racks { restoreRack(key: key, rack) }
+                for (key, rack) in racks {
+                    restoreRack(key: key, rack)
+                }
             }
         }
-        if chosen == nil { setCurrentScene(url.deletingPathExtension().lastPathComponent) }
+        if chosen == nil {
+            setCurrentScene(url.deletingPathExtension().lastPathComponent)
+        }
         // Every other setting: into the settings file. Much of it is read at launch, so
         // MasterChain offers to start again.
         if parts.contains(.settings), let settings = state.allSettings, SettingsFile.apply(sceneSettings: settings) {
@@ -386,12 +458,15 @@ extension RouterModel {
                 relaunch()
             }
         }
-        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap { $0 } + mixerSlots,
+        if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap(\.self) + mixerSlots,
                                       skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
-                                          + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0)) {
+                                          + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0))
+        {
             audioState.errorMessage = notice
         }
-        if let outputNote { audioState.errorMessage = [audioState.errorMessage, outputNote].compactMap { $0 }.joined(separator: " ") }
+        if let outputNote {
+            audioState.errorMessage = [audioState.errorMessage, outputNote].compactMap(\.self).joined(separator: " ")
+        }
     }
 
     /// Asks which of a scene's parts to load, then loads them.
@@ -413,24 +488,25 @@ extension RouterModel {
     /// A scene part's name in the dialogs.
     static func title(of part: ScenePart) -> String {
         switch part {
-        case .outputs: return String(localized: "Output routing and volumes")
-        case .chains: return String(localized: "Output effect chains (with bypass and auto gain)")
-        case .mixer: return String(localized: "Input mixer (mixes, the sources' chains and input gains)")
-        case .capture: return String(localized: "Where new applications come from")
-        case .colors: return String(localized: "Colors")
-        case .display: return String(localized: "Display settings")
-        case .windows: return String(localized: "Window positions (plugin and rack windows)")
-        case .overview: return String(localized: "Overview (columns, rows and mixer)")
-        case .channelNames: return String(localized: "Channel names")
-        case .settings: return String(localized: "All other settings (rules, audio, remote control …)")
-        case .launch: return String(localized: "What MasterChain starts with (the scene and chains loaded at launch)")
+        case .outputs: String(localized: "Output routing and volumes")
+        case .chains: String(localized: "Output effect chains (with bypass and auto gain)")
+        case .mixer: String(localized: "Input mixer (mixes, the sources' chains and input gains)")
+        case .capture: String(localized: "Where new applications come from")
+        case .colors: String(localized: "Colors")
+        case .display: String(localized: "Display settings")
+        case .windows: String(localized: "Window positions (plugin and rack windows)")
+        case .overview: String(localized: "Overview (columns, rows and mixer)")
+        case .channelNames: String(localized: "Channel names")
+        case .settings: String(localized: "All other settings (rules, audio, remote control …)")
+        case .launch: String(localized: "What MasterChain starts with (the scene and chains loaded at launch)")
         }
     }
 
     /// Asks for a scene's parts (a checkbox each) and – with `name` – its name. Nil if cancelled
     /// or nothing chosen.
     static func askForSceneParts(title: String, message: String, name: String?, parts: [ScenePart],
-                                         selected: Set<ScenePart>, button: String) -> (name: String?, parts: Set<ScenePart>)? {
+                                 selected: Set<ScenePart>, button: String) -> (name: String?, parts: Set<ScenePart>)?
+    {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -458,7 +534,9 @@ extension RouterModel {
         stack.layoutSubtreeIfNeeded()
         stack.frame = NSRect(origin: .zero, size: NSSize(width: max(300, stack.fittingSize.width), height: stack.fittingSize.height))
         alert.accessoryView = stack
-        if let field { alert.window.initialFirstResponder = field }
+        if let field {
+            alert.window.initialFirstResponder = field
+        }
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let chosen = Set(boxes.filter { $0.1.state == .on }.map(\.0))

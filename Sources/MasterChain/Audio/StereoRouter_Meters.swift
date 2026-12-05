@@ -45,7 +45,7 @@ extension StereoRouter {
         guard let rustEngine else { return [] }
         var peaks = [Float](repeating: 0, count: Self.maxChannels)
         let n = peaks.withUnsafeMutableBufferPointer { mc_engine_take_channel_meters(rustEngine, $0.baseAddress, $0.count) }
-        return (0..<n).map { share("channel:\($0)", (peaks[$0], peaks[$0]), with: reader).left }
+        return (0 ..< n).map { share("channel:\($0)", (peaks[$0], peaks[$0]), with: reader).left }
     }
 
     /// Main thread: every output channel's RMS level (after its volume, linear, ~300 ms).

@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 /// The files in Tests/Fixtures, which the Rust tests (core/tests/fixtures.rs) read as well:
 /// what one version writes, the other must read – scenes, chains, REAPER preset libraries.
@@ -14,18 +14,18 @@ final class FixtureTests: XCTestCase {
     private func checkChain(_ chain: ChainPreset, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(chain.slots.count, 3, file: file, line: line)
         guard chain.slots.count == 3 else { return }
-        guard case .eq(let profile) = chain.slots[0].effect else { return XCTFail("not an EQ", file: file, line: line) }
+        guard case let .eq(profile) = chain.slots[0].effect else { return XCTFail("not an EQ", file: file, line: line) }
         XCTAssertEqual(profile.name, "Warm")
         XCTAssertEqual(profile.gains[0], 6)
         XCTAssertEqual(profile.qs[9], 2)
         XCTAssertEqual(profile.preamp, -3)
         XCTAssertEqual(chain.slots[0].inputGain, -2)
-        guard case .jsfx(let path, let sliders) = chain.slots[1].effect else { return XCTFail("not JSFX", file: file, line: line) }
+        guard case let .jsfx(path, sliders) = chain.slots[1].effect else { return XCTFail("not JSFX", file: file, line: line) }
         XCTAssertTrue(path.hasSuffix("loser/3BandEQ"))
         XCTAssertEqual(sliders, [0: -12, 2: 4.5])
         XCTAssertTrue(chain.slots[1].bypassed)
         XCTAssertEqual(chain.slots[1].window?.showsGainStaging, true)
-        guard case .audioUnit(let component, let state) = chain.slots[2].effect else {
+        guard case let .audioUnit(component, state) = chain.slots[2].effect else {
             return XCTFail("not an Audio Unit", file: file, line: line)
         }
         XCTAssertEqual(component.name, "AUDelay")
@@ -74,7 +74,7 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(read.skipped, 0)
         XCTAssertEqual(read.chain.name, "Vocal")
         checkChain(read.chain)
-        let again = try XCTUnwrap(Reaper.chain(fromRfx: try XCTUnwrap(Reaper.rfx(for: read.chain)), name: "Vocal"))
+        let again = try XCTUnwrap(try Reaper.chain(fromRfx: XCTUnwrap(Reaper.rfx(for: read.chain)), name: "Vocal"))
         checkChain(again.chain)
     }
 

@@ -1,6 +1,6 @@
-import MasterChainRust
 import Foundation
 import MasterChainCore
+import MasterChainRust
 
 /// Reading JSFX preset libraries (`.rpl`: factory presets, and your presets of earlier
 /// versions) via ysfx, with the plugins' own data (not built in the Minimal version).
@@ -10,13 +10,13 @@ extension JSFXPresets {
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path),
               let bank = ysfx_load_bank(path) else { return [] }
         defer { ysfx_bank_free(bank) }
-        return (0..<Int(bank.pointee.preset_count)).compactMap { i in
+        return (0 ..< Int(bank.pointee.preset_count)).compactMap { i in
             let preset = bank.pointee.presets[i]
             guard let namePointer = preset.name else { return nil }
             var sliders: [Int: Double] = [:]
             var data = Data()
             if let state = preset.state {
-                for s in 0..<Int(state.pointee.slider_count) {
+                for s in 0 ..< Int(state.pointee.slider_count) {
                     let slider = state.pointee.sliders[s]
                     sliders[Int(slider.index)] = slider.value
                 }

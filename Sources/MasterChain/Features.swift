@@ -8,26 +8,26 @@
 ///   marked `#if JSFX_GRAPHICS` neither.
 enum Features {
     #if JSFX
-    static let jsfx = true
+        static let jsfx = true
     #else
-    static let jsfx = false
+        static let jsfx = false
     #endif
 
     #if AUDIO_UNITS
-    static let audioUnits = true
+        static let audioUnits = true
     #else
-    static let audioUnits = false
+        static let audioUnits = false
     #endif
 
     #if CLAP
-    static let clap = true
+        static let clap = true
     #else
-    static let clap = false
+        static let clap = false
     #endif
 
     #if JSFX_GRAPHICS && JSFX
-    static let jsfxGraphics = true
+        static let jsfxGraphics = true
     #else
-    static let jsfxGraphics = false
+        static let jsfxGraphics = false
     #endif
 }

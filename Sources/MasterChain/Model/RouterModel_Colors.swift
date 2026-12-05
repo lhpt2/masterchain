@@ -15,7 +15,9 @@ extension RouterModel {
     }
 
     /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
-    var colorEntities: [Int] { Array(0..<pairCount) + mixChainIndices }
+    var colorEntities: [Int] {
+        Array(0 ..< pairCount) + mixChainIndices
+    }
 
     /// An entity's color when none was chosen: the standard colors in turn, or (`audioState.distinctColors`)
     /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
@@ -35,7 +37,9 @@ extension RouterModel {
     /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     func pairColorChoice(_ pair: Int) -> PairColor? {
         guard let saved = audioState.pairColors[colorKey(pair)] else {
-            if audioState.distinctColors { return nil }
+            if audioState.distinctColors {
+                return nil
+            }
             return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
         }
         return PairColor(rawValue: saved)
@@ -44,8 +48,12 @@ extension RouterModel {
     /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     func pairColorValue(_ pair: Int) -> Color {
         if let saved = audioState.pairColors[colorKey(pair)] {
-            if let custom = PairColor.color(hex: saved) { return custom }
-            if let preset = PairColor(rawValue: saved) { return preset.color }
+            if let custom = PairColor.color(hex: saved) {
+                return custom
+            }
+            if let preset = PairColor(rawValue: saved) {
+                return preset.color
+            }
         }
         return automaticColor(pair)
     }

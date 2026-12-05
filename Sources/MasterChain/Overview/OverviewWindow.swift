@@ -13,13 +13,14 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     /// Live resizing: the content keeps its size until the mouse is let go.
     private let liveResize = OverviewLiveResize()
 
-    func windowWillStartLiveResize(_ notification: Notification) {
+    func windowWillStartLiveResize(_: Notification) {
         liveResize.active = true
     }
 
-    func windowDidEndLiveResize(_ notification: Notification) {
+    func windowDidEndLiveResize(_: Notification) {
         liveResize.active = false
     }
+
     /// Shown as an overlay (over every window, in every space, like Spotlight); hidden again with
     /// the shortcut, Esc, or when MasterChain loses focus.
     private(set) var isOverlay = false
@@ -55,17 +56,17 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         hideBackdrop()
         if !staysAfterOverlay, let window {
             // Fades out, then goes.
-            NSAnimationContext.runAnimationGroup({ context in
+            NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.12
                 window.animator().alphaValue = 0
-            }, completionHandler: {
+            } completionHandler: {
                 MainActor.assumeIsolated {
                     guard !self.isOverlay else { return }
                     window.orderOut(nil)
                     window.alphaValue = 1
                     self.restoreNormalWindow()
                 }
-            })
+            }
         } else {
             restoreNormalWindow()
         }
@@ -116,7 +117,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     private var backdrop: OverlayBackdrop?
 
     private func showBackdrop(on screen: NSScreen) {
-        let backdrop = self.backdrop ?? OverlayBackdrop { [weak self] in self?.hideOverlay() }
+        let backdrop = backdrop ?? OverlayBackdrop { [weak self] in self?.hideOverlay() }
         self.backdrop = backdrop
         backdrop.setFrame(screen.frame, display: false)
         backdrop.alphaValue = 0
@@ -129,14 +130,16 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
 
     private func hideBackdrop() {
         guard let backdrop else { return }
-        NSAnimationContext.runAnimationGroup({ context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             backdrop.animator().alphaValue = 0
-        }, completionHandler: {
+        } completionHandler: {
             MainActor.assumeIsolated {
-                if !self.isOverlay { backdrop.orderOut(nil) }
+                if !self.isOverlay {
+                    backdrop.orderOut(nil)
+                }
             }
-        })
+        }
     }
 
     func show(model: RouterModel) {
@@ -175,7 +178,7 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
                 return used ? nil : event
             }
             resignObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main,
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     // Another application came to the front: the overlay goes, as Spotlight does.
@@ -198,7 +201,9 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
                 let mouse = NSEvent.mouseLocation
                 if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main {
                     showBackdrop(on: screen)
-                    if !window.isVisible { window.alphaValue = 0 }
+                    if !window.isVisible {
+                        window.alphaValue = 0
+                    }
                     let visible = screen.visibleFrame
                     var frame = window.frame
                     frame.size.width = min(frame.width, visible.width)
@@ -215,7 +220,9 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         if overlay, let window {
-            if let backdrop { window.order(.above, relativeTo: backdrop.windowNumber) }
+            if let backdrop {
+                window.order(.above, relativeTo: backdrop.windowNumber)
+            }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.15
                 window.animator().alphaValue = 1
@@ -231,7 +238,9 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         frame.size.width = min(frame.width, visible.width)
         frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
         frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
-        if frame != window.frame { window.setFrame(frame, display: true) }
+        if frame != window.frame {
+            window.setFrame(frame, display: true)
+        }
     }
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
@@ -241,10 +250,12 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidChangeScreen(_ notification: Notification) {
-        if let window = notification.object as? NSWindow { Self.fitOnScreen(window) }
+        if let window = notification.object as? NSWindow {
+            Self.fitOnScreen(window)
+        }
     }
 
-    func windowWillClose(_ notification: Notification) {
+    func windowWillClose(_: Notification) {
         if isOverlay {
             isOverlay = false
             hideBackdrop()
@@ -266,13 +277,16 @@ struct WindowDragGrip: NSViewRepresentable {
             addCursorRect(bounds, cursor: .openHand)
         }
 
-        override func draw(_ dirtyRect: NSRect) {
+        override func draw(_: NSRect) {
             let image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
             NSColor.secondaryLabelColor.set()
             image?.withSymbolConfiguration(.init(paletteColors: [.secondaryLabelColor]))?.draw(in: bounds.insetBy(dx: 2, dy: 4))
         }
     }
 
-    func makeNSView(context: Context) -> GripView { GripView() }
-    func updateNSView(_ view: GripView, context: Context) {}
+    func makeNSView(context _: Context) -> GripView {
+        GripView()
+    }
+
+    func updateNSView(_: GripView, context _: Context) {}
 }

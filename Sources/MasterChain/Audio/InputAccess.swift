@@ -4,7 +4,10 @@ import Foundation
 /// The audio device's inputs reach MasterChain only with the microphone permission (macOS
 /// delivers silence without it). Asked for when a route first plays an input.
 enum InputAccess {
-    static var isGranted: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+    static var isGranted: Bool {
+        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    }
+
     static var isDenied: Bool {
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         return status == .denied || status == .restricted

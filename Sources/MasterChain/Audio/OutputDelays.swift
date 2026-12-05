@@ -21,16 +21,27 @@ enum DelayCompensation {
         set { UserDefaults.standard.set(newValue, forKey: Keys.delayPerOutput) }
     }
 
-    private static func outputKey(_ index: Int) -> String { "out\(index + 1)" }
+    private static func outputKey(_ index: Int) -> String {
+        "out\(index + 1)"
+    }
 
     /// The delay of a whole interface, in ms.
-    static func interface(_ uid: String) -> Double { all[uid]?["all"] ?? 0 }
+    static func interface(_ uid: String) -> Double {
+        all[uid]?["all"] ?? 0
+    }
 
     /// The delay of an interface's output (0-based) on top of the interface's, in ms.
-    static func output(_ uid: String, index: Int) -> Double { all[uid]?[outputKey(index)] ?? 0 }
+    static func output(_ uid: String, index: Int) -> Double {
+        all[uid]?[outputKey(index)] ?? 0
+    }
 
-    static func setInterface(_ uid: String, _ ms: Double) { set(uid, "all", ms) }
-    static func setOutput(_ uid: String, index: Int, _ ms: Double) { set(uid, outputKey(index), ms) }
+    static func setInterface(_ uid: String, _ ms: Double) {
+        set(uid, "all", ms)
+    }
+
+    static func setOutput(_ uid: String, index: Int, _ ms: Double) {
+        set(uid, outputKey(index), ms)
+    }
 
     private static func set(_ uid: String, _ field: String, _ ms: Double) {
         var current = all
@@ -78,7 +89,7 @@ final class OutputDelays: @unchecked Sendable {
 
     /// The delays per output in frames (main thread). Outputs beyond the list: none.
     func set(frames: [Int]) {
-        for c in 0..<StereoRouter.maxChannels {
+        for c in 0 ..< StereoRouter.maxChannels {
             let wanted = c < frames.count ? min(max(frames[c], 0), Self.capacity - 8192) : 0
             if wanted > 0, rings[c] == nil {
                 let ring = UnsafeMutablePointer<Float>.allocate(capacity: Self.capacity)
@@ -92,11 +103,13 @@ final class OutputDelays: @unchecked Sendable {
     /// Delays the outputs the engine wrote (audio thread).
     func process(_ outputs: UnsafeMutablePointer<McOutput>, count: Int) {
         let capacity = Self.capacity
-        for c in 0..<min(count, StereoRouter.maxChannels) {
+        for c in 0 ..< min(count, StereoRouter.maxChannels) {
             let delay = delays[c]
             if delay != applied[c] {
                 // From silence: what the ring held belongs to another delay.
-                if let ring = rings[c] { memset(ring, 0, capacity * MemoryLayout<Float>.size) }
+                if let ring = rings[c] {
+                    memset(ring, 0, capacity * MemoryLayout<Float>.size)
+                }
                 applied[c] = delay
                 positions[c] = 0
             }
@@ -104,20 +117,26 @@ final class OutputDelays: @unchecked Sendable {
             let stride = Int(outputs[c].stride)
             let frames = min(Int(outputs[c].frames), 8192)
             var position = positions[c]
-            for i in 0..<frames {
+            for i in 0 ..< frames {
                 ring[position] = data[i * stride]
                 var read = position - delay
-                if read < 0 { read += capacity }
+                if read < 0 {
+                    read += capacity
+                }
                 data[i * stride] = ring[read]
                 position += 1
-                if position == capacity { position = 0 }
+                if position == capacity {
+                    position = 0
+                }
             }
             positions[c] = position
         }
     }
 
     func free() {
-        for c in 0..<StereoRouter.maxChannels { rings[c]?.deallocate() }
+        for c in 0 ..< StereoRouter.maxChannels {
+            rings[c]?.deallocate()
+        }
         rings.deallocate()
         delays.deallocate()
         applied.deallocate()

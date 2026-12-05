@@ -9,10 +9,10 @@ public enum CSON {
 
     /// A value as a CSON file's text; `updating` the file as it is: its comments and layout
     /// stay, only what differs changes.
-    public static func text<T: Encodable>(_ value: T, updating original: String? = nil) throws -> String {
+    public static func text(_ value: some Encodable, updating original: String? = nil) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try text(json: String(decoding: try encoder.encode(value), as: UTF8.self), updating: original)
+        return try text(json: String(decoding: encoder.encode(value), as: UTF8.self), updating: original)
     }
 
     /// JSON text as a CSON file's text (see `text(_:updating:)`).

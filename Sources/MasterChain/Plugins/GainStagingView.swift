@@ -165,8 +165,8 @@ struct WetKnob: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Knob(value: Binding(get: { slot.wet * 100 }, set: { model.setWet(($0).rounded() / 100, slot: slot.id, in: pair) }),
-                 range: 0...100, defaultValue: 100, name: Text("Dry/Wet"), unit: "%")
+            Knob(value: Binding(get: { slot.wet * 100 }, set: { model.setWet($0.rounded() / 100, slot: slot.id, in: pair) }),
+                 range: 0 ... 100, defaultValue: 100, name: Text("Dry/Wet"), unit: "%")
                 .help(Text("Dry/wet: how much of the effect is heard (0 %: only the input, 100 %: only the effect). Drag up or down or scroll (⌥: fine), double-click for 100 %."))
             Text("Dry/Wet").font(.caption2).foregroundStyle(.secondary)
             Text("\(Int((slot.wet * 100).rounded())) %")
@@ -186,7 +186,7 @@ struct AutoGainToggle: View {
         HStack(spacing: 4) {
             Toggle("Auto gain", isOn: Binding(
                 get: { model.isAutoGainOn(pair) },
-                set: { model.setAutoGain($0, for: pair) }
+                set: { model.setAutoGain($0, for: pair) },
             ))
             .toggleStyle(.checkbox)
             .help("Keeps the chain's output as loud as its input, so effects don't change the overall level")
@@ -212,7 +212,7 @@ struct VerticalLevelMeter: View {
     let level: Float
     var width: CGFloat = 8
     /// The RMS level (linear); nil: the peak alone.
-    var rms: Float? = nil
+    var rms: Float?
     @State private var hold: Float = 0
     @State private var holdTime = Date.distantPast
     /// How long the peak hold stays before it falls (20 dB a second).
@@ -346,10 +346,10 @@ struct GainStagingSideStrip: View {
                         } else {
                             model.setGain(output: rounded, slot: slotID, in: pair)
                         }
-                    }
+                    },
                 ), range: EffectSlot.gainRange, defaultValue: 0,
-                   name: side == .input ? Text("Input gain") : Text("Output gain"), unit: "dB")
-                .help(Text("Gain in dB. Drag up or down or scroll (⌥: fine), double-click for 0 dB."))
+                name: side == .input ? Text("Input gain") : Text("Output gain"), unit: "dB")
+                    .help(Text("Gain in dB. Drag up or down or scroll (⌥: fine), double-click for 0 dB."))
                 Text(value == 0 ? "0 dB" : String(format: "%+.1f", value))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(value == 0 ? Color.secondary : Color.primary)

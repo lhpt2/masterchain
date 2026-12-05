@@ -9,13 +9,16 @@ struct OverviewColumnView: View {
     @Environment(RouterModel.self) private var model
     let column: OverviewColumn
     /// A single view in a window of its own (its key: the chain's), not a column of the overview.
-    var standalone: String? = nil
+    var standalone: String?
 
     /// Its settings as kept (in the overview's columns, or as the single view).
     private var stored: OverviewColumn? {
-        if let standalone { return model.singleViews[standalone] }
+        if let standalone {
+            return model.singleViews[standalone]
+        }
         return model.overviewColumns.first { $0.id == column.id }
     }
+
     @Environment(\.overviewAvailableWidth) private var availableWidth
     @Environment(\.overviewAvailableHeight) private var availableHeight
     @State private var targeted = false
@@ -33,18 +36,24 @@ struct OverviewColumnView: View {
         }
         var found: [(pair: Int, slot: EffectSlot)] = []
         for id in column.slots {
-            if let located = model.locateSlot(id) { found.append((pair: located.pair, slot: located.slot)) }
+            if let located = model.locateSlot(id) {
+                found.append((pair: located.pair, slot: located.slot))
+            }
         }
         return found
     }
 
     private var borderColor: Color {
-        if targeted { return Color.accentColor }
+        if targeted {
+            return Color.accentColor
+        }
         guard let pair = rackIndex else { return Color.secondary.opacity(0.25) }
         return model.pairColorValue(pair).opacity(0.8)
     }
 
-    private var borderWidth: CGFloat { rackIndex == nil ? 1 : 1.5 }
+    private var borderWidth: CGFloat {
+        rackIndex == nil ? 1 : 1.5
+    }
 
     @ViewBuilder private var widthGuide: some View {
         if let dragWidth {
@@ -60,7 +69,7 @@ struct OverviewColumnView: View {
         }
     }
 
-    // Its right edge.
+    /// Its right edge.
     private func dragEdge(_ translation: Double) {
         let start: Double = dragStart ?? shownWidth
         dragStart = start
@@ -87,7 +96,9 @@ struct OverviewColumnView: View {
     }
 
     private var widthHelp: Text {
-        if column.horizontal { return Text("Drag to change the row's width; double-click to fit its effects") }
+        if column.horizontal {
+            return Text("Drag to change the row's width; double-click to fit its effects")
+        }
         return Text("Drag to change the column's width; double-click to fit its effects")
     }
 
@@ -104,7 +115,7 @@ struct OverviewColumnView: View {
                     .help(column.horizontal ? Text("A row: its effects side by side – drag to put it elsewhere") : Text("A column: its effects one below the other – drag to put it elsewhere"))
                 TextField("Column", text: Binding(
                     get: { column.title },
-                    set: { title in update { $0.title = title } }
+                    set: { title in update { $0.title = title } },
                 ))
                 .textFieldStyle(.plain)
                 .font(.callout.weight(.semibold))
@@ -141,13 +152,21 @@ struct OverviewColumnView: View {
                     Button {
                         update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
                     } label: {
-                        if column.fillsWidth == true { Label("Full width", systemImage: "checkmark") } else { Text("Full width") }
+                        if column.fillsWidth == true {
+                            Label("Full width", systemImage: "checkmark")
+                        } else {
+                            Text("Full width")
+                        }
                     }
                     if !column.horizontal {
                         Button {
                             update { $0.tallSideBySide = !$0.groupsTall }
                         } label: {
-                            if column.groupsTall { Label("Tall plugins side by side", systemImage: "checkmark") } else { Text("Tall plugins side by side") }
+                            if column.groupsTall {
+                                Label("Tall plugins side by side", systemImage: "checkmark")
+                            } else {
+                                Text("Tall plugins side by side")
+                            }
                         }
                     }
                     if column.showsRack {
@@ -159,7 +178,9 @@ struct OverviewColumnView: View {
                     Divider()
                     let docked = Set(model.overviewColumns.flatMap(\.slots))
                     let effects = model.dockableEffects
-                    if effects.isEmpty { Text("No effects in the chains yet") }
+                    if effects.isEmpty {
+                        Text("No effects in the chains yet")
+                    }
                     ForEach(effects, id: \.slot.id) { entry in
                         // Docked elsewhere already: it moves here.
                         Button(model.pluginWindowTitle(entry.slot.id) + (docked.contains(entry.slot.id) ? " ✓" : "")) {
@@ -176,19 +197,20 @@ struct OverviewColumnView: View {
                 .fixedSize()
                 .help("Add an effect to this column")
                 if standalone == nil {
-                Button(role: .destructive) {
-                    model.overviewColumns.removeAll { $0.id == column.id }
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-                .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
+                    Button(role: .destructive) {
+                        model.overviewColumns.removeAll { $0.id == column.id }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help(column.horizontal ? Text("Remove the row (the effects stay in their chains)") : Text("Remove the column (the effects stay in their chains)"))
                 }
             }
             // Where the chain belongs, in its color – unless its title says so already (or the
             // window's, for a single view).
             if column.showsRack, standalone == nil, let pair = rackIndex,
-               ![OwnerLabel.name(model, pair), model.pairLabel(pair)].contains(column.title) {
+               ![OwnerLabel.name(model, pair), model.pairLabel(pair)].contains(column.title)
+            {
                 OwnerLabel(pair: pair)
             }
             if column.horizontal {
@@ -217,7 +239,9 @@ struct OverviewColumnView: View {
                                     }
                                 }
                             }
-                            if slots.isEmpty { emptyHint }
+                            if slots.isEmpty {
+                                emptyHint
+                            }
                         }
                         .frame(minWidth: geo.size.width, maxHeight: geo.size.height, alignment: .topLeading)
                     }
@@ -225,27 +249,29 @@ struct OverviewColumnView: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
             } else {
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 8) {
-                    // Tall plugins following each other: side by side, sharing the width.
-                    let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall)
-                    ForEach(groups, id: \.first!.slot.id) { group in
-                        if group.count == 1 {
-                            plugin(group[0])
-                        } else {
-                            HStack(alignment: .top, spacing: 8) {
-                                ForEach(group, id: \.slot.id) { entry in
-                                    plugin(entry)
-                                        .frame(maxWidth: .infinity)
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        // Tall plugins following each other: side by side, sharing the width.
+                        let groups = model.overviewGroups(slots, slot: { $0.slot }, grouping: column.groupsTall)
+                        ForEach(groups, id: \.first!.slot.id) { group in
+                            if group.count == 1 {
+                                plugin(group[0])
+                            } else {
+                                HStack(alignment: .top, spacing: 8) {
+                                    ForEach(group, id: \.slot.id) { entry in
+                                        plugin(entry)
+                                            .frame(maxWidth: .infinity)
+                                    }
                                 }
                             }
                         }
+                        if slots.isEmpty {
+                            emptyHint
+                        }
                     }
-                    if slots.isEmpty { emptyHint }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .clipped()
+                .clipped()
             }
         }
         .padding(6)
@@ -277,7 +303,9 @@ struct OverviewColumnView: View {
         if column.fillsWidth == true || standalone != nil {
             return max(Double(availableWidth) - 8, OverviewColumn.minWidth)
         }
-        if let width = column.width { return width }
+        if let width = column.width {
+            return width
+        }
         return evenWidth
     }
 
@@ -325,14 +353,18 @@ struct OverviewColumnView: View {
 
     /// A docked effect, with its own gain staging switch; a drop on it goes before it.
     private func plugin(_ entry: (pair: Int, slot: EffectSlot), maxGraphicsHeight: CGFloat = OverviewPlugin.unbounded,
-                        fillsHeight: Bool = false) -> some View {
+                        fillsHeight: Bool = false) -> some View
+    {
         OverviewPlugin(pair: entry.pair, slot: entry.slot, place: "overview-\(column.id.uuidString)",
                        showsGainStaging: column.gainStaging?.contains(entry.slot.id) == true,
-                       maxGraphicsHeight: maxGraphicsHeight, docked: !column.showsRack, fillsHeight: fillsHeight) { on in
+                       maxGraphicsHeight: maxGraphicsHeight, docked: !column.showsRack, fillsHeight: fillsHeight)
+        { on in
             update { column in
                 var ids = column.gainStaging ?? []
                 ids.removeAll { $0 == entry.slot.id }
-                if on { ids.append(entry.slot.id) }
+                if on {
+                    ids.append(entry.slot.id)
+                }
                 column.gainStaging = ids
             }
         }
@@ -348,7 +380,9 @@ struct OverviewColumnView: View {
 
     /// The chain index of the column's rack (nil: no rack, or its source is in no mix now).
     private var rackIndex: Int? {
-        if let pair = column.rackPair { return pair }
+        if let pair = column.rackPair {
+            return pair
+        }
         return column.rackChain.flatMap { model.chainIndex(ofSourceChain: $0) }
     }
 
@@ -367,7 +401,9 @@ struct OverviewColumnView: View {
     /// fits them.
     private func chooseRack(wasEmpty: Bool, _ change: (inout OverviewColumn) -> Void) {
         update(change)
-        if let column = stored { model.claimRackInterfaces(column) }
+        if let column = stored {
+            model.claimRackInterfaces(column)
+        }
         fitFirst(wasEmpty: wasEmpty)
     }
 
@@ -435,7 +471,9 @@ struct OverviewPlugin: View {
         VStack(alignment: .leading, spacing: 4) {
             // Where it belongs: its strip's, mix's or outputs' name in their color, top left (in a
             // whole chain's column the column says it once).
-            if docked { OwnerLabel(pair: pair) }
+            if docked {
+                OwnerLabel(pair: pair)
+            }
             HStack(spacing: 4) {
                 EffectPowerButton(pair: pair, slot: slot)
                 Text(model.slotName(slot))
@@ -518,10 +556,10 @@ struct OverviewPlugin: View {
     /// What it shows here: as chosen, else its interface when that is here or free, else its controls.
     private var interfaceMode: RackInterfaceMode {
         #if AUDIO_UNITS
-        return model.rackInterfaceMode(slot.id, place: place)
-            ?? (model.audioUnitInterfaceOwner(slot.id).map { $0 == place } ?? true ? .interface : .controls)
+            model.rackInterfaceMode(slot.id, place: place)
+                ?? (model.audioUnitInterfaceOwner(slot.id).map { $0 == place } ?? true ? .interface : .controls)
         #else
-        return .interface
+            .interface
         #endif
     }
 
@@ -530,18 +568,18 @@ struct OverviewPlugin: View {
         switch slot.kind {
         case .audioUnit:
             #if AUDIO_UNITS
-            return model.audioUnit(slot.id) != nil
+                model.audioUnit(slot.id) != nil
             #else
-            return false
+                false
             #endif
         case .clap:
             #if CLAP
-            return model.clapNode(slot.id)?.hasGUI == true
+                model.clapNode(slot.id)?.hasGUI == true
             #else
-            return false
+                false
             #endif
         default:
-            return false
+            false
         }
     }
 
@@ -556,23 +594,27 @@ struct OverviewPlugin: View {
                         model.setRackInterfaceMode(mode, for: slot.id, place: place)
                         if case .clap = slot.kind {
                             #if CLAP
-                            if mode.showsInterface {
-                                model.claimCLAPInterface(slot.id, place: place)
-                            } else {
-                                model.releaseCLAPInterface(slot.id, place: place)
-                            }
+                                if mode.showsInterface {
+                                    model.claimCLAPInterface(slot.id, place: place)
+                                } else {
+                                    model.releaseCLAPInterface(slot.id, place: place)
+                                }
                             #endif
                         } else {
                             #if AUDIO_UNITS
-                            if mode.showsInterface {
-                                model.claimAudioUnitInterface(slot.id, place: place)
-                            } else {
-                                model.releaseAudioUnitInterface(slot.id, place: place)
-                            }
+                                if mode.showsInterface {
+                                    model.claimAudioUnitInterface(slot.id, place: place)
+                                } else {
+                                    model.releaseAudioUnitInterface(slot.id, place: place)
+                                }
                             #endif
                         }
                     } label: {
-                        if interfaceMode == mode { Label(mode.title, systemImage: "checkmark") } else { Text(mode.title) }
+                        if interfaceMode == mode {
+                            Label(mode.title, systemImage: "checkmark")
+                        } else {
+                            Text(mode.title)
+                        }
                     }
                 }
             } label: {

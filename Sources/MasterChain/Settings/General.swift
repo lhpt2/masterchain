@@ -50,7 +50,7 @@ struct GeneralSettings: View {
         Section {
             Picker("This interface starts with", selection: Binding(
                 get: { model.startupScene ?? "" },
-                set: { model.setStartupScene($0.isEmpty ? nil : $0) }
+                set: { model.setStartupScene($0.isEmpty ? nil : $0) },
             )) {
                 Text("Last state").tag("")
                 ForEach(model.savedScenes(), id: \.url) { scene in
@@ -84,7 +84,9 @@ struct GeneralSettings: View {
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system, english = "en", german = "de"
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: LocalizedStringKey {
         switch self {

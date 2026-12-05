@@ -1,12 +1,12 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -25,12 +25,12 @@ extension RouterModel {
         // The standard MasterChain devices, if the settings want them.
         masterChainDevicesSettingChanged()
         #if AUDIO_UNITS
-        // Audio Units of the extra folders, before the chains load them.
-        registerExtraAudioUnits()
+            // Audio Units of the extra folders, before the chains load them.
+            registerExtraAudioUnits()
         #endif
         #if CLAP
-        // CLAP effects of the extra folders too.
-        CLAPHost.setFolders(clapFolders)
+            // CLAP effects of the extra folders too.
+            CLAPHost.setFolders(clapFolders)
         #endif
         loadRoutes()
         loadVolumes()
@@ -59,7 +59,7 @@ extension RouterModel {
         // running).
         startCurrentScene()
 
-        if self.defaults.bool(forKey: Keys.running) {
+        if defaults.bool(forKey: Keys.running) {
             // Once the menu bar is up: setting up Core Audio can take a moment at launch.
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.start() } }
             // Started with the Mac (launch at login): Core Audio and the interface often still
@@ -72,11 +72,11 @@ extension RouterModel {
             }
         }
         #if AUDIO_UNITS
-        noteAudioUnitCrashedAtQuit()
-        // Audio Units keep their settings themselves; copy them into the slots now and then.
-        effectState.auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
-        }
+            noteAudioUnitCrashedAtQuit()
+            // Audio Units keep their settings themselves; copy them into the slots now and then.
+            effectState.auStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.captureAudioUnitStates(onlyChanged: true) }
+            }
         #endif
         urlCommands = URLCommandHandler(model: self)
         remoteControl = RemoteControl(model: self)
@@ -89,7 +89,7 @@ extension RouterModel {
             MainActor.assumeIsolated { self?.showOverview() }
         }
         terminationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.isTerminating = true
@@ -99,7 +99,9 @@ extension RouterModel {
                 // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
                 if let self {
                     let captured = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
-                    if let captured { MasterChainDevices.handOver(to: captured) }
+                    if let captured {
+                        MasterChainDevices.handOver(to: captured)
+                    }
                 }
                 self?.captureAudioUnitStates(quitting: true)
                 self?.saveEffectsNow()
@@ -113,15 +115,19 @@ extension RouterModel {
         // keep their last state and reopen their FX windows.
         onMainSoon { [weak self] in
             // A state set for launch sets up everything; otherwise the pairs' launch chains.
-            if self?.applyStartupScene() != true { self?.applyStartupChains() }
+            if self?.applyStartupScene() != true {
+                self?.applyStartupChains()
+            }
             self?.reopenPluginWindows()
         }
-        let openRacks = self.defaults.stringArray(forKey: Keys.rackOpen) ?? []
+        let openRacks = defaults.stringArray(forKey: Keys.rackOpen) ?? []
         if !openRacks.isEmpty {
             // After the device and chains are set up, so the racks show the plugins' graphics.
             // Without taking focus from the app you're using.
             DispatchQueue.main.async { [weak self] in
-                for key in openRacks { self?.showRack(key: key, activate: false) }
+                for key in openRacks {
+                    self?.showRack(key: key, activate: false)
+                }
             }
         }
         // Undo from the setup as it is once launched (the launch's own changes are no steps).
@@ -133,10 +139,14 @@ extension RouterModel {
         }
         audioState.launched = true
         // Audio starts right after (if it ran when quit): it stays "starting" until then.
-        if !defaults.bool(forKey: Keys.running) { audioState.isStarting = false }
+        if !defaults.bool(forKey: Keys.running) {
+            audioState.isStarting = false
+        }
         catchUpOnDeviceList()
         let took = Date().timeIntervalSince(began)
-        if took > 0.2 { Log.model.note("the launch's setup took %.0f ms on the main thread", took * 1000) }
+        if took > 0.2 {
+            Log.model.note("the launch's setup took %.0f ms on the main thread", took * 1000)
+        }
     }
 
     /// Routes and input mixes that take an input need the microphone permission: asks for it
@@ -144,8 +154,8 @@ extension RouterModel {
     func checkInputAccess() {
         let mixesUseInputs = mixSources.contains { source in
             switch source.kind {
-            case .input, .inputPair: return true
-            case .app, .device, .others: return false
+            case .input, .inputPair: true
+            case .app, .device, .others: false
             }
         }
         guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
@@ -156,9 +166,11 @@ extension RouterModel {
         InputAccess.request { [weak self] granted in
             guard let self else { return }
             if granted {
-                if self.audioState.isRunning { self.start() }
+                if audioState.isRunning {
+                    start()
+                }
             } else {
-                self.audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
+                audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             }
         }
     }

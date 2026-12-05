@@ -37,7 +37,9 @@ class EffectNode {
 
     /// Main thread: the effect's latency in frames at this sample rate (0: none); its dry
     /// signal is delayed as much.
-    func latencyFrames(sampleRate: Double) -> Int { 0 }
+    func latencyFrames(sampleRate _: Double) -> Int {
+        0
+    }
 
     func setLatency(_ frames: Int) {
         mc_stage_set_latency(stage, UInt32(clamping: max(frames, 0)))
@@ -48,8 +50,13 @@ class EffectNode {
     }
 
     /// Peak levels (linear) after the input gain and after the output gain, falling smoothly.
-    var inputPeak: Float { mc_stage_input_peak(stage) }
-    var outputPeak: Float { mc_stage_output_peak(stage) }
+    var inputPeak: Float {
+        mc_stage_input_peak(stage)
+    }
+
+    var outputPeak: Float {
+        mc_stage_output_peak(stage)
+    }
 
     /// Main thread: appends this effect to a pair's chain for the engine. By default the
     /// engine calls `process` (and keeps the node alive while a chain uses it).
@@ -60,7 +67,7 @@ class EffectNode {
 
     /// Processes one stereo block in place (audio thread). For a mono "pair" (odd last
     /// channel), `right` is a scratch buffer whose result is discarded.
-    func process(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {}
+    func process(left _: UnsafeMutablePointer<Float>, right _: UnsafeMutablePointer<Float>, frames _: Int) {}
 
     private static let processCallback: McProcess = { context, left, right, frames in
         guard let context, let left, let right else { return }
@@ -79,7 +86,7 @@ class EffectNode {
 /// The built-in 10-band graphic EQ as a chain effect: the shared engine's EQ (Rust).
 final class EQNode: EffectNode {
     private let bands = GraphicEQ.bandCount
-    private let eq: OpaquePointer = mc_eq_new(nil, nil, 0, 48_000)!
+    private let eq: OpaquePointer = mc_eq_new(nil, nil, 0, 48000)!
 
     deinit {
         mc_eq_free(eq)
@@ -87,8 +94,8 @@ final class EQNode: EffectNode {
 
     /// Main thread: new settings; the engine takes them over, keeping the filter memory.
     func update(profile: EQProfile, sampleRate: Double) {
-        let gains = (0..<bands).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
-        let qs = (0..<bands).map { $0 < profile.qs.count ? profile.qs[$0] : GraphicEQ.q }
+        let gains = (0 ..< bands).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
+        let qs = (0 ..< bands).map { $0 < profile.qs.count ? profile.qs[$0] : GraphicEQ.q }
         mc_eq_update(eq, gains, qs, profile.preamp, sampleRate)
     }
 
@@ -118,7 +125,7 @@ final class EffectEngine {
     private var engine: OpaquePointer?
     private var chains: [[EffectNode]] = []
     private var autoGain: [Bool] = []
-    private var sampleRate: Double = 48_000
+    private var sampleRate: Double = 48000
 
     /// Main thread: the engine that runs (`nil` when audio stops); gets everything set so far.
     func attach(_ engine: OpaquePointer?) {
@@ -131,7 +138,9 @@ final class EffectEngine {
 
     /// Main thread: the device's sample rate (set when audio starts).
     func setSampleRate(_ rate: Double) {
-        if rate > 0 { sampleRate = rate }
+        if rate > 0 {
+            sampleRate = rate
+        }
         pushSampleRate()
     }
 
@@ -156,12 +165,14 @@ final class EffectEngine {
     }
 
     private func pushSampleRate() {
-        if let engine { mc_engine_set_sample_rate(engine, sampleRate) }
+        if let engine {
+            mc_engine_set_sample_rate(engine, sampleRate)
+        }
     }
 
     private func pushAutoGain() {
         guard let engine else { return }
-        let enabled = (0..<Self.maxChains).map { $0 < autoGain.count && autoGain[$0] }
+        let enabled = (0 ..< Self.maxChains).map { $0 < autoGain.count && autoGain[$0] }
         mc_engine_set_auto_gain(engine, enabled, enabled.count)
     }
 

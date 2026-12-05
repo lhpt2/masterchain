@@ -55,7 +55,8 @@ struct MixFXList: View {
                     rackHelp: Text("The mix's effect chain in a window of its own (a column or a row)"),
                     editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
                     onRack: { model.showMixRack(mix.id) },
-                    onEditor: { model.openMixChain(mix.id) }) {
+                    onEditor: { model.openMixChain(mix.id) })
+        {
             EmptyView()
         }
     }
@@ -78,7 +79,9 @@ struct MixStrip: View {
             } title: {
                 HStack(spacing: 2) {
                     // Its color (any routing entity can have one).
-                    if let chain = model.mixChain(of: mix.id) { PairColorDot(pair: chain) }
+                    if let chain = model.mixChain(of: mix.id) {
+                        PairColorDot(pair: chain)
+                    }
                     MixNameField(mix: mix)
                 }
             }
@@ -121,7 +124,8 @@ struct MixStrip: View {
                 VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
                               help: Text("Volume of the mix (double-click: 0 dB)"),
                               name: model.displayName(ofMix: mix.id),
-                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
+                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red)
+                { db in
                     model.updateMix(mix.id) { $0.volumeDB = db }
                 }
                 .midiLearnable(.mix(mix.id), .volume)
@@ -162,7 +166,6 @@ struct MixStrip: View {
             model.updateMix(mix.id) { $0.name = name }
         }
     }
-
 }
 
 /// A mix in the mixer by its ID.
@@ -192,7 +195,7 @@ struct DockToggle: View {
         }
         .buttonStyle(.borderless)
         .help(docked ? Text("Docked on the mixer's left (click: among the other mixes)")
-                     : Text("Dock on the mixer's left: it stays in view while the others scroll"))
+            : Text("Dock on the mixer's left: it stays in view while the others scroll"))
     }
 }
 
@@ -207,14 +210,22 @@ struct MixRoleToggles: View {
         Button {
             model.setNewAppMix(mix, !arrives)
         } label: {
-            if arrives { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
+            if arrives {
+                Label("New applications come here", systemImage: "checkmark")
+            } else {
+                Text("New applications come here")
+            }
         }
         .disabled(arrives && model.newAppMixes.count <= 1)
         let plays = model.playsEverythingElse(mix)
         Button {
             model.setPlaysEverythingElse(mix, !plays)
         } label: {
-            if plays { Label("Everything else plays here", systemImage: "checkmark") } else { Text("Everything else plays here") }
+            if plays {
+                Label("Everything else plays here", systemImage: "checkmark")
+            } else {
+                Text("Everything else plays here")
+            }
         }
         .disabled(plays && model.everythingElseMixes.count <= 1)
     }
@@ -223,7 +234,7 @@ struct MixRoleToggles: View {
 /// Where new applications go, as a menu of the mixes (several can be chosen; one stays).
 struct NewAppMixesMenu: View {
     @Environment(RouterModel.self) private var model
-    var prefix: String? = nil
+    var prefix: String?
 
     var body: some View {
         let chosen = model.newAppMixes
@@ -233,7 +244,11 @@ struct NewAppMixesMenu: View {
                 Button {
                     model.setNewAppMix(id, !on)
                 } label: {
-                    if on { Label(model.displayName(ofMix: id), systemImage: "checkmark") } else { Text(model.displayName(ofMix: id)) }
+                    if on {
+                        Label(model.displayName(ofMix: id), systemImage: "checkmark")
+                    } else {
+                        Text(model.displayName(ofMix: id))
+                    }
                 }
                 .disabled(on && chosen.count <= 1)
             }
@@ -265,7 +280,11 @@ struct MixNameField: View {
                 .onAppear { DispatchQueue.main.async { focused = true } }
                 .onSubmit(commit)
                 .onExitCommand { editing = false }
-                .onChange(of: focused) { if !focused, editing { commit() } }
+                .onChange(of: focused) {
+                    if !focused, editing {
+                        commit()
+                    }
+                }
         } else {
             let own = !mix.name.isEmpty
             Text(model.displayName(ofMix: mix.id))
@@ -284,7 +303,9 @@ struct MixNameField: View {
     private func commit() {
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         editing = false
-        if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
+        if name != mix.name {
+            model.updateMix(mix.id) { $0.name = name }
+        }
     }
 }
 
@@ -295,7 +316,7 @@ struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(0..<model.pairCount, id: \.self) { pair in
+            ForEach(0 ..< model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
@@ -308,7 +329,11 @@ struct OutputPairsMenu: View {
                     }
                 } label: {
                     let title = model.outputPairName(pair).map { "\($0) (\(model.pairLabel(pair)))" } ?? String(localized: "Outputs \(model.pairLabel(pair))")
-                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    if on {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
                 }
             }
         } label: {
@@ -321,7 +346,9 @@ struct OutputPairsMenu: View {
 
     private var outputsTitle: String {
         let pairs = mix.outputPairs.filter { $0 < model.pairCount }
-        if pairs.isEmpty { return String(localized: "No outputs") }
+        if pairs.isEmpty {
+            return String(localized: "No outputs")
+        }
         return pairs.map { model.outputPairName($0) ?? model.pairLabel($0) }.joined(separator: ", ")
     }
 }

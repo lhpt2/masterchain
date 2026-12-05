@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class ChainPresetTests: XCTestCase {
     private let sub = EQProfile(name: "Sub", gains: EQCurve.bassBoost.gains, preamp: -3)
@@ -20,7 +20,7 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertEqual(preset.slots[1].outputGain, 1.5)
     }
 
-    // The form scenes hold chains in (JSON).
+    /// The form scenes hold chains in (JSON).
     private func encoded(_ preset: ChainPreset) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -59,7 +59,7 @@ final class ChainPresetTests: XCTestCase {
 
     func testWindowStatesAreSavedAndOptional() throws {
         let window = ChainPreset.WindowState(x: 100, y: 200, width: 640, height: 400, placement: "floating", showsGainStaging: true)
-        let chain = self.chain // one set of slots: each access makes new slot IDs
+        let chain = chain // one set of slots: each access makes new slot IDs
         let jsfxID = chain[1].id
         let preset = ChainPreset(name: "w", chain: chain, profiles: [sub]) { $0 == jsfxID ? window : nil }
         XCTAssertNil(preset.slots[0].window)
@@ -68,21 +68,21 @@ final class ChainPresetTests: XCTestCase {
 
         // Saved before windows could be stored: no "window" key at all.
         let old = ChainPreset(name: "old", chain: chain, profiles: [sub])
-        let json = String(decoding: try encoded(old), as: UTF8.self)
+        let json = try String(decoding: encoded(old), as: UTF8.self)
         XCTAssertFalse(json.contains("window"))
         XCTAssertNil(try decoded(Data(json.utf8)).slots[1].window)
     }
 
     func testRackWindowIsSavedAndOptional() throws {
         let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
-        let chain = self.chain // one set of slots: each access makes new slot IDs
+        let chain = chain // one set of slots: each access makes new slot IDs
         let preset = ChainPreset(name: "r", chain: chain, profiles: [sub], rack: rack)
         let decoded = try decoded(encoded(preset))
         XCTAssertEqual(decoded.rack, rack)
 
         // Saved without rack windows: no rack keys, loads fine.
         let plain = ChainPreset(name: "p", chain: chain, profiles: [sub])
-        let json = String(decoding: try encoded(plain), as: UTF8.self)
+        let json = try String(decoding: encoded(plain), as: UTF8.self)
         XCTAssertFalse(json.contains("rack"))
         XCTAssertNil(try decoded(Data(json.utf8)).rack)
     }

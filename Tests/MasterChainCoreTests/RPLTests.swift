@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class RPLTests: XCTestCase {
     func testRoundTrip() {
@@ -46,11 +46,11 @@ final class RPLTests: XCTestCase {
         XCTAssertNil(RPL.parse(""))
     }
 
-    func testEQPresetSurvivesTheFile() {
+    func testEQPresetSurvivesTheFile() throws {
         let profile = EQProfile(name: "x", gains: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], preamp: -3)
         let bank = RPL.Bank(name: "EQ", presets: [RPL.Preset(name: "p", sliders: EQPresetSliders.sliders(of: profile))])
         var loaded = EQProfile(name: "y")
-        EQPresetSliders.apply(RPL.parse(RPL.serialize(bank))!.presets[0].sliders, to: &loaded)
+        try EQPresetSliders.apply(XCTUnwrap(RPL.parse(RPL.serialize(bank))?.presets[0].sliders), to: &loaded)
         XCTAssertEqual(loaded.gains, profile.gains)
         XCTAssertEqual(loaded.qs, profile.qs)
         XCTAssertEqual(loaded.preamp, -3)

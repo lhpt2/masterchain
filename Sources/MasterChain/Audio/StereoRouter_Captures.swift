@@ -72,14 +72,17 @@ extension StereoRouter {
             }
             // An application that plays now: a spare tap takes it (the tap list stays).
             if let bundleID = Self.captureApp(key), !CA.processObjects(ofApp: bundleID, in: processes).isEmpty,
-               let index = targets.first(where: { $0.value == Self.spareTarget && keys[$0.key].isEmpty })?.key {
+               let index = targets.first(where: { $0.value == Self.spareTarget && keys[$0.key].isEmpty })?.key
+            {
                 keys[index] = key
                 targets[index] = nil
                 retargeted.append(index)
                 continue
             }
             let tap = makeTap(for: key, processes: processes, own: own)
-            if tap.id != kAudioObjectUnknown { added.append(tap.id) }
+            if tap.id != kAudioObjectUnknown {
+                added.append(tap.id)
+            }
             // A free place (no tap), else a new one at the end, else one of a dormant tap
             // (that tap goes).
             if let free = keys.indices.first(where: { keys[$0].isEmpty && taps[$0].id == kAudioObjectUnknown }) {
@@ -94,23 +97,29 @@ extension StereoRouter {
                 keys[dormant] = key
                 taps[dormant] = tap
             } else {
-                if tap.id != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap.id) }
+                if tap.id != kAudioObjectUnknown {
+                    AudioHardwareDestroyProcessTap(tap.id)
+                }
                 added.removeAll { $0 == tap.id }
                 break
             }
         }
         // Taps taken over or gone dormant: their description follows (muted or not, processes).
         for index in keys.indices where taps[index].id != kAudioObjectUnknown
-            && (retargeted.contains(index) || (newlyDormant.contains(index) && targets[index] != nil)) {
+            && (retargeted.contains(index) || (newlyDormant.contains(index) && targets[index] != nil))
+        {
             let key = keys[index].isEmpty ? (targets[index] ?? "") : keys[index]
             // Checked: a dormant tap that still muted its application would leave it silent
             // (in no mix, and taken from the stereo mix's sound). If Core Audio didn't take the
             // change as asked, audio is set up anew (without dormant taps).
             guard let description = description(for: key, tap: taps[index], dormant: keys[index].isEmpty, processes: processes, own: own),
                   Self.update(tap: taps[index].id, description.description),
-                  CA.tapDescription(taps[index].id)?.muteBehavior == description.description.muteBehavior else {
+                  CA.tapDescription(taps[index].id)?.muteBehavior == description.description.muteBehavior
+            else {
                 Log.audio.note("the tap of %@ could not be taken over or set dormant", key)
-                for id in added { AudioHardwareDestroyProcessTap(id) }
+                for id in added {
+                    AudioHardwareDestroyProcessTap(id)
+                }
                 return false
             }
             taps[index].processes = description.processes
@@ -118,7 +127,9 @@ extension StereoRouter {
         }
         if !added.isEmpty || !removed.isEmpty {
             guard setTapList(taps) else {
-                for id in added { AudioHardwareDestroyProcessTap(id) }
+                for id in added {
+                    AudioHardwareDestroyProcessTap(id)
+                }
                 Log.audio.note("the aggregate didn't take the new tap list; audio is set up anew")
                 return false
             }
@@ -127,19 +138,21 @@ extension StereoRouter {
         appTaps = taps
         dormantTargets = targets
         layoutTaps()
-        for id in removed { AudioHardwareDestroyProcessTap(id) }
+        for id in removed {
+            AudioHardwareDestroyProcessTap(id)
+        }
         let excluded = excludedProcesses(mutedCaptureProcesses)
         if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
             mainTapExcluded = excluded
         }
         Log.audio.note("captures changed live (%ld new taps, %ld taken over, %ld dormant, %ld removed; tap list %@)",
-              added.count, retargeted.count, targets.count, removed.count,
-              added.isEmpty && removed.isEmpty ? "unchanged" : "changed")
+                       added.count, retargeted.count, targets.count, removed.count,
+                       added.isEmpty && removed.isEmpty ? "unchanged" : "changed")
         if !added.isEmpty || !removed.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, self.isRunning else { return }
-                self.layoutTaps()
-                self.verifyTapLayout()
+                guard let self, isRunning else { return }
+                layoutTaps()
+                verifyTapLayout()
             }
         }
         return true
@@ -147,15 +160,18 @@ extension StereoRouter {
 
     /// What a capture taps: the application or device.
     static func target(_ key: String) -> String {
-        if let bundleID = captureApp(key) { return "app:" + bundleID }
+        if let bundleID = captureApp(key) {
+            return "app:" + bundleID
+        }
         return key
     }
 
     /// The description of a capture's tap (kept: its UUID): muted elsewhere when captured, not
     /// muted when dormant. Nil if there is nothing to tap now.
     func description(for key: String, tap: (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int),
-                             dormant: Bool, processes: [(object: AudioObjectID, bundleID: String)],
-                             own: [AudioObjectID]) -> (description: CATapDescription, processes: [AudioObjectID])? {
+                     dormant: Bool, processes: [(object: AudioObjectID, bundleID: String)],
+                     own: [AudioObjectID]) -> (description: CATapDescription, processes: [AudioObjectID])?
+    {
         // A spare tap: our own process, not muted (the engine ignores it; it takes nothing from
         // the stereo mix).
         if key == Self.spareTarget {

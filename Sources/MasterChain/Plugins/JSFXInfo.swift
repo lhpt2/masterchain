@@ -16,5 +16,7 @@ struct JSFXInfo: Equatable {
 
 struct JSFXLoadError: LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    var errorDescription: String? {
+        message
+    }
 }

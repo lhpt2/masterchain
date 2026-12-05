@@ -52,7 +52,7 @@ public enum RPL {
 
     // MARK: The values as they cross to Rust (see mc_rpl_parse in masterchain.h)
 
-    /// A string the Rust foundation returned, freed.
+    // A string the Rust foundation returned, freed.
 
     /// One line each: the library's name, then per preset its sliders (`index=value`), a tab,
     /// its name.

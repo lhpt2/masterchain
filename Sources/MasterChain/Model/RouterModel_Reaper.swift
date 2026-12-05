@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
 /// so a live setup continues in REAPER, and a REAPER mix can be taken over for live use; and
 /// MasterChain's JSFX in REAPER's Effects folder.
 extension RouterModel {
-
     // MARK: The mixer
 
     /// Saves the input mixer as a REAPER track template (or a whole project): a folder track per
@@ -24,7 +23,7 @@ extension RouterModel {
         panel.title = project ? String(localized: "Export the mixes as a REAPER project") : String(localized: "Export the mixes as a REAPER track template")
         panel.message = String(localized: "Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels.")
         panel.nameFieldStringValue = String(localized: "MasterChain mixes") + "." + ext
-        panel.allowedContentTypes = [UTType(filenameExtension: ext)].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: ext)].compactMap(\.self)
         panel.directoryURL = project ? nil : Reaper.folder("TrackTemplates")
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -56,7 +55,8 @@ extension RouterModel {
               let data = try? Data(contentsOf: url) else { return }
         let name = url.deletingPathExtension().lastPathComponent
         guard let imported = Reaper.mixer(fromTracks: String(decoding: data, as: UTF8.self), name: name),
-              !imported.mixer.mixes.isEmpty else {
+              !imported.mixer.mixes.isEmpty
+        else {
             audioState.errorMessage = String(localized: "“\(name)” holds no tracks MasterChain can take as mixes or sources.")
             return
         }
@@ -71,7 +71,9 @@ extension RouterModel {
         guard answer != .alertThirdButtonReturn else { return }
         var mixer = imported.mixer
         mixer.chains = mixer.chains.map { var c = $0; c.chain = fromReaper(c.chain); return c }
-        if answer == .alertFirstButtonReturn { mixer = addedToCurrentMixes(mixer) }
+        if answer == .alertFirstButtonReturn {
+            mixer = addedToCurrentMixes(mixer)
+        }
         let slots = applyMixer(mixer)
         audioState.errorMessage = reaperNotice(skippedEffects: imported.skippedEffects, skippedTracks: imported.skippedTracks, slots: slots)
     }
@@ -99,7 +101,9 @@ extension RouterModel {
         }
         result.mixes = Array(result.mixes.prefix(InputMix.maxMixes))
         result.chains = imported.chains.map { var c = $0; c.key = renamed[c.key] ?? c.key; return c }
-        for (key, gain) in imported.inputGains { result.inputGains[renamed[key] ?? key] = gain }
+        for (key, gain) in imported.inputGains {
+            result.inputGains[renamed[key] ?? key] = gain
+        }
         return result
     }
 
@@ -110,7 +114,7 @@ extension RouterModel {
         var preset = preset
         preset.slots = preset.slots.map { slot in
             var slot = slot
-            if case .audioUnit(let component, let state) = slot.effect {
+            if case let .audioUnit(component, state) = slot.effect {
                 slot.effect = .audioUnit(component, state: Reaper.xmlState(Self.withoutParams(state)))
             }
             return slot
@@ -125,7 +129,7 @@ extension RouterModel {
         preset.slots = preset.slots.map { slot in
             var slot = slot
             switch slot.effect {
-            case .jsfx(let path, let sliders):
+            case let .jsfx(path, sliders):
                 slot.effect = .jsfx(path: Reaper.resolveJSFX(path, in: jsfxFolders), sliders: sliders)
             case .audioUnit(var component, let state) where component.type == 0:
                 if let codes = Reaper.componentCodes(inState: state) {
@@ -162,7 +166,9 @@ extension RouterModel {
         guard let effects = Reaper.folder("Effects") else { return }
         let slots = chains.flatMap(\.slots)
         let usesEQ = slots.contains { slot in
-            if case .eq = slot.effect { return true }
+            if case .eq = slot.effect {
+                return true
+            }
             return false
         }
         let usesGain = slots.contains { $0.inputGain != 0 || $0.outputGain != 0 }
@@ -178,7 +184,9 @@ extension RouterModel {
             let bank = RPL.Bank(name: "JS: " + Reaper.eqJSFXPath,
                                 presets: Self.eqFactoryPresets.map { RPL.Preset(name: $0.name, sliders: $0.sliders) })
             let url = effects.appendingPathComponent(Reaper.eqJSFXPath + ".rpl")
-            if RPL.load(url) != bank { try? RPL.save(bank, to: url) }
+            if RPL.load(url) != bank {
+                try? RPL.save(bank, to: url)
+            }
         }
     }
 

@@ -16,7 +16,10 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     /// … or a mixer source's or mix's chain (its key).
     var rackChain: String?
 
-    var showsRack: Bool { rackPair != nil || rackChain != nil }
+    var showsRack: Bool {
+        rackPair != nil || rackChain != nil
+    }
+
     /// The docked effects that show their gain staging strips (each its own switch).
     var gainStaging: [UUID]?
     /// A row: its effects side by side (as high as the space above the mixer), not one below
@@ -31,10 +34,18 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     /// side (missing: yes).
     var tallSideBySide: Bool?
 
-    var groupsTall: Bool { tallSideBySide ?? true }
+    var groupsTall: Bool {
+        tallSideBySide ?? true
+    }
 
-    var horizontal: Bool { isRow == true }
-    var usualWidth: Double { horizontal ? Self.defaultRowWidth : Self.defaultWidth }
+    var horizontal: Bool {
+        isRow == true
+    }
+
+    var usualWidth: Double {
+        horizontal ? Self.defaultRowWidth : Self.defaultWidth
+    }
+
     static let defaultRowWidth: Double = 720
 
     static let defaultWidth: Double = 320
@@ -60,11 +71,11 @@ enum OverviewPreset {
 
     var name: String {
         switch self {
-        case .allMixes: return String(localized: "All Mixes")
-        case .allOutputs: return String(localized: "All Outputs")
-        case .allOutputsAsRows: return String(localized: "All Outputs as Rows")
-        case .allMixesAsRows: return String(localized: "All Mixes as Rows")
-        case .channelStrip(_, _, let title): return String(localized: "Single Channel Strip: \(title)")
+        case .allMixes: String(localized: "All Mixes")
+        case .allOutputs: String(localized: "All Outputs")
+        case .allOutputsAsRows: String(localized: "All Outputs as Rows")
+        case .allMixesAsRows: String(localized: "All Mixes as Rows")
+        case let .channelStrip(_, _, title): String(localized: "Single Channel Strip: \(title)")
         }
     }
 }
@@ -80,7 +91,9 @@ extension RouterModel {
         }
         set {
             viewState.fileRevision += 1
-            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: Keys.overviewViews) }
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Keys.overviewViews)
+            }
         }
     }
 
@@ -93,7 +106,11 @@ extension RouterModel {
                                      columns: overviewColumns,
                                      showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
                                      mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380)
-        if let index = views.firstIndex(where: { $0.name == name }) { views[index] = view } else { views.append(view) }
+        if let index = views.firstIndex(where: { $0.name == name }) {
+            views[index] = view
+        } else {
+            views.append(view)
+        }
         overviewViews = views
     }
 
@@ -114,28 +131,27 @@ extension RouterModel {
     /// Built-in views: every mix's rack as a column, every output pair's rack as a column, or one
     /// chain across the whole width as a row (a single channel strip).
     func overviewPreset(_ preset: OverviewPreset) -> SavedOverviewView {
-        let columns: [OverviewColumn]
-        switch preset {
+        let columns: [OverviewColumn] = switch preset {
         case .allMixes:
-            columns = inputMixes.enumerated().map { index, mix in
+            inputMixes.enumerated().map { index, mix in
                 OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id))
             }
         case .allOutputs:
-            columns = chainPairs.map { pair in
+            chainPairs.map { pair in
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
             }
         case .allOutputsAsRows:
             // One below the other, each across the whole width, its effects side by side.
-            columns = chainPairs.map { pair in
+            chainPairs.map { pair in
                 OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair, isRow: true, fillsWidth: true)
             }
         case .allMixesAsRows:
-            columns = inputMixes.enumerated().map { index, mix in
-                    OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id), isRow: true, fillsWidth: true)
-                }
-        case .channelStrip(let pair, let chain, let title):
-            columns = [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
-                                      isRow: true, fillsWidth: true)]
+            inputMixes.enumerated().map { index, mix in
+                OverviewColumn(title: mixName(index), rackChain: Self.mixChainKey(mix.id), isRow: true, fillsWidth: true)
+            }
+        case let .channelStrip(pair, chain, title):
+            [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
+                            isRow: true, fillsWidth: true)]
         }
         return SavedOverviewView(name: preset.name, columns: columns,
                                  showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
@@ -145,24 +161,29 @@ extension RouterModel {
     /// The natural size of an effect's graphics in the overview (its aspect counts); nil: only
     /// its name line.
     func overviewGraphicsSize(_ slot: EffectSlot) -> CGSize? {
-        if case .eq = slot.kind { return CGSize(width: 300, height: 100) }
-        #if AUDIO_UNITS
-        if case .audioUnit = slot.kind, !viewState.reduceGraphics, audioUnit(slot.id) != nil {
-            if let size = effectState.auInterfaceSizes[slot.id] { return size }
-            return CGSize(width: 400, height: 300)
+        if case .eq = slot.kind {
+            return CGSize(width: 300, height: 100)
         }
+        #if AUDIO_UNITS
+            if case .audioUnit = slot.kind, !viewState.reduceGraphics, audioUnit(slot.id) != nil {
+                if let size = effectState.auInterfaceSizes[slot.id] {
+                    return size
+                }
+                return CGSize(width: 400, height: 300)
+            }
         #endif
         #if CLAP
-        // Its size is known once it is shown: a usual one.
-        if case .clap = slot.kind, !viewState.reduceGraphics, clapNode(slot.id)?.hasGUI == true {
-            return CGSize(width: 400, height: 300)
-        }
+            // Its size is known once it is shown: a usual one.
+            if case .clap = slot.kind, !viewState.reduceGraphics, clapNode(slot.id)?.hasGUI == true {
+                return CGSize(width: 400, height: 300)
+            }
         #endif
         #if JSFX_GRAPHICS
-        if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
-           renderer.size.width > 0, renderer.size.height > 0 {
-            return renderer.size
-        }
+            if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
+               renderer.size.width > 0, renderer.size.height > 0
+            {
+                return renderer.size
+            }
         #endif
         return nil
     }
@@ -181,7 +202,11 @@ extension RouterModel {
         var lastTall = false
         for entry in entries {
             let tall = grouping && overviewIsTall(slot(entry))
-            if tall, lastTall, !groups.isEmpty { groups[groups.count - 1].append(entry) } else { groups.append([entry]) }
+            if tall, lastTall, !groups.isEmpty {
+                groups[groups.count - 1].append(entry)
+            } else {
+                groups.append([entry])
+            }
             lastTall = tall
         }
         return groups
@@ -191,7 +216,8 @@ extension RouterModel {
     /// space for its effects, up to the mixer): nil when that can't be worked out, its graphics
     /// would get too small, or it would be wider than `maxWidth`.
     func overviewFitWidth(_ slots: [EffectSlot], row: Bool, rack: Bool, height: CGFloat, maxWidth: CGFloat,
-                          groupsTall: Bool = false) -> Double? {
+                          groupsTall: Bool = false) -> Double?
+    {
         let sizes = slots.map(overviewGraphicsSize)
         guard sizes.contains(where: { $0 != nil }), height > 100 else { return nil }
         // Around each effect: its name line, padding; in a rack its header too.
@@ -226,13 +252,15 @@ extension RouterModel {
     /// The overview's view now, for a scene.
     func currentOverviewData() -> Data? {
         try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns,
-                                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380))
+                                                    showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
+                                                    mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380))
     }
 
     /// A scene's overview view, shown.
     func loadOverviewData(_ data: Data) {
-        if let view = try? JSONDecoder().decode(SavedOverviewView.self, from: data) { loadOverviewView(view) }
+        if let view = try? JSONDecoder().decode(SavedOverviewView.self, from: data) {
+            loadOverviewView(view)
+        }
     }
 
     /// A column or row one place further (negative: back).
@@ -258,14 +286,17 @@ extension RouterModel {
     /// The overview's columns, kept.
     static func loadOverviewColumns() -> [OverviewColumn] {
         guard let data = UserDefaults.standard.data(forKey: Keys.overviewColumns),
-              let columns = try? JSONDecoder().decode([OverviewColumn].self, from: data) else {
+              let columns = try? JSONDecoder().decode([OverviewColumn].self, from: data)
+        else {
             return [OverviewColumn(title: String(localized: "Plugins"))]
         }
         return columns
     }
 
     func saveOverviewColumns() {
-        if let data = try? JSONEncoder().encode(overviewColumns) { defaults.set(data, forKey: Keys.overviewColumns) }
+        if let data = try? JSONEncoder().encode(overviewColumns) {
+            defaults.set(data, forKey: Keys.overviewColumns)
+        }
     }
 
     /// Docks an effect into a column (before `before`, nil: at the end); it leaves the column it
@@ -273,7 +304,9 @@ extension RouterModel {
     func dock(_ slotID: UUID, in columnID: UUID, before: UUID? = nil) {
         guard before != slotID else { return }
         var columns = overviewColumns
-        for index in columns.indices { columns[index].slots.removeAll { $0 == slotID } }
+        for index in columns.indices {
+            columns[index].slots.removeAll { $0 == slotID }
+        }
         guard let index = columns.firstIndex(where: { $0.id == columnID }) else { return }
         let at = before.flatMap { b in columns[index].slots.firstIndex(of: b) } ?? columns[index].slots.count
         columns[index].slots.insert(slotID, at: at)
@@ -289,14 +322,14 @@ extension RouterModel {
             setRackInterfaceMode(nil, for: id, place: place)
         }
         #if AUDIO_UNITS
-        for id in slotIDs where audioUnit(id) != nil {
-            claimAudioUnitInterface(id, place: place)
-        }
+            for id in slotIDs where audioUnit(id) != nil {
+                claimAudioUnitInterface(id, place: place)
+            }
         #endif
         #if CLAP
-        for id in slotIDs where clapNode(id)?.hasGUI == true {
-            claimCLAPInterface(id, place: place)
-        }
+            for id in slotIDs where clapNode(id)?.hasGUI == true {
+                claimCLAPInterface(id, place: place)
+            }
         #endif
     }
 

@@ -26,7 +26,7 @@ final class StereoRouter {
     var aggregateID = AudioObjectID(kAudioObjectUnknown)
     var ioProcID: AudioDeviceIOProcID?
 
-    // Values read live from the real-time thread (no locks, no allocations).
+    /// Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
     let gainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
     /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
@@ -74,7 +74,11 @@ final class StereoRouter {
         // Not the dormant taps (no capture: an empty key).
         zip(capturedApps, appTaps).filter { !$0.0.isEmpty }.map(\.1.processes)
     }
-    static func captureDevice(_ key: String) -> String? { key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil }
+
+    static func captureDevice(_ key: String) -> String? {
+        key.hasPrefix("device:") ? String(key.dropFirst(7)) : nil
+    }
+
     /// The processes the main tap leaves out (ourselves and the captured applications).
     var mainTapExcluded: [AudioObjectID] = []
     /// The input mixes, for the engine (index = mix).
@@ -84,7 +88,7 @@ final class StereoRouter {
     let effects = EffectEngine()
 
     /// Sample rate of the running device (48 kHz until started).
-    var sampleRate: Double = 48_000
+    var sampleRate: Double = 48000
     /// Called on the main thread when the device's sample rate changes while running.
     var onSampleRateChange: ((Double) -> Void)?
     /// Called on the main thread when the tap and aggregate device should be built anew: the
@@ -152,9 +156,9 @@ final class StereoRouter {
             case .app, .device:
                 guard let app = capturedApps.firstIndex(of: source.kind.key) else { return McSourceInput(kind: 0, index: 0) }
                 return McSourceInput(kind: 1, index: UInt32(app))
-            case .input(let channel):
+            case let .input(channel):
                 return McSourceInput(kind: 2, index: UInt32(max(0, channel)))
-            case .inputPair(let first):
+            case let .inputPair(first):
                 return McSourceInput(kind: 3, index: UInt32(max(0, first)))
             case .others:
                 // The main tap: what plays in no mix of its own.
@@ -167,7 +171,7 @@ final class StereoRouter {
         // The engine's own sum of the main tap plays nowhere: the mixes play it ("Everything else", a source).
         mc_engine_set_main_gain(rustEngine, 0)
         let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
-        for mixIndex in 0...Int(MC_MAX_MIXES) {
+        for mixIndex in 0 ... Int(MC_MAX_MIXES) {
             guard mixIndex < mixes.count, mixIndex != Int(MC_MAIN_MIX) else {
                 mc_engine_set_mix(rustEngine, mixIndex, false, 0, 0, nil, 0)
                 continue
@@ -210,7 +214,8 @@ final class StereoRouter {
             guard (dormant ? dormantTargets[index] : capturedApps[index]) == key else { continue }
             guard let made = description(for: key, tap: appTaps[index], dormant: dormant, processes: processes, own: own),
                   Self.update(tap: appTaps[index].id, made.description),
-                  let channels = CA.tapChannelCount(appTaps[index].id), channels > 0 else {
+                  let channels = CA.tapChannelCount(appTaps[index].id), channels > 0
+            else {
                 Log.audio.note("the tap of %@ could not take the device made anew", uid)
                 return false
             }
@@ -221,9 +226,9 @@ final class StereoRouter {
             layoutTaps()
             Log.audio.note("%ld taps of %@ took the device made anew (live)", retapped, uid)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, self.isRunning else { return }
-                self.layoutTaps()
-                self.verifyTapLayout()
+                guard let self, isRunning else { return }
+                layoutTaps()
+                verifyTapLayout()
             }
         }
         return true
@@ -257,7 +262,7 @@ final class StereoRouter {
 
     /// Linear gain per output channel (can be changed live). Channels without an entry play at 1.
     func setChannelGains(_ gains: [Float]) {
-        for i in 0..<Self.maxChannels {
+        for i in 0 ..< Self.maxChannels {
             gainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
         }
         pushToRustEngine()
@@ -268,7 +273,9 @@ final class StereoRouter {
 
     func setSafetyLimit(_ limit: Float) {
         safetyLimit = limit
-        if let rustEngine { mc_engine_set_safety_limit(rustEngine, limit) }
+        if let rustEngine {
+            mc_engine_set_safety_limit(rustEngine, limit)
+        }
     }
 
     /// The output pairs the safety mute silenced (a bit per pair).
@@ -277,7 +284,9 @@ final class StereoRouter {
     }
 
     func resetSafety(_ pairs: UInt64) {
-        if let rustEngine { mc_engine_reset_safety(rustEngine, pairs) }
+        if let rustEngine {
+            mc_engine_reset_safety(rustEngine, pairs)
+        }
     }
 
     /// Output pairs played in mono (a bit per pair; a check). Live.
@@ -286,12 +295,14 @@ final class StereoRouter {
     func setMonoPairs(_ pairs: UInt64) {
         guard pairs != monoPairs else { return }
         monoPairs = pairs
-        if let rustEngine { mc_engine_set_mono_pairs(rustEngine, pairs) }
+        if let rustEngine {
+            mc_engine_set_mono_pairs(rustEngine, pairs)
+        }
     }
 
     /// Routing per output channel (can be changed live). Channels without an entry stay silent.
     func setRoutes(_ routes: [ChannelSource]) {
-        for i in 0..<Self.maxChannels {
+        for i in 0 ..< Self.maxChannels {
             routesPtr[i] = i < routes.count ? routes[i].rawValue : ChannelSource.off.rawValue
         }
         pushToRustEngine()
@@ -326,7 +337,9 @@ final class StereoRouter {
         // the setup queue – nobody waits for it).
         if let destroyed = destroyedOnQueue {
             let wait = 0.5 - Date().timeIntervalSince(destroyed)
-            if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
+            if wait > 0 {
+                usleep(useconds_t(wait * 1_000_000))
+            }
         }
         try createTap(deviceUID: capturedUID)
         try createAggregate(outputDeviceUID: outputDeviceUID)
@@ -355,6 +368,7 @@ final class StereoRouter {
         pointer[5] = UInt64(timebase.numer) << 32 | UInt64(timebase.denom)
         return pointer
     }()
+
     /// How the audio thread keeps up: the load (the longest cycle since the last call, as a share
     /// of the time a cycle has), the dropouts since audio started (late cycles, or the overloads
     /// Core Audio reported, whichever counted more). Main thread, about once a second.
@@ -398,7 +412,8 @@ final class StereoRouter {
     /// `captureUID`: the device whose output is captured; `nil` for the system output.
     /// `captureAll`: everything that plays, on every device.
     func start(outputDeviceUID: String, captureUID: String? = nil, captureAll: Bool = false,
-               before: (() -> Void)? = nil, done: @escaping (Error?) -> Void) {
+               before: (() -> Void)? = nil, done: @escaping (Error?) -> Void)
+    {
         if isSettingUp {
             setupGeneration += 1
             startAfterSetup = (outputDeviceUID, captureUID, captureAll, before, done)
@@ -421,10 +436,12 @@ final class StereoRouter {
                 guard generation == setupGeneration else { return setupOvertaken() }
                 let devices: BuiltDevices
                 switch built {
-                case .success(let value): devices = value
-                case .failure(let error): return setupFailed(error, done: done)
+                case let .success(value): devices = value
+                case let .failure(error): return setupFailed(error, done: done)
                 }
-                if let rate = devices.sampleRate { sampleRate = rate }
+                if let rate = devices.sampleRate {
+                    sampleRate = rate
+                }
                 bufferFrames = devices.bufferFrames
                 effects.setSampleRate(sampleRate)
                 observeSampleRate()
@@ -445,19 +462,23 @@ final class StereoRouter {
                     let started = Result { try startIO() }
                     DispatchQueue.main.async { [self] in
                         guard generation == setupGeneration else { return setupOvertaken() }
-                        if case .failure(let error) = started { return setupFailed(error, done: done) }
+                        if case let .failure(error) = started {
+                            return setupFailed(error, done: done)
+                        }
                         isSettingUp = false
                         isRunning = true
                         // The taps' channels arrive once audio runs: check them a moment later.
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                            guard let self, self.isRunning else { return }
-                            self.layoutTaps()
-                            self.verifyTapLayout()
+                            guard let self, isRunning else { return }
+                            layoutTaps()
+                            verifyTapLayout()
                         }
                         observeFormatChanges(outputDeviceUID: outputDeviceUID)
                         followMasterChainDevicePlayers()
                         let took = Date().timeIntervalSince(began)
-                        if took > 0.2 { Log.audio.note("starting the audio took %.0f ms (off the main thread)", took * 1000) }
+                        if took > 0.2 {
+                            Log.audio.note("starting the audio took %.0f ms (off the main thread)", took * 1000)
+                        }
                         applyWhatCameDuringSetup()
                         done(nil)
                     }
@@ -486,17 +507,21 @@ final class StereoRouter {
         let wait = lastStop.map { max(0, 0.5 - Date().timeIntervalSince($0)) } ?? 0
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             // Nothing else started or stopped meanwhile.
-            guard let self, generation == self.setupGeneration, !self.isSettingUp else { return }
-            self.start(outputDeviceUID: next.output, captureUID: next.capture, captureAll: next.all,
-                       before: next.before, done: next.done)
+            guard let self, generation == setupGeneration, !self.isSettingUp else { return }
+            start(outputDeviceUID: next.output, captureUID: next.capture, captureAll: next.all,
+                  before: next.before, done: next.done)
         }
     }
 
     /// Main thread, audio not running (the setup failed or was overtaken): what came meanwhile,
     /// as it is.
     private func takeWhatCameDuringSetup() {
-        if let apps = capturesAfterSetup { capturedApps = Array(apps.prefix(Self.maxApps)) }
-        if let apps = exclusionsAfterSetup { excludedApps = apps }
+        if let apps = capturesAfterSetup {
+            capturedApps = Array(apps.prefix(Self.maxApps))
+        }
+        if let apps = exclusionsAfterSetup {
+            excludedApps = apps
+        }
         capturesAfterSetup = nil
         exclusionsAfterSetup = nil
     }
@@ -505,7 +530,9 @@ final class StereoRouter {
     private func applyWhatCameDuringSetup() {
         if let apps = capturesAfterSetup {
             capturesAfterSetup = nil
-            if setCapturedApps(apps) { onRestartNeeded?("captures changed while starting") }
+            if setCapturedApps(apps) {
+                onRestartNeeded?("captures changed while starting")
+            }
         }
         if let apps = exclusionsAfterSetup {
             exclusionsAfterSetup = nil
@@ -546,14 +573,16 @@ final class StereoRouter {
         // From the next I/O cycle on, the audio thread writes silence and doesn't touch the
         // engine (or its plugins) any more.
         ioEnabledPtr.pointee = 0
-        let listeners = self.listeners
+        let listeners = listeners
         self.listeners.removeAll()
         let aggregate = aggregateID
         let procID = ioProcID
         let engine = rustEngine
         let tap = tapID
         let appTapIDs = appTaps.map(\.id).filter { $0 != kAudioObjectUnknown }
-        if aggregate != kAudioObjectUnknown { lastStop = Date() }
+        if aggregate != kAudioObjectUnknown {
+            lastStop = Date()
+        }
         ioProcID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         effects.attach(nil)
@@ -579,9 +608,15 @@ final class StereoRouter {
                 self?.destroyedOnQueue = Date()
             }
             // The I/O has stopped: nothing uses the shared engine any more.
-            if let engine { mc_engine_free(engine) }
-            if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
-            for id in appTapIDs { AudioHardwareDestroyProcessTap(id) }
+            if let engine {
+                mc_engine_free(engine)
+            }
+            if tap != kAudioObjectUnknown {
+                AudioHardwareDestroyProcessTap(tap)
+            }
+            for id in appTapIDs {
+                AudioHardwareDestroyProcessTap(id)
+            }
         }
         if waiting {
             Self.setupQueue.sync(execute: teardown)
@@ -638,7 +673,9 @@ final class StereoRouter {
         let channels: Int
         /// Its first channel among the captures' (-1: none).
         let first: Int
-        var id: String { key }
+        var id: String {
+            key
+        }
     }
 
     // MARK: - Buffer size
@@ -677,7 +714,8 @@ final class StereoRouter {
     /// Mutable pointer + stride for an output channel, counted across all buffers.
     @inline(__always)
     static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
-        -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)? {
+        -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)?
+    {
         var base = 0
         for buffer in list {
             let channels = Int(buffer.mNumberChannels)
@@ -708,20 +746,23 @@ final class StereoRouter {
     /// Returns how many outputs the engine wrote.
     @discardableResult
     static func render(engine: OpaquePointer,
-                               input: UnsafeMutableAudioBufferListPointer,
-                               output: UnsafeMutableAudioBufferListPointer,
-                               tapChannels: Int,
-                               apps: AppChannels,
-                               inputs: UnsafeMutablePointer<McInput>,
-                               outputs: UnsafeMutablePointer<McOutput>,
-                               maps: ChannelMaps) -> Int {
+                       input: UnsafeMutableAudioBufferListPointer,
+                       output: UnsafeMutableAudioBufferListPointer,
+                       tapChannels: Int,
+                       apps: AppChannels,
+                       inputs: UnsafeMutablePointer<McInput>,
+                       outputs: UnsafeMutablePointer<McOutput>,
+                       maps: ChannelMaps) -> Int
+    {
         func described(_ channel: SourceChannel?) -> McInput {
             guard let channel else { return McInput(data: nil, stride: 1, frames: 0) }
             return McInput(data: channel.data, stride: channel.stride, frames: channel.frames)
         }
 
         var allInputChannels = 0
-        for buffer in input { allInputChannels += Int(buffer.mNumberChannels) }
+        for buffer in input {
+            allInputChannels += Int(buffer.mNumberChannels)
+        }
         // The applications' taps come last.
         // The interface's inputs, then the main tap's channels, then the captures' – counted from
         // the start, so a tap list changed live (its channels arriving a moment later) only
@@ -729,7 +770,7 @@ final class StereoRouter {
         let inputChannels = min(apps.deviceInputs.pointee + tapChannels, allInputChannels)
         let appChannels = allInputChannels - inputChannels
         let appCount = min(apps.count.pointee, maxApps)
-        for app in 0..<appCount {
+        for app in 0 ..< appCount {
             let first = apps.slots[app]
             let width = apps.widths[app]
             if first >= 0, width > 0, first + width <= appChannels {
@@ -750,20 +791,24 @@ final class StereoRouter {
             // The combination: its inputs in its numbering (a missing interface's are silent).
             let physical = deviceInputs
             deviceInputs = min(inputCount, maxChannels)
-            for i in 0..<deviceInputs {
+            for i in 0 ..< deviceInputs {
                 let p = maps.inputs[i]
                 inputs[i] = p >= 0 && p < physical ? described(Self.channel(input, p)) : McInput(data: nil, stride: 1, frames: 0)
             }
         } else {
-            for i in 0..<deviceInputs { inputs[i] = described(Self.channel(input, i)) }
+            for i in 0 ..< deviceInputs {
+                inputs[i] = described(Self.channel(input, i))
+            }
         }
 
         var outputChannels = 0
-        for buffer in output { outputChannels += Int(buffer.mNumberChannels) }
+        for buffer in output {
+            outputChannels += Int(buffer.mNumberChannels)
+        }
         var frames = 0
         let mapped = maps.outputCount.pointee
         let count = min(mapped > 0 ? mapped : outputChannels, maxChannels)
-        for c in 0..<count {
+        for c in 0 ..< count {
             let p = mapped > 0 ? maps.outputs[c] : c
             if p >= 0, let channel = outputChannel(output, p) {
                 outputs[c] = McOutput(data: channel.data, stride: channel.stride, frames: channel.frames)
@@ -774,7 +819,7 @@ final class StereoRouter {
         }
         if mapped > 0 {
             // A missing interface's channels: written into a buffer nobody plays.
-            for c in 0..<count where outputs[c].data == nil {
+            for c in 0 ..< count where outputs[c].data == nil {
                 outputs[c] = McOutput(data: maps.discard, stride: 1, frames: min(frames, ChannelMaps.discardFrames))
             }
         }
@@ -803,7 +848,7 @@ final class ChannelMaps: @unchecked Sendable {
     }
 
     func set(outputs newOutputs: [Int], inputs newInputs: [Int]) {
-        for i in 0..<StereoRouter.maxChannels {
+        for i in 0 ..< StereoRouter.maxChannels {
             outputs[i] = i < newOutputs.count ? newOutputs[i] : -1
             inputs[i] = i < newInputs.count ? newInputs[i] : -1
         }

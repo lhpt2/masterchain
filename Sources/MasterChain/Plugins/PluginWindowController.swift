@@ -37,7 +37,8 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
          onPlacementChange: @escaping (RackPlacement) -> Void,
          onGainStagingChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
-         onClose: @escaping () -> Void) {
+         onClose: @escaping () -> Void)
+    {
         self.state = state
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -67,7 +68,7 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     /// Gain staging switched on or off (after the update): the strips, the window's size.
-    func gainStagingChanged(_ show: Bool) {}
+    func gainStagingChanged(_: Bool) {}
 
     var windowState: ChainPreset.WindowState {
         let frame = window.frame
@@ -85,7 +86,9 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
     }
 
     func setTitle(_ title: String) {
-        if window.title != title { window.title = title }
+        if window.title != title {
+            window.title = title
+        }
     }
 
     func setPlacementControlsVisible(_ visible: Bool) {
@@ -103,9 +106,17 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
         }
     }
 
-    func windowWillClose(_ notification: Notification) { onClose() }
-    func windowDidMove(_ notification: Notification) { onChange?() }
-    func windowDidEndLiveResize(_ notification: Notification) { onChange?() }
+    func windowWillClose(_: Notification) {
+        onClose()
+    }
+
+    func windowDidMove(_: Notification) {
+        onChange?()
+    }
+
+    func windowDidEndLiveResize(_: Notification) {
+        onChange?()
+    }
 }
 
 /// An effect window's content: the gain staging strips left and right (shown on request, with
@@ -143,12 +154,19 @@ class GainStagingFrameView: NSView {
         right.isHidden = !showStrips
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 
     /// Where the strips and the effect go (the whole view; the Audio Unit's: below the title bar).
-    var contentArea: NSRect { bounds }
+    var contentArea: NSRect {
+        bounds
+    }
 
     /// The effect's view, below the strips (they stay on top of a plugin larger than its place).
     func addMiddle(_ view: NSView) {
@@ -156,9 +174,9 @@ class GainStagingFrameView: NSView {
     }
 
     /// Lays the effect out in the space between the strips.
-    func layoutMiddle(in space: NSRect) {}
+    func layoutMiddle(in _: NSRect) {}
 
-    override func resizeSubviews(withOldSize oldSize: NSSize) {
+    override func resizeSubviews(withOldSize _: NSSize) {
         layoutParts()
     }
 
@@ -175,7 +193,7 @@ class GainStagingFrameView: NSView {
         layoutMiddle(in: NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 1), height: area.height))
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_: NSRect) {
         // Thin separators between the strips and the effect.
         guard showStrips else { return }
         let area = contentArea

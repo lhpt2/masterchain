@@ -16,11 +16,14 @@ import MasterChainCore
 /// same name (`applyOutputHints`).
 @MainActor
 enum CurrentSceneFile {
-    static var url: URL { AppFolders.base.appendingPathComponent("current." + MasterChainScene.fileExtension) }
+    static var url: URL {
+        AppFolders.base.appendingPathComponent("current." + MasterChainScene.fileExtension)
+    }
+
     /// The parts it holds.
     static let parts: Set<ScenePart> = Set(ScenePart.allCases).subtracting([.settings, .display, .launch])
 
-    fileprivate(set) static weak var model: RouterModel?
+    fileprivate(set) weak static var model: RouterModel?
     fileprivate static var lastWritten = ""
     /// A digest of the scene as last written (before it is turned into text).
     fileprivate static var lastSnapshot: String?
@@ -86,8 +89,12 @@ enum CurrentSceneFile {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { watch() } }
                     return
                 }
-                if text != lastWritten, !stopped { model?.loadCurrentScene() }
-                if source.data.contains(.rename) || source.data.contains(.delete) { watch() }
+                if text != lastWritten, !stopped {
+                    model?.loadCurrentScene()
+                }
+                if source.data.contains(.rename) || source.data.contains(.delete) {
+                    watch()
+                }
             }
         }
         source.setCancelHandler { close(fd) }
@@ -102,7 +109,8 @@ extension RouterModel {
     func startCurrentScene() {
         CurrentSceneFile.model = self
         if let text = try? String(contentsOf: CurrentSceneFile.url, encoding: .utf8),
-           CurrentSceneFile.needsLoad || CurrentSceneFile.digest(text) != defaults.string(forKey: Keys.currentSceneDigest) {
+           CurrentSceneFile.needsLoad || CurrentSceneFile.digest(text) != defaults.string(forKey: Keys.currentSceneDigest)
+        {
             loadCurrentScene()
         } else {
             writeCurrentScene()
@@ -138,7 +146,9 @@ extension RouterModel {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let snapshot = (try? encoder.encode(state)).map { CurrentSceneFile.digest(String(decoding: $0, as: UTF8.self)) }
-        if let snapshot, snapshot == CurrentSceneFile.lastSnapshot, FileManager.default.fileExists(atPath: url.path) { return }
+        if let snapshot, snapshot == CurrentSceneFile.lastSnapshot, FileManager.default.fileExists(atPath: url.path) {
+            return
+        }
         CurrentSceneFile.lastSnapshot = snapshot
         let original = try? String(contentsOf: url, encoding: .utf8)
         guard let data = try? state.readableFileData(updating: original) else { return }
@@ -170,10 +180,11 @@ extension RouterModel {
     func outputHints() -> [MasterChainScene.OutputHint]? {
         guard let combination = InterfaceCombination.current else { return nil }
         let channels = combination.channels(inputs: false)
-        return (0..<pairCount).map { pair in
+        return (0 ..< pairCount).map { pair in
             let index = pair * 2
             guard index < channels.count, let uid = channels[index].device, let channel = channels[index].index,
-                  !InterfaceCombination.isPlaceholder(uid) else {
+                  !InterfaceCombination.isPlaceholder(uid)
+            else {
                 return MasterChainScene.OutputHint(device: "", channel: 0)
             }
             let name = combination.members.first { $0.uid == uid }?.name ?? uid
@@ -194,16 +205,21 @@ extension RouterModel {
         for (pair, hint) in hints.enumerated() where !hint.device.isEmpty {
             let index = pair * 2
             let current = index < channels.count ? channels[index].device : nil
-            if let current, !InterfaceCombination.isPlaceholder(current) { continue }
+            if let current, !InterfaceCombination.isPlaceholder(current) {
+                continue
+            }
             guard let device = audioState.devices.first(where: { $0.uid == hint.uid && !InterfaceCombination.isCombined($0.uid) })
-                    ?? audioState.devices.first(where: { $0.name == hint.device && !InterfaceCombination.isCombined($0.uid) }),
-                  hint.channel + 1 < device.outputChannels,
-                  // each interface channel on one of MasterChain's outputs only
-                  !channels.contains(where: { $0.device == device.uid && ($0.index == hint.channel || $0.index == hint.channel + 1) }) else {
+                ?? audioState.devices.first(where: { $0.name == hint.device && !InterfaceCombination.isCombined($0.uid) }),
+                hint.channel + 1 < device.outputChannels,
+                // each interface channel on one of MasterChain's outputs only
+                !channels.contains(where: { $0.device == device.uid && ($0.index == hint.channel || $0.index == hint.channel + 1) })
+            else {
                 missing.append("\(pairLabel(pair)) → \(hint.device) \(hint.channel + 1)/\(hint.channel + 2)")
                 continue
             }
-            while channels.count < index + 2 { channels.append(InterfaceCombination.Channel(device: nil, index: nil)) }
+            while channels.count < index + 2 {
+                channels.append(InterfaceCombination.Channel(device: nil, index: nil))
+            }
             channels[index] = InterfaceCombination.Channel(device: device.uid, index: hint.channel, name: channels[index].name)
             channels[index + 1] = InterfaceCombination.Channel(device: device.uid, index: hint.channel + 1, name: channels[index + 1].name)
             if !combination.members.contains(where: { $0.uid == device.uid }) {

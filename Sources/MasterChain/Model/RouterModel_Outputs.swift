@@ -1,34 +1,37 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
 extension RouterModel {
-
     // MARK: Volume
 
-    var pairCount: Int { Volume.pairCount(channelCount: channelCount) }
+    var pairCount: Int {
+        Volume.pairCount(channelCount: channelCount)
+    }
 
     /// Pairs with at least one output that isn't Off. Pairs that are completely off are hidden
     /// in the menu, the effects window and the rack (their settings are kept).
     var activePairs: [Int] {
         // Routed, or an input mix plays on it.
-        let routed = (0..<pairCount).map { pair in
+        let routed = (0 ..< pairCount).map { pair in
             source(for: 2 * pair) != .off || source(for: 2 * pair + 1) != .off || !mixes(onPair: pair).isEmpty
         }
-        return (0..<pairCount).filter { routed[$0] }
+        return (0 ..< pairCount).filter { routed[$0] }
     }
 
     /// The pairs with an effect chain shown (the active ones).
-    var chainPairs: [Int] { activePairs }
+    var chainPairs: [Int] {
+        activePairs
+    }
 
     /// "1/2", "3/4", …; a mix source's chain by the source's name.
     /// The names an output pair's channels have (your own, Settings → Audio, or the
@@ -40,7 +43,9 @@ extension RouterModel {
         // The lists say "3: Monitor L" (or "Output 3" without a name): the name alone.
         func nameOf(_ channel: Int) -> String? {
             let name = names[channel], number = "\(channel + 1): "
-            if name.hasPrefix(number) { return String(name.dropFirst(number.count)) }
+            if name.hasPrefix(number) {
+                return String(name.dropFirst(number.count))
+            }
             return name == String(localized: "Output \(channel + 1)") ? nil : name
         }
         guard channels.contains(where: { nameOf($0) != nil }) else { return nil }
@@ -120,7 +125,9 @@ extension RouterModel {
 
         // No Accessibility permission yet: ask once, then retry until it is granted.
         audioState.needsAccessibilityPermission = true
-        if prompt { MediaKeyTap.requestAccessibilityPermission() }
+        if prompt {
+            MediaKeyTap.requestAccessibilityPermission()
+        }
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.volumeKeysEnabled, MediaKeyTap.hasAccessibilityPermission else { return }
@@ -134,7 +141,9 @@ extension RouterModel {
         // Outputs nothing is routed to stay as they are (unless set otherwise in Settings).
         var following = pairVolumes
         if !audioState.volumeKeysChangeIdleOutputs {
-            for pair in following.indices where !pairReceivesAudio(pair) { following[pair].followsVolumeKeys = false }
+            for pair in following.indices where !pairReceivesAudio(pair) {
+                following[pair].followsVolumeKeys = false
+            }
         }
         // Only take over the keys while MasterChain plays and at least one pair follows them.
         guard audioState.isRunning, Volume.summary(following) != nil else { return false }
@@ -154,7 +163,9 @@ extension RouterModel {
     }
 
     /// The I/O buffer as it runs (frames; 0 while stopped).
-    var runningBufferFrames: Int { audioState.isRunning ? Int(router.bufferFrames) : 0 }
+    var runningBufferFrames: Int {
+        audioState.isRunning ? Int(router.bufferFrames) : 0
+    }
 
     /// The plugins with a latency of their own (frames at the current rate), most first.
     var latentPlugins: [(id: UUID, frames: Int)] {
@@ -203,15 +214,21 @@ extension RouterModel {
     func apply(_ preset: RoutingPreset) {
         for id in everythingElseMixes {
             updateMix(id) { mix in
-                for pair in 0..<pairCount { mix.setRoutes(preset.routes(onPair: pair), onPair: pair) }
+                for pair in 0 ..< pairCount {
+                    mix.setRoutes(preset.routes(onPair: pair), onPair: pair)
+                }
             }
         }
     }
 
-    var channelCount: Int { min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels) }
+    var channelCount: Int {
+        min(selectedDevice?.outputChannels ?? 0, StereoRouter.maxChannels)
+    }
 
     /// The selected interface's output channels MasterChain plays on.
-    var outputChannelCount: Int { channelCount }
+    var outputChannelCount: Int {
+        channelCount
+    }
 
     /// Swaps what a pair's two channels play (L ↔ R; also two inputs).
     func swapChannels(ofPair pair: Int) {
@@ -228,10 +245,18 @@ extension RouterModel {
             let bits = inputMixes[index].routes(onPair: pair)
             typealias Bit = InputMix.RouteBit
             var swapped = 0
-            if bits & Bit.leftToLeft != 0 { swapped |= Bit.leftToRight }
-            if bits & Bit.leftToRight != 0 { swapped |= Bit.leftToLeft }
-            if bits & Bit.rightToLeft != 0 { swapped |= Bit.rightToRight }
-            if bits & Bit.rightToRight != 0 { swapped |= Bit.rightToLeft }
+            if bits & Bit.leftToLeft != 0 {
+                swapped |= Bit.leftToRight
+            }
+            if bits & Bit.leftToRight != 0 {
+                swapped |= Bit.leftToLeft
+            }
+            if bits & Bit.rightToLeft != 0 {
+                swapped |= Bit.rightToRight
+            }
+            if bits & Bit.rightToRight != 0 {
+                swapped |= Bit.rightToLeft
+            }
             setMixRoutes(index, onPair: pair, swapped)
         }
     }
@@ -241,7 +266,9 @@ extension RouterModel {
         routes = RoutingStorage.decode(saved, channelCount: channelCount)
     }
 
-    func toggleRunning() { audioState.isRunning || audioState.isStarting ? stop() : start() }
+    func toggleRunning() {
+        audioState.isRunning || audioState.isStarting ? stop() : start()
+    }
 
     func start() {
         audioState.errorMessage = nil
@@ -307,9 +334,9 @@ extension RouterModel {
             overloadRestarts.append(now)
         }
         restartLater.schedule { [weak self] in
-            guard let self, self.audioState.isRunning else { return }
+            guard let self, audioState.isRunning else { return }
             Log.model.note("restarting audio (%@)", reason)
-            self.start()
+            start()
         }
     }
 
@@ -330,14 +357,17 @@ extension RouterModel {
         // The combination is there even when none of its interfaces is (its channels are
         // placeholders then): MasterChain keeps playing on it.
         if let combination = InterfaceCombination.current, !combination.members.isEmpty,
-           !devices.contains(where: { InterfaceCombination.isCombined($0.uid) }) {
+           !devices.contains(where: { InterfaceCombination.isCombined($0.uid) })
+        {
             devices.append(OutputDevice(id: AudioObjectID(kAudioObjectUnknown), uid: InterfaceCombination.uid,
                                         name: InterfaceCombination.name,
                                         channelNames: ChannelNaming.apply(combination.channelNames(inputs: false), device: InterfaceCombination.uid, inputs: false),
                                         inputNames: ChannelNaming.apply(combination.channelNames(inputs: true), device: InterfaceCombination.uid, inputs: true)))
         }
         // Set only when changed: every setting redraws the whole interface.
-        if devices != self.audioState.devices { self.audioState.devices = devices }
+        if devices != audioState.devices {
+            audioState.devices = devices
+        }
         if let count = selectedDevice?.outputChannels, count != previousCount || routes.count != count {
             loadRoutes()
             loadVolumes()
@@ -357,7 +387,9 @@ extension RouterModel {
                 guard let self else { return }
                 self.checkSystemOutput()
                 // Only while following the system output; a chosen device stays.
-                if self.audioState.isRunning, self.captureDevice == nil { self.start() }
+                if self.audioState.isRunning, self.captureDevice == nil {
+                    self.start()
+                }
             }
         }
         checkSystemOutput()
@@ -372,16 +404,22 @@ extension RouterModel {
 
     func checkSystemOutput() {
         let systemOutput = CA.defaultOutputDeviceUID()
-        if audioState.systemOutputUID != systemOutput { audioState.systemOutputUID = systemOutput }
+        if audioState.systemOutputUID != systemOutput {
+            audioState.systemOutputUID = systemOutput
+        }
         let sub = systemOutput.flatMap { CA.aggregateSubDevices(ofUID: $0) }
         let aggregate = sub != nil
-        if audioState.systemOutputIsAggregate != aggregate { audioState.systemOutputIsAggregate = aggregate }
+        if audioState.systemOutputIsAggregate != aggregate {
+            audioState.systemOutputIsAggregate = aggregate
+        }
         let candidates = (sub?.uids ?? []).compactMap { uid -> (uid: String, name: String)? in
             guard let id = CA.deviceID(forUID: uid) else { return nil }
             return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
         }
         let suggestion = candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
-        if audioState.suggestedSystemOutput?.uid != suggestion?.uid { audioState.suggestedSystemOutput = suggestion }
+        if audioState.suggestedSystemOutput?.uid != suggestion?.uid {
+            audioState.suggestedSystemOutput = suggestion
+        }
     }
 
     /// Sets the system output to the suggested device (the listener then restarts the tap).
@@ -404,7 +442,9 @@ extension RouterModel {
         var claimed = Set<String>()
         var combination = InterfaceCombination.current
         // The members there under their own UID claim it first.
-        for member in combination?.members ?? [] where present.contains(member.uid) { claimed.insert(member.uid) }
+        for member in combination?.members ?? [] where present.contains(member.uid) {
+            claimed.insert(member.uid)
+        }
         for member in combination?.members ?? [] where !present.contains(member.uid) {
             guard let new = CA.presentUID(for: member.uid, among: present, claimed: claimed) else { continue }
             Log.model.note("interface %@ recognized as %@ (another USB port)", member.uid, new)
@@ -413,16 +453,21 @@ extension RouterModel {
             DelayCompensation.move(from: member.uid, to: new)
             claimed.insert(new)
         }
-        if let combination, combination != InterfaceCombination.current { InterfaceCombination.current = combination }
+        if let combination, combination != InterfaceCombination.current {
+            InterfaceCombination.current = combination
+        }
         for key in [Keys.fallbackDevice, Keys.capture] {
             guard let saved = defaults.string(forKey: key), !saved.isEmpty, !present.contains(saved),
                   let new = CA.presentUID(for: saved, among: present, claimed: []) else { continue }
             defaults.set(new, forKey: key)
-            if key == Keys.capture { audioState.captureUID = new }
+            if key == Keys.capture {
+                audioState.captureUID = new
+            }
         }
         let selected = selectedUID
         if !selected.isEmpty, !InterfaceCombination.isCombined(selected), !present.contains(selected),
-           let new = CA.presentUID(for: selected, among: present, claimed: claimed) {
+           let new = CA.presentUID(for: selected, among: present, claimed: claimed)
+        {
             selectedUID = new
             ChannelNaming.move(from: selected, to: new)
             DelayCompensation.move(from: selected, to: new)
@@ -435,8 +480,12 @@ extension RouterModel {
         let before = combination
         _ = combination.adoptNamesByNumber()
         combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
-        if combination != before { InterfaceCombination.current = combination }
-        if !combination.deviceIsCurrent, let error = combination.apply() { audioState.errorMessage = error }
+        if combination != before {
+            InterfaceCombination.current = combination
+        }
+        if !combination.deviceIsCurrent, let error = combination.apply() {
+            audioState.errorMessage = error
+        }
     }
 
     /// MasterChain plays on outputs of its own – the channel list of the combination (Settings →
@@ -448,7 +497,8 @@ extension RouterModel {
             // An interface with several outputs (else the default output).
             let interfaces = audioState.devices.filter { !InterfaceCombination.isCombined($0.uid) }
             if let device = interfaces.first(where: { $0.outputChannels >= 4 })
-                ?? interfaces.first(where: { $0.uid == CA.defaultOutputDeviceUID() }) ?? interfaces.first {
+                ?? interfaces.first(where: { $0.uid == CA.defaultOutputDeviceUID() }) ?? interfaces.first
+            {
                 combination.members = [.init(uid: device.uid, name: device.name,
                                              outputNames: device.channelNames, inputNames: device.inputNames)]
                 combination.outputChannels = InterfaceCombination.inOrder(combination.members, inputs: false)
@@ -474,17 +524,27 @@ extension RouterModel {
             var list = combination.channels(inputs: inputs)
             guard number < list.count else { return nil }
             // In the other list: only where the same interface channel is at that number.
-            if let reference, list[number].device != reference.device || list[number].index != reference.index { return nil }
+            if let reference, list[number].device != reference.device || list[number].index != reference.index {
+                return nil
+            }
             list[number].name = value
             var changed = combination
-            if inputs { changed.inputChannels = list } else { changed.outputChannels = list }
+            if inputs {
+                changed.inputChannels = list
+            } else {
+                changed.outputChannels = list
+            }
             return changed
         }
         let edited = audioState.editedInterfaceCombination
         let current = InterfaceCombination.current
         let reference = (edited ?? current).flatMap { number < $0.channels(inputs: inputs).count ? $0.channels(inputs: inputs)[number] : nil }
-        if let edited, let changed = renamed(edited, like: nil) { audioState.editedInterfaceCombination = changed }
-        if let current, let changed = renamed(current, like: edited == nil ? nil : reference) { InterfaceCombination.current = changed }
+        if let edited, let changed = renamed(edited, like: nil) {
+            audioState.editedInterfaceCombination = changed
+        }
+        if let current, let changed = renamed(current, like: edited == nil ? nil : reference) {
+            InterfaceCombination.current = changed
+        }
         refreshDevices()
     }
 
@@ -502,14 +562,18 @@ extension RouterModel {
     func setInterfaceCombination(_ combination: InterfaceCombination?) {
         InterfaceCombination.current = combination
         if let combination, !combination.members.isEmpty {
-            if let error = combination.apply() { audioState.errorMessage = error }
+            if let error = combination.apply() {
+                audioState.errorMessage = error
+            }
         } else {
             InterfaceCombination.destroyDevice()
         }
         refreshDevices()
         // Inputs that would feed back now (or no longer): the mixes as the engine runs them.
         mixesChanged()
-        if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) { start() }
+        if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {
+            start()
+        }
     }
 
     func deviceListChanged() {
@@ -534,7 +598,9 @@ extension RouterModel {
             }
         }
         // The interface gone: on the fallback (Settings → Audio); back: on it again.
-        if followInterfaceAvailability(before: before) { return }
+        if followInterfaceAvailability(before: before) {
+            return
+        }
         // Interface unplugged → stop cleanly; plugged back in → resume automatically.
         if audioState.isRunning, selectedDevice == nil {
             router.stop()

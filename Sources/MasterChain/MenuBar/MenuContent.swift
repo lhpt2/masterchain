@@ -35,7 +35,7 @@ struct ContentView: View {
 
     private func glassToolbarItem(
         icon: String,
-        title: LocalizedStringKey
+        title: LocalizedStringKey,
     ) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon)
@@ -129,7 +129,7 @@ struct ContentView: View {
                             Text(
                                 model.mixChain(of: mix.id).map {
                                     model.pairLabel($0)
-                                } ?? mix.name
+                                } ?? mix.name,
                             )
 
                             Spacer()
@@ -268,7 +268,7 @@ struct ContentView: View {
                 }
                 Toggle("", isOn: Binding(
                     get: { model.audioState.isRunning || model.audioState.isStarting },
-                    set: { $0 ? model.start() : model.stop() }
+                    set: { $0 ? model.start() : model.stop() },
                 ))
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -292,7 +292,7 @@ struct ContentView: View {
                     } label: {
                         glassToolbarItem(
                             icon: "rectangle.split.3x1",
-                            title: "Overview"
+                            title: "Overview",
                         )
                     }
                     .buttonStyle(.plain)
@@ -304,7 +304,7 @@ struct ContentView: View {
                     } label: {
                         glassToolbarItem(
                             icon: "slider.horizontal.3",
-                            title: "Effects"
+                            title: "Effects",
                         )
                     }
                     .buttonStyle(.plain)
@@ -316,7 +316,7 @@ struct ContentView: View {
                     } label: {
                         glassToolbarItem(
                             icon: "slider.vertical.3",
-                            title: "Mixer"
+                            title: "Mixer",
                         )
                     }
                     .buttonStyle(.plain)
@@ -329,7 +329,7 @@ struct ContentView: View {
                         } label: {
                             glassToolbarItem(
                                 icon: "rectangle.split.3x1",
-                                title: "Racks"
+                                title: "Racks",
                             )
                         }
                         .buttonStyle(.plain)
@@ -345,7 +345,7 @@ struct ContentView: View {
                     } label: {
                         glassToolbarItem(
                             icon: "point.3.connected.trianglepath.dotted",
-                            title: "Graph"
+                            title: "Graph",
                         )
                     }
                     .buttonStyle(.plain)
@@ -357,7 +357,7 @@ struct ContentView: View {
                     } label: {
                         glassToolbarItem(
                             icon: "gearshape",
-                            title: "Setup"
+                            title: "Setup",
                         )
                     }
                     .buttonStyle(.plain)

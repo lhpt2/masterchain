@@ -1,5 +1,5 @@
-import Combine
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -59,28 +59,31 @@ final class RackWindowController: NSObject, NSWindowDelegate {
             guard let self else { return }
             // (The glass and title bar settings are read from the defaults: followed here.)
             _ = (model?.viewState.glassWindows, model?.minimalTitleBars)
-            PairWindowTint.apply(nil, to: self.window, style: .titleBarOnly)
+            PairWindowTint.apply(nil, to: window, style: .titleBarOnly)
             // A source's name, or the mixes its own chain is in, may have changed.
-            if self.sourceChain != nil { self.updateTitle() }
+            if self.sourceChain != nil {
+                updateTitle()
+            }
         }
     }
 
-    func windowWillClose(_ notification: Notification) {
+    func windowWillClose(_: Notification) {
         onClose()
     }
 
     private func updateTitle() {
         guard let model else { return }
-        let title: String
-        if let sourceChain {
-            title = model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "View – \(model.pairLabel($0))") }
+        let title: String = if let sourceChain {
+            model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "View – \(model.pairLabel($0))") }
                 ?? String(localized: "View")
         } else if let pair {
-            title = String(localized: "View – \(model.pairLabel(pair))")
+            String(localized: "View – \(model.pairLabel(pair))")
         } else {
-            title = String(localized: "MasterChain View")
+            String(localized: "MasterChain View")
         }
-        if window.title != title { window.title = title }
+        if window.title != title {
+            window.title = title
+        }
     }
 
     func show(placement: RackPlacement, activate: Bool) {
@@ -139,7 +142,7 @@ private struct RackTitleBarAccessory: View {
             // A column (effects one below the other) or a row (side by side).
             Picker("Layout", selection: Binding(
                 get: { model.singleViews[rackKey]?.isRow == true },
-                set: { row in model.singleViews[rackKey]?.isRow = row }
+                set: { row in model.singleViews[rackKey]?.isRow = row },
             )) {
                 Image(systemName: "rectangle.split.1x2").help(Text("Column: the effects one below the other")).tag(false)
                 Image(systemName: "rectangle.split.3x1").help(Text("Row: the effects side by side")).tag(true)
@@ -157,7 +160,7 @@ private struct RackTitleBarAccessory: View {
             .help("Effects window")
             PlacementPicker(selection: Binding(
                 get: { model.rackPlacement(key: rackKey) },
-                set: { model.setRackPlacement($0, key: rackKey) }
+                set: { model.setRackPlacement($0, key: rackKey) },
             ))
         }
         .padding(.horizontal, 8)

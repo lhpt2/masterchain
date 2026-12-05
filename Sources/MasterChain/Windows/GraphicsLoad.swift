@@ -30,8 +30,12 @@ enum GraphicsLoad {
 
     /// Frames per second for plugin graphics that ask for `requested` (at most as set; reduced:
     /// at most 15).
-    static func frameRate(requested: Int) -> Int { max(1, min(requested, reduced ? min(graphicsRate, 15) : graphicsRate)) }
+    static func frameRate(requested: Int) -> Int {
+        max(1, min(requested, reduced ? min(graphicsRate, 15) : graphicsRate))
+    }
 
     /// Refresh interval of level meters (as set; reduced: at most 10 a second).
-    static var meterInterval: Double { 1.0 / Double(max(1, reduced ? min(meterRate, 10) : meterRate)) }
+    static var meterInterval: Double {
+        1.0 / Double(max(1, reduced ? min(meterRate, 10) : meterRate))
+    }
 }

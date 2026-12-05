@@ -34,7 +34,9 @@ struct DelayCompensationSection: View {
                     }
                 }
             }
-            if interfaces.isEmpty { Text("No interface chosen.").foregroundStyle(.tertiary) }
+            if interfaces.isEmpty {
+                Text("No interface chosen.").foregroundStyle(.tertiary)
+            }
             Toggle("Delay single outputs too (advanced)", isOn: $perOutput)
                 .onChange(of: perOutput) { model.applyOutputDelays() }
                 .help("A delay per output on top of its interface's – e.g. for speakers at different distances.")
@@ -51,7 +53,9 @@ struct DelayCompensationSection: View {
                 Button("Reset") {
                     for interface in interfaces {
                         DelayCompensation.setInterface(interface.uid, 0)
-                        for index in interface.outputs.indices { DelayCompensation.setOutput(interface.uid, index: index, 0) }
+                        for index in interface.outputs.indices {
+                            DelayCompensation.setOutput(interface.uid, index: index, 0)
+                        }
                     }
                     model.applyOutputDelays()
                     model.viewState.fileRevision += 1
@@ -75,18 +79,23 @@ private struct DelayField: View {
         let value = Binding<Double>(
             get: { index.map { DelayCompensation.output(uid, index: $0) } ?? DelayCompensation.interface(uid) },
             set: { ms in
-                if let index { DelayCompensation.setOutput(uid, index: index, ms) } else { DelayCompensation.setInterface(uid, ms) }
+                if let index {
+                    DelayCompensation.setOutput(uid, index: index, ms)
+                } else {
+                    DelayCompensation.setInterface(uid, ms)
+                }
                 model.applyOutputDelays()
                 model.viewState.fileRevision += 1
-            })
+            },
+        )
         LabeledContent(label) {
             HStack(spacing: 4) {
-                TextField("", value: value, format: .number.precision(.fractionLength(0...2)))
+                TextField("", value: value, format: .number.precision(.fractionLength(0 ... 2)))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 70)
                 Text("ms").foregroundStyle(.secondary)
-                Stepper("", value: value, in: 0...DelayCompensation.maxMS, step: 0.5).labelsHidden()
+                Stepper("", value: value, in: 0 ... DelayCompensation.maxMS, step: 0.5).labelsHidden()
             }
         }
         .accessibilityLabel(String(localized: "Delay of \(label)"))

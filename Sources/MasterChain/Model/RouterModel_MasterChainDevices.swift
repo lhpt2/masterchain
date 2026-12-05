@@ -1,12 +1,12 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -17,12 +17,16 @@ extension RouterModel {
     /// selected interface.
     func createMasterChainDevices(quietly: Bool = false) {
         guard let interface = selectedDevice?.uid else {
-            if !quietly { audioState.errorMessage = String(localized: "Please select an output device.") }
+            if !quietly {
+                audioState.errorMessage = String(localized: "Please select an output device.")
+            }
             return
         }
         // The interface behind MasterChain's outputs (their clock interface).
         let hardware = StereoRouter.subDevices(of: interface)?.main ?? interface
-        if let error = MasterChainDevices.create(on: hardware) { audioState.errorMessage = error }
+        if let error = MasterChainDevices.create(on: hardware) {
+            audioState.errorMessage = error
+        }
         refreshDevices()
     }
 
@@ -49,7 +53,9 @@ extension RouterModel {
             audioState.errorMessage = String(localized: "Please select an output device.")
             return
         }
-        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) { audioState.errorMessage = error }
+        if let error = MasterChainDevices.add(on: StereoRouter.subDevices(of: interface)?.main ?? interface) {
+            audioState.errorMessage = error
+        }
         refreshDevices()
     }
 
@@ -66,12 +72,14 @@ extension RouterModel {
     /// Renames a MasterChain device (empty: its default name); the mixes' sources follow.
     func renameMasterChainDevice(_ uid: String, to name: String) {
         let result = MasterChainDevices.rename(uid, to: name)
-        if let error = result.error { audioState.errorMessage = error }
+        if let error = result.error {
+            audioState.errorMessage = error
+        }
         let newName = MasterChainDevices.existing().first { $0.uid == uid }?.name ?? name
         func renamed(_ mix: InputMix) -> InputMix {
             var mix = mix
             for index in mix.sources.indices {
-                if case .device(let deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
+                if case let .device(deviceUID, _) = mix.sources[index].kind, deviceUID == uid {
                     mix.sources[index].kind = .device(uid: uid, name: newName)
                 }
             }

@@ -8,13 +8,11 @@ import PackageDescription
 /// - `basic`: JSFX without their graphics, no Audio Units.
 let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
 let auFiles = ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"]
-let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = {
-    switch edition {
-    case "basic": return (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
-    case "graphics": return (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
-    default: return ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
-    }
-}()
+let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = switch edition {
+case "basic": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
+case "graphics": (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
+default: ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
+}
 
 /// What the Rust foundation's static library needs at link time (a static library carries no
 /// link flags): ysfx is C++, and its SWELL draws with Cocoa.
@@ -32,7 +30,7 @@ let package = Package(
     name: "MasterChain",
     platforms: [
         // Core Audio process taps (CATapDescription) require macOS 14.2.
-        .macOS("14.2")
+        .macOS("14.2"),
     ],
     targets: [
         // The Rust foundation (crate masterchain-ffi, ffi/include/masterchain.h) with the JSFX
@@ -42,14 +40,14 @@ let package = Package(
         .target(
             name: "MasterChainRust",
             path: "Sources/MasterChainRust",
-            linkerSettings: rustLinking
+            linkerSettings: rustLinking,
         ),
         // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
         // File formats the Rust foundation has come from it (REAPER preset libraries so far).
         .target(
             name: "MasterChainCore",
             dependencies: ["MasterChainRust"],
-            path: "Sources/MasterChainCore"
+            path: "Sources/MasterChainCore",
         ),
         .executableTarget(
             name: "MasterChain",
@@ -64,20 +62,20 @@ let package = Package(
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("CoreMIDI"),
-            ]
+            ],
         ),
         .testTarget(
             name: "MasterChainCoreTests",
             dependencies: ["MasterChainCore"],
             path: "Tests/MasterChainCoreTests",
-            linkerSettings: rustLinking
+            linkerSettings: rustLinking,
         ),
         // The Rust foundation against the Swift code it replaces: same input, same output.
         .testTarget(
             name: "RustFoundationTests",
             dependencies: ["MasterChainCore", "MasterChainRust"],
             path: "Tests/RustFoundationTests",
-            linkerSettings: rustLinking
+            linkerSettings: rustLinking,
         ),
-    ]
+    ],
 )

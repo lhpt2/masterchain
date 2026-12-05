@@ -1,5 +1,5 @@
-import Combine
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -13,7 +13,9 @@ struct VerticalSlider: NSViewRepresentable {
     /// For VoiceOver: what it sets.
     var name = ""
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
 
     func makeNSView(context: Context) -> NSSlider {
         let slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound,
@@ -22,7 +24,9 @@ struct VerticalSlider: NSViewRepresentable {
         slider.isContinuous = true
         slider.numberOfTickMarks = tickMarks
         slider.tickMarkPosition = .trailing
-        if !name.isEmpty { slider.setAccessibilityLabel(name) }
+        if !name.isEmpty {
+            slider.setAccessibilityLabel(name)
+        }
         return slider
     }
 
@@ -30,12 +34,16 @@ struct VerticalSlider: NSViewRepresentable {
         context.coordinator.parent = self
         slider.minValue = range.lowerBound
         slider.maxValue = range.upperBound
-        if slider.doubleValue != value { slider.doubleValue = value }
+        if slider.doubleValue != value {
+            slider.doubleValue = value
+        }
     }
 
     final class Coordinator: NSObject {
         var parent: VerticalSlider
-        init(_ parent: VerticalSlider) { self.parent = parent }
+        init(_ parent: VerticalSlider) {
+            self.parent = parent
+        }
 
         @objc func changed(_ sender: NSSlider) {
             parent.value = sender.doubleValue
@@ -51,7 +59,7 @@ struct Knob: View {
     let defaultValue: Double
     var logarithmic = false
     /// For VoiceOver: what it sets, and the value's unit ("dB", "%"; empty: the plain number).
-    var name: Text = Text("Knob")
+    var name: Text = .init("Knob")
     var unit = ""
 
     @State private var dragStart: Double?
@@ -89,7 +97,7 @@ struct Knob: View {
                     // 150 points of vertical drag cover the whole range.
                     value = denormalized(min(max(start - drag.translation.height / 150, 0), 1))
                 }
-                .onEnded { _ in dragStart = nil }
+                .onEnded { _ in dragStart = nil },
         )
         .accessibilityElement()
         .accessibilityLabel(name)
@@ -101,9 +109,9 @@ struct Knob: View {
 
     private var valueText: String {
         switch unit {
-        case "dB": return String(format: "%+.1f dB", value)
-        case "%": return "\(Int(value.rounded())) %"
-        default: return String(format: "%.2f", value)
+        case "dB": String(format: "%+.1f dB", value)
+        case "%": "\(Int(value.rounded())) %"
+        default: String(format: "%.2f", value)
         }
     }
 
@@ -145,10 +153,14 @@ struct HeightResizeBar: View {
                         startHeight = start
                         height = min(max(start + drag.translation.height, range.lowerBound), range.upperBound).rounded()
                     }
-                    .onEnded { _ in startHeight = nil }
+                    .onEnded { _ in startHeight = nil },
             )
             .onHover { inside in
-                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                if inside {
+                    NSCursor.resizeUpDown.push()
+                } else {
+                    NSCursor.pop()
+                }
             }
             .help(Text("Drag to change the height, double-click for the default height"))
     }
@@ -172,20 +184,26 @@ struct ScrollWheelCatcher: NSViewRepresentable {
         override func scrollWheel(with event: NSEvent) {
             var delta = event.scrollingDeltaY
             // A mouse wheel moves in lines: about as far as a short trackpad swipe.
-            if !event.hasPreciseScrollingDeltas { delta *= 8 }
+            if !event.hasPreciseScrollingDeltas {
+                delta *= 8
+            }
             // "Natural scrolling" inverts the sign: up stays up.
-            if event.isDirectionInvertedFromDevice { delta = -delta }
-            if delta != 0 { action(delta) }
+            if event.isDirectionInvertedFromDevice {
+                delta = -delta
+            }
+            if delta != 0 {
+                action(delta)
+            }
         }
     }
 
-    func makeNSView(context: Context) -> CatcherView {
+    func makeNSView(context _: Context) -> CatcherView {
         let view = CatcherView()
         view.action = action
         return view
     }
 
-    func updateNSView(_ view: CatcherView, context: Context) {
+    func updateNSView(_ view: CatcherView, context _: Context) {
         view.action = action
     }
 }

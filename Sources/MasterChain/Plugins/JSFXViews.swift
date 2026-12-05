@@ -16,7 +16,7 @@ struct JSFXPresetsMenu: View {
     var body: some View {
         let presets: (factory: [JSFXPreset], user: [JSFXPreset]) = model.jsfxPresets(slotID)
         return Menu {
-            if presets.factory.isEmpty && presets.user.isEmpty {
+            if presets.factory.isEmpty, presets.user.isEmpty {
                 Text("No presets yet")
             }
             if !presets.user.isEmpty {
@@ -51,13 +51,16 @@ struct JSFXPresetsMenu: View {
             }
             Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
-            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }
+            if compact {
+                Image(systemName: "list.bullet.rectangle")
+            } else {
+                Text("Plugin presets")
+            }
         }
         .fixedSize()
         .help("Presets")
     }
 }
-
 
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
@@ -81,23 +84,23 @@ struct JSFXEditor: View {
                 JSFXLoadErrorNote(error: error)
             } else if let info = model.jsfxInfo(slotID) {
                 #if JSFX_GRAPHICS
-                let hasSliders = info.sliders.contains(where: \.isVisible)
-                if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    let shown = hasSliders ? mode : .interface
-                    if shown.showsInterface {
-                        JSFXGraphicsPanel(renderer: renderer,
-                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both && !controlsCollapsed ? 0.6 : 1))
-                    }
-                    if shown == .controls {
+                    let hasSliders = info.sliders.contains(where: \.isVisible)
+                    if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
+                        let shown = hasSliders ? mode : .interface
+                        if shown.showsInterface {
+                            JSFXGraphicsPanel(renderer: renderer,
+                                              maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both && !controlsCollapsed ? 0.6 : 1))
+                        }
+                        if shown == .controls {
+                            sliders(info)
+                        } else if shown == .both {
+                            CollapsibleControls { sliders(info) }
+                        }
+                    } else {
                         sliders(info)
-                    } else if shown == .both {
-                        CollapsibleControls { sliders(info) }
                     }
-                } else {
-                    sliders(info)
-                }
                 #else
-                sliders(info)
+                    sliders(info)
                 #endif
             }
         }
@@ -119,11 +122,11 @@ struct JSFXEditor: View {
                     ABButton(slotID: slotID)
                     JSFXPresetsMenu(slotID: slotID, pair: pair)
                     #if JSFX_GRAPHICS
-                    if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
-                        PluginDetailModePicker(mode: $mode)
-                    }
+                        if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
+                            PluginDetailModePicker(mode: $mode)
+                        }
                     #else
-                    let _ = info
+                        let _ = info
                     #endif
                 }
                 if model.jsfxInfo(slotID)?.hasGraphics == true {
@@ -195,7 +198,7 @@ struct JSFXSliderControls: View {
             if !slider.choices.isEmpty {
                 Picker("", selection: Binding(
                     get: { Int(value.rounded()) },
-                    set: { set(Double($0)) }
+                    set: { set(Double($0)) },
                 )) {
                     ForEach(Array(slider.choices.enumerated()), id: \.offset) { i, name in
                         Text(name).tag(Int(slider.min) + i)
@@ -204,7 +207,7 @@ struct JSFXSliderControls: View {
                 .labelsHidden()
             } else if slider.min != slider.max {
                 Slider(value: Binding(get: { value }, set: set),
-                       in: Swift.min(slider.min, slider.max)...Swift.max(slider.min, slider.max))
+                       in: Swift.min(slider.min, slider.max) ... Swift.max(slider.min, slider.max))
                     .accessibilityLabel(Text(verbatim: slider.name))
                     .accessibilityValue(Text(format(value, step: slider.step)))
                 Text(format(value, step: slider.step))

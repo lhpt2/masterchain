@@ -37,7 +37,9 @@ final class RemoteControl {
     /// Whether OSC listens (false: the port couldn't be opened).
     private(set) var oscRunning = false
 
-    static var bindingsURL: URL { AppFolders.base.appendingPathComponent("MIDI controls.cson") }
+    static var bindingsURL: URL {
+        AppFolders.base.appendingPathComponent("MIDI controls.cson")
+    }
 
     init(model: RouterModel) {
         self.model = model
@@ -56,7 +58,9 @@ final class RemoteControl {
         let path = defaults.string(forKey: Keys.oscPatternFile) ?? ""
         let config = path.isEmpty ? nil : try? String(contentsOfFile: path, encoding: .utf8)
         control = config.map { mc_control_new($0) } ?? mc_control_new(nil)
-        if let text = try? String(contentsOf: Self.bindingsURL, encoding: .utf8) { mc_control_set_bindings(control, text) }
+        if let text = try? String(contentsOf: Self.bindingsURL, encoding: .utf8) {
+            mc_control_set_bindings(control, text)
+        }
         if oscOn {
             let port = UInt16(clamping: defaults.object(forKey: Keys.oscPort) as? Int ?? 8000)
             let sendPort = UInt16(clamping: defaults.object(forKey: Keys.oscSendPort) as? Int ?? 9000)
@@ -77,7 +81,9 @@ final class RemoteControl {
                 model?.audioState.errorMessage = String(localized: "OSC couldn't listen on port \(Int(port)) – another program may use it.")
             }
         }
-        if midiOn { startMIDI() }
+        if midiOn {
+            startMIDI()
+        }
         sendAll = true
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sendFeedback() }
@@ -88,7 +94,9 @@ final class RemoteControl {
         timer?.invalidate()
         timer = nil
         stopMIDI()
-        if let control { mc_control_free(control) }
+        if let control {
+            mc_control_free(control)
+        }
         control = nil
         oscRunning = false
         learning = nil
@@ -109,8 +117,10 @@ final class RemoteControl {
                     return
                 }
                 let c = try decoder.container(keyedBy: Keys.self)
-                if let n = try c.decodeIfPresent(Int.self, forKey: .track) { self = .track(n); return }
-                self = .output(try c.decode(Int.self, forKey: .output))
+                if let n = try c.decodeIfPresent(Int.self, forKey: .track) {
+                    self = .track(n); return
+                }
+                self = try .output(c.decode(Int.self, forKey: .output))
             }
         }
 
@@ -140,8 +150,8 @@ final class RemoteControl {
     private func strip(_ target: Command.Target) -> Strip? {
         switch target {
         case .master: return .output(0)
-        case .output(let n): return n >= 1 && n <= (model?.pairCount ?? 0) ? .output(n - 1) : nil
-        case .track(let n):
+        case let .output(n): return n >= 1 && n <= (model?.pairCount ?? 0) ? .output(n - 1) : nil
+        case let .track(n):
             refreshTracks()
             guard n >= 1, n <= tracks.count else { return nil }
             let t = tracks[n - 1]
@@ -164,11 +174,11 @@ final class RemoteControl {
     private func chainIndex(_ strip: Strip) -> Int? {
         guard let model else { return nil }
         switch strip {
-        case .mix(let id): return model.mixChain(of: id)
-        case .source(let id, let mix):
+        case let .mix(id): return model.mixChain(of: id)
+        case let .source(id, mix):
             guard let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) else { return nil }
             return model.sourceChain(of: source)
-        case .output(let pair): return pair
+        case let .output(pair): return pair
         }
     }
 
@@ -180,40 +190,48 @@ final class RemoteControl {
         case "volume":
             guard let target else { return }
             switch target {
-            case .mix(let id):
+            case let .mix(id):
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: InputMix.volumeRange) }
-                if let db { model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) } }
-            case .source(let id, let mix):
+                if let db {
+                    model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
+                }
+            case let .source(id, mix):
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: MixSource.gainRange) }
-                if let db { model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) } }
-            case .output(let pair):
+                if let db {
+                    model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
+                }
+            case let .output(pair):
                 // the slider's position; from dB: its gain is the position squared
                 let level = command.position ?? command.db.map { sqrt(pow(10, $0 / 20)) }
-                if let level { model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) } }
+                if let level {
+                    model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
+                }
             }
         case "pan":
             guard let target, let pan = command.pan else { return }
             switch target {
-            case .mix(let id): model.updateMix(id) { $0.pan = pan }
-            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.pan = pan }
+            case let .mix(id): model.updateMix(id) { $0.pan = pan }
+            case let .source(id, mix): model.updateSource(id, in: mix) { $0.pan = pan }
             case .output: break
             }
         case "mute":
             guard let target else { return }
             switch target {
-            case .mix(let id): model.updateMix(id) { $0.muted = command.on ?? !$0.muted }
-            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.muted = command.on ?? !$0.muted }
-            case .output(let pair): model.updateVolume(for: pair) { $0.muted = command.on ?? !$0.muted }
+            case let .mix(id): model.updateMix(id) { $0.muted = command.on ?? !$0.muted }
+            case let .source(id, mix): model.updateSource(id, in: mix) { $0.muted = command.on ?? !$0.muted }
+            case let .output(pair): model.updateVolume(for: pair) { $0.muted = command.on ?? !$0.muted }
             }
         case "solo":
             guard let target else { return }
             switch target {
-            case .mix(let id): model.updateMix(id) { $0.solo = command.on ?? !$0.solo }
-            case .source(let id, let mix): model.updateSource(id, in: mix) { $0.solo = command.on ?? !$0.solo }
+            case let .mix(id): model.updateMix(id) { $0.solo = command.on ?? !$0.solo }
+            case let .source(id, mix): model.updateSource(id, in: mix) { $0.solo = command.on ?? !$0.solo }
             case .output: break
             }
         case "rename":
-            if case .mix(let id) = target, let name = command.name, !name.isEmpty { model.updateMix(id) { $0.name = name } }
+            if case let .mix(id) = target, let name = command.name, !name.isEmpty {
+                model.updateMix(id) { $0.name = name }
+            }
         case "fxBypass", "fxWet", "fxParam", "fxPreset", "fxPresetStep", "fxWindow":
             guard let target, let index = chainIndex(target), let fx = command.fx else { return }
             let chain = model.chain(for: index)
@@ -246,10 +264,10 @@ final class RemoteControl {
             return presets.factory + presets.user
         case .jsfx:
             #if JSFX
-            let presets = model.jsfxPresets(slot.id)
-            return presets.factory + presets.user
+                let presets = model.jsfxPresets(slot.id)
+                return presets.factory + presets.user
             #else
-            return []
+                return []
             #endif
         case .audioUnit, .clap:
             return []
@@ -259,10 +277,10 @@ final class RemoteControl {
     private func apply(_ preset: JSFXPreset, to slot: EffectSlot, chain: Int) {
         guard let model else { return }
         switch slot.kind {
-        case .eq(let profileID): model.applyEQPreset(preset, to: profileID)
+        case let .eq(profileID): model.applyEQPreset(preset, to: profileID)
         case .jsfx:
             #if JSFX
-            model.applyJSFXPreset(preset, slot: slot.id, in: chain)
+                model.applyJSFXPreset(preset, slot: slot.id, in: chain)
             #endif
         case .audioUnit, .clap: break
         }
@@ -274,7 +292,9 @@ final class RemoteControl {
         case "fxBypass":
             model.updateSlot(slot.id, in: chain) { $0.bypassed = command.bypassed ?? !$0.bypassed }
         case "fxWet":
-            if let wet = command.wet { model.setWet(wet, slot: slot.id, in: chain) }
+            if let wet = command.wet {
+                model.setWet(wet, slot: slot.id, in: chain)
+            }
         case "fxParam":
             guard let param = command.param, let position = command.position, param >= 1 else { return }
             setParameter(param, to: min(max(position, 0), 1), slot: slot, chain: chain)
@@ -288,7 +308,9 @@ final class RemoteControl {
             presetSteps[slot.id] = next
             apply(list[next], to: slot, chain: chain)
         case "fxWindow":
-            if command.open ?? true { model.openEffect(slot.id, in: chain) }
+            if command.open ?? true {
+                model.openEffect(slot.id, in: chain)
+            }
         default:
             break
         }
@@ -300,9 +322,9 @@ final class RemoteControl {
     private func setParameter(_ param: Int, to position: Double, slot: EffectSlot, chain: Int) {
         guard let model else { return }
         switch slot.kind {
-        case .eq(let profileID):
+        case let .eq(profileID):
             let index = param - 1
-            let range: ClosedRange<Double> = index < 10 ? GraphicEQ.gainRange : index < 20 ? 0.3...8 : -24...12
+            let range: ClosedRange<Double> = index < 10 ? GraphicEQ.gainRange : index < 20 ? 0.3 ... 8 : -24 ... 12
             guard index <= 20 else { return }
             let value = range.lowerBound + position * (range.upperBound - range.lowerBound)
             model.updateEQProfile(profileID) { EQPresetSliders.apply([index: value], to: &$0) }
@@ -310,22 +332,26 @@ final class RemoteControl {
             guard let sliders = model.jsfxInfo(slot.id)?.sliders.sorted(by: { $0.index < $1.index }), param <= sliders.count else { return }
             let slider = sliders[param - 1]
             var value = slider.min + position * (slider.max - slider.min)
-            if slider.step > 0 { value = (value / slider.step).rounded() * slider.step }
+            if slider.step > 0 {
+                value = (value / slider.step).rounded() * slider.step
+            }
             model.setJSFXSlider(slider.index, to: value, slot: slot.id, in: chain)
         case .audioUnit:
             #if AUDIO_UNITS
-            guard let node = model.effectState.effectNodes[slot.id] as? AUNode,
-                  let parameters = node.unit.parameterTree?.allParameters, param <= parameters.count else { return }
-            let p = parameters[param - 1]
-            p.value = p.minValue + Float(position) * (p.maxValue - p.minValue)
+                guard let node = model.effectState.effectNodes[slot.id] as? AUNode,
+                      let parameters = node.unit.parameterTree?.allParameters, param <= parameters.count else { return }
+                let p = parameters[param - 1]
+                p.value = p.minValue + Float(position) * (p.maxValue - p.minValue)
             #endif
         case .clap:
             #if CLAP
-            guard let node = model.clapNode(slot.id), param <= node.params.count else { return }
-            let p = node.params[param - 1]
-            var value = p.min + position * (p.max - p.min)
-            if p.stepped { value = value.rounded() }
-            model.setCLAPParam(p.id, to: value, slot: slot.id)
+                guard let node = model.clapNode(slot.id), param <= node.params.count else { return }
+                let p = node.params[param - 1]
+                var value = p.min + position * (p.max - p.min)
+                if p.stepped {
+                    value = value.rounded()
+                }
+                model.setCLAPParam(p.id, to: value, slot: slot.id)
             #endif
         }
     }
@@ -347,6 +373,7 @@ final class RemoteControl {
             var vuRight: Double = 0
             var fx: [Fx] = []
         }
+
         var tracks: [Strip]
         var outputs: [Strip]
         var chainBypassed: [Bool]
@@ -402,7 +429,7 @@ final class RemoteControl {
         }
         let volumes = model.pairVolumes
         let channels = model.router.takeChannelMeters(reader: .remote)
-        let outputs: [State.Strip] = (0..<model.pairCount).map { pair in
+        let outputs: [State.Strip] = (0 ..< model.pairCount).map { pair in
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
             let strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
@@ -411,13 +438,12 @@ final class RemoteControl {
             let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
-        return State(tracks: strips, outputs: outputs, chainBypassed: (0..<model.pairCount).map { model.isChainBypassed($0) },
+        return State(tracks: strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
                      safetyMuted: model.safetyMute)
     }
 
     private func sendFeedback() {
-        guard let control, let state = state(), let json = try? JSONEncoder().encode(state) else { return }
-        guard let lines = rustString(mc_control_feedback(control, String(decoding: json, as: UTF8.self), sendAll)) else { return }
+        guard let control, let state = state(), let json = try? JSONEncoder().encode(state), let lines = rustString(mc_control_feedback(control, String(decoding: json, as: UTF8.self), sendAll)) else { return }
         sendAll = false
         for line in lines.split(separator: "\n") {
             let bytes = line.split(separator: " ").compactMap { UInt8($0, radix: 16) }
@@ -430,7 +456,7 @@ final class RemoteControl {
     /// The MIDI sources and destinations by name.
     static func midiEndpoints(inputs: Bool) -> [String] {
         let count = inputs ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
-        return (0..<count).compactMap { i in
+        return (0 ..< count).compactMap { i in
             let endpoint = inputs ? MIDIGetSource(i) : MIDIGetDestination(i)
             var name: Unmanaged<CFString>?
             guard MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr, let name else { return nil }
@@ -440,11 +466,14 @@ final class RemoteControl {
 
     private static func endpoint(named name: String, inputs: Bool) -> MIDIEndpointRef? {
         let count = inputs ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations()
-        for i in 0..<count {
+        for i in 0 ..< count {
             let endpoint = inputs ? MIDIGetSource(i) : MIDIGetDestination(i)
             var value: Unmanaged<CFString>?
             if MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &value) == noErr,
-               let value, (value.takeRetainedValue() as String) == name { return endpoint }
+               let value, (value.takeRetainedValue() as String) == name
+            {
+                return endpoint
+            }
         }
         return nil
     }
@@ -460,9 +489,9 @@ final class RemoteControl {
                 let count = Int(packet.pointee.wordCount)
                 withUnsafeBytes(of: packet.pointee.words) { raw in
                     let words = raw.bindMemory(to: UInt32.self)
-                    for i in 0..<min(count, words.count) where words[i] >> 28 == 0x2 {
+                    for i in 0 ..< min(count, words.count) where words[i] >> 28 == 0x2 {
                         let w = words[i]
-                        messages.append([UInt8((w >> 16) & 0xff), UInt8((w >> 8) & 0x7f), UInt8(w & 0x7f)])
+                        messages.append([UInt8((w >> 16) & 0xFF), UInt8((w >> 8) & 0x7F), UInt8(w & 0x7F)])
                     }
                 }
             }
@@ -471,7 +500,9 @@ final class RemoteControl {
                 MainActor.assumeIsolated {
                     guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
                     let remote = Unmanaged<RemoteControl>.fromOpaque(pointer).takeUnretainedValue()
-                    for message in messages { remote.midiIn(message) }
+                    for message in messages {
+                        remote.midiIn(message)
+                    }
                 }
             }
         }
@@ -480,7 +511,7 @@ final class RemoteControl {
         // the chosen input, or all of them
         let chosen = UserDefaults.standard.string(forKey: Keys.midiInput) ?? ""
         let chosenSource = chosen.isEmpty ? nil : Self.endpoint(named: chosen, inputs: true)
-        for i in 0..<MIDIGetNumberOfSources() {
+        for i in 0 ..< MIDIGetNumberOfSources() {
             let source = MIDIGetSource(i)
             if chosen.isEmpty || chosenSource == source {
                 MIDIPortConnectSource(midiIn, source, nil)
@@ -490,9 +521,15 @@ final class RemoteControl {
     }
 
     private func stopMIDI() {
-        if midiIn != 0 { MIDIPortDispose(midiIn) }
-        if midiOut != 0 { MIDIPortDispose(midiOut) }
-        if midiClient != 0 { MIDIClientDispose(midiClient) }
+        if midiIn != 0 {
+            MIDIPortDispose(midiIn)
+        }
+        if midiOut != 0 {
+            MIDIPortDispose(midiOut)
+        }
+        if midiClient != 0 {
+            MIDIClientDispose(midiClient)
+        }
         midiIn = 0
         midiOut = 0
         midiClient = 0
@@ -500,8 +537,7 @@ final class RemoteControl {
     }
 
     private func midiIn(_ bytes: [UInt8]) {
-        guard let control else { return }
-        guard let text = rustString(bytes.withUnsafeBufferPointer({ mc_control_midi_in(control, $0.baseAddress, $0.count) })) else { return }
+        guard let control, let text = rustString(bytes.withUnsafeBufferPointer { mc_control_midi_in(control, $0.baseAddress, $0.count) }) else { return }
         if text.contains("\"learned\"") {
             learning = nil
             model?.viewState.midiLearning = nil
@@ -549,7 +585,7 @@ final class RemoteControl {
 
     /// The MIDI controls learned onto an address, as people read them ("CC 7 (channel 1)").
     func learnedControls(for address: String) -> [String] {
-        learnedControls().filter { $0.address == address }.map { $0.title }
+        learnedControls().filter { $0.address == address }.map(\.title)
     }
 
     /// Forgets every MIDI control learned onto an address.
@@ -608,7 +644,7 @@ final class RemoteControl {
             }
         }
         out.append((String(localized: "Master – volume"), "/master/volume"))
-        for pair in 0..<model.pairCount {
+        for pair in 0 ..< model.pairCount {
             let label = model.pairLabel(pair)
             out.append(("\(label) – volume", "/masterchain/output/\(pair + 1)/volume"))
             out.append(("\(label) – mute", "/masterchain/output/\(pair + 1)/mute/toggle"))

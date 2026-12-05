@@ -1,17 +1,17 @@
 import AppKit
 import Carbon.HIToolbox
-#if AUDIO_UNITS
-@preconcurrency import AudioToolbox
-import AVFoundation
-#endif
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+#if AUDIO_UNITS
+    @preconcurrency import AudioToolbox
+    import AVFoundation
+#endif
 
 /// How the menu shows each pair's effects.
 enum MenuEffectsMode: String, CaseIterable, Identifiable {
@@ -22,7 +22,9 @@ enum MenuEffectsMode: String, CaseIterable, Identifiable {
     /// One effect at a time (with its graphics), switchable with ‹ ›.
     case single
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var label: LocalizedStringKey {
         switch self {
@@ -31,6 +33,7 @@ enum MenuEffectsMode: String, CaseIterable, Identifiable {
         case .single: "One plugin"
         }
     }
+
     var symbol: String {
         switch self {
         case .compact: "text.justify.left"
@@ -42,8 +45,8 @@ enum MenuEffectsMode: String, CaseIterable, Identifiable {
 
 @MainActor
 final class RouterModel {
-    // The observed state, by subject (the properties below hand it on): kept out of this class,
-    // so looking up its members doesn't expand the observation macros of all of them.
+    /// The observed state, by subject (the properties below hand it on): kept out of this class,
+    /// so looking up its members doesn't expand the observation macros of all of them.
     /// The interface, routing, volumes, colors and audio settings.
     let audioState = AudioState()
     /// The effect chains, plugins and their states.
@@ -57,7 +60,9 @@ final class RouterModel {
     /// whatever device it plays to.
     static let captureAllDevices = "*all*"
 
-    var capturesAllDevices: Bool { captureUID == Self.captureAllDevices }
+    var capturesAllDevices: Bool {
+        captureUID == Self.captureAllDevices
+    }
 
     /// The device being captured, if one is chosen and present.
     var captureDevice: OutputDevice? {
@@ -65,14 +70,15 @@ final class RouterModel {
     }
 
     /// What is captured now, to compare (`audioState.capturing`).
-    var captureKey: String? { capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid }
+    var captureKey: String? {
+        capturesAllDevices ? Self.captureAllDevices : captureDevice?.uid
+    }
 
     /// Name of the system output (System Settings → Sound), for menus.
     /// The system output's name (as last read: the menu doesn't ask Core Audio while drawn).
     var systemOutputName: String? {
         audioState.systemOutputUID.flatMap { uid in audioState.devices.first { $0.uid == uid }?.name }
     }
-
 
     /// Input channels that would feed MasterChain back into itself: a loopback device's
     /// inputs while MasterChain plays on that device too. Worked out when the mixes or the
@@ -84,9 +90,9 @@ final class RouterModel {
     /// Whether a source takes one of these input channels.
     static func source(_ kind: MixSource.Kind, uses channels: Set<Int>) -> Bool {
         switch kind {
-        case .input(let channel): return channels.contains(channel)
-        case .inputPair(let first): return channels.contains(first) || channels.contains(first + 1)
-        default: return false
+        case let .input(channel): channels.contains(channel)
+        case let .inputPair(first): channels.contains(first) || channels.contains(first + 1)
+        default: false
         }
     }
 
@@ -116,7 +122,7 @@ final class RouterModel {
     /// The output pairs in a safety mute mask.
     func safetyMutedPairs(_ mask: UInt64? = nil) -> [Int] {
         let mask = mask ?? audioState.safetyMuted
-        return (0..<min(pairCount, 64)).filter { mask & (1 << UInt64($0)) != 0 }
+        return (0 ..< min(pairCount, 64)).filter { mask & (1 << UInt64($0)) != 0 }
     }
 
     /// Lets output pairs play again after the safety mute (all of them: nil).
@@ -129,19 +135,26 @@ final class RouterModel {
     /// The sources' input gains (linear, negative for an inverted polarity) to the engine.
     func pushSourceInputGains() {
         var gains = sourceInputGains.mapValues { Float(pow(10, $0 / 20)) }
-        for key in invertedSources { gains[key] = -(gains[key] ?? 1) }
+        for key in invertedSources {
+            gains[key] = -(gains[key] ?? 1)
+        }
         router.setSourceInputGains(gains)
     }
 
     /// The pairs in mono as a bit mask (pairs from 64 on can't be).
     static func monoMask(_ volumes: [PairVolume]) -> UInt64 {
         var mask: UInt64 = 0
-        for (pair, volume) in volumes.prefix(64).enumerated() where volume.mono { mask |= 1 << UInt64(pair) }
+        for (pair, volume) in volumes.prefix(64).enumerated() where volume.mono {
+            mask |= 1 << UInt64(pair)
+        }
         return mask
     }
-    static let sourceInputGainRange: ClosedRange<Double> = -24...24
 
-    func sourceInputGain(_ chainKey: String) -> Double { sourceInputGains[chainKey] ?? 0 }
+    static let sourceInputGainRange: ClosedRange<Double> = -24 ... 24
+
+    func sourceInputGain(_ chainKey: String) -> Double {
+        sourceInputGains[chainKey] ?? 0
+    }
 
     func setSourceInputGain(_ db: Double, for chainKey: String) {
         let db = min(max(db, Self.sourceInputGainRange.lowerBound), Self.sourceInputGainRange.upperBound)
@@ -158,7 +171,9 @@ final class RouterModel {
 
     /// The sources of all mixes with their chains, each chain once (the engine's order; their
     /// chains are `sourceChain(index)`).
-    var mixSources: [InputMixStorage.Source] { InputMixStorage.sources(engineMixes) }
+    var mixSources: [InputMixStorage.Source] {
+        InputMixStorage.sources(engineMixes)
+    }
 
     /// The mixes saved a moment after a run of changes.
     let mixesSave = Debouncer(delay: 0.5)
@@ -201,7 +216,11 @@ final class RouterModel {
     /// – unless `whenAbsent` (the scene names).
     func store(_ value: Any?, _ key: String, whenAbsent: Bool = false) {
         guard !selectedUID.isEmpty, whenAbsent || selectedDevice != nil else { return }
-        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+        if let value {
+            defaults.set(value, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     let router = StereoRouter()
@@ -237,8 +256,6 @@ final class RouterModel {
         pluginMinimalTitleBars[slotID] = on == minimalTitleBars ? nil : on
     }
 
-
-
     /// Set while the app quits, so closing windows then isn't remembered as "closed".
     var isTerminating = false
     /// Receives `masterchain://` commands (command-line tool, Shortcuts, …).
@@ -249,21 +266,21 @@ final class RouterModel {
     var undoHistory: UndoHistory?
     var terminationObserver: NSObjectProtocol?
 
-    /// Open rack windows by key.
+    // Open rack windows by key.
     #if !MINIMAL
 
     #endif
 
     #if JSFX_GRAPHICS
-    /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
-    var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
-    /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
-    var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+        /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
+        var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
+        /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
+        var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
     #endif
 
     #if AUDIO_UNITS
-    /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
-    @ObservationIgnored let auInterfaces = AUInterfaces()
+        /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
+        @ObservationIgnored let auInterfaces = AUInterfaces()
     #endif
     let defaults = UserDefaults.standard
 
@@ -281,7 +298,8 @@ final class RouterModel {
         viewState.openWindowStates = Self.loadOpenWindowStates(defaults)
         effectState.startupChains = defaults.dictionary(forKey: Keys.startupChains) as? [String: String] ?? [:]
         if let data = defaults.data(forKey: Keys.loadedChains),
-           let saved = try? JSONDecoder().decode([String: LoadedChain].self, from: data) {
+           let saved = try? JSONDecoder().decode([String: LoadedChain].self, from: data)
+        {
             effectState.loadedChains = saved
         }
         audioState.pairColors = defaults.dictionary(forKey: Keys.pairColors) as? [String: String] ?? [:]
@@ -310,14 +328,18 @@ final class RouterModel {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let took = Date().timeIntervalSince(began)
-                    if took > 0.2 { Log.audio.note("Core Audio answered after %.0f ms (off the main thread)", took * 1000) }
+                    if took > 0.2 {
+                        Log.audio.note("Core Audio answered after %.0f ms (off the main thread)", took * 1000)
+                    }
                     self?.finishLaunch()
                 }
             }
         }
     }
 
-    var selectedDevice: OutputDevice? { audioState.devices.first { $0.uid == selectedUID } }
+    var selectedDevice: OutputDevice? {
+        audioState.devices.first { $0.uid == selectedUID }
+    }
 
     func source(for channel: Int) -> ChannelSource {
         channel < routes.count ? routes[channel] : .off
@@ -327,17 +349,27 @@ final class RouterModel {
         ensureRoutes()
         guard channel < routes.count else { return }
         routes[channel] = source
-        if source.inputIndex != nil { checkInputAccess() }
+        if source.inputIndex != nil {
+            checkInputAccess()
+        }
     }
 
     /// Names of the selected device's input channels (routes can play one of them, mono).
-    var inputNames: [String] { selectedDevice?.inputNames ?? [] }
+    var inputNames: [String] {
+        selectedDevice?.inputNames ?? []
+    }
 
     /// Makes sure there is a routing and a volume entry for every output of the device.
     func ensureRoutes() {
-        if routes.count != channelCount { loadRoutes() }
-        if pairVolumes.count != pairCount { loadVolumes() }
-        if pairEffects.count != pairCount { loadEffects() }
+        if routes.count != channelCount {
+            loadRoutes()
+        }
+        if pairVolumes.count != pairCount {
+            loadVolumes()
+        }
+        if pairEffects.count != pairCount {
+            loadEffects()
+        }
     }
 
     // MARK: Input mixes
@@ -366,8 +398,8 @@ final class RouterModel {
 
         var text: String {
             switch self {
-            case .source(let mix, let source): return "masterchain-source:\(mix.uuidString):\(source.uuidString)"
-            case .app(let bundleID, let name): return "masterchain-app:\(bundleID):\(name)"
+            case let .source(mix, source): "masterchain-source:\(mix.uuidString):\(source.uuidString)"
+            case let .app(bundleID, name): "masterchain-app:\(bundleID):\(name)"
             }
         }
 
@@ -400,10 +432,10 @@ final class RouterModel {
 
     static let diagnosisMix = UUID()
 
-    static let stripWidthRange: ClosedRange<CGFloat> = 80...420
+    static let stripWidthRange: ClosedRange<CGFloat> = 80 ... 420
 
     static let defaultMixerFaderShare = 0.6
-    static let mixerFaderShareRange: ClosedRange<Double> = 0.25...0.85
+    static let mixerFaderShareRange: ClosedRange<Double> = 0.25 ... 0.85
     /// The height handle, pan, mute/solo and the value above and below the fader itself.
     static let faderControlsHeight: CGFloat = 68
 
@@ -424,14 +456,12 @@ final class RouterModel {
 
     let settingsWindow = SettingsWindow()
 
-
-
     #if JSFX
 
     #endif
 
-    /// The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
-    /// or `nil` if the slot has no loaded plugin with graphics.
+    // The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
+    // or `nil` if the slot has no loaded plugin with graphics.
     #if JSFX_GRAPHICS
     #endif
 
@@ -440,25 +470,26 @@ final class RouterModel {
 
     var jsfxStateTimer: Timer?
 
-    /// Returns a running node for a JSFX slot: the existing one if file and sample rate still
-    /// match, otherwise a freshly loaded one. Records load errors.
+    // Returns a running node for a JSFX slot: the existing one if file and sample rate still
+    // match, otherwise a freshly loaded one. Records load errors.
     #if JSFX
     #endif
 
     #if AUDIO_UNITS
-    // MARK: Audio Units
 
-    /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
-    /// More folders with Audio Units (AUv2 `.component` bundles), besides the ones macOS knows:
-    /// registered for MasterChain while it runs (see `AUFolders`).
-    var auFolders: [String] {
-        get { effectState.auFolders }
-        set {
-            effectState.auFolders = newValue
-            defaults.set(effectState.auFolders, forKey: Keys.auFolders)
-            effectState.extraAudioUnits = AUFolders.register(effectState.auFolders)
+        // MARK: Audio Units
+
+        /// ~/Library/Audio/Plug-Ins/Components, where AUv2 plugins are installed for this user.
+        /// More folders with Audio Units (AUv2 `.component` bundles), besides the ones macOS knows:
+        /// registered for MasterChain while it runs (see `AUFolders`).
+        var auFolders: [String] {
+            get { effectState.auFolders }
+            set {
+                effectState.auFolders = newValue
+                defaults.set(effectState.auFolders, forKey: Keys.auFolders)
+                effectState.extraAudioUnits = AUFolders.register(effectState.auFolders)
+            }
         }
-    }
 
     #endif
 
@@ -479,7 +510,6 @@ final class RouterModel {
     var pendingStart: DispatchWorkItem?
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
-
 }
 
 /// Views follow the model: its properties read the observed state objects.

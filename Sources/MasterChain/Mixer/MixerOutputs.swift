@@ -20,7 +20,8 @@ struct OutputsGroup: View {
         .background(shape.fill(model.viewState.glassWindows ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(Color.secondary.opacity(0.12))))
         .overlay(shape.strokeBorder(
             LinearGradient(colors: [Color.primary.opacity(0.35), Color.primary.opacity(0.12)], startPoint: .top, endPoint: .bottom),
-            lineWidth: 1.5))
+            lineWidth: 1.5,
+        ))
         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         // Its label in the frame's top edge, like a section of a desk (the strips keep the
         // mixes' height, so the faders line up).
@@ -46,7 +47,7 @@ struct OutputStrip: View {
     let pair: Int
 
     /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
-    private static let range: ClosedRange<Double> = -60...0
+    private static let range: ClosedRange<Double> = -60 ... 0
 
     /// A stable ID for the strip's plugin views.
     private var stripID: UUID {
@@ -81,7 +82,8 @@ struct OutputStrip: View {
                         rackHelp: Text("The outputs' effect chain in a window of its own (a column or a row)"),
                         editorHelp: Text("The outputs' effect chain, in the effects window"),
                         onRack: { model.showRack(pair: pair) },
-                        onEditor: { model.showEffectsEditor(pair: pair) }) {
+                        onEditor: { model.showEffectsEditor(pair: pair) })
+            {
                 EmptyView()
             }
 
@@ -119,7 +121,8 @@ struct OutputStrip: View {
                 VerticalFader(db: volumeDB, range: Self.range,
                               help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
                               name: model.outputPairTitle(pair),
-                              retroAccent: model.pairColor(pair) ?? .red) { db in
+                              retroAccent: model.pairColor(pair) ?? .red)
+                { db in
                     let new = level(db)
                     model.updateVolume(for: pair) { $0.level = new }
                 }
@@ -128,15 +131,15 @@ struct OutputStrip: View {
                     let levels = model.outputMeters(pair)
                     let rms = model.outputRMS(pair)
                     VStack(spacing: 2) {
-                    PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
-                    HStack(spacing: 2) {
-                        VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                        VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                        if model.mixerState.mixerShowsLoudness {
-                            let loudness = model.router.pairLoudness(pair)
-                            LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                        PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
+                        HStack(spacing: 2) {
+                            VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                            VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                            if model.mixerState.mixerShowsLoudness {
+                                let loudness = model.router.pairLoudness(pair)
+                                LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                            }
                         }
-                    }
                     }
                 }
                 .frame(minHeight: 120)
@@ -148,7 +151,8 @@ struct OutputStrip: View {
             // latency to these outputs.
             HStack(spacing: 4) {
                 Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
-                                     set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } })) {
+                                     set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } }))
+                {
                     Text("Volume keys").font(.caption).lineLimit(1)
                 }
                 .toggleStyle(.checkbox)
@@ -185,7 +189,11 @@ struct PairSourcesMenu: View {
                         }
                     }
                 } label: {
-                    if on { Label(model.mixName(index), systemImage: "checkmark") } else { Text(model.mixName(index)) }
+                    if on {
+                        Label(model.mixName(index), systemImage: "checkmark")
+                    } else {
+                        Text(model.mixName(index))
+                    }
                 }
             }
         } label: {

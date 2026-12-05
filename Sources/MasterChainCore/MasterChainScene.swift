@@ -113,14 +113,30 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var savedParts: Set<ScenePart> {
         // (scenes of earlier versions: all parts they had; the launch choice is newer)
         var saved = parts.map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(ScenePart.allCases).subtracting([.launch])
-        if mixer == nil { saved.remove(.mixer) }
-        if capture == nil { saved.remove(.capture) }
-        if display == nil { saved.remove(.display) }
-        if overview == nil { saved.remove(.overview) }
-        if channelNames == nil { saved.remove(.channelNames) }
-        if allSettings == nil { saved.remove(.settings) }
-        if launch == nil { saved.remove(.launch) }
-        if racks == nil && !chains.contains(where: { $0.slots.contains { $0.window != nil } }) { saved.remove(.windows) }
+        if mixer == nil {
+            saved.remove(.mixer)
+        }
+        if capture == nil {
+            saved.remove(.capture)
+        }
+        if display == nil {
+            saved.remove(.display)
+        }
+        if overview == nil {
+            saved.remove(.overview)
+        }
+        if channelNames == nil {
+            saved.remove(.channelNames)
+        }
+        if allSettings == nil {
+            saved.remove(.settings)
+        }
+        if launch == nil {
+            saved.remove(.launch)
+        }
+        if racks == nil, !chains.contains(where: { $0.slots.contains { $0.window != nil } }) {
+            saved.remove(.windows)
+        }
         return saved
     }
 
@@ -170,7 +186,6 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
             self.uid = uid
             self.name = name
         }
-
     }
 
     /// How MasterChain looks: window style, rack and menu views.
@@ -183,7 +198,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var menuEffectsMode: String
 
         public init(glassWindows: Bool, minimalTitleBars: Bool, reduceGraphics: Bool,
-                    showGainStaging: Bool, menuEffectsMode: String) {
+                    showGainStaging: Bool, menuEffectsMode: String)
+        {
             self.glassWindows = glassWindows
             self.minimalTitleBars = minimalTitleBars
             self.reduceGraphics = reduceGraphics
@@ -196,7 +212,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
                 chains: [ChainPreset], chainBypassed: [Bool], autoGain: [Bool],
                 colorCoding: Bool, pairColors: [String: String],
                 racks: [String: ChainPreset.RackWindowState]? = nil, display: Display? = nil,
-                capture: Capture? = nil, mixer: Mixer? = nil) {
+                capture: Capture? = nil, mixer: Mixer? = nil)
+    {
         version = Self.currentVersion
         self.name = name
         self.deviceName = deviceName
@@ -226,7 +243,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
 
     /// The scene as its file holds it (CSON); `updating` the file as it is (its comments stay).
     public func fileData(updating original: String? = nil) throws -> Data {
-        Data(try CSON.text(self, updating: original).utf8)
+        try Data(CSON.text(self, updating: original).utf8)
     }
 
     public static func fileName(for name: String) -> String {

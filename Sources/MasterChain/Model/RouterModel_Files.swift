@@ -1,16 +1,15 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
-
 
 /// Saved chains (REAPER FX chains): where they are, saving, loading, the chains pairs start with.
 extension RouterModel {
@@ -23,7 +22,9 @@ extension RouterModel {
     }
 
     /// REAPER's FX chains folder, if REAPER is installed.
-    var reaperChainsFolder: URL? { Reaper.folder("FXChains") }
+    var reaperChainsFolder: URL? {
+        Reaper.folder("FXChains")
+    }
 
     /// Where chains are saved (Settings → Chains & presets): REAPER's FX chains folder, or
     /// MasterChain's own.
@@ -38,7 +39,9 @@ extension RouterModel {
         // in steps with their types: one chained expression took the type checker 150 ms
         var folders: [URL] = [chainsFolder]
         for folder in [ownChainsFolder, reaperChainsFolder] {
-            if let folder, folder != chainsFolder { folders.append(folder) }
+            if let folder, folder != chainsFolder {
+                folders.append(folder)
+            }
         }
         var seen = Set<String>()
         var chains: [(name: String, url: URL)] = []
@@ -77,7 +80,10 @@ extension RouterModel {
                                          defaultName: chainSummary(for: pair)) else { return }
         let url = chainsFolder.appendingPathComponent(Reaper.chainFileName(for: name))
         if FileManager.default.fileExists(atPath: url.path),
-           !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?")) { return }
+           !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?"))
+        {
+            return
+        }
         do {
             try FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
             let windows = effectState.saveWindowsWithChains ? viewState.jsfxGraphicsWindows : [:]
@@ -102,12 +108,16 @@ extension RouterModel {
         do {
             let (preset, skipped) = try readChainFile(url)
             let result = preset.instantiate()
-            if !result.newProfiles.isEmpty { eqProfiles += result.newProfiles }
+            if !result.newProfiles.isEmpty {
+                eqProfiles += result.newProfiles
+            }
             updateChain(for: pair) { chain in
                 chain = append ? chain + result.slots : result.slots
             }
             // Replacing names the pair's chain; appending leaves it (now shown as modified).
-            if !append { rememberLoadedChain(preset.name, for: pair) }
+            if !append {
+                rememberLoadedChain(preset.name, for: pair)
+            }
             if let notice = versionNotice(kind: String(localized: "chain"), slots: result.slots, skipped: skipped) {
                 audioState.errorMessage = notice
             }
@@ -118,7 +128,9 @@ extension RouterModel {
                     restorePluginWindow(slot.id, window)
                 }
             }
-            if effectState.rackWindowsWithChains, !append, restoreRack, let rack = preset.rack { self.restoreRack(pair: pair, rack) }
+            if effectState.rackWindowsWithChains, !append, restoreRack, let rack = preset.rack {
+                self.restoreRack(pair: pair, rack)
+            }
         } catch {
             audioState.errorMessage = String(localized: "The chain could not be loaded: \(error.localizedDescription)")
         }
@@ -142,14 +154,16 @@ extension RouterModel {
     }
 
     func applyStartupChains() {
-        for pair in 0..<pairCount {
+        for pair in 0 ..< pairCount {
             guard let fileName = startupChain(for: pair) else { continue }
             guard let url = chainFile(named: fileName) else {
                 audioState.errorMessage = String(localized: "The chain “\(URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent)” for \(pairLabel(pair)) was not found; the last state was kept.")
                 continue
             }
             // The replaced effects' windows don't reopen.
-            for slot in chain(for: pair) { forgetOpenWindow(slot.id) }
+            for slot in chain(for: pair) {
+                forgetOpenWindow(slot.id)
+            }
             // A rack that was open at quit reopens where it was, not where the file says.
             let rackWasOpen = (defaults.stringArray(forKey: Keys.rackOpen) ?? []).contains(Self.rackKey(pair: pair))
             loadChain(url, into: pair, append: false, restoreWindows: true, restoreRack: !rackWasOpen)

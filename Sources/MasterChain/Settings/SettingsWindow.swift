@@ -26,7 +26,9 @@ final class SettingsWindow: AppWindow {
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case general, audio, routing, mixer, effects, chains, racks, scenes, remote, advanced
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: LocalizedStringKey {
         switch self {
@@ -80,7 +82,9 @@ struct SettingsView: View {
     @State private var selection: SettingsCategory? = .general
     @State private var search = ""
 
-    private var query: String { search.trimmingCharacters(in: .whitespaces).lowercased() }
+    private var query: String {
+        search.trimmingCharacters(in: .whitespaces).lowercased()
+    }
 
     /// The single settings the search finds (by their names, in the language shown).
     private var found: [SettingsEntry] {
@@ -141,7 +145,9 @@ struct SettingsView: View {
         }
         .searchable(text: $search, placement: .sidebar, prompt: Text("Search settings"))
         .onChange(of: search) {
-            if let selection, !shown.contains(selection) { self.selection = shown.first }
+            if let selection, !shown.contains(selection) {
+                self.selection = shown.first
+            }
         }
         .frame(minWidth: 640, minHeight: 420)
     }
@@ -164,7 +170,9 @@ struct ResetSection: View {
 struct SettingsEntry: Identifiable {
     let title: String
     let category: SettingsCategory
-    var id: String { category.rawValue + "/" + title }
+    var id: String {
+        category.rawValue + "/" + title
+    }
 
     static var all: [SettingsEntry] {
         func entries(_ category: SettingsCategory, _ titles: [String.LocalizationValue]) -> [SettingsEntry] {
@@ -175,7 +183,7 @@ struct SettingsEntry: Identifiable {
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 3 pairs)",
                                  "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["New applications go to", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
-                                "Show the loudness (LUFS) of mixes and outputs"])
+                               "Show the loudness (LUFS) of mixes and outputs"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",
                                  "Hide JSFX that don't process audio", "Hide graphics-only JSFX", "Add a JSFX folder…",
                                  "Hide Apple's Audio Units", "Add an Audio Unit folder…", "Add a CLAP folder…", "Placement controls in plugin windows"])
@@ -257,7 +265,8 @@ extension RouterModel {
             viewState.sceneIncludesDisplay = true
         case .remote:
             for key in [Keys.oscEnabled, Keys.oscPort, Keys.oscHost, Keys.oscSendPort, Keys.oscPatternFile,
-                        Keys.midiEnabled, Keys.midiInput, Keys.midiOutput] {
+                        Keys.midiEnabled, Keys.midiInput, Keys.midiOutput]
+            {
                 defaults.removeObject(forKey: key)
             }
             remoteControl?.configure()

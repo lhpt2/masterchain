@@ -17,14 +17,20 @@ extension RouterModel {
     /// Once a second (the latency timer): the audio thread's load and dropouts.
     func updateHealth() {
         guard audioState.isRunning else {
-            if audioState.cpuLoad != 0 { audioState.cpuLoad = 0 }
+            if audioState.cpuLoad != 0 {
+                audioState.cpuLoad = 0
+            }
             return
         }
         let perf = router.performance()
         // Set only when it shows differently (every change redraws what shows it).
-        if abs(perf.load - audioState.cpuLoad) >= 0.01 { audioState.cpuLoad = perf.load }
+        if abs(perf.load - audioState.cpuLoad) >= 0.01 {
+            audioState.cpuLoad = perf.load
+        }
         if perf.dropouts != audioState.dropouts {
-            if perf.dropouts > audioState.dropouts { audioState.lastDropout = Date() }
+            if perf.dropouts > audioState.dropouts {
+                audioState.lastDropout = Date()
+            }
             audioState.dropouts = perf.dropouts
         }
     }
@@ -88,13 +94,13 @@ extension RouterModel {
                 return (uid, index)
             }
         }
-        return (0..<(selectedDevice?.outputChannels ?? 0)).map { (selectedUID, $0) }
+        return (0 ..< (selectedDevice?.outputChannels ?? 0)).map { (selectedUID, $0) }
     }
 
     /// The delays (Settings → Audio → Delay compensation) handed to the audio thread – after
     /// audio was set up, the sample rate changed, or a delay was changed.
     func applyOutputDelays() {
-        let rate = router.sampleRate > 0 ? router.sampleRate : 48_000
+        let rate = router.sampleRate > 0 ? router.sampleRate : 48000
         router.outputDelays.set(frames: outputPlaces().map { place in
             guard let place else { return 0 }
             return Int((DelayCompensation.total(place.uid, index: place.index) / 1000 * rate).rounded())
@@ -116,7 +122,9 @@ extension RouterModel {
         guard rate > 0, !audioState.deviceLatencies.isEmpty else { return }
         let ms = audioState.deviceLatencies.mapValues { Double($0.output) / rate * 1000 }
         let slowest = ms.values.max() ?? 0
-        for (uid, own) in ms { DelayCompensation.setInterface(uid, slowest - own) }
+        for (uid, own) in ms {
+            DelayCompensation.setInterface(uid, slowest - own)
+        }
         applyOutputDelays()
         viewState.fileRevision += 1
     }
@@ -126,7 +134,7 @@ extension RouterModel {
     /// whether anything changed.
     @discardableResult
     func setLatestOutputAsReference() -> Bool {
-        let places = outputPlaces().compactMap { $0 }
+        let places = outputPlaces().compactMap(\.self)
         guard let reference = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min(), reference > 0 else { return false }
         for uid in Set(places.map(\.uid)) {
             let indices = places.filter { $0.uid == uid }.map(\.index)
@@ -134,7 +142,9 @@ extension RouterModel {
             let lowest = totals.values.min() ?? 0
             DelayCompensation.setInterface(uid, lowest - reference)
             if DelayCompensation.perOutput {
-                for (index, total) in totals { DelayCompensation.setOutput(uid, index: index, total - lowest) }
+                for (index, total) in totals {
+                    DelayCompensation.setOutput(uid, index: index, total - lowest)
+                }
             }
         }
         applyOutputDelays()
@@ -144,7 +154,7 @@ extension RouterModel {
 
     /// The output(s) with the smallest delay now – the reference the others are delayed to.
     func delayReferenceName() -> String? {
-        let places = outputPlaces().compactMap { $0 }
+        let places = outputPlaces().compactMap(\.self)
         guard let lowest = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min() else { return nil }
         let latest = places.filter { DelayCompensation.total($0.uid, index: $0.index) == lowest }
         let devices = Set(latest.map(\.uid))
@@ -154,7 +164,9 @@ extension RouterModel {
             let name = device?.name ?? uid
             let all = places.filter { $0.uid == uid }.count
             let these = latest.filter { $0.uid == uid }
-            if these.count == all { return name }
+            if these.count == all {
+                return name
+            }
             let outputs = these.map { place in
                 device.flatMap { place.index < $0.channelNames.count ? $0.channelNames[place.index] : nil } ?? "\(place.index + 1)"
             }
@@ -186,7 +198,9 @@ extension RouterModel {
     func outputLatencyParts(_ pair: Int) -> String {
         let rate = router.sampleRate
         guard rate > 0, let uid = interfaceUID(ofPair: pair) else { return "" }
-        func ms(_ frames: Int) -> String { String(format: "%.1f ms", Double(frames) / rate * 1000) }
+        func ms(_ frames: Int) -> String {
+            String(format: "%.1f ms", Double(frames) / rate * 1000)
+        }
         let device = audioState.deviceLatencies[uid]?.output ?? 0
         return String(localized: "In: \(ms(audioState.inputLatency)) · buffers: \(ms(2 * runningBufferFrames)) · plugins: \(String(format: "%.1f ms", chainLatencyMS(pair))) · delay: \(String(format: "%.1f ms", outputDelayMS(pair))) · interface out: \(ms(device))")
     }
@@ -210,13 +224,17 @@ extension RouterModel {
     /// `before`: the devices before the change (for the names of those gone).
     func followInterfaceAvailability(before: [OutputDevice]) -> Bool {
         let present = Set(audioState.devices.map(\.uid))
-        func name(_ uid: String) -> String { (before + audioState.devices).first { $0.uid == uid }?.name ?? uid }
+        func name(_ uid: String) -> String {
+            (before + audioState.devices).first { $0.uid == uid }?.name ?? uid
+        }
         // Back: on the interface again.
         if let original = failoverFrom, present.contains(original) {
             failoverFrom = nil
             let fallback = selectedUID
             selectedUID = original // sets audio up anew if it runs
-            if !audioState.isRunning, defaults.bool(forKey: Keys.running) { start() }
+            if !audioState.isRunning, defaults.bool(forKey: Keys.running) {
+                start()
+            }
             audioState.errorMessage = String(localized: "“\(name(original))” is back – playing on it again (instead of “\(name(fallback))”).")
             return true
         }
@@ -228,7 +246,9 @@ extension RouterModel {
         let gone = selectedUID
         failoverFrom = gone
         selectedUID = fallback
-        if !audioState.isRunning { start() }
+        if !audioState.isRunning {
+            start()
+        }
         audioState.errorMessage = String(localized: "“\(name(gone))” is gone – playing on the fallback “\(name(fallback))” until it is back.")
         return true
     }

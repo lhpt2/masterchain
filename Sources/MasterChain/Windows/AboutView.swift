@@ -31,7 +31,9 @@ struct AboutView: View {
     private struct License: Identifiable {
         let name: String
         let text: String
-        var id: String { name }
+        var id: String {
+            name
+        }
     }
 
     private let info = Bundle.main.infoDictionary ?? [:]
@@ -45,14 +47,22 @@ struct AboutView: View {
 
     private var commit: String? {
         guard let commit = info["MasterChainCommit"] as? String, !commit.isEmpty else { return nil }
-        if let branch = info["MasterChainBranch"] as? String, !branch.isEmpty { return "\(branch) · \(commit)" }
+        if let branch = info["MasterChainBranch"] as? String, !branch.isEmpty {
+            return "\(branch) · \(commit)"
+        }
         return commit
     }
 
     private var variant: LocalizedStringKey {
-        if Features.audioUnits { return "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" }
-        if Features.jsfxGraphics { return "Graphics – 10-band EQ and JSFX plugins with their graphics" }
-        if Features.jsfx { return "Basic – 10-band EQ and JSFX plugins (without their graphics)" }
+        if Features.audioUnits {
+            return "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units"
+        }
+        if Features.jsfxGraphics {
+            return "Graphics – 10-band EQ and JSFX plugins with their graphics"
+        }
+        if Features.jsfx {
+            return "Basic – 10-band EQ and JSFX plugins (without their graphics)"
+        }
         return "Minimal – 10-band EQ only"
     }
 
@@ -60,11 +70,13 @@ struct AboutView: View {
     private var licenses: [License] {
         var result: [License] = []
         if let url = Bundle.main.url(forResource: "LICENSE", withExtension: "txt"),
-           let text = try? String(contentsOf: url, encoding: .utf8) {
+           let text = try? String(contentsOf: url, encoding: .utf8)
+        {
             result.append(License(name: "MasterChain (GNU GPL v3)", text: text))
         }
         if let folder = Bundle.main.resourceURL?.appendingPathComponent("ThirdPartyLicenses"),
-           let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+           let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        {
             for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
                 let name = file.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-LICENSE", with: "")
@@ -113,7 +125,7 @@ struct AboutView: View {
             Divider()
 
             Text("Licenses").font(.headline)
-            let licenses = self.licenses
+            let licenses = licenses
             if licenses.isEmpty {
                 Text("No license files found in the app.").foregroundStyle(.secondary)
             } else {
@@ -164,8 +176,8 @@ struct ChangelogView: View {
                 result.append(.item(String(line.dropFirst(2)), level: raw.prefix { $0 == " " }.count / 2)); open = true
             } else if open, let last = result.popLast() {
                 switch last {
-                case .item(let text, let level): result.append(.item(text + " " + line, level: level))
-                case .text(let text): result.append(.text(text + " " + line))
+                case let .item(text, level): result.append(.item(text + " " + line, level: level))
+                case let .text(text): result.append(.text(text + " " + line))
                 default: result.append(last)
                 }
             } else {
@@ -198,7 +210,9 @@ struct ChangelogView: View {
             guard word.count > limit else { return String(word) }
             return word.reduce(into: "") { out, character in
                 out.append(character)
-                if "./_-:,)".contains(character) { out.append("\u{200B}") }
+                if "./_-:,)".contains(character) {
+                    out.append("\u{200B}")
+                }
             }
         }.joined(separator: " ")
     }
@@ -215,19 +229,21 @@ struct ChangelogView: View {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             switch line {
-                            case .version(let title):
-                                if index > 0 { Divider().padding(.vertical, 6) }
+                            case let .version(title):
+                                if index > 0 {
+                                    Divider().padding(.vertical, 6)
+                                }
                                 Text(markdown(title)).font(.title3.weight(.semibold))
-                            case .section(let title):
+                            case let .section(title):
                                 Text(markdown(title)).font(.headline).padding(.top, 4)
-                            case .item(let text, let level):
+                            case let .item(text, level):
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
                                     Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .padding(.leading, CGFloat(level) * 16)
-                            case .text(let text):
+                            case let .text(text):
                                 Text(markdown(text)).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -48,7 +48,9 @@ enum WindowGlass {
     /// Back to an opaque window (the caller sets its background color).
     static func remove(from window: NSWindow) {
         guard let frame = window.contentView?.superview else { return }
-        for view in frame.subviews where view is GlassBackgroundView { view.removeFromSuperview() }
+        for view in frame.subviews where view is GlassBackgroundView {
+            view.removeFromSuperview()
+        }
         window.isOpaque = true
     }
 }
@@ -72,16 +74,16 @@ private final class GlassBackgroundView: NSView {
         super.init(frame: frame)
         let effect: NSView
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = 16
-            glassTint = { [weak glass] color in glass?.tintColor = color }
-            effect = glass
-        } else {
-            effect = Self.visualEffect()
-        }
+            if #available(macOS 26.0, *) {
+                let glass = NSGlassEffectView()
+                glass.cornerRadius = 16
+                glassTint = { [weak glass] color in glass?.tintColor = color }
+                effect = glass
+            } else {
+                effect = Self.visualEffect()
+            }
         #else
-        effect = Self.visualEffect()
+            effect = Self.visualEffect()
         #endif
         effect.frame = bounds
         effect.autoresizingMask = [.width, .height]
@@ -92,7 +94,10 @@ private final class GlassBackgroundView: NSView {
         addSubview(tintLayerView)
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
     private static func visualEffect() -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -102,6 +107,8 @@ private final class GlassBackgroundView: NSView {
         return view
     }
 
-    // Clicks go to the window's content, never to the glass.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// Clicks go to the window's content, never to the glass.
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
 }

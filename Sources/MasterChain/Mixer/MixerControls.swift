@@ -46,7 +46,9 @@ struct FaderHeightHandle: View {
                 NSCursor.resizeUpDown.set()
             case .ended:
                 hovering = false
-                if dragStart == nil { NSCursor.arrow.set() }
+                if dragStart == nil {
+                    NSCursor.arrow.set()
+                }
             }
         }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -58,10 +60,14 @@ struct FaderHeightHandle: View {
                 model.mixerState.mixerFaderDragShare = RouterModel.mixerFaderShare(height: start - drag.translation.height, panel: panelHeight)
             }
             .onEnded { _ in
-                if let share = model.mixerState.mixerFaderDragShare { model.mixerState.mixerFaderShare = share }
+                if let share = model.mixerState.mixerFaderDragShare {
+                    model.mixerState.mixerFaderShare = share
+                }
                 model.mixerState.mixerFaderDragShare = nil
                 dragStart = nil
-                if !hovering { NSCursor.arrow.set() }
+                if !hovering {
+                    NSCursor.arrow.set()
+                }
             })
         .onTapGesture(count: 2) { model.mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare }
         .contextMenu {
@@ -70,7 +76,9 @@ struct FaderHeightHandle: View {
         .help("Drag to change the height of all faders; double-click for their usual height")
     }
 
-    private var active: Bool { hovering || dragStart != nil }
+    private var active: Bool {
+        hovering || dragStart != nil
+    }
 }
 
 /// The fader height handle only when the effects lists are shown (else the faders take all the
@@ -79,7 +87,9 @@ struct FaderHeightHandleIfLists: View {
     @Environment(\.stripPanelHeight) private var panelHeight
 
     var body: some View {
-        if panelHeight >= stripListsHiddenBelow { FaderHeightHandle() }
+        if panelHeight >= stripListsHiddenBelow {
+            FaderHeightHandle()
+        }
     }
 }
 
@@ -94,11 +104,11 @@ struct VerticalFader: View {
     let db: Double
     let range: ClosedRange<Double>
     /// What it sets (the tooltip, after the value).
-    var help: Text = Text(verbatim: "")
+    var help: Text = .init(verbatim: "")
     /// Whose level it is, for VoiceOver ("Music"); empty: "Level".
     var name: String = ""
     /// A desk's fader cap (mixes, stereo mix) with its line in this color; nil: a plain one.
-    var retroAccent: Color? = nil
+    var retroAccent: Color?
     let onChange: (Double) -> Void
 
     /// The scale's marks (those in the range; the bottom one is -∞).
@@ -106,7 +116,10 @@ struct VerticalFader: View {
     private let scaleWidth: CGFloat = 18
     private let trackWidth: CGFloat = 26
 
-    private var thumbHeight: CGFloat { retroAccent == nil ? 14 : 42 }
+    private var thumbHeight: CGFloat {
+        retroAccent == nil ? 14 : 42
+    }
+
     /// How far around the knob a grab still counts.
     private let grabSlop: CGFloat = 3
 
@@ -122,6 +135,7 @@ struct VerticalFader: View {
         /// Started elsewhere: ignored.
         case elsewhere
     }
+
     @State private var drag: Drag?
 
     var body: some View {
@@ -156,7 +170,7 @@ struct VerticalFader: View {
                     }
                     .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
-                    if case .knob(let startDB, _, _, _) = drag {
+                    if case let .knob(startDB, _, _, _) = drag {
                         Text(Self.dragReadout(db, from: startDB, range: range))
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
@@ -205,7 +219,7 @@ struct VerticalFader: View {
         // Above the meters beside it: the value shown while dragging reaches over them.
         .zIndex(1)
         .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help
-              + Text(verbatim: " ") + Text("⌥ or ⇧ while dragging: fine."))
+            + Text(verbatim: " ") + Text("⌥ or ⇧ while dragging: fine."))
         .frame(minHeight: 120)
         .accessibilityElement()
         .accessibilityLabel(name.isEmpty ? Text("Level") : Text(verbatim: name))
@@ -241,18 +255,25 @@ struct VerticalFader: View {
     }
 
     private static func scaleText(_ value: Double, range: ClosedRange<Double>) -> String {
-        if value <= range.lowerBound { return "-∞" }
+        if value <= range.lowerBound {
+            return "-∞"
+        }
         return value > 0 ? "+\(Int(value))" : "\(Int(value))"
     }
 
     /// The change during a drag in dB, with its sign ("±∞" to or from the bottom).
     static func changeText(from start: Double, to db: Double, range: ClosedRange<Double>) -> String {
-        if start <= range.lowerBound, db <= range.lowerBound { return "0.0" }
-        if start <= range.lowerBound { return "+∞" }
-        if db <= range.lowerBound { return "-∞" }
+        if start <= range.lowerBound, db <= range.lowerBound {
+            return "0.0"
+        }
+        if start <= range.lowerBound {
+            return "+∞"
+        }
+        if db <= range.lowerBound {
+            return "-∞"
+        }
         return String(format: "%+.1f", db - start)
     }
-
 
     /// While dragged: the value and how much it changed (in steps: one expression of plain
     /// strings took the compiler too long).
@@ -261,6 +282,7 @@ struct VerticalFader: View {
         let change: String = changeText(from: startDB, to: db, range: range)
         return "\(value) dB  Δ \(change) dB"
     }
+
     /// The value as in the tooltip: "-∞" at the bottom, else with one decimal and its sign.
     static func valueText(_ db: Double, range: ClosedRange<Double>) -> String {
         db <= range.lowerBound ? "-∞" : String(format: "%+.1f", db)
@@ -417,7 +439,9 @@ struct PanControl: View {
 
     private var text: String {
         let percent = Int((pan * 100).rounded())
-        if percent == 0 { return "C" }
+        if percent == 0 {
+            return "C"
+        }
         return percent < 0 ? "\(-percent)L" : "\(percent)R"
     }
 }
@@ -438,17 +462,21 @@ struct MiddleClick: NSViewRepresentable {
         }
 
         override func otherMouseDown(with event: NSEvent) {
-            if event.buttonNumber == 2 { action() } else { super.otherMouseDown(with: event) }
+            if event.buttonNumber == 2 {
+                action()
+            } else {
+                super.otherMouseDown(with: event)
+            }
         }
     }
 
-    func makeNSView(context: Context) -> CatcherView {
+    func makeNSView(context _: Context) -> CatcherView {
         let view = CatcherView()
         view.action = action
         return view
     }
 
-    func updateNSView(_ view: CatcherView, context: Context) {
+    func updateNSView(_ view: CatcherView, context _: Context) {
         view.action = action
     }
 }
@@ -481,7 +509,9 @@ struct PeakReadout: View {
     let key: String
     @State private var highest: Float = 0
 
-    private var clipped: Bool { model.viewState.clips.contains(key) }
+    private var clipped: Bool {
+        model.viewState.clips.contains(key)
+    }
 
     var body: some View {
         Text(highest > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(highest)) : "–")
@@ -496,11 +526,19 @@ struct PeakReadout: View {
                 model.viewState.clips.remove(key)
             }
             .onChange(of: level, initial: true) { _, new in
-                if new > highest { highest = new }
-                if new >= 1, !clipped { model.viewState.clips.insert(key) }
+                if new > highest {
+                    highest = new
+                }
+                if new >= 1, !clipped {
+                    model.viewState.clips.insert(key)
+                }
             }
             // reset elsewhere too (the menu): the readout starts anew
-            .onChange(of: clipped) { _, now in if !now { highest = 0 } }
+            .onChange(of: clipped) {
+                _, now in if !now {
+                    highest = 0
+                }
+            }
             .help(Text("Highest peak since the last click (dBFS); red: it reached 0 dBFS. Click to reset."))
             .accessibilityLabel(Text("Peak"))
             .accessibilityValue(Text(clipped ? String(localized: "Clipped") : String(format: "%.1f dB", LevelMeter.decibels(highest))))
@@ -517,15 +555,15 @@ struct MixMeters: View {
             let levels = model.mixMeters(index)
             let rms = model.router.mixRMS(index)
             VStack(spacing: 2) {
-            PeakReadout(level: max(levels.left, levels.right), key: "mix-\(index)")
-            HStack(spacing: 2) {
-                VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                if model.mixerState.mixerShowsLoudness {
-                    let loudness = model.router.mixLoudness(index)
-                    LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                PeakReadout(level: max(levels.left, levels.right), key: "mix-\(index)")
+                HStack(spacing: 2) {
+                    VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                    VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                    if model.mixerState.mixerShowsLoudness {
+                        let loudness = model.router.mixLoudness(index)
+                        LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
+                    }
                 }
-            }
             }
         }
         .frame(minHeight: 120)
@@ -575,7 +613,7 @@ struct RetroFaderCap: View {
         .overlay(
             LinearGradient(colors: [.black.opacity(0.18), .clear, .clear, .black.opacity(0.22)],
                            startPoint: .leading, endPoint: .trailing)
-                .clipShape(shape)
+                .clipShape(shape),
         )
         .overlay(shape.strokeBorder(glass ? Color.white.opacity(0.7) : Color.black.opacity(0.35), lineWidth: 0.8))
         .overlay(alignment: .top) {
@@ -586,7 +624,7 @@ struct RetroFaderCap: View {
 
     private var ribs: some View {
         VStack(spacing: 3) {
-            ForEach(0..<3, id: \.self) { _ in
+            ForEach(0 ..< 3, id: \.self) { _ in
                 Rectangle()
                     .fill(Color.black.opacity(glass ? 0.12 : 0.15))
                     .frame(height: 0.8)

@@ -26,6 +26,7 @@ public enum Reaper {
     public static func folder(_ name: String) -> URL? {
         FileManager.default.fileExists(atPath: resourceFolder.path) ? resourceFolder.appendingPathComponent(name, isDirectory: true) : nil
     }
+
     public static let trackTemplateExtension = "RTrackTemplate"
     public static let projectExtension = "RPP"
     /// Where the built-in EQ lives under REAPER's `Effects` folder.
@@ -54,8 +55,7 @@ public enum Reaper {
 
     /// A chain from an `.RfxChain` file's text (or a track's FX chain).
     public static func chain(fromRfx text: String, name: String) -> ImportedChain? {
-        guard let json = rustString(mc_reaper_rfx_to_chain(text, name)) else { return nil }
-        guard var imported = try? JSONDecoder().decode(ImportedChain.self, from: Data(json.utf8)) else { return nil }
+        guard let json = rustString(mc_reaper_rfx_to_chain(text, name)), var imported = try? JSONDecoder().decode(ImportedChain.self, from: Data(json.utf8)) else { return nil }
         imported.skipped += imported.chain.skippedSlots
         return imported
     }
@@ -79,13 +79,17 @@ public enum Reaper {
     }
 
     /// The built-in EQ as a JSFX, for REAPER's `Effects/MasterChain/10-band EQ`.
-    public static var eqJSFX: String { rustString(mc_reaper_eq_jsfx()) ?? "" }
+    public static var eqJSFX: String {
+        rustString(mc_reaper_eq_jsfx()) ?? ""
+    }
 
     /// The gain staging as a JSFX, for REAPER's `Effects/MasterChain/Gain`: an effect's input
     /// and output gain are this plugin before and after it in a chain file, so REAPER plays the
     /// chain as MasterChain does.
     public static let gainJSFXPath = "MasterChain/Gain"
-    public static var gainJSFX: String { rustString(mc_reaper_gain_jsfx()) ?? "" }
+    public static var gainJSFX: String {
+        rustString(mc_reaper_gain_jsfx()) ?? ""
+    }
 
     // MARK: Presets (REAPER's presets/js-….ini)
 
@@ -176,7 +180,9 @@ public enum Reaper {
     /// Writes a preset file (no presets: the file goes).
     public static func savePresets(_ presets: [Preset], to url: URL) throws {
         guard !presets.isEmpty else {
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
             return
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -190,7 +196,9 @@ public enum Reaper {
         for folder in folders {
             for candidate in [path, path + ".jsfx"] {
                 let url = URL(fileURLWithPath: folder).appendingPathComponent(candidate)
-                if FileManager.default.fileExists(atPath: url.path) { return url.path }
+                if FileManager.default.fileExists(atPath: url.path) {
+                    return url.path
+                }
             }
         }
         return path
@@ -212,5 +220,4 @@ public enum Reaper {
               let plist = try? PropertyListSerialization.propertyList(from: state, format: nil) else { return state }
         return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)) ?? state
     }
-
 }

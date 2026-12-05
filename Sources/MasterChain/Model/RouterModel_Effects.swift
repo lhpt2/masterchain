@@ -1,22 +1,23 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
 extension RouterModel {
-
     // MARK: Effects
 
     func chain(for pair: Int) -> [EffectSlot] {
-        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).effects }
+        if let key = chainKey(ofChain: pair) {
+            return sourceChainEntry(key).effects
+        }
         return pair < pairEffects.count ? pairEffects[pair] : []
     }
 
@@ -41,7 +42,9 @@ extension RouterModel {
         // A removed EQ takes its settings with it.
         let kept = Set(after.map(\.id))
         let removed = Set(before.filter { !kept.contains($0.id) && $0.eqProfileID == $0.id }.map(\.id))
-        if !removed.isEmpty { eqProfiles.removeAll { removed.contains($0.id) } }
+        if !removed.isEmpty {
+            eqProfiles.removeAll { removed.contains($0.id) }
+        }
     }
 
     /// Appends a flat built-in EQ to the pair's chain and returns the slot ID.
@@ -85,9 +88,11 @@ extension RouterModel {
         if copy {
             let newID = UUID()
             #if AUDIO_UNITS
-            if let state = (effectState.effectNodes[id] as? AUNode)?.stateData { slot.kind.audioUnitState = state }
+                if let state = (effectState.effectNodes[id] as? AUNode)?.stateData {
+                    slot.kind.audioUnitState = state
+                }
             #endif
-            if case .eq(let profileID) = slot.kind, var profile = eqProfile(profileID) {
+            if case let .eq(profileID) = slot.kind, var profile = eqProfile(profileID) {
                 profile.id = newID
                 eqProfiles.append(profile)
                 slot.kind = .eq(profileID: newID)
@@ -100,7 +105,9 @@ extension RouterModel {
         let profile = slot.eqProfileID.flatMap { eqProfile($0) }
         updateChain(for: target) { insert(slot, into: &$0) }
         updateChain(for: source) { $0.removeAll { $0.id == id } }
-        if let profile, eqProfile(profile.id) == nil { eqProfiles.append(profile) }
+        if let profile, eqProfile(profile.id) == nil {
+            eqProfiles.append(profile)
+        }
     }
 
     /// Opens the effects window on a chain with the plugin browser, to add an effect.
@@ -128,8 +135,12 @@ extension RouterModel {
     /// Gain staging of a slot, in dB.
     func setGain(input: Double? = nil, output: Double? = nil, slot slotID: UUID, in pair: Int) {
         updateSlot(slotID, in: pair) { slot in
-            if let input { slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
-            if let output { slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound) }
+            if let input {
+                slot.inputGain = min(max(input, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound)
+            }
+            if let output {
+                slot.outputGain = min(max(output, EffectSlot.gainRange.lowerBound), EffectSlot.gainRange.upperBound)
+            }
         }
     }
 
@@ -171,13 +182,19 @@ extension RouterModel {
     /// selected device.
     func locateSlot(_ slotID: UUID) -> (pair: Int, slot: EffectSlot)? {
         for pair in pairEffects.indices {
-            if let slot = pairEffects[pair].first(where: { $0.id == slotID }) { return (pair, slot) }
+            if let slot = pairEffects[pair].first(where: { $0.id == slotID }) {
+                return (pair, slot)
+            }
         }
         for (index, source) in mixSources.enumerated() {
-            if let slot = sourceChainEntry(source.chainKey).effects.first(where: { $0.id == slotID }) { return (sourceChain(index), slot) }
+            if let slot = sourceChainEntry(source.chainKey).effects.first(where: { $0.id == slotID }) {
+                return (sourceChain(index), slot)
+            }
         }
         for index in mixChainIndices {
-            if let slot = chain(for: index).first(where: { $0.id == slotID }) { return (index, slot) }
+            if let slot = chain(for: index).first(where: { $0.id == slotID }) {
+                return (index, slot)
+            }
         }
         return nil
     }
@@ -202,7 +219,9 @@ extension RouterModel {
             let chains = EffectStorage.decode(data, pairCount: 64, validProfileIDs: all) ?? []
             used.formUnion(chains.flatMap { $0.compactMap(\.eqProfileID) })
         }
-        if used != all { eqProfiles.removeAll { !used.contains($0.id) } }
+        if used != all {
+            eqProfiles.removeAll { !used.contains($0.id) }
+        }
     }
 
     /// The delay a chain's effects add (lookahead, linear phase …) in ms; 0 while it is bypassed.
@@ -217,7 +236,9 @@ extension RouterModel {
     }
 
     func isChainBypassed(_ pair: Int) -> Bool {
-        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).bypassed }
+        if let key = chainKey(ofChain: pair) {
+            return sourceChainEntry(key).bypassed
+        }
         return pair < chainBypassed.count && chainBypassed[pair]
     }
 
@@ -226,7 +247,7 @@ extension RouterModel {
             updateSourceChain(key) { $0.bypassed = bypassed }
             return
         }
-        var all = (0..<pairCount).map { isChainBypassed($0) }
+        var all = (0 ..< pairCount).map { isChainBypassed($0) }
         guard pair < all.count else { return }
         all[pair] = bypassed
         chainBypassed = all
@@ -234,15 +255,19 @@ extension RouterModel {
 
     /// Automatic gain per chain for the engine: the pairs', the mix sources', the mixes'.
     func pushAutoGain() {
-        let all = (0..<EffectEngine.maxChains).map { index -> Bool in
-            if let key = chainKey(ofChain: index) { return sourceChainEntry(key).autoGain }
+        let all = (0 ..< EffectEngine.maxChains).map { index -> Bool in
+            if let key = chainKey(ofChain: index) {
+                return sourceChainEntry(key).autoGain
+            }
             return index < Self.sourceChainBase && index < chainAutoGain.count && chainAutoGain[index]
         }
         router.effects.setAutoGain(all)
     }
 
     func isAutoGainOn(_ pair: Int) -> Bool {
-        if let key = chainKey(ofChain: pair) { return sourceChainEntry(key).autoGain }
+        if let key = chainKey(ofChain: pair) {
+            return sourceChainEntry(key).autoGain
+        }
         return pair < chainAutoGain.count && chainAutoGain[pair]
     }
 
@@ -251,7 +276,7 @@ extension RouterModel {
             updateSourceChain(key) { $0.autoGain = on }
             return
         }
-        var all = (0..<pairCount).map { isAutoGainOn($0) }
+        var all = (0 ..< pairCount).map { isAutoGainOn($0) }
         guard pair < all.count else { return }
         all[pair] = on
         chainAutoGain = all
@@ -282,9 +307,9 @@ extension RouterModel {
     func loadEffects() {
         saveEffectsNow()
         let savedAutoGain: [Bool] = stored(Keys.chainAutoGain) ?? []
-        chainAutoGain = (0..<pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
+        chainAutoGain = (0 ..< pairCount).map { $0 < savedAutoGain.count && savedAutoGain[$0] }
         let savedBypass: [Bool] = stored(Keys.chainBypass) ?? []
-        chainBypassed = (0..<pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
+        chainBypassed = (0 ..< pairCount).map { $0 < savedBypass.count && savedBypass[$0] }
         let valid = Set(eqProfiles.map(\.id))
         let saved: Data? = stored(Keys.effects)
         pairEffects = EffectStorage.decode(saved, pairCount: pairCount, validProfileIDs: valid)
@@ -293,19 +318,18 @@ extension RouterModel {
     }
 
     func chainStructure() -> [String] {
-        let chainIndices = Array(0..<pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
         var result = ["rate \(router.sampleRate)"]
         for pair in chainIndices {
             result.append("chain \(pair) \(isChainBypassed(pair))")
             for slot in chain(for: pair) {
                 // (if/else, not a switch: the editions have different kinds of effects.)
-                let tag: String
-                if case .eq(let id) = slot.kind {
-                    tag = "eq \(id) \(eqProfile(id) != nil)"
-                } else if case .jsfx(let path, _) = slot.kind {
-                    tag = "jsfx " + path
+                let tag = if case let .eq(id) = slot.kind {
+                    "eq \(id) \(eqProfile(id) != nil)"
+                } else if case let .jsfx(path, _) = slot.kind {
+                    "jsfx " + path
                 } else {
-                    tag = String(describing: slot.kind)
+                    String(describing: slot.kind)
                 }
                 result.append("\(slot.id) \(tag) \(slot.bypassed) \(effectState.effectNodes[slot.id] != nil)")
             }
@@ -318,28 +342,28 @@ extension RouterModel {
     /// changes, dragged sliders, must never disturb the audio). Anything else: new chains.
     func effectsChanged() {
         #if AUDIO_UNITS
-        let pendingAUs = !effectState.auReloads.isEmpty || !effectState.loadedAUs.isEmpty
+            let pendingAUs = !effectState.auReloads.isEmpty || !effectState.loadedAUs.isEmpty
         #else
-        let pendingAUs = false
+            let pendingAUs = false
         #endif
         guard !pendingAUs, !pushedStructure.isEmpty, chainStructure() == pushedStructure else {
             pushEffects()
             return
         }
         let sampleRate = router.sampleRate
-        let chainIndices = Array(0..<pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
         for pair in chainIndices {
             for slot in chain(for: pair) {
                 guard let node = effectState.effectNodes[slot.id] else { continue }
                 node.setGainStaging(inputDB: slot.inputGain, outputDB: slot.outputGain)
                 node.setWet(slot.wet)
-                if case .eq(let id) = slot.kind, let profile = eqProfile(id) {
+                if case let .eq(id) = slot.kind, let profile = eqProfile(id) {
                     (node as? EQNode)?.update(profile: profile, sampleRate: sampleRate)
                 }
                 #if JSFX
-                if case .jsfx(_, let sliders) = slot.kind {
-                    (node as? JSFXNode)?.setSliders(sliders, immediately: !audioState.isRunning)
-                }
+                    if case let .jsfx(_, sliders) = slot.kind {
+                        (node as? JSFXNode)?.setSliders(sliders, immediately: !audioState.isRunning)
+                    }
                 #endif
             }
         }
@@ -348,8 +372,8 @@ extension RouterModel {
     /// The EQ settings saved a moment after the last change (not at every step of a drag).
     func scheduleEQSave() {
         eqSave.schedule { [weak self] in
-            guard let self, let data = EQStorage.encodeProfiles(self.eqProfiles) else { return }
-            self.defaults.set(data, forKey: Keys.eqProfiles)
+            guard let self, let data = EQStorage.encodeProfiles(eqProfiles) else { return }
+            defaults.set(data, forKey: Keys.eqProfiles)
         }
     }
 
@@ -358,43 +382,43 @@ extension RouterModel {
         var nodes: [UUID: EffectNode] = [:]
         // The pairs' chains, then (from `sourceChainBase` on) the mix sources', then the mixes'.
         let sources = mixSources
-        let chainIndices = Array(0..<pairCount) + sources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = Array(0 ..< pairCount) + sources.indices.map { sourceChain($0) } + mixChainIndices
         let built: [(Int, [EffectNode])] = chainIndices.map { pair -> (Int, [EffectNode]) in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
             let list: [EffectNode] = chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
                 let node: EffectNode? = {
                     switch slot.kind {
-                    case .eq(let id):
+                    case let .eq(id):
                         guard let profile = eqProfile(id) else { return nil }
                         let node = effectState.effectNodes[slot.id] as? EQNode ?? EQNode()
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
-                    case .jsfx(let path, let sliders):
+                    case let .jsfx(path, sliders):
                         #if JSFX
-                        return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
+                            return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
                         #else
-                        // No JSFX host in this version: the effect passes audio through.
-                        _ = (path, sliders)
-                        effectState.jsfxErrors[slot.id] = String(localized: "This version of MasterChain has no JSFX support.")
-                        return nil
+                            // No JSFX host in this version: the effect passes audio through.
+                            _ = (path, sliders)
+                            effectState.jsfxErrors[slot.id] = String(localized: "This version of MasterChain has no JSFX support.")
+                            return nil
                         #endif
-                    case .audioUnit(let component, let state):
+                    case let .audioUnit(component, state):
                         #if AUDIO_UNITS
-                        return auNode(for: slot, component: component, state: state, sampleRate: sampleRate)
+                            return auNode(for: slot, component: component, state: state, sampleRate: sampleRate)
                         #else
-                        // Audio Units are part of the Full version only: audio passes through.
-                        _ = (component, state)
-                        effectState.jsfxErrors[slot.id] = String(localized: "Audio Units are part of the Full version of MasterChain.")
-                        return nil
+                            // Audio Units are part of the Full version only: audio passes through.
+                            _ = (component, state)
+                            effectState.jsfxErrors[slot.id] = String(localized: "Audio Units are part of the Full version of MasterChain.")
+                            return nil
                         #endif
-                    case .clap(let id, let name, let params, let state):
+                    case let .clap(id, name, params, state):
                         #if CLAP
-                        return clapNode(for: slot, id: id, name: name, params: params, state: state, sampleRate: sampleRate)
+                            return clapNode(for: slot, id: id, name: name, params: params, state: state, sampleRate: sampleRate)
                         #else
-                        // CLAP effects are part of the Full version: audio passes through.
-                        _ = (id, name, params, state)
-                        effectState.jsfxErrors[slot.id] = String(localized: "CLAP effects are part of the Full version of MasterChain.")
-                        return nil
+                            // CLAP effects are part of the Full version: audio passes through.
+                            _ = (id, name, params, state)
+                            effectState.jsfxErrors[slot.id] = String(localized: "CLAP effects are part of the Full version of MasterChain.")
+                            return nil
                         #endif
                     }
                 }()
@@ -410,78 +434,92 @@ extension RouterModel {
             }
             // A bypassed chain keeps its effects loaded but processes none of them.
             .filter { !$0.1 && !isChainBypassed(pair) }
-            .map { $0.0 }
+            .map(\.0)
             return (pair, list)
         }
         var chains = [[EffectNode]](repeating: [], count: (chainIndices.max() ?? -1) + 1)
-        for (pair, nodes) in built { chains[pair] = nodes }
+        for (pair, nodes) in built {
+            chains[pair] = nodes
+        }
         effectState.effectNodes = nodes
         // Forget errors of slots that were removed.
         let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }
-                           + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
+                + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
         effectState.jsfxErrors = effectState.jsfxErrors.filter { slotIDs.contains($0.key) }
         effectState.failedJSFX = effectState.failedJSFX.filter { slotIDs.contains($0.key) }
         #if CLAP
-        effectState.failedCLAP = effectState.failedCLAP.filter { slotIDs.contains($0.key) }
-        effectState.appliedCLAPParams = effectState.appliedCLAPParams.filter { slotIDs.contains($0.key) }
-        // A CLAP window shows one instance: another one (other plugin, sample rate) closes it.
-        for (id, window) in viewState.jsfxGraphicsWindows {
-            if let clapWindow = window as? CLAPWindowController, nodes[id] !== clapWindow.node { clapWindow.close() }
-        }
-        #endif
-        #if AUDIO_UNITS
-        effectState.loadedAUs = effectState.loadedAUs.filter { slotIDs.contains($0.key) }
-        // Kept interfaces of removed slots or replaced units go.
-        let liveUnits = Dictionary(uniqueKeysWithValues: nodes.compactMap { id, node in
-            (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
-        })
-        // Interfaces of units that are gone close (out of the parking window, if there).
-        for (id, kept) in auInterfaces.controllers where liveUnits[id] != kept.unit { AUViewParking.release(kept.controller.view) }
-        auInterfaces.controllers = auInterfaces.controllers.filter { liveUnits[$0.key] == $0.value.unit }
-        auInterfaces.handedOut = auInterfaces.handedOut.filter { auInterfaces.controllers[$0] != nil }
-        effectState.auInterfaceOwners = effectState.auInterfaceOwners.filter { liveUnits[$0.key] != nil }
-        auInterfaces.snapshots = auInterfaces.snapshots.filter { auInterfaces.controllers[$0.key] != nil }
-        auInterfaces.withoutInterface = auInterfaces.withoutInterface.filter { Set(liveUnits.values).contains($0) }
-        auInterfaces.hadInterface = auInterfaces.hadInterface.filter { Set(liveUnits.values).contains($0) }
-        auInterfaces.closedControllers = auInterfaces.closedControllers.filter { liveUnits[$0.key] != nil && $0.value.value != nil }
-        auInterfaces.freshUnits = auInterfaces.freshUnits.filter { Set(liveUnits.values).contains($0) }
-        effectState.failedAUs = effectState.failedAUs.filter { slotIDs.contains($0.key) }
-        if effectState.auErrors.keys.contains(where: { !slotIDs.contains($0) }) { effectState.auErrors = effectState.auErrors.filter { slotIDs.contains($0.key) } }
-        // An Audio Unit window shows one unit; when the slot got another one (other plugin,
-        // sample rate change), it closes.
-        for (id, window) in viewState.jsfxGraphicsWindows {
-            if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit {
-                auWindow.close()
-                // Loaded anew for its interface: the window opens again with the new unit.
-                if effectState.auReopenWindows.remove(id) != nil, nodes[id] is AUNode {
-                    // The new interface is for the window (the other places show a preview).
-                    effectState.auInterfaceOwners[id] = "window"
-                    onMainSoon { [weak self] in self?.openJSFXGraphics(id) }
+            effectState.failedCLAP = effectState.failedCLAP.filter { slotIDs.contains($0.key) }
+            effectState.appliedCLAPParams = effectState.appliedCLAPParams.filter { slotIDs.contains($0.key) }
+            // A CLAP window shows one instance: another one (other plugin, sample rate) closes it.
+            for (id, window) in viewState.jsfxGraphicsWindows {
+                if let clapWindow = window as? CLAPWindowController, nodes[id] !== clapWindow.node {
+                    clapWindow.close()
                 }
             }
-        }
+        #endif
+        #if AUDIO_UNITS
+            effectState.loadedAUs = effectState.loadedAUs.filter { slotIDs.contains($0.key) }
+            // Kept interfaces of removed slots or replaced units go.
+            let liveUnits = Dictionary(uniqueKeysWithValues: nodes.compactMap { id, node in
+                (node as? AUNode).map { (id, ObjectIdentifier($0.unit)) }
+            })
+            // Interfaces of units that are gone close (out of the parking window, if there).
+            for (id, kept) in auInterfaces.controllers where liveUnits[id] != kept.unit {
+                AUViewParking.release(kept.controller.view)
+            }
+            auInterfaces.controllers = auInterfaces.controllers.filter { liveUnits[$0.key] == $0.value.unit }
+            auInterfaces.handedOut = auInterfaces.handedOut.filter { auInterfaces.controllers[$0] != nil }
+            effectState.auInterfaceOwners = effectState.auInterfaceOwners.filter { liveUnits[$0.key] != nil }
+            auInterfaces.snapshots = auInterfaces.snapshots.filter { auInterfaces.controllers[$0.key] != nil }
+            auInterfaces.withoutInterface = auInterfaces.withoutInterface.filter { Set(liveUnits.values).contains($0) }
+            auInterfaces.hadInterface = auInterfaces.hadInterface.filter { Set(liveUnits.values).contains($0) }
+            auInterfaces.closedControllers = auInterfaces.closedControllers.filter { liveUnits[$0.key] != nil && $0.value.value != nil }
+            auInterfaces.freshUnits = auInterfaces.freshUnits.filter { Set(liveUnits.values).contains($0) }
+            effectState.failedAUs = effectState.failedAUs.filter { slotIDs.contains($0.key) }
+            if effectState.auErrors.keys.contains(where: { !slotIDs.contains($0) }) {
+                effectState.auErrors = effectState.auErrors.filter { slotIDs.contains($0.key) }
+            }
+            // An Audio Unit window shows one unit; when the slot got another one (other plugin,
+            // sample rate change), it closes.
+            for (id, window) in viewState.jsfxGraphicsWindows {
+                if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit {
+                    auWindow.close()
+                    // Loaded anew for its interface: the window opens again with the new unit.
+                    if effectState.auReopenWindows.remove(id) != nil, nodes[id] is AUNode {
+                        // The new interface is for the window (the other places show a preview).
+                        effectState.auInterfaceOwners[id] = "window"
+                        onMainSoon { [weak self] in self?.openJSFXGraphics(id) }
+                    }
+                }
+            }
         #endif
         // Plugin window titles show the outputs and the place in the chain, which may have changed.
-        for (id, window) in viewState.jsfxGraphicsWindows where slotIDs.contains(id) { window.setTitle(pluginWindowTitle(id)) }
+        for (id, window) in viewState.jsfxGraphicsWindows where slotIDs.contains(id) {
+            window.setTitle(pluginWindowTitle(id))
+        }
         // Close graphics windows and stop renderers of removed slots (or slots whose plugin
         // no longer has graphics, e.g. after choosing another file).
-        for (id, window) in viewState.jsfxGraphicsWindows where !slotIDs.contains(id) { window.close() }
+        for (id, window) in viewState.jsfxGraphicsWindows where !slotIDs.contains(id) {
+            window.close()
+        }
         #if JSFX_GRAPHICS
-        for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
-            if let window = viewState.jsfxGraphicsWindows[id] { window.close() }
-            renderer.stop()
-            jsfxRenderers[id] = nil
-        }
-        for (id, renderer) in jsfxEmbeddedRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
-            renderer.stop()
-            jsfxEmbeddedRenderers[id] = nil
-        }
+            for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+                if let window = viewState.jsfxGraphicsWindows[id] {
+                    window.close()
+                }
+                renderer.stop()
+                jsfxRenderers[id] = nil
+            }
+            for (id, renderer) in jsfxEmbeddedRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
+                renderer.stop()
+                jsfxEmbeddedRenderers[id] = nil
+            }
         #endif
         router.effects.setChains(chains)
         pushedStructure = chainStructure()
         #if AUDIO_UNITS
-        // Windows of units that weren't loaded yet when the app started.
-        onMainSoon { [weak self] in self?.openPendingAUWindows() }
+            // Windows of units that weren't loaded yet when the app started.
+            onMainSoon { [weak self] in self?.openPendingAUWindows() }
         #endif
     }
 }

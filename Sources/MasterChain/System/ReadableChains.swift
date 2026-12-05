@@ -22,11 +22,15 @@ enum ReadableChains {
 
     /// A JSON value (as decoded) with its chains readable, the states written to their files.
     /// `base`: the folder whose `plugin-states` holds the states (MasterChain's own by default).
-    static func forFile(_ value: Any, base: URL = AppFolders.base) -> Any { call(value, toFile: true, base: base) ?? value }
+    static func forFile(_ value: Any, base: URL = AppFolders.base) -> Any {
+        call(value, toFile: true, base: base) ?? value
+    }
 
     /// A JSON value from a file, as the app's types decode it: sliders and values as maps,
     /// states as data (base64).
-    static func fromFile(_ value: Any, base: URL = AppFolders.base) -> Any { call(value, toFile: false, base: base) ?? value }
+    static func fromFile(_ value: Any, base: URL = AppFolders.base) -> Any {
+        call(value, toFile: false, base: base) ?? value
+    }
 
     /// What the Rust side needs to name things: the JSFX folders, the CLAP effects' parameters.
     private static var names: String {
@@ -52,7 +56,7 @@ extension MasterChainScene {
         encoder.outputFormatting = [.sortedKeys]
         let object = try JSONSerialization.jsonObject(with: encoder.encode(self), options: [.fragmentsAllowed])
         let json = try JSONSerialization.data(withJSONObject: ReadableChains.forFile(object), options: [.sortedKeys])
-        return Data(try CSON.text(json: String(decoding: json, as: UTF8.self), updating: original).utf8)
+        return try Data(CSON.text(json: String(decoding: json, as: UTF8.self), updating: original).utf8)
     }
 
     /// A scene from its file, chains as `readableFileData` writes them.

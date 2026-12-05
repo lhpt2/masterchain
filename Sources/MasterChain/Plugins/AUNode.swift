@@ -5,7 +5,9 @@ import MasterChainCore
 
 struct AUNodeError: LocalizedError {
     let message: String
-    var errorDescription: String? { message }
+    var errorDescription: String? {
+        message
+    }
 }
 
 /// An Audio Unit effect (AUv2 or AUv3) in a pair's chain.
@@ -18,7 +20,10 @@ struct AUNodeError: LocalizedError {
 final class AUNode: EffectNode {
     let avUnit: AVAudioUnit
     /// The unit's object interface (parameters, state, user interface).
-    var unit: AUAudioUnit { avUnit.auAudioUnit }
+    var unit: AUAudioUnit {
+        avUnit.auAudioUnit
+    }
+
     let component: AUComponent
     let sampleRate: Double
 
@@ -44,8 +49,11 @@ final class AUNode: EffectNode {
         let seconds = unit.latency
         return seconds.isFinite && seconds > 0 ? Int((seconds * sampleRate).rounded()) : 0
     }
+
     private var parameterObserver: AUParameterObserverToken?
-    var hasUnsavedChanges: Bool { changeFlag.changed }
+    var hasUnsavedChanges: Bool {
+        changeFlag.changed
+    }
 
     init(unit avUnit: AVAudioUnit, component: AUComponent, sampleRate: Double, maxFrames: Int) throws {
         let au = avUnit.audioUnit
@@ -62,12 +70,17 @@ final class AUNode: EffectNode {
             mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
             mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
-            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0,
+        )
         let formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         var status = AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, formatSize)
-        if status != noErr { throw fail("input format", status) }
+        if status != noErr {
+            throw fail("input format", status)
+        }
         status = AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &format, formatSize)
-        if status != noErr { throw fail("output format", status) }
+        if status != noErr {
+            throw fail("output format", status)
+        }
         var frames = UInt32(maxFrames)
         AudioUnitSetProperty(au, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0,
                              &frames, UInt32(MemoryLayout<UInt32>.size))
@@ -77,7 +90,7 @@ final class AUNode: EffectNode {
             let input = refCon.assumingMemoryBound(to: UnsafeMutablePointer<Float>?.self)
             let list = UnsafeMutableAudioBufferListPointer(data)
             let count = Int(frameCount)
-            for i in 0..<min(list.count, 2) {
+            for i in 0 ..< min(list.count, 2) {
                 guard let source = input[i] else { return kAudioUnitErr_NoConnection }
                 if let destination = list[i].mData {
                     destination.assumingMemoryBound(to: Float.self).update(from: source, count: count)
@@ -90,9 +103,13 @@ final class AUNode: EffectNode {
         }, inputProcRefCon: UnsafeMutableRawPointer(input))
         status = AudioUnitSetProperty(au, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0,
                                       &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size))
-        if status != noErr { throw fail("input", status) }
+        if status != noErr {
+            throw fail("input", status)
+        }
         status = AudioUnitInitialize(au)
-        if status != noErr { throw fail("initialize", status) }
+        if status != noErr {
+            throw fail("initialize", status)
+        }
 
         self.avUnit = avUnit
         self.component = component
@@ -121,7 +138,9 @@ final class AUNode: EffectNode {
 
     deinit {
         // Main thread: the engine keeps nodes alive until the audio thread no longer uses them.
-        if let parameterObserver { unit.parameterTree?.removeParameterObserver(parameterObserver) }
+        if let parameterObserver {
+            unit.parameterTree?.removeParameterObserver(parameterObserver)
+        }
         AudioUnitUninitialize(audioUnit)
         outL.deallocate()
         outR.deallocate()
@@ -173,7 +192,9 @@ final class AUNode: EffectNode {
         changeFlag.changed = false
         guard var state = unit.fullState else { return nil }
         let params = Self.changedParameters(of: unit, component: component)
-        if !params.isEmpty { state[Self.paramsKey] = params }
+        if !params.isEmpty {
+            state[Self.paramsKey] = params
+        }
         return try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0)
     }
 
@@ -183,7 +204,9 @@ final class AUNode: EffectNode {
         guard let data,
               var state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
         let params = state.removeValue(forKey: paramsKey) as? [[String: Any]] ?? []
-        if !state.isEmpty { unit.fullState = state }
+        if !state.isEmpty {
+            unit.fullState = state
+        }
         guard !params.isEmpty, let tree = unit.parameterTree else { return }
         let byKeyPath = Dictionary(tree.allParameters.map { ($0.keyPath, $0) }, uniquingKeysWith: { first, _ in first })
         let byName = Dictionary(tree.allParameters.map { ($0.displayName, $0) }, uniquingKeysWith: { first, _ in first })
@@ -197,11 +220,13 @@ final class AUNode: EffectNode {
 
     // MARK: Parameters by name
 
-    static var paramsKey: String { ReadableChains.auParamsKey }
+    static var paramsKey: String {
+        ReadableChains.auParamsKey
+    }
 
     /// Each plugin's parameter values as it came (before any state), by component.
     /// Main thread only.
-    nonisolated(unsafe) private static var defaultValues: [String: [String: AUValue]] = [:]
+    private nonisolated(unsafe) static var defaultValues: [String: [String: AUValue]] = [:]
 
     private static func componentKey(_ component: AUComponent) -> String {
         "\(component.type)-\(component.subtype)-\(component.manufacturer)"

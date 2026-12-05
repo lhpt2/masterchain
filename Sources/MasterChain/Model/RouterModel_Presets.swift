@@ -1,87 +1,99 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
 extension RouterModel {
-#if JSFX
-    // MARK: JSFX presets (as in REAPER: factory .rpl, your presets in presets/js-….ini)
+    #if JSFX
 
-    /// Factory presets (from the plugin's `.rpl`) and your own presets of a JSFX slot.
-    func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
-        _ = viewState.fileRevision
-        guard let node = effectState.effectNodes[slotID] as? JSFXNode else { return ([], []) }
-        return (JSFXPresets.load(bankPath: node.info.factoryBankPath), JSFXPresets.userPresets(forPlugin: node.path))
-    }
-    #endif
-#if JSFX
+        // MARK: JSFX presets (as in REAPER: factory .rpl, your presets in presets/js-….ini)
 
-    func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
-        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
-              let slot = chain(for: pair).first(where: { $0.id == slotID }),
-              case .jsfx(let path, _) = slot.kind else { return }
-        // What the plugin changed itself (its graphics) into the slot first: otherwise the
-        // node takes the preset's values for already sent and the plugin keeps its own.
-        captureJSFXState(node, slot: slot, in: pair)
-        // Its own data (`@serialize`), if it has any, loaded into the plugin with the sliders.
-        if !preset.data.isEmpty { node.loadState(sliders: preset.sliders, data: preset.data) }
-        // Every slider: those the preset doesn't name get their default.
-        var sliders: [Int: Double] = [:]
-        for definition in node.info.sliders { sliders[definition.index] = preset.sliders[definition.index] ?? definition.defaultValue }
-        updateSlot(slotID, in: pair) { slot in
-            slot.kind = .jsfx(path: path, sliders: sliders)
-            if !preset.data.isEmpty { slot.jsfxData = preset.data }
+        /// Factory presets (from the plugin's `.rpl`) and your own presets of a JSFX slot.
+        func jsfxPresets(_ slotID: UUID) -> (factory: [JSFXPreset], user: [JSFXPreset]) {
+            _ = viewState.fileRevision
+            guard let node = effectState.effectNodes[slotID] as? JSFXNode else { return ([], []) }
+            return (JSFXPresets.load(bankPath: node.info.factoryBankPath), JSFXPresets.userPresets(forPlugin: node.path))
         }
-    }
     #endif
-#if JSFX
+    #if JSFX
 
-    /// Asks for a name and saves the slot's current slider values as a user preset.
-    func saveJSFXPreset(slot slotID: UUID, in pair: Int) {
-        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
-              let slot = chain(for: pair).first(where: { $0.id == slotID }) else { return }
-        // The plugin's values as they are now (also those it changed itself, in its graphics).
-        captureJSFXState(node, slot: slot, in: pair)
-        guard let current = chain(for: pair).first(where: { $0.id == slotID }),
-              case .jsfx(_, let values) = current.kind else { return }
-        guard let name = Self.askForName(title: String(localized: "Save preset"),
-                                         message: String(localized: "Saves the current settings of “\(node.info.name)”."),
-                                         defaultName: "") else { return }
-        if JSFXPresets.userPresets(forPlugin: node.path).contains(where: { $0.name == name }),
-           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
-        // Store every slider, so the preset is complete even if defaults change – and the
-        // plugin's own data (`@serialize`), where plugins like ReEQ keep their settings.
-        var sliders: [Int: Double] = [:]
-        for slider in node.info.sliders { sliders[slider.index] = values[slider.index] ?? slider.defaultValue }
-        let saved = node.savedState()
-        do {
-            try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), forPlugin: node.path)
-            viewState.fileRevision += 1 // menus list the presets
-        } catch {
-            audioState.errorMessage = error.localizedDescription
+        func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
+            guard let node = effectState.effectNodes[slotID] as? JSFXNode,
+                  let slot = chain(for: pair).first(where: { $0.id == slotID }),
+                  case let .jsfx(path, _) = slot.kind else { return }
+            // What the plugin changed itself (its graphics) into the slot first: otherwise the
+            // node takes the preset's values for already sent and the plugin keeps its own.
+            captureJSFXState(node, slot: slot, in: pair)
+            // Its own data (`@serialize`), if it has any, loaded into the plugin with the sliders.
+            if !preset.data.isEmpty {
+                node.loadState(sliders: preset.sliders, data: preset.data)
+            }
+            // Every slider: those the preset doesn't name get their default.
+            var sliders: [Int: Double] = [:]
+            for definition in node.info.sliders {
+                sliders[definition.index] = preset.sliders[definition.index] ?? definition.defaultValue
+            }
+            updateSlot(slotID, in: pair) { slot in
+                slot.kind = .jsfx(path: path, sliders: sliders)
+                if !preset.data.isEmpty {
+                    slot.jsfxData = preset.data
+                }
+            }
         }
-    }
     #endif
-#if JSFX
+    #if JSFX
 
-    func deleteJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID) {
-        guard let node = effectState.effectNodes[slotID] as? JSFXNode,
-              Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
-        do {
-            try JSFXPresets.delete(named: preset.name, forPlugin: node.path)
-            viewState.fileRevision += 1
-        } catch {
-            audioState.errorMessage = error.localizedDescription
+        /// Asks for a name and saves the slot's current slider values as a user preset.
+        func saveJSFXPreset(slot slotID: UUID, in pair: Int) {
+            guard let node = effectState.effectNodes[slotID] as? JSFXNode,
+                  let slot = chain(for: pair).first(where: { $0.id == slotID }) else { return }
+            // The plugin's values as they are now (also those it changed itself, in its graphics).
+            captureJSFXState(node, slot: slot, in: pair)
+            guard let current = chain(for: pair).first(where: { $0.id == slotID }),
+                  case let .jsfx(_, values) = current.kind,
+                  let name = Self.askForName(title: String(localized: "Save preset"),
+                                             message: String(localized: "Saves the current settings of “\(node.info.name)”."),
+                                             defaultName: "") else { return }
+            if JSFXPresets.userPresets(forPlugin: node.path).contains(where: { $0.name == name }),
+               !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
+            {
+                return
+            }
+            // Store every slider, so the preset is complete even if defaults change – and the
+            // plugin's own data (`@serialize`), where plugins like ReEQ keep their settings.
+            var sliders: [Int: Double] = [:]
+            for slider in node.info.sliders {
+                sliders[slider.index] = values[slider.index] ?? slider.defaultValue
+            }
+            let saved = node.savedState()
+            do {
+                try JSFXPresets.save(JSFXPreset(name: name, sliders: sliders, data: saved?.data ?? Data()), forPlugin: node.path)
+                viewState.fileRevision += 1 // menus list the presets
+            } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
         }
-    }
+    #endif
+    #if JSFX
+
+        func deleteJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID) {
+            guard let node = effectState.effectNodes[slotID] as? JSFXNode,
+                  Self.confirm(String(localized: "Delete the preset “\(preset.name)”?")) else { return }
+            do {
+                try JSFXPresets.delete(named: preset.name, forPlugin: node.path)
+                viewState.fileRevision += 1
+            } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
+        }
     #endif
 
     // MARK: EQ presets (those of its JSFX in REAPER: presets/js-MasterChain_10-band EQ.ini)
@@ -109,12 +121,14 @@ extension RouterModel {
 
     /// Asks for a name and saves an EQ profile's settings as a user preset.
     func saveEQPreset(from profileID: UUID) {
-        guard let profile = eqProfile(profileID) else { return }
-        guard let name = Self.askForName(title: String(localized: "Save preset"),
-                                         message: String(localized: "Saves the current settings of the 10-band EQ."),
-                                         defaultName: "") else { return }
+        guard let profile = eqProfile(profileID), let name = Self.askForName(title: String(localized: "Save preset"),
+                                                                             message: String(localized: "Saves the current settings of the 10-band EQ."),
+                                                                             defaultName: "") else { return }
         if JSFXPresets.userPresets(forPlugin: JSFXPresets.eqPluginPath).contains(where: { $0.name == name }),
-           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?")) { return }
+           !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
+        {
+            return
+        }
         do {
             try JSFXPresets.save(JSFXPreset(name: name, sliders: EQPresetSliders.sliders(of: profile)), forPlugin: JSFXPresets.eqPluginPath)
             viewState.fileRevision += 1
@@ -144,7 +158,7 @@ extension RouterModel {
         let panel = NSSavePanel()
         panel.title = String(localized: "Export preset library")
         panel.nameFieldStringValue = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent + ".rpl"
-        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap(\.self)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // named as REAPER names a plugin's library
@@ -162,7 +176,7 @@ extension RouterModel {
     func importPresetLibrary(forPlugin path: String) {
         let panel = NSOpenPanel()
         panel.title = String(localized: "Import preset library")
-        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap { $0 }
+        panel.allowedContentTypes = [UTType(filenameExtension: "rpl")].compactMap(\.self)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url,
               let data = try? Data(contentsOf: url) else { return }

@@ -40,7 +40,7 @@ extension RouterModel {
         guard !rules.isEmpty else { return }
         let processes = CA.audioProcesses()
         for rule in rules {
-            guard case .mix(let ruleMix) = rule.action,
+            guard case let .mix(ruleMix) = rule.action,
                   let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
                   !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty else { continue }
             let launch = "\(rule.bundleID)#\(app.processIdentifier)"
@@ -55,8 +55,10 @@ extension RouterModel {
             // Its chain, if it has none yet.
             if let chain = rule.chain,
                let source = inputMixes.first(where: { $0.id == mixID })?.sources.first(where: { $0.kind.key == key }),
-               let index = sourceChain(of: source), self.chain(for: index).isEmpty {
-                if let url = chainFile(named: chain) { loadChain(url, into: index, append: false) }
+               let index = sourceChain(of: source), self.chain(for: index).isEmpty,
+               let url = chainFile(named: chain)
+            {
+                loadChain(url, into: index, append: false)
             }
         }
     }
@@ -75,7 +77,9 @@ extension RouterModel {
 
     /// The rules changed: saved, the exclusions to the stereo mix right away.
     func appRulesChanged() {
-        if let data = try? JSONEncoder().encode(appRules) { defaults.set(data, forKey: Keys.appRules) }
+        if let data = try? JSONEncoder().encode(appRules) {
+            defaults.set(data, forKey: Keys.appRules)
+        }
         router.setExcludedApps(excludedByRules)
         applyAppRules()
     }
@@ -154,13 +158,17 @@ struct AppRulesView: View {
             HStack {
                 Menu {
                     let candidates = model.ruleCandidates()
-                    if candidates.isEmpty { Text("No other running applications") }
+                    if candidates.isEmpty {
+                        Text("No other running applications")
+                    }
                     ForEach(candidates, id: \.bundleID) { app in
                         Button(app.name) { add(app) }
                     }
                     Divider()
                     Button("Other application…") {
-                        if let app = model.chooseRuleApplication() { add(app) }
+                        if let app = model.chooseRuleApplication() {
+                            add(app)
+                        }
                     }
                 } label: {
                     Label("Add a rule", systemImage: "plus")
@@ -202,7 +210,7 @@ private struct AppRuleRow: View {
                     Text(String(localized: "Into “\(model.mixName(index))”")).tag(AppRule.Action.mix(mix.id))
                 }
                 // A mix that was deleted meanwhile.
-                if case .mix(let id) = rule.action, !model.inputMixes.contains(where: { $0.id == id }) {
+                if case let .mix(id) = rule.action, !model.inputMixes.contains(where: { $0.id == id }) {
                     Text("– mix deleted –").tag(rule.action)
                 }
             }

@@ -1,12 +1,12 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -54,28 +54,32 @@ extension RouterModel {
 
     func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
         let key = "\(strip.uuidString)/\(slotID.uuidString)"
-        if shown { mixerState.mixerHiddenViews.remove(key) } else { mixerState.mixerHiddenViews.insert(key) }
+        if shown {
+            mixerState.mixerHiddenViews.remove(key)
+        } else {
+            mixerState.mixerHiddenViews.insert(key)
+        }
     }
 
     /// Whether an effect has a small view for the mixer: the EQ's curve, a JSFX plugin's
     /// graphics, an Audio Unit's interface (not with "Reduce graphics load").
     func hasMixerView(_ slot: EffectSlot) -> Bool {
         switch slot.kind {
-        case .eq(let profileID): return eqProfile(profileID) != nil
+        case let .eq(profileID): eqProfile(profileID) != nil
         case .jsfx:
             #if JSFX_GRAPHICS
-            return jsfxInfo(slot.id)?.hasGraphics == true
+                jsfxInfo(slot.id)?.hasGraphics == true
             #else
-            return false
+                false
             #endif
         case .audioUnit:
             #if AUDIO_UNITS
-            return audioUnit(slot.id) != nil && !viewState.reduceGraphics
+                audioUnit(slot.id) != nil && !viewState.reduceGraphics
             #else
-            return false
+                false
             #endif
         case .clap:
-            return clapHasWindow(slot.id) && !viewState.reduceGraphics
+            clapHasWindow(slot.id) && !viewState.reduceGraphics
         }
     }
 

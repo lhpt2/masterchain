@@ -1,12 +1,12 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
@@ -34,7 +34,9 @@ extension RouterModel {
             pushedSources = sources
             pushedMixIDs = mixIDs
             pushAutoGain()
-            if !capturingStates { pushEffects() }
+            if !capturingStates {
+                pushEffects()
+            }
         }
         scheduleMixesSave()
     }
@@ -76,6 +78,8 @@ extension RouterModel {
     }
 
     func writeEffects() {
-        if let data = EffectStorage.encode(pairEffects) { store(data, Keys.effects) }
+        if let data = EffectStorage.encode(pairEffects) {
+            store(data, Keys.effects)
+        }
     }
 }

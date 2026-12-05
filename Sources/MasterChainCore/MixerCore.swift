@@ -6,7 +6,8 @@ import MasterChainRust
 enum MixerCore {
     /// Runs an operation; its result decoded (nil: the operation or arguments weren't understood).
     static func call<Result: Decodable>(_ operation: String, mixes: [InputMix], _ arguments: [String: Any] = [:],
-                                        as type: Result.Type = Result.self) -> Result? {
+                                        as _: Result.Type = Result.self) -> Result?
+    {
         var object = arguments
         guard let encoded = try? JSONEncoder().encode(mixes),
               let list = try? JSONSerialization.jsonObject(with: encoded) else { return nil }
@@ -17,7 +18,7 @@ enum MixerCore {
     }
 
     /// A value as the JSON object it encodes to (for the arguments).
-    static func object<T: Encodable>(_ value: T) -> Any? {
+    static func object(_ value: some Encodable) -> Any? {
         (try? JSONEncoder().encode(value)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
     }
 }

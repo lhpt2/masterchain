@@ -1,16 +1,16 @@
 import AppKit
 import Combine
-#if JSFX
-import MasterChainRust
-#else
-// Mouse buttons as ysfx numbers them; without the JSFX host (minimal version) the graphics
-// code is compiled but never runs.
-private let ysfx_button_left = 1
-private let ysfx_button_middle = 2
-private let ysfx_button_right = 4
-#endif
 import MasterChainCore
 import SwiftUI
+#if JSFX
+    import MasterChainRust
+#else
+    // Mouse buttons as ysfx numbers them; without the JSFX host (minimal version) the graphics
+    // code is compiled but never runs.
+    private let ysfx_button_left = 1
+    private let ysfx_button_middle = 2
+    private let ysfx_button_right = 4
+#endif
 
 /// Runs a JSFX plugin's `@gfx` code and provides the resulting image to any number of views.
 ///
@@ -22,7 +22,7 @@ import SwiftUI
 final class JSFXGraphicsRenderer: ObservableObject {
     /// Canvas size in points.
     @Published private(set) var size: CGSize
-    // Not @Published: views get new frames directly, so SwiftUI doesn't re-render 30 times a second.
+    /// Not @Published: views get new frames directly, so SwiftUI doesn't re-render 30 times a second.
     private(set) var image: CGImage?
 
     /// Returns the current node for the slot (it changes on reload or sample rate changes).
@@ -111,8 +111,12 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     func detach(_ view: JSFXGraphicsView) {
         views.remove(view)
-        if activeView === view { activeView = nil }
-        if views.allObjects.isEmpty { stop() }
+        if activeView === view {
+            activeView = nil
+        }
+        if views.allObjects.isEmpty {
+            stop()
+        }
     }
 
     func stop() {
@@ -144,7 +148,9 @@ final class JSFXGraphicsRenderer: ObservableObject {
             // reloaded, keeps the size the user chose).
             if let current, current.path != sizedForPath {
                 sizedForPath = current.path
-                if !embedded { size = Self.preferredSize(of: current) }
+                if !embedded {
+                    size = Self.preferredSize(of: current)
+                }
             }
             // Don't show the previous plugin's picture until the new one has drawn.
             pixels?.update(repeating: 0, count: pixelWidth * pixelHeight * 4)
@@ -183,32 +189,32 @@ final class JSFXGraphicsRenderer: ObservableObject {
         }
 
         #if JSFX
-        var config = ysfx_gfx_config_t()
-        config.user_data = Unmanaged.passUnretained(self).toOpaque()
-        config.pixel_width = UInt32(pixelWidth)
-        config.pixel_height = UInt32(pixelHeight)
-        config.pixel_stride = UInt32(pixelWidth * 4)
-        config.pixels = pixels
-        config.scale_factor = Double(scale)
-        config.show_menu = { userData, spec, x, y in
-            guard let userData, let spec else { return 0 }
-            let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
-            return MainActor.assumeIsolated { renderer.showMenu(spec: spec, x: x, y: y) }
-        }
-        config.set_cursor = { userData, cursor in
-            guard let userData else { return }
-            let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
-            MainActor.assumeIsolated { renderer.activeView?.setPluginCursor(cursor) }
-        }
-        config.get_drop_file = { _, _ in nil }
+            var config = ysfx_gfx_config_t()
+            config.user_data = Unmanaged.passUnretained(self).toOpaque()
+            config.pixel_width = UInt32(pixelWidth)
+            config.pixel_height = UInt32(pixelHeight)
+            config.pixel_stride = UInt32(pixelWidth * 4)
+            config.pixels = pixels
+            config.scale_factor = Double(scale)
+            config.show_menu = { userData, spec, x, y in
+                guard let userData, let spec else { return 0 }
+                let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
+                return MainActor.assumeIsolated { renderer.showMenu(spec: spec, x: x, y: y) }
+            }
+            config.set_cursor = { userData, cursor in
+                guard let userData else { return }
+                let renderer = Unmanaged<JSFXGraphicsRenderer>.fromOpaque(userData).takeUnretainedValue()
+                MainActor.assumeIsolated { renderer.activeView?.setPluginCursor(cursor) }
+            }
+            config.get_drop_file = { _, _ in nil }
 
-        let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
+            let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
 
-        isRunning = true
-        node.graphicsSetup(&config, embedded: embedded)
+            isRunning = true
+            node.graphicsSetup(&config, embedded: embedded)
         #else
-        let focused = false
-        isRunning = true
+            let focused = false
+            isRunning = true
         #endif
         node.graphicsUpdateMouse(mods: mods, x: mouseX, y: mouseY, buttons: mouseButtons, wheel: wheel, hwheel: hwheel)
         wheel = 0
@@ -220,7 +226,9 @@ final class JSFXGraphicsRenderer: ObservableObject {
         if changed || mustRedraw {
             mustRedraw = false
             image = makeImage()
-            for view in views.allObjects { view.show(image) }
+            for view in views.allObjects {
+                view.show(image)
+            }
         }
     }
 
@@ -233,7 +241,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
                        bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixelWidth * 4,
                        space: CGColorSpaceCreateDeviceRGB(),
                        bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue
-                                                | CGImageAlphaInfo.noneSkipFirst.rawValue),
+                           | CGImageAlphaInfo.noneSkipFirst.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
@@ -255,7 +263,11 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     func setButton(_ button: Int, down: Bool) {
         let bit = UInt32(button)
-        if down { mouseButtons |= bit } else { mouseButtons &= ~bit }
+        if down {
+            mouseButtons |= bit
+        } else {
+            mouseButtons &= ~bit
+        }
     }
 
     func scroll(dx: Double, dy: Double) {
@@ -264,8 +276,12 @@ final class JSFXGraphicsRenderer: ObservableObject {
     }
 
     func setHover(_ inside: Bool, from view: JSFXGraphicsView) {
-        if inside { activeView = view }
-        if inside || activeView === view { mouseInside = inside }
+        if inside {
+            activeView = view
+        }
+        if inside || activeView === view {
+            mouseInside = inside
+        }
     }
 
     func key(_ event: NSEvent, press: Bool) {
@@ -282,47 +298,57 @@ final class JSFXGraphicsRenderer: ObservableObject {
     static func translate(_ flags: NSEvent.ModifierFlags) -> UInt32 {
         var m: UInt32 = 0
         #if JSFX
-        if flags.contains(.shift) { m |= UInt32(ysfx_mod_shift) }
-        if flags.contains(.control) { m |= UInt32(ysfx_mod_ctrl) }
-        if flags.contains(.option) { m |= UInt32(ysfx_mod_alt) }
-        if flags.contains(.command) { m |= UInt32(ysfx_mod_super) }
+            if flags.contains(.shift) {
+                m |= UInt32(ysfx_mod_shift)
+            }
+            if flags.contains(.control) {
+                m |= UInt32(ysfx_mod_ctrl)
+            }
+            if flags.contains(.option) {
+                m |= UInt32(ysfx_mod_alt)
+            }
+            if flags.contains(.command) {
+                m |= UInt32(ysfx_mod_super)
+            }
         #endif
         return m
     }
 
     static func translateKey(_ event: NSEvent) -> UInt32? {
         #if JSFX
-        if let special = event.specialKey {
-            switch special {
-            case .leftArrow: return UInt32(ysfx_key_left)
-            case .rightArrow: return UInt32(ysfx_key_right)
-            case .upArrow: return UInt32(ysfx_key_up)
-            case .downArrow: return UInt32(ysfx_key_down)
-            case .pageUp: return UInt32(ysfx_key_page_up)
-            case .pageDown: return UInt32(ysfx_key_page_down)
-            case .home: return UInt32(ysfx_key_home)
-            case .end: return UInt32(ysfx_key_end)
-            case .insert, .help: return UInt32(ysfx_key_insert)
-            case .delete, .backspace: return UInt32(ysfx_key_backspace)
-            case .deleteForward: return UInt32(ysfx_key_delete)
-            case .carriageReturn, .enter, .newline: return 13
-            case .tab: return 9
-            case .f1: return UInt32(ysfx_key_f1)
-            case .f2: return UInt32(ysfx_key_f2)
-            case .f3: return UInt32(ysfx_key_f3)
-            case .f4: return UInt32(ysfx_key_f4)
-            case .f5: return UInt32(ysfx_key_f5)
-            case .f6: return UInt32(ysfx_key_f6)
-            case .f7: return UInt32(ysfx_key_f7)
-            case .f8: return UInt32(ysfx_key_f8)
-            case .f9: return UInt32(ysfx_key_f9)
-            case .f10: return UInt32(ysfx_key_f10)
-            case .f11: return UInt32(ysfx_key_f11)
-            case .f12: return UInt32(ysfx_key_f12)
-            default: break
+            if let special = event.specialKey {
+                switch special {
+                case .leftArrow: return UInt32(ysfx_key_left)
+                case .rightArrow: return UInt32(ysfx_key_right)
+                case .upArrow: return UInt32(ysfx_key_up)
+                case .downArrow: return UInt32(ysfx_key_down)
+                case .pageUp: return UInt32(ysfx_key_page_up)
+                case .pageDown: return UInt32(ysfx_key_page_down)
+                case .home: return UInt32(ysfx_key_home)
+                case .end: return UInt32(ysfx_key_end)
+                case .insert, .help: return UInt32(ysfx_key_insert)
+                case .delete, .backspace: return UInt32(ysfx_key_backspace)
+                case .deleteForward: return UInt32(ysfx_key_delete)
+                case .carriageReturn, .enter, .newline: return 13
+                case .tab: return 9
+                case .f1: return UInt32(ysfx_key_f1)
+                case .f2: return UInt32(ysfx_key_f2)
+                case .f3: return UInt32(ysfx_key_f3)
+                case .f4: return UInt32(ysfx_key_f4)
+                case .f5: return UInt32(ysfx_key_f5)
+                case .f6: return UInt32(ysfx_key_f6)
+                case .f7: return UInt32(ysfx_key_f7)
+                case .f8: return UInt32(ysfx_key_f8)
+                case .f9: return UInt32(ysfx_key_f9)
+                case .f10: return UInt32(ysfx_key_f10)
+                case .f11: return UInt32(ysfx_key_f11)
+                case .f12: return UInt32(ysfx_key_f12)
+                default: break
+                }
             }
-        }
-        if event.keyCode == 53 { return UInt32(ysfx_key_escape) }
+            if event.keyCode == 53 {
+                return UInt32(ysfx_key_escape)
+            }
         #endif
         // Plain characters: the character without modifiers applied (like REAPER).
         guard let scalar = (event.charactersIgnoringModifiers ?? event.characters)?.unicodeScalars.first else { return nil }
@@ -333,51 +359,53 @@ final class JSFXGraphicsRenderer: ObservableObject {
 
     private func showMenu(spec: UnsafePointer<CChar>, x: Int32, y: Int32) -> Int32 {
         #if JSFX
-        guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
-        defer { ysfx_menu_free(parsed) }
+            guard let view = activeView ?? views.allObjects.first, let parsed = ysfx_parse_menu(spec) else { return 0 }
+            defer { ysfx_menu_free(parsed) }
 
-        let root = NSMenu()
-        root.autoenablesItems = false
-        var stack = [root]
-        for i in 0..<Int(parsed.pointee.insn_count) {
-            let insn = parsed.pointee.insns[i]
-            let name = insn.name.map { String(cString: $0) } ?? ""
-            let disabled = insn.item_flags & UInt32(ysfx_menu_item_disabled.rawValue) != 0
-            let checked = insn.item_flags & UInt32(ysfx_menu_item_checked.rawValue) != 0
-            switch insn.opcode {
-            case ysfx_menu_item:
-                let item = NSMenuItem(title: name, action: #selector(MenuTarget.chosen(_:)), keyEquivalent: "")
-                item.target = MenuTarget.shared
-                item.tag = Int(insn.id)
-                item.isEnabled = !disabled
-                item.state = checked ? .on : .off
-                stack.last?.addItem(item)
-            case ysfx_menu_separator:
-                stack.last?.addItem(.separator())
-            case ysfx_menu_sub:
-                let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
-                item.isEnabled = !disabled
-                item.state = checked ? .on : .off
-                let sub = NSMenu(title: name)
-                sub.autoenablesItems = false
-                item.submenu = sub
-                stack.last?.addItem(item)
-                stack.append(sub)
-            case ysfx_menu_endsub:
-                if stack.count > 1 { stack.removeLast() }
-            default:
-                break
+            let root = NSMenu()
+            root.autoenablesItems = false
+            var stack = [root]
+            for i in 0 ..< Int(parsed.pointee.insn_count) {
+                let insn = parsed.pointee.insns[i]
+                let name = insn.name.map { String(cString: $0) } ?? ""
+                let disabled = insn.item_flags & UInt32(ysfx_menu_item_disabled.rawValue) != 0
+                let checked = insn.item_flags & UInt32(ysfx_menu_item_checked.rawValue) != 0
+                switch insn.opcode {
+                case ysfx_menu_item:
+                    let item = NSMenuItem(title: name, action: #selector(MenuTarget.chosen(_:)), keyEquivalent: "")
+                    item.target = MenuTarget.shared
+                    item.tag = Int(insn.id)
+                    item.isEnabled = !disabled
+                    item.state = checked ? .on : .off
+                    stack.last?.addItem(item)
+                case ysfx_menu_separator:
+                    stack.last?.addItem(.separator())
+                case ysfx_menu_sub:
+                    let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                    item.isEnabled = !disabled
+                    item.state = checked ? .on : .off
+                    let sub = NSMenu(title: name)
+                    sub.autoenablesItems = false
+                    item.submenu = sub
+                    stack.last?.addItem(item)
+                    stack.append(sub)
+                case ysfx_menu_endsub:
+                    if stack.count > 1 {
+                        stack.removeLast()
+                    }
+                default:
+                    break
+                }
             }
-        }
 
-        MenuTarget.shared.selected = 0
-        let canvasPoint = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
-        root.popUp(positioning: nil, at: view.viewPoint(fromCanvas: canvasPoint), in: view) // returns when closed
-        // The mouse button was released while the menu was open.
-        mouseButtons = 0
-        return MenuTarget.shared.selected
+            MenuTarget.shared.selected = 0
+            let canvasPoint = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
+            root.popUp(positioning: nil, at: view.viewPoint(fromCanvas: canvasPoint), in: view) // returns when closed
+            // The mouse button was released while the menu was open.
+            mouseButtons = 0
+            return MenuTarget.shared.selected
         #else
-        return 0
+            return 0
         #endif
     }
 
@@ -385,7 +413,9 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private final class MenuTarget: NSObject {
         static let shared = MenuTarget()
         var selected: Int32 = 0
-        @objc func chosen(_ sender: NSMenuItem) { selected = Int32(sender.tag) }
+        @objc func chosen(_ sender: NSMenuItem) {
+            selected = Int32(sender.tag)
+        }
     }
 }
 
@@ -398,11 +428,12 @@ final class JSFXGraphicsView: NSView {
         didSet {
             guard drivesCanvasSize, !oldValue else { return }
             onMainSoon { [weak self] in
-                guard let self, self.drivesCanvasSize else { return }
-                self.renderer.resize(to: self.bounds.size)
+                guard let self, drivesCanvasSize else { return }
+                renderer.resize(to: bounds.size)
             }
         }
     }
+
     private var trackingArea: NSTrackingArea?
 
     init(renderer: JSFXGraphicsRenderer, drivesCanvasSize: Bool) {
@@ -414,15 +445,30 @@ final class JSFXGraphicsView: NSView {
         show(renderer.image)
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
+
+    override var acceptsFirstResponder: Bool {
+        true
+    }
+
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil { renderer.attach(self) } else { renderer.detach(self) }
+        if window != nil {
+            renderer.attach(self)
+        } else {
+            renderer.detach(self)
+        }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -431,8 +477,8 @@ final class JSFXGraphicsView: NSView {
         // Not during the layout pass that is resizing us: the new canvas size may resize the
         // window, and resizing a window from inside its own layout crashes AppKit.
         onMainSoon { [weak self] in
-            guard let self, self.drivesCanvasSize else { return }
-            self.renderer.resize(to: self.bounds.size)
+            guard let self, drivesCanvasSize else { return }
+            renderer.resize(to: bounds.size)
         }
     }
 
@@ -478,7 +524,9 @@ final class JSFXGraphicsView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
         let area = NSTrackingArea(rect: bounds,
                                   options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                   owner: self, userInfo: nil)
@@ -490,23 +538,55 @@ final class JSFXGraphicsView: NSView {
         renderer.mouseMoved(to: canvasPoint(event), flags: event.modifierFlags, from: self)
     }
 
-    override func mouseEntered(with event: NSEvent) { renderer.setHover(true, from: self); move(event) }
-    override func mouseExited(with event: NSEvent) { renderer.setHover(false, from: self) }
-    override func mouseMoved(with event: NSEvent) { move(event) }
-    override func mouseDragged(with event: NSEvent) { move(event) }
-    override func rightMouseDragged(with event: NSEvent) { move(event) }
-    override func otherMouseDragged(with event: NSEvent) { move(event) }
+    override func mouseEntered(with event: NSEvent) {
+        renderer.setHover(true, from: self); move(event)
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        renderer.setHover(false, from: self)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        move(event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        move(event)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        move(event)
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        move(event)
+    }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         move(event)
         renderer.setButton(ysfx_button_left, down: true)
     }
-    override func mouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_left, down: false) }
-    override func rightMouseDown(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_right, down: true) }
-    override func rightMouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_right, down: false) }
-    override func otherMouseDown(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_middle, down: true) }
-    override func otherMouseUp(with event: NSEvent) { move(event); renderer.setButton(ysfx_button_middle, down: false) }
+
+    override func mouseUp(with event: NSEvent) {
+        move(event); renderer.setButton(ysfx_button_left, down: false)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        move(event); renderer.setButton(ysfx_button_right, down: true)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        move(event); renderer.setButton(ysfx_button_right, down: false)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        move(event); renderer.setButton(ysfx_button_middle, down: true)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        move(event); renderer.setButton(ysfx_button_middle, down: false)
+    }
 
     override func scrollWheel(with event: NSEvent) {
         move(event)
@@ -517,22 +597,29 @@ final class JSFXGraphicsView: NSView {
 
     // MARK: Keyboard
 
-    override func keyDown(with event: NSEvent) { renderer.key(event, press: true) }
-    override func keyUp(with event: NSEvent) { renderer.key(event, press: false) }
-    override func flagsChanged(with event: NSEvent) { renderer.modifiersChanged(event.modifierFlags) }
+    override func keyDown(with event: NSEvent) {
+        renderer.key(event, press: true)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        renderer.key(event, press: false)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        renderer.modifiersChanged(event.modifierFlags)
+    }
 
     /// `gfx_setcursor` uses Windows cursor resource IDs.
     func setPluginCursor(_ id: Int32) {
-        let cursor: NSCursor
-        switch id {
-        case 32513: cursor = .iBeam
-        case 32515: cursor = .crosshair
-        case 32644: cursor = .resizeLeftRight
-        case 32645: cursor = .resizeUpDown
-        case 32646: cursor = .openHand
-        case 32648: cursor = .operationNotAllowed
-        case 32649: cursor = .pointingHand
-        default: cursor = .arrow
+        let cursor: NSCursor = switch id {
+        case 32513: .iBeam
+        case 32515: .crosshair
+        case 32644: .resizeLeftRight
+        case 32645: .resizeUpDown
+        case 32646: .openHand
+        case 32648: .operationNotAllowed
+        case 32649: .pointingHand
+        default: .arrow
         }
         cursor.set()
     }
@@ -544,11 +631,11 @@ struct JSFXGraphicsEmbed: NSViewRepresentable {
     /// The view's size is the canvas size (embedded views in mixer slots).
     var drivesCanvasSize = false
 
-    func makeNSView(context: Context) -> JSFXGraphicsView {
+    func makeNSView(context _: Context) -> JSFXGraphicsView {
         JSFXGraphicsView(renderer: renderer, drivesCanvasSize: drivesCanvasSize)
     }
 
-    func updateNSView(_ view: JSFXGraphicsView, context: Context) {}
+    func updateNSView(_: JSFXGraphicsView, context _: Context) {}
 }
 
 /// Embedded graphics with the canvas's aspect ratio, horizontally centered.
@@ -562,7 +649,8 @@ struct JSFXGraphicsPanel<Corner: View>: View {
     let corner: () -> Corner
 
     init(renderer: JSFXGraphicsRenderer, maxHeight: CGFloat,
-         onDisplayedWidth: ((CGFloat) -> Void)? = nil, @ViewBuilder corner: @escaping () -> Corner) {
+         onDisplayedWidth: ((CGFloat) -> Void)? = nil, @ViewBuilder corner: @escaping () -> Corner)
+    {
         self.renderer = renderer
         self.maxHeight = maxHeight
         self.onDisplayedWidth = onDisplayedWidth
@@ -606,10 +694,15 @@ final class PluginWindowContentView: GainStagingFrameView {
         addMiddle(graphics)
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
     override func layoutMiddle(in space: NSRect) {
-        if graphics.frame != space { graphics.frame = space }
+        if graphics.frame != space {
+            graphics.frame = space
+        }
     }
 }
 
@@ -628,7 +721,8 @@ final class JSFXGraphicsWindowController: PluginWindowController {
          onGainStagingChange: @escaping (Bool) -> Void,
          onReflowChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
-         onClose: @escaping () -> Void) {
+         onClose: @escaping () -> Void)
+    {
         let state = PluginWindowState(placement: placement, showGainStaging: showGainStaging, reflow: reflow, offersReflow: true)
         let extra = showGainStaging ? Self.stripsWidth : 0
         // The window decides the size; the plugin's canvas follows it.
@@ -647,7 +741,9 @@ final class JSFXGraphicsWindowController: PluginWindowController {
                 guard let self else { return }
                 self.content.graphics.drivesCanvasSize = reflow
                 // Back to the plugin's own size (the window is resized to fit it).
-                if !reflow { self.renderer.resetToPreferredSize() }
+                if !reflow {
+                    self.renderer.resetToPreferredSize()
+                }
                 self.onChange?()
             }
         })
@@ -697,5 +793,4 @@ final class JSFXGraphicsWindowController: PluginWindowController {
         // The top-left corner stays, as in every plugin window.
         window.setPluginContentSize(size)
     }
-
 }

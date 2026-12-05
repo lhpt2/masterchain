@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 /// REAPER's files through the Rust foundation: what goes out comes back.
 final class ReaperTests: XCTestCase {
@@ -16,7 +16,7 @@ final class ReaperTests: XCTestCase {
         let back = try XCTUnwrap(Reaper.chain(fromRfx: text, name: "Vocal"))
         XCTAssertEqual(back.skipped, 0)
         XCTAssertEqual(back.chain.slots.count, 2)
-        guard case .eq(let profile) = back.chain.slots[0].effect else { return XCTFail("no EQ") }
+        guard case let .eq(profile) = back.chain.slots[0].effect else { return XCTFail("no EQ") }
         XCTAssertEqual(profile.gains, warm.gains)
         XCTAssertEqual(profile.preamp, warm.preamp)
         XCTAssertEqual(back.chain.slots[1].effect, preset.slots[1].effect)

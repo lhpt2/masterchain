@@ -1,16 +1,15 @@
 import AppKit
-import Carbon.HIToolbox
 @preconcurrency import AudioToolbox
 import AVFoundation
+import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
-import Observation
 import MasterChainCore
+import Observation
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
-
 
 /// Plugin windows that stay open across launches (and come back with a chain or scene).
 extension RouterModel {
@@ -31,7 +30,9 @@ extension RouterModel {
 
     func saveOpenWindowStates() {
         let raw = Dictionary(uniqueKeysWithValues: viewState.openWindowStates.map { ($0.key.uuidString, $0.value) })
-        if let data = try? JSONEncoder().encode(raw) { defaults.set(data, forKey: Keys.openPluginWindows) }
+        if let data = try? JSONEncoder().encode(raw) {
+            defaults.set(data, forKey: Keys.openPluginWindows)
+        }
     }
 
     static func loadOpenWindowStates(_ defaults: UserDefaults) -> [UUID: ChainPreset.WindowState] {
@@ -56,22 +57,28 @@ extension RouterModel {
     /// Opens the waiting Audio Unit windows whose units run now (after new chains are built).
     func openPendingAUWindows() {
         #if AUDIO_UNITS
-        guard !effectState.pendingAUWindows.isEmpty else { return }
-        for (slotID, state) in effectState.pendingAUWindows {
-            if locateSlot(slotID) == nil || effectState.failedAUs[slotID] != nil {
-                effectState.pendingAUWindows[slotID] = nil
-            } else if isRunningAudioUnit(slotID) {
-                effectState.pendingAUWindows[slotID] = nil
-                restorePluginWindow(slotID, state)
+            guard !effectState.pendingAUWindows.isEmpty else { return }
+            for (slotID, state) in effectState.pendingAUWindows {
+                if locateSlot(slotID) == nil || effectState.failedAUs[slotID] != nil {
+                    effectState.pendingAUWindows[slotID] = nil
+                } else if isRunningAudioUnit(slotID) {
+                    effectState.pendingAUWindows[slotID] = nil
+                    restorePluginWindow(slotID, state)
+                }
             }
-        }
         #endif
     }
 
     /// Opens a plugin's window at a saved position, with its saved placement and gain staging.
     func restorePluginWindow(_ slotID: UUID, _ state: ChainPreset.WindowState) {
-        if let placement = RackPlacement(rawValue: state.placement) { pluginWindowPlacements[slotID] = placement }
-        if state.showsGainStaging { viewState.pluginWindowGainStaging.insert(slotID) } else { viewState.pluginWindowGainStaging.remove(slotID) }
+        if let placement = RackPlacement(rawValue: state.placement) {
+            pluginWindowPlacements[slotID] = placement
+        }
+        if state.showsGainStaging {
+            viewState.pluginWindowGainStaging.insert(slotID)
+        } else {
+            viewState.pluginWindowGainStaging.remove(slotID)
+        }
         openJSFXGraphics(slotID)
         viewState.jsfxGraphicsWindows[slotID]?.restoreFrame(NSRect(x: state.x, y: state.y, width: state.width, height: state.height))
     }

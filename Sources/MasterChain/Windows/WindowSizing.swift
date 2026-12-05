@@ -18,10 +18,12 @@ extension View {
 private struct WindowContentSizer: NSViewRepresentable {
     let size: CGSize
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context _: Context) -> NSView {
+        NSView()
+    }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        let size = self.size
+    func updateNSView(_ view: NSView, context _: Context) {
+        let size = size
         // Wait until SwiftUI has finished its layout pass and the view is in a window.
         DispatchQueue.main.async {
             guard let window = view.window, size.width > 0, size.height > 0 else { return }

@@ -67,7 +67,7 @@ struct HealthStatusLine: View {
 
     /// Each output pair's latency.
     private var latencyHelp: Text {
-        let lines = (0..<model.pairCount).compactMap { pair -> String? in
+        let lines = (0 ..< model.pairCount).compactMap { pair -> String? in
             guard let ms = model.outputLatencyMS(pair) else { return nil }
             return String(format: "%@: ≈ %.1f ms", model.pairLabel(pair), ms)
         }

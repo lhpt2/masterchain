@@ -29,7 +29,8 @@ public enum PluginFormats {
     /// An Audio Unit state (a property list, as `AUAudioUnit.fullState` takes it) for this
     /// component, holding a CLAP effect's state the way JUCE's AU wrapper reads it.
     public static func audioUnitState(fromCLAPState state: Data, type: UInt32, subtype: UInt32, manufacturer: UInt32,
-                                      name: String) -> Data? {
+                                      name: String) -> Data?
+    {
         rustString(mc_plugin_au_state_from_clap(state.base64EncodedString(), type, subtype, manufacturer, name))
             .flatMap { Data(base64Encoded: $0) }
     }

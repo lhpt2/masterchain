@@ -5,7 +5,9 @@ import SwiftUI
 enum PairColor: String, CaseIterable, Identifiable {
     case blue, orange, green, pink, purple, teal, yellow, red
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var color: Color {
         switch self {
@@ -58,7 +60,9 @@ enum PairColor: String, CaseIterable, Identifiable {
 /// Receives the color panel's changes (it needs an Objective-C target).
 final class ColorPanelTarget: NSObject {
     var onChange: ((NSColor) -> Void)?
-    @objc func colorChanged(_ sender: NSColorPanel) { onChange?(sender.color) }
+    @objc func colorChanged(_ sender: NSColorPanel) {
+        onChange?(sender.color)
+    }
 }
 
 /// A pair's color dot; a menu to change the color.
@@ -87,8 +91,8 @@ struct PairColorDot: View {
         }
         .buttonStyle(.plain)
         .help(model.audioState.colorCodePairs
-              ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
-              : Text("Color coding by output pair (off) – click to choose a color"))
+            ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+            : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
                 .environment(model)
@@ -232,16 +236,26 @@ enum PairWindowTint {
             // Only the close button stays.
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal
             window.standardWindowButton(.zoomButton)?.isHidden = minimal
-            if minimal { window.titlebarAppearsTransparent = true }
+            if minimal {
+                window.titlebarAppearsTransparent = true
+            }
             // Plugin and rack windows: the content reaches under the title bar (not EQ windows).
             let underTitleBar = minimal && style != .subtle
             if underTitleBar != window.styleMask.contains(.fullSizeContentView) {
-                if underTitleBar { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+                if underTitleBar {
+                    window.styleMask.insert(.fullSizeContentView)
+                } else {
+                    window.styleMask.remove(.fullSizeContentView)
+                }
                 // AppKit leaves the title bar's accessories (the outputs' badge, the controls)
                 // where they were after this change: added again, they go back into the bar.
                 let accessories = window.titlebarAccessoryViewControllers
-                for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
-                for accessory in accessories { window.addTitlebarAccessoryViewController(accessory) }
+                for index in accessories.indices.reversed() {
+                    window.removeTitlebarAccessoryViewController(at: index)
+                }
+                for accessory in accessories {
+                    window.addTitlebarAccessoryViewController(accessory)
+                }
             }
             // Back from minimal without a tint or glass: a normal title bar again.
             if !minimal, color == nil, !UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {

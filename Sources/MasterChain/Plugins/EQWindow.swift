@@ -3,7 +3,6 @@ import Combine
 import MasterChainCore
 import SwiftUI
 
-
 /// Contents of a 10-band EQ's own window: the curve, and – with the gain staging button – the
 /// In/Out strips left and right and the band controls below the curve.
 private struct EQWindowContent: View {
@@ -13,7 +12,8 @@ private struct EQWindowContent: View {
 
     var body: some View {
         if let found = model.locateSlot(slotID), let profileID = found.slot.eqProfileID,
-           let profile = model.eqProfile(profileID) {
+           let profile = model.eqProfile(profileID)
+        {
             HStack(spacing: 0) {
                 if state.showGainStaging {
                     GainStagingSideStrip(slotID: slotID, side: .input)
@@ -52,7 +52,8 @@ final class EQWindowController: PluginWindowController {
          onPlacementChange: @escaping (RackPlacement) -> Void,
          onGainStagingChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void,
-         onClose: @escaping () -> Void) {
+         onClose: @escaping () -> Void)
+    {
         let state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
         let base = NSSize(width: 520, height: 220)
         let size = showGainStaging

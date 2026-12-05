@@ -27,7 +27,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         public var window: WindowState?
 
         public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
-                    window: WindowState? = nil) {
+                    window: WindowState? = nil)
+        {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
@@ -105,19 +106,20 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     /// `window` returns the state of an effect's open window (by slot ID) to store with it.
     public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
                 window: (UUID) -> WindowState? = { _ in nil },
-                rack: RackWindowState? = nil) {
+                rack: RackWindowState? = nil)
+    {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
             let effect: Effect
             switch slot.kind {
-            case .eq(let id):
+            case let .eq(id):
                 guard let profile = byID[id] else { return nil }
                 effect = .eq(profile)
-            case .jsfx(let path, let sliders):
+            case let .jsfx(path, sliders):
                 effect = .jsfx(path: path, sliders: sliders)
-            case .audioUnit(let component, let state):
+            case let .audioUnit(component, state):
                 effect = .audioUnit(component, state: state)
-            case .clap(let id, let name, let params, let state):
+            case let .clap(id, name, params, state):
                 effect = .clap(id: id, name: name, params: params, state: state)
             }
             var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
@@ -132,20 +134,20 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     /// its slot's ID.
     public func instantiate() -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
         var newProfiles: [EQProfile] = []
-        let slots = self.slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
+        let slots = slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
             let id = UUID()
             let kind: EffectKind
             switch saved.effect {
-            case .eq(let profile):
+            case let .eq(profile):
                 var copy = profile
                 copy.id = id
                 newProfiles.append(copy)
                 kind = .eq(profileID: id)
-            case .jsfx(let path, let sliders):
+            case let .jsfx(path, sliders):
                 kind = .jsfx(path: path, sliders: sliders)
-            case .audioUnit(let component, let state):
+            case let .audioUnit(component, state):
                 kind = .audioUnit(component, state: state)
-            case .clap(let id, let name, let params, let state):
+            case let .clap(id, name, params, state):
                 kind = .clap(id: id, name: name, params: params, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,

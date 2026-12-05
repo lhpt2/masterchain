@@ -1,13 +1,13 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class GraphicEQTests: XCTestCase {
-    private let sampleRate = 48_000.0
+    private let sampleRate = 48000.0
 
     // The filters are the Rust foundation's (tested there, core/src/eq.rs); here the curve the
     // app draws from them.
 
-    private func curve(_ profile: EQProfile, _ frequencies: [Double], sampleRate: Double = 48_000) -> [Double] {
+    private func curve(_ profile: EQProfile, _ frequencies: [Double], sampleRate: Double = 48000) -> [Double] {
         GraphicEQ.curve(profile, at: frequencies, sampleRate: sampleRate)
     }
 
@@ -44,7 +44,7 @@ final class GraphicEQTests: XCTestCase {
     func testTopBandAtALowSampleRate() {
         var gains = Array(repeating: 0.0, count: GraphicEQ.bandCount)
         gains[9] = 6
-        XCTAssertTrue(curve(EQProfile(name: "x", gains: gains), [1000, 10000, 15000], sampleRate: 32_000).allSatisfy(\.isFinite))
+        XCTAssertTrue(curve(EQProfile(name: "x", gains: gains), [1000, 10000, 15000], sampleRate: 32000).allSatisfy(\.isFinite))
     }
 
     func testBandwidthInOctaves() {
@@ -77,7 +77,7 @@ final class EQStorageTests: XCTestCase {
         XCTAssertEqual(decoded[0].gains, [1, 2, 3, 0, 0, 0, 0, 0, 0, 0])
     }
 
-    func testProfilesSavedWithoutQGetDefaultQ() throws {
+    func testProfilesSavedWithoutQGetDefaultQ() {
         let json = #"[{"id":"\#(UUID().uuidString)","name":"Old","gains":[1,2,3,4,5,6,7,8,9,10],"preamp":-2}]"#
         let decoded = EQStorage.decodeProfiles(Data(json.utf8))
         XCTAssertEqual(decoded.first?.qs, GraphicEQ.defaultQs)

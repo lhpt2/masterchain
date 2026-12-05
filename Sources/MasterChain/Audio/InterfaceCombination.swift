@@ -14,7 +14,9 @@ struct InterfaceCombination: Codable, Equatable {
         /// Its channels as last seen (kept for when it isn't there).
         var outputNames: [String]
         var inputNames: [String]
-        var id: String { uid }
+        var id: String {
+            uid
+        }
     }
 
     var members: [Member] = []
@@ -25,7 +27,9 @@ struct InterfaceCombination: Codable, Equatable {
     /// channels (counts, placeholders) don't depend on that device.
     var publishesDevice: Bool?
 
-    var publishes: Bool { publishesDevice ?? true }
+    var publishes: Bool {
+        publishesDevice ?? true
+    }
 
     /// One of the combined device's channels: where it plays (an interface and its channel), or
     /// nowhere (a placeholder).
@@ -47,7 +51,9 @@ struct InterfaceCombination: Codable, Equatable {
     /// Its channels: its own, or the interfaces' in order. An interface's channel is on one of
     /// them at most (one that is on several – saved that way before – is on the first).
     func channels(inputs: Bool) -> [Channel] {
-        if let own = inputs ? inputChannels : outputChannels { return Self.unique(own) }
+        if let own = inputs ? inputChannels : outputChannels {
+            return Self.unique(own)
+        }
         return Self.inOrder(members, inputs: inputs)
     }
 
@@ -59,7 +65,9 @@ struct InterfaceCombination: Codable, Equatable {
             guard let device = channel.device, let index = channel.index, !isPlaceholder(device) else { return nil }
             return "\(device)|\(index)"
         }
-        if let keeping, keeping < channels.count, let kept = key(channels[keeping]) { taken.insert(kept) }
+        if let keeping, keeping < channels.count, let kept = key(channels[keeping]) {
+            taken.insert(kept)
+        }
         return channels.enumerated().map { number, channel in
             guard number != keeping, let k = key(channel) else { return channel }
             return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name)
@@ -85,7 +93,9 @@ struct InterfaceCombination: Codable, Equatable {
         let playedOn = Set(channels(inputs: false).compactMap(\.device))
         var result = Set<Int>()
         for (index, channel) in channels(inputs: true).enumerated() {
-            if let device = channel.device, playedOn.contains(device), isLoopback(device) { result.insert(index) }
+            if let device = channel.device, playedOn.contains(device), isLoopback(device) {
+                result.insert(index)
+            }
         }
         return result
     }
@@ -94,13 +104,19 @@ struct InterfaceCombination: Codable, Equatable {
     /// keeps an interface channel that is on several – the one just changed).
     mutating func setChannels(_ channels: [Channel], inputs: Bool, keeping: Int? = nil) {
         let unique = Self.unique(channels, keeping: keeping)
-        if inputs { inputChannels = unique } else { outputChannels = unique }
+        if inputs {
+            inputChannels = unique
+        } else {
+            outputChannels = unique
+        }
     }
 
     /// The name of an interface's channel as last seen.
     func channelName(_ channel: Channel, inputs: Bool) -> String? {
         // Your name for MasterChain's channel – whatever interface it is on.
-        if let own = channel.name, !own.isEmpty { return own }
+        if let own = channel.name, !own.isEmpty {
+            return own
+        }
         return interfaceChannelName(channel, inputs: inputs)
     }
 
@@ -110,7 +126,9 @@ struct InterfaceCombination: Codable, Equatable {
         guard let device = channel.device, let index = channel.index,
               let member = members.first(where: { $0.uid == device }) else { return nil }
         // The interface channel's own name (Settings → Channel names) – one name for both.
-        if let own = ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) { return own }
+        if let own = ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) {
+            return own
+        }
         let names = inputs ? member.inputNames : member.outputNames
         return index < names.count ? "\(member.name): \(names[index])" : "\(member.name): \(index + 1)"
     }
@@ -132,29 +150,41 @@ struct InterfaceCombination: Codable, Equatable {
         }
     }
 
-    static func isCombined(_ uid: String) -> Bool { uid == Self.uid }
+    static func isCombined(_ uid: String) -> Bool {
+        uid == Self.uid
+    }
 
     /// Channels without an interface (placeholders only, until you put an interface there).
     static let placeholderPrefix = "de.masterchain.placeholder."
 
-    static func isPlaceholder(_ uid: String) -> Bool { uid.hasPrefix(placeholderPrefix) }
+    static func isPlaceholder(_ uid: String) -> Bool {
+        uid.hasPrefix(placeholderPrefix)
+    }
 
-    static func isPresent(_ uid: String) -> Bool { CA.deviceID(forUID: uid) != nil }
+    static func isPresent(_ uid: String) -> Bool {
+        CA.deviceID(forUID: uid) != nil
+    }
 
     /// A member recognized under another UID (the same interface on another USB port): its
     /// place, channels and names go with it.
     mutating func replaceUID(_ old: String, with new: String) {
-        for index in members.indices where members[index].uid == old { members[index].uid = new }
+        for index in members.indices where members[index].uid == old {
+            members[index].uid = new
+        }
         func moved(_ channels: [Channel]?) -> [Channel]? {
             channels?.map { channel in
                 var moved = channel
-                if channel.device == old { moved.device = new }
+                if channel.device == old {
+                    moved.device = new
+                }
                 return moved
             }
         }
         outputChannels = moved(outputChannels)
         inputChannels = moved(inputChannels)
-        if clockUID == old { clockUID = new }
+        if clockUID == old {
+            clockUID = new
+        }
     }
 
     /// Names given to MasterChain's channels by their number (as before, under the combined
@@ -167,20 +197,30 @@ struct InterfaceCombination: Codable, Equatable {
             for number in list.indices where list[number].name == nil {
                 list[number].name = ChannelNaming.name(device: Self.uid, channel: number + 1, inputs: inputs)
             }
-            if inputs { inputChannels = list } else { outputChannels = list }
+            if inputs {
+                inputChannels = list
+            } else {
+                outputChannels = list
+            }
         }
         ChannelNaming.removeAll(device: Self.uid)
         return true
     }
 
     /// The members there now, in order.
-    var presentUIDs: [String] { members.map(\.uid).filter(Self.isPresent) }
+    var presentUIDs: [String] {
+        members.map(\.uid).filter(Self.isPresent)
+    }
 
     /// The interfaces' names and channels as they are now (when there). The combined device's
     /// own channels stay as they are (set up once from the interfaces, then by hand).
     mutating func refreshMembers(from devices: [OutputDevice]) {
-        if outputChannels == nil { outputChannels = Self.inOrder(members, inputs: false) }
-        if inputChannels == nil { inputChannels = Self.inOrder(members, inputs: true) }
+        if outputChannels == nil {
+            outputChannels = Self.inOrder(members, inputs: false)
+        }
+        if inputChannels == nil {
+            inputChannels = Self.inOrder(members, inputs: true)
+        }
         for index in members.indices {
             guard let device = devices.first(where: { $0.uid == members[index].uid }) else { continue }
             members[index].name = device.name
@@ -263,6 +303,8 @@ struct InterfaceCombination: Codable, Equatable {
     }
 
     static func destroyDevice() {
-        if let id = CA.deviceID(forUID: uid) { AudioHardwareDestroyAggregateDevice(id) }
+        if let id = CA.deviceID(forUID: uid) {
+            AudioHardwareDestroyAggregateDevice(id)
+        }
     }
 }

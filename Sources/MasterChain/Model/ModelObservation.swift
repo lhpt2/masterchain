@@ -26,7 +26,9 @@ enum ModelObservation {
     private final class Token {
         private var active = true
 
-        func cancel() { active = false }
+        func cancel() {
+            active = false
+        }
 
         /// Tracks `read`; after a change, calls `onChange` (or `read` again when there is none)
         /// and tracks anew.

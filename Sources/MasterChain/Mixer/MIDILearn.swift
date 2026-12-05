@@ -13,7 +13,7 @@ enum MIDITarget: Equatable {
     @MainActor
     func address(_ control: Control, model: RouterModel) -> String? {
         switch self {
-        case .output(let pair):
+        case let .output(pair):
             switch control {
             case .volume: return "/masterchain/output/\(pair + 1)/volume"
             case .mute: return "/masterchain/output/\(pair + 1)/mute/toggle"
@@ -23,8 +23,8 @@ enum MIDITarget: Equatable {
             var mix: UUID
             var source: UUID?
             switch self {
-            case .source(let id, let owner): (mix, source) = (owner, id)
-            case .mix(let id): (mix, source) = (id, nil)
+            case let .source(id, owner): (mix, source) = (owner, id)
+            case let .mix(id): (mix, source) = (id, nil)
             case .output: return nil
             }
             let path = switch control {

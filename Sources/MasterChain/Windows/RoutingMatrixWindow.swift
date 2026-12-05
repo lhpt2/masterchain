@@ -22,25 +22,25 @@ struct StereoLinkButton: View {
         .foregroundStyle(.primary)
         .accessibilityLabel(unlinked ? Text("Stereo pairs unlinked") : Text("Stereo pairs linked"))
         .help(unlinked
-              ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
-              : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
+            ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
+            : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
     }
 
     /// Closed (linked) or with a slash (unlinked).
     private var chain: some View {
-            Image(systemName: "link")
-                .foregroundStyle(unlinked ? Color.secondary : Color.accentColor)
-                .overlay {
-                    if unlinked {
-                        // Broken: a slash across it.
-                        Rectangle()
-                            .frame(width: 1.5)
-                            .rotationEffect(.degrees(45))
-                            .foregroundStyle(.secondary)
-                            .padding(-2)
-                    }
+        Image(systemName: "link")
+            .foregroundStyle(unlinked ? Color.secondary : Color.accentColor)
+            .overlay {
+                if unlinked {
+                    // Broken: a slash across it.
+                    Rectangle()
+                        .frame(width: 1.5)
+                        .rotationEffect(.degrees(45))
+                        .foregroundStyle(.secondary)
+                        .padding(-2)
                 }
-                .frame(width: 18, height: 18)
+            }
+            .frame(width: 18, height: 18)
     }
 }
 
@@ -65,38 +65,38 @@ struct RoutingMatrixView: View {
         VStack(alignment: .leading, spacing: 8) {
             // The room it is given, read from outside the scroll view (no feedback into its size).
             GeometryReader { room in
-            ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Input routing").font(.headline)
-                    Text("Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    InputMatrix()
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["in"] = $0 }
-                    Divider()
-                    HStack {
-                        Text("Output routing").font(.headline)
-                        Spacer()
-                        StereoLinkButton(unlinked: $singlePoints)
-                    }
-                    Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if channels == 0 {
-                        Text("Select an output device first.").foregroundStyle(.secondary)
-                    } else {
-                        OutputMatrix(channels: 0..<channels, mixes: Array(model.inputMixes.indices))
+                ScrollView([.horizontal, .vertical]) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Input routing").font(.headline)
+                        Text("Applications, inputs and MasterChain devices into the mixes. “New applications”: the mixes applications without a rule arrive in (several; the tray marks them). “Everything else”: what plays in no mix of its own – system sounds, applications without a strip.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        InputMatrix()
                             .fixedSize()
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["in"] = $0 }
+                        Divider()
+                        HStack {
+                            Text("Output routing").font(.headline)
+                            Spacer()
+                            StereoLinkButton(unlinked: $singlePoints)
+                        }
+                        Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if channels == 0 {
+                            Text("Select an output device first.").foregroundStyle(.secondary)
+                        } else {
+                            OutputMatrix(channels: 0 ..< channels, mixes: Array(model.inputMixes.indices))
+                                .fixedSize()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
+                        }
                     }
+                    // As wide as the matrices (the texts wrap to that), at least a readable width.
+                    .frame(width: max(420, matrixWidths.values.max() ?? 0), alignment: .leading)
+                    .padding(10)
+                    .measuresScrollContent($contentSize)
+                    // Narrower than the room: centered.
+                    .frame(minWidth: room.size.width, alignment: .top)
                 }
-                // As wide as the matrices (the texts wrap to that), at least a readable width.
-                .frame(width: max(420, matrixWidths.values.max() ?? 0), alignment: .leading)
-                .padding(10)
-                .measuresScrollContent($contentSize)
-                // Narrower than the room: centered.
-                .frame(minWidth: room.size.width, alignment: .top)
-            }
-            .reportsScrollFit(content: contentSize)
+                .reportsScrollFit(content: contentSize)
             }
         }
         .padding(12)
@@ -189,9 +189,12 @@ struct InputMatrix: View {
                         // Everything else stays in one mix at least.
                         let lastMain = kind == .others && on && model.everythingElseMixes.count <= 1
                         cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index),
-                                   blocked: (feedback && !on) || lastMain) {
+                                   blocked: (feedback && !on) || lastMain)
+                        {
                             if on {
-                                if let source = mix.sources.first(where: { $0.kind.key == kind.key }) { model.removeSource(source.id, from: mix.id) }
+                                if let source = mix.sources.first(where: { $0.kind.key == kind.key }) {
+                                    model.removeSource(source.id, from: mix.id)
+                                }
                             } else {
                                 model.addSource(kind, to: mix.id)
                             }
@@ -204,7 +207,9 @@ struct InputMatrix: View {
                 .background(kind == .others ? RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.06)) : nil)
                 .padding(.bottom, kind == .others ? 4 : 0)
                 .overlay(alignment: .bottom) {
-                    if kind == .others { Divider() }
+                    if kind == .others {
+                        Divider()
+                    }
                 }
                 .padding(.bottom, kind == .others ? 4 : 0)
             }
@@ -230,8 +235,8 @@ struct InputMatrix: View {
                     model.setNewAppMix(id, !on)
                 }
                 .help(last ? Text("New applications arrive in one mix at least – mark another mix first")
-                      : on ? Text("New applications arrive in \(model.mixName(index)) – click: not any more")
-                           : Text("New applications arrive in \(model.mixName(index)) as well"))
+                    : on ? Text("New applications arrive in \(model.mixName(index)) – click: not any more")
+                    : Text("New applications arrive in \(model.mixName(index)) as well"))
             }
         }
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.06)))
@@ -239,18 +244,24 @@ struct InputMatrix: View {
     }
 
     private func cellHelp(_ kind: MixSource.Kind, mix: String, on: Bool, feedback: Bool, lastMain: Bool) -> Text {
-        if lastMain { return Text("Everything else plays in one mix at least – route it into another mix first") }
+        if lastMain {
+            return Text("Everything else plays in one mix at least – route it into another mix first")
+        }
         if kind == .others {
             return on ? Text("Everything else (what plays in no mix of its own) plays in \(mix) – click: out")
-                      : Text("Everything else (what plays in no mix of its own) into \(mix) as well")
+                : Text("Everything else (what plays in no mix of its own) into \(mix) as well")
         }
-        if feedback { return on ? Text("In \(mix), silent: it would feed back – click: out") : Text("Would feed back into MasterChain") }
+        if feedback {
+            return on ? Text("In \(mix), silent: it would feed back – click: out") : Text("Would feed back into MasterChain")
+        }
         return on ? Text("In \(mix) – click: out") : Text("Into \(mix)")
     }
 
     private func column(_ title: String, color: Color?, mix: UUID) -> some View {
         HStack(spacing: 3) {
-            if let color { Circle().fill(color).frame(width: 7, height: 7) }
+            if let color {
+                Circle().fill(color).frame(width: 7, height: 7)
+            }
             FirstContactBadge(mix: mix)
             Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
         }
@@ -295,7 +306,9 @@ struct OutputMatrix: View {
     var transposed = false
 
     /// All of the interface's channels (a single last one plays L+R).
-    private var channelCount: Int { model.outputChannelCount }
+    private var channelCount: Int {
+        model.outputChannelCount
+    }
 
     var body: some View {
         if transposed {
@@ -311,30 +324,32 @@ struct OutputMatrix: View {
             mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0, model.inputMixes[$0].id) }
         return VStack(alignment: .leading, spacing: 0) {
             if showsHeader {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(entities.indices, id: \.self) { i in
-                    HStack(spacing: 2) {
-                        if let color = entities[i].color { Circle().fill(color).frame(width: 6, height: 6) }
-                        FirstContactBadge(mix: entities[i].id)
-                        Text(entities[i].title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: labelWidth, height: 1)
+                    ForEach(entities.indices, id: \.self) { i in
+                        HStack(spacing: 2) {
+                            if let color = entities[i].color {
+                                Circle().fill(color).frame(width: 6, height: 6)
+                            }
+                            FirstContactBadge(mix: entities[i].id)
+                            Text(entities[i].title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                        }
+                        .frame(width: 2 * cell)
+                        .help(Text(entities[i].title))
                     }
-                    .frame(width: 2 * cell)
-                    .help(Text(entities[i].title))
                 }
-            }
-            HStack(spacing: 0) {
-                Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(entities.indices, id: \.self) { _ in
-                    Text(verbatim: "L").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
-                    Text(verbatim: "R").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: labelWidth, height: 1)
+                    ForEach(entities.indices, id: \.self) { _ in
+                        Text(verbatim: "L").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                        Text(verbatim: "R").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                    }
                 }
-            }
             }
             ForEach(Array(channels), id: \.self) { channel in
                 HStack(spacing: 0) {
                     Text(channelCount == 1 || 2 * (channel / 2) + 1 >= channelCount ? "\(channel + 1)"
-                         : (channel % 2 == 0 ? "L \(channel + 1)" : "R \(channel + 1)"))
+                        : (channel % 2 == 0 ? "L \(channel + 1)" : "R \(channel + 1)"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: labelWidth, alignment: .leading)
@@ -351,7 +366,9 @@ struct OutputMatrix: View {
 
     private var normalBody: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showsHeader { header() }
+            if showsHeader {
+                header()
+            }
             ForEach(mixes, id: \.self) { index in
                 if index < model.inputMixes.count {
                     mixRow(index, right: false)
@@ -404,8 +421,12 @@ struct OutputMatrix: View {
         let title = model.mixName(index) + (right ? " R" : " L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
-                if let color { Circle().fill(color).frame(width: 7, height: 7) }
-                if index < model.inputMixes.count { FirstContactBadge(mix: model.inputMixes[index].id) }
+                if let color {
+                    Circle().fill(color).frame(width: 7, height: 7)
+                }
+                if index < model.inputMixes.count {
+                    FirstContactBadge(mix: model.inputMixes[index].id)
+                }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
             }
             .frame(width: labelWidth, alignment: .leading)
@@ -452,16 +473,17 @@ struct OutputMatrix: View {
     /// A mix's point: its side (`right`) to the pair's left or right channel (`toRight`).
     private static func point(right: Bool, toRight: Bool) -> Int {
         switch (right, toRight) {
-        case (false, false): return InputMix.RouteBit.leftToLeft
-        case (false, true): return InputMix.RouteBit.leftToRight
-        case (true, false): return InputMix.RouteBit.rightToLeft
-        case (true, true): return InputMix.RouteBit.rightToRight
+        case (false, false): InputMix.RouteBit.leftToLeft
+        case (false, true): InputMix.RouteBit.leftToRight
+        case (true, false): InputMix.RouteBit.rightToLeft
+        case (true, true): InputMix.RouteBit.rightToRight
         }
     }
 
     /// A cell: a filled dot when on; a line at the start of each pair.
     private func matrixCell(on: Bool, color: Color?, pairStart: Bool, width: CGFloat? = nil,
-                            action: @escaping () -> Void) -> some View {
+                            action: @escaping () -> Void) -> some View
+    {
         Button(action: action) {
             ZStack {
                 Rectangle().fill(Color.secondary.opacity(0.07))
@@ -472,7 +494,9 @@ struct OutputMatrix: View {
             }
             .frame(width: width ?? cell, height: cell)
             .overlay(alignment: .leading) {
-                if pairStart { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
+                if pairStart {
+                    Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1)
+                }
             }
             .contentShape(Rectangle())
         }

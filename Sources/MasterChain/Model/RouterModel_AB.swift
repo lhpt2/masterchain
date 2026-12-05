@@ -35,56 +35,58 @@ extension RouterModel {
 
     private func abSetting(_ slot: EffectSlot) -> EffectABSetting? {
         switch slot.kind {
-        case .eq(let profileID):
+        case let .eq(profileID):
             return eqProfile(profileID).map { EffectABSetting(eq: $0) }
-        case .jsfx(_, let sliders):
+        case let .jsfx(_, sliders):
             return EffectABSetting(sliders: sliders)
-        case .audioUnit(_, let state):
+        case let .audioUnit(_, state):
             #if AUDIO_UNITS
-            return EffectABSetting(unitState: (effectState.effectNodes[slot.id] as? AUNode)?.stateData ?? state)
+                return EffectABSetting(unitState: (effectState.effectNodes[slot.id] as? AUNode)?.stateData ?? state)
             #else
-            return EffectABSetting(unitState: state)
+                return EffectABSetting(unitState: state)
             #endif
-        case .clap(_, _, let params, let state):
+        case let .clap(_, _, params, state):
             #if CLAP
-            let node = clapNode(slot.id)
-            return EffectABSetting(clap: (node?.values ?? params, node?.stateData ?? state))
+                let node = clapNode(slot.id)
+                return EffectABSetting(clap: (node?.values ?? params, node?.stateData ?? state))
             #else
-            return EffectABSetting(clap: (params, state))
+                return EffectABSetting(clap: (params, state))
             #endif
         }
     }
 
     private func apply(_ setting: EffectABSetting, to slot: EffectSlot, in pair: Int) {
         switch slot.kind {
-        case .eq(let profileID):
+        case let .eq(profileID):
             guard let eq = setting.eq else { return }
             updateEQProfile(profileID) { profile in
                 profile.gains = eq.gains
                 profile.qs = eq.qs
                 profile.preamp = eq.preamp
             }
-        case .jsfx(let path, _):
+        case let .jsfx(path, _):
             guard let sliders = setting.sliders else { return }
             updateSlot(slot.id, in: pair) { $0.kind = .jsfx(path: path, sliders: sliders) }
         case .audioUnit:
             #if AUDIO_UNITS
-            if let node = effectState.effectNodes[slot.id] as? AUNode {
-                AUNode.applyState(setting.unitState, to: node.unit)
-            }
+                if let node = effectState.effectNodes[slot.id] as? AUNode {
+                    AUNode.applyState(setting.unitState, to: node.unit)
+                }
             #endif
             // Set on the unit already: the slot only keeps it (no chains made anew for it).
             capturingStates = true
             updateSlot(slot.id, in: pair) { $0.kind.audioUnitState = setting.unitState }
             capturingStates = false
-        case .clap(let id, let name, _, _):
+        case let .clap(id, name, _, _):
             guard let clap = setting.clap else { return }
             #if CLAP
-            // The values on the running plugin; the slot keeps them with the state.
-            if let node = clapNode(slot.id) {
-                for (param, value) in clap.params { node.set(UInt32(clamping: param), value) }
-            }
-            effectState.appliedCLAPParams[slot.id] = clap.params
+                // The values on the running plugin; the slot keeps them with the state.
+                if let node = clapNode(slot.id) {
+                    for (param, value) in clap.params {
+                        node.set(UInt32(clamping: param), value)
+                    }
+                }
+                effectState.appliedCLAPParams[slot.id] = clap.params
             #endif
             capturingStates = true
             updateSlot(slot.id, in: pair) { $0.kind = .clap(id: id, name: name, params: clap.params, state: clap.state) }

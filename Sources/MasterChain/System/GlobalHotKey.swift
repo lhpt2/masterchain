@@ -31,7 +31,9 @@ final class GlobalHotKey {
         guard status == noErr else { return nil }
         let hotKeyID = EventHotKeyID(signature: OSType(0x4D43_484B), id: id) // "MCHK"
         guard RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr else {
-            if let handler { RemoveEventHandler(handler) }
+            if let handler {
+                RemoveEventHandler(handler)
+            }
             return nil
         }
         Self.actions[id] = action
@@ -39,8 +41,12 @@ final class GlobalHotKey {
 
     func unregister() {
         Self.actions[id] = nil
-        if let ref { UnregisterEventHotKey(ref) }
-        if let handler { RemoveEventHandler(handler) }
+        if let ref {
+            UnregisterEventHotKey(ref)
+        }
+        if let handler {
+            RemoveEventHandler(handler)
+        }
         ref = nil
         handler = nil
     }
@@ -57,24 +63,42 @@ struct KeyShortcut: Codable, Equatable {
 
     static let overviewDefault = KeyShortcut(keyCode: kVK_ANSI_M, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue, key: "M")
 
-    var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers) }
+    var flags: NSEvent.ModifierFlags {
+        NSEvent.ModifierFlags(rawValue: modifiers)
+    }
 
     var carbonModifiers: Int {
         var result = 0
-        if flags.contains(.command) { result |= cmdKey }
-        if flags.contains(.shift) { result |= shiftKey }
-        if flags.contains(.option) { result |= optionKey }
-        if flags.contains(.control) { result |= controlKey }
+        if flags.contains(.command) {
+            result |= cmdKey
+        }
+        if flags.contains(.shift) {
+            result |= shiftKey
+        }
+        if flags.contains(.option) {
+            result |= optionKey
+        }
+        if flags.contains(.control) {
+            result |= controlKey
+        }
         return result
     }
 
     /// As macOS shows it: ⌃⌥⇧⌘ then the key.
     var display: String {
         var text = ""
-        if flags.contains(.control) { text += "⌃" }
-        if flags.contains(.option) { text += "⌥" }
-        if flags.contains(.shift) { text += "⇧" }
-        if flags.contains(.command) { text += "⌘" }
+        if flags.contains(.control) {
+            text += "⌃"
+        }
+        if flags.contains(.option) {
+            text += "⌥"
+        }
+        if flags.contains(.shift) {
+            text += "⇧"
+        }
+        if flags.contains(.command) {
+            text += "⌘"
+        }
         return text + key
     }
 
@@ -99,7 +123,9 @@ struct KeyShortcut: Codable, Equatable {
             kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
             kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
         ]
-        if let name = named[Int(event.keyCode)] { return name }
+        if let name = named[Int(event.keyCode)] {
+            return name
+        }
         return (event.charactersIgnoringModifiers ?? "?").uppercased()
     }
 
@@ -108,7 +134,9 @@ struct KeyShortcut: Codable, Equatable {
     }
 
     func save(key: String) {
-        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(self) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
     }
 }
 
@@ -148,7 +176,9 @@ struct ShortcutRecorder: View {
 
     private func stop() {
         recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
     }
 }

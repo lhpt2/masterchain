@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: a clock priority list (Settings → Audio) – the first interface of it that
+  is there gives the clock; when it goes the next one takes over, and it gives the clock again
+  once it is back.
 - Output volume on the interface: an output's fader sets the interface's own level in its
   driver (Core Audio) where the interface has one for that channel – MasterChain then passes the
   signal unscaled; elsewhere it scales it as before. Settings → Audio → Operating safety:

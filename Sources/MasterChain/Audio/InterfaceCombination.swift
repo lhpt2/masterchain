@@ -22,6 +22,22 @@ struct InterfaceCombination: Codable, Equatable {
     var members: [Member] = []
     /// The interface that gives the clock (nil: the first one there).
     var clockUID: String?
+    /// The interfaces in the order they give the clock: the first of them there does (Settings
+    /// → Audio). Nil: the clock interface above, then the members in order.
+    var clockPriority: [String]?
+
+    /// The members in the order they give the clock (the priority list, then those not in it).
+    var clockOrder: [String] {
+        let memberUIDs = members.map(\.uid).filter { !Self.isPlaceholder($0) }
+        var order = (clockPriority ?? clockUID.map { [$0] } ?? []).filter { memberUIDs.contains($0) }
+        for uid in memberUIDs where !order.contains(uid) { order.append(uid) }
+        return order
+    }
+
+    /// The interface that gives the clock among those there: the first in the priority list.
+    func clock(among uids: [String]) -> String {
+        clockOrder.first { uids.contains($0) } ?? uids[0]
+    }
     /// Also an aggregate device for other applications (of the interfaces there, as Core Audio
     /// has them). MasterChain itself plays on the combination as set up, either way: its own
     /// channels (counts, placeholders) don't depend on that device.
@@ -185,6 +201,7 @@ struct InterfaceCombination: Codable, Equatable {
         if clockUID == old {
             clockUID = new
         }
+        clockPriority = clockPriority?.map { $0 == old ? new : $0 }
     }
 
     /// Names given to MasterChain's channels by their number (as before, under the combined
@@ -280,7 +297,7 @@ struct InterfaceCombination: Codable, Equatable {
         let uids = presentUIDs
         // None there: no device for other applications; MasterChain plays on placeholders.
         guard !uids.isEmpty else { return nil }
-        let clock = clockUID.flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
+        let clock = clock(among: uids)
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: Self.name,
             kAudioAggregateDeviceUIDKey: Self.uid,

@@ -91,15 +91,11 @@ struct InterfaceCombinationSection: View {
                             .foregroundStyle(live == nil ? Color.orange : Color.secondary)
                     }
                     Spacer()
-                    if !InterfaceCombination.isPlaceholder(member.uid) {
-                        Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
-                                                      set: {
-                                                          if $0 {
-                                                              change { $0.clockUID = member.uid }
-                                                          }
-                                                      }))
-                                                      .toggleStyle(.checkbox)
-                                                      .help("The interface whose clock the others follow")
+                    if combination.clock(among: combination.presentUIDs.isEmpty ? [member.uid] : combination.presentUIDs) == member.uid {
+                        Label("Clock", systemImage: "metronome")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("This interface gives the clock now (the first in the clock priority that is there)")
                     }
                     if !InterfaceCombination.isPlaceholder(member.uid) {
                         Button {
@@ -147,6 +143,7 @@ struct InterfaceCombinationSection: View {
                 .fixedSize()
             }
             if !combination.members.isEmpty {
+                ClockPriorityList(combination: combination, change: change)
                 Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
                                                                                 set: { on in change { $0.publishesDevice = on } }))
                     .help("An aggregate device “\(InterfaceCombination.name)” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device.")
@@ -216,7 +213,51 @@ struct InterfaceCombinationSection: View {
         if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) {
             edited.clockUID = nil
         }
+        edited.clockPriority = edited.clockPriority?.filter { uid in edited.members.contains { $0.uid == uid } }
         model.audioState.editedInterfaceCombination = edited
+    }
+}
+
+/// The combination's clock priority: the first interface of the list that is there gives the
+/// clock; when it goes or comes back, audio is set up anew with the next one (or it again).
+struct ClockPriorityList: View {
+    let combination: InterfaceCombination
+    let change: ((inout InterfaceCombination) -> Void) -> Void
+
+    var body: some View {
+        let order = combination.clockOrder
+        if order.count > 1 {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Clock priority").font(.headline)
+                ForEach(Array(order.enumerated()), id: \.element) { index, uid in
+                    HStack {
+                        Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        Text(combination.members.first { $0.uid == uid }?.name ?? uid)
+                        if !InterfaceCombination.isPresent(uid) {
+                            Text("(not there)").font(.caption).foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        Button { move(order, from: index, to: index - 1) } label: { Image(systemName: "chevron.up") }
+                            .disabled(index == 0)
+                        Button { move(order, from: index, to: index + 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(index == order.count - 1)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Text("The first interface of the list that is there gives the clock the others follow. When it goes, the next one there takes over; when it comes back, it gives the clock again.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func move(_ order: [String], from: Int, to: Int) {
+        var new = order
+        new.swapAt(from, to)
+        change {
+            $0.clockPriority = new
+            $0.clockUID = new.first
+        }
     }
 }
 

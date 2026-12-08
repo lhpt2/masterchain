@@ -448,7 +448,7 @@ extension StereoRouter {
                 guard let fallback else { return nil }
                 uids = [fallback]
             }
-            let main = combination.clockUID.flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
+            let main = combination.clock(among: uids)
             return (uids, main)
         }
         return CA.aggregateSubDevices(ofUID: uid)

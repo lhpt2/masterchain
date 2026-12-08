@@ -159,15 +159,17 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
  * it) – the level the interface sets itself, where it does; 1 without an entry. Live. */
 void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count);
 
-/* Per output pair: a brickwall limiter's ceiling (linear; 0 or no entry: off), after the volume
- * and the post-fader chain, last: no sample goes over it. Live. */
 /* Whether the mix sources' RMS and loudness are measured (after their chains). Live. */
 void mc_engine_set_source_detail(McEngine *engine, bool on);
 /* A mix source's RMS level after its chain (linear), and its loudness (LUFS; NaN: none). */
 void mc_engine_source_rms(McEngine *engine, size_t source, float *left, float *right);
 void mc_engine_source_loudness(McEngine *engine, size_t source, float *momentary, float *short_term);
 
+/* Per output pair: a brickwall limiter's ceiling (linear; 0 or no entry: off), after the volume
+ * and before the post-fader chain (after it with mc_engine_set_limit_after_post): no sample
+ * goes over it. Live. */
 void mc_engine_set_limits(McEngine *engine, const float *ceilings, size_t count);
+void mc_engine_set_limit_after_post(McEngine *engine, bool after);
 
 /* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
  * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in

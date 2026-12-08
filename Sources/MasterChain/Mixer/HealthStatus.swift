@@ -123,6 +123,16 @@ struct OperatingSafetySection: View {
             Text("On: while MasterChain sets audio up (at launch, after a change), applications are muted – nothing plays past it unprocessed. Off: they play straight to the output for that moment, as before.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Toggle("Limiter after the post-fader chain", isOn: Binding(
+                get: { model.router.limiterAfterPost },
+                set: {
+                    UserDefaults.standard.set($0, forKey: Keys.limiterAfterPost)
+                    model.router.limiterAfterPost = $0
+                },
+            ))
+            Text("Off (default): an output's limiter comes after its volume and before its post-fader chain. On: after the post-fader chain, last – nothing the chain adds goes over the ceiling.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Toggle("Always use MasterChain's own output volume", isOn: Binding(get: { model.virtualOutputVolume },
                                                                             set: { model.virtualOutputVolume = $0 }))
             Text("Off: an output's fader sets the interface's own level (in its driver) where the interface has one for that channel; elsewhere MasterChain scales the signal. On: MasterChain always scales the signal and leaves the interfaces' levels as they are.")

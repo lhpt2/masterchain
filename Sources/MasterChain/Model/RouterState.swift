@@ -461,6 +461,7 @@ extension AudioState {
         .at(Keys.newAppChain, "mixer.other_applications_chain"),
         .at(Keys.virtualOutputVolume, "audio.virtual_output_volume"),
         .at(Keys.silenceWhileStarting, "audio.silence_while_starting"),
+        .at(Keys.limiterAfterPost, "audio.limiter_after_post_fader"),
         .at("outputDelays", "audio.delay_compensation"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
         .at(Keys.capture, "audio.capture", in: .current),

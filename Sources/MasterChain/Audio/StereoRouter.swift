@@ -149,6 +149,7 @@ final class StereoRouter {
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
         mc_engine_set_limits(rustEngine, limits, limits.count)
         mc_engine_set_source_detail(rustEngine, sourceDetail)
+        mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         pushMixes()
     }
@@ -317,6 +318,15 @@ final class StereoRouter {
         limits = ceilings
         if let rustEngine {
             mc_engine_set_limits(rustEngine, ceilings, ceilings.count)
+        }
+    }
+
+    /// The output limiters after the post-fader chains (else before them). Live.
+    var limiterAfterPost = UserDefaults.standard.bool(forKey: Keys.limiterAfterPost) {
+        didSet {
+            if let rustEngine {
+                mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
+            }
         }
     }
 

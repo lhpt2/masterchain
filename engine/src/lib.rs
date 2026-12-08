@@ -414,6 +414,8 @@ pub struct Params {
     post_gains: Vec<AtomicU32>,
     /// Per output pair: the brickwall limiter's ceiling (linear, f32 bits; 0: off).
     limits: Vec<AtomicU32>,
+    /// The limiters after the post-fader chains (else before them).
+    limit_after_post: AtomicBool,
     /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
     pair_loudness: Vec<[AtomicU32; 2]>,
     /// Per channel: its RMS level after its volume (linear, over about 300 ms).
@@ -461,6 +463,7 @@ impl Params {
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             post_gains: (0..channels).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             limits: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(0)).collect(),
+            limit_after_post: AtomicBool::new(false),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
             safety_limit: AtomicU32::new(0),
@@ -650,6 +653,11 @@ impl Params {
         for (pair, cell) in self.limits.iter().enumerate() {
             cell.store(ceilings.get(pair).copied().unwrap_or(0.0).max(0.0).to_bits(), Ordering::Relaxed);
         }
+    }
+
+    /// The limiters after the post-fader chains (true) or before them. Live.
+    pub fn set_limit_after_post(&self, after: bool) {
+        self.limit_after_post.store(after, Ordering::Relaxed);
     }
 
     fn limit(&self, pair: usize) -> f32 {
@@ -1063,6 +1071,10 @@ impl Core {
                 }
             }
         }
+        // The brickwall limiters before the post-fader chains (unless set to come after them).
+        if !params.limit_after_post.load(Ordering::Relaxed) {
+            limit(params, &mut self.buffers, &mut self.limiter_gains, n);
+        }
         // 4. The post-fader chains, on what goes out (at the level the interface plays it).
         for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {
             let index = POST_CHAIN_BASE + pair;
@@ -1078,17 +1090,33 @@ impl Core {
             scale_by(l, if gl > 1e-6 { 1.0 / gl } else { 0.0 });
             scale_by(r, if gr > 1e-6 { 1.0 / gr } else { 0.0 });
         }
-        // 5. The brickwall limiters, last (after the post-fader chains): no sample over the ceiling (at once), back up over ≈ 50 ms.
-        let limit_rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
-        let release = 1.0 - (-1.0 / (0.05 * limit_rate)).exp() as f32;
-        for pair in 0..self.buffers.len() / 2 {
+        // 5. The limiters after the post-fader chains, where so set.
+        if params.limit_after_post.load(Ordering::Relaxed) {
+            limit(params, &mut self.buffers, &mut self.limiter_gains, n);
+        }
+        // Each pair's loudness.
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
+        for (pair, meter) in self.pair_meters.iter_mut().enumerate() {
+            meter.set_sample_rate(rate);
+            meter.process(&self.buffers[2 * pair][..n], &self.buffers[2 * pair + 1][..n]);
+            publish_loudness(&params.pair_loudness[pair], meter);
+        }
+    }
+}
+
+/// The brickwall limiters: no sample over the ceiling (at once), back up over ≈ 50 ms.
+fn limit(params: &Params, buffers: &mut [Vec<f32>], gains: &mut [f32], n: usize) {
+    {
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
+        let release = 1.0 - (-1.0 / (0.05 * rate)).exp() as f32;
+        for pair in 0..buffers.len() / 2 {
             let ceiling = params.limit(pair);
             if ceiling <= 0.0 {
-                self.limiter_gains[pair] = 1.0;
+                gains[pair] = 1.0;
                 continue;
             }
-            let mut g = self.limiter_gains[pair];
-            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+            let mut g = gains[pair];
+            let (a, b) = buffers.split_at_mut(2 * pair + 1);
             for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
                 g += (1.0 - g) * release;
                 let peak = l.abs().max(r.abs());
@@ -1098,14 +1126,7 @@ impl Core {
                 *l = (*l * g).clamp(-ceiling, ceiling);
                 *r = (*r * g).clamp(-ceiling, ceiling);
             }
-            self.limiter_gains[pair] = if g.is_finite() { g } else { 1.0 };
-        }
-        // Each pair's loudness.
-        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
-        for (pair, meter) in self.pair_meters.iter_mut().enumerate() {
-            meter.set_sample_rate(rate);
-            meter.process(&self.buffers[2 * pair][..n], &self.buffers[2 * pair + 1][..n]);
-            publish_loudness(&params.pair_loudness[pair], meter);
+            gains[pair] = if g.is_finite() { g } else { 1.0 };
         }
     }
 }

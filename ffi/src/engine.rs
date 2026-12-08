@@ -201,6 +201,19 @@ pub unsafe extern "C" fn mc_engine_set_limits(engine: *mut McEngine, ceilings: *
     })
 }
 
+/// The limiters after the post-fader chains (true) or before them (false, the default). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_limit_after_post(engine: *mut McEngine, after: bool) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_limit_after_post(after);
+        }
+    })
+}
+
 /// Per output channel: the gain its pair's post-fader chain hears it at. Live.
 ///
 /// # Safety

@@ -116,6 +116,13 @@ struct OperatingSafetySection: View {
                 Label(String(localized: "Playing on the fallback now, instead of \(original)."), systemImage: "arrow.triangle.swap")
                     .foregroundStyle(.orange)
             }
+            Toggle("Silence applications while audio starts", isOn: Binding(
+                get: { UserDefaults.standard.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true },
+                set: { UserDefaults.standard.set($0, forKey: Keys.silenceWhileStarting) },
+            ))
+            Text("On: while MasterChain sets audio up (at launch, after a change), applications are muted – nothing plays past it unprocessed. Off: they play straight to the output for that moment, as before.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Toggle("Always use MasterChain's own output volume", isOn: Binding(get: { model.virtualOutputVolume },
                                                                             set: { model.virtualOutputVolume = $0 }))
             Text("Off: an output's fader sets the interface's own level (in its driver) where the interface has one for that channel; elsewhere MasterChain scales the signal. On: MasterChain always scales the signal and leaves the interfaces' levels as they are.")

@@ -199,6 +199,7 @@ extension RouterModel {
             CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
             return
         }
+        StartSilencer.hold()
         router.stop()
         CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
         // Started again once the interface is at the rate (at most two seconds).
@@ -285,6 +286,10 @@ extension RouterModel {
 
     func start() {
         audioState.errorMessage = nil
+        // Nothing plays past MasterChain while it sets up (released in `started`).
+        if selectedDevice != nil {
+            StartSilencer.hold()
+        }
         guard selectedDevice != nil else {
             audioState.errorMessage = String(localized: "Please select an output device.")
             audioState.isStarting = false
@@ -322,6 +327,11 @@ extension RouterModel {
     private func started(_ error: Error?) {
         audioState.isStarting = false
         defer { catchUpOnDeviceList() }
+        // Running (its tap has the applications), or not trying again: they may play.
+        let retries = selectedDevice != nil && defaults.bool(forKey: Keys.running) && audioState.startRetries < 3
+        if error == nil || !retries {
+            StartSilencer.release()
+        }
         if let error {
             audioState.isRunning = false
             audioState.errorMessage = error.localizedDescription
@@ -360,6 +370,7 @@ extension RouterModel {
         pendingStart = nil
         audioState.isStarting = false
         router.stop()
+        StartSilencer.release()
         audioState.isRunning = false
         defaults.set(false, forKey: Keys.running)
     }

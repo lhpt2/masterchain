@@ -17,6 +17,8 @@ enum Keys {
     static let newAppChain = "newAppChain"
     /// Output volume always in MasterChain, not on the interfaces' own level controls.
     static let virtualOutputVolume = "virtualOutputVolume"
+    /// Applications muted while audio (re)starts (on by default).
+    static let silenceWhileStarting = "silenceWhileStarting"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

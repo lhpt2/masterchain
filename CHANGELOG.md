@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Applications are muted while audio (re)starts, so nothing plays past MasterChain unprocessed
+  (at most 20 s). Settings → Audio → Operating safety: "Silence applications while audio
+  starts" (off: as before).
 - Combined interfaces: with none of them there, all MasterChain outputs play on the stand-in
   interface (the fallback chosen in Settings → Audio, else the system output) in turn – output
   1 on its channel 1, 2 on 2, …, then again from its first channel, added up.

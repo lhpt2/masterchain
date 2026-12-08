@@ -24,9 +24,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
     /// `RouteBit`.
     public var pairRoutes: [String: Int] = [:]
-    /// Post-fader: its sources follow their levels (and mutes) in this other mix – the FOH one –
-    /// on top of their own. Nil: pre-fader (a monitor mix), their own levels only.
-    public var postFaderOf: UUID?
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
     public enum RouteBit {
@@ -113,7 +110,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, postFaderOf
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -129,7 +126,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !pairRoutes.isEmpty {
             try c.encode(pairRoutes, forKey: .pairRoutes)
         }
-        try c.encodeIfPresent(postFaderOf, forKey: .postFaderOf)
     }
 
     public init(from decoder: Decoder) throws {
@@ -143,7 +139,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
-        postFaderOf = try c.decodeIfPresent(UUID.self, forKey: .postFaderOf)
         // Saved by 1.5.x before the single points: the pairs it played swapped on.
         for pair in try c.decodeIfPresent([Int].self, forKey: .swappedPairs) ?? [] where pairRoutes[String(pair)] == nil {
             pairRoutes[String(pair)] = RouteBit.swapped

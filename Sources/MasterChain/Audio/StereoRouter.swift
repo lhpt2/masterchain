@@ -185,15 +185,9 @@ final class StereoRouter {
             }
             let mix = mixes[mixIndex]
             let soloInMix = mix.hasSoloedSource
-            // Post-fader: each source also at its level in the FOH mix (where it is in it).
-            let foh = mix.postFaderOf.flatMap { id in mixes.first { $0.id == id && $0.id != mix.id } }
             let entries: [McMixSource] = mix.sources.prefix(InputMix.maxSources).compactMap { source -> McMixSource? in
                 guard let k = index[source.chainKey] else { return nil }
-                var gains = source.channelGains(soloInMix: soloInMix)
-                if let foh, let there = foh.sources.first(where: { $0.kind.key == source.kind.key }) {
-                    let fader = there.channelGains(soloInMix: foh.hasSoloedSource)
-                    gains = (gains.left * fader.left, gains.right * fader.right)
-                }
+                let gains = source.channelGains(soloInMix: soloInMix)
                 return McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right)
             }
             let balance = InputMix.balanceGains(mix.pan)

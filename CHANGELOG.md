@@ -15,8 +15,6 @@ version uses too.
   strips (its context menu in the mixer), each output with its own fader, mute and meter (chain
   and limiter shared); a mix plays on single outputs (its outputs menu: left and right together
   on that output). Off: everything in pairs as before.
-- Mono mixes (advanced mode: "Mono" next to a mix's mute and solo): (L + R) / 2 after its chain;
-  on a single output it plays once.
 - Recall Safe for outputs and mixes (their context menu; a lock in the strip's header): loading
   a scene leaves them as they are – an output's routing, volume and chain, a mix with its
   sources, levels and chains. A scene that captures from another device says that audio was set

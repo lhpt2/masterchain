@@ -382,19 +382,6 @@ pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize
     })
 }
 
-/// An input mix in mono ((L + R) / 2 on both sides, after its chain). Live.
-///
-/// # Safety
-/// `engine` as described in `masterchain.h`.
-#[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_mix_mono(engine: *mut McEngine, mix: usize, on: bool) {
-    guarded((), || {
-        if let Some(engine) = engine.as_ref() {
-            engine.params.set_mix_mono(mix, on);
-        }
-    })
-}
-
 /// A mix source's peaks after its chain since the last call (linear), into `left` and `right`.
 ///
 /// # Safety

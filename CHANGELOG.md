@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Effects window: under the chain's name, the chains that belong with it at one click (an
+  output's mixes and post-fader chain, a mix's sources, a source's mixes); left of the chain
+  list, the fader of whose chain it is (output volume, mix volume, source input gain).
 - Menu effects: a menu chooses which outputs' effects are shown; the effect shown per output
   (one-plugin view) stays chosen also when the chain was loaded anew.
 - Outputs show their numbers before their names everywhere ("3/4 Monitor"); plugin windows'

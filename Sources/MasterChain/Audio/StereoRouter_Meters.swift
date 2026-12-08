@@ -84,6 +84,23 @@ extension StereoRouter {
         return (momentary.isNaN ? nil : momentary, shortTerm.isNaN ? nil : shortTerm)
     }
 
+    /// A mix source's RMS (after its chain; measured while `sourceDetail` is on).
+    func sourceRMS(_ index: Int) -> (left: Float, right: Float) {
+        guard let rustEngine else { return (0, 0) }
+        var left: Float = 0
+        var right: Float = 0
+        mc_engine_source_rms(rustEngine, index, &left, &right)
+        return (left, right)
+    }
+
+    func sourceLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
+        guard let rustEngine else { return (nil, nil) }
+        var momentary = Float.nan
+        var shortTerm = Float.nan
+        mc_engine_source_loudness(rustEngine, index, &momentary, &shortTerm)
+        return (momentary.isNaN ? nil : momentary, shortTerm.isNaN ? nil : shortTerm)
+    }
+
     func mixLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
         guard let rustEngine else { return (nil, nil) }
         var momentary = Float.nan

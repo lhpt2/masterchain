@@ -63,6 +63,8 @@ enum Keys {
     static let mixerHiddenViews = "mixerHiddenViews"
     static let mixerShowsIdleDevices = "mixerShowsIdleDevices"
     static let mixerShowsLoudness = "mixerShowsLoudness"
+    /// The sources' faders show their RMS and loudness too (the engine measures them then).
+    static let sourceMeterDetail = "sourceMeterDetail"
     static let mixerShowsOutputs = "mixerShowsOutputs"
     static let mixerStripWidths = "mixerStripWidths"
     static let mixerTab = "mixerTab"

@@ -59,6 +59,9 @@ struct MixerSettings: View {
                 .foregroundStyle(.secondary)
             Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model.mixerState).mixerShowsLoudness)
                 .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
+            Toggle("Sources' meters with RMS and loudness (LUFS)", isOn: Bindable(model.mixerState).sourceMeterDetail)
+                .onChange(of: model.mixerState.sourceMeterDetail) { model.router.sourceDetail = model.mixerState.sourceMeterDetail }
+                .help("The sources' faders (mixer, effects window) also show their RMS level and loudness after their chain – measured only while on")
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)

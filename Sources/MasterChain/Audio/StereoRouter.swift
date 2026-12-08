@@ -148,6 +148,7 @@ final class StereoRouter {
         mc_engine_set_post_gains(rustEngine, postGainsPtr, Self.maxChannels)
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
         mc_engine_set_limits(rustEngine, limits, limits.count)
+        mc_engine_set_source_detail(rustEngine, sourceDetail)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         pushMixes()
     }
@@ -310,6 +311,15 @@ final class StereoRouter {
         limits = ceilings
         if let rustEngine {
             mc_engine_set_limits(rustEngine, ceilings, ceilings.count)
+        }
+    }
+
+    /// Whether the engine measures the sources' RMS and loudness. Live.
+    var sourceDetail = UserDefaults.standard.bool(forKey: Keys.sourceMeterDetail) {
+        didSet {
+            if let rustEngine {
+                mc_engine_set_source_detail(rustEngine, sourceDetail)
+            }
         }
     }
 

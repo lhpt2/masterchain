@@ -285,6 +285,11 @@ final class MixerState {
         UserDefaults.standard.string(forKey: Keys.dockedMixID).flatMap(UUID.init)
     }
 
+    /// The sources' meters with their RMS level and loudness (Settings → Mixer).
+    var sourceMeterDetail: Bool = Stored.bool(Keys.sourceMeterDetail, false) {
+        didSet { UserDefaults.standard.set(sourceMeterDetail, forKey: Keys.sourceMeterDetail) }
+    }
+
     /// The loudness (LUFS, EBU R 128) of mixes and outputs in the mixer, below their faders.
     var mixerShowsLoudness: Bool = Stored.bool(Keys.mixerShowsLoudness, true) {
         didSet { UserDefaults.standard.set(mixerShowsLoudness, forKey: Keys.mixerShowsLoudness) }
@@ -515,6 +520,7 @@ extension MixerState {
         .at(Keys.mixerFaderShare, "mixer.fader_share"),
         .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
+        .at(Keys.sourceMeterDetail, "mixer.source_meter_detail"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
         .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .state),

@@ -448,6 +448,48 @@ pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, le
     })
 }
 
+/// Whether the mix sources' RMS and loudness are measured. Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_source_detail(engine: *mut McEngine, on: bool) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_source_detail(on);
+        }
+    })
+}
+
+/// A mix source's RMS level after its chain (linear).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_source_rms(engine: *mut McEngine, source: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.source_rms(source));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
+/// A mix source's loudness after its chain, in LUFS (NaN: none).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_source_loudness(engine: *mut McEngine, source: usize, momentary: *mut f32, short_term: *mut f32) {
+    guarded((), || {
+        let values = engine.as_ref().map_or((None, None), |e| e.params.source_loudness(source));
+        write_loudness(values, momentary, short_term);
+    })
+}
+
 /// Safety mute: an output pair whose level goes above `limit` (linear; 0: off) goes silent at
 /// once and stays so until `mc_engine_reset_safety`. Live.
 ///

@@ -184,12 +184,13 @@ struct EffectsEditorView: View {
             // The outputs at one click (marked while one of them is shown) …
             Picker("Outputs", selection: $selection.pair) {
                 ForEach(model.chainPairs, id: \.self) { pair in
-                    Text(model.entityLabel(pair)).tag(pair)
+                    // The numbers only; the name in the tooltip.
+                    Text(model.pairLabel(pair)).tag(pair)
                         .help(Text(model.outputPairTitle(pair)))
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 110)
+            .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 64)
             .help("The output pairs' chains")
             // … the mixes' and sources' in a menu.
             chainMenu

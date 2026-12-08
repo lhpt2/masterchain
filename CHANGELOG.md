@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Scenes with the display part keep the menu's effects view in full: the effect shown per
+  output and which outputs it shows (besides the view itself).
 - Effects window: Pre/Post next to the gain staging button switches between an output's chain
   and its post-fader chain; an effect's context menu moves or duplicates it into the post-fader chain (and
   back), and "Move to" / "Duplicate to" offer the outputs' post-fader chains.

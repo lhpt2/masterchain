@@ -53,6 +53,16 @@ extension RouterModel {
 
     /// Takes the settings from a scene file: all its settings (`allSettings`), display settings
     /// and colors – nothing of its routing, volumes, chains or mixes.
+    /// What a scene keeps of the display: the window looks and the menu's effects view.
+    func sceneDisplay() -> MasterChainScene.Display {
+        var display = MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
+                                               reduceGraphics: viewState.reduceGraphics,
+                                               showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue)
+        display.menuSelectedEffects = viewState.menuSelectedSlots
+        display.menuHiddenOutputs = defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? ""
+        return display
+    }
+
     func applySettings(from scene: MasterChainScene) {
         if let display = scene.display {
             viewState.glassWindows = display.glassWindows
@@ -61,6 +71,12 @@ extension RouterModel {
             effectState.showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
                 viewState.menuEffectsMode = mode
+            }
+            if let selected = display.menuSelectedEffects {
+                viewState.menuSelectedSlots = selected
+            }
+            if let hidden = display.menuHiddenOutputs {
+                defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
             }
         }
         audioState.colorCodePairs = scene.colorCoding
@@ -85,9 +101,7 @@ extension RouterModel {
         var scene = MasterChainScene(name: url.deletingPathExtension().lastPathComponent, deviceName: "",
                                      routes: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
                                      colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
-                                     display: MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
-                                                                       reduceGraphics: viewState.reduceGraphics,
-                                                                       showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue))
+                                     display: sceneDisplay())
         scene.allSettings = SettingsFile.sceneSettings()
         scene.channelNames = ChannelNaming.exported
         scene.settingsOnly = true
@@ -195,9 +209,7 @@ extension RouterModel {
             colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
             racks: withWindows ? openRackStates() : nil,
             display: viewState.sceneIncludesDisplay
-                ? MasterChainScene.Display(glassWindows: viewState.glassWindows, minimalTitleBars: minimalTitleBars,
-                                           reduceGraphics: viewState.reduceGraphics,
-                                           showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue)
+                ? sceneDisplay()
                 : nil,
             capture: MasterChainScene.Capture(uid: captureUID,
                                               name: captureUID.isEmpty ? "" : (audioState.devices.first { $0.uid == captureUID }?.name ?? "")),
@@ -408,6 +420,12 @@ extension RouterModel {
             effectState.showGainStaging = display.showGainStaging
             if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
                 viewState.menuEffectsMode = mode
+            }
+            if let selected = display.menuSelectedEffects {
+                viewState.menuSelectedSlots = selected
+            }
+            if let hidden = display.menuHiddenOutputs {
+                defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
             }
         }
         if parts.contains(.overview), let data = state.overview {

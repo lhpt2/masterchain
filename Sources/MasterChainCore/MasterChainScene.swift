@@ -196,6 +196,10 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var showGainStaging: Bool
         /// Raw value of the menu's effects view (compact / list / one plugin).
         public var menuEffectsMode: String
+        /// The effect shown per chain in the menu's one-plugin view ("<slot ID>|<place>").
+        public var menuSelectedEffects: [String: String]?
+        /// The outputs whose effects the menu leaves out (pair numbers, comma-separated).
+        public var menuHiddenOutputs: String?
 
         public init(glassWindows: Bool, minimalTitleBars: Bool, reduceGraphics: Bool,
                     showGainStaging: Bool, menuEffectsMode: String)

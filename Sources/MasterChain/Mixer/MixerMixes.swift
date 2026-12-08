@@ -315,20 +315,54 @@ struct MixNameField: View {
 /// The output pairs a mix plays on – the same as the mixes button in the menu bar.
 struct OutputPairsMenu: View {
     @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.advancedChannels) private var advancedChannels = false
     let mix: InputMix
+
+    /// The points that put the mix (left and right together) on one output of a pair.
+    private static func sideBits(_ side: Int) -> Int {
+        side == 0 ? InputMix.RouteBit.leftToLeft | InputMix.RouteBit.rightToLeft
+            : InputMix.RouteBit.leftToRight | InputMix.RouteBit.rightToRight
+    }
 
     var body: some View {
         Menu {
+            if advancedChannels {
+                Section("Single outputs (mix in mono)") {
+                    ForEach(0 ..< model.channelCount, id: \.self) { channel in
+                        let pair = channel / 2
+                        let bits = Self.sideBits(channel % 2)
+                        let current = mix.routes(onPair: pair)
+                        let on = current & bits == bits
+                        Button {
+                            model.updateMix(mix.id) { mix in
+                                mix.setRoutes(on ? current & ~bits : current | bits, onPair: pair)
+                            }
+                        } label: {
+                            let title = "\(channel + 1)"
+                            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                    }
+                }
+                Section("Pairs (stereo)") {
+                    pairButtons
+                }
+            } else {
+                pairButtons
+            }
+        } label: {
+            Text(outputsTitle).font(.callout)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Output pairs the mix plays on – through their effect chains")
+    }
+
+    @ViewBuilder private var pairButtons: some View {
             ForEach(0 ..< model.pairCount, id: \.self) { pair in
-                let on = mix.outputPairs.contains(pair)
+                let on = mix.routes(onPair: pair) == InputMix.RouteBit.straight
                 Button {
                     model.updateMix(mix.id) { mix in
-                        if on {
-                            mix.outputPairs.removeAll { $0 == pair }
-                            mix.pairRoutes[String(pair)] = nil
-                        } else {
-                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
-                        }
+                        mix.setRoutes(on ? 0 : InputMix.RouteBit.straight, onPair: pair)
                     }
                 } label: {
                     let title = model.outputPairTitle(pair)
@@ -339,12 +373,6 @@ struct OutputPairsMenu: View {
                     }
                 }
             }
-        } label: {
-            Text(outputsTitle).font(.callout)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs the mix plays on – through their effect chains")
     }
 
     private var outputsTitle: String {
@@ -352,7 +380,13 @@ struct OutputPairsMenu: View {
         if pairs.isEmpty {
             return String(localized: "No outputs")
         }
-        return pairs.map { model.numberedPairLabel($0) }.joined(separator: ", ")
+        return pairs.map { pair in
+            let bits = mix.routes(onPair: pair)
+            guard advancedChannels, bits != InputMix.RouteBit.straight else { return model.numberedPairLabel(pair) }
+            // Single outputs: their numbers.
+            let left = bits & Self.sideBits(0) != 0, right = bits & Self.sideBits(1) != 0
+            return [left ? "\(2 * pair + 1)" : nil, right ? "\(2 * pair + 2)" : nil].compactMap(\.self).joined(separator: ", ")
+        }.joined(separator: ", ")
     }
 }
 

@@ -12,6 +12,20 @@ public struct PairVolume: Codable, Equatable, Sendable {
     public var mono: Bool
     /// A brickwall limiter after the volume: its ceiling in dBFS (nil: off).
     public var limitDB: Double?
+    /// Split into two mono strips (advanced mode): the left channel at `level`/`muted`, the
+    /// right one at `rightLevel`/`rightMuted`.
+    public var split: Bool = false
+    public var rightLevel: Double = 1
+    public var rightMuted: Bool = false
+
+    /// A channel's level and mute (0: left, 1: right), as split or not.
+    public func level(channel: Int, split: Bool) -> Double {
+        split && channel % 2 == 1 ? rightLevel : level
+    }
+
+    public func muted(channel: Int, split: Bool) -> Bool {
+        split && channel % 2 == 1 ? rightMuted : muted
+    }
 
     /// The limiter's ceilings to choose from, in dBFS.
     public static let limitRange: ClosedRange<Double> = -24 ... 0
@@ -24,7 +38,7 @@ public struct PairVolume: Codable, Equatable, Sendable {
         self.mono = mono
     }
 
-    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono, limitDB }
+    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono, limitDB, split, rightLevel, rightMuted }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -33,6 +47,9 @@ public struct PairVolume: Codable, Equatable, Sendable {
         followsVolumeKeys = try c.decodeIfPresent(Bool.self, forKey: .followsVolumeKeys) ?? true
         mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
         limitDB = try c.decodeIfPresent(Double.self, forKey: .limitDB)
+        split = try c.decodeIfPresent(Bool.self, forKey: .split) ?? false
+        rightLevel = try c.decodeIfPresent(Double.self, forKey: .rightLevel) ?? 1
+        rightMuted = try c.decodeIfPresent(Bool.self, forKey: .rightMuted) ?? false
     }
 }
 
@@ -62,11 +79,13 @@ public enum Volume {
     }
 
     /// Gain per output channel. Channels of pairs without an entry play at full gain.
-    public static func channelGains(_ pairs: [PairVolume], channelCount: Int) -> [Float] {
+    /// With `splitting`, split pairs play each channel at its own level (advanced mode).
+    public static func channelGains(_ pairs: [PairVolume], channelCount: Int, splitting: Bool = false) -> [Float] {
         (0 ..< max(0, channelCount)).map { channel in
             let pair = channel / 2
             guard pair < pairs.count else { return 1 }
-            return pairs[pair].muted ? 0 : gain(forLevel: pairs[pair].level)
+            let split = splitting && pairs[pair].split
+            return pairs[pair].muted(channel: channel, split: split) ? 0 : gain(forLevel: pairs[pair].level(channel: channel, split: split))
         }
     }
 

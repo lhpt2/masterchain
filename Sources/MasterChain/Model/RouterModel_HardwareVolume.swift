@@ -28,6 +28,22 @@ extension RouterModel {
     /// Set while interfaces' own levels were set by MasterChain (to put them back afterwards).
     static let hardwareLevelsTouchedKey = "hardwareOutputLevelsSet"
 
+    /// Advanced (multichannel) mode: outputs as mono strips, mixes routed to single outputs.
+    var advancedChannels: Bool {
+        defaults.bool(forKey: Keys.advancedChannels)
+    }
+
+    /// After the advanced mode was turned on or off: the split pairs' gains and mono again.
+    func advancedChannelsChanged() {
+        applyOutputGains()
+        router.setMonoPairs(Self.monoMask(audioState.pairVolumes, splitting: advancedChannels))
+    }
+
+    /// Whether a pair plays as two mono strips now.
+    func pairIsSplit(_ pair: Int) -> Bool {
+        advancedChannels && volume(for: pair).split
+    }
+
     /// Whether an output pair's fader sets the interface's own level.
     func pairUsesHardwareVolume(_ pair: Int) -> Bool {
         hardwareVolumeChannel(pair * 2) != nil
@@ -36,7 +52,7 @@ extension RouterModel {
     /// The pairs' volumes onto the outputs: the interface's level where it can be set (the signal
     /// then passes at full gain), MasterChain's gain elsewhere.
     func applyOutputGains() {
-        var gains = Volume.channelGains(audioState.pairVolumes, channelCount: channelCount)
+        var gains = Volume.channelGains(audioState.pairVolumes, channelCount: channelCount, splitting: advancedChannels)
         // The post-fader chains hear what the interface plays: at its level where it sets it.
         var postGains = [Float](repeating: 1, count: gains.count)
         let places = outputPlaces()
@@ -53,7 +69,9 @@ extension RouterModel {
             guard let hardware = hardwareVolumeChannel(output, places: places) else { continue }
             let pair = output / 2
             let volume = pair < audioState.pairVolumes.count ? audioState.pairVolumes[pair] : nil
-            HardwareVolume.set(hardware.id, channel: hardware.channel, level: volume?.level ?? 1, muted: volume?.muted ?? false)
+            let split = advancedChannels && volume?.split == true
+            HardwareVolume.set(hardware.id, channel: hardware.channel, level: volume?.level(channel: output, split: split) ?? 1,
+                               muted: volume?.muted(channel: output, split: split) ?? false)
             defaults.set(true, forKey: Self.hardwareLevelsTouchedKey)
             postGains[output] = gains[output]
             gains[output] = 1

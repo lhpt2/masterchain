@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Effects window: Pre/Post next to the gain staging button switches between an output's chain
+  and its post-fader chain; an effect's context menu moves it into the post-fader chain (and
+  back), and "Move to" / "Copy to" offer the outputs' post-fader chains.
 - Applications are muted while audio (re)starts, so nothing plays past MasterChain unprocessed
   (at most 20 s). Settings → Audio → Operating safety: "Silence applications while audio
   starts" (off: as before).

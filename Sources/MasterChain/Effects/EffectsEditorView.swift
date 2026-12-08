@@ -300,6 +300,7 @@ struct EffectsEditorView: View {
                 .toggleStyle(.button)
                 .controlSize(.small)
                 .help("Show input/output gain and level meters for each effect")
+                PrePostToggle(chain: $selection.pair)
                 ChainsMenu(pair: selection.pair)
             }
 
@@ -452,6 +453,16 @@ struct EffectsEditorView: View {
             #if !MINIMAL
                 EffectTransferMenus(slotID: slot.id, from: pair)
             #endif
+            // From an output's chain into its post-fader chain, and back.
+            if pair < model.pairCount {
+                Button("Move to Post-Fader Chain") {
+                    model.transferSlot(slot.id, from: pair, to: model.postChain(pair), before: nil, copy: false)
+                }
+            } else if let output = model.pair(ofPostChain: pair) {
+                Button("Move to Pre-Fader Chain") {
+                    model.transferSlot(slot.id, from: pair, to: output, before: nil, copy: false)
+                }
+            }
             Divider()
             #if MINIMAL
                 if slot.eqProfileID == nil {

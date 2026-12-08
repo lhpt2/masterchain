@@ -144,3 +144,23 @@ struct ChainEntityFader: View {
         }
     }
 }
+
+/// Next to the gain staging button: an output's chain before its fader, or the one after it.
+struct PrePostToggle: View {
+    @Environment(RouterModel.self) private var model
+    @Binding var chain: Int
+
+    var body: some View {
+        if let pair = chain < model.pairCount ? chain : model.pair(ofPostChain: chain) {
+            Picker("Chain", selection: $chain) {
+                Text("Pre").tag(pair)
+                Text("Post").tag(model.postChain(pair))
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            .help("The outputs' chain before their fader (Pre) or after it (Post: a meter, say)")
+        }
+    }
+}

@@ -178,6 +178,13 @@ extension RouterModel {
         return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
     }
 
+    /// A saved chain (its file name) applications without a rule get in their mixes (Rules →
+    /// All other applications); nil: none.
+    var newAppChain: String? {
+        get { defaults.string(forKey: Keys.newAppChain).flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue ?? "", forKey: Keys.newAppChain) }
+    }
+
     func isNewAppMix(_ id: UUID) -> Bool {
         newAppMixes.contains(id)
     }
@@ -254,6 +261,14 @@ extension RouterModel {
             appliedRuleLaunches.insert(launch)
             for target in targets {
                 addSource(.app(bundleID: bundleID, name: name), to: target)
+                // The chain chosen for all other applications (Rules), if its chain is empty.
+                if let chain = newAppChain,
+                   let added = inputMixes.first(where: { $0.id == target })?.sources.first(where: { $0.kind.key == source.kind.key }),
+                   let index = sourceChain(of: added), self.chain(for: index).isEmpty,
+                   let url = chainFile(named: chain)
+                {
+                    loadChain(url, into: index, append: false)
+                }
             }
         }
     }

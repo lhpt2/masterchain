@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Rules: "All other applications" can get a saved chain too – each application without a rule
+  gets it in its mixes (when its chain is still empty).
 - MasterChain devices ("MasterChain Tab 1" …) are no longer made anew at launch when there are
   none – once made and all removed, they stay away until you make them again (mixer, Settings →
   Audio).

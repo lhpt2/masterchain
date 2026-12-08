@@ -121,6 +121,8 @@ extension RouterModel {
 @MainActor
 struct AppRulesView: View {
     @Environment(RouterModel.self) private var model
+    /// The chain for all other applications (mirrors `model.newAppChain`, which isn't observed).
+    @State private var otherAppsChain = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -138,6 +140,19 @@ struct AppRulesView: View {
                     .frame(width: 180, alignment: .leading)
                 NewAppMixesMenu(prefix: String(localized: "Into"))
                     .frame(width: 240, alignment: .leading)
+                Picker("", selection: Binding(get: { otherAppsChain }, set: { chain in
+                    otherAppsChain = chain
+                    model.newAppChain = chain.isEmpty ? nil : chain
+                })) {
+                    Text("Its own chain").tag("")
+                    ForEach(model.savedChains(), id: \.url) { chain in
+                        Text(chain.name).tag(chain.url.lastPathComponent)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 160)
+                .help("A saved chain each of these applications gets in its mixes (when its chain is still empty)")
+                .onAppear { otherAppsChain = model.newAppChain ?? "" }
                 Spacer()
             }
             .padding(8)

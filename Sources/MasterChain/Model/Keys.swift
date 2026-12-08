@@ -13,6 +13,8 @@ enum Keys {
     static let masterChainDeviceCount = "masterChainDeviceCount"
     /// MasterChain devices were made once (removed since: not made anew at launch).
     static let masterChainDevicesMade = "masterChainDevicesMade"
+    /// The saved chain applications without a rule get in their mixes (Rules).
+    static let newAppChain = "newAppChain"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

@@ -200,6 +200,8 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var menuSelectedEffects: [String: String]?
         /// The outputs whose effects the menu leaves out (pair numbers, comma-separated).
         public var menuHiddenOutputs: String?
+        /// The effects view per chain, where it differs from `menuEffectsMode`.
+        public var menuEffectsModes: [String: String]?
 
         public init(glassWindows: Bool, minimalTitleBars: Bool, reduceGraphics: Bool,
                     showGainStaging: Bool, menuEffectsMode: String)

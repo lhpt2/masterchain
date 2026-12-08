@@ -60,6 +60,7 @@ extension RouterModel {
                                                showGainStaging: effectState.showGainStaging, menuEffectsMode: viewState.menuEffectsMode.rawValue)
         display.menuSelectedEffects = viewState.menuSelectedSlots
         display.menuHiddenOutputs = defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? ""
+        display.menuEffectsModes = viewState.menuEffectsModes
         return display
     }
 
@@ -75,6 +76,7 @@ extension RouterModel {
             if let selected = display.menuSelectedEffects {
                 viewState.menuSelectedSlots = selected
             }
+            viewState.menuEffectsModes = display.menuEffectsModes ?? [:]
             if let hidden = display.menuHiddenOutputs {
                 defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
             }
@@ -424,6 +426,7 @@ extension RouterModel {
             if let selected = display.menuSelectedEffects {
                 viewState.menuSelectedSlots = selected
             }
+            viewState.menuEffectsModes = display.menuEffectsModes ?? [:]
             if let hidden = display.menuHiddenOutputs {
                 defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
             }

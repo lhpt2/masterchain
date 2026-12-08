@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Menu effects: each output chooses its own view (compact, list, one plugin) in its row; the
+  choice above sets it for all. Kept in scenes with the display part.
 - Scenes with the display part keep the menu's effects view in full: the effect shown per
   output and which outputs it shows (besides the view itself).
 - Effects window: Pre/Post next to the gain staging button switches between an output's chain

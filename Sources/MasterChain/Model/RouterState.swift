@@ -346,6 +346,15 @@ final class ViewState {
     var menuEffectsMode: MenuEffectsMode = .list {
         didSet { UserDefaults.standard.set(menuEffectsMode.rawValue, forKey: Keys.menuEffectsMode) }
     }
+    /// Per chain (index as a string): its own view in the menu, where chosen there.
+    var menuEffectsModes: [String: String] = UserDefaults.standard.dictionary(forKey: Keys.menuEffectsModes) as? [String: String] ?? [:] {
+        didSet { UserDefaults.standard.set(menuEffectsModes, forKey: Keys.menuEffectsModes) }
+    }
+
+    /// The view of a chain's effects in the menu: its own, else the one for all.
+    func menuEffectsMode(for chain: Int) -> MenuEffectsMode {
+        menuEffectsModes[String(chain)].flatMap(MenuEffectsMode.init(rawValue:)) ?? menuEffectsMode
+    }
 
     /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
     /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
@@ -508,6 +517,7 @@ extension EffectState {
         .at(Keys.auCrashedAtQuit, "app.audio_unit_crashed_at_quit", in: .state),
         .at(Keys.auReadingStateAtQuit, "app.audio_unit_reading_at_quit", in: .state),
         .at(Keys.menuSelectedSlots, "app.menu_selected_effects", in: .state),
+        .at(Keys.menuEffectsModes, "app.menu_effects_views", in: .state),
     ]
 }
 

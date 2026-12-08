@@ -72,7 +72,13 @@ struct EffectsSummaryView: View {
     private var header: some View {
         ZStack {
             // Centered tabs
-            Picker("View", selection: Bindable(model.viewState).menuEffectsMode) {
+            Picker("View", selection: Binding(
+                get: { model.viewState.menuEffectsMode },
+                set: { mode in
+                    model.viewState.menuEffectsMode = mode
+                    model.viewState.menuEffectsModes = [:] // for all outputs
+                },
+            )) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Image(systemName: mode.symbol)
                         .help(Text(mode.label))
@@ -101,7 +107,7 @@ struct EffectsSummaryView: View {
     @ViewBuilder
     private func chainContent(_ pair: Int) -> some View {
         if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
-            switch model.viewState.menuEffectsMode {
+            switch model.viewState.menuEffectsMode(for: pair) {
             case .compact:
                 EmptyView()
             case .list:
@@ -157,6 +163,22 @@ struct EffectsSummaryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // This output's own view (compact, list, one plugin).
+            Picker("View", selection: Binding(
+                get: { model.viewState.menuEffectsMode(for: pair) },
+                set: { model.viewState.menuEffectsModes[String(pair)] = $0.rawValue },
+            )) {
+                ForEach(MenuEffectsMode.allCases) { mode in
+                    Image(systemName: mode.symbol)
+                        .help(Text(mode.label))
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.mini)
+            .fixedSize()
+            .help("How the menu shows these effects: compact, as a list, or one plugin at a time")
         }
     }
 }

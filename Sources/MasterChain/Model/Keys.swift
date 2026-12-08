@@ -59,6 +59,8 @@ enum Keys {
     static let loadedChains = "loadedChains"
     static let menuEffectsMode = "menuEffectsMode"
     static let menuSelectedSlots = "menuSelectedSlots"
+    /// The menu's effects view per chain (where it differs from `menuEffectsMode`).
+    static let menuEffectsModes = "menuEffectsModes"
     /// The outputs (pair numbers, comma-separated) whose effects the menu leaves out.
     static let menuHiddenEffectPairs = "menuHiddenEffectPairs"
     static let mixerFaderShare = "mixerFaderShare"

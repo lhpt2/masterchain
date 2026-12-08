@@ -412,6 +412,8 @@ pub struct Params {
     /// Per channel: linear gain its post-fader chain hears it at (undone afterwards): the
     /// level the interface sets itself, where it does (as f32 bits; 1 otherwise).
     post_gains: Vec<AtomicU32>,
+    /// Per output pair: the brickwall limiter's ceiling (linear, f32 bits; 0: off).
+    limits: Vec<AtomicU32>,
     /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
     pair_loudness: Vec<[AtomicU32; 2]>,
     /// Per channel: its RMS level after its volume (linear, over about 300 ms).
@@ -453,6 +455,7 @@ impl Params {
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             post_gains: (0..channels).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
+            limits: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(0)).collect(),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
             safety_limit: AtomicU32::new(0),
@@ -615,6 +618,17 @@ impl Params {
         }
     }
 
+    /// Per output pair: a brickwall limiter's ceiling (linear; 0: off), after the volume. Live.
+    pub fn set_limits(&self, ceilings: &[f32]) {
+        for (pair, cell) in self.limits.iter().enumerate() {
+            cell.store(ceilings.get(pair).copied().unwrap_or(0.0).max(0.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    fn limit(&self, pair: usize) -> f32 {
+        self.limits.get(pair).map_or(0.0, |c| f32::from_bits(c.load(Ordering::Relaxed)))
+    }
+
     fn post_gain(&self, channel: usize) -> f32 {
         self.post_gains.get(channel).map_or(1.0, |g| f32::from_bits(g.load(Ordering::Relaxed)))
     }
@@ -759,6 +773,8 @@ pub struct Core {
     spare: Vec<f32>,
     /// Gains reached at the end of the last block (NaN: none yet, start at the target).
     current_gains: Vec<f32>,
+    /// Per output pair: the limiter's gain now (1: not limiting).
+    limiter_gains: Vec<f32>,
     /// Per pair: loudness before and after the chain (automatic gain).
     chain_power: Vec<(f64, f64)>,
     /// Per mix source: its block after its chain (left, right), whether it holds this block.
@@ -798,6 +814,7 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         buffers: (0..channels).map(|_| vec![0.0; MAX_FRAMES]).collect(),
         spare: vec![0.0; MAX_FRAMES],
         current_gains: vec![f32::NAN; channels],
+        limiter_gains: vec![1.0; channels.div_ceil(2)],
         chain_power: vec![(0.0, 0.0); CHAINS],
         source_buffers: (0..MAX_SOURCES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
         source_ready: vec![false; MAX_SOURCES],
@@ -1013,6 +1030,28 @@ impl Core {
                     buffer[..n].fill(0.0);
                 }
             }
+        }
+        // The brickwall limiters: no sample over the ceiling (at once), back up over ≈ 50 ms.
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
+        let release = 1.0 - (-1.0 / (0.05 * rate)).exp() as f32;
+        for pair in 0..self.buffers.len() / 2 {
+            let ceiling = params.limit(pair);
+            if ceiling <= 0.0 {
+                self.limiter_gains[pair] = 1.0;
+                continue;
+            }
+            let mut g = self.limiter_gains[pair];
+            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+            for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
+                g += (1.0 - g) * release;
+                let peak = l.abs().max(r.abs());
+                if peak * g > ceiling {
+                    g = ceiling / peak;
+                }
+                *l = (*l * g).clamp(-ceiling, ceiling);
+                *r = (*r * g).clamp(-ceiling, ceiling);
+            }
+            self.limiter_gains[pair] = if g.is_finite() { g } else { 1.0 };
         }
         // 4. The post-fader chains, on what goes out (at the level the interface plays it).
         for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {

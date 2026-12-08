@@ -662,3 +662,19 @@ fn a_post_fader_chain_hears_the_pair_at_its_post_gain() {
     assert_eq!(out[0], [1.5, 2.0]); // (x × 0.5 (volume) × 0.5 + 0.5) / 0.5
     assert_eq!(out[1], [0.0, -0.5]); // x × 0.5 + 0.5
 }
+
+#[test]
+fn the_brickwall_limiter_keeps_every_sample_under_its_ceiling() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(2, None);
+    let inputs = signal(2); // captured: L 1, 2; R -1, -2
+    let params = handle.params().clone();
+    params.set_routes(&[Left, Right]);
+    params.set_limits(&[0.5]);
+    let out = run(&mut core, &inputs, 2, 2);
+    assert!(out[0].iter().chain(out[1].iter()).all(|s| s.abs() <= 0.5));
+    assert_eq!(out[0][0], 0.5);
+    params.set_limits(&[0.0]);
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [1.0, 2.0]);
+}

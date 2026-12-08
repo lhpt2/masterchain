@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Brickwall limiter per output (optional): "Lim" next to "Mono" in the mixer chooses its
+  ceiling (0 to -12 dBFS); after the volume, before the post-fader chain, no sample goes over it.
 - Effects window: under the chain's name, the chains that belong with it at one click (an
   output's mixes and post-fader chain, a mix's sources, a source's mixes); left of the chain
   list, the fader of whose chain it is (output volume, mix volume, source input gain).

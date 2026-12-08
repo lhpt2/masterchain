@@ -115,6 +115,7 @@ struct OutputStrip: View {
                 .controlSize(.small)
                 .tint(.orange)
                 .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
+                LimiterMenu(pair: pair)
             }
 
             FaderArea {
@@ -167,6 +168,43 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+    }
+}
+
+/// The outputs' brickwall limiter: off, or a ceiling no sample goes over (after the volume).
+struct LimiterMenu: View {
+    @Environment(RouterModel.self) private var model
+    let pair: Int
+
+    private static let ceilings: [Double] = [0, -0.1, -0.3, -1, -3, -6, -12]
+
+    var body: some View {
+        let limit = model.volume(for: pair).limitDB
+        Menu {
+            Button {
+                model.updateVolume(for: pair) { $0.limitDB = nil }
+            } label: {
+                if limit == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+            }
+            Divider()
+            ForEach(Self.ceilings, id: \.self) { db in
+                let title = String(format: "%.1f dBFS", db)
+                Button {
+                    model.updateVolume(for: pair) { $0.limitDB = db }
+                } label: {
+                    if limit == db { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        } label: {
+            Text(limit.map { String(format: "Lim %.1f", $0) } ?? "Lim")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(limit == nil ? Color.secondary : Color.orange)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(limit.map { Text("Brickwall limiter: no sample goes over \(String(format: "%.1f", $0)) dBFS (after the volume)") }
+            ?? Text("Brickwall limiter after the volume: off"))
     }
 }
 

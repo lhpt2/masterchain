@@ -147,6 +147,7 @@ final class StereoRouter {
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
         mc_engine_set_post_gains(rustEngine, postGainsPtr, Self.maxChannels)
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
+        mc_engine_set_limits(rustEngine, limits, limits.count)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         pushMixes()
     }
@@ -298,6 +299,17 @@ final class StereoRouter {
     func resetSafety(_ pairs: UInt64) {
         if let rustEngine {
             mc_engine_reset_safety(rustEngine, pairs)
+        }
+    }
+
+    /// Per output pair: the brickwall limiter's ceiling (linear; 0: off). Live.
+    private(set) var limits: [Float] = []
+
+    func setLimits(_ ceilings: [Float]) {
+        guard ceilings != limits else { return }
+        limits = ceilings
+        if let rustEngine {
+            mc_engine_set_limits(rustEngine, ceilings, ceilings.count)
         }
     }
 

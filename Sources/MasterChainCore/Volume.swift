@@ -10,15 +10,21 @@ public struct PairVolume: Codable, Equatable, Sendable {
     public var followsVolumeKeys: Bool
     /// Played in mono ((L + R) / 2 on both, after its chain): to check the mix.
     public var mono: Bool
+    /// A brickwall limiter after the volume: its ceiling in dBFS (nil: off).
+    public var limitDB: Double?
 
-    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true, mono: Bool = false) {
+    /// The limiter's ceilings to choose from, in dBFS.
+    public static let limitRange: ClosedRange<Double> = -24 ... 0
+
+    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true, mono: Bool = false, limitDB: Double? = nil) {
+        self.limitDB = limitDB
         self.level = level
         self.muted = muted
         self.followsVolumeKeys = followsVolumeKeys
         self.mono = mono
     }
 
-    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono }
+    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono, limitDB }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -26,6 +32,7 @@ public struct PairVolume: Codable, Equatable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         followsVolumeKeys = try c.decodeIfPresent(Bool.self, forKey: .followsVolumeKeys) ?? true
         mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
+        limitDB = try c.decodeIfPresent(Double.self, forKey: .limitDB)
     }
 }
 

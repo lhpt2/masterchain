@@ -188,6 +188,19 @@ pub unsafe extern "C" fn mc_engine_set_gains(engine: *mut McEngine, gains: *cons
     })
 }
 
+/// Per output pair: a brickwall limiter's ceiling (linear; 0: off). Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_limits(engine: *mut McEngine, ceilings: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let ceilings: &[f32] = if ceilings.is_null() { &[] } else { std::slice::from_raw_parts(ceilings, count) };
+        engine.params.set_limits(ceilings);
+    })
+}
+
 /// Per output channel: the gain its pair's post-fader chain hears it at. Live.
 ///
 /// # Safety

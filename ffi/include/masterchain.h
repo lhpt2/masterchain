@@ -159,6 +159,10 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
  * it) – the level the interface sets itself, where it does; 1 without an entry. Live. */
 void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count);
 
+/* Per output pair: a brickwall limiter's ceiling (linear; 0 or no entry: off), after the volume
+ * and before the post-fader chain: no sample goes over it. Live. */
+void mc_engine_set_limits(McEngine *engine, const float *ceilings, size_t count);
+
 /* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
  * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
  * the chains) – a source in several mixes isn't run twice; each mix adds up its sources with

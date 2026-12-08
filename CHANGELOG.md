@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- The menu bar's output volume shows dB like the mixer's faders (the percentage in its tooltip).
 - Buffer sizes of 1024 and 2048 frames can be chosen too (Settings → Audio → Real-time).
 - JSFX: plugins that read their saved settings only when all are there (`file_avail(0) >= n`,
   as REAPER counts the values left – e.g. "Classic Stereo Loudness Meter") get them back: in

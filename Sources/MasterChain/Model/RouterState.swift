@@ -285,6 +285,9 @@ final class MixerState {
         UserDefaults.standard.string(forKey: Keys.dockedMixID).flatMap(UUID.init)
     }
 
+    /// The VCA and mute groups of mixes (see `RouterModel.mixerGroups`).
+    var mixerGroups: [MixerGroup] = RouterModel.storedMixerGroups()
+
     /// Counts Recall Safe changes (so the strips that show it redraw).
     var recallSafeVersion = 0
 

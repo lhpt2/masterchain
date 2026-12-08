@@ -22,6 +22,7 @@ enum Keys {
     static let limiterAfterPost = "limiterAfterPost"
     /// Outputs ("out:<pair>") and mixes ("mix:<ID>") a scene leaves as they are (Recall Safe).
     static let recallSafe = "recallSafe"
+    static let mixerGroups = "mixerGroups"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

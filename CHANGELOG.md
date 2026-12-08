@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Mute groups and linked faders of mixes (a mix's context menu → Groups): a mute group adds a
+  button to each of its mixes' strips that mutes them all; linked faders move together, all at
+  the same value (a mix joining a link takes its value). A link icon marks linked mixes.
 - Recall Safe for outputs and mixes (their context menu; a lock in the strip's header): loading
   a scene leaves them as they are – an output's routing, volume and chain, a mix with its
   sources, levels and chains. A scene that captures from another device says that audio was set

@@ -290,13 +290,10 @@ struct RoutingView: View {
             }
         } else {
             HStack(spacing: 0) {
-                Text(model.entityLabel(pair))
+                Text(model.pairLabel(pair))
                     .font(.callout.weight(.semibold))
                     .monospacedDigit()
-                    .lineLimit(1)
-                    .truncationMode(.tail)
                     .frame(width: Self.labelWidth, alignment: .leading)
-                    .help(model.entityLabel(pair))
                 ForEach(0 ..< mixCount, id: \.self) { index in
                     mixOnPairCell(index, pair: pair)
                 }

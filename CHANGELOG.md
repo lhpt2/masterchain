@@ -9,14 +9,21 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 3.0 – 2026-12-01
 
+**Breaking changes.** MasterChain's files are CSON in new formats: `settings.cson` grouped by
+subject (`version: 2`), then settings, current state and UI state in three files (`version: 3`).
+Files of 2.x are neither read nor changed; `masterchain-convert mac-settings` converts them and
+the scenes (keeping copies of the old files).
+
+- Linux reads the chains the Mac writes readable (JSFX sliders and CLAP values as lists, states
+  in `plugin-states`): scenes stay shared between the systems (`core/src/readable.rs`).
 - Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),
   `current.cson` (what plays: routing, outputs, chains, mixes – what a scene holds) and
   `ui-state.cson` (windows, tabs, markers); `version: 3`. Chains in `current.cson` and in scenes
   are readable: JSFX sliders as `params` (number, name, value; they count over the plugin's saved
   state), plugins' opaque states as files in `plugin-states` (Audio Units as `.aupreset`).
-  **Breaking:** `Tools/convert-mac-settings.sh` converts the files of earlier versions and the
+  **Breaking:** `masterchain-convert mac-settings` converts the files of earlier versions and the
   scenes.
 - Mac: Audio Units' changed parameters by name in current.cson and scenes (`params`, beside the
   state file); they count over the state, as a JSFX's sliders do. Windows and the overview are in
@@ -32,14 +39,14 @@ version uses too.
   (routing, `outputs` with `volume_db`, chains, scenes), MasterChain's bookkeeping under `state`,
   what isn't declared yet under `other`. Scenes' settings are grouped the same way. **Breaking:**
   a file of the earlier format is neither read nor changed (MasterChain says so at launch);
-  `Tools/convert-mac-settings.sh` converts it and the scenes, keeping copies of the old files.
+  `masterchain-convert mac-settings` converts it and the scenes, keeping copies of the old files.
   Where each setting goes is declared next to its state class.
 - One file for the whole state, and scenes that hold it: a scene's new part *All other
   settings* is everything of the settings file no other part holds (rules, audio, remote
   control, plugin folders, language …), so a scene with all parts is MasterChain's whole state;
   loading it offers to restart for the settings read at launch. Linux: settings and current setup
   are one file too (`settings.cson`, a scene with the settings under `allSettings`);
-  `Tools/merge-linux-settings.sh` merges the two files of earlier versions. A scene from the
+  `masterchain-convert linux-settings` merges the two files of earlier versions. A scene from the
   other system changes only the settings this one knows. The app's language is in the settings
   file now too.
 - MasterChain's files are CSON – readable, editable by hand; comments and layout stay when
@@ -50,6 +57,8 @@ version uses too.
   (`.mcscene`, the settings export too) on the Mac and on Linux, the learned MIDI controls
   (`MIDI controls.cson`). Written by the Rust foundation; the Mac's values cross to it as JSON.
   JSON scenes of earlier versions still load. Files for REAPER stay in REAPER's formats.
+## 2.1 – 2026-11-28
+
 - Remote control (Settings → Remote control), one command set from the Rust foundation:
   - **OSC** with REAPER's addresses and pattern files (`.ReaperOSC`, read as REAPER reads them):
     layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are. Tracks are
@@ -89,8 +98,8 @@ version uses too.
     along; templates made in REAPER work too (folders → mixes, tracks with an audio input →
     input sources).
   - Files of earlier versions are translated by scripts, not by the apps:
-    `Tools/convert-msfxchains.sh` (`.msfxchain` → `.RfxChain` in `FXChains`) and
-    `Tools/convert-rpl-presets.sh` (your presets' `.rpl` → REAPER preset files). Launch and rule
+    `masterchain-convert chains` (`.msfxchain` → `.RfxChain` in `FXChains`) and
+    `masterchain-convert presets` (your presets' `.rpl` → REAPER preset files). Launch and rule
     settings that named an `.msfxchain` need choosing again.
   - All of it read and written by the Rust foundation, the same on Linux.
 
@@ -574,6 +583,51 @@ first, or start anew. The editions (Minimal, Basic, Graphics, Full) are a build 
   (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as
   columns); the stereo mix's chain also as a column's rack and as a single channel strip.
+
+## 1.8.2 – 2026-11-26 (`feature-clap`)
+
+1.8 plus CLAP effects (Full edition): the CLAP host in the shared engine, now on clack-host.
+
+- CLAP (branch `feature-clap`): the host runs on clack-host instead of clap-sys – the same
+  effects, windows (embedded on the Mac, X11 on Linux), timers and file descriptors, with far less
+  `unsafe` code; host log and thread check for the plugins.
+- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
+  width there is: resizable plugins get that size, the others are scaled (keeping their
+  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
+  drawn by MasterChain, stay in several places at once).
+- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
+  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
+- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
+  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
+
+- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
+  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
+  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
+  their size (at launch, with chains and scenes).
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
+- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
+  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
+  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
+  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
+  file descriptor extensions.
+- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
+  it looked when it found none; one reload button for all formats.
+- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
+  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
+  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
+  plugin is recognized by name and vendor; its whole state carries over for plugins made with
+  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
+  when it was loaded). A note says what was taken over.
+- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
+  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
+  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
+  parameters as sliders and menus in the effects window and the rack, their whole state saved
+  with chains and scenes (the same format as on Linux, so chains move between the two), their
+  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
 
 ## 1.8 – 2026-11-26
 

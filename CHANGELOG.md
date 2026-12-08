@@ -25,6 +25,8 @@ version uses too.
 - JSFX: plugins that read their saved settings only when all are there (`file_avail(0) >= n`,
   as REAPER counts the values left – e.g. "Classic Stereo Loudness Meter") get them back: in
   presets, scenes and after a restart they no longer start with their defaults.
+## 3.3 – 2026-12-03
+
 - Adding an interface to the combination no longer adds outputs and inputs to MasterChain:
   put them on its channels in the channel lists, or add all of its channels with the button in
   its row.
@@ -64,6 +66,8 @@ version uses too.
   mixer (mixes, sources, outputs) → MIDI Learn, then move the MIDI control. The control is
   outlined while it learns; the menu shows what is learned onto it and forgets it. MIDI is
   switched on for it if it was off. The list in Settings → Remote control stays for the rest.
+## 3.2.1 – 2026-12-03
+
 - (Full) CLAP effects have presets: Presets → Save preset… in the effects window keeps the effect's
   values and state as `presets/clap/<plugin ID>/<name>.clappreset` (CSON, readable like the
   scenes' chains: the values by name, the state in `plugin-states` beside it); applying one loads
@@ -82,6 +86,8 @@ version uses too.
   made by default – at launch, and when the setting changes – and how many (1–16, four by
   default). Off: none are made or asked for, devices can still be added by hand. In the file:
   `audio.master_chain_devices.create_by_default` and `.count`.
+## 3.2 – 2026-12-02
+
 - `cson_edit` comes from crates.io (0.1); the vendored copy in `ThirdParty/cson_edit` and the
   patch for the private repository are gone.
 - The files are written sparingly: settings.cson five seconds after a change, current.mcscene at
@@ -118,6 +124,8 @@ version uses too.
   (`Contents/MacOS`), built with `make convert` or `cargo install --path convert`. It needs
   neither MasterChain nor its source; the `Tools/convert-*.sh` and `merge-linux-settings.sh`
   scripts are gone. MasterChain names the command when it finds settings of an earlier version.
+## 3.1 – 2026-12-01
+
 - Mac: **CLAP effects in the main line** (Full edition; from `feature-clap`, on clack-host):
   the browser, chains, parameters, state and latency, their interfaces in their own windows, the
   effects window, the rack/overview and mixer strips (one place at a time), extra CLAP folders
@@ -125,6 +133,8 @@ version uses too.
   its Audio Unit and CLAP formats with its state or its parameters by name. In the files their
   values are a list with names and their state a file in `plugin-states`; backups for a Mac
   take the `.clap` bundles along.
+## 3.0 – 2026-12-01
+
 - Linux reads the chains the Mac writes readable (JSFX sliders and CLAP values as lists, states
   in `plugin-states`): scenes stay shared between the systems (`core/src/readable.rs`).
 - Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),
@@ -166,6 +176,8 @@ version uses too.
   (`.mcscene`, the settings export too) on the Mac and on Linux, the learned MIDI controls
   (`MIDI controls.cson`). Written by the Rust foundation; the Mac's values cross to it as JSON.
   JSON scenes of earlier versions still load. Files for REAPER stay in REAPER's formats.
+## 2.1 – 2026-11-28
+
 - Remote control (Settings → Remote control), one command set from the Rust foundation:
   - **OSC** with REAPER's addresses and pattern files (`.ReaperOSC`, read as REAPER reads them):
     layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are. Tracks are

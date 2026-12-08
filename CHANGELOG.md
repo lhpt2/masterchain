@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Pre/post-fader per mix (a mix's context menu, "Sources"): pre-fader, its sources play at
+  their own levels only (a monitor mix); post-fader of another mix (the FOH one), they also
+  follow their faders and mutes there.
 - A/B with JSFX plugins: takes the plugin as it is (what was changed in its own interface, and
   its `@serialize` data – e.g. ReEQ's bands), not only the sliders last saved in the slot.
 - Menu effects: each output chooses its own view (compact, list, one plugin) in its row; the

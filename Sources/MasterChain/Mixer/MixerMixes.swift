@@ -156,6 +156,8 @@ struct MixStrip: View {
             Divider()
             MixRoleToggles(mix: mix.id)
             Divider()
+            MixFaderTapMenu(mix: mix)
+            Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
                 .disabled(model.inputMixes.count <= 1)
         }
@@ -350,5 +352,31 @@ struct OutputPairsMenu: View {
             return String(localized: "No outputs")
         }
         return pairs.map { model.numberedPairLabel($0) }.joined(separator: ", ")
+    }
+}
+
+/// Pre- or post-fader sends: a mix's sources at their own levels only (a monitor mix), or also
+/// following their faders in another mix (the FOH one).
+struct MixFaderTapMenu: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        Menu(mix.postFaderOf == nil ? "Sources: Pre-Fader" : "Sources: Post-Fader") {
+            Button {
+                model.updateMix(mix.id) { $0.postFaderOf = nil }
+            } label: {
+                if mix.postFaderOf == nil { Label("Pre-Fader (own levels only)", systemImage: "checkmark") } else { Text("Pre-Fader (own levels only)") }
+            }
+            Divider()
+            ForEach(Array(model.inputMixes.enumerated()).filter { $0.element.id != mix.id }, id: \.element.id) { index, other in
+                let title = String(localized: "Post-Fader of \(model.mixName(index))")
+                Button {
+                    model.updateMix(mix.id) { $0.postFaderOf = other.id }
+                } label: {
+                    if mix.postFaderOf == other.id { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+        }
     }
 }

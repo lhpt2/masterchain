@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: the dB value under each fader (sources, mixes, outputs) shows the level going out now
+  (its meter's peak) instead of the fader's position, which is in its tooltip.
 - Rules: "All other applications" can get a saved chain too – each application without a rule
   gets it in its mixes (when its chain is still empty).
 - MasterChain devices ("MasterChain Tab 1" …) are no longer made anew at launch when there are

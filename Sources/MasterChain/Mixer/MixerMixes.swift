@@ -132,7 +132,7 @@ struct MixStrip: View {
                 MixMeters(index: index)
             }
 
-            LevelAndLoudness(db: mix.volumeDB) { model.router.mixLoudness(index) }
+            LevelAndLoudness(db: mix.volumeDB, meterKey: "mix-\(index)") { model.router.mixLoudness(index) }
                 .help(Text(verbatim: model.gainStages(of: mix)))
 
             // Where it plays, below its fader (as high in every strip: the faders line up).

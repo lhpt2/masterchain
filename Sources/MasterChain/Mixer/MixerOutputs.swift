@@ -145,7 +145,7 @@ struct OutputStrip: View {
                 .frame(minHeight: 120)
             }
 
-            LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB) { model.router.pairLoudness(pair) }
+            LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB, meterKey: "out-\(pair)") { model.router.pairLoudness(pair) }
 
             // Below the fader (as high as the other strips' footers): the volume keys and the
             // latency to these outputs.

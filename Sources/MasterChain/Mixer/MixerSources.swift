@@ -86,7 +86,7 @@ struct SourceStrip: View {
                 SourceMeters(mixID: mix.id, source: source)
             }
 
-            DecibelText(db: source.gainDB)
+            OutgoingLevelText(meterKey: "source-\(mix.id)-\(source.chainKey)", fader: source.gainDB, gains: source.channelGains)
                 .help(Text(verbatim: model.gainStages(of: source, in: mix)))
 
             // As high as the mixes' outputs below their faders: all faders at one height.

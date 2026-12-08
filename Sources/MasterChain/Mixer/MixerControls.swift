@@ -310,13 +310,16 @@ struct VerticalFader: View {
 /// (enough for a number; little work for the interface).
 struct LevelAndLoudness: View {
     @Environment(RouterModel.self) private var model
+    /// The fader's position (in the tooltip).
     let db: Double
+    /// The strip's meter (its key in `mixMeterLevels`): the level shown is what goes out.
+    let meterKey: String
     /// The loudness now (momentary, short-term; nil: silent).
     let loudness: () -> (momentary: Float?, shortTerm: Float?)
 
     var body: some View {
         HStack(spacing: 4) {
-            DecibelText(db: db)
+            OutgoingLevelText(meterKey: meterKey, fader: db)
             if model.mixerState.mixerShowsLoudness {
                 Spacer(minLength: 2)
                 TimelineView(.periodic(from: .now, by: 0.25)) { _ in
@@ -336,6 +339,31 @@ struct LevelAndLoudness: View {
 
     static func text(_ lufs: Float?) -> String {
         lufs.map { String(format: "%.1f", $0) } ?? "–"
+    }
+}
+
+/// Under a fader: the level that goes out of the strip now (its meter's peak, falling as the
+/// meter does), in dBFS – not the fader's position (that is in the tooltip). Read ten times a
+/// second from what the meters read (they take the engine's peaks; reading them here too would
+/// take them away from the meters).
+struct OutgoingLevelText: View {
+    @Environment(RouterModel.self) private var model
+    let meterKey: String
+    /// The fader's position in dB.
+    let fader: Double
+    /// Gains after the meter's value (a source's level and pan in the mix).
+    var gains: (left: Float, right: Float) = (1, 1)
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            let level = model.mixMeterLevels[meterKey].map { max($0.left * gains.left, $0.right * gains.right) } ?? 0
+            Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .help(Text("Level going out now (peak, dBFS) – fader at \(fader <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", fader)) dB"))
+                .accessibilityLabel(Text("Level"))
+                .accessibilityValue(Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB"))
+        }
     }
 }
 

@@ -45,6 +45,8 @@ tags=(
   "v3.2 f69a872 MasterChain 3.2: cson_edit from crates.io, current.mcscene, masterchain-convert"
   "v3.2.1 4db79d5 MasterChain 3.2.1: CLAP presets, JSFX presets of plugins that set their own sliders"
   "v3.3 44c6869 MasterChain 3.3: MIDI learn on controls, operating safety, delay compensation, interfaces on any USB port"
+  "v3.3.1 8e6c830 MasterChain 3.3.1: JSFX state with file_avail, buffer sizes 1024/2048, MasterChain devices not made anew"
+  "v3.4 0abbe95 MasterChain 3.4: outgoing level under the faders, chain for all other applications, no freeze with JSFX menus"
 )
 
 names=()

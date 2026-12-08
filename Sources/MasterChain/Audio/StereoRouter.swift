@@ -473,9 +473,12 @@ final class StereoRouter {
                 // The combination: its channels as combined (placeholders for missing interfaces).
                 if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
                     channelMaps.set(outputs: combination.channelMap(inputs: false), inputs: combination.channelMap(inputs: true))
+                    // None of its interfaces there: all its outputs onto the stand-in in turn.
+                    channelMaps.foldChannels.pointee = combination.presentUIDs.isEmpty ? devices.channels : 0
                     channels = min(channelMaps.outputCount.pointee, Self.maxChannels)
                 } else {
                     channelMaps.set(outputs: [], inputs: [])
+                    channelMaps.foldChannels.pointee = 0
                 }
                 rustEngine = mc_engine_new(channels, nil, nil)
                 pushToRustEngine()
@@ -832,6 +835,17 @@ final class StereoRouter {
         var frames = 0
         let mapped = maps.outputCount.pointee
         let count = min(mapped > 0 ? mapped : outputChannels, maxChannels)
+        // Folded onto a stand-in interface: every output into a buffer of its own, added onto the
+        // interface's channels in turn afterwards (`fold`).
+        if maps.foldChannels.pointee > 0 {
+            let first = outputChannel(output, 0)?.frames ?? 0
+            frames = min(first, ChannelMaps.discardFrames)
+            for c in 0 ..< count {
+                outputs[c] = McOutput(data: maps.scratch + c * ChannelMaps.discardFrames, stride: 1, frames: frames)
+            }
+            mc_engine_process(engine, left, right, inputs, deviceInputs, apps.inputs, appCount, outputs, count, frames)
+            return count
+        }
         for c in 0 ..< count {
             let p = mapped > 0 ? maps.outputs[c] : c
             if p >= 0, let channel = outputChannel(output, p) {
@@ -862,6 +876,10 @@ final class ChannelMaps: @unchecked Sendable {
     let inputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     /// Where a missing interface's outputs go.
     let discard = UnsafeMutablePointer<Float>.allocate(capacity: ChannelMaps.discardFrames)
+    /// No interface of the combination there: its outputs go onto the stand-in's channels in
+    /// turn (output c onto channel c mod this; 0: not folded), through a buffer each.
+    let foldChannels = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    let scratch = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
 
     init() {
         outputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
@@ -869,6 +887,26 @@ final class ChannelMaps: @unchecked Sendable {
         outputCount.initialize(to: 0)
         inputCount.initialize(to: 0)
         discard.initialize(repeating: 0, count: ChannelMaps.discardFrames)
+        foldChannels.initialize(to: 0)
+        scratch.initialize(repeating: 0, count: StereoRouter.maxChannels * ChannelMaps.discardFrames)
+    }
+
+    /// The folded outputs onto the stand-in interface's channels, added up (audio thread).
+    func fold(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, into list: UnsafeMutableAudioBufferListPointer) {
+        let channels = foldChannels.pointee
+        guard channels > 0 else { return }
+        for p in 0 ..< channels {
+            guard let target = StereoRouter.outputChannel(list, p) else { continue }
+            for i in 0 ..< target.frames {
+                target.data[i * target.stride] = 0
+            }
+        }
+        for c in 0 ..< count {
+            guard let source = outputs[c].data, let target = StereoRouter.outputChannel(list, c % channels) else { continue }
+            for i in 0 ..< min(Int(outputs[c].frames), target.frames) {
+                target.data[i * target.stride] += source[i]
+            }
+        }
     }
 
     func set(outputs newOutputs: [Int], inputs newInputs: [Int]) {
@@ -886,5 +924,7 @@ final class ChannelMaps: @unchecked Sendable {
         outputCount.deallocate()
         inputCount.deallocate()
         discard.deallocate()
+        foldChannels.deallocate()
+        scratch.deallocate()
     }
 }

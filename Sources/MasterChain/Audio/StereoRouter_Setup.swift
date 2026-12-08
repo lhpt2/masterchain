@@ -440,7 +440,11 @@ extension StereoRouter {
         if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
             var uids = combination.presentUIDs
             if uids.isEmpty {
-                let fallback = CA.defaultOutputDeviceUID().flatMap { candidate -> String? in
+                let chosen = UserDefaults.standard.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
+                    !uid.isEmpty && !InterfaceCombination.isCombined(uid) && CA.aggregateSubDevices(ofUID: uid) == nil
+                        && CA.deviceID(forUID: uid) != nil ? uid : nil
+                }
+                let fallback = chosen ?? CA.defaultOutputDeviceUID().flatMap { candidate -> String? in
                     guard !InterfaceCombination.isCombined(candidate), CA.aggregateSubDevices(ofUID: candidate) == nil,
                           !candidate.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
                     return candidate
@@ -527,6 +531,7 @@ extension StereoRouter {
             let written = Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
                                       apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
             delays.process(rustOutputs, count: written)
+            maps.fold(rustOutputs, count: written, into: output)
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
             let took = (mach_absolute_time() &- began) &* numer / denom

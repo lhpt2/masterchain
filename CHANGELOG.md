@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Combined interfaces: with none of them there, all MasterChain outputs play on the stand-in
+  interface (the fallback chosen in Settings → Audio, else the system output) in turn – output
+  1 on its channel 1, 2 on 2, …, then again from its first channel, added up.
 - Brickwall limiter per output (optional): "Lim" next to "Mono" in the mixer chooses its
   ceiling (0 to -12 dBFS); after the volume, before the post-fader chain, no sample goes over it.
 - Effects window: under the chain's name, the chains that belong with it at one click (an

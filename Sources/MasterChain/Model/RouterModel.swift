@@ -142,9 +142,9 @@ final class RouterModel {
     }
 
     /// The pairs in mono as a bit mask (pairs from 64 on can't be).
-    static func monoMask(_ volumes: [PairVolume], splitting: Bool = false) -> UInt64 {
+    static func monoMask(_ volumes: [PairVolume]) -> UInt64 {
         var mask: UInt64 = 0
-        for (pair, volume) in volumes.prefix(64).enumerated() where volume.mono && !(splitting && volume.split) {
+        for (pair, volume) in volumes.prefix(64).enumerated() where volume.mono {
             mask |= 1 << UInt64(pair)
         }
         return mask

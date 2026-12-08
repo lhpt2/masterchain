@@ -20,7 +20,6 @@ enum Keys {
     /// Applications muted while audio (re)starts (on by default).
     static let silenceWhileStarting = "silenceWhileStarting"
     static let limiterAfterPost = "limiterAfterPost"
-    static let advancedChannels = "advancedChannels"
     /// Outputs ("out:<pair>") and mixes ("mix:<ID>") a scene leaves as they are (Recall Safe).
     static let recallSafe = "recallSafe"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).

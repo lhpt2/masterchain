@@ -47,7 +47,6 @@ struct RoutingSettings: View {
 struct MixerSettings: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
-    @AppStorage(Keys.advancedChannels) private var advancedChannels = false
 
     var body: some View {
         Section("Mixer") {
@@ -63,11 +62,6 @@ struct MixerSettings: View {
             Toggle("Sources' meters with RMS and loudness (LUFS)", isOn: Bindable(model.mixerState).sourceMeterDetail)
                 .onChange(of: model.mixerState.sourceMeterDetail) { model.router.sourceDetail = model.mixerState.sourceMeterDetail }
                 .help("The sources' faders (mixer, effects window) also show their RMS level and loudness after their chain – measured only while on")
-            Toggle("Advanced channel mode (multichannel)", isOn: $advancedChannels)
-                .onChange(of: advancedChannels) { model.advancedChannelsChanged() }
-            Text("Outputs can be split into mono strips (their context menu in the mixer), and mixes play on single outputs (their outputs menu). Off: everything in stereo pairs, as before – split outputs play as pairs again.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)

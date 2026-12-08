@@ -45,7 +45,6 @@ struct OutputsGroup: View {
 struct OutputStrip: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
-    @AppStorage(Keys.advancedChannels) private var advancedChannels = false
 
     /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
     private static let range: ClosedRange<Double> = -60 ... 0
@@ -105,13 +104,6 @@ struct OutputStrip: View {
                 .buttonStyle(.plain)
                 .help("Muted for safety: the level went far too high. Click to let these outputs play again.")
             }
-            if advancedChannels && volume.split {
-                HStack(spacing: 4) { LimiterMenu(pair: pair) }
-                HStack(alignment: .top, spacing: 6) {
-                    MonoOutputFader(pair: pair, side: 0)
-                    MonoOutputFader(pair: pair, side: 1)
-                }
-            } else {
             HStack(spacing: 4) {
                 MuteButton(muted: volume.muted) {
                     model.updateVolume(for: pair) { $0.muted.toggle() }
@@ -156,7 +148,6 @@ struct OutputStrip: View {
             }
 
             LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB, meterKey: "out-\(pair)") { model.router.pairLoudness(pair) }
-            }
 
             // Below the fader (as high as the other strips' footers): the volume keys and the
             // latency to these outputs.
@@ -178,71 +169,7 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
-        .contextMenu {
-            RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair))
-            if advancedChannels, model.channelCount > 2 * pair + 1 {
-                Button {
-                    model.updateVolume(for: pair) { v in
-                        v.split.toggle()
-                        if v.split { v.rightLevel = v.level; v.rightMuted = v.muted; v.mono = false }
-                    }
-                    model.advancedChannelsChanged()
-                } label: {
-                    if volume.split { Label("Split into mono strips", systemImage: "checkmark") } else { Text("Split into mono strips") }
-                }
-                .help("Each output of the pair with its own fader and mute (the chain and the limiter stay shared)")
-            }
-        }
-    }
-}
-
-/// One output of a split pair: its mute, fader and meter (advanced mode).
-struct MonoOutputFader: View {
-    @Environment(RouterModel.self) private var model
-    let pair: Int
-    /// 0: the pair's left output, 1: its right one.
-    let side: Int
-
-    private static let range: ClosedRange<Double> = -60 ... 0
-
-    var body: some View {
-        let volume = model.volume(for: pair)
-        let level = volume.level(channel: side, split: true)
-        let db = level <= 0 ? Self.range.lowerBound : max(40 * log10(level), Self.range.lowerBound)
-        let output = 2 * pair + side + 1
-        VStack(spacing: 4) {
-            Text(verbatim: "\(output)").font(.caption.weight(.semibold)).monospacedDigit()
-                .help(Text(model.outputPairTitle(pair)))
-            MuteButton(muted: volume.muted(channel: side, split: true)) {
-                model.updateVolume(for: pair) { v in
-                    if side == 0 { v.muted.toggle() } else { v.rightMuted.toggle() }
-                }
-            }
-            FaderArea {
-                VerticalFader(db: db, range: Self.range,
-                              help: Text("Volume of output \(output) (double-click: 0 dB)"),
-                              name: "\(output)",
-                              retroAccent: model.pairColor(pair) ?? .red)
-                { db in
-                    let new = db <= Self.range.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
-                    model.updateVolume(for: pair) { v in
-                        if side == 0 { v.level = new } else { v.rightLevel = new }
-                    }
-                }
-                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
-                    let levels = model.outputMeters(pair)
-                    let rms = model.outputRMS(pair)
-                    let peak = side == 0 ? levels.left : levels.right
-                    VStack(spacing: 2) {
-                        PeakReadout(level: peak, key: "out-\(pair)-\(side)")
-                        VerticalLevelMeter(level: peak, width: 6, rms: side == 0 ? rms.left : rms.right)
-                    }
-                }
-                .frame(minHeight: 120)
-            }
-            Text(level <= 0 ? "-∞" : String(format: "%.1f dB", db))
-                .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-        }
+        .contextMenu { RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair)) }
     }
 }
 

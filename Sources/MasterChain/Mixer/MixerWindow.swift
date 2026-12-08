@@ -322,9 +322,6 @@ struct InputMixerView: View {
                                 ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
                                     MixerMixGroup(id: id)
                                 }
-                                if !model.mixerState.mixerGroups.isEmpty {
-                                    MixerGroupsSection()
-                                }
                                 if model.mixerState.mixerShowsOutputs {
                                     // Set apart from the mixes: more room and a double line, like a desk's
                                     // master section.

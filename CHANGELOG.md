@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- A/B with JSFX plugins: takes the plugin as it is (what was changed in its own interface, and
+  its `@serialize` data – e.g. ReEQ's bands), not only the sliders last saved in the slot.
 - Menu effects: each output chooses its own view (compact, list, one plugin) in its row; the
   choice above sets it for all. Kept in scenes with the display part.
 - Scenes with the display part keep the menu's effects view in full: the effect shown per

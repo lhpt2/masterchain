@@ -8,6 +8,8 @@ import MasterChainCore
 struct EffectABSetting {
     var eq: EQProfile?
     var sliders: [Int: Double]?
+    /// A JSFX plugin's own data (`@serialize`: settings that aren't sliders).
+    var jsfxData: Data?
     var unitState: Data?
     /// A CLAP effect's parameter values and state.
     var clap: (params: [Int: Double], state: Data?)?
@@ -38,7 +40,13 @@ extension RouterModel {
         case let .eq(profileID):
             return eqProfile(profileID).map { EffectABSetting(eq: $0) }
         case let .jsfx(_, sliders):
-            return EffectABSetting(sliders: sliders)
+            #if JSFX
+                // The plugin as it is now: what it changed itself (its graphics) and its own data.
+                if let node = effectState.effectNodes[slot.id] as? JSFXNode, let saved = node.savedState() {
+                    return EffectABSetting(sliders: node.currentSliders() ?? saved.sliders, jsfxData: saved.data)
+                }
+            #endif
+            return EffectABSetting(sliders: sliders, jsfxData: slot.jsfxData)
         case let .audioUnit(_, state):
             #if AUDIO_UNITS
                 return EffectABSetting(unitState: (effectState.effectNodes[slot.id] as? AUNode)?.stateData ?? state)
@@ -64,9 +72,14 @@ extension RouterModel {
                 profile.qs = eq.qs
                 profile.preamp = eq.preamp
             }
-        case let .jsfx(path, _):
+        case .jsfx:
             guard let sliders = setting.sliders else { return }
-            updateSlot(slot.id, in: pair) { $0.kind = .jsfx(path: path, sliders: sliders) }
+            #if JSFX
+                // Like a preset: the whole state into the plugin, then the slot keeps it.
+                applyJSFXPreset(JSFXPreset(name: "A/B", sliders: sliders, data: setting.jsfxData ?? Data()), slot: slot.id, in: pair)
+            #else
+                updateSlot(slot.id, in: pair) { $0.kind = .jsfx(path: "", sliders: sliders) }
+            #endif
         case .audioUnit:
             #if AUDIO_UNITS
                 if let node = effectState.effectNodes[slot.id] as? AUNode {

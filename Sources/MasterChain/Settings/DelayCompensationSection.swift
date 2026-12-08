@@ -47,7 +47,7 @@ struct DelayCompensationSection: View {
                 Button("Set latest as reference") { model.setLatestOutputAsReference() }
                     .help("The output that sounds latest (the smallest delay) gets 0 ms; all others are lowered by as much, so they keep their differences – no output is delayed more than needed.")
                 Button("Align to the slowest interface") { model.alignInterfaceDelays() }
-                    .disabled(!model.audioState.isRunning || model.audioState.deviceLatencies.count < 2)
+                    .disabled(!model.audioState.isRunning || model.audioState.deviceLatencies.keys.filter { DelayCompensation.isAligned($0) }.count < 2)
                     .help("Sets each interface's delay from the output latencies the interfaces report, so all sound with the slowest. What comes after them isn't known – add that by hand.")
                 Spacer()
                 Button("Reset") {
@@ -90,6 +90,16 @@ private struct DelayField: View {
         )
         LabeledContent(label) {
             HStack(spacing: 4) {
+                // Whether "Align to the slowest interface" sets it (outputs: with delays per output).
+                if index == nil || DelayCompensation.perOutput {
+                    Toggle("Align", isOn: Binding(get: { DelayCompensation.isAligned(uid, index: index) },
+                                                  set: { on in
+                                                      DelayCompensation.setAligned(uid, index: index, on)
+                                                      model.viewState.fileRevision += 1
+                                                  }))
+                        .toggleStyle(.checkbox)
+                        .help(index == nil ? "Aligned by “Align to the slowest interface” (off: its delay stays)" : "Aligned with its interface (off: its delay in all stays when aligning)")
+                }
                 TextField("", value: value, format: .number.precision(.fractionLength(0 ... 2)))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)

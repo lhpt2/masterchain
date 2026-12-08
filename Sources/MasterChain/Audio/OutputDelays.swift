@@ -52,6 +52,28 @@ enum DelayCompensation {
         all = current
     }
 
+    private static let excludedKey = "outputDelaysNotAligned"
+
+    /// Interfaces ("uid") and outputs ("uid|out3") left out when aligning to the slowest.
+    static var notAligned: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: excludedKey) ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: excludedKey) }
+    }
+
+    static func alignKey(_ uid: String, index: Int? = nil) -> String {
+        index.map { "\(uid)|out\($0 + 1)" } ?? uid
+    }
+
+    static func isAligned(_ uid: String, index: Int? = nil) -> Bool {
+        !notAligned.contains(alignKey(uid, index: index))
+    }
+
+    static func setAligned(_ uid: String, index: Int? = nil, _ on: Bool) {
+        var set = notAligned
+        if on { set.remove(alignKey(uid, index: index)) } else { set.insert(alignKey(uid, index: index)) }
+        notAligned = set
+    }
+
     /// What an interface's output (0-based) is delayed by in all, in ms.
     static func total(_ uid: String, index: Int) -> Double {
         min(interface(uid) + (perOutput ? output(uid, index: index) : 0), maxMS)

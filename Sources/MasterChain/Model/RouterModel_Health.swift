@@ -119,11 +119,21 @@ extension RouterModel {
     /// a speaker's own processing, isn't known and is added by hand).
     func alignInterfaceDelays() {
         let rate = router.sampleRate
-        guard rate > 0, !audioState.deviceLatencies.isEmpty else { return }
-        let ms = audioState.deviceLatencies.mapValues { Double($0.output) / rate * 1000 }
+        // Only the interfaces chosen for it (Settings → Audio → Delay compensation).
+        let chosen = audioState.deviceLatencies.filter { DelayCompensation.isAligned($0.key) }
+        guard rate > 0, chosen.count >= 2 else { return }
+        let ms = chosen.mapValues { Double($0.output) / rate * 1000 }
         let slowest = ms.values.max() ?? 0
+        let places = outputPlaces().compactMap { $0 }
         for (uid, own) in ms {
-            DelayCompensation.setInterface(uid, slowest - own)
+            // Outputs left out keep what they had in all (with delays per output).
+            let kept = DelayCompensation.perOutput
+                ? places.filter { $0.uid == uid && !DelayCompensation.isAligned(uid, index: $0.index) }
+                    .map { ($0.index, DelayCompensation.total(uid, index: $0.index)) }
+                : []
+            let interfaceDelay = slowest - own
+            DelayCompensation.setInterface(uid, interfaceDelay)
+            for (index, total) in kept { DelayCompensation.setOutput(uid, index: index, max(total - interfaceDelay, 0)) }
         }
         applyOutputDelays()
         viewState.fileRevision += 1

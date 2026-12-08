@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Delay compensation: "Align" per interface (and per output, with delays per output) chooses
+  which are aligned to the slowest; those left out keep their delay.
 - Combined interfaces: a clock priority list (Settings → Audio) – the first interface of it that
   is there gives the clock; when it goes the next one takes over, and it gives the clock again
   once it is back.

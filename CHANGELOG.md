@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- JSFX: plugins that read their saved settings only when all are there (`file_avail(0) >= n`,
+  as REAPER counts the values left – e.g. "Classic Stereo Loudness Meter") get them back: in
+  presets, scenes and after a restart they no longer start with their defaults.
 - Adding an interface to the combination no longer adds outputs and inputs to MasterChain:
   put them on its channels in the channel lists, or add all of its channels with the button in
   its row.

@@ -51,6 +51,7 @@ mod ffi {
         pub fn ysfx_set_log_reporter(config: *mut ysfx_config_t, reporter: Reporter);
         pub fn ysfx_set_user_data(config: *mut ysfx_config_t, userdata: isize);
         pub fn ysfx_new(config: *mut ysfx_config_t) -> *mut ysfx_t;
+        pub fn mc_ysfx_install_functions();
         pub fn ysfx_free(fx: *mut ysfx_t);
         pub fn ysfx_load_file(fx: *mut ysfx_t, path: *const c_char, options: u32) -> bool;
         pub fn ysfx_compile(fx: *mut ysfx_t, options: u32) -> bool;
@@ -250,6 +251,8 @@ impl Jsfx {
             }
             ffi::ysfx_register_builtin_audio_formats(config);
             let fx = ffi::ysfx_new(config);
+            // REAPER's `file_avail` (see cpp/mc_ysfx_ext.cpp), once ysfx has its functions.
+            ffi::mc_ysfx_install_functions();
             ffi::ysfx_config_free(config); // the effect keeps its own reference
             if fx.is_null() {
                 drop(Box::from_raw(log));
@@ -558,6 +561,37 @@ mod tests {
             assert!(ysfx_load_state(target.fx, &mut state));
         }
         assert_eq!(run(&target), 0.25);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // A plugin that reads its state only when all of it is there (`file_avail(0) >= n`, as
+    // "Classic Stereo Loudness Meter" does): `file_avail` counts the values left, as in REAPER.
+    #[test]
+    fn file_avail_counts_the_values_left() {
+        #[repr(C)]
+        struct State { sliders: *mut u8, slider_count: u32, data: *mut u8, data_size: usize }
+        extern "C" {
+            fn ysfx_save_state(fx: *mut ffi::ysfx_t) -> *mut State;
+            fn ysfx_load_state(fx: *mut ffi::ysfx_t, state: *mut State) -> bool;
+            fn ysfx_state_free(state: *mut State);
+        }
+        let dir = std::env::temp_dir().join(format!("ysfx-avail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = |init: &str| format!("desc:Avail\n@init\n{init}\n@serialize\nfile_avail(0) >= 0 ? (\n  file_avail(0) >= 3 ? (file_var(0, version); file_var(0, a); file_var(0, b););\n) : (\n  version = 7; file_var(0, version); file_var(0, a); file_var(0, b);\n);\n@sample\nspl0 = a + b * 10;\n");
+        let (a, b) = (dir.join("a.jsfx"), dir.join("b.jsfx"));
+        std::fs::write(&a, code("a = 2; b = 3;")).unwrap();
+        std::fs::write(&b, code("a = 0; b = 0;")).unwrap();
+        let source = Jsfx::load(a.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        let target = Jsfx::load(b.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        unsafe {
+            let state = ysfx_save_state(source.fx);
+            assert_eq!((*state).data_size, 12);
+            assert!(ysfx_load_state(target.fx, state));
+            ysfx_state_free(state);
+        }
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        target.process(&mut l, &mut r);
+        assert_eq!(l[63], 32.0);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

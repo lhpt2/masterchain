@@ -458,9 +458,15 @@ struct EffectsEditorView: View {
                 Button("Move to Post-Fader Chain") {
                     model.transferSlot(slot.id, from: pair, to: model.postChain(pair), before: nil, copy: false)
                 }
+                Button("Duplicate to Post-Fader Chain") {
+                    model.transferSlot(slot.id, from: pair, to: model.postChain(pair), before: nil, copy: true)
+                }
             } else if let output = model.pair(ofPostChain: pair) {
                 Button("Move to Pre-Fader Chain") {
                     model.transferSlot(slot.id, from: pair, to: output, before: nil, copy: false)
+                }
+                Button("Duplicate to Pre-Fader Chain") {
+                    model.transferSlot(slot.id, from: pair, to: output, before: nil, copy: true)
                 }
             }
             Divider()

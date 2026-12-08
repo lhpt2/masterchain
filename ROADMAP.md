@@ -24,7 +24,7 @@
     and routing, and follows changes – over OSC or a local socket);
   - Audio Unit and CLAP presets in REAPER's preset files too (Audio Units share `.aupreset`
     already); a check in REAPER of the preset file names for JSFX with spaces in their path;
-  - CLAP on the Mac (branch `feature-clap`); mixes as tracks on Linux (waits for its input
+  - mixes as tracks on Linux (waits for its input
     mixer window); sends instead of hardware outputs for mixes that play into another mix.
 - **Remote control: what's left** – OSC (REAPER's addresses and `.ReaperOSC` files, feedback with
   meters) and MIDI learn run on the Mac (`core/src/osc.rs`, `control.rs`). Open: the Linux app (the same core;

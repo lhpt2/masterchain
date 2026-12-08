@@ -37,7 +37,9 @@ version uses too.
   ceiling (0 to -12 dBFS); after the volume, before the post-fader chain, no sample goes over it.
 - Effects window: under the chain's name, a menu of what plays into it (an output's mixes, a
   mix's sources); left of the chain list, down to the window's bottom, the fader of whose chain
-  it is (output volume, mix volume, source input gain) with its meters, as in the mixer.
+  it is (output volume, mix volume, source input gain) with its meters and controls, as in
+  the mixer: mute, mono and limiter (outputs), pan, mute and solo (mixes; sources in the first
+  mix that has them).
 - Sources' meters with RMS and loudness (LUFS), optional (Settings → Mixer); measured only
   while on.
 - Menu effects: a menu chooses which outputs' effects are shown, pre- and post-fader apart; the effect shown per output

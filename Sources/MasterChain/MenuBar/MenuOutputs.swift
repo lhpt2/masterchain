@@ -30,12 +30,10 @@ struct PairVolumeControls: View {
                 .disabled(volume.muted)
                 .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
 
-            // In dB, as under the mixer's faders (the level is a gain up to 1 = 0 dB).
-            Text(volume.level <= 0.000_01 ? "-∞ dB" : String(format: "%+.1f dB", 20 * log10(volume.level)))
+            Text("\(Int((volume.level * 100).rounded()))%")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 58, alignment: .trailing)
-                .help(Text("\(Int((volume.level * 100).rounded())) %"))
+                .frame(width: 34, alignment: .trailing)
 
             if model.volumeKeysEnabled {
                 Toggle(isOn: Binding(

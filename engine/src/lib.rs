@@ -1063,9 +1063,24 @@ impl Core {
                 }
             }
         }
-        // The brickwall limiters: no sample over the ceiling (at once), back up over ≈ 50 ms.
-        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
-        let release = 1.0 - (-1.0 / (0.05 * rate)).exp() as f32;
+        // 4. The post-fader chains, on what goes out (at the level the interface plays it).
+        for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {
+            let index = POST_CHAIN_BASE + pair;
+            if self.chains.0.get(index).is_none_or(|c| c.is_empty()) {
+                continue;
+            }
+            let (gl, gr) = (params.post_gain(2 * pair), params.post_gain(2 * pair + 1));
+            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+            let (l, r) = (&mut a[2 * pair][..n], &mut b[0][..n]);
+            scale_by(l, gl);
+            scale_by(r, gr);
+            run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            scale_by(l, if gl > 1e-6 { 1.0 / gl } else { 0.0 });
+            scale_by(r, if gr > 1e-6 { 1.0 / gr } else { 0.0 });
+        }
+        // 5. The brickwall limiters, last (after the post-fader chains): no sample over the ceiling (at once), back up over ≈ 50 ms.
+        let limit_rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
+        let release = 1.0 - (-1.0 / (0.05 * limit_rate)).exp() as f32;
         for pair in 0..self.buffers.len() / 2 {
             let ceiling = params.limit(pair);
             if ceiling <= 0.0 {
@@ -1084,21 +1099,6 @@ impl Core {
                 *r = (*r * g).clamp(-ceiling, ceiling);
             }
             self.limiter_gains[pair] = if g.is_finite() { g } else { 1.0 };
-        }
-        // 4. The post-fader chains, on what goes out (at the level the interface plays it).
-        for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {
-            let index = POST_CHAIN_BASE + pair;
-            if self.chains.0.get(index).is_none_or(|c| c.is_empty()) {
-                continue;
-            }
-            let (gl, gr) = (params.post_gain(2 * pair), params.post_gain(2 * pair + 1));
-            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
-            let (l, r) = (&mut a[2 * pair][..n], &mut b[0][..n]);
-            scale_by(l, gl);
-            scale_by(r, gr);
-            run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
-            scale_by(l, if gl > 1e-6 { 1.0 / gl } else { 0.0 });
-            scale_by(r, if gr > 1e-6 { 1.0 / gr } else { 0.0 });
         }
         // Each pair's loudness.
         let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));

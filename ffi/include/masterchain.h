@@ -160,7 +160,7 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count);
 
 /* Per output pair: a brickwall limiter's ceiling (linear; 0 or no entry: off), after the volume
- * and before the post-fader chain: no sample goes over it. Live. */
+ * and the post-fader chain, last: no sample goes over it. Live. */
 /* Whether the mix sources' RMS and loudness are measured (after their chains). Live. */
 void mc_engine_set_source_detail(McEngine *engine, bool on);
 /* A mix source's RMS level after its chain (linear), and its loudness (LUFS; NaN: none). */

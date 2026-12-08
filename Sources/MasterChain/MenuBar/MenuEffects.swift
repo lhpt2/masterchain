@@ -27,17 +27,34 @@ struct ChainBypassToggle: View {
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
     @AppStorage(Keys.routingShowsAllOutputs) private var showsAll = false
+    @AppStorage(Keys.menuHiddenEffectPairs) private var hiddenPairs = ""
     @Environment(RouterModel.self) private var model
+
+    private var hidden: Set<Int> {
+        Set(hiddenPairs.split(separator: ",").compactMap { Int($0) })
+    }
+
+    private func setHidden(_ pair: Int, _ hide: Bool) {
+        var set = hidden
+        if hide { set.insert(pair) } else { set.remove(pair) }
+        hiddenPairs = set.sorted().map(String.init).joined(separator: ",")
+    }
+
+    /// The outputs the menu shows effects of (all, or the first few), less the ones left out.
+    private var shownPairs: [Int] {
+        let pairs = showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs))
+        return pairs.filter { !hidden.contains($0) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ForEach(showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
+            ForEach(shownPairs, id: \.self) { pair in
                 pairHeader(pair)
                 chainContent(pair)
             }
             // The post-fader chains (meters, say), at the bottom: the outputs that have one.
-            let post = model.chainPairs.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
+            let post = model.chainPairs.filter { !hidden.contains($0) }.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
             if !post.isEmpty {
                 Text("Post-fader")
                     .font(.subheadline)
@@ -68,13 +85,14 @@ struct EffectsSummaryView: View {
             .fixedSize()
             .help("Compact summary, list of all effects, or one plugin at a time")
 
-            // Left title
+            // Left title, right the choice of outputs.
             HStack {
                 Text("Effects")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
                 Spacer()
+                outputsMenu
             }
         }
         .frame(maxWidth: .infinity)
@@ -92,6 +110,28 @@ struct EffectsSummaryView: View {
                 MenuSinglePlugin(pair: pair)
             }
         }
+    }
+
+    /// Which outputs' effects the menu shows.
+    private var outputsMenu: some View {
+        Menu {
+            ForEach(model.chainPairs, id: \.self) { pair in
+                Toggle(model.outputPairTitle(pair), isOn: Binding(
+                    get: { !hidden.contains(pair) },
+                    set: { setHidden(pair, !$0) },
+                ))
+            }
+            if !hidden.isEmpty {
+                Divider()
+                Button("Show All") { hiddenPairs = "" }
+            }
+        } label: {
+            Image(systemName: hidden.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Which outputs' effects the menu shows")
     }
 
     private func pairHeader(_ pair: Int) -> some View {

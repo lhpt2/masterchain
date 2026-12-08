@@ -526,6 +526,7 @@ extension MixerState {
 extension ViewState {
     static let settingFields: [SettingField] = [
         .at(Keys.menuEffectsMode, "display.menu_effects"),
+        .at(Keys.menuHiddenEffectPairs, "display.menu_hidden_effect_outputs"),
         .at(WindowGlass.defaultsKey, "display.glass_windows"),
         .at(PairWindowTint.minimalTitleBarsKey, "display.minimal_title_bars"),
         .at(GraphicsLoad.defaultsKey, "display.reduce_graphics"),

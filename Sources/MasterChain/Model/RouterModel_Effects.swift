@@ -157,8 +157,16 @@ extension RouterModel {
     /// The effect the menu's "one plugin" view shows for a pair (the first, if none was chosen).
     func menuSlot(for pair: Int) -> EffectSlot? {
         let chain = chain(for: pair)
-        let selected = viewState.menuSelectedSlots[String(pair)].flatMap(UUID.init(uuidString:))
-        return chain.first { $0.id == selected } ?? chain.first
+        // "<slot ID>|<place in the chain>": the place holds when the chain was loaded anew (new IDs).
+        let saved = (viewState.menuSelectedSlots[String(pair)] ?? "").split(separator: "|").map(String.init)
+        let selected = saved.first.flatMap(UUID.init(uuidString:))
+        if let slot = chain.first(where: { $0.id == selected }) {
+            return slot
+        }
+        if saved.count > 1, let index = Int(saved[1]), chain.indices.contains(index) {
+            return chain[index]
+        }
+        return chain.first
     }
 
     /// Shows the previous (`-1`) or next (`+1`) effect of the pair in the menu, wrapping around.
@@ -166,7 +174,8 @@ extension RouterModel {
         let chain = chain(for: pair)
         guard !chain.isEmpty else { return }
         let index = chain.firstIndex { $0.id == menuSlot(for: pair)?.id } ?? 0
-        viewState.menuSelectedSlots[String(pair)] = chain[(index + step + chain.count) % chain.count].id.uuidString
+        let next = (index + step + chain.count) % chain.count
+        viewState.menuSelectedSlots[String(pair)] = "\(chain[next].id.uuidString)|\(next)"
     }
 
     /// Title of a plugin window: plugin name, the outputs it is on, and its place in the chain.

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Menu effects: a menu chooses which outputs' effects are shown; the effect shown per output
+  (one-plugin view) stays chosen also when the chain was loaded anew.
 - Outputs show their numbers before their names everywhere ("3/4 Monitor"); plugin windows'
   titles show the outputs' names next to their numbers.
 - Post-fader effects per output: a chain after the volume (a meter, say), opened with "Post"

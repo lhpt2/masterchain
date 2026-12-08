@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- JSFX: the app no longer freezes now and then when a plugin's context menu is opened in a
+  compact window or the menu bar while the plugin is shown in another place too: its other
+  views wait while the menu is open (they called the plugin's graphics while it held its lock).
 - Mixer: the dB value under each fader (sources, mixes, outputs) shows the level going out now
   (its meter's peak) instead of the fader's position, which is in its tooltip.
 - Rules: "All other applications" can get a saved chain too – each application without a rule

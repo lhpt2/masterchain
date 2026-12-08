@@ -121,6 +121,11 @@ final class JSFXNode: EffectNode {
         /// The renderer that gets the mouse now (and until when): the others don't run @gfx
         /// meanwhile (see `JSFXGraphicsRenderer.tick`).
         var graphicsInputOwner: (renderer: ObjectIdentifier, until: CFTimeInterval)?
+        /// `@gfx` runs now (from any renderer of this plugin). It can open a menu that waits in
+        /// a nested event loop while ysfx holds the plugin's graphics lock: another renderer of
+        /// the same plugin (its window and its view in the menu bar or the mixer) calling ysfx's
+        /// graphics functions then would wait for that lock on the same thread – the app froze.
+        var graphicsBusy = false
 
         /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
         var preferredGraphicsSize: (width: Int, height: Int) {

@@ -159,6 +159,8 @@ final class JSFXGraphicsRenderer: ObservableObject {
             image = nil
             return
         }
+        // Another renderer of this plugin is inside @gfx (its menu open): wait.
+        guard !node.graphicsBusy else { return }
 
         let now = CACurrentMediaTime()
         guard now - lastRun >= 1.0 / Double(GraphicsLoad.frameRate(requested: node.graphicsFrameRate)) - 0.002 else { return }
@@ -211,10 +213,12 @@ final class JSFXGraphicsRenderer: ObservableObject {
             let focused = visible.contains { $0.window?.isKeyWindow == true && $0.window?.firstResponder === $0 }
 
             isRunning = true
+            node.graphicsBusy = true
             node.graphicsSetup(&config, embedded: embedded)
         #else
             let focused = false
             isRunning = true
+            node.graphicsBusy = true
         #endif
         node.graphicsUpdateMouse(mods: mods, x: mouseX, y: mouseY, buttons: mouseButtons, wheel: wheel, hwheel: hwheel)
         wheel = 0
@@ -222,6 +226,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
         node.graphicsSetWindowState(focused: focused, visible: true, mouseOver: mouseInside)
         let changed = node.graphicsRun()
         isRunning = false
+        node.graphicsBusy = false
 
         if changed || mustRedraw {
             mustRedraw = false
@@ -285,7 +290,8 @@ final class JSFXGraphicsRenderer: ObservableObject {
     }
 
     func key(_ event: NSEvent, press: Bool) {
-        guard let node, let key = Self.translateKey(event) else { return }
+        // Not while @gfx runs (a menu of it open): ysfx's graphics lock is held.
+        guard let node, !node.graphicsBusy, let key = Self.translateKey(event) else { return }
         mods = Self.translate(event.modifierFlags)
         node.graphicsAddKey(mods: mods, key: key, press: press)
     }

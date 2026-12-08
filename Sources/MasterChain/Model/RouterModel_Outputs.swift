@@ -63,12 +63,22 @@ extension RouterModel {
     /// An output pair as the mixer names it: its channels' names if they have any, else its
     /// numbers ("Outputs 1/2").
     func outputPairTitle(_ pair: Int) -> String {
-        outputPairName(pair) ?? String(localized: "Outputs \(pairLabel(pair))")
+        numberedPairName(pair) ?? String(localized: "Outputs \(pairLabel(pair))")
+    }
+
+    /// An output pair's name with its numbers before it ("3/4 Monitor"), if it has a name.
+    func numberedPairName(_ pair: Int) -> String? {
+        outputPairName(pair).map { "\(Volume.pairLabel(pair: pair, channelCount: channelCount)) \($0)" }
+    }
+
+    /// An output pair's numbers, with its name after them where it has one ("3/4 Monitor").
+    func numberedPairLabel(_ pair: Int) -> String {
+        numberedPairName(pair) ?? Volume.pairLabel(pair: pair, channelCount: channelCount)
     }
 
     func pairLabel(_ pair: Int) -> String {
         if let output = self.pair(ofPostChain: pair) {
-            return String(localized: "\(Volume.pairLabel(pair: output, channelCount: channelCount)) post-fader")
+            return String(localized: "\(numberedPairLabel(output)) post-fader")
         }
         if let mix = mix(ofChain: pair) {
             return displayName(ofMix: mix.id)

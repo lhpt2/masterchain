@@ -253,7 +253,7 @@ struct RoutingView: View {
                     .padding(.trailing, 6)
             }
             VStack(alignment: .leading, spacing: 3) {
-                if let text = model.outputPairName(pair) {
+                if let text = model.numberedPairName(pair) {
                     Text(text)
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()

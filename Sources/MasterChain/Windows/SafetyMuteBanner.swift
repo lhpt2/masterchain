@@ -9,7 +9,7 @@ struct SafetyMuteBanner: View {
     var body: some View {
         let pairs = model.safetyMutedPairs()
         if !pairs.isEmpty {
-            let outputs = pairs.map { model.outputPairName($0) ?? model.pairLabel($0) }.joined(separator: ", ")
+            let outputs = pairs.map { model.numberedPairLabel($0) }.joined(separator: ", ")
             let limit = String(format: "%+.0f", model.safetyLimitDB)
             let full = Text("Outputs \(outputs) muted for safety: the level went over \(limit) dBFS (feedback? a plugin?). Find the cause, then let them play again.")
             // In the menu: the short version, the button below it (the menu keeps its width).

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Outputs show their numbers before their names everywhere ("3/4 Monitor"); plugin windows'
+  titles show the outputs' names next to their numbers.
 - Post-fader effects per output: a chain after the volume (a meter, say), opened with "Post"
   under the output's fader; where the interface sets the level itself, it hears that level.
   Shown at the bottom of the menu's effects.

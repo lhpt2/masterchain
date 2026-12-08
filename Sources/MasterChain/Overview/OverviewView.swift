@@ -360,7 +360,7 @@ struct OverviewViewsMenu: View {
             Button(OverviewPreset.allMixesAsRows.name) { model.loadOverviewView(model.overviewPreset(.allMixesAsRows)) }
             Menu("Single Channel Strip") {
                 ForEach(model.chainPairs, id: \.self) { pair in
-                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    let title = model.outputPairTitle(pair)
                     Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: pair, chain: nil, title: title))) }
                 }
                 let sources = model.mixSources

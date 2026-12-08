@@ -123,7 +123,7 @@ struct OverviewColumnView: View {
                     // A whole rack instead of single plugins.
                     Menu("Show a rack") {
                         ForEach(model.chainPairs, id: \.self) { pair in
-                            Button(String(localized: "Outputs \(model.pairLabel(pair))")) {
+                            Button(model.outputPairTitle(pair)) {
                                 chooseRack(wasEmpty: isEmpty) { $0.rackPair = pair; $0.rackChain = nil }
                             }
                         }
@@ -429,7 +429,7 @@ struct OwnerLabel: View {
     let pair: Int
 
     static func name(_ model: RouterModel, _ pair: Int) -> String {
-        pair < model.pairCount ? String(localized: "Outputs \(model.pairLabel(pair))") : model.pairLabel(pair)
+        pair < model.pairCount ? model.outputPairTitle(pair) : model.pairLabel(pair)
     }
 
     var body: some View {

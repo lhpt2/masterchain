@@ -138,12 +138,12 @@ extension RouterModel {
             }
         case .allOutputs:
             chainPairs.map { pair in
-                OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair)
+                OverviewColumn(title: outputPairTitle(pair), rackPair: pair)
             }
         case .allOutputsAsRows:
             // One below the other, each across the whole width, its effects side by side.
             chainPairs.map { pair in
-                OverviewColumn(title: String(localized: "Outputs \(pairLabel(pair))"), rackPair: pair, isRow: true, fillsWidth: true)
+                OverviewColumn(title: outputPairTitle(pair), rackPair: pair, isRow: true, fillsWidth: true)
             }
         case .allMixesAsRows:
             inputMixes.enumerated().map { index, mix in

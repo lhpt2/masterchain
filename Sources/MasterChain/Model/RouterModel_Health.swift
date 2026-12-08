@@ -178,7 +178,7 @@ extension RouterModel {
                 return name
             }
             let outputs = these.map { place in
-                device.flatMap { place.index < $0.channelNames.count ? $0.channelNames[place.index] : nil } ?? "\(place.index + 1)"
+                device.flatMap { place.index < $0.channelNames.count ? $0.channelNames[place.index] : nil }.map { $0.hasPrefix("\(place.index + 1)") ? $0 : "\(place.index + 1) \($0)" } ?? "\(place.index + 1)"
             }
             return "\(name): " + outputs.joined(separator: ", ")
         }.sorted().joined(separator: " · ")

@@ -175,7 +175,8 @@ extension RouterModel {
         guard let found = locateSlot(slotID),
               let index = chain(for: found.pair).firstIndex(where: { $0.id == slotID }) else { return name }
         let count = chain(for: found.pair).count
-        return String(localized: "\(name) — Outputs \(pairLabel(found.pair)) · Plugin \(index + 1) of \(count)")
+        let place = found.pair < pairCount ? numberedPairLabel(found.pair) : pairLabel(found.pair)
+        return String(localized: "\(name) — Outputs \(place) · Plugin \(index + 1) of \(count)")
     }
 
     /// The pair (or a mix source's chain, see `sourceChain`) and the slot with this ID on the

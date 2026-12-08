@@ -21,7 +21,7 @@ struct RoutingSettings: View {
                     colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
                 }
                 ForEach(0 ..< model.pairCount, id: \.self) { pair in
-                    colorRow(String(localized: "Outputs \(model.pairLabel(pair))"), chain: pair)
+                    colorRow(model.outputPairTitle(pair), chain: pair)
                 }
             }
             Button("Reset colors") { model.resetPairColors() }
@@ -163,7 +163,7 @@ struct ChainSettings: View {
         }
         Section {
             ForEach(model.chainPairs, id: \.self) { pair in
-                Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
+                Picker(model.outputPairTitle(pair), selection: Binding(
                     get: { model.startupChain(for: pair) ?? "" },
                     set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) },
                 )) {

@@ -257,7 +257,7 @@ struct EffectsEditorView: View {
         if model.mix(ofChain: selection.pair) != nil {
             return String(localized: "Effect chain of a mix (on the sum of its sources, before its pan and fader)")
         }
-        return String(localized: "Effect chain of an output pair · Outputs \(model.pairLabel(selection.pair))")
+        return String(localized: "Effect chain of an output pair · Outputs \(model.numberedPairLabel(selection.pair))")
     }
 
     private var chainTitle: String {

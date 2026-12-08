@@ -104,7 +104,7 @@ struct EffectTransferMenus: View {
 
     /// The chains, grouped (a negative index: a divider between the groups).
     private var allChains: [(index: Int, name: String)] {
-        var list: [(Int, String)] = model.chainPairs.map { ($0, String(localized: "Outputs \(model.pairLabel($0))")) }
+        var list: [(Int, String)] = model.chainPairs.map { ($0, model.outputPairTitle($0)) }
         let sources = model.mixSources.compactMap { source in
             model.chainIndex(ofSourceChain: source.chainKey).map { ($0, model.sourceName(source.kind)) }
         }

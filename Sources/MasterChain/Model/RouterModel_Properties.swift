@@ -129,8 +129,9 @@ extension RouterModel {
     /// itself (see `feedbackInputs`).
     var engineMixes: [InputMix] {
         let blocked = feedbackInputs
-        guard !blocked.isEmpty else { return inputMixes }
-        return inputMixes.map { mix in
+        let mixes = mixerGroups.isEmpty ? inputMixes : inputMixes.map(applyingGroups)
+        guard !blocked.isEmpty else { return mixes }
+        return mixes.map { mix in
             var mix = mix
             mix.sources.removeAll { Self.source($0.kind, uses: blocked) }
             return mix

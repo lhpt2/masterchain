@@ -158,6 +158,7 @@ struct MixStrip: View {
             MixRoleToggles(mix: mix.id)
             Divider()
             RecallSafeToggle(key: RouterModel.recallSafeKey(mix: mix.id))
+            MixGroupsMenu(mix: mix.id)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
                 .disabled(model.inputMixes.count <= 1)

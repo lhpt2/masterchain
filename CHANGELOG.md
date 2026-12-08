@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- VCA and mute groups of mixes (a mix's context menu → Groups): a VCA's fader moves all its mixes'
+  levels (their own faders stay where they are), its mute silences them all; a mute group is one
+  mute for its mixes. The groups have strips between the mixes and the outputs (members, mute,
+  fader; context menu: rename, delete).
 - Recall Safe for outputs and mixes (their context menu; a lock in the strip's header): loading
   a scene leaves them as they are – an output's routing, volume and chain, a mix with its
   sources, levels and chains. A scene that captures from another device says that audio was set

@@ -39,6 +39,12 @@ tags=(
   "v1.11 76ca6d9 MasterChain 1.11: channel names, sample rate, effects moved and duplicated between chains, single views"
   "v1.12 e904449 MasterChain 1.12: audio first and real-time mode, output strips, JSFX scanner in the Rust foundation, observation"
   "v2.0 aeadb98 MasterChain 2.0: without the migration code of earlier versions (breaking), editions as a build option"
+  "v2.1 2d77d65 MasterChain 2.1: remote control (OSC, MIDI, MIDI learn), REAPER preset libraries"
+  "v3.0 58c9e59 MasterChain 3.0: files as CSON in new formats (breaking), scenes hold the whole state, Linux reads the chains the Mac writes"
+  "v3.1 35c3e11 MasterChain 3.1: CLAP effects in the main line (Full)"
+  "v3.2 d3940f4 MasterChain 3.2: cson_edit from crates.io, current.mcscene, masterchain-convert"
+  "v3.2.1 68cb57b MasterChain 3.2.1: CLAP presets, JSFX presets of plugins that set their own sliders"
+  "v3.3 8ed358f MasterChain 3.3: MIDI learn on controls, operating safety, delay compensation, interfaces on any USB port"
 )
 
 names=()

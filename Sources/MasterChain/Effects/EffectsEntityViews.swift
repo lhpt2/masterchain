@@ -1,63 +1,58 @@
 import MasterChainCore
 import SwiftUI
 
-extension RouterModel {
-    /// The chains next to a chain, to switch to under its name in the effects window: an
-    /// output's mixes and post-fader chain, a mix's sources, a source's mixes.
-    func relatedChains(of index: Int) -> [Int] {
-        if let pair = pair(ofPostChain: index) {
-            return [pair] + mixes(onPair: pair).map { Self.mixChainBase + $0 }
+/// Under the chain's name: what plays into it, chosen in a menu – the mixes on an output
+/// (also for its post-fader chain), the sources in a mix. A source has nothing playing into it.
+struct ChainInputsMenu: View {
+    @Environment(RouterModel.self) private var model
+    let chain: Int
+
+    var body: some View {
+        if let pair = chain < model.pairCount ? chain : model.pair(ofPostChain: chain) {
+            PairSourcesMenu(pair: pair)
+                .fixedSize()
+        } else if let mix = model.mix(ofChain: chain) {
+            MixSourcesMenu(mix: mix)
         }
-        if let mix = mix(ofChain: index) {
-            let keys = Set(mix.sources.map(\.chainKey))
-            return mixSources.indices.filter { keys.contains(mixSources[$0].chainKey) }.map { sourceChain($0) }
-        }
-        if let source = sourceIndex(ofChain: index) {
-            let key = mixSources[source].chainKey
-            return mixChainIndices.filter { mix(ofChain: $0)?.sources.contains { $0.chainKey == key } == true }
-        }
-        guard index < pairCount else { return [] }
-        return mixes(onPair: index).map { Self.mixChainBase + $0 }.filter { $0 - Self.mixChainBase < EffectEngine.maxMixes }
-            + [postChain(index)]
     }
 }
 
-/// Under the chain's name: the chains that belong with it, one click away.
-struct RelatedChainsBar: View {
+/// The sources playing in a mix, switched on or off: every source the mixes know.
+struct MixSourcesMenu: View {
     @Environment(RouterModel.self) private var model
-    @Binding var chain: Int
+    let mix: InputMix
 
     var body: some View {
-        let related = model.relatedChains(of: chain)
-        if !related.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(related, id: \.self) { index in
-                        Button {
-                            chain = index
-                        } label: {
-                            HStack(spacing: 3) {
-                                PairColorDot(pair: index)
-                                Text(title(index)).lineLimit(1)
-                            }
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.secondary.opacity(0.12)))
-                        }
-                        .buttonStyle(.plain)
-                        .help(Text(model.chain(for: index).isEmpty ? "No effects" : model.chainSummary(for: index)))
+        let kinds = Array(Dictionary(model.mixSources.map { ($0.kind.key, $0.kind) }, uniquingKeysWith: { a, _ in a }).values)
+            .sorted { model.sourceName($0) < model.sourceName($1) }
+        Menu {
+            ForEach(kinds, id: \.key) { kind in
+                let present = mix.sources.first { $0.kind.key == kind.key }
+                Button {
+                    if let present {
+                        model.removeSource(present.id, from: mix.id)
+                    } else {
+                        model.addSource(kind, to: mix.id)
+                    }
+                } label: {
+                    if present != nil {
+                        Label(model.sourceName(kind), systemImage: "checkmark")
+                    } else {
+                        Text(model.sourceName(kind))
                     }
                 }
             }
-            .frame(maxWidth: 520, alignment: .leading)
+        } label: {
+            Text(title).font(.caption).lineLimit(2)
         }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("What plays in this mix: its sources")
     }
 
-    private func title(_ index: Int) -> String {
-        let count = model.chain(for: index).count
-        let name = index < model.pairCount ? model.outputPairTitle(index) : model.pairLabel(index)
-        return count > 0 ? "\(name) · \(count)" : name
+    private var title: String {
+        let names = mix.sources.map { model.sourceName($0.kind) }
+        return names.isEmpty ? String(localized: "Nothing") : names.joined(separator: ", ")
     }
 }
 

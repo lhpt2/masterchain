@@ -28,7 +28,7 @@ struct EffectsEditorView: View {
                 // Like REAPER's FX window: the chain on the left, the selected effect on the right.
                 HStack(alignment: .top, spacing: 0) {
                     ChainEntityFader(chain: selection.pair)
-                        .frame(maxHeight: 360)
+                        .frame(maxHeight: .infinity)
                     sidebar
                         .frame(width: 260)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -175,7 +175,7 @@ struct EffectsEditorView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                RelatedChainsBar(chain: $selection.pair)
+                ChainInputsMenu(chain: selection.pair)
             }
             .layoutPriority(1)
             Spacer(minLength: 8)

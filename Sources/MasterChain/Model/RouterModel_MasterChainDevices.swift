@@ -27,13 +27,19 @@ extension RouterModel {
         if let error = MasterChainDevices.create(on: hardware) {
             audioState.errorMessage = error
         }
+        if !MasterChainDevices.existing().isEmpty { defaults.set(true, forKey: Keys.masterChainDevicesMade) }
         refreshDevices()
     }
 
     /// What the settings say about the standard devices changed: made now if they are wanted and
     /// something is missing (fewer or none: the extra ones stay, to remove in the mixer's menu).
-    func masterChainDevicesSettingChanged() {
-        guard MasterChainDevices.count > 0, MasterChainDevices.usable().count < MasterChainDevices.count else { return }
+    /// `atLaunch`: none made when there are none – made once and all removed since (in Audio
+    /// MIDI Setup, or by hand), they stay away until you make them (mixer, Settings → Audio).
+    func masterChainDevicesSettingChanged(atLaunch: Bool = false) {
+        guard MasterChainDevices.count > 0 else { return }
+        let existing = MasterChainDevices.existing()
+        if atLaunch, existing.isEmpty, defaults.bool(forKey: Keys.masterChainDevicesMade) { return }
+        guard MasterChainDevices.usable().count < MasterChainDevices.count else { return }
         createMasterChainDevices(quietly: true)
     }
 

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain devices ("MasterChain Tab 1" …) are no longer made anew at launch when there are
+  none – once made and all removed, they stay away until you make them again (mixer, Settings →
+  Audio).
 - The menu bar's output volume shows dB like the mixer's faders (the percentage in its tooltip).
 - Buffer sizes of 1024 and 2048 frames can be chosen too (Settings → Audio → Real-time).
 - JSFX: plugins that read their saved settings only when all are there (`file_avail(0) >= n`,

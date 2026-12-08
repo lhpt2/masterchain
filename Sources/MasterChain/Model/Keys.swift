@@ -11,6 +11,8 @@ enum Keys {
     /// Whether the standard MasterChain devices (Tab 1, 2 …) are made by default, and how many.
     static let masterChainDevicesByDefault = "masterChainDevicesByDefault"
     static let masterChainDeviceCount = "masterChainDeviceCount"
+    /// MasterChain devices were made once (removed since: not made anew at launch).
+    static let masterChainDevicesMade = "masterChainDevicesMade"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

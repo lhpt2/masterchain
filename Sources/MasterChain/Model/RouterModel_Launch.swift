@@ -22,8 +22,9 @@ extension RouterModel {
         refreshDevices()
         // MasterChain plays on outputs of its own (the combination's channels).
         setUpOwnOutputs()
-        // The standard MasterChain devices, if the settings want them.
-        masterChainDevicesSettingChanged()
+        // The standard MasterChain devices, if the settings want them (not anew when all were
+        // removed).
+        masterChainDevicesSettingChanged(atLaunch: true)
         #if AUDIO_UNITS
             // Audio Units of the extra folders, before the chains load them.
             registerExtraAudioUnits()

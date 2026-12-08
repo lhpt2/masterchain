@@ -135,6 +135,11 @@ version uses too.
   take the `.clap` bundles along.
 ## 3.0 – 2026-12-01
 
+**Breaking changes.** MasterChain's files are CSON in new formats: `settings.cson` grouped by
+subject (`version: 2`), then settings, current state and UI state in three files (`version: 3`).
+Files of 2.x are neither read nor changed; `masterchain-convert mac-settings` converts them and
+the scenes (keeping copies of the old files).
+
 - Linux reads the chains the Mac writes readable (JSFX sliders and CLAP values as lists, states
   in `plugin-states`): scenes stay shared between the systems (`core/src/readable.rs`).
 - Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),

@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 2.1 – 2026-11-28
 
 - Remote control (Settings → Remote control), one command set from the Rust foundation:
   - **OSC** with REAPER's addresses and pattern files (`.ReaperOSC`, read as REAPER reads them):
@@ -25,8 +25,8 @@ version uses too.
     and port of your choice or to the device that sends. MasterChain's pattern file can be saved
     as a starting point for your own.
   - **MIDI**: controls learned onto those same addresses (pick what it moves, move the control);
-    with an output chosen, motor faders and LEDs follow. Learned controls are a small text file
-    (`MIDI controls.txt`).
+    with an output chosen, motor faders and LEDs follow. Learned controls are a CSON file
+    (`MIDI controls.cson`).
 - REAPER compatibility as the rule – MasterChain's files are REAPER's:
   - **Chains** are REAPER FX chains (`.RfxChain`): one file that REAPER opens as it is and that
     holds all of the chain – REAPER plays dry/wet (its own `WET`) and the gain staging
@@ -50,10 +50,18 @@ version uses too.
     along; templates made in REAPER work too (folders → mixes, tracks with an audio input →
     input sources).
   - Files of earlier versions are translated by scripts, not by the apps:
-    `Tools/convert-msfxchains.sh` (`.msfxchain` → `.RfxChain` in `FXChains`) and
-    `Tools/convert-rpl-presets.sh` (your presets' `.rpl` → REAPER preset files). Launch and rule
+    `masterchain-convert chains` (`.msfxchain` → `.RfxChain` in `FXChains`) and
+    `masterchain-convert presets` (your presets' `.rpl` → REAPER preset files). Launch and rule
     settings that named an `.msfxchain` need choosing again.
   - All of it read and written by the Rust foundation, the same on Linux.
+
+## 2.0 – 2026-11-27
+
+**Breaking changes.** The migration code of earlier versions is gone: settings, scenes and chains
+of versions before 1.12 (and their stereo mix) are no longer converted – update through 1.12
+first, or start anew. The editions (Minimal, Basic, Graphics, Full) are a build option now
+(`make EDITION=…`), not branches.
+
 - Mixer window: the tabs' contents are centered (strips, matrices, graph narrower than the
   window); on opening or switching tabs the window grows to show the whole tab and to the tab's
   smallest size (it doesn't get smaller on its own – that let the content stick out); the
@@ -278,6 +286,9 @@ version uses too.
   names. The menu bar's routing presets set where the main mix plays; without saved routing the
   outputs play only the mixes on them (the first mix: on all of them). Settings, chains and
   scenes of earlier versions are not read on this branch.
+
+## 1.12 – 2026-11-26
+
 - The stereo mix is gone: the main mix takes its place – an ordinary mix (with the screen icon)
   that applications without a rule arrive in, each with a strip of its own, and that plays
   everything else directly (what plays in no mix of its own, e.g. system sounds – no strip). What the stereo mix had – its sources, chain, routing onto the outputs, volume,
@@ -346,6 +357,9 @@ version uses too.
 - Unused rack code removed (the single views took its place); the "Compact racks" setting went
   with it. In an overview column with a whole chain, the chain's name is shown once (not again on
   every effect, nor when the column's title already says it).
+
+## 1.11 – 2026-11-26
+
 - Single views replace the rack windows: a chain (output, source, mix, stereo mix) opens in a window
   of its own as a column or a row (switch in the title bar), with everything an overview column has
   (plugin sizes, interface/controls, gain staging); kept per chain.
@@ -399,6 +413,9 @@ version uses too.
   (plugins ask very often – JUCE ones reacted a little late).
 - Audio Units, interface scaling "Automatic": the standard way for every plugin (JUCE ones too – no
   longer as a picture); one running in a process of its own at its own size.
+
+## 1.10 – 2026-11-26
+
 - Overview: an Audio Unit shows its interface, its controls or both (one below the other), chosen
   per effect in its header; Controls frees the interface for other places.
 - Plugins in a process of their own are marked: an orange ⓘ on their interface (tooltip: why they
@@ -467,15 +484,18 @@ version uses too.
 - Mixer: "Outputs" stands left of its menu (one line); in a low mixer (the overview's) the strips'
   effects lists are hidden – the FX bar with the chain's power button stays – and the faders get
   shorter instead of the strips running out at the bottom.
+- Audio Units: interface scaling per plugin (rack zoom menu; a button in its window's title bar) –
+  Automatic, Standard, As a picture, Own size. "As a picture" scales what the plugin draws and
+  hands the mouse on in its own coordinates, for plugins that keep drawing at their own size when
+  scaled (JUCE plugins such as Luftikus: chosen automatically for them).
+
+## 1.9 – 2026-11-26
+
 - Overview: a rack in a column narrower than 300 pt gets narrower too, its plugins smaller with
   it (it kept the rack window's smallest width and was cut at the column's edge).
 - Overview overlay: plugins' own pop-up menus and dialogs no longer hang MasterChain – the overlay
   (and the dimmed screen) are at the normal window level now, so these windows come above it
   instead of opening behind it and holding on to the mouse.
-- Audio Units: interface scaling per plugin (rack zoom menu; a button in its window's title bar) –
-  Automatic, Standard, As a picture, Own size. "As a picture" scales what the plugin draws and
-  hands the mouse on in its own coordinates, for plugins that keep drawing at their own size when
-  scaled (JUCE plugins such as Luftikus: chosen automatically for them).
 - Overview: the mixer is at least a fifth of the window high (and never lower than its strips
   need); low mixers get short faders instead of strips cut at the bottom.
 - Overview: a plugin in a rack column no longer reaches into the next column – the rack is as wide
@@ -515,6 +535,51 @@ version uses too.
   (the content follows the mouse; across the columns sideways too).
 - Overview: the view "All Mixes + Stereo Mix" (the stereo mix's rack, then every mix's, as
   columns); the stereo mix's chain also as a column's rack and as a single channel strip.
+
+## 1.8.2 – 2026-11-26 (`feature-clap`)
+
+1.8 plus CLAP effects (Full edition): the CLAP host in the shared engine, now on clack-host.
+
+- CLAP (branch `feature-clap`): the host runs on clack-host instead of clap-sys – the same
+  effects, windows (embedded on the Mac, X11 on Linux), timers and file descriptors, with far less
+  `unsafe` code; host log and thread check for the plugins.
+- CLAP interfaces in the effects window, the rack and the mixer (branch `feature-clap`) fill the
+  width there is: resizable plugins get that size, the others are scaled (keeping their
+  proportions). Still one place at a time: CLAP gives a plugin one interface (JSFX graphics,
+  drawn by MasterChain, stay in several places at once).
+- CLAP windows like the other plugin windows (branch `feature-clap`): the pair's badge in the title
+  bar, the plugin below a minimal title bar, a smallest size for resizable plugins.
+- CLAP windows (branch `feature-clap`): the In/Out gain staging strips left and right, shown and
+  hidden with the button in the title bar, remembered per effect – as in the other plugin windows.
+
+- CLAP interfaces everywhere (branch `feature-clap`): in the effects window (Interface | Controls,
+  as for Audio Units), in the rack and in the mixer strips, too – one place at a time (a plugin
+  has one interface); the others offer "Show it here". Windows of resizable CLAP plugins reopen at
+  their size (at launch, with chains and scenes).
+- CLAP plugin windows on the Mac (branch `feature-clap`): a CLAP effect's own interface in its
+  window (CLAP's Cocoa window API, embedded) – opened like other plugin windows (a click on the
+  effect, "Open in window"), at the size the plugin wants, resizable when the plugin allows it,
+  following the plugin when it resizes itself; placement and the pair's tint as in the other
+  plugin windows.
+- Test branch `feature-clap-clack` (from `feature-clap`): the CLAP host on `clack-host` 0.2
+  (crate `clap-clack`, the same API as `clap` on `clap-sys`) – the C interface and the Linux app
+  use it there. The same effects load and run (tested with the DPF plugins on Linux: all 15),
+  parameters, state and latency; not in this variant: plugin windows (Linux) and the timer and
+  file descriptor extensions.
+- CLAP (branch `feature-clap`): more folders to look in (Settings → Effects); the browser says where
+  it looked when it found none; one reload button for all formats.
+- Audio Unit ↔ CLAP (Full, branch `feature-clap`): an effect whose plugin is installed in the
+  other format too can use that one ("Use the CLAP version" / "Use the Audio Unit version" in its
+  context menu, offered in the effects window when the plugin couldn't be loaded here). The same
+  plugin is recognized by name and vendor; its whole state carries over for plugins made with
+  JUCE (the same bytes in both formats), else its parameters by name (as a share of each range,
+  when it was loaded). A note says what was taken over.
+- CLAP effects (Full, branch `feature-clap`): the CLAP host of the Linux version now runs on the
+  Mac too (in the shared engine). Found in ~/Library/Audio/Plug-Ins/CLAP,
+  /Library/Audio/Plug-Ins/CLAP and `$CLAP_PATH`; in the plugin browser (by vendor), with their
+  parameters as sliders and menus in the effects window and the rack, their whole state saved
+  with chains and scenes (the same format as on Linux, so chains move between the two), their
+  latency followed (dry/wet lines up). Their own windows aren't supported on the Mac yet.
 
 ## 1.8 – 2026-11-26
 

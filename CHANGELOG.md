@@ -28,8 +28,9 @@ version uses too.
   once it is back.
 - Output volume on the interface: an output's fader sets the interface's own level in its
   driver (Core Audio) where the interface has one for that channel – MasterChain then passes the
-  signal unscaled; elsewhere it scales it as before. Settings → Audio → Operating safety:
-  "Always use MasterChain's own output volume".
+  signal unscaled; elsewhere it scales it as before. Opt-in: Settings → Audio → Operating
+  safety, "Always use MasterChain's own output volume" off (on by default). Levels set before
+  are put back to full once MasterChain scales again; only changed levels are set.
 
 ## 3.4 – 2026-12-08
 

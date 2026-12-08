@@ -126,6 +126,8 @@ struct MixParams {
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
+    /// Mono: (L + R) / 2 on both sides after its chain.
+    mono: AtomicBool,
     /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
     loudness: [AtomicU32; 2],
     /// Its RMS level (left, right; linear, over about 300 ms).
@@ -144,6 +146,7 @@ impl MixParams {
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
+            mono: AtomicBool::new(false),
             loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
             rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
@@ -553,6 +556,13 @@ impl Params {
             for (cell, mask) in settings.routes.iter().zip([left_to_left, left_to_right, right_to_left, right_to_right]) {
                 cell.store(mask, Ordering::Relaxed);
             }
+        }
+    }
+
+    /// An input mix in mono ((L + R) / 2 on both sides, after its chain). Live.
+    pub fn set_mix_mono(&self, mix: usize, on: bool) {
+        if let Some(settings) = self.mixes.get(mix) {
+            settings.mono.store(on, Ordering::Relaxed);
         }
     }
 
@@ -1227,6 +1237,12 @@ impl Core {
             if mix < MAX_MIXES {
                 let index = MIX_CHAIN_BASE + mix;
                 run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            }
+            if settings.mono.load(Ordering::Relaxed) {
+                for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+                    let m = 0.5 * (*a + *b);
+                    (*a, *b) = (m, m);
+                }
             }
             let target = Stage::gain(&settings.gain);
             let start = if self.mix_gains[mix].is_nan() { target } else { self.mix_gains[mix] };

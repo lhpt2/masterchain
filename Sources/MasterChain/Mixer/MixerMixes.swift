@@ -67,6 +67,7 @@ struct MixStrip: View {
     @Environment(RouterModel.self) private var model
     let index: Int
     let mix: InputMix
+    @AppStorage(Keys.advancedChannels) private var advancedChannels = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -118,6 +119,15 @@ struct MixStrip: View {
                 .midiLearnable(.mix(mix.id), .mute)
                 SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
                     model.updateMix(mix.id) { $0.solo.toggle() }
+                }
+                if advancedChannels || mix.mono {
+                    Toggle(isOn: Binding(get: { mix.mono }, set: { on in model.updateMix(mix.id) { $0.mono = on } })) {
+                        Text("Mono").font(.caption2.weight(.semibold))
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .tint(.orange)
+                    .help("A mono mix: (L + R) / 2 on both sides, after its chain – on a single output, only once")
                 }
             }
 
@@ -330,7 +340,8 @@ struct OutputPairsMenu: View {
                 Section("Single outputs (mix in mono)") {
                     ForEach(0 ..< model.channelCount, id: \.self) { channel in
                         let pair = channel / 2
-                        let bits = Self.sideBits(channel % 2)
+                        let bits = mix.mono ? (channel % 2 == 0 ? InputMix.RouteBit.leftToLeft : InputMix.RouteBit.leftToRight)
+                            : Self.sideBits(channel % 2)
                         let current = mix.routes(onPair: pair)
                         let on = current & bits == bits
                         Button {

@@ -192,6 +192,7 @@ final class StereoRouter {
             }
             let balance = InputMix.balanceGains(mix.pan)
             mc_engine_set_balance(rustEngine, mixIndex, balance.left, balance.right)
+            mc_engine_set_mix_mono(rustEngine, mixIndex, mix.mono)
             mc_engine_set_mix(rustEngine, mixIndex, true, mix.gain(soloAmongMixes: mixes.contains(where: \.solo)),
                               mix.outputPairMask, entries, entries.count)
             mc_engine_set_mix_routes(rustEngine, mixIndex, mix.routeMask(InputMix.RouteBit.leftToLeft),

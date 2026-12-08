@@ -24,6 +24,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
     /// `RouteBit`.
     public var pairRoutes: [String: Int] = [:]
+    /// Mono: (L + R) / 2 on both sides after its chain.
+    public var mono = false
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
     public enum RouteBit {
@@ -110,7 +112,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, mono
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -126,6 +128,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !pairRoutes.isEmpty {
             try c.encode(pairRoutes, forKey: .pairRoutes)
         }
+        if mono {
+            try c.encode(mono, forKey: .mono)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +142,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
         // Saved by 1.5.x before the single points: the pairs it played swapped on.

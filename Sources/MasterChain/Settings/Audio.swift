@@ -548,7 +548,7 @@ struct RealtimeSection: View {
                 .foregroundStyle(.secondary)
             if model.realtimeMode {
                 Picker("Buffer", selection: Bindable(model).realtimeBufferFrames) {
-                    ForEach([32, 64, 128, 256, 512], id: \.self) { frames in
+                    ForEach([32, 64, 128, 256, 512, 1024, 2048], id: \.self) { frames in
                         Text("\(frames) – \(ms(frames))").tag(frames)
                     }
                 }

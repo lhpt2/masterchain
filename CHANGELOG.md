@@ -9,6 +9,13 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Output volume on the interface: an output's fader sets the interface's own level in its
+  driver (Core Audio) where the interface has one for that channel – MasterChain then passes the
+  signal unscaled; elsewhere it scales it as before. Settings → Audio → Operating safety:
+  "Always use MasterChain's own output volume".
+
 ## 3.4 – 2026-12-08
 
 - Menu bar: the output volume shows its percentage again (3.3.1 showed dB).

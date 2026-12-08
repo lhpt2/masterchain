@@ -322,6 +322,7 @@ extension RouterModel {
         defaults.set(true, forKey: Keys.running)
         measureLatencies()
         applyOutputDelays()
+        applyOutputGains()
         checkSystemOutput()
         checkInputAccess()
     }

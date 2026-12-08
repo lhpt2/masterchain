@@ -15,6 +15,8 @@ enum Keys {
     static let masterChainDevicesMade = "masterChainDevicesMade"
     /// The saved chain applications without a rule get in their mixes (Rules).
     static let newAppChain = "newAppChain"
+    /// Output volume always in MasterChain, not on the interfaces' own level controls.
+    static let virtualOutputVolume = "virtualOutputVolume"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

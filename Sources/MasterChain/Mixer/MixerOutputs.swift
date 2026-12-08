@@ -119,7 +119,7 @@ struct OutputStrip: View {
 
             FaderArea {
                 VerticalFader(db: volumeDB, range: Self.range,
-                              help: Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
+                              help: model.pairUsesHardwareVolume(pair) ? Text("Volume of the outputs – the interface's own level, in its driver (as the volume keys set it; double-click: 0 dB)") : Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
                               name: model.outputPairTitle(pair),
                               retroAccent: model.pairColor(pair) ?? .red)
                 { db in

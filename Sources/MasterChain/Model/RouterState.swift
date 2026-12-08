@@ -442,6 +442,7 @@ extension AudioState {
         .at(Keys.fallbackDevice, "audio.fallback_interface"),
         .at(Keys.devicesByPort, "audio.devices_by_usb_port"),
         .at(Keys.newAppChain, "mixer.other_applications_chain"),
+        .at(Keys.virtualOutputVolume, "audio.virtual_output_volume"),
         .at("outputDelays", "audio.delay_compensation"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
         .at(Keys.capture, "audio.capture", in: .current),

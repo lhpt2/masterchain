@@ -65,6 +65,20 @@ extension StereoRouter {
         for key in wanted where !keys.contains(key) {
             // A dormant tap of the same application or device: taken over.
             if let index = targets.first(where: { $0.value == Self.target(key) && keys[$0.key].isEmpty })?.key {
+                // A device's tap is not changed in place: changing its description live makes
+                // macOS drop the applications playing to the device. A new tap takes its place
+                // (same engine index), the dormant one goes.
+                if Self.captureDevice(key) != nil {
+                    let tap = makeTap(for: key, processes: processes, own: own)
+                    if tap.id != kAudioObjectUnknown {
+                        added.append(tap.id)
+                        removed.append(taps[index].id)
+                        keys[index] = key
+                        taps[index] = tap
+                        targets[index] = nil
+                        continue
+                    }
+                }
                 keys[index] = key
                 targets[index] = nil
                 retargeted.append(index)

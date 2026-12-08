@@ -288,11 +288,19 @@ struct EffectsEditorView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ChainBypassToggle(pair: selection.pair)
-                if bypassed {
-                    Text("Chain – bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
-                } else {
-                    Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                // One line (the Pre/Post switch beside it leaves less room): "Bypassed" alone,
+                // shortened with "…" if still too narrow.
+                Group {
+                    if bypassed {
+                        Text("Bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                            .help("The whole chain is bypassed")
+                    } else {
+                        Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
                 Spacer()
                 // The same toggle as in the title bar, next to the chain's menu.
                 Toggle(isOn: Bindable(model.effectState).showGainStaging) {

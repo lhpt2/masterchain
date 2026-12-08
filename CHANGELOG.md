@@ -40,7 +40,7 @@ version uses too.
   it is (output volume, mix volume, source input gain) with its meters, as in the mixer.
 - Sources' meters with RMS and loudness (LUFS), optional (Settings → Mixer); measured only
   while on.
-- Menu effects: a menu chooses which outputs' effects are shown; the effect shown per output
+- Menu effects: a menu chooses which outputs' effects are shown, pre- and post-fader apart; the effect shown per output
   (one-plugin view) stays chosen also when the chain was loaded anew.
 - Outputs show their numbers before their names everywhere ("3/4 Monitor") – also the plugin
   windows' bar, the menu's effects and outputs, the matrix, the effects window – shortened with

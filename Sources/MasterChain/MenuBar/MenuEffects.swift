@@ -30,20 +30,30 @@ struct EffectsSummaryView: View {
     @AppStorage(Keys.menuHiddenEffectPairs) private var hiddenPairs = ""
     @Environment(RouterModel.self) private var model
 
-    private var hidden: Set<Int> {
-        Set(hiddenPairs.split(separator: ",").compactMap { Int($0) })
+    /// Left out: "<pair>" an output's chain (pre-fader), "p<pair>" its post-fader chain.
+    private var hidden: Set<String> {
+        Set(hiddenPairs.split(separator: ",").map(String.init))
     }
 
-    private func setHidden(_ pair: Int, _ hide: Bool) {
+    private static func token(_ pair: Int, post: Bool) -> String {
+        post ? "p\(pair)" : String(pair)
+    }
+
+    private func isHidden(_ pair: Int, post: Bool) -> Bool {
+        hidden.contains(Self.token(pair, post: post))
+    }
+
+    private func setHidden(_ pair: Int, post: Bool, _ hide: Bool) {
         var set = hidden
-        if hide { set.insert(pair) } else { set.remove(pair) }
-        hiddenPairs = set.sorted().map(String.init).joined(separator: ",")
+        let token = Self.token(pair, post: post)
+        if hide { set.insert(token) } else { set.remove(token) }
+        hiddenPairs = set.sorted().joined(separator: ",")
     }
 
     /// The outputs the menu shows effects of (all, or the first few), less the ones left out.
     private var shownPairs: [Int] {
         let pairs = showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs))
-        return pairs.filter { !hidden.contains($0) }
+        return pairs.filter { !isHidden($0, post: false) }
     }
 
     var body: some View {
@@ -54,7 +64,7 @@ struct EffectsSummaryView: View {
                 chainContent(pair)
             }
             // The post-fader chains (meters, say), at the bottom: the outputs that have one.
-            let post = model.chainPairs.filter { !hidden.contains($0) }.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
+            let post = model.chainPairs.filter { !isHidden($0, post: true) }.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
             if !post.isEmpty {
                 Text("Post-fader")
                     .font(.subheadline)
@@ -121,11 +131,21 @@ struct EffectsSummaryView: View {
     /// Which outputs' effects the menu shows.
     private var outputsMenu: some View {
         Menu {
-            ForEach(model.chainPairs, id: \.self) { pair in
-                Toggle(model.outputPairTitle(pair), isOn: Binding(
-                    get: { !hidden.contains(pair) },
-                    set: { setHidden(pair, !$0) },
-                ))
+            Section("Pre-fader") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Toggle(model.outputPairTitle(pair), isOn: Binding(
+                        get: { !isHidden(pair, post: false) },
+                        set: { setHidden(pair, post: false, !$0) },
+                    ))
+                }
+            }
+            Section("Post-fader") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Toggle(model.outputPairTitle(pair), isOn: Binding(
+                        get: { !isHidden(pair, post: true) },
+                        set: { setHidden(pair, post: true, !$0) },
+                    ))
+                }
             }
             if !hidden.isEmpty {
                 Divider()

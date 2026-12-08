@@ -188,6 +188,19 @@ pub unsafe extern "C" fn mc_engine_set_gains(engine: *mut McEngine, gains: *cons
     })
 }
 
+/// Per output channel: the gain its pair's post-fader chain hears it at. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_post_gains(engine: *mut McEngine, gains: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let gains: &[f32] = if gains.is_null() { &[] } else { std::slice::from_raw_parts(gains, count) };
+        engine.params.set_post_gains(gains);
+    })
+}
+
 /// The device's sample rate (the meters' and loudness' timing). Live.
 ///
 /// # Safety
@@ -620,7 +633,7 @@ pub unsafe extern "C" fn mc_engine_free(engine: *mut McEngine) {
 }
 
 // The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
-const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 113);
+const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 177 && masterchain_engine::POST_CHAIN_BASE == 113);
 
 #[cfg(test)]
 mod tests {

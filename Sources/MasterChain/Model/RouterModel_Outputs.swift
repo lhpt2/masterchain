@@ -67,6 +67,9 @@ extension RouterModel {
     }
 
     func pairLabel(_ pair: Int) -> String {
+        if let output = self.pair(ofPostChain: pair) {
+            return String(localized: "\(Volume.pairLabel(pair: output, channelCount: channelCount)) post-fader")
+        }
         if let mix = mix(ofChain: pair) {
             return displayName(ofMix: mix.id)
         }

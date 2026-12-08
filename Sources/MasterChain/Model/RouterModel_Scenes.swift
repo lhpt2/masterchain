@@ -210,6 +210,7 @@ extension RouterModel {
         // The sources' chains and the mixes' own.
         let keys = Set(inputMixes.flatMap(\.sources).map(\.chainKey))
             .union(inputMixes.map { Self.mixChainKey($0.id) })
+            .union(postChainIndices.compactMap { chainKey(ofChain: $0) })
         let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
             MasterChainScene.SourceChainPreset(
                 key: chain.key,

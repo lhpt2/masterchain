@@ -191,7 +191,7 @@ extension RouterModel {
                 return (sourceChain(index), slot)
             }
         }
-        for index in mixChainIndices {
+        for index in mixChainIndices + postChainIndices {
             if let slot = chain(for: index).first(where: { $0.id == slotID }) {
                 return (index, slot)
             }
@@ -318,7 +318,7 @@ extension RouterModel {
     }
 
     func chainStructure() -> [String] {
-        let chainIndices = Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = allChainIndices
         var result = ["rate \(router.sampleRate)"]
         for pair in chainIndices {
             result.append("chain \(pair) \(isChainBypassed(pair))")
@@ -351,7 +351,7 @@ extension RouterModel {
             return
         }
         let sampleRate = router.sampleRate
-        let chainIndices = Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = allChainIndices
         for pair in chainIndices {
             for slot in chain(for: pair) {
                 guard let node = effectState.effectNodes[slot.id] else { continue }
@@ -382,7 +382,7 @@ extension RouterModel {
         var nodes: [UUID: EffectNode] = [:]
         // The pairs' chains, then (from `sourceChainBase` on) the mix sources', then the mixes'.
         let sources = mixSources
-        let chainIndices = Array(0 ..< pairCount) + sources.indices.map { sourceChain($0) } + mixChainIndices
+        let chainIndices = allChainIndices
         let built: [(Int, [EffectNode])] = chainIndices.map { pair -> (Int, [EffectNode]) in
             // Bypassed effects stay loaded (keeping their state), but aren't processed.
             let list: [EffectNode] = chain(for: pair).compactMap { slot -> (EffectNode, Bool)? in
@@ -444,7 +444,7 @@ extension RouterModel {
         effectState.effectNodes = nodes
         // Forget errors of slots that were removed.
         let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }
-                + mixChainIndices.map { chain(for: $0) }).flatMap { $0.map(\.id) })
+                + (mixChainIndices + postChainIndices).map { chain(for: $0) }).flatMap { $0.map(\.id) })
         effectState.jsfxErrors = effectState.jsfxErrors.filter { slotIDs.contains($0.key) }
         effectState.failedJSFX = effectState.failedJSFX.filter { slotIDs.contains($0.key) }
         #if CLAP

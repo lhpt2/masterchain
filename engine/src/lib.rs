@@ -50,7 +50,13 @@ pub const SOURCE_CHAIN_BASE: usize = 64;
 pub const MIX_CHAIN_BASE: usize = SOURCE_CHAIN_BASE + MAX_SOURCES;
 /// All chains (the pairs', the mix sources', the input mixes', the stereo mix's): each can have
 /// its automatic gain.
-pub const CHAINS: usize = MIX_CHAIN_BASE + MAX_MIXES + 1;
+pub const CHAINS: usize = POST_CHAIN_BASE + MAX_PAIRS;
+/// Index of output pair 0's post-fader chain in [`Chains`]: after the stereo mix's. It runs after
+/// the pair's volume (a meter, say) on what goes out, scaled by its post input gain first (where
+/// the interface itself sets the level, what that level would have made of it).
+pub const POST_CHAIN_BASE: usize = MIX_CHAIN_BASE + MAX_MIXES + 1;
+/// Most output pairs (a post-fader chain each).
+pub const MAX_PAIRS: usize = 64;
 /// Most output pairs a mix can be sent to (a bit each).
 pub const MAX_MIX_OUTPUT_PAIRS: usize = 64;
 
@@ -403,6 +409,9 @@ pub struct Params {
     gains: Vec<AtomicU32>,
     /// Per channel: peak since the last read, as f32 bits.
     meters: Vec<AtomicU32>,
+    /// Per channel: linear gain its post-fader chain hears it at (undone afterwards): the
+    /// level the interface sets itself, where it does (as f32 bits; 1 otherwise).
+    post_gains: Vec<AtomicU32>,
     /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
     pair_loudness: Vec<[AtomicU32; 2]>,
     /// Per channel: its RMS level after its volume (linear, over about 300 ms).
@@ -443,6 +452,7 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            post_gains: (0..channels).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
             safety_limit: AtomicU32::new(0),
@@ -598,6 +608,17 @@ impl Params {
     }
 
     /// Linear gain per channel; channels without an entry play at 1.
+    /// Per channel: the gain its post-fader chain hears it at (see `post_gains`). Live.
+    pub fn set_post_gains(&self, gains: &[f32]) {
+        for (c, gain) in self.post_gains.iter().enumerate() {
+            gain.store(gains.get(c).copied().unwrap_or(1.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    fn post_gain(&self, channel: usize) -> f32 {
+        self.post_gains.get(channel).map_or(1.0, |g| f32::from_bits(g.load(Ordering::Relaxed)))
+    }
+
     pub fn set_gains(&self, gains: &[f32]) {
         for (c, gain) in self.gains.iter().enumerate() {
             gain.store(
@@ -993,6 +1014,21 @@ impl Core {
                 }
             }
         }
+        // 4. The post-fader chains, on what goes out (at the level the interface plays it).
+        for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {
+            let index = POST_CHAIN_BASE + pair;
+            if self.chains.0.get(index).is_none_or(|c| c.is_empty()) {
+                continue;
+            }
+            let (gl, gr) = (params.post_gain(2 * pair), params.post_gain(2 * pair + 1));
+            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+            let (l, r) = (&mut a[2 * pair][..n], &mut b[0][..n]);
+            scale_by(l, gl);
+            scale_by(r, gr);
+            run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            scale_by(l, if gl > 1e-6 { 1.0 / gl } else { 0.0 });
+            scale_by(r, if gr > 1e-6 { 1.0 / gr } else { 0.0 });
+        }
         // Each pair's loudness.
         let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
         for (pair, meter) in self.pair_meters.iter_mut().enumerate() {
@@ -1169,6 +1205,12 @@ fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>
 /// hook (pairs only), and the automatic gain that keeps the chain as loud as its input, if on.
 /// The same for every chain.
 #[allow(clippy::too_many_arguments)]
+fn scale_by(buffer: &mut [f32], gain: f32) {
+    if gain != 1.0 {
+        buffer.iter_mut().for_each(|s| *s *= gain);
+    }
+}
+
 fn run_chain(
     params: &Params,
     index: usize,

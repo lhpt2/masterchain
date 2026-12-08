@@ -11,7 +11,10 @@ extension RouterModel {
     /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
     /// the stereo mix included). Mix sources' chains have none of their own.
     func colorKey(_ pair: Int) -> String {
-        mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
+        if let output = self.pair(ofPostChain: pair) {
+            return String(output)
+        }
+        return mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
     }
 
     /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.

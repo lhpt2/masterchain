@@ -29,6 +29,7 @@ final class StereoRouter {
     /// Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
     let gainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
+    let postGainsPtr = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels)
     /// Source per output channel (index = channel - 1), raw `ChannelSource` values.
     let routesPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: StereoRouter.maxChannels)
     /// Number of channels the tap delivers (L/R are its first two).
@@ -109,6 +110,7 @@ final class StereoRouter {
 
     init() {
         gainsPtr.initialize(repeating: 1, count: Self.maxChannels)
+        postGainsPtr.initialize(repeating: 1, count: Self.maxChannels)
         tapChannelsPtr.initialize(to: 2)
         appCountPtr.initialize(to: 0)
         appTapCountPtr.initialize(to: 0)
@@ -123,6 +125,7 @@ final class StereoRouter {
         ioEnabledPtr.deallocate()
         perfPtr.deallocate()
         gainsPtr.deallocate()
+        postGainsPtr.deallocate()
         tapChannelsPtr.deallocate()
         routesPtr.deallocate()
         rustInputs.deallocate()
@@ -142,6 +145,7 @@ final class StereoRouter {
         guard let rustEngine else { return }
         mc_engine_set_routes(rustEngine, routesPtr, Self.maxChannels)
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
+        mc_engine_set_post_gains(rustEngine, postGainsPtr, Self.maxChannels)
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         pushMixes()
@@ -264,6 +268,14 @@ final class StereoRouter {
     func setChannelGains(_ gains: [Float]) {
         for i in 0 ..< Self.maxChannels {
             gainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
+        }
+        pushToRustEngine()
+    }
+
+    /// Per channel: the gain its pair's post-fader chain hears it at (the interface's own level).
+    func setPostGains(_ gains: [Float]) {
+        for i in 0 ..< Self.maxChannels {
+            postGainsPtr[i] = i < gains.count ? max(0, min(gains[i], 2)) : 1
         }
         pushToRustEngine()
     }

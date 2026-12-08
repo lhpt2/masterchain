@@ -34,15 +34,18 @@ struct EffectsSummaryView: View {
             header
             ForEach(showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
                 pairHeader(pair)
-                if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
-                    switch model.viewState.menuEffectsMode {
-                    case .compact:
-                        EmptyView()
-                    case .list:
-                        MenuEffectList(pair: pair)
-                    case .single:
-                        MenuSinglePlugin(pair: pair)
-                    }
+                chainContent(pair)
+            }
+            // The post-fader chains (meters, say), at the bottom: the outputs that have one.
+            let post = model.chainPairs.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
+            if !post.isEmpty {
+                Text("Post-fader")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                ForEach(post, id: \.self) { chain in
+                    pairHeader(chain)
+                    chainContent(chain)
                 }
             }
         }
@@ -77,6 +80,20 @@ struct EffectsSummaryView: View {
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder
+    private func chainContent(_ pair: Int) -> some View {
+        if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
+            switch model.viewState.menuEffectsMode {
+            case .compact:
+                EmptyView()
+            case .list:
+                MenuEffectList(pair: pair)
+            case .single:
+                MenuSinglePlugin(pair: pair)
+            }
+        }
+    }
+
     private func pairHeader(_ pair: Int) -> some View {
         HStack(spacing: 6) {
             ChainBypassToggle(pair: pair)
@@ -85,7 +102,7 @@ struct EffectsSummaryView: View {
                 model.showEffectsEditor(pair: pair)
             } label: {
                 HStack {
-                    Text(model.pairLabel(pair))
+                    Text(model.pair(ofPostChain: pair).map { Volume.pairLabel(pair: $0, channelCount: model.channelCount) } ?? model.pairLabel(pair))
                         .monospacedDigit()
                         .frame(width: 40, alignment: .leading)
                     Text(model.chainTitle(for: pair))

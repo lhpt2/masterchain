@@ -645,3 +645,20 @@ fn the_safety_mute_silences_a_pair_that_goes_far_too_loud() {
     handle.params().reset_safety(1);
     assert_eq!(run(&mut core, &quiet, 4, 4)[0], [0.5; 4]);
 }
+
+#[test]
+fn a_post_fader_chain_hears_the_pair_at_its_post_gain() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let inputs = signal(2); // captured: L 1, 2; R -1, -2
+    let params = handle.params().clone();
+    params.set_routes(&[Left, Right]);
+    params.set_gains(&[0.5, 0.5]);
+    params.set_post_gains(&[0.5, 1.0]);
+    let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
+    chains[POST_CHAIN_BASE].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Add(0.5))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [1.5, 2.0]); // (x × 0.5 (volume) × 0.5 + 0.5) / 0.5
+    assert_eq!(out[1], [0.0, -0.5]); // x × 0.5 + 0.5
+}

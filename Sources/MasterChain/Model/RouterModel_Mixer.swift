@@ -74,8 +74,37 @@ extension RouterModel {
         (0 ..< min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 }
     }
 
-    /// The key a chain is kept under in `sourceChains`: a mix source's, or a mix's.
+    // MARK: Post-fader chains
+
+    static let postChainBase = EffectEngine.postChainBase
+
+    /// The chain index of an output pair's post-fader chain (after its volume).
+    func postChain(_ pair: Int) -> Int {
+        Self.postChainBase + pair
+    }
+
+    /// The output pair whose post-fader chain this is, if it is one.
+    func pair(ofPostChain index: Int) -> Int? {
+        let pair = index - Self.postChainBase
+        return pair >= 0 && pair < min(pairCount, EffectEngine.maxPostPairs) ? pair : nil
+    }
+
+    /// The post-fader chains of all output pairs.
+    var postChainIndices: [Int] {
+        (0 ..< min(pairCount, EffectEngine.maxPostPairs)).map { postChain($0) }
+    }
+
+    /// Every chain there is: the pairs', the mix sources', the mixes', the post-fader ones.
+    var allChainIndices: [Int] {
+        Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
+    }
+
+    /// The key a chain is kept under in `sourceChains`: a mix source's, a mix's, or a pair's
+    /// post-fader chain ("post:<pair>").
     func chainKey(ofChain index: Int) -> String? {
+        if let output = self.pair(ofPostChain: index) {
+            return "post:\(output)"
+        }
         if let source = sourceIndex(ofChain: index) {
             return mixSources[source].chainKey
         }
@@ -98,7 +127,7 @@ extension RouterModel {
 
     /// The chains the effects window offers: the pairs', then the mix sources'.
     var editorPairs: [Int] {
-        chainPairs + mixSources.indices.map { sourceChain($0) } + mixChainIndices
+        chainPairs + mixSources.indices.map { sourceChain($0) } + mixChainIndices + chainPairs.map { postChain($0) }
     }
 
     /// A mix source's name: the application's, or the input's.

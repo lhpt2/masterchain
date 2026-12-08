@@ -189,9 +189,7 @@ struct EffectsEditorView: View {
             .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 64)
             .help("The output pairs' chains")
             // … the mixes' and sources' in a menu.
-            if !model.mixChainIndices.isEmpty || !model.mixSources.isEmpty {
-                chainMenu
-            }
+            chainMenu
         }
     }
 
@@ -214,6 +212,12 @@ struct EffectsEditorView: View {
                     }
                 }
             }
+            Section("Post-fader (after the outputs' volume)") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    let chain = model.postChain(pair)
+                    chainButton(chain, title: model.pairLabel(chain))
+                }
+            }
             // Everything else (what plays in no mix of its own): not one source – apart, last.
             if let others = model.mixSources.firstIndex(where: { $0.kind == .others }) {
                 Divider()
@@ -222,10 +226,10 @@ struct EffectsEditorView: View {
                     .help(Text(RouterModel.everythingElseHelp))
             }
         } label: {
-            Label("Mixes & sources", systemImage: "square.stack.3d.up")
+            Label("Mixes, sources & post-fader", systemImage: "square.stack.3d.up")
         }
         .fixedSize()
-        .help("Show a mix's effect chain or a mixer source's")
+        .help("Show a mix's effect chain, a mixer source's or an output's post-fader chain")
     }
 
     private func chainButton(_ chain: Int, title: String) -> some View {

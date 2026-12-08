@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Post-fader effects per output: a chain after the volume (a meter, say), opened with "Post"
+  under the output's fader; where the interface sets the level itself, it hears that level.
+  Shown at the bottom of the menu's effects.
 - Delay compensation: "Align" per interface (and per output, with delays per output) chooses
   which are aligned to the slowest; those left out keep their delay.
 - Combined interfaces: a clock priority list (Settings → Audio) – the first interface of it that

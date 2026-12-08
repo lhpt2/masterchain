@@ -33,14 +33,18 @@ extension RouterModel {
     /// then passes at full gain), MasterChain's gain elsewhere.
     func applyOutputGains() {
         var gains = Volume.channelGains(audioState.pairVolumes, channelCount: channelCount)
+        // The post-fader chains hear what the interface plays: at its level where it sets it.
+        var postGains = [Float](repeating: 1, count: gains.count)
         let places = outputPlaces()
         for output in gains.indices {
             guard let hardware = hardwareVolumeChannel(output, places: places) else { continue }
             let pair = output / 2
             let volume = pair < audioState.pairVolumes.count ? audioState.pairVolumes[pair] : nil
             HardwareVolume.set(hardware.id, channel: hardware.channel, level: volume?.level ?? 1, muted: volume?.muted ?? false)
+            postGains[output] = gains[output]
             gains[output] = 1
         }
         router.setChannelGains(gains)
+        router.setPostGains(postGains)
     }
 }

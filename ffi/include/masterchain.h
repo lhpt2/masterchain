@@ -155,6 +155,10 @@ void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count)
 /* Linear gain per output channel; channels without an entry play at 1. Live. */
 void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
 
+/* Per output channel: the linear gain its pair's post-fader chain hears it at (undone after
+ * it) – the level the interface sets itself, where it does; 1 without an entry. Live. */
+void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count);
+
 /* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
  * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
  * the chains) – a source in several mixes isn't run twice; each mix adds up its sources with
@@ -170,8 +174,11 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
  * MC_MAIN_MIX) runs on the whole stereo mix (what was captured and its own sources), before its
  * gain and balance. */
 #define MC_MIX_CHAIN_BASE 96
-/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's. */
-#define MC_CHAINS 113
+/* Output pair p's post-fader chain: index MC_POST_CHAIN_BASE + p; it runs after the pair's
+ * volume, on what goes out, heard at the pair's post gains (mc_engine_set_post_gains). */
+#define MC_POST_CHAIN_BASE 113
+/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's, the post-fader. */
+#define MC_CHAINS 177
 #define MC_MAX_APPS 32
 /* The stereo mix's own sources (applications in no input mix with settings of their own): a
  * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix

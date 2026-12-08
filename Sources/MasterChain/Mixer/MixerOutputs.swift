@@ -71,6 +71,7 @@ struct OutputStrip: View {
             } title: {
                 HStack(spacing: 2) {
                     PairColorDot(pair: pair)
+                    RecallSafeBadge(key: RouterModel.recallSafeKey(pair: pair))
                     Text(model.outputPairTitle(pair))
                         .help(Text("Outputs \(model.pairLabel(pair))"))
                 }
@@ -168,6 +169,7 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+        .contextMenu { RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair)) }
     }
 }
 

@@ -244,14 +244,17 @@ extension RouterModel {
     /// Takes the input mixer of a scene: its mixes and stereo mix, its sources' chains (fresh
     /// slots; the chains it doesn't have stay for sources added later). Returns the new slots.
     func applyMixer(_ mixer: MasterChainScene.Mixer) -> [EffectSlot] {
-        for source in mixSources {
+        // Recall Safe mixes stay as they are, with the chains they use.
+        let safeMixes = inputMixes.filter { isRecallSafe(mix: $0.id) }
+        let safeKeys = Set(safeMixes.flatMap(\.sources).map(\.chainKey)).union(safeMixes.map { Self.mixChainKey($0.id) })
+        for source in mixSources where !safeKeys.contains(source.chainKey) {
             for slot in sourceChainEntry(source.chainKey).effects {
                 forgetOpenWindow(slot.id)
             }
         }
         var chains = sourceChains
         var slots: [EffectSlot] = []
-        for saved in mixer.chains {
+        for saved in mixer.chains where !safeKeys.contains(saved.key) {
             let result = saved.chain.instantiate()
             if !result.newProfiles.isEmpty {
                 eqProfiles += result.newProfiles
@@ -262,10 +265,15 @@ extension RouterModel {
         }
         changeMixes {
             sourceChains = chains
-            inputMixes = Array(mixer.mixes.prefix(InputMix.maxMixes))
+            // The scene's mixes, the safe ones in their place (or added where the scene lacks them).
+            var mixes = mixer.mixes.map { mix in safeMixes.first { $0.id == mix.id } ?? mix }
+            for mix in safeMixes where !mixes.contains(where: { $0.id == mix.id }) {
+                mixes.append(mix)
+            }
+            inputMixes = Array(mixes.prefix(InputMix.maxMixes))
         }
         // The scene's sources' input gains (the others' stay).
-        let keys = Set(mixer.chains.map(\.key)).union(mixer.mixes.flatMap(\.sources).map(\.chainKey))
+        let keys = Set(mixer.chains.map(\.key)).union(mixer.mixes.flatMap(\.sources).map(\.chainKey)).subtracting(safeKeys)
         var all = sourceInputGains.filter { !keys.contains($0.key) }
         for (key, db) in mixer.inputGains where abs(db) >= 0.05 {
             all[key] = db
@@ -378,20 +386,30 @@ extension RouterModel {
         ensureRoutes()
         let count = pairCount
         if parts.contains(.outputs) {
+            // Recall Safe outputs keep their routing and volume.
+            let current = routes
             routes = (0 ..< channelCount).map { i in
-                i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
+                if isRecallSafe(pair: i / 2), i < current.count { return current[i] }
+                return i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
             }
-            pairVolumes = (0 ..< count).map { $0 < state.volumes.count ? state.volumes[$0] : PairVolume() }
+            pairVolumes = (0 ..< count).map {
+                isRecallSafe(pair: $0) ? volume(for: $0) : ($0 < state.volumes.count ? state.volumes[$0] : PairVolume())
+            }
         }
         // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
         var chains: [[EffectSlot]] = []
         if parts.contains(.chains) {
-            for pair in 0 ..< count {
+            for pair in 0 ..< count where !isRecallSafe(pair: pair) {
                 for slot in chain(for: pair) {
                     forgetOpenWindow(slot.id)
                 }
             }
             for pair in 0 ..< count {
+                // Recall Safe: its chain stays (running as it is).
+                if isRecallSafe(pair: pair) {
+                    chains.append(chain(for: pair))
+                    continue
+                }
                 guard pair < state.chains.count else { chains.append([]); continue }
                 let preset = state.chains[pair]
                 let result = preset.instantiate()
@@ -403,14 +421,19 @@ extension RouterModel {
                 loadedChains[String(pair)] = nil
             }
             pairEffects = chains
-            chainBypassed = (0 ..< count).map { $0 < state.chainBypassed.count && state.chainBypassed[$0] }
-            chainAutoGain = (0 ..< count).map { $0 < state.autoGain.count && state.autoGain[$0] }
+            chainBypassed = (0 ..< count).map { isRecallSafe(pair: $0) ? isChainBypassed($0) : ($0 < state.chainBypassed.count && state.chainBypassed[$0]) }
+            chainAutoGain = (0 ..< count).map { isRecallSafe(pair: $0) ? isAutoGainOn($0) : ($0 < state.autoGain.count && state.autoGain[$0]) }
         }
         if parts.contains(.colors) {
             audioState.colorCodePairs = state.colorCoding
             audioState.pairColors = state.pairColors
         }
+        // The one part that sets audio up anew: another capture. Said, so a gap isn't a surprise.
+        var restartNote: String?
         if parts.contains(.capture), let capture = state.capture {
+            if capture.uid != captureUID, audioState.isRunning {
+                restartNote = String(localized: "This scene captures from another device: audio was set up anew (a short gap).")
+            }
             captureUID = capture.uid
         }
         let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
@@ -448,7 +471,7 @@ extension RouterModel {
         }
         if parts.contains(.windows) {
             // The effects' windows where they were (Audio Units only once they're loaded).
-            for (pair, preset) in state.chains.prefix(chains.count).enumerated() {
+            for (pair, preset) in state.chains.prefix(chains.count).enumerated() where !isRecallSafe(pair: pair) {
                 for (saved, slot) in zip(preset.slots, chains[pair]) {
                     if let window = saved.window, canOpenWindow(slot.id) {
                         restorePluginWindow(slot.id, window)
@@ -485,6 +508,9 @@ extension RouterModel {
                                           + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0))
         {
             audioState.errorMessage = notice
+        }
+        if let restartNote {
+            audioState.errorMessage = [audioState.errorMessage, restartNote].compactMap(\.self).joined(separator: " ")
         }
         if let outputNote {
             audioState.errorMessage = [audioState.errorMessage, outputNote].compactMap(\.self).joined(separator: " ")

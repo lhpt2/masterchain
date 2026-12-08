@@ -82,6 +82,7 @@ struct MixStrip: View {
                     if let chain = model.mixChain(of: mix.id) {
                         PairColorDot(pair: chain)
                     }
+                    RecallSafeBadge(key: RouterModel.recallSafeKey(mix: mix.id))
                     MixNameField(mix: mix)
                 }
             }
@@ -157,6 +158,7 @@ struct MixStrip: View {
             MixRoleToggles(mix: mix.id)
             Divider()
             MixFaderTapMenu(mix: mix)
+            RecallSafeToggle(key: RouterModel.recallSafeKey(mix: mix.id))
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
                 .disabled(model.inputMixes.count <= 1)
@@ -377,6 +379,39 @@ struct MixFaderTapMenu: View {
                     if mix.postFaderOf == other.id { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
             }
+        }
+    }
+}
+
+/// Recall Safe: loading a scene leaves this output or mix as it is.
+struct RecallSafeToggle: View {
+    @Environment(RouterModel.self) private var model
+    let key: String
+
+    var body: some View {
+        let _ = model.mixerState.recallSafeVersion
+        let on = model.recallSafe.contains(key)
+        Button {
+            model.setRecallSafe(!on, key: key)
+        } label: {
+            if on { Label("Recall Safe", systemImage: "checkmark") } else { Text("Recall Safe") }
+        }
+        .help("Loading a scene leaves this as it is")
+    }
+}
+
+/// A lock in a strip's header while it is Recall Safe.
+struct RecallSafeBadge: View {
+    @Environment(RouterModel.self) private var model
+    let key: String
+
+    var body: some View {
+        let _ = model.mixerState.recallSafeVersion
+        if model.recallSafe.contains(key) {
+            Image(systemName: "lock.fill")
+                .font(.caption2)
+                .foregroundStyle(.orange)
+                .help("Recall Safe: loading a scene leaves this as it is")
         }
     }
 }

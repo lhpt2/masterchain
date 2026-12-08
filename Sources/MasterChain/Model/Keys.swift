@@ -19,6 +19,8 @@ enum Keys {
     static let virtualOutputVolume = "virtualOutputVolume"
     /// Applications muted while audio (re)starts (on by default).
     static let silenceWhileStarting = "silenceWhileStarting"
+    /// Outputs ("out:<pair>") and mixes ("mix:<ID>") a scene leaves as they are (Recall Safe).
+    static let recallSafe = "recallSafe"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     static let currentSceneDigest = "currentSceneDigest"
     static let auInterfaceScaling = "auInterfaceScaling"

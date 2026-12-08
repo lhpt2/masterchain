@@ -285,6 +285,9 @@ final class MixerState {
         UserDefaults.standard.string(forKey: Keys.dockedMixID).flatMap(UUID.init)
     }
 
+    /// Counts Recall Safe changes (so the strips that show it redraw).
+    var recallSafeVersion = 0
+
     /// The sources' meters with their RMS level and loudness (Settings → Mixer).
     var sourceMeterDetail: Bool = Stored.bool(Keys.sourceMeterDetail, false) {
         didSet { UserDefaults.standard.set(sourceMeterDetail, forKey: Keys.sourceMeterDetail) }

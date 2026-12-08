@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Recall Safe for outputs and mixes (their context menu; a lock in the strip's header): loading
+  a scene leaves them as they are – an output's routing, volume and chain, a mix with its
+  sources, levels and chains. A scene that captures from another device says that audio was set
+  up anew.
 - Pre/post-fader per mix (a mix's context menu, "Sources"): pre-fader, its sources play at
   their own levels only (a monitor mix); post-fader of another mix (the FOH one), they also
   follow their faders and mutes there.

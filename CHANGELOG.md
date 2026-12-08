@@ -9,7 +9,7 @@ MasterChain for macOS comes in four editions built from the same code (see
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 3.1 – 2026-12-01
 
 - Mac: **CLAP effects in the main line** (Full edition; from `feature-clap`, on clack-host):
   the browser, chains, parameters, state and latency, their interfaces in their own windows, the
@@ -18,6 +18,13 @@ version uses too.
   its Audio Unit and CLAP formats with its state or its parameters by name. In the files their
   values are a list with names and their state a file in `plugin-states`; backups for a Mac
   take the `.clap` bundles along.
+## 3.0 – 2026-12-01
+
+**Breaking changes.** MasterChain's files are CSON in new formats: `settings.cson` grouped by
+subject (`version: 2`), then settings, current state and UI state in three files (`version: 3`).
+Files of 2.x are neither read nor changed; `masterchain-convert mac-settings` converts them and
+the scenes (keeping copies of the old files).
+
 - Linux reads the chains the Mac writes readable (JSFX sliders and CLAP values as lists, states
   in `plugin-states`): scenes stay shared between the systems (`core/src/readable.rs`).
 - Mac: settings and state in three files – `settings.cson` (how MasterChain behaves),
@@ -25,7 +32,7 @@ version uses too.
   `ui-state.cson` (windows, tabs, markers); `version: 3`. Chains in `current.cson` and in scenes
   are readable: JSFX sliders as `params` (number, name, value; they count over the plugin's saved
   state), plugins' opaque states as files in `plugin-states` (Audio Units as `.aupreset`).
-  **Breaking:** `Tools/convert-mac-settings.sh` converts the files of earlier versions and the
+  **Breaking:** `masterchain-convert mac-settings` converts the files of earlier versions and the
   scenes.
 - Mac: Audio Units' changed parameters by name in current.cson and scenes (`params`, beside the
   state file); they count over the state, as a JSFX's sliders do. Windows and the overview are in
@@ -41,14 +48,14 @@ version uses too.
   (routing, `outputs` with `volume_db`, chains, scenes), MasterChain's bookkeeping under `state`,
   what isn't declared yet under `other`. Scenes' settings are grouped the same way. **Breaking:**
   a file of the earlier format is neither read nor changed (MasterChain says so at launch);
-  `Tools/convert-mac-settings.sh` converts it and the scenes, keeping copies of the old files.
+  `masterchain-convert mac-settings` converts it and the scenes, keeping copies of the old files.
   Where each setting goes is declared next to its state class.
 - One file for the whole state, and scenes that hold it: a scene's new part *All other
   settings* is everything of the settings file no other part holds (rules, audio, remote
   control, plugin folders, language …), so a scene with all parts is MasterChain's whole state;
   loading it offers to restart for the settings read at launch. Linux: settings and current setup
   are one file too (`settings.cson`, a scene with the settings under `allSettings`);
-  `Tools/merge-linux-settings.sh` merges the two files of earlier versions. A scene from the
+  `masterchain-convert linux-settings` merges the two files of earlier versions. A scene from the
   other system changes only the settings this one knows. The app's language is in the settings
   file now too.
 - MasterChain's files are CSON – readable, editable by hand; comments and layout stay when
@@ -59,6 +66,8 @@ version uses too.
   (`.mcscene`, the settings export too) on the Mac and on Linux, the learned MIDI controls
   (`MIDI controls.cson`). Written by the Rust foundation; the Mac's values cross to it as JSON.
   JSON scenes of earlier versions still load. Files for REAPER stay in REAPER's formats.
+## 2.1 – 2026-11-28
+
 - Remote control (Settings → Remote control), one command set from the Rust foundation:
   - **OSC** with REAPER's addresses and pattern files (`.ReaperOSC`, read as REAPER reads them):
     layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are. Tracks are
@@ -98,8 +107,8 @@ version uses too.
     along; templates made in REAPER work too (folders → mixes, tracks with an audio input →
     input sources).
   - Files of earlier versions are translated by scripts, not by the apps:
-    `Tools/convert-msfxchains.sh` (`.msfxchain` → `.RfxChain` in `FXChains`) and
-    `Tools/convert-rpl-presets.sh` (your presets' `.rpl` → REAPER preset files). Launch and rule
+    `masterchain-convert chains` (`.msfxchain` → `.RfxChain` in `FXChains`) and
+    `masterchain-convert presets` (your presets' `.rpl` → REAPER preset files). Launch and rule
     settings that named an `.msfxchain` need choosing again.
   - All of it read and written by the Rust foundation, the same on Linux.
 

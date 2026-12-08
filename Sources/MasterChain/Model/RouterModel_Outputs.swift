@@ -71,6 +71,12 @@ extension RouterModel {
         outputPairName(pair).map { "\(Volume.pairLabel(pair: pair, channelCount: channelCount)) \($0)" }
     }
 
+    /// A chain's label as shown: an output pair with its numbers and name ("3/4 Monitor"), any
+    /// other chain (a mix, a source, a post-fader chain) by its own label.
+    func entityLabel(_ index: Int) -> String {
+        index < pairCount ? numberedPairLabel(index) : pairLabel(index)
+    }
+
     /// An output pair's numbers, with its name after them where it has one ("3/4 Monitor").
     func numberedPairLabel(_ pair: Int) -> String {
         numberedPairName(pair) ?? Volume.pairLabel(pair: pair, channelCount: channelCount)

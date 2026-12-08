@@ -96,7 +96,7 @@ struct ContentView: View {
                     } label: {
                         HStack {
                             Image(systemName: "rectangle.split.3x1")
-                            Text("Chain \(model.pairLabel(pair))")
+                            Text("Chain \(model.entityLabel(pair))")
                             Spacer()
                             Image(systemName: "arrow.up.right")
                                 .foregroundStyle(.secondary)
@@ -128,7 +128,7 @@ struct ContentView: View {
 
                             Text(
                                 model.mixChain(of: mix.id).map {
-                                    model.pairLabel($0)
+                                    model.entityLabel($0)
                                 } ?? mix.name,
                             )
 

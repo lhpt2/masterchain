@@ -91,7 +91,7 @@ struct PairColorDot: View {
         }
         .buttonStyle(.plain)
         .help(model.audioState.colorCodePairs
-            ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+            ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.entityLabel(pair))") : Text("Color of the outputs \(model.entityLabel(pair))"))
             : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
@@ -108,7 +108,7 @@ private struct PairColorPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.entityLabel(pair))") : Text("Color of the outputs \(model.entityLabel(pair))"))
                 .font(.headline)
             Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
                 .toggleStyle(.checkbox)
@@ -181,13 +181,15 @@ struct PluginPairBadge: View {
                 if let color = model.pairColor(pair) {
                     Circle().fill(color).frame(width: 9, height: 9)
                 }
-                Text(model.pairLabel(pair))
+                Text(model.entityLabel(pair))
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
-            .help(Text("Outputs \(model.pairLabel(pair))"))
+            .help(Text("Outputs \(model.entityLabel(pair))"))
         }
     }
 }

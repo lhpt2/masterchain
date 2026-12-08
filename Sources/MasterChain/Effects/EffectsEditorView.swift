@@ -184,12 +184,12 @@ struct EffectsEditorView: View {
             // The outputs at one click (marked while one of them is shown) …
             Picker("Outputs", selection: $selection.pair) {
                 ForEach(model.chainPairs, id: \.self) { pair in
-                    Text(model.pairLabel(pair)).tag(pair)
+                    Text(model.entityLabel(pair)).tag(pair)
                         .help(Text(model.outputPairTitle(pair)))
                 }
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 64)
+            .frame(maxWidth: CGFloat(max(model.chainPairs.count, 1)) * 110)
             .help("The output pairs' chains")
             // … the mixes' and sources' in a menu.
             chainMenu
@@ -202,7 +202,7 @@ struct EffectsEditorView: View {
             if !model.mixChainIndices.isEmpty {
                 Section("Mixes (on the sum of their sources)") {
                     ForEach(model.mixChainIndices, id: \.self) { index in
-                        chainButton(index, title: model.pairLabel(index))
+                        chainButton(index, title: model.entityLabel(index))
                     }
                 }
             }
@@ -211,21 +211,21 @@ struct EffectsEditorView: View {
                 Section("Mixer sources") {
                     ForEach(sources, id: \.self) { index in
                         let chain = model.sourceChain(index)
-                        chainButton(chain, title: model.pairLabel(chain))
+                        chainButton(chain, title: model.entityLabel(chain))
                     }
                 }
             }
             Section("Post-fader (after the outputs' volume)") {
                 ForEach(model.chainPairs, id: \.self) { pair in
                     let chain = model.postChain(pair)
-                    chainButton(chain, title: model.pairLabel(chain))
+                    chainButton(chain, title: model.entityLabel(chain))
                 }
             }
             // Everything else (what plays in no mix of its own): not one source – apart, last.
             if let others = model.mixSources.firstIndex(where: { $0.kind == .others }) {
                 Divider()
                 let chain = model.sourceChain(others)
-                chainButton(chain, title: model.pairLabel(chain))
+                chainButton(chain, title: model.entityLabel(chain))
                     .help(Text(RouterModel.everythingElseHelp))
             }
         } label: {
@@ -265,7 +265,7 @@ struct EffectsEditorView: View {
 
     private var chainTitle: String {
         if model.sourceIndex(ofChain: selection.pair) != nil || model.mix(ofChain: selection.pair) != nil {
-            return model.pairLabel(selection.pair)
+            return model.entityLabel(selection.pair)
         }
         return model.outputPairTitle(selection.pair)
     }

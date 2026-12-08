@@ -73,7 +73,7 @@ struct OutputStrip: View {
                     PairColorDot(pair: pair)
                     RecallSafeBadge(key: RouterModel.recallSafeKey(pair: pair))
                     Text(model.outputPairTitle(pair))
-                        .help(Text("Outputs \(model.pairLabel(pair))"))
+                        .help(Text("Outputs \(model.entityLabel(pair))"))
                 }
             }
             // What it plays, right below its name (like the stereo mix's capture menu).

@@ -148,9 +148,12 @@ struct EffectsSummaryView: View {
                 model.showEffectsEditor(pair: pair)
             } label: {
                 HStack {
-                    Text(model.pair(ofPostChain: pair).map { Volume.pairLabel(pair: $0, channelCount: model.channelCount) } ?? model.pairLabel(pair))
+                    Text(model.entityLabel(pair))
                         .monospacedDigit()
-                        .frame(width: 40, alignment: .leading)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 140, alignment: .leading)
+                        .help(model.entityLabel(pair))
                     Text(model.chainTitle(for: pair))
                         .lineLimit(1)
                         .truncationMode(.tail)

@@ -69,7 +69,7 @@ struct HealthStatusLine: View {
     private var latencyHelp: Text {
         let lines = (0 ..< model.pairCount).compactMap { pair -> String? in
             guard let ms = model.outputLatencyMS(pair) else { return nil }
-            return String(format: "%@: ≈ %.1f ms", model.pairLabel(pair), ms)
+            return String(format: "%@: ≈ %.1f ms", model.entityLabel(pair), ms)
         }
         let head = String(localized: "Buffer: frames, sample rate, its time. Latency through MasterChain to each output (in, two buffers, plugins, the interface's output):")
         return Text(verbatim: ([head] + lines).joined(separator: "\n"))

@@ -28,7 +28,7 @@ struct PairVolumeControls: View {
             ), in: 0 ... 1)
                 .controlSize(.small)
                 .disabled(volume.muted)
-                .accessibilityLabel(Text(String(localized: "Outputs \(model.pairLabel(pair))")))
+                .accessibilityLabel(Text(String(localized: "Outputs \(model.entityLabel(pair))")))
 
             Text("\(Int((volume.level * 100).rounded()))%")
                 .font(.caption.monospacedDigit())
@@ -290,10 +290,13 @@ struct RoutingView: View {
             }
         } else {
             HStack(spacing: 0) {
-                Text(model.pairLabel(pair))
+                Text(model.entityLabel(pair))
                     .font(.callout.weight(.semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .frame(width: Self.labelWidth, alignment: .leading)
+                    .help(model.entityLabel(pair))
                 ForEach(0 ..< mixCount, id: \.self) { index in
                     mixOnPairCell(index, pair: pair)
                 }
@@ -323,7 +326,7 @@ struct RoutingView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(on ? Text("\(name) plays on \(model.pairLabel(pair)) – click: off") : Text("Play \(name) on \(model.pairLabel(pair))"))
+        .help(on ? Text("\(name) plays on \(model.entityLabel(pair)) – click: off") : Text("Play \(name) on \(model.entityLabel(pair))"))
         .accessibilityLabel(Text(name))
         .accessibilityValue(on ? Text("On") : Text("Off"))
     }

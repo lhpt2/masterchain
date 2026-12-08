@@ -118,7 +118,7 @@ struct EffectTransferMenus: View {
         list += mixes
         // The outputs' post-fader chains (after their volume).
         list.append((-3, ""))
-        list += model.chainPairs.map { (model.postChain($0), model.pairLabel(model.postChain($0))) }
+        list += model.chainPairs.map { (model.postChain($0), model.entityLabel(model.postChain($0))) }
         return list
     }
 }

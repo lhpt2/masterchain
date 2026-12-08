@@ -397,7 +397,7 @@ private struct MixNode: View {
             Button("Input mixer…") { model.showMixer() }
             Divider()
             ForEach(outputs, id: \.self) { pair in
-                Button(String(localized: "Off outputs \(model.pairLabel(pair))")) { setOutput(pair, false) }
+                Button(String(localized: "Off outputs \(model.entityLabel(pair))")) { setOutput(pair, false) }
             }
             Divider()
             Button("Rename…") { renameMix() }

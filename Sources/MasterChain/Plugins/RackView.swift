@@ -74,10 +74,10 @@ final class RackWindowController: NSObject, NSWindowDelegate {
     private func updateTitle() {
         guard let model else { return }
         let title: String = if let sourceChain {
-            model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "View – \(model.pairLabel($0))") }
+            model.chainIndex(ofSourceChain: sourceChain).map { String(localized: "View – \(model.entityLabel($0))") }
                 ?? String(localized: "View")
         } else if let pair {
-            String(localized: "View – \(model.pairLabel(pair))")
+            String(localized: "View – \(model.entityLabel(pair))")
         } else {
             String(localized: "MasterChain View")
         }

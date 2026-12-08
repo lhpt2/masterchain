@@ -390,13 +390,15 @@ struct OutputMatrix: View {
                         if let color = model.pairColor(pair) {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
-                        Text(model.pairLabel(pair)).font(.caption2.weight(.semibold)).monospacedDigit()
+                        Text(model.entityLabel(pair)).font(.caption2.weight(.semibold)).monospacedDigit()
+                            .lineLimit(1).truncationMode(.tail)
+                            .help(model.entityLabel(pair))
                         if 2 * pair + 1 < channelCount {
                             Button { model.swapChannels(ofPair: pair) } label: {
                                 Image(systemName: "arrow.left.arrow.right").font(.system(size: 8, weight: .semibold))
                             }
                             .buttonStyle(.borderless)
-                            .help(Text("Swap left and right of \(model.pairLabel(pair))"))
+                            .help(Text("Swap left and right of \(model.entityLabel(pair))"))
                         }
                     }
                     .frame(width: width)

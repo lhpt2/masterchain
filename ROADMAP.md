@@ -65,16 +65,12 @@
 
 ## Both
 
-- **Rust as the only source of the file formats: what's left** – chain files (`.RfxChain`),
-  presets (REAPER's `.ini` and `.rpl`), the mixes as tracks and every CSON file are read and
-  written by the Rust foundation; the Swift side keeps the values (crossing as JSON). Open: a
-  scene's structure is still defined twice (`MasterChainScene` in Swift, `scene.rs` in Rust,
-  with the Mac's parts kept as opaque values there) – one definition in Rust, Swift decoding what
-  it hands over. The fixtures in `Tests/Fixtures` keep both sides honest until then (the
-  readable chains are Rust's alone now).
-- **CLAP interfaces on the Mac – what's left** – plugins that draw with the GPU may not follow
-  the scaling of fixed-size interfaces; one place at a time (CLAP gives a plugin instance one
-  interface).
+- **File formats** – read and written by the Rust foundation; the Swift side keeps the values
+  (crossing as JSON). A scene's structure stays in both (`MasterChainScene`, `scene.rs` with the
+  Mac's parts as opaque values): one definition in Rust would not spare the Swift type. The
+  fixtures in `Tests/Fixtures` keep both sides in step.
+- **CLAP interfaces on the Mac – to check** – fixed-size plugins that draw with the GPU (Metal):
+  whether they follow the scaling. One interface per plugin is CLAP's rule ("Show it here").
 
 ## Linux app
 

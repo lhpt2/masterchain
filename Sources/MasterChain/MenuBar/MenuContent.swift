@@ -176,7 +176,7 @@ struct ContentView: View {
                 showSettingsPopover = false
                 model.showRules()
             } label: {
-                Label("Rules for applications…", systemImage: "app.badge")
+                Label("Rules/Defaults…", systemImage: "app.badge")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }

@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Settings: the Rules category is called Rules/Defaults (found by “defaults” too).
+- Settings, the menu bar's setup menu, the mixer's … menu and the overview: “Rules/Defaults” (found by “defaults” in the settings too).
 
 - Rules: one place for the defaults, “Defaults for new …”: new applications (the mixes they go to, their chain, where they are captured), new mixes (chain), new outputs (chains, limiter, menu bar). The other places (matrix, mixer, settings) stay and set the same.
 

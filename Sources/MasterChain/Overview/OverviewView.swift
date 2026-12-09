@@ -325,7 +325,7 @@ struct OverviewWindowsMenu: View {
             Divider()
             Button("Routing matrix") { open { model.showRoutingMatrix() } }
             Button("Audio graph") { open { model.showGraph() } }
-            Button("Rules for applications") { open { model.showRules() } }
+            Button("Rules/Defaults") { open { model.showRules() } }
             Divider()
             Button("Settings…") { open { model.showSettings() } }
         } label: {

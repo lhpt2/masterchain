@@ -302,7 +302,7 @@ struct InputMixerView: View {
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
                     Button("Graph…") { model.showGraph() }
-                    Button("Rules for applications…") { model.showRules() }
+                    Button("Rules/Defaults…") { model.showRules() }
                     Divider()
                     // The mixes as REAPER tracks, and back.
                     Menu("REAPER") {

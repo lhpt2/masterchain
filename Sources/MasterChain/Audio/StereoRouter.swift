@@ -242,11 +242,7 @@ final class StereoRouter {
         if retapped > 0 {
             layoutTaps()
             Log.audio.note("%ld taps of %@ took the device made anew (live)", retapped, uid)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, isRunning else { return }
-                layoutTaps()
-                verifyTapLayout()
-            }
+            relayoutTapsSoon()
         }
         return true
     }
@@ -525,11 +521,7 @@ final class StereoRouter {
                         isSettingUp = false
                         isRunning = true
                         // The taps' channels arrive once audio runs: check them a moment later.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                            guard let self, isRunning else { return }
-                            layoutTaps()
-                            verifyTapLayout()
-                        }
+                        relayoutTapsSoon()
                         observeFormatChanges(outputDeviceUID: outputDeviceUID)
                         followMasterChainDevicePlayers()
                         let took = Date().timeIntervalSince(began)

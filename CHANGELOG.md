@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: the four places that laid the taps out again a moment later share `relayoutTapsSoon`.
 - Code: the Audio Unit part of `RouterModel_Plugins` is a file of its own (`RouterModel_AudioUnits`).
 - Code: `RouterModel_Mixer` split: the mixes' routing, order, new applications and defaults (`RouterModel_MixRouting`), gain stages (`RouterModel_GainStages`).
 - Code: application rules (`AppRule`: which are left out, which mix an application joins) are in MasterChainCore, with tests.

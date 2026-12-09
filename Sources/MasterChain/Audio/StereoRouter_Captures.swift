@@ -149,11 +149,7 @@ extension StereoRouter {
                        added.count, retargeted.count, targets.count, removed.count,
                        added.isEmpty && removed.isEmpty ? "unchanged" : "changed")
         if !added.isEmpty || !removed.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, isRunning else { return }
-                layoutTaps()
-                verifyTapLayout()
-            }
+            relayoutTapsSoon()
         }
         return true
     }

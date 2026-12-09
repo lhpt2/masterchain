@@ -243,11 +243,7 @@ extension StereoRouter {
         }
         layoutTaps()
         Log.audio.note("%ld dormant taps for applications started meanwhile", made.count)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, isRunning else { return }
-            layoutTaps()
-            verifyTapLayout()
-        }
+        relayoutTapsSoon()
     }
 
     /// A capture's tap: an application's processes, or whatever plays to a device (muted there:
@@ -286,6 +282,16 @@ extension StereoRouter {
         // A device's stream may have more channels than two (its first two are left/right).
         let channels = id == kAudioObjectUnknown ? 0 : (CA.tapChannelCount(id) ?? 2)
         return (id: id, uuid: uuid, processes: id == kAudioObjectUnknown ? [] : objects, channels: channels)
+    }
+
+    /// The taps laid out once more a moment later, and checked: their channels arrive only once
+    /// audio runs (after a start, or taps added or made anew).
+    func relayoutTapsSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, isRunning else { return }
+            layoutTaps()
+            verifyTapLayout()
+        }
     }
 
     /// Where each capture's channels are among the taps' (in the aggregate's tap list, after

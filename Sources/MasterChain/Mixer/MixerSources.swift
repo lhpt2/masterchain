@@ -85,6 +85,7 @@ struct SourceStrip: View {
                 .midiLearnable(.source(source.id, mix: mix.id), .volume)
                 SourceMeters(mixID: mix.id, source: source)
             }
+            .meterScale(MixSource.gainRange, retro: false)
 
             OutgoingLevelText(meterKey: "source-\(mix.id)-\(source.chainKey)", fader: source.gainDB, gains: source.channelGains)
                 .help(Text(verbatim: model.gainStages(of: source, in: mix)))

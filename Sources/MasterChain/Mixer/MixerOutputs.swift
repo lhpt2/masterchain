@@ -142,10 +142,12 @@ struct OutputStrip: View {
                                 LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                             }
                         }
+                        .meterTopExtra(14)
                     }
                 }
                 .frame(minHeight: 120)
             }
+            .meterScale(Self.range, retro: true)
 
             LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB, meterKey: "out-\(pair)") { model.router.pairLoudness(pair) }
 

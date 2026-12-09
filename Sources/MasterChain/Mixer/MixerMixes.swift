@@ -144,6 +144,7 @@ struct MixStrip: View {
                 .midiLearnable(.mix(mix.id), .volume)
                 MixMeters(index: index)
             }
+            .meterScale(InputMix.volumeRange, retro: true)
 
             LevelAndLoudness(db: mix.volumeDB, meterKey: "mix-\(index)") { model.router.mixLoudness(index) }
                 .help(Text(verbatim: model.gainStages(of: mix)))

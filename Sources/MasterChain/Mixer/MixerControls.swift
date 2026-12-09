@@ -117,7 +117,11 @@ struct VerticalFader: View {
     private let trackWidth: CGFloat = 26
 
     private var thumbHeight: CGFloat {
-        retroAccent == nil ? 14 : 42
+        Self.thumbHeight(retro: retroAccent != nil)
+    }
+
+    static func thumbHeight(retro: Bool) -> CGFloat {
+        retro ? 42 : 14
     }
 
     /// How far around the knob a grab still counts.
@@ -557,7 +561,7 @@ struct PeakReadout: View {
             .font(.system(size: 9, weight: .semibold).monospacedDigit())
             .foregroundStyle(clipped ? Color.white : Color.secondary)
             .padding(.horizontal, 3)
-            .frame(minWidth: 26)
+            .frame(minWidth: 26, minHeight: 12, maxHeight: 12)
             .background(Capsule().fill(clipped ? Color.red : Color.secondary.opacity(0.15)))
             .contentShape(Capsule())
             .onTapGesture {
@@ -603,6 +607,7 @@ struct MixMeters: View {
                         LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                     }
                 }
+                .meterTopExtra(14)
             }
         }
         .frame(minHeight: 120)

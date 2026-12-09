@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Meters in the channel strips (mixer, effects window) on their fader's dB scale: a level sits at
+  the fader's mark for that value.
 - Mixer (… menu): "Show idle sources" – off, applications in a mix that play nothing are hidden
   until they play (as "Show idle MasterChain devices" does for the devices).
 - Mixer: "Show unassigned sources" next to the MasterChain devices (while applications playing or

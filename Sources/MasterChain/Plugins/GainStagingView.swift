@@ -205,10 +205,54 @@ struct AutoGainToggle: View {
     }
 }
 
-/// Vertical meter from -60 to +6 dBFS (bottom to top); red from 0 dB. The peak, with a peak
+/// The scale of the fader beside a meter: the meter shows levels where the fader's scale has
+/// them (same curve, range and height). `inset`: from the fader's ends to its -∞ and top marks;
+/// `topExtra`: how far the meter's top is below the fader's (a peak readout above it).
+struct MeterScale {
+    var range: ClosedRange<Double>
+    var inset: CGFloat
+    var topExtra: CGFloat = 0
+
+    /// Height of a level (linear) in a meter this high; 0 at the bottom of the range.
+    func height(_ level: Float, in meterHeight: CGFloat) -> CGFloat {
+        guard level > 0 else { return 0 }
+        let db = 20 * log10(Double(level))
+        guard db > range.lowerBound else { return 0 }
+        let travel = max(meterHeight + topExtra - 2 * inset, 1)
+        return min(meterHeight, inset + travel * VerticalFader.position(db, range: range))
+    }
+}
+
+private struct MeterScaleKey: EnvironmentKey {
+    static let defaultValue: MeterScale? = nil
+}
+
+extension EnvironmentValues {
+    /// Set around a fader and its meters: the meters follow the fader's scale.
+    var meterScale: MeterScale? {
+        get { self[MeterScaleKey.self] }
+        set { self[MeterScaleKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The meters in here follow this fader's scale.
+    func meterScale(_ range: ClosedRange<Double>, retro: Bool) -> some View {
+        environment(\.meterScale, MeterScale(range: range, inset: VerticalFader.thumbHeight(retro: retro) / 2))
+    }
+
+    /// The meters in here start this far below the fader's top (a readout above them).
+    func meterTopExtra(_ extra: CGFloat) -> some View {
+        transformEnvironment(\.meterScale) { $0?.topExtra = extra }
+    }
+}
+
+/// Vertical meter from -60 to +6 dBFS (bottom to top), or on the fader's scale beside it
+/// (`meterScale`); red from 0 dB. The peak, with a peak
 /// hold (the highest peak held for a moment, then falling; red when it reached 0 dB) and, where
 /// given, the RMS level as the solid bar (the peak lighter above it).
 struct VerticalLevelMeter: View {
+    @Environment(\.meterScale) private var scale
     let level: Float
     var width: CGFloat = 8
     /// The RMS level (linear); nil: the peak alone.
@@ -224,8 +268,13 @@ struct VerticalLevelMeter: View {
         return hold * Float(pow(10, -min(falling, 5)))
     }
 
-    private var gradient: some View {
-        let zero = LevelMeter.meterPosition(1)
+    /// A level's height in a meter this high.
+    private func y(_ level: Float, _ height: CGFloat) -> CGFloat {
+        scale?.height(level, in: height) ?? height * LevelMeter.meterPosition(level)
+    }
+
+    private func gradient(_ height: CGFloat) -> some View {
+        let zero = height > 0 ? y(1, height) / height : 0
         return Capsule().fill(LinearGradient(stops: [
             .init(color: .green, location: 0),
             .init(color: .green, location: 0.7),
@@ -237,18 +286,18 @@ struct VerticalLevelMeter: View {
     var body: some View {
         GeometryReader { geo in
             let height = geo.size.height
-            let zero = LevelMeter.meterPosition(1)
+            let zero = height > 0 ? y(1, height) / height : 0
             let peakHold = held(at: Date())
             ZStack(alignment: .bottom) {
                 Capsule().fill(Color.secondary.opacity(0.2))
-                gradient
+                gradient(height)
                     .opacity(rms == nil ? 1 : 0.4)
                     .mask(alignment: .bottom) {
-                        Rectangle().frame(height: height * LevelMeter.meterPosition(level))
+                        Rectangle().frame(height: y(level, height))
                     }
                 if let rms {
-                    gradient.mask(alignment: .bottom) {
-                        Rectangle().frame(height: height * LevelMeter.meterPosition(rms))
+                    gradient(height).mask(alignment: .bottom) {
+                        Rectangle().frame(height: y(rms, height))
                     }
                 }
                 // 0 dB mark.
@@ -257,11 +306,11 @@ struct VerticalLevelMeter: View {
                     .frame(height: 1)
                     .offset(y: -height * zero)
                 // The peak hold.
-                if LevelMeter.meterPosition(peakHold) > 0 {
+                if y(peakHold, height) > 0 {
                     Rectangle()
                         .fill(peakHold >= 1 ? Color.red : Color.primary.opacity(0.85))
                         .frame(height: 2)
-                        .offset(y: 1 - height * LevelMeter.meterPosition(peakHold))
+                        .offset(y: 1 - y(peakHold, height))
                 }
             }
         }
@@ -281,12 +330,17 @@ struct VerticalLevelMeter: View {
 /// The loudness (EBU R 128) on the meters' scale: the momentary loudness (400 ms) as the bar, the
 /// short-term one (3 s) as the line.
 struct LoudnessMeter: View {
+    @Environment(\.meterScale) private var scale
     let momentary: Float?
     let shortTerm: Float?
     var width: CGFloat = 5
 
     static func position(_ lufs: Float) -> Double {
         LevelMeter.meterPosition(pow(10, lufs / 20))
+    }
+
+    private func y(_ lufs: Float, _ height: CGFloat) -> CGFloat {
+        scale?.height(pow(10, lufs / 20), in: height) ?? height * Self.position(lufs)
     }
 
     var body: some View {
@@ -297,13 +351,13 @@ struct LoudnessMeter: View {
                 if let momentary {
                     Capsule()
                         .fill(Color.cyan.opacity(0.85))
-                        .frame(height: height * Self.position(momentary))
+                        .frame(height: y(momentary, height))
                 }
                 if let shortTerm {
                     Rectangle()
                         .fill(Color.primary.opacity(0.9))
                         .frame(height: 2)
-                        .offset(y: 1 - height * Self.position(shortTerm))
+                        .offset(y: 1 - y(shortTerm, height))
                 }
             }
         }

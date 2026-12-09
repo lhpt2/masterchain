@@ -113,9 +113,11 @@ struct ChainEntityFader: View {
                                 LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                             }
                         }
+                        .meterTopExtra(14)
                     }
                 }
             }
+            .meterScale(Self.outputRange, retro: true)
         } else if let mix = model.mix(ofChain: chain), let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
             // As in the mixer's mix strip: pan, mute, solo.
             PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
@@ -139,6 +141,7 @@ struct ChainEntityFader: View {
                 }
                 MixMeters(index: index)
             }
+            .meterScale(InputMix.volumeRange, retro: true)
         } else if let source = model.sourceIndex(ofChain: chain) {
             let key = model.mixSources[source].chainKey
             let db = model.sourceInputGain(key)
@@ -179,6 +182,7 @@ struct ChainEntityFader: View {
                     SourceMeters(mixID: mix.id, source: entry)
                 }
             }
+            .meterScale(RouterModel.sourceInputGainRange, retro: false)
         }
     }
 

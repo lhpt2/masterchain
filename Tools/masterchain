@@ -1,0 +1,66 @@
+#!/bin/bash
+# Command-line control for MasterChain (sends masterchain:// commands to the running app).
+#
+#   masterchain scene <name>                 load a scene
+#   masterchain chain <output> <name> [--append]
+#                                            load a saved chain on an output pair ("3/4" or "3")
+#   masterchain bypass <output> [on|off]     bypass a pair's chain (without on/off: toggle)
+#   masterchain effects [show|hide|toggle] [output]
+#                                            effects window (with an output: that pair)
+#   masterchain rack [show|hide|toggle] [output]
+#                                            rack window of a pair's chain (without an output: 1/2)
+#   masterchain menu [show|hide|toggle]      the menu bar menu
+#   masterchain start | stop | toggle        audio on/off
+#   masterchain restart-audio                set audio up anew
+#   masterchain quit                         quit MasterChain
+#   masterchain restart                      quit MasterChain and launch it again
+#   masterchain list scenes | chains         list saved scenes or chains
+set -euo pipefail
+
+SUPPORT="$HOME/Library/Application Support/MasterChain"
+
+usage() { sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+enc() { printf '%s' "$1" | perl -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord($1))/ge'; }
+send() { open -g "masterchain://$1"; }   # -g: MasterChain stays in the background
+
+[ $# -ge 1 ] || usage 1
+case "$1" in
+    scene|state)
+        [ $# -ge 2 ] || usage 1
+        send "scene?name=$(enc "$2")" ;;
+    chain)
+        [ $# -ge 3 ] || usage 1
+        extra=""; [ "${4:-}" = "--append" ] && extra="&append=1"
+        send "chain?output=$(enc "$2")&name=$(enc "$3")$extra" ;;
+    bypass)
+        [ $# -ge 2 ] || usage 1
+        on=""
+        case "${3:-}" in on) on="&on=1" ;; off) on="&on=0" ;; "") ;; *) usage 1 ;; esac
+        send "bypass?output=$(enc "$2")$on" ;;
+    menu)
+        action="toggle"
+        case "${2:-}" in show|hide|toggle) action="$2" ;; "") ;; *) usage 1 ;; esac
+        send "menu?action=$action" ;;
+    effects|rack)
+        what="$1"; shift
+        action="toggle"
+        case "${1:-}" in show|hide|toggle) action="$1"; shift ;; esac
+        output=""; [ -n "${1:-}" ] && output="&output=$(enc "$1")"
+        send "$what?action=$action$output" ;;
+    start|stop|toggle|restart-audio|quit)
+        send "$1" ;;
+    restart)
+        send quit
+        # Until it has quit (at most 10 s), then launch it again in the background.
+        for _ in $(seq 1 50); do pgrep -xq MasterChain || break; sleep 0.2; done
+        open -g -a MasterChain ;;
+    list)
+        case "${2:-}" in
+            scenes) find "$SUPPORT/scenes" "$SUPPORT/Scenes" "$SUPPORT/States" -maxdepth 1 \( -name '*.mcscene' -o -name '*.mcstate' \) 2>/dev/null \
+                        | sed 's#.*/##; s/\.mc[a-z]*$//' | sort -fu ;;
+            chains) find "$SUPPORT/FXChains" "$HOME/Library/Application Support/REAPER/FXChains" -maxdepth 1 -name '*.RfxChain' 2>/dev/null | sed 's#.*/##; s/\.RfxChain$//' | sort -fu ;;
+            *) usage 1 ;;
+        esac ;;
+    -h|--help|help) usage 0 ;;
+    *) usage 1 ;;
+esac

@@ -61,13 +61,6 @@ pub enum EffectKind {
     },
 }
 
-impl EffectKind {
-    /// Whether this version runs it (others pass audio through).
-    pub fn is_supported_on_linux(&self) -> bool {
-        matches!(self, Self::Eq { .. } | Self::Lv2 { .. } | Self::Clap { .. })
-    }
-}
-
 /// One effect in a pair's chain.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +75,9 @@ pub struct EffectSlot {
     /// … and after the effect.
     #[serde(default)]
     pub output_gain: f64,
+    /// Dry/wet, 0 (dry) … 1 (wet); missing: wet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wet: Option<f64>,
     /// Linux: the plugin runs in a process of its own (a crash only stops this effect).
     #[serde(default, skip_serializing_if = "is_false")]
     pub separate_process: bool,
@@ -96,11 +92,11 @@ pub const MAX_SLOTS_PER_PAIR: usize = 8;
 
 impl EffectSlot {
     pub fn new_with_id(id: Uuid, kind: EffectKind) -> Self {
-        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
+        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
     }
 
     pub fn new(kind: EffectKind) -> Self {
-        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, separate_process: false }
+        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
     }
 
     pub fn eq_profile_id(&self) -> Option<Uuid> {
@@ -130,6 +126,21 @@ pub(crate) mod base64_opt {
     }
 }
 
+/// Bytes as base64 (empty: left out by the caller).
+pub(crate) mod base64_vec {
+    use base64::Engine;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(value))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(d)?;
+        base64::engine::general_purpose::STANDARD.decode(text).map_err(serde::de::Error::custom)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,7 +161,6 @@ mod tests {
         assert_eq!(slots[0].input_gain, -2.0);
         assert!(matches!(&slots[1].kind, EffectKind::Jsfx { sliders, .. } if sliders[&2] == 4.0));
         assert!(matches!(&slots[2].kind, EffectKind::AudioUnit { state: Some(s), .. } if s == &vec![0, 1, 2]));
-        assert!(!slots[2].kind.is_supported_on_linux());
         // Written back the same way.
         let again: EffectSlot = json::from_str(&json::to_string(&slots[2]).unwrap()).unwrap();
         assert_eq!(again, slots[2]);

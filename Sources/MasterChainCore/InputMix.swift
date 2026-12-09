@@ -1,0 +1,416 @@
+import Foundation
+import MasterChainRust
+
+/// An input mix: running applications (captured on their own, taken out of the Mac's normal
+/// output) and inputs of the interface, mixed with their own levels. Each source has an
+/// effect chain (`SourceChain`): by default one shared by all mixes it is in – it runs once –
+/// or one of its own in a mix (`MixSource.chain`). A mix plays on
+/// output pairs of the interface directly, or as a source in the routing ("Mix 1 L/R"),
+/// through a pair's chain like the Mac's stereo mix.
+public struct InputMix: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var sources: [MixSource]
+    /// Volume after the chain, in dB.
+    public var volumeDB: Double
+    public var muted: Bool
+    /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
+    public var solo: Bool
+    /// Balance of the whole mix, -1 (left) … 1 (right).
+    public var pan: Double
+    /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
+    /// (like the Mac's mix).
+    public var outputPairs: [Int]
+    /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
+    /// `RouteBit`.
+    public var pairRoutes: [String: Int] = [:]
+    /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
+    public var intoMixes: [UUID] = []
+    /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
+    public var intoRoutes: [String: Int] = [:]
+
+    /// Its points into another mix (0: not into it).
+    public func routes(intoMix target: UUID) -> Int {
+        intoMixes.contains(target) ? intoRoutes[target.uuidString] ?? RouteBit.straight : 0
+    }
+
+    /// Sets its points into another mix (0: not into it any more).
+    public mutating func setRoutes(intoMix target: UUID, _ bits: Int) {
+        if bits == 0 {
+            intoMixes.removeAll { $0 == target }
+            intoRoutes[target.uuidString] = nil
+        } else {
+            if !intoMixes.contains(target) { intoMixes.append(target) }
+            intoRoutes[target.uuidString] = bits == RouteBit.straight ? nil : bits
+        }
+    }
+
+    /// The four points of a mix on a pair: its left or right side to the pair's left or right.
+    public enum RouteBit {
+        public static let leftToLeft = 1
+        public static let leftToRight = 2
+        public static let rightToLeft = 4
+        public static let rightToRight = 8
+        /// As it is: left to left, right to right.
+        public static let straight = leftToLeft | rightToRight
+        /// Swapped: its right on the pair's left and back.
+        public static let swapped = leftToRight | rightToLeft
+    }
+
+    public static let volumeRange: ClosedRange<Double> = -60 ... 12
+    /// The most sources per mix and mixes (as the engine runs them).
+    public static let maxSources = 32
+    public static let maxMixes = 16
+
+    public init(id: UUID = UUID(), name: String, sources: [MixSource] = [], volumeDB: Double = 0, muted: Bool = false,
+                solo: Bool = false, pan: Double = 0, outputPairs: [Int] = [])
+    {
+        self.id = id
+        self.name = name
+        self.sources = sources
+        self.volumeDB = volumeDB
+        self.muted = muted
+        self.solo = solo
+        self.pan = pan
+        self.outputPairs = outputPairs
+    }
+
+    /// Linear gains of a balance (-1 … 1) for left and right: the middle leaves both at 1,
+    /// turning to one side lowers the other.
+    public static func balanceGains(_ pan: Double) -> (left: Float, right: Float) {
+        let pan = Float(min(max(pan, -1), 1))
+        return (min(1, 1 - pan), min(1, 1 + pan))
+    }
+
+    /// Whether one of its sources is soloed (the mix then plays only those).
+    public var hasSoloedSource: Bool {
+        sources.contains(where: \.solo)
+    }
+
+    /// Its gain among mixes where some are soloed (`soloAmongMixes`): silent unless it is one.
+    public func gain(soloAmongMixes: Bool) -> Float {
+        soloAmongMixes && !solo ? 0 : gain
+    }
+
+    /// Linear gain of the whole mix.
+    public var gain: Float {
+        muted ? 0 : GraphicEQ.decibelsToGain(min(max(volumeDB, Self.volumeRange.lowerBound), Self.volumeRange.upperBound))
+    }
+
+    /// Output pairs as the engine takes them: bit n for pair n.
+    public var outputPairMask: UInt64 {
+        outputPairs.filter { (0 ..< 64).contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
+    }
+
+    /// Its points on a pair (0: it doesn't play there).
+    public func routes(onPair pair: Int) -> Int {
+        guard outputPairs.contains(pair) else { return 0 }
+        return pairRoutes[String(pair)] ?? RouteBit.straight
+    }
+
+    /// Sets its points on a pair (0: off the pair).
+    public mutating func setRoutes(_ bits: Int, onPair pair: Int) {
+        let bits = bits & 0b1111
+        if bits == 0 {
+            outputPairs.removeAll { $0 == pair }
+            pairRoutes[String(pair)] = nil
+            return
+        }
+        if !outputPairs.contains(pair) {
+            outputPairs = (outputPairs + [pair]).sorted()
+        }
+        pairRoutes[String(pair)] = bits == RouteBit.straight ? nil : bits
+    }
+
+    /// The pairs where one of its points is set, as the engine takes them: bit n for pair n.
+    public func routeMask(_ bit: Int) -> UInt64 {
+        outputPairs.filter { (0 ..< 64).contains($0) && routes(onPair: $0) & bit != 0 }
+            .reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
+    }
+
+    /// Fields added later are optional when decoding.
+    private enum CodingKeys: String, CodingKey {
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(sources, forKey: .sources)
+        try c.encode(volumeDB, forKey: .volumeDB)
+        try c.encode(muted, forKey: .muted)
+        try c.encode(solo, forKey: .solo)
+        try c.encode(pan, forKey: .pan)
+        try c.encode(outputPairs, forKey: .outputPairs)
+        if !pairRoutes.isEmpty {
+            try c.encode(pairRoutes, forKey: .pairRoutes)
+        }
+        if !intoMixes.isEmpty {
+            try c.encode(intoMixes, forKey: .intoMixes)
+        }
+        if !intoRoutes.isEmpty {
+            try c.encode(intoRoutes, forKey: .intoRoutes)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        sources = try c.decodeIfPresent([MixSource].self, forKey: .sources) ?? []
+        volumeDB = try c.decodeIfPresent(Double.self, forKey: .volumeDB) ?? 0
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
+        intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
+        outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
+        pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
+        // Saved by 1.5.x before the single points: the pairs it played swapped on.
+        for pair in try c.decodeIfPresent([Int].self, forKey: .swappedPairs) ?? [] where pairRoutes[String(pair)] == nil {
+            pairRoutes[String(pair)] = RouteBit.swapped
+        }
+    }
+}
+
+/// A source of an input mix.
+public struct MixSource: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: Codable, Equatable, Hashable, Sendable {
+        /// A running application, by bundle ID (with its helper processes); `name` for display.
+        case app(bundleID: String, name: String)
+        /// An input channel of the interface (0-based), mono.
+        case input(channel: Int)
+        /// Two input channels of the interface, from `firstChannel` on (0-based), stereo.
+        case inputPair(firstChannel: Int)
+        /// Whatever plays to an audio device (by UID), e.g. a MasterChain device a browser tab
+        /// or an app's output setting is sent to; muted there, it plays through its mixes.
+        case device(uid: String, name: String)
+        /// Everything else: what plays in no mix of its own (applications that aren't sources
+        /// anywhere, system sounds) – in the main mix.
+        case others
+
+        /// What identifies the source across mixes (its effect chain is stored under it).
+        public var key: String {
+            switch self {
+            case let .app(bundleID, _): "app:\(bundleID)"
+            case let .input(channel): "input:\(channel)"
+            case let .inputPair(first): "inputs:\(first)"
+            case let .device(uid, _): "device:\(uid)"
+            case .others: "others"
+            }
+        }
+
+        public var isStereo: Bool {
+            if case .input = self {
+                return false
+            }
+            return true
+        }
+    }
+
+    public var id: UUID
+    public var kind: Kind
+    /// Level in dB.
+    public var gainDB: Double
+    /// -1 (left) … 1 (right); for stereo sources the balance.
+    public var pan: Double
+    public var muted: Bool
+    /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
+    public var solo: Bool
+    /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
+    /// another chain of the same source (`Kind.key` + "#" + an ID) – of this mix alone, or
+    /// shared with other mixes that chose it. Each chain runs once.
+    public var chain: String?
+    /// Its fader linked with the same source's in other mixes (those linked too): moving one
+    /// moves them all.
+    public var linkedGain: Bool
+
+    public static let gainRange: ClosedRange<Double> = -60 ... 12
+
+    public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false,
+                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false)
+    {
+        self.id = id
+        self.kind = kind
+        self.gainDB = gainDB
+        self.pan = pan
+        self.muted = muted
+        self.solo = solo
+        self.chain = chain
+        self.linkedGain = linkedGain
+    }
+
+    /// Fields added later are optional when decoding.
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decode(Kind.self, forKey: .kind)
+        gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? 0
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        chain = try c.decodeIfPresent(String.self, forKey: .chain)
+        linkedGain = try c.decodeIfPresent(Bool.self, forKey: .linkedGain) ?? false
+    }
+
+    /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
+    public func channelGains(soloInMix: Bool) -> (left: Float, right: Float) {
+        soloInMix && !solo ? (0, 0) : channelGains
+    }
+
+    /// The key of the effect chain it runs through (`SourceChain.key`).
+    public var chainKey: String {
+        chain ?? kind.key
+    }
+
+    /// A new key for another chain of this source.
+    public static func newChainKey(for kind: Kind) -> String {
+        "\(kind.key)#\(UUID().uuidString)"
+    }
+
+    /// Linear gains to the mix's left and right: the level, and the pan as a balance (the
+    /// middle leaves both sides at the level, turning to one side lowers the other).
+    public var channelGains: (left: Float, right: Float) {
+        guard !muted else { return (0, 0) }
+        let level = GraphicEQ.decibelsToGain(min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound))
+        let pan = Float(min(max(pan, -1), 1))
+        return (level * min(1, 1 - pan), level * min(1, 1 + pan))
+    }
+
+    /// The application's bundle ID, if this is one.
+    public var bundleID: String? {
+        if case let .app(id, _) = kind {
+            return id
+        }
+        return nil
+    }
+}
+
+/// The effect chain of a mix source (an application, an input), whichever mixes it is in.
+public struct SourceChain: Codable, Equatable, Sendable {
+    /// `MixSource.Kind.key`.
+    public var key: String
+    /// EQ settings by `eqProfileID`, like a pair's chain.
+    public var effects: [EffectSlot]
+    /// The whole chain bypassed (its effects stay loaded).
+    public var bypassed: Bool
+    /// Automatic gain compensation for the whole chain (as for an output pair's chain).
+    public var autoGain: Bool
+
+    public init(key: String, effects: [EffectSlot] = [], bypassed: Bool = false, autoGain: Bool = false) {
+        self.key = key
+        self.effects = effects
+        self.bypassed = bypassed
+        self.autoGain = autoGain
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key, effects, bypassed, autoGain
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        effects = try c.decodeIfPresent([EffectSlot].self, forKey: .effects) ?? []
+        bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
+        autoGain = try c.decodeIfPresent(Bool.self, forKey: .autoGain) ?? false
+    }
+}
+
+/// Mixes and their sources' chains, as saved.
+public struct InputMixSetup: Codable, Equatable, Sendable {
+    public var mixes: [InputMix]
+    /// Also of sources no mix takes right now (they get their chain back when added again).
+    public var chains: [SourceChain]
+
+    public init(mixes: [InputMix] = [], chains: [SourceChain] = []) {
+        self.mixes = mixes
+        self.chains = chains
+    }
+}
+
+public enum InputMixStorage {
+    public static func encode(_ setup: InputMixSetup) -> Data? {
+        try? JSONEncoder().encode(setup)
+    }
+
+    public static func decode(_ data: Data?) -> InputMixSetup {
+        guard let data else { return InputMixSetup() }
+        var setup = (try? JSONDecoder().decode(InputMixSetup.self, from: data)) ?? InputMixSetup()
+        setup.mixes = Array(setup.mixes.prefix(InputMix.maxMixes))
+        return setup
+    }
+
+    /// The most mix sources (all mixes together; the engine's limit).
+    public static let maxSources = 32
+
+    /// A source as the engine runs it: one source through one chain.
+    public struct Source: Equatable, Sendable {
+        public var kind: MixSource.Kind
+        public var chainKey: String
+    }
+
+    /// The sources of all mixes with their chains, each chain once, in order of first use:
+    /// the engine runs each once; its index here is its index in the engine.
+    public static func sources(_ mixes: [InputMix]) -> [Source] {
+        var seen = Set<String>()
+        let all = mixes.flatMap(\.sources).filter { seen.insert($0.chainKey).inserted }.map { Source(kind: $0.kind, chainKey: $0.chainKey) }
+        return Array(all.prefix(maxSources))
+    }
+
+    /// What all mixes capture on their own (each once, in order of first use): applications and
+    /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
+    public static func captures(_ mixes: [InputMix]) -> [String] {
+        MixerCore.call("captures", mixes: mixes) ?? []
+    }
+
+    /// The applications all mixes take (each once, in order of first use): the ones captured
+    /// on their own.
+    public static func capturedApps(_ mixes: [InputMix]) -> [String] {
+        MixerCore.call("capturedApps", mixes: mixes) ?? []
+    }
+
+    /// Whether a process (its bundle ID) belongs to an application: the app itself or one of
+    /// its helpers (bundle IDs below the app's, e.g. com.google.Chrome.helper).
+    public static func process(_ processBundleID: String, belongsTo appBundleID: String) -> Bool {
+        processBundleID == appBundleID || processBundleID.hasPrefix(appBundleID + ".")
+    }
+}
+
+public extension [InputMix] {
+    /// Whether `mix` playing into `target` would close a circle (`target` plays into `mix`,
+    /// directly or through others), or is the mix itself.
+    func wouldNest(_ mix: UUID, into target: UUID) -> Bool {
+        if mix == target { return true }
+        var seen: Set<UUID> = []
+        var stack = [target]
+        while let current = stack.popLast() {
+            guard seen.insert(current).inserted, let found = first(where: { $0.id == current }) else { continue }
+            if found.intoMixes.contains(mix) { return true }
+            stack += found.intoMixes
+        }
+        return false
+    }
+
+    /// The mixes' indices in the order they are worked out: a mix after every mix that plays
+    /// into it.
+    var nestingOrder: [Int] {
+        var order: [Int] = []
+        var placed: Set<Int> = []
+        func place(_ index: Int, _ depth: Int) {
+            guard !placed.contains(index), depth < count + 1 else { return }
+            let id = self[index].id
+            for (child, other) in enumerated() where other.intoMixes.contains(id) {
+                place(child, depth + 1)
+            }
+            if placed.insert(index).inserted { order.append(index) }
+        }
+        for index in indices { place(index, 0) }
+        return order
+    }
+}

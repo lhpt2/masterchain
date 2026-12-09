@@ -2,19 +2,33 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What gets played on an output channel.
+/// What gets played on an output channel: a side of the stereo mix (or both), one input
+/// channel of the audio device (mono), or a side of an input mix.
+///
+/// Stored as a number, as in the macOS app: 0 off, 1 L, 2 R, 3 L+R, 64–127 the inputs
+/// (64 = input 1), from 128 on the input mixes' sides (128 = mix 1 L, 129 = mix 1 R). Unknown
+/// numbers play nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[repr(u8)]
 pub enum ChannelSource {
     #[default]
-    Off = 0,
-    Left = 1,
-    Right = 2,
+    Off,
+    Left,
+    Right,
     /// L+R (mono sum).
-    Mono = 3,
+    Mono,
+    /// An input channel of the device (0-based), mono.
+    Input(u8),
+    /// A side of an input mix (0-based), after the mix's effect chain.
+    Mix { mix: u8, right: bool },
 }
 
+/// Raw value of the first input (input 1).
+pub const FIRST_INPUT: u8 = 64;
+/// Raw value of the first input mix's left side (mix 1 L).
+pub const FIRST_MIX: u8 = 128;
+
 impl ChannelSource {
+    /// The sources from the stereo mix.
     pub const ALL: [ChannelSource; 4] = [Self::Off, Self::Left, Self::Right, Self::Mono];
 
     pub fn from_raw(value: i64) -> Self {
@@ -22,20 +36,34 @@ impl ChannelSource {
             1 => Self::Left,
             2 => Self::Right,
             3 => Self::Mono,
+            v if (FIRST_INPUT as i64..FIRST_MIX as i64).contains(&v) => Self::Input(v as u8 - FIRST_INPUT),
+            v if (FIRST_MIX as i64..=u8::MAX as i64).contains(&v) => {
+                let n = v as u8 - FIRST_MIX;
+                Self::Mix { mix: n / 2, right: n % 2 == 1 }
+            }
             _ => Self::Off,
         }
     }
 
     pub fn raw(self) -> u8 {
-        self as u8
+        match self {
+            Self::Off => 0,
+            Self::Left => 1,
+            Self::Right => 2,
+            Self::Mono => 3,
+            Self::Input(n) => FIRST_INPUT.saturating_add(n.min(FIRST_MIX - FIRST_INPUT - 1)),
+            Self::Mix { mix, right } => FIRST_MIX.saturating_add(mix.saturating_mul(2)).saturating_add(right as u8),
+        }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Off => "Off",
-            Self::Left => "L",
-            Self::Right => "R",
-            Self::Mono => "L+R",
+            Self::Off => "Off".into(),
+            Self::Left => "L".into(),
+            Self::Right => "R".into(),
+            Self::Mono => "L+R".into(),
+            Self::Input(n) => format!("In {}", n as usize + 1),
+            Self::Mix { mix, right } => format!("Mix {} {}", mix as usize + 1, if right { "R" } else { "L" }),
         }
     }
 }
@@ -101,15 +129,15 @@ pub fn pair_label(pair: usize, channel_count: usize) -> String {
     }
 }
 
-/// Pairs with at least one output that isn't off (a following pair counts like its leader).
-pub fn active_pairs(routes: &[ChannelSource], follows: &[Option<usize>]) -> Vec<usize> {
+/// Pairs with at least one output that isn't off.
+pub fn active_pairs(routes: &[ChannelSource]) -> Vec<usize> {
     let count = pair_count(routes.len());
     let routed = |p: usize| {
         routes.get(2 * p).is_some_and(|r| *r != ChannelSource::Off)
             || routes.get(2 * p + 1).is_some_and(|r| *r != ChannelSource::Off)
     };
     (0..count)
-        .filter(|&p| routed(follows.get(p).copied().flatten().unwrap_or(p)))
+        .filter(|&p| routed(p))
         .collect()
 }
 
@@ -139,8 +167,6 @@ mod tests {
         assert_eq!(pair_label(2, 5), "5");
         use ChannelSource::*;
         let routes = [Left, Right, Off, Off, Left, Right];
-        assert_eq!(active_pairs(&routes, &[None, None, None]), vec![0, 2]);
-        // 3/4 follows 1/2: active like its leader.
-        assert_eq!(active_pairs(&routes, &[None, Some(0), None]), vec![0, 1, 2]);
+        assert_eq!(active_pairs(&routes), vec![0, 2]);
     }
 }

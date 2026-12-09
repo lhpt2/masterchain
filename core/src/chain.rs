@@ -1,14 +1,13 @@
-//! Saved effect chains (`.msfxchain`), compatible with the macOS app: self-contained, EQ
-//! settings embedded.
+//! A chain as it is saved: self-contained, EQ settings embedded. Chain files are REAPER FX
+//! chains (`crate::reaper`); this form is what they are read into and written from, and what
+//! scenes hold (as JSON, compatible with the macOS app).
 
 use crate::effects::{AuComponent, EffectKind, EffectSlot};
 use crate::eq::EqProfile;
-use crate::json::{self, deserialize_lossy, Opaque};
+use crate::json::{deserialize_lossy, Opaque};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
-
-pub const FILE_EXTENSION: &str = "msfxchain";
 
 /// An effect as stored in a chain file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,12 +58,12 @@ pub struct Slot {
     pub input_gain: f64,
     #[serde(default)]
     pub output_gain: f64,
+    /// Dry/wet, 0 (dry) … 1 (wet); missing: wet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wet: Option<f64>,
     /// The macOS app's window state for the effect; kept as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<Opaque>,
-    /// Size of the effect in the rack.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rack_zoom: Option<f64>,
     /// Linux: the plugin runs in a process of its own.
     #[serde(default, skip_serializing_if = "crate::effects::is_false")]
     pub separate_process: bool,
@@ -110,8 +109,8 @@ impl ChainPreset {
                     bypassed: slot.bypassed,
                     input_gain: slot.input_gain,
                     output_gain: slot.output_gain,
+                    wet: slot.wet,
                     window: None,
-                    rack_zoom: None,
                     separate_process: slot.separate_process,
                 })
             })
@@ -153,30 +152,22 @@ impl ChainPreset {
                     bypassed: saved.bypassed,
                     input_gain: saved.input_gain,
                     output_gain: saved.output_gain,
+                    wet: saved.wet,
                     separate_process: saved.separate_process,
                 }
             })
             .collect();
         (slots, profiles)
     }
-
-    /// How many effects in a chain file this version left out (unknown kinds).
-    pub fn skipped_in(text: &str) -> usize {
-        cson_edit::parse(text).map_or(0, |doc| json::undecodable::<Slot>(doc.root(), "slots"))
-    }
-
-    pub fn file_name(name: &str) -> String {
-        let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
-        format!("{}.{}", if cleaned.is_empty() { "Chain" } else { &cleaned }, FILE_EXTENSION)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json;
 
     #[test]
-    fn reads_a_mac_chain_file_and_skips_unknown_effects() {
+    fn reads_a_mac_chain_and_skips_unknown_effects() {
         let json = r#"{"name":"Vocal","version":1,"slots":[
             {"effect":{"eq":{"_0":{"id":"8C3E6A2A-1B0A-4C55-9C11-2E0F4B1D7A10","name":"EQ","gains":[1,2,3,4,5,6,7,8,9,10],"qs":[1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41,1.41],"preamp":-3}}},"bypassed":false,"inputGain":0,"outputGain":1.5,"rackZoom":2},
             {"effect":{"jsfx":{"path":"/fx/comp","sliders":{"0":-12}}},"bypassed":true,"inputGain":0,"outputGain":0,"window":{"x":1}},
@@ -184,7 +175,6 @@ mod tests {
         ]}"#;
         let chain: ChainPreset = json::from_str(json).unwrap();
         assert_eq!(chain.slots.len(), 2);
-        assert_eq!(ChainPreset::skipped_in(json), 1);
         let (slots, profiles) = chain.instantiate();
         assert_eq!(slots[0].eq_profile_id(), Some(slots[0].id));
         assert_eq!(profiles[0].id, slots[0].id);
@@ -204,6 +194,5 @@ mod tests {
         let chain = ChainPreset::capture("x", &[slot], &[(id, profile.clone())].into());
         let back: ChainPreset = json::from_str(&json::to_string(&chain).unwrap()).unwrap();
         assert_eq!(back, chain);
-        assert_eq!(ChainPreset::file_name("a/b"), "a-b.msfxchain");
     }
 }

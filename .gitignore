@@ -1,1 +1,6 @@
 target/
+build/
+.build/
+.swiftpm/
+# MacOS AppleDouble-Files
+._*

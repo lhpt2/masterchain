@@ -1,0 +1,45 @@
+<MASTERCHAIN
+  RACK '{ "height": 700, "placement": "desktop", "width": 400, "x": 10, "y": 20 }'
+>
+BYPASS 0 0 0
+<JS MasterChain/Gain "MasterChain input gain"
+  -2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+>
+FLOATPOS 0 0 0 0
+FXID {855A7611-371B-4F79-B11A-CE47346DEF60}
+WAK 0 0
+BYPASS 0 0 0
+<JS "MasterChain/10-band EQ" Warm
+  6 4 0 0 0 0 0 0 -2 -3 1.41 1.41 1.41 1.41 1.41 1.41 1.41 1.41 0.7 2 -3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+>
+FLOATPOS 0 0 0 0
+FXID {4202CBC6-2159-4659-A2CE-47A60EFA843D}
+WAK 0 0
+BYPASS 1 0 0
+<JS loser/3BandEQ ""
+  -12 - 4.5 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+>
+FLOATPOS 0 0 0 0
+FXID {0E30AED5-A538-4DFA-A6DD-50FE8A92ECB4}
+WAK 0 0
+<MASTERCHAIN
+  PATH "/Users/me/Library/Application Support/REAPER/Effects/loser/3BandEQ"
+  WINDOW '{ "height": 400, "placement": "floating", "showsGainStaging": true, "width": 640, "x": 100, "y": 200 }'
+>
+BYPASS 1 0 0
+<JS MasterChain/Gain "MasterChain output gain"
+  1.5 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+>
+FLOATPOS 0 0 0 0
+FXID {DA9C342D-87BD-4D81-B0F0-082A1285B988}
+WAK 0 0
+BYPASS 0 0 0
+<AU "AU: AUDelay (Apple)" "Apple: AUDelay" ""
+  6QMAAAAAAAACAAAAAQAAAAAAAAACAAAAAAAAAAIAAAABAAAAAAAAAAIAAAAAAAAABAAAAAECAwQBAAAAAAAAAAAA
+>
+FLOATPOS 0 0 0 0
+FXID {688FC57B-DE29-4E11-BD03-CFB1C504BBBA}
+WAK 0 0
+<MASTERCHAIN
+  AU 1635083896 1684368505 1634758764
+>

@@ -1,0 +1,70 @@
+# Changelog
+
+MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWire. Its scenes,
+chains and presets are compatible with the macOS version's files. On `rust-foundation` it is
+built from the same workspace as the macOS version and shares its version number.
+
+## Unreleased
+
+- Fixed: saving a scene that came from the Mac dropped its parts, settings, overview and channel
+  names; they are kept now (as its mixer and windows already were).
+- Tests: chains, scenes and preset libraries through real files (save, load, save over, Mac
+  scenes, broken files).
+
+- The shared engine measures loudness (EBU R 128) per output pair and mix (no display in the
+  Linux app yet).
+- The app's window code (`app/src/ui/`: main view, rules, browser, presets, LV2 windows, chain
+  views, JSFX graphics) and the service (`app/src/service/`: commands, effects, JSFX graphics)
+  split by subject instead of two files of 2,350 and 1,630 lines.
+
+## 1.6 – 2026-11-25 (`rust-foundation`)
+
+- Dry/wet per effect (from chains and scenes made on the Mac; no control for it in the Linux
+  app yet), with the dry signal following the effect's latency – in the shared engine.
+
+## 1.5 – 2026-11-25 (`rust-foundation`)
+
+- Aux outputs (a pair following another, after its chain) are gone – the same as on the Mac,
+  where the input mixes and the stereo mix have chains of their own now. A pair's "Follows"
+  choice is no longer there; scenes that had pairs following others load with each pair on its
+  own (with its own routing and chain).
+
+## 1.2 – 2026-11-24 (`rust-foundation`)
+
+- The app runs on the shared engine (crate `engine`) that the macOS version uses too: routing
+  per channel, the chains with gain staging, meters and loudness, automatic gain compensation,
+  aux outputs, volume – in the same order as on the Mac.
+- Shared test files for scenes, chains and preset libraries (`Tests/Fixtures`), read by the Rust
+  and the Swift tests.
+
+## 0.1.0 – 2026-11-19
+
+### Audio and outputs
+
+- JACK engine with an effect chain per output pair; MasterChain becomes PipeWire's default
+  output, but only once its outputs play to the system output.
+- Outputs as pairs with their own destination: 1/2 on the system output, more pairs on any
+  device's channel pairs, reconnected without interruption. By default a pair for every channel
+  pair of the system's interface; options for only the main output or a fixed main output.
+- MasterChain stays the default output, moves playing applications to it and follows a newly
+  chosen default card.
+- Rules that route applications to outputs.
+- The shared core in Rust: routing, mixer, volume, EQ, chains, scenes.
+
+### Effects
+
+- The 10-band EQ, JSFX (ysfx, with graphics and `gfx_showmenu` menus), LV2 (lilv, presets,
+  plugin windows for X11, external and GTK 2/3 UIs) and CLAP (with their state and plugin
+  windows).
+- Presets in REAPER's RPL format for JSFX and the EQ, like on the Mac.
+- Effects can run in their own process: a crashing effect passes its audio through and can be
+  restarted.
+- Effect browser like REAPER's Add FX; FX window per pair like REAPER's; chain presets.
+
+### Application
+
+- Background service with a control socket; main, rack and effect windows as clients; command
+  line; systemd user unit.
+- Mixer layout like REAPER (channel strips with FX list, routing, fader, meters, mute, name).
+- Glass appearance or classic look, adjustable window opacity; Inter as the interface font.
+- Configuration as CSON (via cson_edit); the setup is saved every 30 s at most and on quit.

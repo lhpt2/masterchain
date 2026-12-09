@@ -1,0 +1,81 @@
+// swift-tools-version:5.9
+import Foundation
+import PackageDescription
+
+/// The edition built (`make EDITION=…`, else the full one): what it includes, in `Features.swift`.
+/// - `full`: JSFX with graphics and Audio Units.
+/// - `graphics`: JSFX with graphics, no Audio Units (their files aren't built).
+/// - `basic`: JSFX without their graphics, no Audio Units.
+let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
+let auFiles = ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"]
+let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = switch edition {
+case "basic": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
+case "graphics": (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
+default: ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
+}
+
+/// What the Rust foundation's static library needs at link time (a static library carries no
+/// link flags): ysfx is C++, and its SWELL draws with Cocoa.
+let rustLinking: [LinkerSetting] = [
+    // build/rust/libmasterchain.a, made by `make rust`.
+    .unsafeFlags(["-L", Context.packageDirectory + "/build/rust"]),
+    .linkedLibrary("masterchain"),
+    .linkedLibrary("c++"),
+    .linkedFramework("Cocoa"),
+    .linkedFramework("Carbon"),
+    .linkedFramework("Metal"),
+]
+
+let package = Package(
+    name: "MasterChain",
+    platforms: [
+        // Core Audio process taps (CATapDescription) require macOS 14.2.
+        .macOS("14.2"),
+    ],
+    targets: [
+        // The Rust foundation (crate masterchain-ffi, ffi/include/masterchain.h) with the JSFX
+        // host ysfx: a C module whose library `make rust` builds (build/rust/libmasterchain.a) –
+        // run it before `swift build`. (A C target rather than an xcframework: SwiftPM's build
+        // systems all find its module.)
+        .target(
+            name: "MasterChainRust",
+            path: "Sources/MasterChainRust",
+            linkerSettings: rustLinking,
+        ),
+        // Platform-independent logic (routing, mixer, presets) – no Core Audio, hence testable.
+        // File formats the Rust foundation has come from it (REAPER preset libraries so far).
+        .target(
+            name: "MasterChainCore",
+            dependencies: ["MasterChainRust"],
+            path: "Sources/MasterChainCore",
+        ),
+        .executableTarget(
+            name: "MasterChain",
+            dependencies: ["MasterChainCore", "MasterChainRust"],
+            path: "Sources/MasterChain",
+            // The edition's parts (see `edition` above). JSFX: the JSFX host ysfx, built into the
+            // Rust foundation (with SWELL for Cocoa).
+            exclude: editionExcludes,
+            swiftSettings: editionDefines,
+            linkerSettings: rustLinking + [
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("AudioToolbox"),
+                .linkedFramework("ServiceManagement"),
+                .linkedFramework("CoreMIDI"),
+            ],
+        ),
+        .testTarget(
+            name: "MasterChainCoreTests",
+            dependencies: ["MasterChainCore"],
+            path: "Tests/MasterChainCoreTests",
+            linkerSettings: rustLinking,
+        ),
+        // The Rust foundation against the Swift code it replaces: same input, same output.
+        .testTarget(
+            name: "RustFoundationTests",
+            dependencies: ["MasterChainCore", "MasterChainRust"],
+            path: "Tests/RustFoundationTests",
+            linkerSettings: rustLinking,
+        ),
+    ],
+)

@@ -1,6 +1,5 @@
-//! REAPER's preset library format (`.rpl`), for presets that are slider values: JSFX presets
-//! and the built-in EQ's. Written the way ysfx (and REAPER) write it, so REAPER can import the
-//! files and the macOS app reads them too.
+//! REAPER's preset library format (`.rpl`): a plugin's factory presets (the file next to it,
+//! as in REAPER). Your presets are REAPER's preset files (`reaper_presets`); a preset's data is the same in both (`reaper_presets::js_blob`).
 //!
 //! ```text
 //! <REAPER_PRESET_LIBRARY `JS: name`
@@ -10,11 +9,10 @@
 //! >
 //! ```
 
+use crate::reaper_presets::{js_blob, js_preset, JsPreset};
 use base64::Engine;
 use std::collections::BTreeMap;
 use std::path::Path;
-
-const MAX_SLIDERS: u32 = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preset {
@@ -34,41 +32,27 @@ impl Bank {
         Self { name: name.to_string(), presets: Vec::new() }
     }
 
-    /// Adds a preset, or replaces the one with the same name (keeping its place).
-    pub fn set(&mut self, preset: Preset) {
-        match self.presets.iter_mut().find(|p| p.name == preset.name) {
-            Some(existing) => *existing = preset,
-            None => self.presets.push(preset),
-        }
-    }
-
-    pub fn remove(&mut self, name: &str) {
-        self.presets.retain(|p| p.name != name);
-    }
-
     /// Reads a preset library file; `None` if it doesn't exist or isn't one.
     pub fn load(path: &Path) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
         parse(&String::from_utf8_lossy(&bytes))
     }
-
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let temporary = path.with_extension("rpl.tmp");
-        std::fs::write(&temporary, serialize(self))?;
-        std::fs::rename(temporary, path)
-    }
 }
 
 /// Parses a preset library; `None` if the text isn't one.
 pub fn parse(text: &str) -> Option<Bank> {
+    let (name, presets) = parse_js(text)?;
+    Some(Bank { name, presets: presets.into_iter().map(|p| Preset { name: p.name, sliders: p.sliders }).collect() })
+}
+
+/// Parses a preset library with all of its presets' data (the plugins' own data too): its name
+/// and presets; `None` if the text isn't one.
+pub fn parse_js(text: &str) -> Option<(String, Vec<JsPreset>)> {
     let tokens = tokenize(text);
     if tokens.first().map(String::as_str) != Some("<REAPER_PRESET_LIBRARY") || tokens.len() < 2 {
         return None;
     }
-    let mut bank = Bank::new(&tokens[1]);
+    let mut presets = Vec::new();
     let mut i = 2;
     while i < tokens.len() {
         let token = &tokens[i];
@@ -84,30 +68,9 @@ pub fn parse(text: &str) -> Option<Bank> {
             i += 1;
         }
         i += 1; // ">"
-        bank.presets.push(Preset { name, sliders: sliders_from_blob(&decode_base64(&base64)) });
+        presets.push(js_preset(&name, &decode_base64(&base64).unwrap_or_default()));
     }
-    Some(bank)
-}
-
-/// Slider values from a preset's data: the text before the first NUL byte.
-fn sliders_from_blob(blob: &[u8]) -> BTreeMap<u32, f64> {
-    let end = blob.iter().position(|&b| b == 0).unwrap_or(blob.len());
-    let fields = tokenize(&String::from_utf8_lossy(&blob[..end]));
-    let mut sliders = BTreeMap::new();
-    // Fields 0–63: sliders 1–64; field 64: the name again; then sliders 65–256.
-    for (position, field) in fields.iter().enumerate() {
-        if position == 64 {
-            continue;
-        }
-        let index = if position < 64 { position } else { position - 1 } as u32;
-        if index >= MAX_SLIDERS || field == "-" {
-            continue;
-        }
-        if let Ok(value) = field.parse::<f64>() {
-            sliders.insert(index, value);
-        }
-    }
-    sliders
+    Some((tokens[1].clone(), presets))
 }
 
 /// Splits like WDL's LineParser: whitespace separates, and a token may be quoted with `"`,
@@ -145,19 +108,33 @@ pub fn tokenize(text: &str) -> Vec<String> {
     tokens
 }
 
-fn decode_base64(text: &str) -> Vec<u8> {
-    let mut padded = text.to_string();
+/// Base64 as REAPER writes it (in lines; padding may be missing); None if it isn't.
+pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut padded: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     while !padded.len().is_multiple_of(4) {
         padded.push('=');
     }
-    base64::engine::general_purpose::STANDARD.decode(padded).unwrap_or_default()
+    base64::engine::general_purpose::STANDARD.decode(padded).ok()
+}
+
+/// A file name for a name: characters no file name may have replaced; empty: `fallback`.
+pub fn file_name(name: &str, fallback: &str, extension: &str) -> String {
+    let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
+    format!("{}.{extension}", if cleaned.is_empty() { fallback } else { &cleaned })
 }
 
 pub fn serialize(bank: &Bank) -> String {
-    let mut text = format!("<REAPER_PRESET_LIBRARY {}\n", escape(&bank.name));
-    for preset in &bank.presets {
+    let presets: Vec<JsPreset> = bank.presets.iter().map(|p| JsPreset { name: p.name.clone(), sliders: p.sliders.clone(), data: Vec::new() }).collect();
+    serialize_js(&bank.name, &presets)
+}
+
+/// A preset library with all of its presets' data (the plugins' own too), as REAPER exports
+/// one (FX window → Presets → Export preset library).
+pub fn serialize_js(name: &str, presets: &[JsPreset]) -> String {
+    let mut text = format!("<REAPER_PRESET_LIBRARY {}\n", escape(name));
+    for preset in presets {
         text += &format!("  <PRESET `{}`\n", preset.name.replace('`', "'"));
-        let encoded = base64::engine::general_purpose::STANDARD.encode(blob(preset));
+        let encoded = base64::engine::general_purpose::STANDARD.encode(js_blob(preset));
         for chunk in encoded.as_bytes().chunks(128) {
             text += "    ";
             text += std::str::from_utf8(chunk).unwrap_or_default();
@@ -166,19 +143,6 @@ pub fn serialize(bank: &Bank) -> String {
         text += "  >\n";
     }
     text + ">\n"
-}
-
-fn blob(preset: &Preset) -> Vec<u8> {
-    let mut fields = Vec::with_capacity(MAX_SLIDERS as usize + 1);
-    for index in 0..MAX_SLIDERS {
-        if index == 64 {
-            fields.push(escape(&preset.name));
-        }
-        fields.push(preset.sliders.get(&index).map_or("-".to_string(), |v| number(*v)));
-    }
-    let mut bytes = fields.join(" ").into_bytes();
-    bytes.push(0);
-    bytes
 }
 
 /// A number the way ysfx writes it: plain decimal, trailing zeros removed.
@@ -201,7 +165,7 @@ pub fn number(value: f64) -> String {
 }
 
 /// Quotes a token if it contains spaces or quotes, like ysfx's `escapeString`.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let (double, single, backtick, space) = (text.contains('"'), text.contains('\''), text.contains('`'), text.contains(' '));
     if !double && !single && !backtick && !space && !text.is_empty() {
         text.to_string()
@@ -227,35 +191,13 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let mut bank = Bank::new("MasterChain 10-band EQ");
-        bank.set(preset("Warm", &[(0, 3.0), (1, 2.5), (10, 1.41), (20, -1.5)]));
-        bank.set(preset("Bass 'n' \"Treble\"", &[(0, -12.0), (9, 12.0)]));
+        let bank = Bank {
+            name: "MasterChain 10-band EQ".into(),
+            presets: vec![preset("Warm", &[(0, 3.0), (1, 2.5), (10, 1.41), (20, -1.5)]), preset("Bass 'n' \"Treble\"", &[(0, -12.0), (9, 12.0)])],
+        };
         let text = serialize(&bank);
         assert!(text.starts_with("<REAPER_PRESET_LIBRARY \"MasterChain 10-band EQ\"\n"));
         assert_eq!(parse(&text), Some(bank));
-    }
-
-    #[test]
-    fn set_replaces_by_name_and_remove() {
-        let mut bank = Bank { name: "b".into(), presets: vec![preset("A", &[(0, 1.0)]), preset("B", &[])] };
-        bank.set(preset("A", &[(0, 2.0)]));
-        assert_eq!(bank.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["A", "B"]);
-        assert_eq!(bank.presets[0].sliders[&0], 2.0);
-        bank.remove("A");
-        assert_eq!(bank.presets.len(), 1);
-    }
-
-    #[test]
-    fn blob_layout_matches_ysfx() {
-        // 64 values, the name, then 192 more; missing sliders are "-"; NUL at the end.
-        let b = blob(&preset("My EQ", &[(0, 1.5), (64, 2.0)]));
-        assert_eq!(b.last(), Some(&0));
-        let fields = tokenize(std::str::from_utf8(&b[..b.len() - 1]).unwrap());
-        assert_eq!(fields.len(), 257);
-        assert_eq!(fields[0], "1.5");
-        assert_eq!(fields[1], "-");
-        assert_eq!(fields[64], "My EQ");
-        assert_eq!(fields[65], "2");
     }
 
     #[test]
@@ -271,6 +213,11 @@ mod tests {
         assert_eq!(bank.name, "JS: Some plugin");
         assert_eq!(bank.presets[0].name, "Preset");
         assert_eq!(bank.presets[0].sliders, [(0, 3.0), (2, 0.25)].into_iter().collect());
+        // with the plugin's own data, for taking the presets over whole
+        let (name, presets) = parse_js(&library).unwrap();
+        assert_eq!(presets[0].data, vec![1, 2, 3]);
+        // and written again with it
+        assert_eq!(parse_js(&serialize_js(&name, &presets)).unwrap(), (name, presets));
     }
 
     #[test]

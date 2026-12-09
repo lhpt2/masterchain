@@ -1,0 +1,11 @@
+[package]
+name = "masterchain-engine"
+description = "MasterChain's real-time processing, shared by the Linux and macOS apps: routing, effect chains, aux outputs, volume"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+masterchain-core = { path = "../core" }
+rtrb = "0.4"
+uuid = { version = "1", features = ["v4"] }

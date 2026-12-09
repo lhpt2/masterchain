@@ -135,6 +135,11 @@ enum Keys {
     static let volumeKeys = "volumeKeysEnabled"
     static let volumeKeysChangeIdleOutputs = "volumeKeysChangeIdleOutputs"
     static let volumes = "pairVolumesByDevice"
+
+    /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
+    /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
+    /// checks that in CI).
+    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom]
 }
 
 /// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property
@@ -182,9 +187,4 @@ enum Stored {
     static func table<Value>(_ key: String, of _: Value.Type) -> [String: Value] {
         UserDefaults.standard.dictionary(forKey: key) as? [String: Value] ?? [:]
     }
-
-    /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
-    /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
-    /// checks that in CI).
-    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom]
 }

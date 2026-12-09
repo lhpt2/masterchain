@@ -188,7 +188,9 @@ struct ChainEntityFader: View {
 
     private func labeled(_ value: String, @ViewBuilder _ fader: () -> some View) -> some View {
         VStack(spacing: 4) {
-            HStack(alignment: .top, spacing: 4) {
+            // Bottoms aligned, as in the mixer's strips: the meters (taller, over the fader's
+            // top) on the fader's dB scale.
+            HStack(alignment: .bottom, spacing: 4) {
                 fader()
             }
             .frame(maxHeight: .infinity)

@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: the combined interfaces' data and rules (channels, clock order, UID moves) are in MasterChainCore, with tests; Core Audio and storage stay in the app.
 - Code: when to switch to the fallback interface and back, and when to retry a failed start, is decided in MasterChainCore (`Failover`), with tests.
 - Code: the delay compensation's arithmetic (latest output as reference, interfaces aligned) is in MasterChainCore (`DelayMath`), with tests.
 - Muting the applications while audio starts waits until MasterChain has its permissions (audio recording, and the microphone where inputs play): their dialogs no longer come up while the Mac is silent.

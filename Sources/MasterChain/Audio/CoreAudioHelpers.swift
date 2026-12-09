@@ -27,7 +27,27 @@ struct OutputDevice: Identifiable, Hashable {
     /// Display name per input channel (driver name or "Input N"); routes can play one of them.
     var inputNames: [String] = []
 
-    var outputChannels: Int { channelNames.count }
+    var outputChannels: Int {
+        channelNames.count
+    }
+}
+
+extension [OutputDevice] {
+    /// Each device's name once: identical ones (two interfaces of the same model) numbered in the
+    /// order of their UIDs ("Scarlett 2i2", "Scarlett 2i2 (2)") – the names the settings, the
+    /// mixer and the channel names show, so each channel's name says which interface it is on.
+    func uniquelyNamed() -> [OutputDevice] {
+        var byName: [String: [String]] = [:]
+        for device in self {
+            byName[device.name, default: []].append(device.uid)
+        }
+        return map { device in
+            guard let uids = byName[device.name], uids.count > 1,
+                  let place = uids.sorted().firstIndex(of: device.uid), place > 0 else { return device }
+            return OutputDevice(id: device.id, uid: device.uid, name: "\(device.name) (\(place + 1))",
+                                channelNames: device.channelNames, inputNames: device.inputNames)
+        }
+    }
 }
 
 /// Names of your own for an interface's outputs and inputs (Settings → Audio), per interface
@@ -35,22 +55,36 @@ struct OutputDevice: Identifiable, Hashable {
 enum ChannelNaming {
     private static let key = "channelNames"
 
-    private static var all: [String: [String: String]] {
-        get { UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+    @Default(key, [:]) private static var all: [String: [String: String]]
+
+    private static func channelKey(_ channel: Int, inputs: Bool) -> String {
+        (inputs ? "in" : "out") + String(channel)
     }
 
-    private static func channelKey(_ channel: Int, inputs: Bool) -> String { (inputs ? "in" : "out") + String(channel) }
-
     /// All names given (for scenes).
-    static var exported: [String: [String: String]] { all }
+    static var exported: [String: [String: String]] {
+        all
+    }
 
     /// Names from a scene: they replace the ones of the interfaces it names (others stay).
     static func imported(_ names: [String: [String: String]]) {
         var current = all
-        for (device, channels) in names { current[device] = channels.isEmpty ? nil : channels }
+        for (device, channels) in names {
+            current[device] = channels.isEmpty ? nil : channels
+        }
         all = current
-        for device in names.keys { writeToDevice(device) }
+        for device in names.keys {
+            writeToDevice(device)
+        }
+    }
+
+    /// The names given to an interface's channels go with it (recognized under another UID: on
+    /// another USB port).
+    static func move(from old: String, to new: String) {
+        var current = all
+        guard let names = current.removeValue(forKey: old), current[new] == nil else { return }
+        current[new] = names
+        all = current
     }
 
     /// The name given to a channel (1-based), if any.
@@ -60,10 +94,7 @@ enum ChannelNaming {
 
     /// "Write channel names to the device": your names also go to the device itself, where its
     /// driver gives only standard names and lets them be set.
-    static var writesToDevice: Bool {
-        get { UserDefaults.standard.bool(forKey: Keys.channelNamesToDevice) }
-        set { UserDefaults.standard.set(newValue, forKey: Keys.channelNamesToDevice) }
-    }
+    @Default(Keys.channelNamesToDevice, false) static var writesToDevice: Bool
 
     /// Your names onto the device (see `writesToDevice`); for the combination, onto the
     /// interfaces' channels they play on. Returns how many it took.
@@ -88,7 +119,7 @@ enum ChannelNaming {
                 }
                 for (deviceUID, number) in targets {
                     let writtenKey = "\(deviceUID)|\(inputs ? "in" : "out")|\(number)"
-                    var ours = UserDefaults.standard.dictionary(forKey: Keys.channelNamesWritten) as? [String: String] ?? [:]
+                    var ours = Stored.defaults.dictionary(forKey: Keys.channelNamesWritten) as? [String: String] ?? [:]
                     guard let id = CA.deviceID(forUID: deviceUID) else { continue }
                     let current = CA.channelName(id, channel: number, scope: scope)
                     // Only over a standard name, or one written here before.
@@ -97,7 +128,7 @@ enum ChannelNaming {
                     if CA.setChannelName(id, channel: number, scope: scope, name) {
                         written += 1
                         ours[writtenKey] = name
-                        UserDefaults.standard.set(ours, forKey: Keys.channelNamesWritten)
+                        Stored.defaults.set(ours, forKey: Keys.channelNamesWritten)
                     }
                 }
             }
@@ -128,7 +159,8 @@ enum CA {
 
     static func address(_ selector: AudioObjectPropertySelector,
                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
-                        element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress {
+                        element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress
+    {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
@@ -212,13 +244,13 @@ enum CA {
                   !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
                   !uid.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
             let name = string(id, kAudioObjectPropertyName) ?? uid
-            let names = (1...channels).map { channel in
+            let names = (1 ... channels).map { channel in
                 channelDisplayName(channel: channel,
                                    driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeOutput),
                                    fallback: { String(localized: "Output \($0)") })
             }
             let inputs = channelCount(id, scope: kAudioObjectPropertyScopeInput)
-            let inputNames = inputs > 0 ? (1...inputs).map { channel in
+            let inputNames = inputs > 0 ? (1 ... inputs).map { channel in
                 channelDisplayName(channel: channel,
                                    driverName: channelName(id, channel: channel, scope: kAudioObjectPropertyScopeInput),
                                    fallback: { String(localized: "Input \($0)") })
@@ -235,8 +267,12 @@ enum CA {
                     let channels = combination.channels(inputs: inputs)
                     let fromAggregate = base.enumerated().map { number, original -> String in
                         // The interface channel's own name comes first.
+                        if number < channels.count, !(channels[number].name ?? "").isEmpty {
+                            return "\(number + 1): \(original)"
+                        }
                         if number < channels.count, let device = channels[number].device, let index = channels[number].index,
-                           ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) != nil {
+                           ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) != nil
+                        {
                             return "\(number + 1): \(original)"
                         }
                         guard number < map.count, map[number] >= 0,
@@ -252,6 +288,42 @@ enum CA {
                                 inputNames: ChannelNaming.apply(inputNames, device: uid, inputs: true))
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        .uniquelyNamed()
+    }
+
+    // MARK: Devices recognized wherever they are plugged in
+
+    /// A device's identity without where it is plugged in. macOS names a USB audio device
+    /// `AppleUSBAudioEngine:<maker>:<product>:<serial or USB location>:<interfaces>`; a device
+    /// without a serial number gets its USB port's location there, so the same interface on
+    /// another port has another UID. Without that part, it is the same. Other UIDs as they are.
+    static func portIndependentKey(_ uid: String) -> String {
+        let parts = uid.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count >= 5, parts[0] == "AppleUSBAudioEngine" else { return uid }
+        return (parts[0 ..< 3] + parts[4...]).joined(separator: ":")
+    }
+
+    /// Whether identical devices (the same model) on different USB ports count as different ones
+    /// (Settings → Audio). Off: an interface is recognized on any port.
+    static var devicesByPort: Bool {
+        Stored.defaults.bool(forKey: Keys.devicesByPort)
+    }
+
+    /// The UIDs of all devices there now.
+    static func allDeviceUIDs() -> [String] {
+        allDeviceIDs().compactMap { string($0, kAudioDevicePropertyDeviceUID) }
+    }
+
+    /// The device there now that a saved UID means: itself, else (devices not told apart by port)
+    /// the same model on another port – one not `claimed` by another saved UID.
+    static func presentUID(for saved: String, among present: [String], claimed: Set<String>) -> String? {
+        if present.contains(saved) {
+            return saved
+        }
+        guard !devicesByPort else { return nil }
+        let key = portIndependentKey(saved)
+        guard key != saved else { return nil }
+        return present.first { $0 != saved && !claimed.contains($0) && portIndependentKey($0) == key }
     }
 
     /// Channel name as reported by the driver (e.g. "Line Out 3"). Many drivers report none.
@@ -268,13 +340,15 @@ enum CA {
         guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
         var ranges = [AudioValueRange](repeating: AudioValueRange(), count: Int(size) / MemoryLayout<AudioValueRange>.size)
         guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &ranges) == noErr else { return [] }
-        let usual: [Double] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000]
+        let usual: [Double] = [44100, 48000, 88200, 96000, 176_400, 192_000, 352_800, 384_000]
         var rates = Set<Double>()
         for range in ranges {
             if range.mMinimum == range.mMaximum {
                 rates.insert(range.mMinimum)
             } else {
-                for rate in usual where rate >= range.mMinimum && rate <= range.mMaximum { rates.insert(rate) }
+                for rate in usual where rate >= range.mMinimum && rate <= range.mMaximum {
+                    rates.insert(rate)
+                }
             }
         }
         return rates.sorted()
@@ -301,7 +375,9 @@ enum CA {
     /// A channel name a driver gives when it has none of its own ("", "3", "Output 3", "Out 3" …).
     static func isStandardChannelName(_ name: String?, channel: Int) -> Bool {
         let name = (name ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-        if name.isEmpty || name == String(channel) { return true }
+        if name.isEmpty || name == String(channel) {
+            return true
+        }
         let standard = ["output", "out", "input", "in", "channel", "ch", "ausgang", "eingang", "kanal"]
         return standard.contains { name == "\($0) \(channel)" || name == "\($0)\(channel)" }
     }
@@ -319,7 +395,9 @@ enum CA {
     /// A loopback device: a virtual one (BlackHole, Loopback, MasterChain's own devices), whose
     /// inputs carry what is played to it.
     static func isLoopback(uid: String) -> Bool {
-        if uid.hasPrefix(MasterChainDevices.uidPrefix) { return true }
+        if uid.hasPrefix(MasterChainDevices.uidPrefix) {
+            return true
+        }
         guard let id = deviceID(forUID: uid) else { return false }
         return uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeVirtual
     }
@@ -384,7 +462,8 @@ enum CA {
 
     /// The process objects of an application: the app and its helpers.
     static func processObjects(ofApp bundleID: String,
-                               in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID] {
+                               in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID]
+    {
         processes.filter { InputMixStorage.process($0.bundleID, belongsTo: bundleID) }.map(\.object).sorted()
     }
 
@@ -399,7 +478,9 @@ enum CA {
         let recording: Bool
         /// The devices it plays to now (UIDs).
         let outputDevices: [String]
-        var id: AudioObjectID { object }
+        var id: AudioObjectID {
+            object
+        }
     }
 
     /// The devices a process does output on now (UIDs).
@@ -451,7 +532,7 @@ enum CA {
         var size = UInt32(MemoryLayout<AudioValueRange>.size)
         guard AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &range) == noErr,
               range.mMinimum > 0, range.mMaximum >= range.mMinimum else { return nil }
-        return UInt32(range.mMinimum)...UInt32(range.mMaximum)
+        return UInt32(range.mMinimum) ... UInt32(range.mMaximum)
     }
 
     static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {

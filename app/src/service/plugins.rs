@@ -406,8 +406,3 @@ pub fn resolve_jsfx(path: &str, folders: &[PathBuf]) -> String {
     path.to_string()
 }
 
-impl Folders {
-    pub fn settings(&self) -> std::path::PathBuf {
-        self.current.with_file_name("settings.cson")
-    }
-}

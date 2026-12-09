@@ -6,11 +6,11 @@ public enum GraphicEQ {
     /// ISO octave center frequencies.
     public static let frequencies: [Double] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     public static let bandCount = 10
-    public static let gainRange: ClosedRange<Double> = -12...12
+    public static let gainRange: ClosedRange<Double> = -12 ... 12
     /// Default Q: a bandwidth of one octave.
     public static let q = 1.41
     /// Allowed Q values: very wide (about 4 octaves) to very narrow (about 1/6 octave).
-    public static let qRange: ClosedRange<Double> = 0.3...8
+    public static let qRange: ClosedRange<Double> = 0.3 ... 8
     public static let defaultQs = Array(repeating: q, count: bandCount)
 
     public static func clampQ(_ q: Double) -> Double {
@@ -55,7 +55,8 @@ public struct EQProfile: Codable, Identifiable, Equatable, Sendable {
                 name: String,
                 gains: [Double] = Array(repeating: 0, count: GraphicEQ.bandCount),
                 qs: [Double] = GraphicEQ.defaultQs,
-                preamp: Double = 0) {
+                preamp: Double = 0)
+    {
         self.id = id
         self.name = name
         self.gains = gains
@@ -82,12 +83,12 @@ public enum EQCurve: String, CaseIterable, Sendable {
 
     public var gains: [Double] {
         switch self {
-        case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        case .bassBoost: return [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
-        case .trebleBoost: return [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]
-        case .loudness: return [6, 4, 2, 0, -1, -1, 0, 2, 4, 5]
-        case .vocal: return [-3, -2, -1, 0, 2, 3, 3, 2, 0, -1]
-        case .bassCut: return [-12, -9, -6, -3, 0, 0, 0, 0, 0, 0]
+        case .flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        case .bassBoost: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
+        case .trebleBoost: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]
+        case .loudness: [6, 4, 2, 0, -1, -1, 0, 2, 4, 5]
+        case .vocal: [-3, -2, -1, 0, 2, 3, 3, 2, 0, -1]
+        case .bassCut: [-12, -9, -6, -3, 0, 0, 0, 0, 0, 0]
         }
     }
 }
@@ -102,8 +103,8 @@ public enum EQStorage {
         // Repair entries with a wrong number of bands or invalid Qs.
         return profiles.map { profile in
             var p = profile
-            p.gains = (0..<GraphicEQ.bandCount).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
-            p.qs = (0..<GraphicEQ.bandCount).map {
+            p.gains = (0 ..< GraphicEQ.bandCount).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
+            p.qs = (0 ..< GraphicEQ.bandCount).map {
                 $0 < profile.qs.count ? GraphicEQ.clampQ(profile.qs[$0]) : GraphicEQ.q
             }
             return p
@@ -120,7 +121,7 @@ public enum EQPresetSliders {
 
     public static func sliders(of profile: EQProfile) -> [Int: Double] {
         var sliders: [Int: Double] = [preampIndex: profile.preamp]
-        for band in 0..<GraphicEQ.bandCount {
+        for band in 0 ..< GraphicEQ.bandCount {
             sliders[band] = band < profile.gains.count ? profile.gains[band] : 0
             sliders[qOffset + band] = band < profile.qs.count ? profile.qs[band] : GraphicEQ.q
         }
@@ -133,8 +134,8 @@ public enum EQPresetSliders {
         func clampGain(_ value: Double) -> Double {
             value.isFinite ? min(max(value, GraphicEQ.gainRange.lowerBound), GraphicEQ.gainRange.upperBound) : 0
         }
-        profile.gains = (0..<GraphicEQ.bandCount).map { clampGain(sliders[$0] ?? 0) }
-        profile.qs = (0..<GraphicEQ.bandCount).map { GraphicEQ.clampQ(sliders[qOffset + $0] ?? GraphicEQ.q) }
+        profile.gains = (0 ..< GraphicEQ.bandCount).map { clampGain(sliders[$0] ?? 0) }
+        profile.qs = (0 ..< GraphicEQ.bandCount).map { GraphicEQ.clampQ(sliders[qOffset + $0] ?? GraphicEQ.q) }
         profile.preamp = clampGain(sliders[preampIndex] ?? 0)
     }
 }

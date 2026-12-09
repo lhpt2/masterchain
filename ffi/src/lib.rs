@@ -7,19 +7,44 @@
 //! - Functions marked "audio thread" don't allocate, block or call into the system.
 
 mod chains;
+mod clap;
+mod control;
 mod engine;
 mod eq;
 mod jsfx;
+mod mixer;
+mod plugin_formats;
+mod readable;
+mod reaper;
 mod rpl;
 
 pub use chains::*;
+pub use clap::*;
+pub use control::*;
 pub use engine::*;
 pub use eq::*;
 pub use jsfx::*;
+pub use mixer::*;
+pub use plugin_formats::*;
+pub use readable::*;
+pub use reaper::*;
 pub use rpl::*;
 
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// A string handed to the app (to be freed with `mc_string_free`); NUL bytes left out.
+pub(crate) fn returned(text: String) -> *mut c_char {
+    std::ffi::CString::new(text.replace('\0', "")).map_or(std::ptr::null_mut(), |c| c.into_raw())
+}
+
+/// A string from the app (null: none).
+///
+/// # Safety
+/// `text`: a NUL-terminated string or null.
+pub(crate) unsafe fn text_of(text: *const c_char) -> Option<String> {
+    (!text.is_null()).then(|| std::ffi::CStr::from_ptr(text).to_string_lossy().into_owned())
+}
 
 /// Runs `f`, turning a panic into `fallback`.
 pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {

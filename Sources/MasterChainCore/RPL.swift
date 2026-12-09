@@ -1,9 +1,10 @@
 import Foundation
 import MasterChainRust
 
-/// REAPER's preset library format (`.rpl`), for presets that are just slider values – like the
-/// built-in EQ's. Read and written by the Rust foundation (`masterchain_core::rpl`, the same as on
-/// Linux), the way ysfx (and REAPER) write it; here are only the values.
+/// REAPER's preset library format (`.rpl`): factory presets (the file next to a plugin, as in
+/// REAPER – the built-in EQ's curves too). Your own presets are REAPER's preset files
+/// (`Reaper.loadPresets`). Read and written by the Rust foundation (`masterchain_core::rpl`, the
+/// same as on Linux); here are only the values.
 public enum RPL {
     public struct Preset: Equatable, Sendable {
         public var name: String
@@ -24,29 +25,16 @@ public enum RPL {
             self.name = name
             self.presets = presets
         }
-
-        /// Adds a preset, or replaces the one with the same name (keeping its place).
-        public mutating func set(_ preset: Preset) {
-            if let index = presets.firstIndex(where: { $0.name == preset.name }) {
-                presets[index] = preset
-            } else {
-                presets.append(preset)
-            }
-        }
-
-        public mutating func remove(named name: String) {
-            presets.removeAll { $0.name == name }
-        }
     }
 
     /// Parses a preset library; `nil` if the text isn't one.
     public static func parse(_ text: String) -> Bank? {
-        guard let values = taken(mc_rpl_parse(text)) else { return nil }
+        guard let values = rustString(mc_rpl_parse(text)) else { return nil }
         return decode(values)
     }
 
     public static func serialize(_ bank: Bank) -> String {
-        taken(mc_rpl_serialize(encode(bank))) ?? ""
+        rustString(mc_rpl_serialize(encode(bank))) ?? ""
     }
 
     // MARK: Files
@@ -64,12 +52,7 @@ public enum RPL {
 
     // MARK: The values as they cross to Rust (see mc_rpl_parse in masterchain.h)
 
-    /// A string the Rust foundation returned, freed.
-    private static func taken(_ text: UnsafeMutablePointer<CChar>?) -> String? {
-        guard let text else { return nil }
-        defer { mc_string_free(text) }
-        return String(cString: text)
-    }
+    // A string the Rust foundation returned, freed.
 
     /// One line each: the library's name, then per preset its sliders (`index=value`), a tab,
     /// its name.

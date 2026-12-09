@@ -1,5 +1,5 @@
-import Combine
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -23,11 +23,13 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
         DockIcon.set(shown, for: "effects")
     }
 
-    func windowWillClose(_ notification: Notification) {
+    func windowWillClose(_: Notification) {
         showInDock(false)
     }
 
-    var isVisible: Bool { window?.isVisible ?? false }
+    var isVisible: Bool {
+        window?.isVisible ?? false
+    }
 
     func hide() {
         window?.orderOut(nil)
@@ -38,22 +40,28 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
     func showBrowser(pair: Int, replacing slotID: UUID? = nil) {
         show(pair: pair, slot: slotID)
         #if !MINIMAL
-        if let slotID {
-            selection.jsfxBrowser = .replace(slotID: slotID)
-            return
-        }
+            if let slotID {
+                selection.jsfxBrowser = .replace(slotID: slotID)
+                return
+            }
         #endif
         guard model.chain(for: pair).count < EffectChain.maxSlotsPerPair else { return }
         #if MINIMAL
-        if let id = model.addEQ(to: pair) { selection.slotID = id }
+            if let id = model.addEQ(to: pair) {
+                selection.slotID = id
+            }
         #else
-        selection.jsfxBrowser = .add
+            selection.jsfxBrowser = .add
         #endif
     }
 
     func show(pair: Int?, slot: UUID?) {
-        if let pair { selection.pair = pair }
-        if let slot { selection.slotID = slot }
+        if let pair {
+            selection.pair = pair
+        }
+        if let slot {
+            selection.slotID = slot
+        }
         if window == nil {
             let view = EffectsEditorView(selection: selection).environment(model)
             let hosting = NSHostingController(rootView: view)
@@ -106,6 +114,8 @@ enum BrowserCategory: Hashable {
     case folder(String)
     case auAll
     case auManufacturer(String)
+    case clapAll
+    case clapVendor(String)
 }
 
 /// What the plugin browser is used for.
@@ -115,8 +125,8 @@ enum JSFXBrowserMode: Identifiable, Equatable {
 
     var id: String {
         switch self {
-        case .add: return "add"
-        case .replace(let slotID): return slotID.uuidString
+        case .add: "add"
+        case let .replace(slotID): slotID.uuidString
         }
     }
 }

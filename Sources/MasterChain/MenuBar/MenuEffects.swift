@@ -20,41 +20,75 @@ struct ChainBypassToggle: View {
         .buttonStyle(.borderless)
         .disabled(model.chain(for: pair).isEmpty)
         .help(bypassed ? Text("Effects of this pair are bypassed. Click to turn them on.")
-                       : Text("Click to bypass all effects of this pair."))
+            : Text("Click to bypass all effects of this pair."))
     }
 }
 
 /// Effect chain summary per output pair, with a button to open the effects editor.
 struct EffectsSummaryView: View {
     @AppStorage(Keys.routingShowsAllOutputs) private var showsAll = false
+    @AppStorage(Keys.menuHiddenEffectPairs) private var hiddenPairs = ""
     @Environment(RouterModel.self) private var model
+
+    /// Left out: "<pair>" an output's chain (pre-fader), "p<pair>" its post-fader chain.
+    private var hidden: Set<String> {
+        Set(hiddenPairs.split(separator: ",").map(String.init))
+    }
+
+    private static func token(_ pair: Int, post: Bool) -> String {
+        post ? "p\(pair)" : String(pair)
+    }
+
+    private func isHidden(_ pair: Int, post: Bool) -> Bool {
+        hidden.contains(Self.token(pair, post: post))
+    }
+
+    private func setHidden(_ pair: Int, post: Bool, _ hide: Bool) {
+        var set = hidden
+        let token = Self.token(pair, post: post)
+        if hide { set.insert(token) } else { set.remove(token) }
+        hiddenPairs = set.sorted().joined(separator: ",")
+    }
+
+    /// The outputs the menu shows effects of (all, or the first few), less the ones left out.
+    private var shownPairs: [Int] {
+        let pairs = showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs))
+        return pairs.filter { !isHidden($0, post: false) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            ForEach(showsAll ? model.chainPairs : Array(model.chainPairs.prefix(RoutingView.collapsedPairs)), id: \.self) { pair in
+            ForEach(shownPairs, id: \.self) { pair in
                 pairHeader(pair)
-                if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
-                    switch model.viewState.menuEffectsMode {
-                    case .compact:
-                        EmptyView()
-                    case .list:
-                        MenuEffectList(pair: pair)
-                    case .single:
-                        MenuSinglePlugin(pair: pair)
-                    }
+                chainContent(pair)
+            }
+            // The post-fader chains (meters, say), at the bottom: the outputs that have one.
+            let post = model.chainPairs.filter { !isHidden($0, post: true) }.map { model.postChain($0) }.filter { !model.chain(for: $0).isEmpty }
+            if !post.isEmpty {
+                Text("Post-fader")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                ForEach(post, id: \.self) { chain in
+                    pairHeader(chain)
+                    chainContent(chain)
                 }
             }
         }
     }
 
-    /// "Effects", then icons: view (compact / list / one plugin), rack, effects window, more.
+    /// "Effects", with centered view tabs.
     private var header: some View {
-        HStack(spacing: 10) {
-            Text("Effects").font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-
-            Picker("View", selection: Bindable(model.viewState).menuEffectsMode) {
+        ZStack {
+            // Centered tabs
+            Picker("View", selection: Binding(
+                get: { model.viewState.menuEffectsMode },
+                set: { mode in
+                    model.viewState.menuEffectsMode = mode
+                    model.viewState.menuEffectsModes = [:] // for all outputs
+                },
+            )) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Image(systemName: mode.symbol)
                         .help(Text(mode.label))
@@ -67,83 +101,63 @@ struct EffectsSummaryView: View {
             .fixedSize()
             .help("Compact summary, list of all effects, or one plugin at a time")
 
-            #if !MINIMAL
-            // A single view per chain: the outputs', the mixes'.
-            Menu {
-                Section("Outputs") {
-                    ForEach(model.chainPairs, id: \.self) { pair in
-                        Button("Chain \(model.pairLabel(pair))") { model.showRack(pair: pair) }
-                    }
-                }
-                Section("Mixes") {
-                    ForEach(model.inputMixes) { mix in
-                        Button(model.mixChain(of: mix.id).map { model.pairLabel($0) } ?? mix.name) { model.showMixRack(mix.id) }
-                    }
-                }
-            } label: {
-                Image(systemName: "rectangle.split.3x1")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
-            #endif
+            // Left title, right the choice of outputs.
+            HStack {
+                Text("Effects")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
 
-            Button { model.showEffectsEditor() } label: {
-                Image(systemName: "slider.horizontal.3")
+                Spacer()
+                outputsMenu
             }
-            .buttonStyle(.borderless)
-            .help("Effects window")
-
-            Button { model.showMixer() } label: {
-                Image(systemName: "slider.vertical.3")
-            }
-            .buttonStyle(.borderless)
-            .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
-
-            Button { model.showGraph() } label: {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-            }
-            .buttonStyle(.borderless)
-            .help("Audio graph: sources → mixes → outputs; drag to reroute")
-
-            Button { model.showOverview() } label: {
-                Image(systemName: "rectangle.split.3x1")
-            }
-            .buttonStyle(.borderless)
-            .help("Overview: columns of plugins with their graphics, the mixer below")
-
-            Menu {
-                Button("Settings…") { model.showSettings() }
-                    .keyboardShortcut(",", modifiers: .command)
-                Button("Rules for applications…") { model.showRules() }
-                Divider()
-                Button("Undo") { model.undoHistory?.undo() }
-                    .keyboardShortcut("z", modifiers: .command)
-                Button("Redo") { model.undoHistory?.redo() }
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
-                Divider()
-                Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
-                Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
-                    .disabled(!model.audioState.colorCodePairs)
-                    .help("Colors you didn't choose are spread evenly over all output pairs and mixes, so each looks different")
-                Button("Reset colors") { model.resetPairColors() }
-                    .disabled(!model.audioState.colorCodePairs)
-                Divider()
-                Toggle("Glass windows", isOn: Bindable(model.viewState).glassWindows)
-                    .help("Translucent backgrounds for the rack, effects and plugin windows")
-                Toggle("Reduce graphics load", isOn: Bindable(model.viewState).reduceGraphics)
-                    .help("Plugin graphics, meters and previews refresh less often – for many plugins on screen. Audio is not affected.")
-                Toggle("Minimal title bars", isOn: Bindable(model).minimalTitleBars)
-                    .help("Plugin, EQ and rack windows without a title, with a see-through title bar – more like widgets")
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More: color coding by output pair, glass windows")
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func chainContent(_ pair: Int) -> some View {
+        if !model.isChainBypassed(pair), !model.chain(for: pair).isEmpty {
+            switch model.viewState.menuEffectsMode(for: pair) {
+            case .compact:
+                EmptyView()
+            case .list:
+                MenuEffectList(pair: pair)
+            case .single:
+                MenuSinglePlugin(pair: pair)
+            }
+        }
+    }
+
+    /// Which outputs' effects the menu shows.
+    private var outputsMenu: some View {
+        Menu {
+            Section("Pre-fader") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Toggle(model.outputPairTitle(pair), isOn: Binding(
+                        get: { !isHidden(pair, post: false) },
+                        set: { setHidden(pair, post: false, !$0) },
+                    ))
+                }
+            }
+            Section("Post-fader") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Toggle(model.outputPairTitle(pair), isOn: Binding(
+                        get: { !isHidden(pair, post: true) },
+                        set: { setHidden(pair, post: true, !$0) },
+                    ))
+                }
+            }
+            if !hidden.isEmpty {
+                Divider()
+                Button("Show All") { hiddenPairs = "" }
+            }
+        } label: {
+            Image(systemName: hidden.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Which outputs' effects the menu shows")
     }
 
     private func pairHeader(_ pair: Int) -> some View {
@@ -154,9 +168,12 @@ struct EffectsSummaryView: View {
                 model.showEffectsEditor(pair: pair)
             } label: {
                 HStack {
-                    Text(model.pairLabel(pair))
+                    Text(model.entityLabel(pair))
                         .monospacedDigit()
-                        .frame(width: 40, alignment: .leading)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 140, alignment: .leading)
+                        .help(model.entityLabel(pair))
                     Text(model.chainTitle(for: pair))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -169,6 +186,22 @@ struct EffectsSummaryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // This output's own view (compact, list, one plugin).
+            Picker("View", selection: Binding(
+                get: { model.viewState.menuEffectsMode(for: pair) },
+                set: { model.viewState.menuEffectsModes[String(pair)] = $0.rawValue },
+            )) {
+                ForEach(MenuEffectsMode.allCases) { mode in
+                    Image(systemName: mode.symbol)
+                        .help(Text(mode.label))
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.mini)
+            .fixedSize()
+            .help("How the menu shows these effects: compact, as a list, or one plugin at a time")
         }
     }
 }
@@ -189,7 +222,7 @@ struct EffectPowerButton: View {
         }
         .buttonStyle(.borderless)
         .help(slot.bypassed ? Text("This effect is bypassed. Click to turn it on.")
-                            : Text("Click to bypass this effect."))
+            : Text("Click to bypass this effect."))
     }
 }
 

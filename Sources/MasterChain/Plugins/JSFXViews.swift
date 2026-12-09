@@ -16,7 +16,7 @@ struct JSFXPresetsMenu: View {
     var body: some View {
         let presets: (factory: [JSFXPreset], user: [JSFXPreset]) = model.jsfxPresets(slotID)
         return Menu {
-            if presets.factory.isEmpty && presets.user.isEmpty {
+            if presets.factory.isEmpty, presets.user.isEmpty {
                 Text("No presets yet")
             }
             if !presets.user.isEmpty {
@@ -44,15 +44,23 @@ struct JSFXPresetsMenu: View {
             }
             Button("Reset to defaults") { model.resetJSFXSliders(slot: slotID, in: pair) }
             Divider()
-            Button("Show presets folder") { model.revealJSFXPresetsFolder() }
+            if let path = model.chain(for: pair).first(where: { $0.id == slotID })?.jsfxPath {
+                Button("Import preset library…") { model.importPresetLibrary(forPlugin: path) }
+                Button("Export preset library…") { model.exportPresetLibrary(forPlugin: path) }
+                    .disabled(presets.user.isEmpty)
+            }
+            Button("Show presets folder") { model.revealPresetsFolder() }
         } label: {
-            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Plugin presets") }
+            if compact {
+                Image(systemName: "list.bullet.rectangle")
+            } else {
+                Text("Plugin presets")
+            }
         }
         .fixedSize()
         .help("Presets")
     }
 }
-
 
 /// Settings of a JSFX plugin: file, status and one control per slider.
 struct JSFXEditor: View {
@@ -73,36 +81,26 @@ struct JSFXEditor: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let error = model.effectState.jsfxErrors[slotID] {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    ScrollView {
-                        Text(error)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 120)
-                }
+                JSFXLoadErrorNote(error: error)
             } else if let info = model.jsfxInfo(slotID) {
                 #if JSFX_GRAPHICS
-                let hasSliders = info.sliders.contains(where: \.isVisible)
-                if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
-                    let shown = hasSliders ? mode : .interface
-                    if shown.showsInterface {
-                        JSFXGraphicsPanel(renderer: renderer,
-                                          maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both && !controlsCollapsed ? 0.6 : 1))
-                    }
-                    if shown == .controls {
+                    let hasSliders = info.sliders.contains(where: \.isVisible)
+                    if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
+                        let shown = hasSliders ? mode : .interface
+                        if shown.showsInterface {
+                            JSFXGraphicsPanel(renderer: renderer,
+                                              maxHeight: max(160, detailHeight - (model.effectState.showGainStaging ? 220 : 100)) * (shown == .both && !controlsCollapsed ? 0.6 : 1))
+                        }
+                        if shown == .controls {
+                            sliders(info)
+                        } else if shown == .both {
+                            CollapsibleControls { sliders(info) }
+                        }
+                    } else {
                         sliders(info)
-                    } else if shown == .both {
-                        CollapsibleControls { sliders(info) }
                     }
-                } else {
-                    sliders(info)
-                }
                 #else
-                sliders(info)
+                    sliders(info)
                 #endif
             }
         }
@@ -124,11 +122,11 @@ struct JSFXEditor: View {
                     ABButton(slotID: slotID)
                     JSFXPresetsMenu(slotID: slotID, pair: pair)
                     #if JSFX_GRAPHICS
-                    if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
-                        PluginDetailModePicker(mode: $mode)
-                    }
+                        if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
+                            PluginDetailModePicker(mode: $mode)
+                        }
                     #else
-                    let _ = info
+                        let _ = info
                     #endif
                 }
                 if model.jsfxInfo(slotID)?.hasGraphics == true {
@@ -200,7 +198,7 @@ struct JSFXSliderControls: View {
             if !slider.choices.isEmpty {
                 Picker("", selection: Binding(
                     get: { Int(value.rounded()) },
-                    set: { set(Double($0)) }
+                    set: { set(Double($0)) },
                 )) {
                     ForEach(Array(slider.choices.enumerated()), id: \.offset) { i, name in
                         Text(name).tag(Int(slider.min) + i)
@@ -209,7 +207,7 @@ struct JSFXSliderControls: View {
                 .labelsHidden()
             } else if slider.min != slider.max {
                 Slider(value: Binding(get: { value }, set: set),
-                       in: Swift.min(slider.min, slider.max)...Swift.max(slider.min, slider.max))
+                       in: Swift.min(slider.min, slider.max) ... Swift.max(slider.min, slider.max))
                     .accessibilityLabel(Text(verbatim: slider.name))
                     .accessibilityValue(Text(format(value, step: slider.step)))
                 Text(format(value, step: slider.step))
@@ -231,5 +229,24 @@ struct JSFXSliderControls: View {
         // Show as many decimals as the step size needs (e.g. step 0.01 → 2 decimals).
         let decimals = step > 0 ? max(0, min(4, Int((-log10(step)).rounded(.up)))) : 2
         return String(format: "%.\(decimals)f", value)
+    }
+}
+
+/// A JSFX that could not be loaded: why (the compiler's message).
+private struct JSFXLoadErrorNote: View {
+    let error: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("The plugin could not be loaded. Audio passes through unchanged.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            ScrollView {
+                Text(error)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 120)
+        }
     }
 }

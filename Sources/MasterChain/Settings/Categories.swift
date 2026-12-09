@@ -3,6 +3,7 @@ import Combine
 import CoreAudio
 import MasterChainCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RoutingSettings: View {
     @Environment(RouterModel.self) private var model
@@ -19,8 +20,8 @@ struct RoutingSettings: View {
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, _ in
                     colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
                 }
-                ForEach(0..<model.pairCount, id: \.self) { pair in
-                    colorRow(String(localized: "Outputs \(model.pairLabel(pair))"), chain: pair)
+                ForEach(0 ..< model.pairCount, id: \.self) { pair in
+                    colorRow(model.outputPairTitle(pair), chain: pair)
                 }
             }
             Button("Reset colors") { model.resetPairColors() }
@@ -58,6 +59,9 @@ struct MixerSettings: View {
                 .foregroundStyle(.secondary)
             Toggle("Show the loudness (LUFS) of mixes and outputs", isOn: Bindable(model.mixerState).mixerShowsLoudness)
                 .help("Below the faders: the short-term loudness (EBU R 128, 3 s); the momentary one (400 ms) in its tooltip")
+            Toggle("Sources' meters with RMS and loudness (LUFS)", isOn: Bindable(model.mixerState).sourceMeterDetail)
+                .onChange(of: model.mixerState.sourceMeterDetail) { model.router.sourceDetail = model.mixerState.sourceMeterDetail }
+                .help("The sources' faders (mixer, effects window) also show their RMS level and loudness after their chain – measured only while on")
             LabeledContent("Fader height") {
                 HStack {
                     Slider(value: Bindable(model.mixerState).mixerFaderShare, in: RouterModel.mixerFaderShareRange)
@@ -80,49 +84,68 @@ struct EffectsSettings: View {
     @AppStorage(Keys.effectsWindowCurveHeight) private var curveHeight: Double = 110
 
     var body: some View {
+        // The effect state as bindings once (each `Bindable(model.effectState)` is a lookup the
+        // type checker resolves anew).
+        @Bindable var effects = model.effectState
         Section("Effects") {
-            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: Bindable(model.effectState).showGainStaging)
+            Toggle("Show gain staging (input/output gain and meters per effect)", isOn: $effects.showGainStaging)
             LabeledContent("EQ curve height in the effects window") {
-                Slider(value: $curveHeight, in: 60...300).frame(width: 180)
+                Slider(value: $curveHeight, in: 60 ... 300).frame(width: 180)
             }
         }
         #if JSFX
-        Section("JSFX") {
-            Toggle("Hide JSFX that don't process audio", isOn: Bindable(model.effectState).hideNonAudioJSFX)
-            Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
-            ForEach(model.jsfxFolders, id: \.self) { folder in
-                HStack {
-                    Text(folder).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") { model.removeJSFXFolder(folder) }
-                }
+            Section("JSFX") {
+                Toggle("Hide JSFX that don't process audio", isOn: $effects.hideNonAudioJSFX)
+                Toggle("Hide graphics-only JSFX", isOn: $effects.hideGraphicsOnlyJSFX)
+                FolderRows(folders: model.jsfxFolders) { model.removeJSFXFolder($0) }
+                Button("Add a JSFX folder…") { model.addJSFXFolder() }
             }
-            Button("Add a JSFX folder…") { model.addJSFXFolder() }
-        }
         #endif
         #if AUDIO_UNITS
-        Section {
-            Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
-            ForEach(model.auFolders, id: \.self) { folder in
-                HStack {
-                    Text(folder).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") { model.removeAudioUnitFolder(folder) }
-                }
+            Section {
+                Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+                FolderRows(folders: model.auFolders) { model.removeAudioUnitFolder($0) }
+                Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
+            } header: {
+                Text("Audio Units")
+            } footer: {
+                Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            Button("Add an Audio Unit folder…") { model.addAudioUnitFolder() }
-        } header: {
-            Text("Audio Units")
-        } footer: {
-            Text("macOS finds Audio Units in /Library/Audio/Plug-Ins/Components and ~/Library/Audio/Plug-Ins/Components. AUv2 plugins (.component) in the folders added here are loaded for MasterChain too; AUv3 plugins come with their app.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        #endif
+        #if CLAP
+            Section {
+                FolderRows(folders: model.clapFolders) { model.removeCLAPFolder($0) }
+                Button("Add a CLAP folder…") { model.addCLAPFolder() }
+            } header: {
+                Text("CLAP effects")
+            } footer: {
+                Text("Looked for in ~/Library/Audio/Plug-Ins/CLAP, /Library/Audio/Plug-Ins/CLAP, $CLAP_PATH and the folders added here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         #endif
         Section("Plugin windows") {
             Toggle("Placement controls in plugin windows", isOn: Bindable(model).showPlacementInPluginWindows)
         }
         ResetSection(category: .effects)
+    }
+}
+
+/// Plugin folders, each with a button to remove it.
+private struct FolderRows: View {
+    let folders: [String]
+    let remove: (String) -> Void
+
+    var body: some View {
+        ForEach(folders, id: \.self) { folder in
+            HStack {
+                Text(folder).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Remove") { remove(folder) }
+            }
+        }
     }
 }
 
@@ -135,7 +158,7 @@ struct ChainSettings: View {
             Toggle("Save the effects' window positions with the chain", isOn: Bindable(model.effectState).saveWindowsWithChains)
             Toggle("Restore the effects' window positions when loading", isOn: Bindable(model.effectState).restoreWindowsWithChains)
             #if !MINIMAL
-            Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
+                Toggle("Save and restore the chain's single view (window, layout)", isOn: Bindable(model.effectState).rackWindowsWithChains)
             #endif
             Text("Every effect is saved with all its settings, its gain staging and dry/wet; bypass and auto gain with the chain.")
                 .font(.caption)
@@ -143,9 +166,9 @@ struct ChainSettings: View {
         }
         Section {
             ForEach(model.chainPairs, id: \.self) { pair in
-                Picker(String(localized: "Outputs \(model.pairLabel(pair))"), selection: Binding(
+                Picker(model.outputPairTitle(pair), selection: Binding(
                     get: { model.startupChain(for: pair) ?? "" },
-                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) }
+                    set: { model.setStartupChain($0.isEmpty ? nil : $0, for: pair) },
                 )) {
                     Text("Last state").tag("")
                     ForEach(model.savedChains(), id: \.url) { chain in
@@ -159,13 +182,20 @@ struct ChainSettings: View {
         } header: {
             InterfaceHeader(title: Text("At launch"))
         }
+        Section("REAPER") {
+            Toggle("Save chains in REAPER's FX chains folder", isOn: Bindable(model.effectState).chainsInReaper)
+            Toggle("Save presets in REAPER's presets folder", isOn: Bindable(model.effectState).presetsInReaper)
+            Text(model.reaperChainsFolder == nil
+                ? "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's."
+                : "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Folders") {
             Button("Show chains folder") { model.revealChainsFolder() }
-            #if JSFX
-            Button("Show JSFX presets folder") { model.revealJSFXPresetsFolder() }
-            #endif
+            Button("Show presets folder") { model.revealPresetsFolder() }
             #if AUDIO_UNITS
-            Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
+                Button("Show Audio Unit presets folder") { model.revealAudioUnitFolder() }
             #endif
             Button("Show scenes folder") { model.revealScenesFolder() }
         }
@@ -197,11 +227,19 @@ struct RackSettings: View {
 
 struct SceneSettings: View {
     @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.sceneCrossfade) private var crossfade = 0.0
 
     var body: some View {
         Section("Scenes") {
             Toggle("Save and load window layout with scenes", isOn: Bindable(model.viewState).sceneIncludesWindows)
             Toggle("Save and load display settings with scenes", isOn: Bindable(model.viewState).sceneIncludesDisplay)
+            Picker("Crossfade when a scene is loaded", selection: $crossfade) {
+                Text("Off").tag(0.0)
+                ForEach([0.5, 1.0, 2.0, 5.0], id: \.self) { seconds in
+                    Text(verbatim: seconds.formatted() + " s").tag(seconds)
+                }
+            }
+            .help("Levels move to the scene's over this time; chains and routing switch under a short dip of the outputs")
             Button("Save scene…") { model.saveScene() }
                 .disabled(model.selectedDevice == nil)
             Button("Show scenes folder") { model.revealScenesFolder() }
@@ -226,6 +264,18 @@ struct AdvancedSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        Section {
+            HStack {
+                Button("Back up everything…") { model.createBackup() }
+                Button("Restore a backup…") { model.restoreBackup() }
+            }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text("One file (.tar.xz) with the settings, the current state, scenes, chains, presets, plugin states and the plugins they use – for a Mac with the Audio Units, for Linux with the JSFX – to set MasterChain up the same on another computer.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Audio") {
             Button("Restart audio") {
                 model.stop()
@@ -235,5 +285,131 @@ struct AdvancedSettings: View {
             Button("Make all MasterChain devices anew") { model.recreateMasterChainDevices() }
                 .help("Removes MasterChain's devices and creates them again (when applications no longer find them)")
         }
+    }
+}
+
+/// Remote control: OSC with REAPER's addresses, MIDI controllers learned onto them.
+struct RemoteSettings: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.oscEnabled) private var oscEnabled = false
+    @AppStorage(Keys.oscPort) private var oscPort = 8000
+    @AppStorage(Keys.oscHost) private var oscHost = ""
+    @AppStorage(Keys.oscSendPort) private var oscSendPort = 9000
+    @AppStorage(Keys.oscPatternFile) private var patternFile = ""
+    @AppStorage(Keys.midiEnabled) private var midiEnabled = false
+    @AppStorage(Keys.midiInput) private var midiInput = ""
+    @AppStorage(Keys.midiOutput) private var midiOutput = ""
+    @State private var learnAddress = ""
+    @State private var learning = false
+
+    private func apply() {
+        model.remoteControl?.configure()
+    }
+
+    /// What a controller can be learned onto.
+    private var learnable: [(title: String, address: String)] {
+        model.remoteControl?.learnableAddresses() ?? []
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Receive OSC", isOn: $oscEnabled)
+            if oscEnabled {
+                TextField("Port", value: $oscPort, format: .number.grouping(.never))
+                HStack {
+                    TextField("Send feedback to", text: $oscHost, prompt: Text("the device that sends"))
+                    TextField("Port", value: $oscSendPort, format: .number.grouping(.never))
+                        .frame(width: 90)
+                }
+                HStack {
+                    Text("Pattern file (.ReaperOSC)")
+                    Spacer()
+                    Text(patternFile.isEmpty ? String(localized: "MasterChain's (REAPER's addresses)") : URL(fileURLWithPath: patternFile).lastPathComponent)
+                        .foregroundStyle(.secondary)
+                    Button("Choose…") { choosePatternFile() }
+                    if !patternFile.isEmpty {
+                        Button("Default") { patternFile = "" }
+                    }
+                }
+                Button("Save MasterChain's pattern file…") { savePatternFile() }
+            }
+        } header: {
+            Text("OSC")
+        } footer: {
+            Text("REAPER's OSC addresses: layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a pattern file of REAPER's (.ReaperOSC) can be used. Tracks are numbered as in a REAPER project exported from the mixer – each mix, then its sources; the master is outputs 1/2. MasterChain's own: /masterchain/output/…, /masterchain/scene, /masterchain/mute.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Section {
+            Toggle("Use MIDI controllers", isOn: $midiEnabled)
+            if midiEnabled {
+                Picker("MIDI input", selection: $midiInput) {
+                    Text("All").tag("")
+                    ForEach(RemoteControl.midiEndpoints(inputs: true), id: \.self) { Text($0).tag($0) }
+                }
+                Picker("MIDI output", selection: $midiOutput) {
+                    Text("None").tag("")
+                    ForEach(RemoteControl.midiEndpoints(inputs: false), id: \.self) { Text($0).tag($0) }
+                }
+                HStack {
+                    Picker("Learn a control", selection: $learnAddress) {
+                        Text("Choose what it moves").tag("")
+                        ForEach(learnable, id: \.address) { control in
+                            Text(control.title).tag(control.address)
+                        }
+                    }
+                    Button(learning ? "Move a control…" : "Learn") {
+                        learning.toggle()
+                        model.remoteControl?.learn(learning ? learnAddress : nil)
+                    }
+                    .disabled(learnAddress.isEmpty)
+                }
+                let _ = model.viewState.fileRevision
+                let learned = model.remoteControl?.learnedControls() ?? []
+                ForEach(learned.indices, id: \.self) { index in
+                    HStack {
+                        Text(learned[index].title)
+                        Text(learned[index].address).monospaced().foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Forget") { model.remoteControl?.forget(index); model.viewState.fileRevision += 1 }
+                    }
+                }
+            }
+        } header: {
+            Text("MIDI")
+        } footer: {
+            Text("Learned controls move the same as OSC addresses; with an output chosen, motor faders and LEDs follow.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: model.viewState.fileRevision) { learning = model.remoteControl?.learning != nil && learning }
+        .onChange(of: oscEnabled) { apply() }
+        .onChange(of: oscPort) { apply() }
+        .onChange(of: oscHost) { apply() }
+        .onChange(of: oscSendPort) { apply() }
+        .onChange(of: patternFile) { apply() }
+        .onChange(of: midiEnabled) { apply() }
+        .onChange(of: midiInput) { apply() }
+        .onChange(of: midiOutput) { apply() }
+        ResetSection(category: .remote)
+    }
+
+    private func choosePatternFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "ReaperOSC")].compactMap(\.self)
+        panel.directoryURL = Reaper.folder("OSC")
+        NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url {
+            patternFile = url.path
+        }
+    }
+
+    private func savePatternFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "MasterChain.ReaperOSC"
+        panel.directoryURL = Reaper.folder("OSC")
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? RemoteControl.defaultPatternConfig.write(to: url, atomically: true, encoding: .utf8)
     }
 }

@@ -1,6 +1,6 @@
-import MasterChainRust
 import Foundation
 import MasterChainCore
+import MasterChainRust
 
 /// A JSFX plugin in a pair's effect chain: the shared JSFX host (Rust, as on Linux) loads the
 /// plugin and runs its audio and sliders in the engine's chain; plugin info, presets, state
@@ -17,12 +17,12 @@ final class JSFXNode: EffectNode {
     private let fx: OpaquePointer
 
     /// The plugin's latency as it declares it (`pdc_delay`, in frames).
-    override func latencyFrames(sampleRate: Double) -> Int {
+    override func latencyFrames(sampleRate _: Double) -> Int {
         let frames = ysfx_get_pdc_delay(fx)
         return frames.isFinite && frames > 0 ? Int(frames.rounded()) : 0
     }
 
-    // Main thread: last values handed over, to only queue real changes.
+    /// Main thread: last values handed over, to only queue real changes.
     private var sentValues: [Int: Double] = [:]
 
     /// Loads and compiles a plugin. Throws with the plugin's error messages if that fails.
@@ -56,7 +56,7 @@ final class JSFXNode: EffectNode {
         guard let state = ysfx_save_state(fx) else { return nil }
         defer { ysfx_state_free(state) }
         var sliders: [Int: Double] = [:]
-        for i in 0..<Int(state.pointee.slider_count) {
+        for i in 0 ..< Int(state.pointee.slider_count) {
             let slider = state.pointee.sliders[i]
             sliders[Int(slider.index)] = slider.value
         }
@@ -76,7 +76,9 @@ final class JSFXNode: EffectNode {
                 _ = ysfx_load_state(fx, &state)
             }
         }
-        for (index, value) in sliders { sentValues[index] = value }
+        for (index, value) in sliders {
+            sentValues[index] = value
+        }
     }
 
     deinit {
@@ -95,7 +97,7 @@ final class JSFXNode: EffectNode {
     }
 
     private static func readSliders(_ fx: OpaquePointer) -> [JSFXSlider] {
-        (0..<maxSliders).compactMap { i -> JSFXSlider? in
+        (0 ..< maxSliders).compactMap { i -> JSFXSlider? in
             let index = UInt32(i)
             guard ysfx_slider_exists(fx, index) else { return nil }
             var range = ysfx_slider_range_t()
@@ -103,7 +105,7 @@ final class JSFXNode: EffectNode {
             var choices: [String] = []
             if ysfx_slider_is_enum(fx, index) {
                 let count = ysfx_slider_get_enum_names(fx, index, nil, 0)
-                choices = (0..<count).map { string(ysfx_slider_get_enum_name(fx, index, $0)) ?? "\($0)" }
+                choices = (0 ..< count).map { string(ysfx_slider_get_enum_name(fx, index, $0)) ?? "\($0)" }
             }
             let name = string(ysfx_slider_get_name(fx, index)) ?? "Slider \(i + 1)"
             return JSFXSlider(index: i, name: name, defaultValue: range.def, min: range.min, max: range.max,
@@ -113,51 +115,77 @@ final class JSFXNode: EffectNode {
     }
 
     #if JSFX_GRAPHICS
-    // MARK: Graphics (main thread only)
 
-    /// The renderer that gets the mouse now (and until when): the others don't run @gfx
-    /// meanwhile (see `JSFXGraphicsRenderer.tick`).
-    var graphicsInputOwner: (renderer: ObjectIdentifier, until: CFTimeInterval)?
+        // MARK: Graphics (main thread only)
 
-    /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
-    var preferredGraphicsSize: (width: Int, height: Int) {
-        var dim: [UInt32] = [0, 0]
-        _ = ysfx_get_gfx_dim(fx, &dim)
-        return (Int(dim[0]), Int(dim[1]))
-    }
+        /// The renderer that gets the mouse now (and until when): the others don't run @gfx
+        /// meanwhile (see `JSFXGraphicsRenderer.tick`).
+        var graphicsInputOwner: (renderer: ObjectIdentifier, until: CFTimeInterval)?
+        /// `@gfx` runs now (from any renderer of this plugin). It can open a menu that waits in
+        /// a nested event loop while ysfx holds the plugin's graphics lock: another renderer of
+        /// the same plugin (its window and its view in the menu bar or the mixer) calling ysfx's
+        /// graphics functions then would wait for that lock on the same thread – the app froze.
+        var graphicsBusy = false
 
-    var graphicsWantsRetina: Bool { ysfx_gfx_wants_retina(fx) }
+        /// Size the plugin asks for in its `@gfx` line, in points (0 = no preference).
+        var preferredGraphicsSize: (width: Int, height: Int) {
+            var dim: [UInt32] = [0, 0]
+            _ = ysfx_get_gfx_dim(fx, &dim)
+            return (Int(dim[0]), Int(dim[1]))
+        }
 
-    /// Frames per second the plugin asks for (REAPER's default is 30).
-    var graphicsFrameRate: Int {
-        let fps = Int(ysfx_get_requested_framerate(fx))
-        return fps > 0 ? min(fps, 60) : 30
-    }
+        var graphicsWantsRetina: Bool {
+            ysfx_gfx_wants_retina(fx)
+        }
 
-    /// `embedded`: shown in a small place (mixer slot); the plugin sees `gfx_ext_flags & 1`
-    /// and may draw a compact view, as in REAPER's track and mixer panels.
-    func graphicsSetup(_ config: inout ysfx_gfx_config_t, embedded: Bool) {
-        mc_ysfx_gfx_set_ext_flags(fx, embedded ? 1 : 0)
-        ysfx_gfx_setup(fx, &config)
-    }
+        /// Frames per second the plugin asks for (REAPER's default is 30).
+        var graphicsFrameRate: Int {
+            let fps = Int(ysfx_get_requested_framerate(fx))
+            return fps > 0 ? min(fps, 60) : 30
+        }
 
-    /// Runs `@gfx`; returns whether the frame buffer changed.
-    func graphicsRun() -> Bool {
-        ysfx_gfx_run(fx)
-    }
+        /// `embedded`: shown in a small place (mixer slot); the plugin sees `gfx_ext_flags & 1`
+        /// and may draw a compact view, as in REAPER's track and mixer panels.
+        func graphicsSetup(_ config: inout ysfx_gfx_config_t, embedded: Bool) {
+            mc_ysfx_gfx_set_ext_flags(fx, embedded ? 1 : 0)
+            ysfx_gfx_setup(fx, &config)
+        }
 
-    func graphicsUpdateMouse(mods: UInt32, x: Int32, y: Int32, buttons: UInt32, wheel: Double, hwheel: Double) {
-        ysfx_gfx_update_mouse(fx, mods, x, y, buttons, wheel, hwheel)
-    }
+        /// Runs `@gfx`; returns whether the frame buffer changed.
+        func graphicsRun() -> Bool {
+            ysfx_gfx_run(fx)
+        }
 
-    func graphicsAddKey(mods: UInt32, key: UInt32, press: Bool) {
-        ysfx_gfx_add_key(fx, mods, key, press)
-    }
+        func graphicsUpdateMouse(mods: UInt32, x: Int32, y: Int32, buttons: UInt32, wheel: Double, hwheel: Double) {
+            ysfx_gfx_update_mouse(fx, mods, x, y, buttons, wheel, hwheel)
+        }
 
-    func graphicsSetWindowState(focused: Bool, visible: Bool, mouseOver: Bool) {
-        ysfx_gfx_set_window_state(fx, focused, visible, mouseOver)
-    }
+        func graphicsAddKey(mods: UInt32, key: UInt32, press: Bool) {
+            ysfx_gfx_add_key(fx, mods, key, press)
+        }
+
+        func graphicsSetWindowState(focused: Bool, visible: Bool, mouseOver: Bool) {
+            ysfx_gfx_set_window_state(fx, focused, visible, mouseOver)
+        }
     #endif
+
+    /// Main thread: the plugin's own slider values now – with those it changed itself (its
+    /// graphics: ReEQ keeps its bands in hidden sliders) – noted as sent, so `setSliders` sends
+    /// what differs from them. Sliders whose value set from here still waits for the next block
+    /// keep that value. Nil if the plugin can't say.
+    func currentSliders() -> [Int: Double]? {
+        guard let saved = savedState() else { return nil }
+        var values: [Int: Double] = [:]
+        for slider in info.sliders {
+            if mc_jsfx_slider_pending(jsfx, UInt32(slider.index)), let sent = sentValues[slider.index] {
+                values[slider.index] = sent
+            } else if let value = saved.sliders[slider.index] {
+                values[slider.index] = value
+                sentValues[slider.index] = value
+            }
+        }
+        return values
+    }
 
     /// Main thread: sets slider values (index → value). Sliders not in `values` get their default.
     /// `immediately`: set them right away on this thread – only while the audio thread doesn't
@@ -174,10 +202,14 @@ final class JSFXNode: EffectNode {
         }
         guard !changes.isEmpty else { return }
         if immediately {
-            for (index, value) in changes { ysfx_slider_set_value(fx, UInt32(index), value, true) }
+            for (index, value) in changes {
+                ysfx_slider_set_value(fx, UInt32(index), value, true)
+            }
             return
         }
         // The shared host applies them right before its next block.
-        for (index, value) in changes { mc_jsfx_set_slider(jsfx, UInt32(index), value) }
+        for (index, value) in changes {
+            mc_jsfx_set_slider(jsfx, UInt32(index), value)
+        }
     }
 }

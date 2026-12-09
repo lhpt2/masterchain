@@ -30,6 +30,9 @@
 > takes the number of `rust-foundation` with a last place of its own (e.g. 1.6.1 on
 > `feature-firefox-tabs`).
 
+
+How the code is laid out (threads, modules, where audio comes in and goes out): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); every file by module: [docs/CODE_MAP.md](docs/CODE_MAP.md).
+
 ## What it does (`rust-foundation`, 1.5 and later)
 
 1. **Output matrix** – the mixes and the stereo mix (the stereo sum), routed onto the outputs of
@@ -237,8 +240,8 @@ bypass, auto gain and colors – and, with the two options in the *Scene* menu (
 the window layout (open FX, EQ and rack windows with positions, sizes and placements) and the display
 settings (glass windows, minimal title bars, reduce graphics load, compact rack, gain staging, menu
 view). Loading one applies it to the selected interface; channels or pairs it doesn't have are left out. Scenes are `.mcscene` files in
-`~/Library/Application Support/MasterChain/scenes` (states saved by earlier versions are taken
-over). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
+`~/Library/Application Support/MasterChain/scenes`, written as CSON (readable, editable by hand;
+JSON scenes of earlier versions load too). **At launch** in the *Scene* menu makes the interface start with a saved scene (per
 interface); it takes precedence over the pairs' launch chains. A ✱ after the scene's name shows that the
 setup changed since it was loaded or saved (window positions don't count).
 
@@ -250,10 +253,14 @@ Once a pair's chain was loaded from or saved as a named chain, the menu shows th
 the list of effects (with ✱ after effects were added, removed or reordered).
 
 **Chains** in the effects editor saves the current pair's chain under a name, and loads saved
-chains into any pair: replacing its chain, or appended to it. Saved chains are files in
-`~/Library/Application Support/MasterChain/fx_chains`. They are self-contained: EQ settings are
-stored in the file, so a chain also works on another Mac (JSFX plugins are referenced by path,
-and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
+chains into any pair: replacing its chain, or appended to it. Saved chains are REAPER FX chains
+(`.RfxChain`) in `~/Library/Application Support/MasterChain/FXChains`, or in REAPER's FX chains
+folder (Settings → Chains & presets → REAPER); both folders are listed, REAPER's own chains too.
+REAPER opens them as they are: dry/wet is REAPER's own, the gain staging is the JSFX
+`MasterChain/Gain` around the effect, the EQ is the JSFX `MasterChain/10-band EQ` (both put into
+REAPER's Effects folder); what only MasterChain uses rides in blocks REAPER skips. They are
+self-contained: EQ settings are stored in the file, so a chain also works on another Mac (JSFX
+plugins are referenced by path, and their slider values are stored). With *Save FX window positions with the chain* (in the **Chains** menu), the open plugin windows of
 the chain are stored too: position, size, placement and gain staging strips. *Restore FX window positions when loading* reopens them where they were (centered if that spot is on no connected
 screen). Both options are on by default. A separate option, *Save and restore the rack window and
 plugin sizes in the rack* (also on by default), stores the chain's own rack window (position, size,
@@ -266,15 +273,15 @@ saved settings, so loading a chain never changes other EQs.
 **Plugin presets** in the JSFX editor works like REAPER's preset menu:
 - **Factory presets** come from the plugin's own preset library (an `.rpl` file next to the
   plugin), as in REAPER.
-- **Save preset…** stores the current slider values under a name. Your presets are saved per
-  plugin as `.rpl` files in `~/Library/Application Support/MasterChain/jsfx_presets`. That's
-  REAPER's preset library format, so REAPER can import them (FX window → *Presets* → *Import
-  preset library*), and libraries from REAPER can be copied there.
-- Presets restore slider values. A plugin's internal state (`@serialize`) is not part of them.
+- **Save preset…** stores the current slider values (and the plugin's own data, `@serialize`)
+  under a name, in REAPER's own preset files (`presets/js-<plugin>.ini`): in REAPER's presets
+  folder when REAPER is installed (Settings → Chains & presets → REAPER), else in
+  `~/Library/Application Support/MasterChain/presets`. Both are read, so presets saved in REAPER
+  show up here and the other way round.
 
 The **10-band EQ** has the same preset menu, in the same format: its factory presets are the
-built-in curves, and your presets go to `10-band EQ.rpl` in the same folder (sliders 1–10 are the
-band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
+built-in curves, and your presets are those of its JSFX (`js-MasterChain_10-band EQ.ini`; sliders
+1–10 are the band gains, 11–20 the Qs, 21 the preamp). A preset sets the EQ's bands, Qs and preamp.
 (Earlier versions had named EQ profiles that EQs could share; they are gone. When you update, every
 EQ keeps its current settings as its own.)
 
@@ -313,6 +320,78 @@ The same works with `open "masterchain://scene?name=Live"` or
 `open "masterchain://chain?output=3/4&name=Vocal"`. For **hotkeys**, run these from the
 Shortcuts app ("Open URLs" or "Run Shell Script", then assign a keyboard shortcut), Raycast or
 Alfred.
+
+### Settings and state files
+
+In `~/Library/Application Support/MasterChain`, CSON files to read and edit by hand – read at
+launch, written a few seconds after a change of a setting and at most every 30 seconds for the current scene, at once when MasterChain quits or goes to the background (updated in place, so your comments and layout stay),
+read again when you save one in an editor (what MasterChain reads live takes effect at once, the
+rest at the next launch):
+
+| File | What it holds |
+|---|---|
+| `settings.cson` | How MasterChain behaves: `general`, `audio`, `routing`, `display`, `effects` (plugin folders …), `chains`, `scenes`, `rules`, `remote`, `launch` (the scene and the chains MasterChain starts with) |
+| `current.mcscene` | What plays now, as a scene: routing, volumes, chains, the mixer (with where new applications go, the docked mix, the sources' polarity), colors, windows, overview, channel names, where its outputs play (`outputs`), and what MasterChain notes beside it (`state`: the mixer's layout, the scene loaded, markers). Edit it, or open it in the Finder like any scene |
+| `scenes/*.mcscene` | Scenes (CSON; the extension lets the Finder open them in MasterChain) |
+| `plugin-states/` | Plugins' own states, which can't be read: an Audio Unit's as `.aupreset` (a property list), a JSFX's `@serialize` data as `.jsfxdata` – named by plugin and content, shared by every file that uses them |
+
+Chains – in `current.mcscene` and in scenes – are readable: each effect with its plugin, gains, dry/wet
+and its changed parameters as `params` – a JSFX's sliders `[{ slider: 3, name: "Threshold (dB)",
+value: -12 }]`, an Audio Unit's parameters that differ from its defaults `[{ id: "gain", name:
+"Gain", value: -3 }]`, a CLAP effect's values `[{ id: 7, name: "Drive", value: 0.25 }]`. The `params` count over the plugin's saved state: change a value and save,
+and it is used. The
+plugin's opaque state is a reference (`state: "plugin-states/Luftikus-3f9a2c41.aupreset"`).
+
+```
+# settings.cson
+version: 3
+audio: {
+  buffer_frames: 128
+  safety_limit_db: -0.3
+}
+remote: {
+  osc: { enabled: true, port: 8000 }
+}
+
+```
+
+**Scenes name no hardware.** MasterChain plays on outputs of its own ("MasterChain Combined"):
+a scene's routing, volumes and chains are for those. Which interface and channel each of them
+plays on is this Mac's choice (Settings → Audio, in `settings.cson`). A scene notes where its
+outputs played – `outputs: [{ device: "Scarlett 2i2", channel: 0 }, …]`, per output pair, the
+same as a Linux scene's – and loaded on other hardware, an output that plays on no interface there
+goes on the interface of that name if it is connected; what can't be placed is named, to put on an
+interface in Settings → Audio. Outputs already on an interface stay where this Mac has them.
+
+Where each setting goes is declared next to the state it belongs to (`settingFields` in
+`Model/RouterState.swift`, `System/RemoteControl.swift`). A `settings.cson` of another format
+is neither read nor changed. A scene saved with all its parts holds the whole state: its part
+*All other settings* is everything of `settings.cson` that no other part holds; loading it offers
+to restart MasterChain for the settings read at launch.
+
+### Backup: MasterChain on another computer
+
+Settings → Advanced → *Back up everything…* packs one file (`.tar.xz`, LZMA – `tar -xJf` unpacks
+it anywhere): the folder above (settings, current state, scenes, chains, presets, plugin states)
+and the plugins they use, as the system you choose runs them – for a Mac the Audio Units
+(`.component`; AUv3 come with their app and are listed as missing), the CLAP effects (`.clap`)
+and the JSFX with what they import, for Linux the JSFX (a Mac's CLAP builds don't run there). `backup.cson` in it lists what is in it and what isn't.
+*Restore a backup…* on the other Mac puts the folder in place (yours is kept beside it), installs
+the Audio Units into ~/Library/Audio/Plug-Ins/Components, the CLAP effects into
+~/Library/Audio/Plug-Ins/CLAP and the JSFX into your JSFX folder
+(plugins you have stay), changes the JSFX paths in the files to where they are now, and restarts.
+
+### Remote control: OSC and MIDI
+
+Settings → Remote control. **OSC** uses REAPER's addresses and pattern files (`.ReaperOSC`), so
+controller layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a
+pattern file of REAPER's can be chosen. Tracks are numbered as in a REAPER project exported from
+the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
+to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
+`/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
+`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute). Feedback goes to the host and
+port set, or back to the device that sends. **MIDI**: choose what a control moves, press
+*Learn*, move the control; with a MIDI output chosen, motor faders and LEDs follow.
 
 ### JSFX plugins
 
@@ -392,6 +471,23 @@ slot (every 30 seconds, when its window closes, when a chain is saved and when M
 **Presets** (effects window and rack): the unit's own factory presets, and your presets as
 `.aupreset` files in `~/Library/Audio/Presets/<manufacturer>/<plugin>` – the folder Logic and
 GarageBand use, so presets are shared with them. Not yet: reopening their windows at launch.
+
+### CLAP effects (Full version, branch `feature-clap`)
+
+The plugin browser lists the CLAP effects in `~/Library/Audio/Plug-Ins/CLAP`,
+`/Library/Audio/Plug-Ins/CLAP` and `$CLAP_PATH` (by vendor; *Show CLAP folder* opens the first,
+*Reload* looks again). They run in the shared engine with the same CLAP host as the Linux
+version: bypass, gain staging, dry/wet with their latency, Out = In. Their parameters are sliders
+(menus for named values) in the effects window and under *Controls* in the rack; their whole
+state (CLAP state extension) is saved with the slot, chains and scenes – in the Linux version's
+format, so chains move between the two. Their own interfaces show in their window, in the
+effects window (*Interface | Controls*), the rack and the mixer – one place at a time (CLAP gives
+a plugin one interface), filling the width there (resizable ones take it, the others are scaled).
+
+A plugin installed both as Audio Unit and as CLAP can switch format in place (*Use the CLAP
+version* / *Use the Audio Unit version* in the effect's context menu; offered in the effects
+window when the plugin of a loaded chain or scene isn't installed here, but its other format is).
+Its whole state carries over for plugins made with JUCE, else its parameters by name.
 
 ### Rules for applications
 

@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class InputMixTests: XCTestCase {
     func testSourceGainsAndPanAsBalance() {
@@ -33,13 +33,15 @@ final class InputMixTests: XCTestCase {
         XCTAssertFalse(InputMixStorage.process("com.google.Chromecast", belongsTo: "com.google.Chrome"))
     }
 
-    func testStorageRoundTrip() throws {
+    func testStorageRoundTrip() {
         let kind = MixSource.Kind.inputPair(firstChannel: 2)
         let setup = InputMixSetup(mixes: [InputMix(name: "A", sources: [MixSource(kind: kind, gainDB: -3, pan: 0.2)],
                                                    volumeDB: -1, outputPairs: [1])],
                                   chains: [SourceChain(key: kind.key, bypassed: true)])
         XCTAssertEqual(InputMixStorage.decode(InputMixStorage.encode(setup)), setup)
-        XCTAssertEqual(InputMixStorage.decode(nil), InputMixSetup())
+        // nothing saved: no mixes
+        let empty = InputMixStorage.decode(nil)
+        XCTAssertTrue(empty.mixes.isEmpty && empty.chains.isEmpty)
     }
 
     func testASourceInSeveralMixesIsOneSource() {

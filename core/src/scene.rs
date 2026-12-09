@@ -51,7 +51,18 @@ pub struct Scene {
     pub overview: Option<Opaque>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_names: Option<Opaque>,
-    /// Linux: where each pair plays (the macOS app ignores this and uses its device).
+    /// What the macOS app notes beside what plays (the current scene's `state`), and what it starts
+    /// with (`launch`: the scene and chains loaded at launch); kept as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<Opaque>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Opaque>,
+    /// Every setting no other part holds (Mac: the settings file's keys; Linux: its settings):
+    /// with it, a scene is the program's whole state. Each system takes the keys it knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_settings: Option<Opaque>,
+    /// Where each pair plays: on Linux the device it plays on; the macOS app notes there where
+    /// its outputs played, and puts outputs without an interface on one of that name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<OutputTarget>,
 }
@@ -83,10 +94,29 @@ fn one() -> i64 {
     1
 }
 
+/// A scene file's text as a scene: chains the macOS app wrote readable (`readable`) are read
+/// too, their state files beside the scenes folder.
+pub fn from_file_text(text: &str, path: &std::path::Path) -> Result<Scene, json::Error> {
+    let mut value: Opaque = json::from_str(text)?;
+    let folder = path.parent().unwrap_or(std::path::Path::new("."));
+    crate::readable::from_file(&mut value, crate::readable::base_for(folder), &crate::readable::Names::default());
+    value.decode()
+}
+
+/// Settings taken from a scene into `current` (both as plain values): only the keys `current`
+/// has (the other system's keys are left out); the rest stays.
+pub fn overlay_settings(current: &Opaque, scene: &Opaque) -> Opaque {
+    let (Opaque::Object(mine), Opaque::Object(theirs)) = (current, scene) else { return current.clone() };
+    Opaque::Object(
+        mine.iter()
+            .map(|(key, value)| (key.clone(), theirs.iter().find(|(k, _)| k == key).map_or_else(|| value.clone(), |(_, v)| v.clone())))
+            .collect(),
+    )
+}
+
 impl Scene {
     pub fn file_name(name: &str) -> String {
-        let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
-        format!("{}.{}", if cleaned.is_empty() { "Scene" } else { &cleaned }, FILE_EXTENSION)
+        crate::rpl::file_name(name, "Scene", FILE_EXTENSION)
     }
 
     /// Effects left out when reading (kinds this version doesn't know), over all chains.
@@ -100,6 +130,16 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_from_a_scene_only_where_known() {
+        let current: Opaque = json::from_str(r#"{"makeDefault": true, "rules": [], "appearance": {"glass": true}}"#).unwrap();
+        let scene: Opaque = json::from_str(r#"{"makeDefault": false, "oscPort": 8000, "rules": [{"app": "x"}]}"#).unwrap();
+        let got = overlay_settings(&current, &scene);
+        assert_eq!(got.get("makeDefault"), Some(&Opaque::Bool(false)));
+        assert!(got.get("oscPort").is_none());
+        assert_eq!(got.get("appearance"), current.get("appearance"));
+    }
 
     #[test]
     fn reads_a_mac_scene() {

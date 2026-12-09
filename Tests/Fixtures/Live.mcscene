@@ -1,161 +1,157 @@
-{
-  "autoGain" : [
-    true,
-    false
-  ],
-  "capture" : {
-    "name" : "BlackHole 16ch",
-    "uid" : "BlackHole16ch_UID"
-  },
-  "chainBypassed" : [
-    false,
-    true
-  ],
-  "chains" : [
-    {
-      "name" : "1/2",
-      "rack" : {
-        "height" : 700,
-        "placement" : "desktop",
-        "width" : 400,
-        "x" : 10,
-        "y" : 20
-      },
-      "slots" : [
-        {
-          "bypassed" : false,
-          "effect" : {
-            "eq" : {
-              "_0" : {
-                "gains" : [
-                  6,
-                  4,
-                  0,
-                  0,
-                  0,
-                  0,
-                  0,
-                  0,
-                  -2,
-                  -3
-                ],
-                "id" : "1F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0",
-                "name" : "Warm",
-                "preamp" : -3,
-                "qs" : [
-                  1.41,
-                  1.41,
-                  1.41,
-                  1.41,
-                  1.41,
-                  1.41,
-                  1.41,
-                  1.41,
-                  0.7,
-                  2
-                ]
-              }
-            }
-          },
-          "inputGain" : -2,
-          "outputGain" : 0,
-          "rackZoom" : 1.5
-        },
-        {
-          "bypassed" : true,
-          "effect" : {
-            "jsfx" : {
-              "path" : "/Users/me/Library/Application Support/REAPER/Effects/loser/3BandEQ",
-              "sliders" : {
-                "0" : -12,
-                "2" : 4.5
-              }
-            }
-          },
-          "inputGain" : 0,
-          "outputGain" : 1.5,
-          "window" : {
-            "height" : 400,
-            "placement" : "floating",
-            "showsGainStaging" : true,
-            "width" : 640,
-            "x" : 100,
-            "y" : 200
-          }
-        },
-        {
-          "bypassed" : false,
-          "effect" : {
-            "audioUnit" : {
-              "_0" : {
-                "manufacturer" : 1634758764,
-                "manufacturerName" : "Apple",
-                "name" : "AUDelay",
-                "subtype" : 1684368505,
-                "type" : 1635083896
-              },
-              "state" : "AQIDBA=="
-            }
-          },
-          "inputGain" : 0,
-          "outputGain" : 0
-        }
-      ],
-      "version" : 1
-    },
-    {
-      "name" : "3/4",
-      "slots" : [
-
-      ],
-      "version" : 1
-    }
-  ],
-  "colorCoding" : true,
-  "deviceName" : "Scarlett 4i4 USB",
-  "display" : {
-    "glassWindows" : true,
-    "menuEffectsMode" : "list",
-    "minimalTitleBars" : false,
-    "rackCompact" : true,
-    "reduceGraphics" : false,
-    "showGainStaging" : true
-  },
-  "follows" : [
-    -1,
-    0
-  ],
-  "name" : "Live",
-  "pairColors" : {
-    "0" : "orange",
-    "1" : "#3366CC"
-  },
-  "racks" : {
-    "pair-0" : {
-      "height" : 700,
-      "placement" : "desktop",
-      "width" : 400,
-      "x" : 10,
-      "y" : 20
-    }
-  },
-  "routes" : [
-    1,
-    2,
-    64,
-    64
-  ],
-  "version" : 1,
-  "volumes" : [
-    {
-      "followsVolumeKeys" : true,
-      "level" : 0.8,
-      "muted" : false
-    },
-    {
-      "followsVolumeKeys" : false,
-      "level" : 0.5,
-      "muted" : true
-    }
-  ]
+autoGain: [
+  true
+  false
+]
+capture: {
+  name: "BlackHole 16ch"
+  uid: "BlackHole16ch_UID"
 }
+chainBypassed: [
+  false
+  true
+]
+chains: [
+  {
+    name: "1/2"
+    rack: {
+      height: 700
+      placement: "desktop"
+      width: 400
+      x: 10
+      y: 20
+    }
+    slots: [
+      {
+        bypassed: false
+        effect: {
+          eq: {
+            _0: {
+              gains: [
+                6
+                4
+                0
+                0
+                0
+                0
+                0
+                0
+                -2
+                -3
+              ]
+              id: "1F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"
+              name: "Warm"
+              preamp: -3
+              qs: [
+                1.41
+                1.41
+                1.41
+                1.41
+                1.41
+                1.41
+                1.41
+                1.41
+                0.7
+                2
+              ]
+            }
+          }
+        }
+        inputGain: -2
+        outputGain: 0
+        rackZoom: 1.5
+      }
+      {
+        bypassed: true
+        effect: {
+          jsfx: {
+            path: "/Users/me/Library/Application Support/REAPER/Effects/loser/3BandEQ"
+            sliders: {
+              "0": -12
+              "2": 4.5
+            }
+          }
+        }
+        inputGain: 0
+        outputGain: 1.5
+        window: {
+          height: 400
+          placement: "floating"
+          showsGainStaging: true
+          width: 640
+          x: 100
+          y: 200
+        }
+      }
+      {
+        bypassed: false
+        effect: {
+          audioUnit: {
+            _0: {
+              manufacturer: 1634758764
+              manufacturerName: "Apple"
+              name: "AUDelay"
+              subtype: 1684368505
+              type: 1635083896
+            }
+            state: "AQIDBA=="
+          }
+        }
+        inputGain: 0
+        outputGain: 0
+      }
+    ]
+    version: 1
+  }
+  {
+    name: "3/4"
+    slots: []
+    version: 1
+  }
+]
+colorCoding: true
+deviceName: "Scarlett 4i4 USB"
+display: {
+  glassWindows: true
+  menuEffectsMode: "list"
+  minimalTitleBars: false
+  rackCompact: true
+  reduceGraphics: false
+  showGainStaging: true
+}
+follows: [
+  -1
+  0
+]
+name: "Live"
+pairColors: {
+  "0": "orange"
+  "1": "#3366CC"
+}
+racks: {
+  pair-0: {
+    height: 700
+    placement: "desktop"
+    width: 400
+    x: 10
+    y: 20
+  }
+}
+routes: [
+  1
+  2
+  64
+  64
+]
+version: 1
+volumes: [
+  {
+    followsVolumeKeys: true
+    level: 0.8
+    muted: false
+  }
+  {
+    followsVolumeKeys: false
+    level: 0.5
+    muted: true
+  }
+]

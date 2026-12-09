@@ -26,8 +26,16 @@ struct OverviewView: View {
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .clipped()
                 .onAppear { laidOut = geo.size }
-                .onChange(of: geo.size) { _, new in if !liveResize.active { laidOut = new } }
-                .onChange(of: liveResize.active) { _, active in if !active { laidOut = geo.size } }
+                .onChange(of: geo.size) {
+                    _, new in if !liveResize.active {
+                        laidOut = new
+                    }
+                }
+                .onChange(of: liveResize.active) {
+                    _, active in if !active {
+                        laidOut = geo.size
+                    }
+                }
         }
         .frame(minWidth: 700, minHeight: 520)
     }
@@ -44,21 +52,23 @@ struct OverviewView: View {
                     .frame(minHeight: 0, maxHeight: .infinity)
                     .clipped()
                 if showsMixer {
-                ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
-                    let start = dragStart ?? height
-                    dragStart = start
-                    dragHeight = min(max(start - translation, smallest), limit)
-                } onEnd: {
-                    if let dragHeight { mixerHeight = dragHeight }
-                    dragHeight = nil
-                    dragStart = nil
-                } onReset: {
-                    mixerHeight = 380
-                }
-                InputMixerView(embedded: true)
-                    .frame(height: height)
-                    .clipped()
-                    .layoutPriority(1)
+                    ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
+                        let start = dragStart ?? height
+                        dragStart = start
+                        dragHeight = min(max(start - translation, smallest), limit)
+                    } onEnd: {
+                        if let dragHeight {
+                            mixerHeight = dragHeight
+                        }
+                        dragHeight = nil
+                        dragStart = nil
+                    } onReset: {
+                        mixerHeight = 380
+                    }
+                    InputMixerView(embedded: true)
+                        .frame(height: height)
+                        .clipped()
+                        .layoutPriority(1)
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -87,9 +97,11 @@ final class OverlayBackdrop: NSWindow {
         isReleasedWhenClosed = false
     }
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool {
+        false
+    }
 
-    override func mouseDown(with event: NSEvent) {
+    override func mouseDown(with _: NSEvent) {
         onClick()
     }
 }
@@ -122,7 +134,9 @@ struct RowItem<Content: View>: View {
                     dragStart = start
                     dragWidth = max(start + translation, OverviewColumn.minWidth)
                 } onEnd: {
-                    if let dragWidth { onWidth(dragWidth) }
+                    if let dragWidth {
+                        onWidth(dragWidth)
+                    }
                     dragWidth = nil
                     dragStart = nil
                 } onReset: {
@@ -202,7 +216,9 @@ struct ResizeBar: View {
                 cursor.set()
             case .ended:
                 hovering = false
-                if !dragging { NSCursor.arrow.set() }
+                if !dragging {
+                    NSCursor.arrow.set()
+                }
             }
         }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -214,7 +230,9 @@ struct ResizeBar: View {
             .onEnded { _ in
                 dragging = false
                 onEnd()
-                if !hovering { NSCursor.arrow.set() }
+                if !hovering {
+                    NSCursor.arrow.set()
+                }
             })
         .onTapGesture(count: 2) { onReset() }
         .help(help)
@@ -307,7 +325,7 @@ struct OverviewWindowsMenu: View {
             Divider()
             Button("Routing matrix") { open { model.showRoutingMatrix() } }
             Button("Audio graph") { open { model.showGraph() } }
-            Button("Rules for applications") { open { model.showRules() } }
+            Button("Rules/Defaults") { open { model.showRules() } }
             Divider()
             Button("Settings…") { open { model.showSettings() } }
         } label: {
@@ -342,7 +360,7 @@ struct OverviewViewsMenu: View {
             Button(OverviewPreset.allMixesAsRows.name) { model.loadOverviewView(model.overviewPreset(.allMixesAsRows)) }
             Menu("Single Channel Strip") {
                 ForEach(model.chainPairs, id: \.self) { pair in
-                    let title = String(localized: "Outputs \(model.pairLabel(pair))")
+                    let title = model.outputPairTitle(pair)
                     Button(title) { model.loadOverviewView(model.overviewPreset(.channelStrip(pair: pair, chain: nil, title: title))) }
                 }
                 let sources = model.mixSources
@@ -364,7 +382,9 @@ struct OverviewViewsMenu: View {
                 }
             }
             Divider()
-            if views.isEmpty { Text("No saved views yet") }
+            if views.isEmpty {
+                Text("No saved views yet")
+            }
             ForEach(views) { view in
                 Button(view.name) { model.loadOverviewView(view) }
             }
@@ -416,26 +436,10 @@ extension OverviewColumns {
     }
 }
 
-/// The overview's width for its columns and rows (a full-width row takes it).
-struct OverviewAvailableWidthKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
-}
-
-/// The height the columns and rows have (up to the mixer, or the window's bottom).
-struct OverviewAvailableHeightKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 0
-}
-
 extension EnvironmentValues {
-    var overviewAvailableWidth: CGFloat {
-        get { self[OverviewAvailableWidthKey.self] }
-        set { self[OverviewAvailableWidthKey.self] = newValue }
-    }
+    @Entry var overviewAvailableWidth: CGFloat = 0
 
-    var overviewAvailableHeight: CGFloat {
-        get { self[OverviewAvailableHeightKey.self] }
-        set { self[OverviewAvailableHeightKey.self] = newValue }
-    }
+    @Entry var overviewAvailableHeight: CGFloat = 0
 }
 
 /// A chain in a window of its own – a single view, as a column (its effects one below the other)

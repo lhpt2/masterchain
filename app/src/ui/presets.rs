@@ -1,26 +1,39 @@
-//! Effect presets (EQ and JSFX): REAPER preset libraries, as on the Mac.
+//! Effect presets (EQ and JSFX), as in REAPER and on the Mac: factory presets from the `.rpl`
+//! next to a plugin, yours in REAPER's preset files (`presets/js-<plugin>.ini`).
 
 use super::*;
+use masterchain_core::reaper;
+use masterchain_core::reaper_presets::{self, JsPreset};
 
 impl App {
-    /// Your preset library of a slot's effect, and its name inside the file.
-    pub(super) fn user_bank_file(&self, slot: &EffectSlot) -> Option<(std::path::PathBuf, String)> {
+    /// The plugin a slot's presets belong to (as REAPER names it): the JSFX, or the built-in
+    /// EQ's JSFX.
+    pub(super) fn preset_plugin(&self, slot: &EffectSlot) -> Option<String> {
         match &slot.kind {
-            EffectKind::Eq { .. } => Some((self.folders.presets.join("10-band EQ.rpl"), "MasterChain 10-band EQ".into())),
-            EffectKind::Jsfx { path, .. } => {
-                let stem = std::path::Path::new(path).file_stem()?.to_string_lossy().into_owned();
-                let name = self.plugin(slot.id).map_or(stem.clone(), |p| p.name.clone());
-                Some((self.folders.presets.join(format!("{stem}.rpl")), format!("JS: {name}")))
-            }
+            EffectKind::Eq { .. } => Some(reaper::EQ_JSFX_PATH.into()),
+            EffectKind::Jsfx { path, .. } => Some(path.clone()),
             _ => None,
         }
     }
 
-    pub(super) fn banks(&mut self, slot: &EffectSlot) -> Option<&(Option<rpl::Bank>, rpl::Bank)> {
+    /// Your presets of a plugin, from REAPER's preset files in both folders (a name once: the
+    /// folder saved in wins).
+    fn user_presets(&self, plugin: &str) -> Vec<JsPreset> {
+        let file = reaper_presets::js_file_name(plugin);
+        let mut seen = std::collections::HashSet::new();
+        self.folders
+            .preset_folders()
+            .iter()
+            .flat_map(|folder| reaper_presets::load(&folder.join(&file)))
+            .filter(|p| seen.insert(p.name.clone()))
+            .collect()
+    }
+
+    pub(super) fn banks(&mut self, slot: &EffectSlot) -> Option<&(Option<rpl::Bank>, Vec<JsPreset>)> {
         if !self.preset_banks.contains_key(&slot.id) {
-            let (file, name) = self.user_bank_file(slot)?;
+            let plugin = self.preset_plugin(slot)?;
             let factory = self.plugin(slot.id).and_then(|p| p.factory_presets.clone()).and_then(|p| rpl::Bank::load(std::path::Path::new(&p)));
-            let user = rpl::Bank::load(&file).unwrap_or_else(|| rpl::Bank::new(&name));
+            let user = self.user_presets(&plugin);
             self.preset_banks.insert(slot.id, (factory, user));
         }
         self.preset_banks.get(&slot.id)
@@ -35,18 +48,18 @@ impl App {
         }
     }
 
-    pub(super) fn apply_preset(&mut self, pair: usize, index: usize, preset: &rpl::Preset) {
+    pub(super) fn apply_preset(&mut self, pair: usize, index: usize, name: &str, values: &std::collections::BTreeMap<u32, f64>) {
         let slot = &mut self.model.chains[pair][index];
         match &mut slot.kind {
             EffectKind::Eq { profile_id } => {
                 if let Some(profile) = self.model.profiles.get_mut(profile_id) {
-                    profile.apply_preset_sliders(&preset.sliders);
+                    profile.apply_preset_sliders(values);
                 }
             }
-            EffectKind::Jsfx { sliders, .. } => sliders.extend(preset.sliders.iter().map(|(k, v)| (*k, *v))),
+            EffectKind::Jsfx { sliders, .. } => sliders.extend(values.iter().map(|(k, v)| (*k, *v))),
             _ => return,
         }
-        self.applied_preset.insert(slot.id, preset.name.clone());
+        self.applied_preset.insert(slot.id, name.to_string());
         self.edited = true;
     }
 
@@ -57,7 +70,7 @@ impl App {
             self.lv2_preset_menu(ui, pair, index, uri, name);
             return;
         }
-        if self.user_bank_file(&slot).is_none() {
+        if self.preset_plugin(&slot).is_none() {
             return;
         }
         let current = self.applied_preset.get(&slot.id).cloned();
@@ -71,18 +84,18 @@ impl App {
                     ui.weak("Factory");
                     for preset in &factory.presets {
                         if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
-                            apply = Some(preset.clone());
+                            apply = Some((preset.name.clone(), preset.sliders.clone()));
                         }
                     }
                     ui.separator();
                 }
                 ui.weak("Yours");
-                if user.presets.is_empty() {
+                if user.is_empty() {
                     ui.weak("  none yet");
                 }
-                for preset in &user.presets {
+                for preset in &user {
                     if ui.selectable_label(current.as_deref() == Some(preset.name.as_str()), &preset.name).clicked() {
-                        apply = Some(preset.clone());
+                        apply = Some((preset.name.clone(), preset.sliders.clone()));
                     }
                 }
             });
@@ -93,12 +106,12 @@ impl App {
                 }
                 ui.add(egui::TextEdit::singleline(&mut self.preset_save_name).hint_text("Preset name").desired_width(150.0));
                 let name = self.preset_save_name.trim().to_string();
-                let exists = user.presets.iter().any(|p| p.name == name);
+                let exists = user.iter().any(|p| p.name == name);
                 if ui.add_enabled(!name.is_empty(), egui::Button::new(if exists { "Replace" } else { "Save" })).clicked() {
                     save = Some(name);
                 }
             });
-            if let Some(name) = current.clone().filter(|n| user.presets.iter().any(|p| p.name == *n)) {
+            if let Some(name) = current.clone().filter(|n| user.iter().any(|p| p.name == *n)) {
                 if ui.button(format!("Delete “{name}”")).clicked() {
                     delete = Some(name);
                 }
@@ -107,21 +120,34 @@ impl App {
                 ui.close();
             }
         });
-        if let Some(preset) = apply {
-            self.apply_preset(pair, index, &preset);
+        if let Some((name, values)) = apply {
+            self.apply_preset(pair, index, &name, &values);
         }
         if save.is_some() || delete.is_some() {
-            let Some((file, _)) = self.user_bank_file(&slot) else { return };
-            let Some((_, mut user)) = self.banks(&slot).cloned() else { return };
+            let Some(plugin) = self.preset_plugin(&slot) else { return };
+            let file = reaper_presets::js_file_name(&plugin);
+            let mut result = Ok(());
             if let Some(name) = save {
-                user.set(rpl::Preset { name: name.clone(), sliders: self.current_sliders(&slot) });
+                // into the folder presets are saved in
+                let path = self.folders.preset_folders()[0].join(&file);
+                let mut presets = reaper_presets::load(&path);
+                reaper_presets::set(&mut presets, JsPreset { name: name.clone(), sliders: self.current_sliders(&slot), data: vec![] });
+                result = reaper_presets::save(&path, &presets);
                 self.applied_preset.insert(slot.id, name);
             }
             if let Some(name) = delete {
-                user.remove(&name);
+                // from every folder that has it
+                for folder in self.folders.preset_folders() {
+                    let path = folder.join(&file);
+                    let mut presets = reaper_presets::load(&path);
+                    if presets.iter().any(|p| p.name == name) {
+                        presets.retain(|p| p.name != name);
+                        result = result.and(reaper_presets::save(&path, &presets));
+                    }
+                }
                 self.applied_preset.remove(&slot.id);
             }
-            if let Err(e) = user.save(&file) {
+            if let Err(e) = result {
                 self.error = Some(format!("The preset couldn't be saved: {e}"));
             }
             self.preset_banks.clear(); // other slots of the same effect share the file

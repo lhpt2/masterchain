@@ -31,9 +31,13 @@ final class MediaKeyTap {
 
     deinit { stop() }
 
-    var isRunning: Bool { port != nil }
+    var isRunning: Bool {
+        port != nil
+    }
 
-    static var hasAccessibilityPermission: Bool { AXIsProcessTrusted() }
+    static var hasAccessibilityPermission: Bool {
+        AXIsProcessTrusted()
+    }
 
     /// Shows the system prompt that leads to the Accessibility settings.
     static func requestAccessibilityPermission() {
@@ -51,7 +55,8 @@ final class MediaKeyTap {
                                            options: .defaultTap,
                                            eventsOfInterest: mask,
                                            callback: mediaKeyTapCallback,
-                                           userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+                                           userInfo: Unmanaged.passUnretained(self).toOpaque())
+        else {
             return false
         }
         let source = CFMachPortCreateRunLoopSource(nil, port, 0)
@@ -63,9 +68,15 @@ final class MediaKeyTap {
     }
 
     func stop() {
-        if let port { CGEvent.tapEnable(tap: port, enable: false) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        if let port { CFMachPortInvalidate(port) }
+        if let port {
+            CGEvent.tapEnable(tap: port, enable: false)
+        }
+        if let source {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        if let port {
+            CFMachPortInvalidate(port)
+        }
         port = nil
         source = nil
     }
@@ -73,13 +84,16 @@ final class MediaKeyTap {
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS disables taps that are too slow or when the user interacts with secure input.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            if let port {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
             return Unmanaged.passUnretained(event)
         }
 
         guard type.rawValue == Self.systemDefinedType,
               let nsEvent = NSEvent(cgEvent: event),
-              nsEvent.subtype.rawValue == Self.auxControlButtonsSubtype else {
+              nsEvent.subtype.rawValue == Self.auxControlButtonsSubtype
+        else {
             return Unmanaged.passUnretained(event)
         }
 
@@ -104,10 +118,11 @@ final class MediaKeyTap {
 
 /// C callback for the event tap. The tap's run loop source is on the main run loop,
 /// so this runs on the main thread.
-private func mediaKeyTapCallback(proxy: CGEventTapProxy,
+private func mediaKeyTapCallback(proxy _: CGEventTapProxy,
                                  type: CGEventType,
                                  event: CGEvent,
-                                 refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+                                 refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>?
+{
     guard let refcon else { return Unmanaged.passUnretained(event) }
     let tap = Unmanaged<MediaKeyTap>.fromOpaque(refcon).takeUnretainedValue()
     return tap.handle(type: type, event: event)

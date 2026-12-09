@@ -1,0 +1,554 @@
+//! The input mixer: mixes of sources (applications, inputs, devices) with their levels, where they
+//! play, and what the mixer does to them – the same for every system. The macOS app keeps these
+//! as Swift values and asks for this where the rules are not trivial; REAPER's tracks are made
+//! from them (`reaper.rs`).
+//!
+//! Gains and masks are as the engine takes them: linear gains per side, a bit per output pair.
+
+use crate::routing::ChannelSource;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+/// The most sources per mix and mixes (as the engine runs them).
+pub const MAX_SOURCES: usize = 32;
+pub const MAX_MIXES: usize = 16;
+/// The range of a mix's volume and a source's level, in dB.
+pub const VOLUME_RANGE: (f64, f64) = (-60.0, 12.0);
+pub const GAIN_RANGE: (f64, f64) = (-60.0, 12.0);
+
+/// The four points of a mix on a pair: its left or right side to the pair's left or right.
+pub mod route_bit {
+    pub const LEFT_TO_LEFT: i64 = 1;
+    pub const LEFT_TO_RIGHT: i64 = 2;
+    pub const RIGHT_TO_LEFT: i64 = 4;
+    pub const RIGHT_TO_RIGHT: i64 = 8;
+    /// As it is: left to left, right to right.
+    pub const STRAIGHT: i64 = LEFT_TO_LEFT | RIGHT_TO_RIGHT;
+    /// Swapped: its right on the pair's left and back.
+    pub const SWAPPED: i64 = LEFT_TO_RIGHT | RIGHT_TO_LEFT;
+}
+
+fn zero() -> f64 {
+    0.0
+}
+
+fn gain_of(db: f64, range: (f64, f64)) -> f32 {
+    10f32.powf(db.clamp(range.0, range.1) as f32 / 20.0)
+}
+
+/// Linear gains of a balance (-1 … 1) for left and right: the middle leaves both at 1, turning to
+/// one side lowers the other.
+pub fn balance_gains(pan: f64) -> (f32, f32) {
+    let pan = pan.clamp(-1.0, 1.0) as f32;
+    ((1.0 - pan).min(1.0), (1.0 + pan).min(1.0))
+}
+
+/// What a mix source is (as the macOS app writes it).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SourceKind {
+    /// A running application, by bundle ID (with its helper processes); `name` for display.
+    App {
+        #[serde(rename = "bundleID")]
+        bundle_id: String,
+        name: String,
+    },
+    /// An input channel of the interface (0-based), mono.
+    Input { channel: i64 },
+    /// Two input channels of the interface, from `first_channel` on (0-based), stereo.
+    InputPair {
+        #[serde(rename = "firstChannel")]
+        first_channel: i64,
+    },
+    /// Whatever plays to an audio device (by UID); muted there, it plays through its mixes.
+    Device { uid: String, name: String },
+    /// Everything else: what plays in no mix of its own – in the main mix.
+    Others {},
+}
+
+impl SourceKind {
+    /// The key its chain is stored under.
+    pub fn key(&self) -> String {
+        match self {
+            Self::App { bundle_id, .. } => format!("app:{bundle_id}"),
+            Self::Input { channel } => format!("input:{channel}"),
+            Self::InputPair { first_channel } => format!("inputs:{first_channel}"),
+            Self::Device { uid, .. } => format!("device:{uid}"),
+            Self::Others {} => "others".into(),
+        }
+    }
+
+    pub fn title(&self) -> String {
+        match self {
+            Self::App { name, .. } | Self::Device { name, .. } => name.clone(),
+            Self::Input { channel } => format!("Input {}", channel + 1),
+            Self::InputPair { first_channel } => format!("Inputs {}/{}", first_channel + 1, first_channel + 2),
+            Self::Others {} => "Everything else".into(),
+        }
+    }
+
+    pub fn is_stereo(&self) -> bool {
+        !matches!(self, Self::Input { .. })
+    }
+}
+
+/// A source of an input mix.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MixSource {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    pub kind: SourceKind,
+    /// Level in dB.
+    #[serde(rename = "gainDB", default = "zero")]
+    pub gain_db: f64,
+    /// -1 (left) … 1 (right); for stereo sources the balance.
+    #[serde(default)]
+    pub pan: f64,
+    #[serde(default)]
+    pub muted: bool,
+    /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
+    #[serde(default)]
+    pub solo: bool,
+    /// The effect chain it runs through: none the source's shared one (`kind.key()`), otherwise
+    /// another chain of the same source (`key` + "#" + an ID). Each chain runs once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain: Option<String>,
+    /// Its fader linked with the same source's in other mixes (those linked too).
+    #[serde(default)]
+    pub linked_gain: bool,
+}
+
+impl MixSource {
+    pub fn new(kind: SourceKind) -> Self {
+        MixSource { id: Uuid::new_v4(), kind, gain_db: 0.0, pan: 0.0, muted: false, solo: false, chain: None, linked_gain: false }
+    }
+
+    /// The key of the effect chain it runs through.
+    pub fn chain_key(&self) -> String {
+        self.chain.clone().unwrap_or_else(|| self.kind.key())
+    }
+
+    /// A new key for another chain of this source.
+    pub fn new_chain_key(kind: &SourceKind) -> String {
+        format!("{}#{}", kind.key(), Uuid::new_v4().to_string().to_uppercase())
+    }
+
+    /// Linear gains to the mix's left and right: the level, and the pan as a balance.
+    pub fn channel_gains(&self) -> (f32, f32) {
+        if self.muted {
+            return (0.0, 0.0);
+        }
+        let level = gain_of(self.gain_db, GAIN_RANGE);
+        let (left, right) = balance_gains(self.pan);
+        (level * left, level * right)
+    }
+
+    /// Its gains in a mix where some sources are soloed (`solo_in_mix`): silent unless it is one.
+    pub fn channel_gains_soloed(&self, solo_in_mix: bool) -> (f32, f32) {
+        if solo_in_mix && !self.solo { (0.0, 0.0) } else { self.channel_gains() }
+    }
+
+    /// The application's bundle ID, if this is one.
+    pub fn bundle_id(&self) -> Option<&str> {
+        if let SourceKind::App { bundle_id, .. } = &self.kind { Some(bundle_id) } else { None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputMix {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub sources: Vec<MixSource>,
+    /// Volume after the chain, in dB.
+    #[serde(rename = "volumeDB", default = "zero")]
+    pub volume_db: f64,
+    #[serde(default)]
+    pub muted: bool,
+    /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
+    #[serde(default)]
+    pub solo: bool,
+    /// Balance of the whole mix, -1 (left) … 1 (right).
+    #[serde(default)]
+    pub pan: f64,
+    /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains.
+    #[serde(default)]
+    pub output_pairs: Vec<i64>,
+    /// Where its sides go on those pairs (pair → bits, see `route_bit`; missing: straight).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pair_routes: BTreeMap<String, i64>,
+    /// The mixes it plays into (nested), after its fader, before their chains.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub into_mixes: Vec<Uuid>,
+    /// Where its sides go in those mixes (mix ID → bits, see `route_bit`; missing: straight).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub into_routes: BTreeMap<String, i64>,
+}
+
+impl InputMix {
+    pub fn new(name: &str) -> Self {
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() }
+    }
+
+    /// The key of its own chain (after its sources are summed).
+    pub fn chain_key(&self) -> String {
+        format!("mix:{}", self.id.to_string().to_uppercase())
+    }
+
+    /// Whether one of its sources is soloed (the mix then plays only those).
+    pub fn has_soloed_source(&self) -> bool {
+        self.sources.iter().any(|s| s.solo)
+    }
+
+    /// Linear gain of the whole mix.
+    pub fn gain(&self) -> f32 {
+        if self.muted { 0.0 } else { gain_of(self.volume_db, VOLUME_RANGE) }
+    }
+
+    /// Its gain among mixes where some are soloed (`solo_among_mixes`): silent unless it is one.
+    pub fn gain_soloed(&self, solo_among_mixes: bool) -> f32 {
+        if solo_among_mixes && !self.solo { 0.0 } else { self.gain() }
+    }
+
+    /// Output pairs as the engine takes them: bit n for pair n.
+    pub fn output_pair_mask(&self) -> u64 {
+        pair_mask(self.output_pairs.iter().copied())
+    }
+
+    /// Its points on a pair (0: it doesn't play there).
+    pub fn routes_on_pair(&self, pair: i64) -> i64 {
+        if !self.output_pairs.contains(&pair) {
+            return 0;
+        }
+        self.pair_routes.get(&pair.to_string()).copied().unwrap_or(route_bit::STRAIGHT)
+    }
+
+    /// Sets its points on a pair (0: off the pair).
+    pub fn set_routes(&mut self, bits: i64, pair: i64) {
+        let bits = bits & 0b1111;
+        if bits == 0 {
+            self.output_pairs.retain(|p| *p != pair);
+            self.pair_routes.remove(&pair.to_string());
+            return;
+        }
+        if !self.output_pairs.contains(&pair) {
+            self.output_pairs.push(pair);
+            self.output_pairs.sort_unstable();
+        }
+        if bits == route_bit::STRAIGHT {
+            self.pair_routes.remove(&pair.to_string());
+        } else {
+            self.pair_routes.insert(pair.to_string(), bits);
+        }
+    }
+
+    /// The pairs where one of its points is set, as the engine takes them: bit n for pair n.
+    pub fn route_mask(&self, bit: i64) -> u64 {
+        pair_mask(self.output_pairs.iter().copied().filter(|p| self.routes_on_pair(*p) & bit != 0))
+    }
+
+    /// Adds a source unless the mix has it already (by kind key) or is full; whether it did.
+    pub fn add(&mut self, source: MixSource) -> bool {
+        if self.sources.iter().any(|s| s.kind.key() == source.kind.key()) || self.sources.len() >= MAX_SOURCES {
+            return false;
+        }
+        self.sources.push(source);
+        true
+    }
+
+    /// Plays on an output pair or not (off: its points there go too).
+    pub fn set_playing(&mut self, pair: i64, on: bool) {
+        if on {
+            if !self.output_pairs.contains(&pair) {
+                self.output_pairs.push(pair);
+                self.output_pairs.sort_unstable();
+            }
+        } else {
+            self.output_pairs.retain(|p| *p != pair);
+            self.pair_routes.remove(&pair.to_string());
+        }
+    }
+}
+
+fn pair_mask(pairs: impl Iterator<Item = i64>) -> u64 {
+    pairs.filter(|p| (0..64).contains(p)).fold(0, |mask, p| mask | (1u64 << p))
+}
+
+// MARK: What the mixer does to the mixes
+
+/// A source moved from one mix to another (with its level, pan and chain); into a mix that has it
+/// already, only taken out of the first.
+pub fn moving_source(mixes: &[InputMix], source: Uuid, from: Uuid, to: Uuid) -> Vec<InputMix> {
+    let mut mixes = mixes.to_vec();
+    if to == from {
+        return mixes;
+    }
+    let Some(moved) = mixes.iter().find(|m| m.id == from).and_then(|m| m.sources.iter().find(|s| s.id == source)).cloned() else { return mixes };
+    if let Some(mix) = mixes.iter_mut().find(|m| m.id == from) {
+        mix.sources.retain(|s| s.id != source);
+    }
+    if let Some(mix) = mixes.iter_mut().find(|m| m.id == to) {
+        mix.add(moved);
+    }
+    mixes
+}
+
+/// The mixes in this order (IDs not among them left out; mixes not named left out too).
+pub fn ordered(mixes: &[InputMix], ids: &[Uuid]) -> Vec<InputMix> {
+    ids.iter().filter_map(|id| mixes.iter().find(|m| m.id == *id).cloned()).collect()
+}
+
+/// The order with a mix moved one place left (-1) or right (+1).
+pub fn order_moving_by(mixes: &[InputMix], id: Uuid, step: i64) -> Option<Vec<Uuid>> {
+    let mut ids: Vec<Uuid> = mixes.iter().map(|m| m.id).collect();
+    let index = ids.iter().position(|i| *i == id)? as i64;
+    let other = index + step;
+    if other < 0 || other >= ids.len() as i64 {
+        return None;
+    }
+    ids.swap(index as usize, other as usize);
+    Some(ids)
+}
+
+/// The order with a mix put before another (None for `before`: at the end).
+pub fn order_moving_before(mixes: &[InputMix], id: Uuid, before: Option<Uuid>) -> Option<Vec<Uuid>> {
+    let mut ids: Vec<Uuid> = mixes.iter().map(|m| m.id).collect();
+    if Some(id) == before {
+        return None;
+    }
+    let index = ids.iter().position(|i| *i == id)?;
+    ids.remove(index);
+    let at = before.and_then(|b| ids.iter().position(|i| *i == b)).unwrap_or(ids.len());
+    ids.insert(at, id);
+    Some(ids)
+}
+
+/// A linked fader moved: the same source's linked faders in the other mixes take its level.
+pub fn following_linked_gain(mixes: &[InputMix], changed: &MixSource, mix: Uuid) -> Vec<InputMix> {
+    let mut mixes = mixes.to_vec();
+    if !changed.linked_gain {
+        return mixes;
+    }
+    let key = changed.kind.key();
+    for m in mixes.iter_mut().filter(|m| m.id != mix) {
+        for s in m.sources.iter_mut().filter(|s| s.kind.key() == key && s.linked_gain) {
+            s.gain_db = changed.gain_db;
+        }
+    }
+    mixes
+}
+
+/// The level of a source's linked faders in other mixes (the one a fader takes when linked).
+pub fn linked_gain(mixes: &[InputMix], key: &str, except: Uuid) -> Option<f64> {
+    mixes.iter().flat_map(|m| &m.sources).find(|s| s.kind.key() == key && s.linked_gain && s.id != except).map(|s| s.gain_db)
+}
+
+/// The routing once mix `index` is gone: its routes off, the later mixes' one place up.
+pub fn removing_mix(routes: &[u8], index: usize) -> Vec<u8> {
+    routes
+        .iter()
+        .map(|raw| match ChannelSource::from_raw(i64::from(*raw)) {
+            ChannelSource::Mix { mix, right } => {
+                let mix = mix as usize;
+                if mix == index {
+                    0
+                } else if mix > index {
+                    ChannelSource::Mix { mix: (mix - 1) as u8, right }.raw()
+                } else {
+                    *raw
+                }
+            }
+            _ => *raw,
+        })
+        .collect()
+}
+
+// MARK: What is saved, and what the engine runs
+
+/// A source as the engine runs it: one source through one chain.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EngineSource {
+    pub kind: SourceKind,
+    #[serde(rename = "chainKey")]
+    pub chain_key: String,
+}
+
+/// The sources of all mixes with their chains, each chain once, in order of first use: the engine
+/// runs each once; its index here is its index in the engine.
+pub fn engine_sources(mixes: &[InputMix]) -> Vec<EngineSource> {
+    let mut seen = BTreeSet::new();
+    mixes
+        .iter()
+        .flat_map(|m| &m.sources)
+        .filter(|s| seen.insert(s.chain_key()))
+        .map(|s| EngineSource { kind: s.kind.clone(), chain_key: s.chain_key() })
+        .take(MAX_SOURCES)
+        .collect()
+}
+
+/// What all mixes capture on their own (each once, in order of first use): applications and
+/// devices, by kind key. Their index here is the engine's application index.
+pub fn captures(mixes: &[InputMix]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    engine_sources(mixes)
+        .into_iter()
+        .filter(|s| matches!(s.kind, SourceKind::App { .. } | SourceKind::Device { .. }))
+        .map(|s| s.kind.key())
+        .filter(|key| seen.insert(key.clone()))
+        .collect()
+}
+
+/// The applications all mixes take (each once, in order of first use): the ones captured on their
+/// own, by bundle ID.
+pub fn captured_apps(mixes: &[InputMix]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    engine_sources(mixes)
+        .into_iter()
+        .filter_map(|s| if let SourceKind::App { bundle_id, .. } = s.kind { Some(bundle_id) } else { None })
+        .filter(|id| seen.insert(id.clone()))
+        .collect()
+}
+
+/// Whether a process (its bundle ID) belongs to an application: the app itself or one of its
+/// helpers (bundle IDs below the app's, e.g. com.google.Chrome.helper).
+pub fn process_belongs_to(process: &str, app: &str) -> bool {
+    process == app || process.starts_with(&format!("{app}."))
+}
+
+/// Mixes as saved: no more than the engine runs.
+pub fn limited(mut mixes: Vec<InputMix>) -> Vec<InputMix> {
+    mixes.truncate(MAX_MIXES);
+    mixes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(id: &str) -> MixSource {
+        MixSource::new(SourceKind::App { bundle_id: id.into(), name: id.into() })
+    }
+
+    fn mix(name: &str, sources: Vec<MixSource>) -> InputMix {
+        InputMix { sources, ..InputMix::new(name) }
+    }
+
+    #[test]
+    fn gains_pan_and_solo() {
+        let mut s = app("a");
+        s.gain_db = -6.0;
+        s.pan = 0.5;
+        let (l, r) = s.channel_gains();
+        assert!((l - 10f32.powf(-6.0 / 20.0) * 0.5).abs() < 1e-6 && (r - 10f32.powf(-6.0 / 20.0)).abs() < 1e-6);
+        assert_eq!(s.channel_gains_soloed(true), (0.0, 0.0));
+        s.solo = true;
+        assert_eq!(s.channel_gains_soloed(true), s.channel_gains());
+        s.muted = true;
+        assert_eq!(s.channel_gains(), (0.0, 0.0));
+        let mut m = InputMix::new("m");
+        m.volume_db = 40.0; // clamped to +12 dB
+        assert!((m.gain() - 10f32.powf(12.0 / 20.0)).abs() < 1e-4);
+        assert_eq!(m.gain_soloed(true), 0.0);
+        assert_eq!(balance_gains(-1.0), (1.0, 0.0));
+    }
+
+    #[test]
+    fn routes_and_masks() {
+        let mut m = InputMix::new("m");
+        m.set_playing(1, true);
+        m.set_playing(0, true);
+        assert_eq!(m.output_pairs, vec![0, 1]);
+        assert_eq!(m.routes_on_pair(0), route_bit::STRAIGHT);
+        m.set_routes(route_bit::SWAPPED, 1);
+        assert_eq!(m.routes_on_pair(1), route_bit::SWAPPED);
+        assert_eq!(m.output_pair_mask(), 0b11);
+        assert_eq!(m.route_mask(route_bit::LEFT_TO_RIGHT), 0b10);
+        assert_eq!(m.route_mask(route_bit::LEFT_TO_LEFT), 0b01);
+        m.set_routes(0, 0);
+        assert_eq!(m.output_pairs, vec![1]);
+        m.set_routes(route_bit::STRAIGHT, 1);
+        assert!(m.pair_routes.is_empty());
+        m.set_playing(1, false);
+        assert_eq!(m.routes_on_pair(1), 0);
+    }
+
+    #[test]
+    fn a_source_is_added_once_and_limited() {
+        let mut m = InputMix::new("m");
+        assert!(m.add(app("a")));
+        assert!(!m.add(app("a")));
+        for i in 0..40 {
+            m.add(app(&format!("x{i}")));
+        }
+        assert_eq!(m.sources.len(), MAX_SOURCES);
+    }
+
+    #[test]
+    fn sources_move_and_mixes_are_ordered() {
+        let (a, b) = (mix("A", vec![app("x"), app("y")]), mix("B", vec![app("y")]));
+        let moved = moving_source(&[a.clone(), b.clone()], a.sources[0].id, a.id, b.id);
+        assert_eq!(moved[0].sources.len(), 1);
+        assert_eq!(moved[1].sources.len(), 2);
+        // into a mix that has it already: only taken out
+        let again = moving_source(&[a.clone(), b.clone()], a.sources[1].id, a.id, b.id);
+        assert_eq!((again[0].sources.len(), again[1].sources.len()), (1, 1));
+        assert_eq!(order_moving_by(&[a.clone(), b.clone()], a.id, 1), Some(vec![b.id, a.id]));
+        assert_eq!(order_moving_by(&[a.clone(), b.clone()], a.id, -1), None);
+        assert_eq!(order_moving_before(&[a.clone(), b.clone()], b.id, Some(a.id)), Some(vec![b.id, a.id]));
+        assert_eq!(order_moving_before(&[a.clone(), b.clone()], a.id, None), Some(vec![b.id, a.id]));
+        assert_eq!(ordered(&[a.clone(), b.clone()], &[b.id]).len(), 1);
+    }
+
+    #[test]
+    fn linked_faders_follow() {
+        let (mut x, mut y) = (app("x"), app("x"));
+        x.linked_gain = true;
+        y.linked_gain = true;
+        let (a, b) = (mix("A", vec![x.clone()]), mix("B", vec![y.clone()]));
+        x.gain_db = -9.0;
+        let followed = following_linked_gain(&[a.clone(), b.clone()], &x, a.id);
+        assert_eq!(followed[1].sources[0].gain_db, -9.0);
+        assert_eq!(linked_gain(&[a.clone(), b], "app:x", x.id), Some(0.0));
+    }
+
+    #[test]
+    fn what_the_engine_runs() {
+        let mut shared = app("com.a");
+        shared.chain = Some("app:com.a#1".into());
+        let device = MixSource::new(SourceKind::Device { uid: "u".into(), name: "D".into() });
+        let input = MixSource::new(SourceKind::Input { channel: 0 });
+        let mixes = vec![mix("A", vec![app("com.a"), input.clone(), device.clone()]), mix("B", vec![shared, app("com.a"), app("com.b")])];
+        let sources = engine_sources(&mixes);
+        // com.a's shared chain once, its own chain once, the input, the device, com.b
+        assert_eq!(sources.len(), 5);
+        assert_eq!(captures(&mixes), vec!["app:com.a", "device:u", "app:com.b"]);
+        assert_eq!(captured_apps(&mixes), vec!["com.a", "com.b"]);
+        assert!(process_belongs_to("com.google.Chrome.helper.renderer", "com.google.Chrome"));
+        assert!(!process_belongs_to("com.google.Chromecast", "com.google.Chrome"));
+    }
+
+    #[test]
+    fn routing_after_a_mix_is_removed() {
+        let routes = [1u8, ChannelSource::Mix { mix: 0, right: false }.raw(), ChannelSource::Mix { mix: 1, right: true }.raw(), ChannelSource::Mix { mix: 2, right: false }.raw()];
+        let after = removing_mix(&routes, 1);
+        assert_eq!(after[0], 1);
+        assert_eq!(after[1], routes[1]);
+        assert_eq!(after[2], 0);
+        assert_eq!(after[3], ChannelSource::Mix { mix: 1, right: false }.raw());
+    }
+
+    #[test]
+    fn mixes_as_the_app_writes_them_decode() {
+        let text = r#"{"id":"6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11","name":"A","volumeDB":-3,"outputPairs":[0],"sources":[{"kind":{"app":{"bundleID":"x","name":"X"}},"gainDB":-6},{"kind":{"others":{}}}]}"#;
+        let mix: InputMix = crate::json::from_str(text).unwrap();
+        assert_eq!(mix.sources[0].kind.key(), "app:x");
+        assert_eq!(mix.sources[1].kind.key(), "others");
+        assert!(mix.sources[0].kind.is_stereo() && !SourceKind::Input { channel: 0 }.is_stereo());
+        assert_eq!(limited(vec![mix.clone(); 20]).len(), MAX_MIXES);
+    }
+}

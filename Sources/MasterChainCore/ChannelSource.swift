@@ -14,7 +14,9 @@ public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable 
         self.rawValue = rawValue
     }
 
-    private init(raw: UInt8) { rawValue = raw }
+    private init(raw: UInt8) {
+        rawValue = raw
+    }
 
     public static let off = ChannelSource(raw: 0)
     public static let left = ChannelSource(raw: 1)
@@ -54,11 +56,17 @@ public struct ChannelSource: RawRepresentable, Hashable, Identifiable, Sendable 
         return (n / 2, n % 2 == 1)
     }
 
-    public var id: UInt8 { rawValue }
+    public var id: UInt8 {
+        rawValue
+    }
 
     public var label: String {
-        if let inputIndex { return "In \(inputIndex + 1)" }
-        if let mix = mixSide { return "Mix \(mix.index + 1) \(mix.right ? "R" : "L")" }
+        if let inputIndex {
+            return "In \(inputIndex + 1)"
+        }
+        if let mix = mixSide {
+            return "Mix \(mix.index + 1) \(mix.right ? "R" : "L")"
+        }
         switch rawValue {
         case 1: return "L"
         case 2: return "R"
@@ -79,10 +87,10 @@ public enum RoutingPreset: CaseIterable, Sendable {
     /// The main mix's points (`InputMix.RouteBit`) on a pair; 0: off the pair.
     public func routes(onPair pair: Int) -> Int {
         switch self {
-        case .stereoAllPairs: return InputMix.RouteBit.straight
-        case .firstPairOnly: return pair == 0 ? InputMix.RouteBit.straight : 0
-        case .monoAll: return InputMix.RouteBit.straight | InputMix.RouteBit.swapped
-        case .allOff: return 0
+        case .stereoAllPairs: InputMix.RouteBit.straight
+        case .firstPairOnly: pair == 0 ? InputMix.RouteBit.straight : 0
+        case .monoAll: InputMix.RouteBit.straight | InputMix.RouteBit.swapped
+        case .allOff: 0
         }
     }
 }
@@ -97,7 +105,7 @@ public enum RoutingStorage {
     /// the mixes on them).
     public static func decode(_ saved: [Int]?, channelCount: Int) -> [ChannelSource] {
         guard let saved else { return Array(repeating: .off, count: max(0, channelCount)) }
-        return (0..<max(0, channelCount)).map { i in
+        return (0 ..< max(0, channelCount)).map { i in
             guard i < saved.count, let value = UInt8(exactly: saved[i]) else { return .off }
             return ChannelSource(rawValue: value) ?? .off
         }
@@ -108,7 +116,8 @@ public enum RoutingStorage {
 /// `fallback` produces the name when the driver reports none (the app passes a localized one).
 public func channelDisplayName(channel: Int,
                                driverName: String?,
-                               fallback: (Int) -> String = { "Output \($0)" }) -> String {
+                               fallback: (Int) -> String = { "Output \($0)" }) -> String
+{
     let trimmed = driverName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return trimmed.isEmpty ? fallback(channel) : "\(channel): \(trimmed)"
 }

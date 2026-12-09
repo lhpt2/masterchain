@@ -5,7 +5,13 @@ import SwiftUI
 @main
 struct MasterChainApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = RouterModel()
+    @State private var model: RouterModel
+
+    init() {
+        // The settings file first: everything after reads the settings from it.
+        SettingsFile.start()
+        _model = State(initialValue: RouterModel())
+    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -20,10 +26,18 @@ struct MasterChainApp: App {
     /// What the menu bar shows: a problem (a message to read), a clip (a lamp lit in the mixer),
     /// else whether MasterChain plays.
     private var menuBarSymbol: String {
-        if model.audioState.safetyMuted != 0 { return "exclamationmark.octagon.fill" }
-        if model.audioState.errorMessage != nil { return "exclamationmark.triangle.fill" }
-        if !model.viewState.clips.isEmpty { return "waveform.badge.exclamationmark" }
-        if model.audioState.isStarting { return "hourglass" }
+        if model.audioState.safetyMuted != 0 {
+            return "exclamationmark.octagon.fill"
+        }
+        if model.audioState.errorMessage != nil {
+            return "exclamationmark.triangle.fill"
+        }
+        if !model.viewState.clips.isEmpty {
+            return "waveform.badge.exclamationmark"
+        }
+        if model.audioState.isStarting {
+            return "hourglass"
+        }
         return model.audioState.isRunning ? "hifispeaker.2.fill" : "hifispeaker.2"
     }
 }
@@ -34,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         // Tooltips after 0.3 s instead of the system's 1.5 s (MasterChain explains much in them).
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
+        Stored.defaults.register(defaults: ["NSInitialToolTipDelay": 300])
         super.init()
     }
 
@@ -49,8 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// "Quit" from the Dock (or ⌘Q in a window): as set in Settings → General – close the
     /// windows and keep running in the menu bar, ask, or quit.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if Self.quitting { return .terminateNow }
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        if Self.quitting {
+            return .terminateNow
+        }
         // Logging out, restarting, shutting down: always.
         if NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: kAEQuitReason) != nil {
             return .terminateNow
@@ -88,11 +104,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func closeWindows() {
         for window in NSApp.windows where window.isVisible && window.styleMask.contains(.titled) {
             window.performClose(nil)
-            if window.isVisible { window.close() }
+            if window.isVisible {
+                window.close()
+            }
         }
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         NotificationCenter.default.post(name: Self.reopened, object: nil)
         return false
     }
@@ -102,18 +120,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum DockQuitBehavior: String, CaseIterable, Identifiable {
     case ask, keepRunning, quit
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     static var current: DockQuitBehavior {
-        get { UserDefaults.standard.string(forKey: Keys.dockQuitBehavior).flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: Keys.dockQuitBehavior) }
+        get { Stored.defaults.string(forKey: Keys.dockQuitBehavior).flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
+        set { Stored.defaults.set(newValue.rawValue, forKey: Keys.dockQuitBehavior) }
     }
 
     var title: String {
         switch self {
-        case .ask: return String(localized: "Ask")
-        case .keepRunning: return String(localized: "Close the windows, keep running in the menu bar")
-        case .quit: return String(localized: "Quit MasterChain")
+        case .ask: String(localized: "Ask")
+        case .keepRunning: String(localized: "Close the windows, keep running in the menu bar")
+        case .quit: String(localized: "Quit MasterChain")
         }
     }
 }

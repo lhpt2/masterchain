@@ -19,7 +19,9 @@ struct AUEditor: View {
     private var modeChoice: Binding<RackInterfaceMode> {
         Binding(get: { mode }, set: { new in
             mode = new
-            if new.showsInterface { model.claimAudioUnitInterface(slotID, place: "effects") }
+            if new.showsInterface {
+                model.claimAudioUnitInterface(slotID, place: "effects")
+            }
         })
     }
 
@@ -118,10 +120,10 @@ struct AUParameterList: View {
                 .frame(width: 160, alignment: .leading)
             Slider(value: Binding(
                 get: { Double(parameter.value) },
-                set: { parameter.value = AUValue($0) }
-            ), in: Double(parameter.minValue)...Double(max(parameter.maxValue, parameter.minValue + 0.0001)))
-            .accessibilityLabel(Text(verbatim: parameter.displayName))
-            .accessibilityValue(Text(Self.valueText(parameter)))
+                set: { parameter.value = AUValue($0) },
+            ), in: Double(parameter.minValue) ... Double(max(parameter.maxValue, parameter.minValue + 0.0001)))
+                .accessibilityLabel(Text(verbatim: parameter.displayName))
+                .accessibilityValue(Text(Self.valueText(parameter)))
             Text(Self.valueText(parameter))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -250,7 +252,9 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
         var viewController: NSViewController?
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
 
     func makeNSView(context: Context) -> AUWindowContentView {
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: false)
@@ -268,9 +272,15 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
                 context.coordinator.viewController = controller
                 let view = controller.view
                 var size = controller.preferredContentSize
-                if size.width < 50 || size.height < 50 { size = view.frame.size }
-                if size.width < 50 || size.height < 50 { size = view.fittingSize }
-                if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 300) }
+                if size.width < 50 || size.height < 50 {
+                    size = view.frame.size
+                }
+                if size.width < 50 || size.height < 50 {
+                    size = view.fittingSize
+                }
+                if size.width < 50 || size.height < 50 {
+                    size = NSSize(width: 480, height: 300)
+                }
                 content.pluginSize = size
                 content.pluginView = view
                 available(true)
@@ -285,7 +295,7 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
         return content
     }
 
-    func updateNSView(_ view: AUWindowContentView, context: Context) {
+    func updateNSView(_ view: AUWindowContentView, context _: Context) {
         view.scaling = scaling
     }
 
@@ -307,7 +317,7 @@ struct AUPresetsMenu: View {
     var body: some View {
         let presets = model.audioUnitPresets(slotID)
         return Menu {
-            if presets.factory.isEmpty && presets.user.isEmpty {
+            if presets.factory.isEmpty, presets.user.isEmpty {
                 Text("No presets yet")
             }
             if !presets.user.isEmpty {
@@ -336,7 +346,11 @@ struct AUPresetsMenu: View {
             Divider()
             Button("Show presets folder") { model.revealAudioUnitPresets(slot: slotID) }
         } label: {
-            if compact { Image(systemName: "list.bullet.rectangle") } else { Text("Presets") }
+            if compact {
+                Image(systemName: "list.bullet.rectangle")
+            } else {
+                Text("Presets")
+            }
         }
         .fixedSize()
         .disabled(model.audioUnit(slotID) == nil)

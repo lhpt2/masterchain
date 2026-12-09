@@ -4,60 +4,36 @@ import MasterChainCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A rule for an application: what MasterChain does with it on its own.
-struct AppRule: Codable, Equatable, Identifiable {
-    enum Action: Codable, Equatable, Hashable {
-        /// Never processed: left out of the stereo mix, it plays as without MasterChain.
-        case exclude
-        /// Into this mix (an input mix, or the stereo mix with settings of its own) once it plays.
-        case mix(UUID)
-    }
-
-    var id = UUID()
-    var bundleID: String
-    var name: String
-    var action: Action
-    /// A saved chain (its file name in the chains folder) the application gets in the mix –
-    /// when its chain is still empty.
-    var chain: String?
-    var enabled = true
-}
-
 extension RouterModel {
     /// The rules' applications left out of the stereo mix (the enabled "exclude" rules).
     var excludedByRules: Set<String> {
-        Set(appRules.filter { $0.enabled && $0.action == .exclude }.map(\.bundleID))
+        appRules.excluded
     }
 
     /// Main thread, every few seconds and when applications start: an application a "mix" rule
     /// names that plays now (and isn't in a mix) goes into its mix, with the rule's chain – once
     /// per launch of it, so taking it out by hand sticks until it starts again.
     func applyAppRules() {
-        let rules = appRules.filter { rule in
-            guard rule.enabled, case .mix = rule.action else { return false }
-            return true
-        }
+        let rules = appRules.filter { $0.mix != nil }
         guard !rules.isEmpty else { return }
         let processes = CA.audioProcesses()
         for rule in rules {
-            guard case .mix(let ruleMix) = rule.action,
-                  let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
+            guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
                   !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty else { continue }
             let launch = "\(rule.bundleID)#\(app.processIdentifier)"
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
             let key = "app:\(rule.bundleID)"
-            let mixID = ruleMix
-            guard !inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }),
-                  inputMixes.contains(where: { $0.id == mixID }) else { continue }
+            guard let mixID = rule.mixToJoin(in: inputMixes) else { continue }
             Log.model.note("rule – %@ into a mix", rule.bundleID)
             addSource(.app(bundleID: rule.bundleID, name: app.localizedName ?? rule.name), to: mixID)
             // Its chain, if it has none yet.
             if let chain = rule.chain,
                let source = inputMixes.first(where: { $0.id == mixID })?.sources.first(where: { $0.kind.key == key }),
-               let index = sourceChain(of: source), self.chain(for: index).isEmpty {
-                let url = chainsFolder.appendingPathComponent(chain)
-                if FileManager.default.fileExists(atPath: url.path) { loadChain(url, into: index, append: false) }
+               let index = sourceChain(of: source), self.chain(for: index).isEmpty,
+               let url = chainFile(named: chain)
+            {
+                loadChain(url, into: index, append: false)
             }
         }
     }
@@ -76,13 +52,15 @@ extension RouterModel {
 
     /// The rules changed: saved, the exclusions to the stereo mix right away.
     func appRulesChanged() {
-        if let data = try? JSONEncoder().encode(appRules) { defaults.set(data, forKey: Keys.appRules) }
+        if let data = try? JSONEncoder().encode(appRules) {
+            defaults.set(data, forKey: Keys.appRules)
+        }
         router.setExcludedApps(excludedByRules)
         applyAppRules()
     }
 
     static func loadAppRules() -> [AppRule] {
-        guard let data = UserDefaults.standard.data(forKey: Keys.appRules),
+        guard let data = Stored.defaults.data(forKey: Keys.appRules),
               let rules = try? JSONDecoder().decode([AppRule].self, from: data) else { return [] }
         return rules
     }
@@ -102,12 +80,9 @@ extension RouterModel {
 
     /// Another application (not running): chosen in the Applications folder.
     func chooseRuleApplication() -> (bundleID: String, name: String)? {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Choose an application")
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        guard let url = Dialogs.openFile(title: String(localized: "Choose an application"), types: ["app"],
+                                         folder: URL(fileURLWithPath: "/Applications")),
+              let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
         let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? url.deletingPathExtension().lastPathComponent
         return (id, name)
@@ -118,27 +93,13 @@ extension RouterModel {
 @MainActor
 struct AppRulesView: View {
     @Environment(RouterModel.self) private var model
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the mixes chosen for them below.")
+            Text("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule are handled as set under “Defaults for new …”.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // The rule for all others: always there.
-            HStack(spacing: 10) {
-                Image(systemName: "tray.and.arrow.down.fill")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                Text("All other applications")
-                    .fontWeight(.semibold)
-                    .frame(width: 180, alignment: .leading)
-                NewAppMixesMenu(prefix: String(localized: "Into"))
-                    .frame(width: 240, alignment: .leading)
-                Spacer()
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+            DefaultChainsView()
             if model.appRules.isEmpty {
                 Text("No rules yet.")
                     .foregroundStyle(.secondary)
@@ -155,13 +116,17 @@ struct AppRulesView: View {
             HStack {
                 Menu {
                     let candidates = model.ruleCandidates()
-                    if candidates.isEmpty { Text("No other running applications") }
+                    if candidates.isEmpty {
+                        Text("No other running applications")
+                    }
                     ForEach(candidates, id: \.bundleID) { app in
                         Button(app.name) { add(app) }
                     }
                     Divider()
                     Button("Other application…") {
-                        if let app = model.chooseRuleApplication() { add(app) }
+                        if let app = model.chooseRuleApplication() {
+                            add(app)
+                        }
                     }
                 } label: {
                     Label("Add a rule", systemImage: "plus")
@@ -203,7 +168,7 @@ private struct AppRuleRow: View {
                     Text(String(localized: "Into “\(model.mixName(index))”")).tag(AppRule.Action.mix(mix.id))
                 }
                 // A mix that was deleted meanwhile.
-                if case .mix(let id) = rule.action, !model.inputMixes.contains(where: { $0.id == id }) {
+                if case let .mix(id) = rule.action, !model.inputMixes.contains(where: { $0.id == id }) {
                     Text("– mix deleted –").tag(rule.action)
                 }
             }
@@ -237,5 +202,116 @@ private struct AppRuleRow: View {
             return NSWorkspace.shared.icon(forFile: url.path)
         }
         return NSImage(systemSymbolName: "app", accessibilityDescription: nil) ?? NSImage()
+    }
+}
+
+/// The saved chains a new mix and a new output (its chain and its post-fader chain) get.
+@MainActor
+struct DefaultChainsView: View {
+    @Environment(RouterModel.self) private var model
+    /// Mirrors the stored choices (not observed).
+    @State private var stored = NewItemDefaults()
+    /// The chain for applications without a rule (mirrors `model.newAppChain`, not observed).
+    @State private var otherAppsChain = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Defaults for new …", systemImage: "square.stack.3d.up")
+                .fontWeight(.semibold)
+            // Applications without a rule of their own (the same as the matrix's “New
+            // applications” row and the audio settings).
+            HStack(spacing: 10) {
+                Text("New applications").frame(width: 180, alignment: .leading)
+                NewAppMixesMenu(prefix: String(localized: "Into"))
+                    .frame(width: 200, alignment: .leading)
+                Picker("Chain", selection: Binding(get: { otherAppsChain }, set: { chain in
+                    otherAppsChain = chain
+                    model.newAppChain = chain.isEmpty ? nil : chain
+                })) {
+                    Text("Its own chain").tag("")
+                    ForEach(model.savedChains(), id: \.url) { chain in
+                        Text(chain.name).tag(chain.url.lastPathComponent)
+                    }
+                }
+                .frame(width: 200)
+                .help("A saved chain each of these applications gets in its mixes (when its chain is still empty)")
+                Spacer()
+            }
+            HStack(spacing: 10) {
+                Color.clear.frame(width: 180, height: 1)
+                StereoMixCapturePicker(title: Text("Captured from"))
+                    .frame(width: 410)
+                Spacer()
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Text("New mix").frame(width: 180, alignment: .leading)
+                chainPicker("Chain", \.mixChain)
+                Spacer()
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Text("New output").frame(width: 180, alignment: .leading)
+                chainPicker("Pre", \.outputChain)
+                chainPicker("Post", \.outputPostChain)
+                Picker("Limiter", selection: binding(\.limitDB)) {
+                    Text("Off").tag(Double?.none)
+                    ForEach(LimiterMenu.ceilings, id: \.self) { db in
+                        Text(String(format: "%.1f dBFS", db)).tag(Double?.some(db))
+                    }
+                }
+                .frame(width: 170)
+                .help("The brickwall limiter a new output gets")
+                Spacer()
+            }
+            HStack(spacing: 10) {
+                Text("New output in the menu bar").frame(width: 180, alignment: .leading)
+                Picker("Shows", selection: binding(\.menuShows)) {
+                    Text("Pre and post").tag(NewItemDefaults.MenuShows.both)
+                    Text("Pre").tag(NewItemDefaults.MenuShows.pre)
+                    Text("Post").tag(NewItemDefaults.MenuShows.post)
+                    Text("Nothing").tag(NewItemDefaults.MenuShows.none)
+                }
+                .frame(width: 200)
+                .help("Which of a new output's chains the menu bar's effects show")
+                Picker("View", selection: binding(\.menuView)) {
+                    Text("As before").tag(MenuEffectsMode?.none)
+                    ForEach(MenuEffectsMode.allCases) { mode in
+                        Text(mode.label).tag(MenuEffectsMode?.some(mode))
+                    }
+                }
+                .frame(width: 200)
+                .help("How the menu bar's effects show a new output: compact, as a list, or one plugin at a time")
+                Spacer()
+            }
+        }
+        .help("A saved chain a mix gets when it is made, and an output (its chain and its post-fader chain) when it is there for the first time")
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+        .onAppear {
+            stored = model.newItemDefaults
+            otherAppsChain = model.newAppChain ?? ""
+        }
+        // A scene brought others.
+        .onChange(of: model.mixerState.outputDefaultChainsVersion) { stored = model.newItemDefaults }
+    }
+
+    /// One of the choices, stored as soon as it changes.
+    private func binding<Value>(_ choice: WritableKeyPath<NewItemDefaults, Value>) -> Binding<Value> {
+        Binding(get: { stored[keyPath: choice] }, set: { value in
+            stored[keyPath: choice] = value
+            model.newItemDefaults = stored
+        })
+    }
+
+    /// A saved chain, or none.
+    private func chainPicker(_ title: LocalizedStringKey, _ choice: WritableKeyPath<NewItemDefaults, String?>) -> some View {
+        Picker(title, selection: binding(choice)) {
+            Text("None").tag(String?.none)
+            ForEach(model.savedChains(), id: \.url) { chain in
+                Text(chain.name).tag(String?.some(chain.url.lastPathComponent))
+            }
+        }
+        .frame(width: 200)
     }
 }

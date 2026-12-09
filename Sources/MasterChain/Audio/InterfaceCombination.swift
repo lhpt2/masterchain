@@ -2,118 +2,63 @@ import CoreAudio
 import Foundation
 import MasterChainCore
 
-/// Several audio interfaces as one output device of MasterChain's own ("MasterChain Combined"),
-/// in the order chosen in Settings → Audio – the order its outputs and inputs are numbered in.
-/// It is a real aggregate device (other applications see it too). An interface that isn't
-/// there keeps its channels: MasterChain counts them as silent placeholders, so the channels
-/// after it keep their numbers (routing, chains and scenes stay right).
-struct InterfaceCombination: Codable, Equatable {
-    struct Member: Codable, Equatable, Identifiable {
-        var uid: String
-        var name: String
-        /// Its channels as last seen (kept for when it isn't there).
-        var outputNames: [String]
-        var inputNames: [String]
-        var id: String { uid }
-    }
-
-    var members: [Member] = []
-    /// The interface that gives the clock (nil: the first one there).
-    var clockUID: String?
-    /// Also an aggregate device for other applications (of the interfaces there, as Core Audio
-    /// has them). MasterChain itself plays on the combination as set up, either way: its own
-    /// channels (counts, placeholders) don't depend on that device.
-    var publishesDevice: Bool?
-
-    var publishes: Bool { publishesDevice ?? true }
-
-    /// One of the combined device's channels: where it plays (an interface and its channel), or
-    /// nowhere (a placeholder).
-    struct Channel: Codable, Equatable {
-        var device: String?
-        /// 0-based, on that interface.
-        var index: Int?
-    }
-
-    /// The combined device's own outputs and inputs (added and removed in Settings, each put on
-    /// an interface's channel or left a placeholder). Missing (set up before): the interfaces'
-    /// channels in order.
-    var outputChannels: [Channel]?
-    var inputChannels: [Channel]?
-
-    /// Its channels: its own, or the interfaces' in order.
-    func channels(inputs: Bool) -> [Channel] {
-        if let own = inputs ? inputChannels : outputChannels { return own }
-        return Self.inOrder(members, inputs: inputs)
-    }
-
-    /// The interfaces' channels one after the other.
-    static func inOrder(_ members: [Member], inputs: Bool) -> [Channel] {
-        members.flatMap { member in
-            (inputs ? member.inputNames : member.outputNames).indices.map { Channel(device: member.uid, index: $0) }
-        }
-    }
-
-    /// Input channels (0-based, as MasterChain numbers them) that would feed MasterChain back into
-    /// itself: inputs of a loopback device (a virtual one – BlackHole, Loopback, a MasterChain
-    /// device – whose inputs carry what is played to it) that MasterChain also plays on.
-    func feedbackInputs(isLoopback: (String) -> Bool) -> Set<Int> {
-        let playedOn = Set(channels(inputs: false).compactMap(\.device))
-        var result = Set<Int>()
-        for (index, channel) in channels(inputs: true).enumerated() {
-            if let device = channel.device, playedOn.contains(device), isLoopback(device) { result.insert(index) }
-        }
-        return result
-    }
-
-    mutating func setChannels(_ channels: [Channel], inputs: Bool) {
-        if inputs { inputChannels = channels } else { outputChannels = channels }
-    }
-
+/// The combination as kept and as Core Audio has it (its data and rules: MasterChainCore).
+extension InterfaceCombination {
     /// The name of an interface's channel as last seen.
     func channelName(_ channel: Channel, inputs: Bool) -> String? {
+        // Your name for MasterChain's channel – whatever interface it is on.
+        if let own = channel.name, !own.isEmpty {
+            return own
+        }
+        return interfaceChannelName(channel, inputs: inputs)
+    }
+
+    /// The name of the interface channel a channel is on (your name for that interface channel,
+    /// else the interface's and the driver's), nil for a placeholder.
+    func interfaceChannelName(_ channel: Channel, inputs: Bool) -> String? {
         guard let device = channel.device, let index = channel.index,
               let member = members.first(where: { $0.uid == device }) else { return nil }
         // The interface channel's own name (Settings → Channel names) – one name for both.
-        if let own = ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) { return own }
+        if let own = ChannelNaming.name(device: device, channel: index + 1, inputs: inputs) {
+            return own
+        }
         let names = inputs ? member.inputNames : member.outputNames
         return index < names.count ? "\(member.name): \(names[index])" : "\(member.name): \(index + 1)"
     }
 
-    static let uid = "de.masterchain.combined"
-    static let name = "MasterChain Combined"
     private static let defaultsKey = "interfaceCombination"
 
     static var current: InterfaceCombination? {
         get {
-            UserDefaults.standard.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
+            Stored.defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
         }
         set {
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
-                UserDefaults.standard.set(data, forKey: defaultsKey)
+                Stored.defaults.set(data, forKey: defaultsKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
+                Stored.defaults.removeObject(forKey: defaultsKey)
             }
         }
     }
 
-    static func isCombined(_ uid: String) -> Bool { uid == Self.uid }
-
-    /// Channels without an interface (placeholders only, until you put an interface there).
-    static let placeholderPrefix = "de.masterchain.placeholder."
-
-    static func isPlaceholder(_ uid: String) -> Bool { uid.hasPrefix(placeholderPrefix) }
-
-    static func isPresent(_ uid: String) -> Bool { CA.deviceID(forUID: uid) != nil }
+    static func isPresent(_ uid: String) -> Bool {
+        CA.deviceID(forUID: uid) != nil
+    }
 
     /// The members there now, in order.
-    var presentUIDs: [String] { members.map(\.uid).filter(Self.isPresent) }
+    var presentUIDs: [String] {
+        members.map(\.uid).filter(Self.isPresent)
+    }
 
     /// The interfaces' names and channels as they are now (when there). The combined device's
     /// own channels stay as they are (set up once from the interfaces, then by hand).
     mutating func refreshMembers(from devices: [OutputDevice]) {
-        if outputChannels == nil { outputChannels = Self.inOrder(members, inputs: false) }
-        if inputChannels == nil { inputChannels = Self.inOrder(members, inputs: true) }
+        if outputChannels == nil {
+            outputChannels = Self.inOrder(members, inputs: false)
+        }
+        if inputChannels == nil {
+            inputChannels = Self.inOrder(members, inputs: true)
+        }
         for index in members.indices {
             guard let device = devices.first(where: { $0.uid == members[index].uid }) else { continue }
             members[index].name = device.name
@@ -173,7 +118,7 @@ struct InterfaceCombination: Codable, Equatable {
         let uids = presentUIDs
         // None there: no device for other applications; MasterChain plays on placeholders.
         guard !uids.isEmpty else { return nil }
-        let clock = clockUID.flatMap { uids.contains($0) ? $0 : nil } ?? uids[0]
+        let clock = clock(among: uids)
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: Self.name,
             kAudioAggregateDeviceUIDKey: Self.uid,
@@ -196,6 +141,8 @@ struct InterfaceCombination: Codable, Equatable {
     }
 
     static func destroyDevice() {
-        if let id = CA.deviceID(forUID: uid) { AudioHardwareDestroyAggregateDevice(id) }
+        if let id = CA.deviceID(forUID: uid) {
+            AudioHardwareDestroyAggregateDevice(id)
+        }
     }
 }

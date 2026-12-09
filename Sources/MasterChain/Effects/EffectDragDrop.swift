@@ -1,5 +1,5 @@
-import Combine
 import AppKit
+import Combine
 import MasterChainCore
 import SwiftUI
 
@@ -8,7 +8,9 @@ import SwiftUI
 enum EffectDrag {
     static let prefix = "masterchain-effect:"
 
-    static func text(pair: Int, slot: UUID) -> String { "\(prefix)\(pair):\(slot.uuidString)" }
+    static func text(pair: Int, slot: UUID) -> String {
+        "\(prefix)\(pair):\(slot.uuidString)"
+    }
 
     static func decode(_ text: String) -> (pair: Int, slot: UUID)? {
         guard text.hasPrefix(prefix) else { return nil }
@@ -102,16 +104,21 @@ struct EffectTransferMenus: View {
 
     /// The chains, grouped (a negative index: a divider between the groups).
     private var allChains: [(index: Int, name: String)] {
-        var list: [(Int, String)] = model.chainPairs.map { ($0, String(localized: "Outputs \(model.pairLabel($0))")) }
+        var list: [(Int, String)] = model.chainPairs.map { ($0, model.outputPairTitle($0)) }
         let sources = model.mixSources.compactMap { source in
             model.chainIndex(ofSourceChain: source.chainKey).map { ($0, model.sourceName(source.kind)) }
         }
-        if !sources.isEmpty { list.append((-1, "")); list += sources }
+        if !sources.isEmpty {
+            list.append((-1, "")); list += sources
+        }
         let mixes = model.inputMixes.enumerated().compactMap { index, mix in
             model.mixChain(of: mix.id).map { ($0, model.mixName(index)) }
         }
         list.append((-2, ""))
         list += mixes
+        // The outputs' post-fader chains (after their volume).
+        list.append((-3, ""))
+        list += model.chainPairs.map { (model.postChain($0), model.entityLabel(model.postChain($0))) }
         return list
     }
 }

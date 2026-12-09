@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class SceneTests: XCTestCase {
     private func scene(capture: MasterChainScene.Capture?) -> MasterChainScene {
@@ -15,7 +15,7 @@ final class SceneTests: XCTestCase {
     }
 
     func testScenesOfEarlierVersionsHaveNoCapture() throws {
-        let json = String(decoding: try scene(capture: nil).encoded(), as: UTF8.self)
+        let json = try String(decoding: scene(capture: nil).encoded(), as: UTF8.self)
         XCTAssertFalse(json.contains("capture"))
         XCTAssertNil(try MasterChainScene.decode(Data(json.utf8)).capture)
     }

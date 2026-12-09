@@ -3,7 +3,7 @@ import Combine
 import MasterChainCore
 import SwiftUI
 
-/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
+/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip (folded: only that).
 struct MixGroup: View {
     @Environment(RouterModel.self) private var model
     let index: Int
@@ -11,23 +11,28 @@ struct MixGroup: View {
     @State private var targeted = false
 
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
-            // MasterChain devices nothing plays to are hidden (unless asked for); checked every
-            // two seconds.
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
-                let sources = mix.sources.filter { $0.kind != .others }
-                let shown = showsIdleDevices ? sources : sources.filter { !model.isIdleDevice($0.kind) }
-                HStack(alignment: .top, spacing: 4) {
-                    ForEach(shown) { source in
-                        SourceStrip(mix: mix, source: source)
+            if !model.isCollapsed(mix: mix.id) {
+                // MasterChain devices nothing plays to are hidden (unless asked for); checked every
+                // two seconds.
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
+                    let sources = mix.sources.filter { $0.kind != .others }
+                    let shown = sources.filter { source in
+                        (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
                     }
-                    // No sources yet: the add strip, wider, says how they get here.
-                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
-                        ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
-                        : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(shown) { source in
+                            SourceStrip(mix: mix, source: source)
+                        }
+                        // No sources yet: the add strip, wider, says how they get here.
+                        AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
+                            ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
+                            : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
+                    }
                 }
             }
             MixStrip(index: index, mix: mix)
@@ -53,9 +58,10 @@ struct MixFXList: View {
         StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
                     stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
                     rackHelp: Text("The mix's effect chain in a window of its own (a column or a row)"),
-                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
+                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the Effects tab"),
                     onRack: { model.showMixRack(mix.id) },
-                    onEditor: { model.openMixChain(mix.id) }) {
+                    onEditor: { if let chain = model.mixChain(of: mix.id) { model.showEffectsTab(chain: chain) } })
+        {
             EmptyView()
         }
     }
@@ -68,6 +74,12 @@ struct MixStrip: View {
     let mix: InputMix
 
     var body: some View {
+        strip
+            // Touched: the effects tab shows its chain.
+            .simultaneousGesture(TapGesture().onEnded { model.touchMix(mix.id) })
+    }
+
+    private var strip: some View {
         VStack(spacing: 4) {
             StripHeader {
                 // Everything else plays here: a screen.
@@ -78,12 +90,16 @@ struct MixStrip: View {
             } title: {
                 HStack(spacing: 2) {
                     // Its color (any routing entity can have one).
-                    if let chain = model.mixChain(of: mix.id) { PairColorDot(pair: chain) }
+                    if let chain = model.mixChain(of: mix.id) {
+                        PairColorDot(pair: chain)
+                    }
+                    RecallSafeBadge(key: RouterModel.recallSafeKey(mix: mix.id))
                     MixNameField(mix: mix)
                 }
             }
             // New applications arrive here (marked), and the pin that docks it on the left.
             HStack(spacing: 3) {
+                CollapseToggle(mix: mix)
                 if model.isNewAppMix(mix.id) {
                     Image(systemName: "tray.and.arrow.down.fill")
                         .font(.caption2)
@@ -97,35 +113,21 @@ struct MixStrip: View {
                         .help(Text(RouterModel.everythingElseHelp))
                 }
                 DockToggle(mix: mix.id)
+                if let post = model.mixPostChain(of: mix.id) {
+                    PostFaderButton(chain: post)
+                }
             }
 
             MixFXList(mix: mix)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
-                model.updateMix(mix.id) { $0.pan = pan }
-            }
+            MixPan(mix: mix)
 
-            HStack(spacing: 4) {
-                MuteButton(muted: mix.muted) {
-                    model.updateMix(mix.id) { $0.muted.toggle() }
-                }
-                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
-                    model.updateMix(mix.id) { $0.solo.toggle() }
-                }
-            }
+            MixButtons(mix: mix)
 
-            FaderArea {
-                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the mix (double-click: 0 dB)"),
-                              name: model.displayName(ofMix: mix.id),
-                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red) { db in
-                    model.updateMix(mix.id) { $0.volumeDB = db }
-                }
-                MixMeters(index: index)
-            }
+            FaderArea { MixFader(mix: mix, index: index) }
 
-            LevelAndLoudness(db: mix.volumeDB) { model.router.mixLoudness(index) }
+            LevelAndLoudness(db: mix.volumeDB, meterKey: "mix-\(index)") { model.router.mixLoudness(index) }
                 .help(Text(verbatim: model.gainStages(of: mix)))
 
             // Where it plays, below its fader (as high in every strip: the faders line up).
@@ -140,6 +142,17 @@ struct MixStrip: View {
                                   key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
             Button("Rename…") { renameMix() }
+            Button(model.isCollapsed(mix: mix.id) ? "Show its sources" : "Hide its sources") {
+                model.setCollapsed(!model.isCollapsed(mix: mix.id), mix: mix.id)
+            }
+            Divider()
+            Button("Effects…") { model.openMixChain(mix.id) }
+            #if !MINIMAL
+                Button("Single view…") { model.showMixRack(mix.id) }
+            #endif
+            if let post = model.mixPostChain(of: mix.id) {
+                Button("Post-fader effects…") { model.showEffectsEditor(pair: post) }
+            }
             Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }
@@ -148,6 +161,9 @@ struct MixStrip: View {
                 .disabled(position >= model.mixerOrder.count - 1)
             Divider()
             MixRoleToggles(mix: mix.id)
+            Divider()
+            RecallSafeToggle(key: RouterModel.recallSafeKey(mix: mix.id))
+            MixGroupsMenu(mix: mix.id)
             Divider()
             Button("Delete the mix", role: .destructive) { model.removeMix(mix.id) }
                 .disabled(model.inputMixes.count <= 1)
@@ -159,7 +175,6 @@ struct MixStrip: View {
             model.updateMix(mix.id) { $0.name = name }
         }
     }
-
 }
 
 /// A mix in the mixer by its ID.
@@ -189,7 +204,7 @@ struct DockToggle: View {
         }
         .buttonStyle(.borderless)
         .help(docked ? Text("Docked on the mixer's left (click: among the other mixes)")
-                     : Text("Dock on the mixer's left: it stays in view while the others scroll"))
+            : Text("Dock on the mixer's left: it stays in view while the others scroll"))
     }
 }
 
@@ -204,14 +219,22 @@ struct MixRoleToggles: View {
         Button {
             model.setNewAppMix(mix, !arrives)
         } label: {
-            if arrives { Label("New applications come here", systemImage: "checkmark") } else { Text("New applications come here") }
+            if arrives {
+                Label("New applications come here", systemImage: "checkmark")
+            } else {
+                Text("New applications come here")
+            }
         }
         .disabled(arrives && model.newAppMixes.count <= 1)
         let plays = model.playsEverythingElse(mix)
         Button {
             model.setPlaysEverythingElse(mix, !plays)
         } label: {
-            if plays { Label("Everything else plays here", systemImage: "checkmark") } else { Text("Everything else plays here") }
+            if plays {
+                Label("Everything else plays here", systemImage: "checkmark")
+            } else {
+                Text("Everything else plays here")
+            }
         }
         .disabled(plays && model.everythingElseMixes.count <= 1)
     }
@@ -220,7 +243,7 @@ struct MixRoleToggles: View {
 /// Where new applications go, as a menu of the mixes (several can be chosen; one stays).
 struct NewAppMixesMenu: View {
     @Environment(RouterModel.self) private var model
-    var prefix: String? = nil
+    var prefix: String?
 
     var body: some View {
         let chosen = model.newAppMixes
@@ -230,7 +253,11 @@ struct NewAppMixesMenu: View {
                 Button {
                     model.setNewAppMix(id, !on)
                 } label: {
-                    if on { Label(model.displayName(ofMix: id), systemImage: "checkmark") } else { Text(model.displayName(ofMix: id)) }
+                    if on {
+                        Label(model.displayName(ofMix: id), systemImage: "checkmark")
+                    } else {
+                        Text(model.displayName(ofMix: id))
+                    }
                 }
                 .disabled(on && chosen.count <= 1)
             }
@@ -262,7 +289,11 @@ struct MixNameField: View {
                 .onAppear { DispatchQueue.main.async { focused = true } }
                 .onSubmit(commit)
                 .onExitCommand { editing = false }
-                .onChange(of: focused) { if !focused, editing { commit() } }
+                .onChange(of: focused) {
+                    if !focused, editing {
+                        commit()
+                    }
+                }
         } else {
             let own = !mix.name.isEmpty
             Text(model.displayName(ofMix: mix.id))
@@ -281,7 +312,9 @@ struct MixNameField: View {
     private func commit() {
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         editing = false
-        if name != mix.name { model.updateMix(mix.id) { $0.name = name } }
+        if name != mix.name {
+            model.updateMix(mix.id) { $0.name = name }
+        }
     }
 }
 
@@ -292,7 +325,7 @@ struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(0..<model.pairCount, id: \.self) { pair in
+            ForEach(0 ..< model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
@@ -304,8 +337,29 @@ struct OutputPairsMenu: View {
                         }
                     }
                 } label: {
-                    let title = model.outputPairName(pair).map { "\($0) (\(model.pairLabel(pair)))" } ?? String(localized: "Outputs \(model.pairLabel(pair))")
-                    if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    let title = model.outputPairTitle(pair)
+                    if on {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
+                }
+            }
+            if model.inputMixes.count > 1 {
+                Section("Into mixes (nested)") {
+                    ForEach(Array(model.inputMixes.enumerated()).filter { $0.element.id != mix.id }, id: \.element.id) { index, other in
+                        let on = mix.intoMixes.contains(other.id)
+                        Button {
+                            model.updateMix(mix.id) { mix in
+                                mix.setRoutes(intoMix: other.id, on ? 0 : InputMix.RouteBit.straight)
+                            }
+                        } label: {
+                            let title = model.mixName(index)
+                            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                        // Not into a mix that plays into this one (a circle).
+                        .disabled(!on && model.inputMixes.wouldNest(mix.id, into: other.id))
+                    }
                 }
             }
         } label: {
@@ -313,12 +367,70 @@ struct OutputPairsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs the mix plays on – through their effect chains")
+        .help("Output pairs the mix plays on – through their effect chains – and the mixes it plays into (nested, after its fader, before their chains)")
     }
 
     private var outputsTitle: String {
         let pairs = mix.outputPairs.filter { $0 < model.pairCount }
-        if pairs.isEmpty { return String(localized: "No outputs") }
-        return pairs.map { model.outputPairName($0) ?? model.pairLabel($0) }.joined(separator: ", ")
+        // Nested: the mixes it plays into, after its pairs.
+        let into = mix.intoMixes.compactMap { id in model.inputMixes.firstIndex(where: { $0.id == id }) }
+            .map { "→ " + model.mixName($0) }
+        if pairs.isEmpty, into.isEmpty {
+            return String(localized: "No outputs")
+        }
+        return (pairs.map { model.numberedPairLabel($0) } + into).joined(separator: ", ")
+    }
+}
+
+/// Recall Safe: loading a scene leaves this output or mix as it is.
+struct RecallSafeToggle: View {
+    @Environment(RouterModel.self) private var model
+    let key: String
+
+    var body: some View {
+        let _ = model.mixerState.recallSafeVersion
+        let on = model.recallSafe.contains(key)
+        Button {
+            model.setRecallSafe(!on, key: key)
+        } label: {
+            if on { Label("Recall Safe", systemImage: "checkmark") } else { Text("Recall Safe") }
+        }
+        .help("Loading a scene leaves this as it is")
+    }
+}
+
+/// A lock in a strip's header while it is Recall Safe.
+struct RecallSafeBadge: View {
+    @Environment(RouterModel.self) private var model
+    let key: String
+
+    var body: some View {
+        let _ = model.mixerState.recallSafeVersion
+        if model.recallSafe.contains(key) {
+            Image(systemName: "lock.fill")
+                .font(.caption2)
+                .foregroundStyle(.orange)
+                .help("Recall Safe: loading a scene leaves this as it is")
+        }
+    }
+}
+
+/// Folds a mix (only its own strip) or unfolds it (its sources' strips too).
+struct CollapseToggle: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        let collapsed = model.isCollapsed(mix: mix.id)
+        Button {
+            model.setCollapsed(!collapsed, mix: mix.id)
+        } label: {
+            Image(systemName: collapsed ? "chevron.right" : "chevron.left")
+                .font(.caption2)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(collapsed ? Text("Show the sources' strips (\(mix.sources.filter { $0.kind != .others }.count))") : Text("Hide the sources' strips: only the mix's own"))
+        .accessibilityLabel(collapsed ? Text("Show sources") : Text("Hide sources"))
     }
 }

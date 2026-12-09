@@ -7,36 +7,52 @@
   mixer below. Idea: one workspace where every strip can unfold into its plugin column (the
   overview's column = a strip's FX list made large), saved views ("All mixes", "Channel strip")
   as layouts of that workspace, the overlay as a mode of it.
-- **Configuration files people can read and edit** – today: UserDefaults (plist) for settings
-  on the Mac, JSON scenes/chains; CSON on Linux (comments and layout survive writes). Aim: one
-  text format on both (CSON or TOML) for settings, interfaces, mixes, chains and scenes; stable
-  readable keys, effect parameters by name (not only index), comments kept, units in the names
-  (`volume_db`), a version field and lossless reading of older files; secrets/caches apart.
-- **REAPER interoperability** – chains: write and read `.RfxChain` (JSFX by file and slider
-  values, Audio Units/CLAP by their state blob; the built-in EQ as ReaEQ or a JSFX EQ);
-  mixes: write a project or track template (`.RPP` / `.RTrackTemplate`) – a mix as a folder
-  track, its sources as child tracks with their chains, levels, pans, mutes and the routing to
-  the outputs – so a live setup continues in REAPER; and read one back (folder tracks → mixes,
-  FX → chains) to take a REAPER mix into MasterChain for live use. Parser/writer in the Rust
-  foundation (as `rpl.rs`), shared by both apps.
-- **Remote control: one command set, several ways in** – today `masterchain://` URLs (scenes,
-  chains, bypass, windows, start/stop; from Terminal, Shortcuts, Raycast …). Next: the same
-  commands, extended (volumes, mutes, mix and source levels, safety mute, A/B), over **OSC**
-  (UDP, with feedback: levels, meters, state – e.g. TouchOSC, Open Stage Control) and **MIDI**
-  (controllers with MIDI learn, feedback to motor faders/LEDs). One command table, three
-  transports; on Linux too.
+- **Configuration files people can read and edit: what's left** – settings, scenes and learned
+  MIDI controls are CSON on both systems (comments kept), chains and presets REAPER's formats.
+  The Mac's files are grouped with readable names (`version: 3`: settings.cson; what plays and its notes: current.mcscene),
+  chains readable with JSFX sliders by name, plugins' states in `plugin-states`. Audio Units'
+  changed parameters by name as `params` too. Open: unused files in `plugin-states` removed; the EQ's bands by
+  frequency; hand edits while running take effect for what the app reads live, the rest at the
+  next launch.
+- **REAPER interoperability: what's left** – chains are `.RfxChain`, mixes go both ways as
+  tracks (`core/src/reaper.rs`). Open:
+  - checked in REAPER itself: that it skips the `<MASTERCHAIN` blocks and takes `WET` and the AU
+    blocks as written (not testable without REAPER);
+  - scenes as REAPER projects (`.RPP`): mixes and output pairs as tracks, the rest of the scene
+    in a `<MASTERCHAIN` block;
+  - a live link to a running REAPER (a ReaScript or extension that creates the tracks, chains
+    and routing, and follows changes – over OSC or a local socket);
+  - Audio Unit and CLAP presets in REAPER's preset files too (Audio Units share `.aupreset`
+    already); a check in REAPER of the preset file names for JSFX with spaces in their path;
+  - mixes as tracks on Linux (waits for its input
+    mixer window); sends instead of hardware outputs for mixes that play into another mix.
+- **Remote control: what's left** – OSC (REAPER's addresses and `.ReaperOSC` files, feedback with
+  meters) and MIDI learn run on the Mac (`core/src/osc.rs`, `control.rs`). Open: the Linux app (the same core;
+  UDP and ALSA/JACK MIDI in its service), the selected-track and bank messages of REAPER's
+  config (`/track/volume`, `DEVICE_TRACK_BANK_SELECT` …), Mackie Control for control surfaces,
+  `masterchain://` URLs through the same command set.
 - **modue** (github.com/modue/modue-sdk) – a JavaScript plugin platform for hardware controllers
   (keys, knobs, sliders, LED clusters, touch displays) in its own host app (macOS, Windows; no
   Linux). Integration as a modue plugin that talks to MasterChain over the remote-control
-  commands: `masterchain://` URLs for actions, OSC/WebSocket for feedback (levels on LEDs,
-  names on displays). Waits for the OSC transport.
+  commands: OSC for actions and feedback (levels on LEDs, names on displays) – OSC with feedback
+  is there on the Mac now, so this can start (a WebSocket would only be needed if modue can't
+  speak UDP).
 
 
 ## Architecture (macOS)
 
-- **`RouterModel` smaller still** – `RouterModel.swift` (≈1100 lines) holds init, persistence
-  of many settings and the timers; the settings' load/store could move next to their state
-  classes (`AudioState`, `MixerState` …).
+- **`RouterModel` smaller still** – `RouterModel.swift` (≈1000 lines) holds init and the
+  timers; where the settings are stored is declared next to their state classes now, their
+  reading at launch (`RouterModel.init`) could follow.
+
+- **Refactor (from the code analysis)** – done: setting keys with a CI check; typed
+  `NewItemDefaults`; all settings through `Stored.defaults`; dialogs out of the model
+  (`Dialogs`); `AudioPhase` for start/stop/restart; UI-free logic and services in
+  MasterChainCore with tests (scene parts and mixer merge, `SceneLibrary`, `ChainLibrary`,
+  `DelayMath`, `Failover`, `InterfaceCombination`, `MixerGroup`, `AppRule`, `FallingMeters`,
+  `SetupSnapshot`); the largest model and router files split by subject. Left, when a part is
+  touched anyway: `RouterModel`'s remaining extensions as objects of their own (windows, A/B,
+  plugin hosting); `StereoRouter`'s setting up and stopping.
 
 ## Input mixer (macOS)
 
@@ -49,16 +65,12 @@
 
 ## Both
 
-- **Rust as the only source of the file formats** – REAPER preset libraries are read and written
-  by the Rust foundation only (`mc_rpl_parse`/`mc_rpl_serialize`); the Swift side keeps the
-  values; the EQ's curve and the volume curve too (`mc_eq_curve`, `mc_volume_gain`). Next: chain
-  files and scenes (`ChainPreset`,
-  `MasterChainScene` ↔ `chain.rs`, `scene.rs`: their values crossing as JSON, read with
-  `JSONDecoder`, so the Rust side decides what a file holds and how older ones are read). The
-  fixtures in `Tests/Fixtures` keep both sides honest until the Swift parsers are gone.
-- **CLAP plugins in the main line** – the host (`clap` crate) runs on Linux, with windows; the
-  Mac side (FFI, effect kind, browser, windows) lives on `feature-clap`: merge it once it has
-  been played with enough.
+- **File formats** – read and written by the Rust foundation; the Swift side keeps the values
+  (crossing as JSON). A scene's structure stays in both (`MasterChainScene`, `scene.rs` with the
+  Mac's parts as opaque values): one definition in Rust would not spare the Swift type. The
+  fixtures in `Tests/Fixtures` keep both sides in step.
+- **CLAP interfaces on the Mac – to check** – fixed-size plugins that draw with the GPU (Metal):
+  whether they follow the scaling. One interface per plugin is CLAP's rule ("Show it here").
 
 ## Linux app
 
@@ -66,7 +78,7 @@
   pairs, the stereo mix's own sources); the Linux app has no window for it yet (PipeWire would
   give per-application streams directly).
 - **Scene parts** – scenes from the Mac name the parts they hold (`parts`) and the sources' input
-  gains; the Linux app loads all of a scene and doesn't read either yet.
+  gains; the Linux app loads all of a scene (its settings too) and doesn't read either yet.
 - **Moving effects by drag and drop** (between places and chains, ⌘: duplicate), as on the Mac.
 - **Dry/wet control** – the engine applies dry/wet (from chains and scenes made on the Mac); the
   Linux app has no control for it yet.

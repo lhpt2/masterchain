@@ -18,20 +18,29 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
     /// Makes sound without processing incoming audio (synth, sampler, generator).
     public var isInstrument: Bool
 
-    public var id: String { path }
+    public var id: String {
+        path
+    }
 
     /// Can only be operated through its own graphics.
-    public var needsGraphics: Bool { hasGraphics && visibleSliderCount == 0 }
+    public var needsGraphics: Bool {
+        hasGraphics && visibleSliderCount == 0
+    }
 
     /// Processes the incoming audio – the kind of plugin that makes sense in MasterChain.
-    public var isAudioEffect: Bool { !isMIDIOnly && !isInstrument }
+    public var isAudioEffect: Bool {
+        !isMIDIOnly && !isInstrument
+    }
 
     /// Tags in lowercase, for grouping (e.g. "Dynamics" and "dynamics" are one category).
-    public var categories: [String] { tags.map { $0.lowercased() } }
+    public var categories: [String] {
+        tags.map { $0.lowercased() }
+    }
 
     public init(path: String, name: String, folder: String, tags: [String] = [],
                 visibleSliderCount: Int = 1, hasGraphics: Bool = false, isMIDIOnly: Bool = false,
-                isInstrument: Bool = false) {
+                isInstrument: Bool = false)
+    {
         self.path = path
         self.name = name
         self.folder = folder
@@ -84,7 +93,9 @@ public enum JSFXScanner {
     public static func categories(of entries: [JSFXPluginEntry]) -> [(name: String, count: Int)] {
         var counts: [String: Int] = [:]
         for entry in entries {
-            for category in Set(entry.categories) { counts[category, default: 0] += 1 }
+            for category in Set(entry.categories) {
+                counts[category, default: 0] += 1
+            }
         }
         return counts.map { (name: $0.key, count: $0.value) }
             .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }

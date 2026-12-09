@@ -12,7 +12,7 @@ final class EngineTests: XCTestCase {
     /// (0.2), one interleaved output buffer with `channels` channels.
     private func run(_ engine: OpaquePointer) -> [[Float]] {
         let count = channels
-        let tap = (0..<frames).flatMap { _ -> [Float] in [0.5, -0.25] }
+        let tap = (0 ..< frames).flatMap { _ -> [Float] in [0.5, -0.25] }
         let mic = [Float](repeating: 0.2, count: frames)
         var output = [Float](repeating: 9, count: frames * count)
         tap.withUnsafeBufferPointer { t in
@@ -21,12 +21,12 @@ final class EngineTests: XCTestCase {
                     let left = McInput(data: t.baseAddress!, stride: 2, frames: frames)
                     let right = McInput(data: t.baseAddress! + 1, stride: 2, frames: frames)
                     var device = [McInput(data: m.baseAddress!, stride: 1, frames: frames)]
-                    var outputs = (0..<count).map { McOutput(data: o.baseAddress! + $0, stride: count, frames: frames) }
+                    var outputs = (0 ..< count).map { McOutput(data: o.baseAddress! + $0, stride: count, frames: frames) }
                     mc_engine_process(engine, left, right, &device, device.count, nil, 0, &outputs, outputs.count, frames)
                 }
             }
         }
-        return (0..<count).map { c in (0..<frames).map { output[$0 * count + c] } }
+        return (0 ..< count).map { c in (0 ..< frames).map { output[$0 * count + c] } }
     }
 
     func testRoutingWithInputsAndVolume() throws {
@@ -80,8 +80,8 @@ final class EngineTests: XCTestCase {
         let engine = try XCTUnwrap(mc_engine_new(channels, nil, nil))
         defer { mc_engine_free(engine) }
         mc_engine_set_routes(engine, [ChannelSource.left.rawValue, ChannelSource.right.rawValue, 0, 0], channels)
-        mc_engine_set_sample_rate(engine, 48_000)
-        let eq = try XCTUnwrap(mc_eq_new(nil, nil, 0, 48_000)) // flat
+        mc_engine_set_sample_rate(engine, 48000)
+        let eq = try XCTUnwrap(mc_eq_new(nil, nil, 0, 48000)) // flat
         let stage = try XCTUnwrap(mc_stage_new(-6, 0))
         defer { mc_stage_free(stage) }
         let chains = try XCTUnwrap(mc_chains_new(2))
@@ -98,7 +98,7 @@ final class EngineTests: XCTestCase {
 /// The shared EQ filters as the EQ's curve (`GraphicEQ`, which the app draws) says.
 final class EQTests: XCTestCase {
     func testGainAtTheBandCentersMatchesTheCurve() throws {
-        let sampleRate = 48_000.0
+        let sampleRate = 48000.0
         let gains: [Double] = [6, -6, 3, 0, 0, 9, 0, -9, 0, 0]
         let qs = GraphicEQ.defaultQs
         let eq = try XCTUnwrap(mc_eq_new(gains, qs, 0, sampleRate))
@@ -106,7 +106,7 @@ final class EQTests: XCTestCase {
         let profile = EQProfile(name: "x", gains: gains, qs: qs)
         for frequency in [63.0, 1000, 4000] {
             let n = Int(sampleRate) // 1 s: settled in the second half
-            var left = (0..<n).map { Float(sin(2 * Double.pi * frequency * Double($0) / sampleRate)) }
+            var left = (0 ..< n).map { Float(sin(2 * Double.pi * frequency * Double($0) / sampleRate)) }
             var right = left
             mc_eq_process(eq, &left, &right, n)
             // The amplitude from the RMS (sampled peaks miss the crest at high frequencies).
@@ -118,7 +118,7 @@ final class EQTests: XCTestCase {
     }
 
     func testFlatPassesThroughAndThePreampApplies() throws {
-        let eq = try XCTUnwrap(mc_eq_new(nil, nil, -6, 48_000))
+        let eq = try XCTUnwrap(mc_eq_new(nil, nil, -6, 48000))
         defer { mc_eq_free(eq) }
         var left: [Float] = [1, 0.5, -1]
         var right = left

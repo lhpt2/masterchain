@@ -36,7 +36,7 @@ final class VolumeHUD {
     }
 
     private func present() {
-        let panel = self.panel ?? makePanel()
+        let panel = panel ?? makePanel()
         self.panel = panel
         position(panel)
         panel.alphaValue = 1
@@ -54,15 +54,15 @@ final class VolumeHUD {
 
     private func fadeOut(generation current: Int) {
         guard let panel, current == generation else { return }
-        NSAnimationContext.runAnimationGroup({ context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.3
             panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
+        } completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, current == self.generation else { return }
                 panel.orderOut(nil)
             }
-        })
+        }
     }
 
     private func makePanel() -> NSPanel {
@@ -139,9 +139,15 @@ final class VolumeHUD {
         }
 
         private var icon: String {
-            if state.muted || state.level == 0 { return "speaker.slash.fill" }
-            if state.level < 0.34 { return "speaker.wave.1.fill" }
-            if state.level < 0.67 { return "speaker.wave.2.fill" }
+            if state.muted || state.level == 0 {
+                return "speaker.slash.fill"
+            }
+            if state.level < 0.34 {
+                return "speaker.wave.1.fill"
+            }
+            if state.level < 0.67 {
+                return "speaker.wave.2.fill"
+            }
             return "speaker.wave.3.fill"
         }
     }

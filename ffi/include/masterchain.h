@@ -86,6 +86,9 @@ void mc_chains_add_eq(McChains *chains, size_t pair, McEq *eq, McStage *stage);
 /* (McJsfx: see JSFX below.) */
 struct McJsfx;
 void mc_chains_add_jsfx(McChains *chains, size_t pair, struct McJsfx *jsfx, McStage *stage);
+/* (McClap: see CLAP below.) */
+struct McClap;
+void mc_chains_add_clap(McChains *chains, size_t pair, struct McClap *clap, McStage *stage);
 /* `release(context)` runs once the chains no longer use it (also right away if it can't be
  * added). */
 void mc_chains_add_external(McChains *chains, size_t pair, McProcess process, McRelease release,
@@ -140,6 +143,12 @@ void mc_engine_set_main_gain(McEngine *engine, float gain);
 /* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
  * mix. Live. */
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
+/* Nested mixes: the mixes a mix plays into (a bit per mix), after its fader, before their
+ * chains; and the order the mixes are worked out in (one playing into another before it). Live. */
+/* Where mix `mix` plays into the other mixes: four bits per mix m (bits 4m … 4m + 3: left to
+ * left, left to right, right to left, right to right), after its fader. Live. */
+void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint64_t mask);
+void mc_engine_set_mix_order(McEngine *engine, const uint8_t *order, size_t count);
 /* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
  * call. */
 void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);
@@ -151,6 +160,22 @@ void mc_engine_set_routes(McEngine *engine, const uint8_t *routes, size_t count)
 
 /* Linear gain per output channel; channels without an entry play at 1. Live. */
 void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
+
+/* Per output channel: the linear gain its pair's post-fader chain hears it at (undone after
+ * it) – the level the interface sets itself, where it does; 1 without an entry. Live. */
+void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count);
+
+/* Whether the mix sources' RMS and loudness are measured (after their chains). Live. */
+void mc_engine_set_source_detail(McEngine *engine, bool on);
+/* A mix source's RMS level after its chain (linear), and its loudness (LUFS; NaN: none). */
+void mc_engine_source_rms(McEngine *engine, size_t source, float *left, float *right);
+void mc_engine_source_loudness(McEngine *engine, size_t source, float *momentary, float *short_term);
+
+/* Per output pair: a brickwall limiter's ceiling (linear; 0 or no entry: off), after the volume
+ * and before the post-fader chain (after it with mc_engine_set_limit_after_post): no sample
+ * goes over it. Live. */
+void mc_engine_set_limits(McEngine *engine, const float *ceilings, size_t count);
+void mc_engine_set_limit_after_post(McEngine *engine, bool after);
 
 /* --- Input mixes: applications captured on their own and device inputs ("mix sources"),
  * each run once per block through its own effect chain (index MC_SOURCE_CHAIN_BASE + source in
@@ -167,8 +192,13 @@ void mc_engine_set_gains(McEngine *engine, const float *gains, size_t count);
  * MC_MAIN_MIX) runs on the whole stereo mix (what was captured and its own sources), before its
  * gain and balance. */
 #define MC_MIX_CHAIN_BASE 96
-/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's. */
-#define MC_CHAINS 113
+/* Output pair p's post-fader chain: index MC_POST_CHAIN_BASE + p; it runs after the pair's
+ * volume, on what goes out, heard at the pair's post gains (mc_engine_set_post_gains). */
+#define MC_POST_CHAIN_BASE 113
+/* All chains: the pairs', the mix sources', the input mixes', the stereo mix's, the post-fader. */
+/* Input mix m's post-fader chain: index MC_MIX_POST_CHAIN_BASE + m; after its gain and balance. */
+#define MC_MIX_POST_CHAIN_BASE 177
+#define MC_CHAINS 193
 #define MC_MAX_APPS 32
 /* The stereo mix's own sources (applications in no input mix with settings of their own): a
  * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix
@@ -271,6 +301,118 @@ char *mc_rpl_parse(const char *text);
 /* A library's file text, from its values. */
 char *mc_rpl_serialize(const char *values);
 
+/* REAPER files: effect chains (.RfxChain) and the input mixer as tracks (.RTrackTemplate,
+ * .RPP). The values cross as JSON in the app's own format (ChainPreset, MasterChainScene.Mixer).
+ * All return a string to free with mc_string_free, NULL on failure. */
+
+/* An .RfxChain file's text for a chain (ChainPreset JSON). */
+char *mc_reaper_chain_to_rfx(const char *chain);
+
+/* A chain from an .RfxChain file's text: {"chain": ChainPreset, "skipped": n}. */
+char *mc_reaper_rfx_to_chain(const char *text, const char *name);
+
+/* The input mixer (MasterChainScene.Mixer JSON) as tracks: a project if `project`, else a
+ * track template. */
+char *mc_reaper_mixer_to_tracks(const char *mixer, bool project);
+
+/* A track template or project as an input mixer: {"mixer": …, "skippedEffects": n,
+ * "skippedTracks": [names]}; tracks outside folders form a mix named `name`. */
+char *mc_reaper_tracks_to_mixer(const char *text, const char *name);
+
+/* The built-in EQ as a JSFX, for REAPER's Effects/MasterChain/10-band EQ. */
+char *mc_reaper_eq_jsfx(void);
+
+/* The gain staging as a JSFX, for REAPER's Effects/MasterChain/Gain (an effect's input and
+ * output gain are this plugin before and after it in a chain file). */
+char *mc_reaper_gain_jsfx(void);
+
+/* REAPER's preset file of a JSFX (presets/js-….ini) as JSON:
+ * [{"name", "sliders": {index: value}, "data": base64 of the plugin's own data}]. */
+char *mc_reaper_presets_read(const char *text);
+
+/* A JSFX preset file's text for presets (that JSON). */
+char *mc_reaper_presets_write(const char *presets);
+
+/* The name of a JSFX's preset file in REAPER's presets folder ("loser/3BandEQ" →
+ * "js-loser_3BandEQ.ini"; a full path into REAPER's Effects folder works too). */
+char *mc_reaper_presets_file_name(const char *path);
+
+/* Remote control: OSC with REAPER's addresses (.ReaperOSC pattern configs), MIDI controls learned
+ * onto those addresses, one command set. Commands reach the app as JSON
+ * (masterchain_core::control::Command); the app reports its state as JSON
+ * (masterchain_core::control::State) for feedback. Tracks are numbered as in the mixer's REAPER
+ * export: each mix, then its sources. */
+typedef struct McControl McControl;
+typedef void (*McCommandCallback)(void *context, const char *command);
+
+/* A remote control with a pattern config (.ReaperOSC text; NULL: MasterChain's default). */
+McControl *mc_control_new(const char *config);
+void mc_control_free(McControl *control);
+
+/* Listens for OSC on `port`, sends feedback to host:send_port (host NULL/empty: to the last
+ * sender). Commands arrive through `callback` on the OSC thread. False if the port can't open. */
+bool mc_control_osc_start(McControl *control, uint16_t port, const char *host, uint16_t send_port,
+                          McCommandCallback callback, void *context);
+void mc_control_osc_stop(McControl *control);
+
+/* The app's state: what changed goes out as OSC; returns the MIDI feedback for learned controls,
+ * one message per line as hex bytes ("B0 07 40"). `all`: everything again. */
+char *mc_control_feedback(McControl *control, const char *state, bool all);
+
+/* A MIDI message: the command it gives (JSON) or NULL; while learning, {"learned": address}. */
+char *mc_control_midi_in(McControl *control, const uint8_t *bytes, size_t length);
+
+/* The next MIDI control moved is learned onto `address` (NULL cancels). */
+void mc_control_learn(McControl *control, const char *address);
+
+/* The learned MIDI controls as their file's text (CSON); and set from it. */
+char *mc_control_bindings(McControl *control);
+void mc_control_set_bindings(McControl *control, const char *text);
+
+/* The learned MIDI controls for showing them: [{"title", "address"}]; one forgotten by its place. */
+char *mc_control_learned(McControl *control);
+void mc_control_forget(McControl *control, size_t index);
+
+/* What the input mixer does to the mixes (masterchain_core::mixer): `operation` is "sources",
+   "captures", "capturedApps", "moving", "ordered", "orderBy", "orderBefore", "followingLinkedGain",
+   "linkedGain" or "removingMix"; `arguments` a JSON object ("mixes" and what the operation takes).
+   Returns JSON (free with mc_string_free), NULL for an unknown operation or unfitting arguments. */
+char *mc_mixer(const char *operation, const char *arguments);
+
+/* The same plugin in another format (Audio Unit <-> CLAP). Binary states cross as base64 text;
+   the returned strings are freed with mc_string_free (NULL: none). */
+bool mc_plugin_is_same(const char *name, const char *vendor, const char *clap_name, const char *clap_vendor, const char *clap_id);
+char *mc_plugin_clap_state_from_au(const char *state);
+char *mc_plugin_au_state_from_clap(const char *state, uint32_t type, uint32_t subtype, uint32_t manufacturer, const char *name);
+/* source, target: JSON lists of {name, min, max, value}; returns a JSON object, target index -> value. */
+char *mc_plugin_transfer(const char *source, const char *target);
+
+/* Effect chains readable in files (JSFX sliders and CLAP values as lists with names, plugins'
+   states as files in <base>/plugin-states) and back. `value` is JSON (a scene, a chain, anything with
+   chains in it); `names` JSON with "jsfxFolders" and the "clap" effects' parameter names, or NULL.
+   Returns JSON (free with mc_string_free), or NULL. */
+char *mc_chains_to_file(const char *value, const char *base, const char *names);
+char *mc_chains_from_file(const char *value, const char *base, const char *names);
+
+/* A CSON (or JSON) file's text as JSON: the app's files are CSON, its values cross as JSON. */
+char *mc_cson_to_json(const char *text);
+
+/* A CSON file's text changed to hold the values of a JSON text: comments and layout stay (an
+ * original that isn't CSON, or NULL: written anew). */
+char *mc_cson_update(const char *original, const char *json);
+
+/* The mixer's tracks in OSC/MIDI order: [{"mix": id, "source": id?}]. */
+char *mc_control_tracks(const char *mixer);
+
+/* MasterChain's default OSC pattern config (.ReaperOSC text). */
+char *mc_control_default_config(void);
+
+/* A preset library with all of its presets' data (the plugins' own too), as REAPER exports and
+ * imports them: as JSON {"name", "presets": [{"name", "sliders": {index: value}, "data": base64}]},
+ * and its file text from such presets. */
+char *mc_rpl_read_presets(const char *text);
+char *mc_rpl_write_presets(const char *name, const char *presets);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 
@@ -284,11 +426,104 @@ ysfx_t *mc_jsfx_handle(McJsfx *jsfx);
 /* Sets a slider (any thread); takes effect at the next processed block. */
 void mc_jsfx_set_slider(McJsfx *jsfx, uint32_t index, double value);
 
+/* Whether a value set with mc_jsfx_set_slider still waits for the next block (any thread). */
+bool mc_jsfx_slider_pending(McJsfx *jsfx, uint32_t index);
+
 /* Processes `frames` samples of each channel in place (audio thread). */
 void mc_jsfx_process(McJsfx *jsfx, float *left, float *right, size_t frames);
 
 /* Releases the app's handle; chains that still use the effect keep it until replaced. */
 void mc_jsfx_free(McJsfx *jsfx);
+
+/* --- CLAP effects (the same host as on Linux). The engine runs them; everything here but
+ * mc_clap_set and mc_clap_value is for the main thread (the plugins' main thread on macOS). */
+
+typedef struct McClap McClap;
+
+/* An installed effect; the strings are valid until mc_clap_rescan. */
+typedef struct {
+    const char *id;
+    const char *name;
+    const char *vendor;
+    /* The .clap bundle. */
+    const char *path;
+    /* Its CLAP features, comma-separated (e.g. "audio-effect,reverb"). */
+    const char *features;
+} McClapInfo;
+
+/* How many CLAP effects are installed ($CLAP_PATH, ~/Library/Audio/Plug-Ins/CLAP,
+ * /Library/Audio/Plug-Ins/CLAP; looked for once). */
+size_t mc_clap_effect_count(void);
+/* Effect `index`; false if there is none. */
+bool mc_clap_effect(size_t index, McClapInfo *info);
+/* Looks for the installed effects again. */
+void mc_clap_rescan(void);
+/* Folders looked in besides the usual ones (`count` paths; may be NULL); looks again. */
+void mc_clap_set_folders(const char *const *paths, size_t count);
+/* The folders looked in ($CLAP_PATH, the usual ones, the extra ones). */
+size_t mc_clap_search_path_count(void);
+/* Search folder `index` into `buffer` (`size` bytes, NUL-terminated); false if there is none. */
+bool mc_clap_search_path(size_t index, char *buffer, size_t size);
+
+/* Loads an effect by its ID, with saved parameter values (`count` IDs and values; may be NULL)
+ * and/or its whole saved state (may be NULL). NULL on failure, with why in `error`
+ * (`error_size` bytes, NUL-terminated; may be NULL). Free with mc_clap_free. */
+McClap *mc_clap_load(const char *id, double sample_rate, size_t block_size,
+                     const uint32_t *param_ids, const double *param_values, size_t count,
+                     const uint8_t *state, size_t state_size, char *error, size_t error_size);
+
+/* A parameter; the strings are valid until mc_clap_free. */
+typedef struct {
+    uint32_t id;
+    const char *name;
+    /* Its group (e.g. "Filter/Envelope"), may be empty. */
+    const char *module;
+    double min;
+    double max;
+    double default_value;
+    bool stepped;
+    /* Names of the values of a stepped parameter with few values (mc_clap_param_choice). */
+    size_t choice_count;
+} McClapParam;
+
+size_t mc_clap_param_count(McClap *clap);
+/* Parameter `index`; false if there is none. */
+bool mc_clap_param(McClap *clap, size_t index, McClapParam *param);
+/* Name of value `choice` of stepped parameter `index` (NULL if none). */
+const char *mc_clap_param_choice(McClap *clap, size_t index, size_t choice);
+/* A parameter's current value, NaN if there is no such parameter (any thread). */
+double mc_clap_value(McClap *clap, uint32_t id);
+/* Sets a parameter (any thread); takes effect at the next processed block. */
+void mc_clap_set(McClap *clap, uint32_t id, double value);
+
+/* The whole state (CLAP state extension), `*size` bytes; NULL if it has none. Free with
+ * mc_clap_state_free. */
+uint8_t *mc_clap_save_state(McClap *clap, size_t *size);
+void mc_clap_state_free(uint8_t *data, size_t size);
+/* Loads a whole saved state into the running effect (a preset); its parameters' values are read
+ * back. False if it has no state support or refused it. Main thread. */
+bool mc_clap_load_state(McClap *clap, const uint8_t *data, size_t size);
+
+/* Its latency in frames (0 if it reports none). */
+uint32_t mc_clap_latency(McClap *clap);
+
+/* Its window (macOS: embedded into an NSView of the app). */
+bool mc_clap_gui_supported(McClap *clap);
+/* Puts its window into `nsview` and shows it; its size in points to width/height. False if it
+ * couldn't (why in `error`, `error_size` bytes; may be NULL). */
+bool mc_clap_gui_open(McClap *clap, void *nsview, uint32_t *width, uint32_t *height, char *error, size_t error_size);
+void mc_clap_gui_close(McClap *clap);
+/* Whether the user may resize it. */
+bool mc_clap_gui_can_resize(McClap *clap);
+/* Asks it for this size (points); width/height get the size it took. False if it didn't. */
+bool mc_clap_gui_set_size(McClap *clap, uint32_t *width, uint32_t *height);
+/* The size it asked for since the last call (any thread); false if none. */
+bool mc_clap_gui_take_resize_request(McClap *clap, uint32_t *width, uint32_t *height);
+/* Whether it closed its window itself since the last call (any thread). */
+bool mc_clap_gui_take_closed(McClap *clap);
+
+/* Releases the app's handle; chains that still use the effect keep it until replaced. */
+void mc_clap_free(McClap *clap);
 
 #ifdef __cplusplus
 }

@@ -13,7 +13,9 @@ final class Debouncer {
         self.delay = delay
     }
 
-    var isPending: Bool { action != nil }
+    var isPending: Bool {
+        action != nil
+    }
 
     /// `action` a moment from now, instead of the one pending.
     func schedule(_ action: @escaping @MainActor () -> Void) {

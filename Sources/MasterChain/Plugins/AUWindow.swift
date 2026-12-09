@@ -20,7 +20,8 @@ final class AUWindowController: PluginWindowController {
          onPlacementChange: @escaping (RackPlacement) -> Void,
          onGainStagingChange: @escaping (Bool) -> Void,
          onHidePlacementControls: @escaping () -> Void = {},
-         onClose: @escaping () -> Void) {
+         onClose: @escaping () -> Void)
+    {
         let state = PluginWindowState(placement: placement, showGainStaging: showGainStaging)
         let content = AUWindowContentView(slotID: slotID, model: model, showStrips: showGainStaging)
         content.scaling = model.audioUnitScaling(slotID)
@@ -88,7 +89,8 @@ final class AUWindowController: PluginWindowController {
             viewController = nil
             guard let model else { return }
             let preview = AUPreviewHost(rootView: AnyView(
-                AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environment(model)))
+                AUWindowPreview(slotID: slotID) { [weak self] in self?.showInterfaceHere() }.environment(model),
+            ))
             preview.sizingOptions = []
             content.pluginSize = model.effectState.auInterfaceSizes[slotID] ?? NSSize(width: 480, height: 300)
             content.pluginView = preview
@@ -96,9 +98,15 @@ final class AUWindowController: PluginWindowController {
             return
         }
         var size = viewController?.preferredContentSize ?? .zero
-        if size.width < 50 || size.height < 50 { size = view.fittingSize }
-        if size.width < 50 || size.height < 50 { size = view.frame.size }
-        if size.width < 50 || size.height < 50 { size = NSSize(width: 480, height: 320) }
+        if size.width < 50 || size.height < 50 {
+            size = view.fittingSize
+        }
+        if size.width < 50 || size.height < 50 {
+            size = view.frame.size
+        }
+        if size.width < 50 || size.height < 50 {
+            size = NSSize(width: 480, height: 320)
+        }
         content.pluginSize = size
         content.pluginView = view
         // The plugin resized its own view (e.g. with its own size button): the window follows.
@@ -158,8 +166,13 @@ final class AUWindowContentView: GainStagingFrameView {
     static let all = NSHashTable<AUWindowContentView>.weakObjects()
     /// How the plugin is scaled to the space (see `AUScaling`).
     var scaling: AUScaling = .automatic {
-        didSet { if scaling != oldValue { layoutParts() } }
+        didSet {
+            if scaling != oldValue {
+                layoutParts()
+            }
+        }
     }
+
     /// Takes the mouse over a plugin scaled as a picture and hands it on in its coordinates.
     private let forwarder = ScaledEventForwarder()
 
@@ -167,7 +180,9 @@ final class AUWindowContentView: GainStagingFrameView {
     /// whatever AppKit's scaling says).
     private var scalesAsPicture: Bool {
         // A plugin in a process of its own can't be handed the mouse (see `isRemote`).
-        if let pluginView, Self.isRemote(pluginView) { return false }
+        if let pluginView, Self.isRemote(pluginView) {
+            return false
+        }
         switch scaling {
         case .layer: return true
         // Automatic: AppKit's scaling (it scales JUCE plugins too, and their clicks stay right).
@@ -186,7 +201,9 @@ final class AUWindowContentView: GainStagingFrameView {
     /// e.g. Intel ones under Rosetta): its view is a remote view.
     static func isRemote(_ view: NSView) -> Bool {
         func check(_ view: NSView, depth: Int) -> Bool {
-            if NSStringFromClass(type(of: view)).contains("RemoteView") { return true }
+            if NSStringFromClass(type(of: view)).contains("RemoteView") {
+                return true
+            }
             guard depth < 4 else { return false }
             return view.subviews.contains { check($0, depth: depth + 1) }
         }
@@ -213,7 +230,9 @@ final class AUWindowContentView: GainStagingFrameView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         windowObservers = []
         if let window {
             // Moved or activated: the other process told where its interface is now.
@@ -232,16 +251,22 @@ final class AUWindowContentView: GainStagingFrameView {
             // view is parked (it never leaves a window: iPlug2 plugins free their graphics
             // then); our own (preview, notice) goes.
             if let oldValue, oldValue.superview === scaler {
-                if oldValue is AUPreviewHost || oldValue is NSTextField { oldValue.removeFromSuperview() } else { AUViewParking.park(oldValue) }
+                if oldValue is AUPreviewHost || oldValue is NSTextField {
+                    oldValue.removeFromSuperview()
+                } else {
+                    AUViewParking.park(oldValue)
+                }
             }
-            if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+            if let frameObserver {
+                NotificationCenter.default.removeObserver(frameObserver)
+            }
             frameObserver = nil
             if let pluginView {
                 pluginView.autoresizingMask = []
                 scaler.addSubview(pluginView)
                 pluginView.postsFrameChangedNotifications = true
                 frameObserver = NotificationCenter.default.addObserver(
-                    forName: NSView.frameDidChangeNotification, object: pluginView, queue: .main
+                    forName: NSView.frameDidChangeNotification, object: pluginView, queue: .main,
                 ) { [weak self] _ in
                     MainActor.assumeIsolated { self?.pluginFrameChanged() }
                 }
@@ -275,9 +300,14 @@ final class AUWindowContentView: GainStagingFrameView {
     }
 
     deinit {
-        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
-        for observer in windowObservers { NotificationCenter.default.removeObserver(observer) }
+        if let frameObserver {
+            NotificationCenter.default.removeObserver(frameObserver)
+        }
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
+
     private let slotID: UUID
     private weak var model: RouterModel?
     private var windowObservers: [NSObjectProtocol] = []
@@ -296,10 +326,15 @@ final class AUWindowContentView: GainStagingFrameView {
         forwarder.isHidden = true
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
 
     /// Below the title bar, also when the window's content reaches under it.
-    override var contentArea: NSRect { safeAreaRect }
+    override var contentArea: NSRect {
+        safeAreaRect
+    }
 
     /// The plugin scaled to fit the space between the strips (keeping its proportions), centered.
     override func layoutMiddle(in space: NSRect) {
@@ -361,7 +396,9 @@ enum AUViewParking {
 
     /// The interface of a unit that is gone: out of the parking window (it closes).
     static func release(_ view: NSView) {
-        if view.window === window { view.removeFromSuperview() }
+        if view.window === window {
+            view.removeFromSuperview()
+        }
     }
 }
 
@@ -404,13 +441,20 @@ struct AUWindowPreview: View {
 /// place it means in the plugin's own (unscaled) coordinates.
 final class ScaledEventForwarder: NSView {
     weak var target: NSView? {
-        didSet { if target != nil { MouseLocationMapping.register(self) } }
+        didSet {
+            if target != nil {
+                MouseLocationMapping.register(self)
+            }
+        }
     }
+
     var scale: CGFloat = 1
     /// The view that got the mouse button: drags and the release go to it too.
     private weak var pressed: NSView?
     /// A button is held (the mouse position is mapped also outside it while dragging).
-    var isPressed: Bool { pressed != nil && NSEvent.pressedMouseButtons != 0 }
+    var isPressed: Bool {
+        pressed != nil && NSEvent.pressedMouseButtons != 0
+    }
 
     /// The plugin's view, as long as it is still shown here (it may have moved to another place
     /// meanwhile: then this one hands nothing on).
@@ -419,7 +463,9 @@ final class ScaledEventForwarder: NSView {
         return target
     }
 
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 
     /// Shown (handing the mouse on): counted, so `NSEvent.mouseLocation` costs nothing while no
     /// plugin is scaled as a picture.
@@ -445,12 +491,16 @@ final class ScaledEventForwarder: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
+        for area in trackingAreas {
+            removeTrackingArea(area)
+        }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
     }
 
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+        true
+    }
 
     /// The event's place in the window as the unscaled plugin has it, and the view there.
     private func translated(_ event: NSEvent) -> (location: NSPoint, view: NSView)? {
@@ -480,13 +530,19 @@ final class ScaledEventForwarder: NSView {
     private func follow(_ event: NSEvent, release: Bool, _ send: (NSView, NSEvent) -> Void) {
         // The release always ends the press here (else the plugin would think the button is
         // still down and take no further clicks).
-        defer { if release { pressed = nil } }
+        defer {
+            if release {
+                pressed = nil
+            }
+        }
         guard let copy = mouseEvent(event, at: translated(event)?.location ?? lastLocation) else { return }
         guard let view = pressed ?? translated(event)?.view else {
             PluginDiagnostics.note("follow \(event.type.rawValue): no view")
             return
         }
-        if release { PluginDiagnostics.note("release \(event.type.rawValue) → \(copy.locationInWindow) on \(type(of: view))") }
+        if release {
+            PluginDiagnostics.note("release \(event.type.rawValue) → \(copy.locationInWindow) on \(type(of: view))")
+        }
         send(view, copy)
     }
 
@@ -501,15 +557,41 @@ final class ScaledEventForwarder: NSView {
         target.mouseEntered(with: copy)
     }
 
-    override func mouseDown(with event: NSEvent) { press(event) { $0.mouseDown(with: $1) } }
-    override func mouseDragged(with event: NSEvent) { follow(event, release: false) { $0.mouseDragged(with: $1) } }
-    override func mouseUp(with event: NSEvent) { follow(event, release: true) { $0.mouseUp(with: $1) } }
-    override func rightMouseDown(with event: NSEvent) { press(event) { $0.rightMouseDown(with: $1) } }
-    override func rightMouseDragged(with event: NSEvent) { follow(event, release: false) { $0.rightMouseDragged(with: $1) } }
-    override func rightMouseUp(with event: NSEvent) { follow(event, release: true) { $0.rightMouseUp(with: $1) } }
-    override func otherMouseDown(with event: NSEvent) { press(event) { $0.otherMouseDown(with: $1) } }
-    override func otherMouseDragged(with event: NSEvent) { follow(event, release: false) { $0.otherMouseDragged(with: $1) } }
-    override func otherMouseUp(with event: NSEvent) { follow(event, release: true) { $0.otherMouseUp(with: $1) } }
+    override func mouseDown(with event: NSEvent) {
+        press(event) { $0.mouseDown(with: $1) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        follow(event, release: false) { $0.mouseDragged(with: $1) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        follow(event, release: true) { $0.mouseUp(with: $1) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        press(event) { $0.rightMouseDown(with: $1) }
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        follow(event, release: false) { $0.rightMouseDragged(with: $1) }
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        follow(event, release: true) { $0.rightMouseUp(with: $1) }
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        press(event) { $0.otherMouseDown(with: $1) }
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        follow(event, release: false) { $0.otherMouseDragged(with: $1) }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        follow(event, release: true) { $0.otherMouseUp(with: $1) }
+    }
 
     override func mouseMoved(with event: NSEvent) {
         guard let hit = translated(event), let copy = mouseEvent(event, at: hit.location) else { return }
@@ -531,7 +613,9 @@ final class ScaledEventForwarder: NSView {
         let screen = window.convertPoint(toScreen: hit.location)
         let height = NSScreen.screens.first?.frame.height ?? 0
         cg.location = CGPoint(x: screen.x, y: height - screen.y)
-        if let moved = NSEvent(cgEvent: cg) { hit.view.scrollWheel(with: moved) }
+        if let moved = NSEvent(cgEvent: cg) {
+            hit.view.scrollWheel(with: moved)
+        }
     }
 }
 
@@ -548,7 +632,11 @@ enum MouseLocationMapping {
     nonisolated(unsafe) static var anyActive = false
 
     static func setActive(_ forwarder: ScaledEventForwarder, _ on: Bool) {
-        if on { active.insert(ObjectIdentifier(forwarder)) } else { active.remove(ObjectIdentifier(forwarder)) }
+        if on {
+            active.insert(ObjectIdentifier(forwarder))
+        } else {
+            active.remove(ObjectIdentifier(forwarder))
+        }
         // Ones gone meanwhile don't count.
         let live = Set(forwarders.allObjects.map(ObjectIdentifier.init))
         active.formIntersection(live.union(on ? [ObjectIdentifier(forwarder)] : []))
@@ -560,7 +648,8 @@ enum MouseLocationMapping {
         guard !installed else { return }
         installed = true
         if let original = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mouseLocation)),
-           let mapped = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mc_mappedMouseLocation)) {
+           let mapped = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.mc_mappedMouseLocation))
+        {
             method_exchangeImplementations(original, mapped)
         }
     }
@@ -596,7 +685,9 @@ enum PluginDiagnostics {
 
     static func note(_ line: String) {
         lines.append(line)
-        if lines.count > 40 { lines.removeFirst(lines.count - 40) }
+        if lines.count > 40 {
+            lines.removeFirst(lines.count - 40)
+        }
     }
 
     /// The report for a view (the plugin's place): its views with frames, bounds and layers.
@@ -608,10 +699,16 @@ enum PluginDiagnostics {
             let layer = view.layer
             let indent = String(repeating: "  ", count: depth)
             out.append("\(indent)\(type(of: view)) frame \(view.frame) bounds \(view.bounds) flipped \(view.isFlipped) hidden \(view.isHidden)"
-                       + (layer.map { " layer \(type(of: $0)) frame \($0.frame) bounds \($0.bounds) anchor \($0.anchorPoint) transform \($0.affineTransform()) sublayerT \(CATransform3DIsIdentity($0.sublayerTransform) ? "id" : "set")" } ?? ""))
-            if depth < 8 { for sub in view.subviews { walk(sub, depth + 1) } }
+                + (layer.map { " layer \(type(of: $0)) frame \($0.frame) bounds \($0.bounds) anchor \($0.anchorPoint) transform \($0.affineTransform()) sublayerT \(CATransform3DIsIdentity($0.sublayerTransform) ? "id" : "set")" } ?? ""))
+            if depth < 8 {
+                for sub in view.subviews {
+                    walk(sub, depth + 1)
+                }
+            }
         }
-        if let root { walk(root, 0) }
+        if let root {
+            walk(root, 0)
+        }
         return out.joined(separator: "\n")
     }
 
@@ -623,5 +720,7 @@ enum PluginDiagnostics {
 
 /// A view with its origin at the top left.
 final class TopLeftView: NSView {
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
 }

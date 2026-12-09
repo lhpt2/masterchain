@@ -10,15 +10,21 @@ public struct PairVolume: Codable, Equatable, Sendable {
     public var followsVolumeKeys: Bool
     /// Played in mono ((L + R) / 2 on both, after its chain): to check the mix.
     public var mono: Bool
+    /// A brickwall limiter after the volume: its ceiling in dBFS (nil: off).
+    public var limitDB: Double?
 
-    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true, mono: Bool = false) {
+    /// The limiter's ceilings to choose from, in dBFS.
+    public static let limitRange: ClosedRange<Double> = -24 ... 0
+
+    public init(level: Double = 1, muted: Bool = false, followsVolumeKeys: Bool = true, mono: Bool = false, limitDB: Double? = nil) {
+        self.limitDB = limitDB
         self.level = level
         self.muted = muted
         self.followsVolumeKeys = followsVolumeKeys
         self.mono = mono
     }
 
-    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono }
+    private enum CodingKeys: String, CodingKey { case level, muted, followsVolumeKeys, mono, limitDB }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -26,6 +32,7 @@ public struct PairVolume: Codable, Equatable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         followsVolumeKeys = try c.decodeIfPresent(Bool.self, forKey: .followsVolumeKeys) ?? true
         mono = try c.decodeIfPresent(Bool.self, forKey: .mono) ?? false
+        limitDB = try c.decodeIfPresent(Double.self, forKey: .limitDB)
     }
 }
 
@@ -56,7 +63,7 @@ public enum Volume {
 
     /// Gain per output channel. Channels of pairs without an entry play at full gain.
     public static func channelGains(_ pairs: [PairVolume], channelCount: Int) -> [Float] {
-        (0..<max(0, channelCount)).map { channel in
+        (0 ..< max(0, channelCount)).map { channel in
             let pair = channel / 2
             guard pair < pairs.count else { return 1 }
             return pairs[pair].muted ? 0 : gain(forLevel: pairs[pair].level)
@@ -75,7 +82,9 @@ public enum Volume {
         switch key {
         case .mute:
             let mute = controlled.contains { !pairs[$0].muted }
-            for i in controlled { result[i].muted = mute }
+            for i in controlled {
+                result[i].muted = mute
+            }
         case .up, .down:
             let size = fine ? fineStep : step
             let direction: Double = key == .up ? 1 : -1
@@ -105,6 +114,6 @@ public enum Volume {
     /// (full level, not muted, following the keys), surplus pairs are dropped.
     public static func decode(_ data: Data?, pairCount: Int) -> [PairVolume] {
         let saved = data.flatMap { try? JSONDecoder().decode([PairVolume].self, from: $0) } ?? []
-        return (0..<max(0, pairCount)).map { $0 < saved.count ? saved[$0] : PairVolume() }
+        return (0 ..< max(0, pairCount)).map { $0 < saved.count ? saved[$0] : PairVolume() }
     }
 }

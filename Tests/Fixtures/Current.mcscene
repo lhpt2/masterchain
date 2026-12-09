@@ -1,0 +1,50 @@
+# A scene of the macOS app with its newer blocks: where its outputs played, what it notes beside
+# it, what it starts with (only when saved with that part), and the mixer's extras. Both sides'
+# tests read this file.
+name: "Current"
+deviceName: "MasterChain Combined"
+version: 1
+routes: [1, 2, 128, 129]
+volumes: [
+  { level: 1, muted: false, followsVolumeKeys: true, mono: false }
+  { level: 0.5, muted: true, followsVolumeKeys: false, mono: false }
+]
+chains: []
+chainBypassed: [false, false]
+autoGain: [false, false]
+colorCoding: false
+pairColors: {}
+parts: ["outputs", "chains", "mixer", "colors", "windows", "overview", "channelNames", "launch"]
+outputs: [
+  { device: "Scarlett 4i4 USB", channel: 0, uid: "AppleUSBAudioEngine:Focusrite:Scarlett:1" }
+  { device: "Scarlett 4i4 USB", channel: 2, uid: "AppleUSBAudioEngine:Focusrite:Scarlett:1" }
+]
+state: {
+  mixer: { tab: "mixer", strip_widths: { "app:com.apple.Music": 140 } }
+  app: { current_scene: "Live" }
+}
+launch: {
+  scene: "Live.mcscene"
+  chains: { "0": "Vocal.RfxChain" }
+}
+mixer: {
+  mixes: [
+    {
+      id: "6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11"
+      name: "Stream"
+      volumeDB: -3
+      muted: false
+      solo: false
+      pan: 0
+      outputPairs: [0]
+      sources: [
+        { id: "00000000-0000-0000-0000-000000000001", kind: { app: { bundleID: "com.apple.Music", name: "Music" } }, gainDB: -6, pan: 0, muted: false, solo: false, linkedGain: false }
+      ]
+    }
+  ]
+  chains: []
+  inputGains: {}
+  newApplicationsTo: ["6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11"]
+  dockedMix: "6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11"
+  invertedSources: ["input:0"]
+}

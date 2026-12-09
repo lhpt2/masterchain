@@ -12,12 +12,27 @@ import MasterChainCore
 /// They keep the same UID, so applications find the device they chose again.
 enum MasterChainDevices {
     static let uidPrefix = "de.masterchain.device."
-    /// The standard devices (Tab 1–4), always there.
-    static let standardCount = 4
+    /// How many standard devices there are (Tab 1, 2, …): the number chosen in the settings, or
+    /// none when they aren't made by default (devices can still be added by hand).
+    static var standardCount: Int {
+        guard createByDefault else { return 0 }
+        return min(max(Stored.int(Keys.masterChainDeviceCount, defaultCount), 1), maxCount)
+    }
+
+    /// The number of standard devices without a choice.
+    static let defaultCount = 4
+
+    /// Whether the standard devices are made by default (at launch, and when the settings say so).
+    static var createByDefault: Bool {
+        Stored.bool(Keys.masterChainDevicesByDefault, true)
+    }
+
     /// At most this many devices (the standard ones and the added ones).
     static let maxCount = 16
 
-    static func uid(_ number: Int) -> String { uidPrefix + "tab\(number)" }
+    static func uid(_ number: Int) -> String {
+        uidPrefix + "tab\(number)"
+    }
 
     /// A device's number from its UID (nil: not a MasterChain device).
     static func number(ofUID uid: String) -> Int? {
@@ -29,15 +44,19 @@ enum MasterChainDevices {
 
     /// Numbers of the devices added to the standard ones (5, 6, …), kept.
     private static var added: Set<Int> {
-        get { Set((UserDefaults.standard.array(forKey: addedKey) as? [Int] ?? []).filter { $0 > standardCount && $0 <= maxCount }) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: addedKey) }
+        get { Set((Stored.defaults.array(forKey: addedKey) as? [Int] ?? []).filter { $0 > standardCount && $0 <= maxCount }) }
+        set { Stored.defaults.set(newValue.sorted(), forKey: addedKey) }
     }
 
-    /// The numbers of the devices there should be: the standard ones and the added ones.
-    static var numbers: [Int] { Array(1...standardCount) + added.sorted() }
+    /// The numbers of the devices there should be: the standard ones (if they are made by default) and the added ones.
+    static var numbers: [Int] {
+        (standardCount > 0 ? Array(1 ... standardCount) : []) + added.sorted()
+    }
 
     /// How many devices there should be.
-    static var count: Int { numbers.count }
+    static var count: Int {
+        numbers.count
+    }
 
     /// Whether a device is one of the added ones (those can be removed).
     static func isAdded(_ uid: String) -> Bool {
@@ -48,7 +67,7 @@ enum MasterChainDevices {
     /// interface with this UID. Returns an error text if it couldn't be made.
     @discardableResult
     static func add(on interfaceUID: String) -> String? {
-        guard let number = (standardCount + 1...maxCount).first(where: { !added.contains($0) }) else {
+        guard let number = (standardCount + 1 ... maxCount).first(where: { !added.contains($0) }) else {
             return String(localized: "There are \(maxCount) MasterChain devices already.")
         }
         added.insert(number)
@@ -60,7 +79,9 @@ enum MasterChainDevices {
     static func removeAdded(_ uid: String) {
         guard let number = Self.number(ofUID: uid), number > standardCount else { return }
         added.remove(number)
-        if let id = CA.deviceID(forUID: uid) { AudioHardwareDestroyAggregateDevice(id) }
+        if let id = CA.deviceID(forUID: uid) {
+            AudioHardwareDestroyAggregateDevice(id)
+        }
     }
 
     /// The device's name: the one given to it (kept, so a device made anew gets it again), or
@@ -71,10 +92,7 @@ enum MasterChainDevices {
 
     private static let namesKey = "masterChainDeviceNames"
 
-    private static var customNames: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: namesKey) }
-    }
+    @Default(namesKey, [:]) private static var customNames: [String: String]
 
     /// Renames a device (empty: its default name): in place if macOS lets it, else made anew
     /// under the new name (`madeAnew`). `error`: a text if macOS refused.
@@ -91,7 +109,9 @@ enum MasterChainDevices {
             AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
         }
         Log.audio.note("renaming %@ to %@: %d", deviceUID, name(number), status)
-        if status == noErr, CA.string(id, kAudioObjectPropertyName) == name(number) { return (nil, false) }
+        if status == noErr, CA.string(id, kAudioObjectPropertyName) == name(number) {
+            return (nil, false)
+        }
         // macOS doesn't rename it in place: make it anew under the new name (same UID, so
         // applications find it again; ones playing to it now stop).
         guard let interface = CA.aggregateSubDevices(ofUID: deviceUID)?.main else {
@@ -188,7 +208,7 @@ enum MasterChainDevices {
             AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<CFString>.size), $0)
         }
         Log.audio.note("sub-device %@ set: %d, clock: %d, outputs now %ld", uid, listStatus, mainStatus,
-              CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
+                       CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }
 
     /// The device MasterChain's devices are made on: one that isn't the interface – the Mac's
@@ -239,7 +259,9 @@ enum MasterChainDevices {
     /// Removes all MasterChain devices.
     static func remove() {
         for device in existing() {
-            if let id = CA.deviceID(forUID: device.uid) { AudioHardwareDestroyAggregateDevice(id) }
+            if let id = CA.deviceID(forUID: device.uid) {
+                AudioHardwareDestroyAggregateDevice(id)
+            }
         }
     }
 }

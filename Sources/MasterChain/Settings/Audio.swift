@@ -23,11 +23,33 @@ struct AudioSettings: View {
         } header: {
             Text("Interface")
         }
-        RealtimeSection()
-        SafetySection()
+        // Right after the interface: the combined interfaces and their channels.
         InterfaceCombinationSection()
+        RealtimeSection()
+        OperatingSafetySection()
+        DelayCompensationSection()
+        SafetySection()
         ChannelNamesSection()
+        MasterChainDevicesSection()
+        ResetSection(category: .audio)
+    }
+}
+
+/// MasterChain's devices other applications play to: whether and how many are made by default.
+private struct MasterChainDevicesSection: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.masterChainDevicesByDefault) private var byDefault = true
+    @AppStorage(Keys.masterChainDeviceCount) private var count = MasterChainDevices.defaultCount
+
+    var body: some View {
         Section("MasterChain devices") {
+            Toggle("Make the MasterChain devices by default (at launch)", isOn: $byDefault)
+                .onChange(of: byDefault) { model.masterChainDevicesSettingChanged() }
+            Stepper(value: $count, in: 1 ... MasterChainDevices.maxCount) {
+                LabeledContent("How many", value: "\(count)")
+            }
+            .disabled(!byDefault)
+            .onChange(of: count) { model.masterChainDevicesSettingChanged() }
             let devices = MasterChainDevices.usable()
             LabeledContent("Devices", value: "\(devices.count) of \(MasterChainDevices.count)")
             HStack {
@@ -36,19 +58,30 @@ struct AudioSettings: View {
                 Button("Add a MasterChain device") { model.addMasterChainDevice() }
                     .disabled(MasterChainDevices.count >= MasterChainDevices.maxCount)
             }
-            Text("Rename and remove them in the mixer's menu “MasterChain devices”.")
+            Text("Rename and remove them in the mixer's menu “MasterChain devices”. Fewer than there are now: the extra ones stay until you remove them there.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        ResetSection(category: .audio)
     }
 }
 
 /// Settings → Audio: several interfaces as one device ("MasterChain Combined"), in an order of
 /// your choice – its outputs and inputs are numbered in that order; one that isn't there keeps
 /// its channels as silent placeholders. Other applications can play to it too.
+/// Which of an interface's channels are put on MasterChain's when it is added to the combination.
+enum AddedChannels: String {
+    case outputs, inputs, both, none
+
+    func adds(inputs: Bool) -> Bool {
+        self == .both || self == (inputs ? .inputs : .outputs)
+    }
+}
+
 struct InterfaceCombinationSection: View {
     @Environment(RouterModel.self) private var model
+    /// An interface added: its outputs, inputs, both or none put on MasterChain's channels, at
+    /// the end.
+    @AppStorage(Keys.combinationAddsChannels) private var addsChannels = AddedChannels.none
     /// What is being edited (the model's; applied in one go).
     private var combination: InterfaceCombination {
         model.audioState.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
@@ -66,16 +99,26 @@ struct InterfaceCombinationSection: View {
                         Text(member.name)
                         let live = combination.liveChannels(of: member)
                         Text(live.map { String(localized: "\($0.outputs) outputs, \($0.inputs) inputs") }
-                             ?? String(localized: "not there – its channels play nowhere"))
+                            ?? String(localized: "not there – its channels play nowhere"))
                             .font(.caption)
                             .foregroundStyle(live == nil ? Color.orange : Color.secondary)
                     }
                     Spacer()
+                    if combination.clock(among: combination.presentUIDs.isEmpty ? [member.uid] : combination.presentUIDs) == member.uid {
+                        Label("Clock", systemImage: "metronome")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("This interface gives the clock now (the first in the clock priority that is there)")
+                    }
                     if !InterfaceCombination.isPlaceholder(member.uid) {
-                    Toggle("Clock", isOn: Binding(get: { (combination.clockUID ?? combination.members.first?.uid) == member.uid },
-                                                  set: { if $0 { change { $0.clockUID = member.uid } } }))
-                        .toggleStyle(.checkbox)
-                        .help("The interface whose clock the others follow")
+                        Button {
+                            change { combination in
+                                for inputs in [false, true] {
+                                    combination.appendChannels(of: member, inputs: inputs)
+                                }
+                            }
+                        } label: { Image(systemName: "plus.rectangle.on.rectangle") }
+                            .help("Add its channels as outputs and inputs of MasterChain (those not on one yet), at the end")
                     }
                     Button { change { $0.members.swapAt(index, index - 1) } } label: { Image(systemName: "chevron.up") }
                         .disabled(index == 0)
@@ -85,7 +128,6 @@ struct InterfaceCombinationSection: View {
                         .help("Take it out of the combination (the combined device's channels on it play nowhere then)")
                 }
                 .buttonStyle(.borderless)
-
             }
             HStack {
                 let available = model.audioState.devices.filter { device in
@@ -97,23 +139,34 @@ struct InterfaceCombinationSection: View {
                             change {
                                 let member = InterfaceCombination.Member(uid: device.uid, name: device.name,
                                                                          outputNames: device.channelNames, inputNames: device.inputNames)
-                                // Its channels at the end of the combined device's (remove what you don't need).
-                                let outputs = $0.channels(inputs: false) + InterfaceCombination.inOrder([member], inputs: false)
-                                let inputs = $0.channels(inputs: true) + InterfaceCombination.inOrder([member], inputs: true)
+                                // Its channels at the end of MasterChain's (as chosen), or none
+                                // yet: put them on its channels below (or with its button).
                                 $0.members.append(member)
-                                $0.setChannels(outputs, inputs: false)
-                                $0.setChannels(inputs, inputs: true)
+                                for inputs in [false, true] where addsChannels.adds(inputs: inputs) {
+                                    $0.appendChannels(of: member, inputs: inputs)
+                                }
                             }
                         }
                     }
-                    if available.isEmpty { Text("No other interfaces") }
+                    if available.isEmpty {
+                        Text("No other interfaces")
+                    }
                 }
                 .fixedSize()
-
+                Spacer()
+                Picker("Then add", selection: $addsChannels) {
+                    Text("Its outputs").tag(AddedChannels.outputs)
+                    Text("Its inputs").tag(AddedChannels.inputs)
+                    Text("Its outputs and inputs").tag(AddedChannels.both)
+                    Text("Nothing").tag(AddedChannels.none)
+                }
+                .fixedSize()
+                .help("An interface added: its channels put at the end of MasterChain's outputs, inputs or both – or none (put them on its channels yourself)")
             }
             if !combination.members.isEmpty {
+                ClockPriorityList(combination: combination, change: change)
                 Toggle("Also as a device for other applications", isOn: Binding(get: { combination.publishes },
-                                                                                 set: { on in change { $0.publishesDevice = on } }))
+                                                                                set: { on in change { $0.publishesDevice = on } }))
                     .help("An aggregate device “\(InterfaceCombination.name)” of the interfaces there, as Core Audio has them. MasterChain itself plays on the combination as set up here either way – its channels, placeholders and counts don't depend on that device.")
             }
         } header: {
@@ -143,9 +196,16 @@ struct InterfaceCombinationSection: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 Button("Set up from the interfaces in order") {
-                    change {
-                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: false), inputs: false)
-                        $0.setChannels(InterfaceCombination.inOrder($0.members, inputs: true), inputs: true)
+                    change { combination in
+                        // Your names stay with the numbers.
+                        for inputs in [false, true] {
+                            let names = combination.channels(inputs: inputs).map(\.name)
+                            var list = InterfaceCombination.inOrder(combination.members, inputs: inputs)
+                            for number in list.indices where number < names.count {
+                                list[number].name = names[number]
+                            }
+                            combination.setChannels(list, inputs: inputs)
+                        }
                     }
                 }
                 .help("All channels of the interfaces, one after the other (replaces both lists)")
@@ -162,9 +222,63 @@ struct InterfaceCombinationSection: View {
     /// An edit: kept as edited – applied in one go with "Apply" or when the settings close.
     private func change(_ edit: (inout InterfaceCombination) -> Void) {
         var edited = combination
+        // The channels as they are: adding, moving or removing an interface doesn't add, move
+        // or remove any of MasterChain's (an older combination had them follow its interfaces).
+        if edited.outputChannels == nil {
+            edited.outputChannels = combination.channels(inputs: false)
+        }
+        if edited.inputChannels == nil {
+            edited.inputChannels = combination.channels(inputs: true)
+        }
         edit(&edited)
-        if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) { edited.clockUID = nil }
+        if let clock = edited.clockUID, !edited.members.contains(where: { $0.uid == clock }) {
+            edited.clockUID = nil
+        }
+        edited.clockPriority = edited.clockPriority?.filter { uid in edited.members.contains { $0.uid == uid } }
         model.audioState.editedInterfaceCombination = edited
+    }
+}
+
+/// The combination's clock priority: the first interface of the list that is there gives the
+/// clock; when it goes or comes back, audio is set up anew with the next one (or it again).
+struct ClockPriorityList: View {
+    let combination: InterfaceCombination
+    let change: ((inout InterfaceCombination) -> Void) -> Void
+
+    var body: some View {
+        let order = combination.clockOrder
+        if order.count > 1 {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Clock priority").font(.headline)
+                ForEach(Array(order.enumerated()), id: \.element) { index, uid in
+                    HStack {
+                        Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        Text(combination.members.first { $0.uid == uid }?.name ?? uid)
+                        if !InterfaceCombination.isPresent(uid) {
+                            Text("(not there)").font(.caption).foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        Button { move(order, from: index, to: index - 1) } label: { Image(systemName: "chevron.up") }
+                            .disabled(index == 0)
+                        Button { move(order, from: index, to: index + 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(index == order.count - 1)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Text("The first interface of the list that is there gives the clock the others follow. When it goes, the next one there takes over; when it comes back, it gives the clock again.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func move(_ order: [String], from: Int, to: Int) {
+        var new = order
+        new.swapAt(from, to)
+        change {
+            $0.clockPriority = new
+            $0.clockUID = new.first
+        }
     }
 }
 
@@ -189,10 +303,12 @@ struct ChannelNamesSection: View {
                 Toggle("Write the names to the device too", isOn: Binding(get: { ChannelNaming.writesToDevice },
                                                                           set: { on in
                                                                               ChannelNaming.writesToDevice = on
-                                                                              if on { ChannelNaming.writeToDevice(device.uid) }
+                                                                              if on {
+                                                                                  ChannelNaming.writeToDevice(device.uid)
+                                                                              }
                                                                               model.refreshDevices()
                                                                           }))
-                    .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
+                                                                          .help("Where the driver gives only standard names (\"Output 3\") and lets them be set, your names are set on the device itself – other applications see them too. Most drivers don't allow it.")
             } header: {
                 Text("Channel names of “\(device.name)”")
             }
@@ -213,7 +329,9 @@ struct ChannelNamesSection: View {
                         .id("\(inputs ? "in" : "out")\(device)\(index)")
                 }
             }
-            if names.isEmpty { Text("None").foregroundStyle(.tertiary) }
+            if names.isEmpty {
+                Text("None").foregroundStyle(.tertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -226,13 +344,15 @@ struct ChannelNameField: View {
     let channel: Int
     let inputs: Bool
     /// Shown while it has no name of its own (default: "Output n" / "Input n").
-    var placeholder: String? = nil
+    var placeholder: String?
     @State private var text = ""
     @State private var loaded = false
     @State private var pendingSave: DispatchWorkItem?
     @FocusState private var focused: Bool
 
-    private var stored: String { ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "" }
+    private var stored: String {
+        ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? ""
+    }
 
     var body: some View {
         // No label (in a form it would push the text to the right): the default name as prompt,
@@ -257,7 +377,11 @@ struct ChannelNameField: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
             }
             .onSubmit(save)
-            .onChange(of: focused) { _, isFocused in if !isFocused { save() } }
+            .onChange(of: focused) {
+                _, isFocused in if !isFocused {
+                    save()
+                }
+            }
             .onDisappear(perform: save)
     }
 
@@ -271,6 +395,58 @@ struct ChannelNameField: View {
     }
 }
 
+/// Your name for one of MasterChain's channels (combination): taken as typed (a moment after
+/// the last key), with Return and when the field is left – at once, no new audio setup.
+struct CombinedChannelNameField: View {
+    @Environment(RouterModel.self) private var model
+    let number: Int
+    let inputs: Bool
+    let stored: String
+    let placeholder: String
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var pendingSave: DispatchWorkItem?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(placeholder))
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity)
+            .focused($focused)
+            .onAppear {
+                text = stored
+                loaded = true
+            }
+            .onChange(of: stored) {
+                _, new in if !focused {
+                    text = new
+                }
+            }
+            .onChange(of: text) { _, new in
+                guard loaded, new != stored else { return }
+                pendingSave?.cancel()
+                let work = DispatchWorkItem { save() }
+                pendingSave = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+            }
+            .onSubmit(save)
+            .onChange(of: focused) {
+                _, isFocused in if !isFocused {
+                    save()
+                }
+            }
+            .onDisappear(perform: save)
+    }
+
+    private func save() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard loaded, text.trimmingCharacters(in: .whitespaces) != stored else { return }
+        model.renameCombinedChannel(number, inputs: inputs, to: text)
+    }
+}
+
 /// The combined device's own outputs (or inputs): added and removed here, each on an
 /// interface's channel or a placeholder, with a name of your own – the numbers stay whatever the
 /// interfaces have.
@@ -278,6 +454,8 @@ struct CombinedChannelsColumn: View {
     @Environment(RouterModel.self) private var model
     let combination: InterfaceCombination
     let inputs: Bool
+    /// The channels as changed (each interface channel on one of them only: where one was put
+    /// anew, the channel that had it before becomes a placeholder).
     let onChange: ([InterfaceCombination.Channel]) -> Void
 
     var body: some View {
@@ -289,35 +467,31 @@ struct CombinedChannelsColumn: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-                        // On an interface's channel: that channel's name (the same everywhere);
-                        // a placeholder: a name of its own.
-                        Group {
-                        if let device = channel.device, let index = channel.index {
-                            ChannelNameField(device: device, channel: index + 1, inputs: inputs,
-                                             placeholder: combination.members.first { $0.uid == device }.map { member in
-                                                 let names = inputs ? member.inputNames : member.outputNames
-                                                 return index < names.count ? "\(member.name): \(names[index])" : member.name
-                                             })
-                                .id("\(inputs ? "in" : "out")\(number)\(device)\(index)")
-                        } else {
-                            ChannelNameField(device: InterfaceCombination.uid, channel: number + 1, inputs: inputs,
-                                             placeholder: String(localized: "Placeholder"))
-                                .id("\(inputs ? "in" : "out")\(number)")
-                        }
-                        }
+                        // Your name for MasterChain's channel: it stays with it whichever
+                        // interface channel it is put on (the interface channel's name shown grey).
+                        CombinedChannelNameField(number: number, inputs: inputs, stored: channel.name ?? "",
+                                                 placeholder: combination.interfaceChannelName(channel, inputs: inputs)
+                                                     ?? String(localized: "Placeholder"))
+                            .id("\(inputs ? "in" : "out")\(number)")
                             .textFieldStyle(.roundedBorder)
                         Button(role: .destructive) {
                             var all = channels
                             all.remove(at: number)
                             onChange(all)
                         } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .help("Remove this channel (the ones after it move up)")
+                            .buttonStyle(.borderless)
+                            .help("Remove this channel (the ones after it move up)")
                     }
                     Picker("", selection: Binding(get: { tag(channel) }, set: { new in
                         var all = channels
+                        // The name stays with MasterChain's channel – also one given to the
+                        // interface channel it was on (taken onto it now).
+                        let name = all[number].name ?? all[number].device.flatMap { device in
+                            all[number].index.flatMap { ChannelNaming.name(device: device, channel: $0 + 1, inputs: inputs) }
+                        }
                         all[number] = Self.channel(from: new)
-                        onChange(all)
+                        all[number].name = name
+                        onChange(InterfaceCombination.unique(all, keeping: number))
                     })) {
                         Text("Placeholder (plays nowhere)").tag("")
                         ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
@@ -325,7 +499,14 @@ struct CombinedChannelsColumn: View {
                             if !names.isEmpty {
                                 Divider()
                                 ForEach(names.indices, id: \.self) { index in
-                                    Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                    // Already on another channel: said so (choosing it moves it here).
+                                    let other = channels.firstIndex { $0.device == member.uid && $0.index == index }
+                                    if let other, other != number {
+                                        Text(String(localized: "\(member.name): \(names[index]) (now on \(other + 1), moves here)"))
+                                            .tag("\(member.uid)|\(index)")
+                                    } else {
+                                        Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
+                                    }
                                 }
                             }
                         }
@@ -359,7 +540,9 @@ struct ClockSampleRatePicker: View {
 
     private var clockUID: String? {
         let uid = model.selectedUID
-        if InterfaceCombination.isCombined(uid) { return StereoRouter.subDevices(of: uid)?.main }
+        if InterfaceCombination.isCombined(uid) {
+            return StereoRouter.subDevices(of: uid)?.main
+        }
         return CA.aggregateSubDevices(ofUID: uid)?.main ?? uid
     }
 
@@ -415,7 +598,7 @@ struct RealtimeSection: View {
     @Environment(RouterModel.self) private var model
 
     private func ms(_ frames: Int) -> String {
-        let rate = model.router.sampleRate > 0 ? model.router.sampleRate : 48_000
+        let rate = model.router.sampleRate > 0 ? model.router.sampleRate : 48000
         return String(format: "%.1f ms", Double(frames) / rate * 1000)
     }
 
@@ -427,7 +610,7 @@ struct RealtimeSection: View {
                 .foregroundStyle(.secondary)
             if model.realtimeMode {
                 Picker("Buffer", selection: Bindable(model).realtimeBufferFrames) {
-                    ForEach([32, 64, 128, 256, 512], id: \.self) { frames in
+                    ForEach([32, 64, 128, 256, 512, 1024, 2048], id: \.self) { frames in
                         Text("\(frames) – \(ms(frames))").tag(frames)
                     }
                 }

@@ -13,4 +13,7 @@ crate-type = ["staticlib", "rlib"]
 masterchain-core = { path = "../core" }
 masterchain-engine = { path = "../engine" }
 masterchain-ysfx = { path = "../ysfx" }
+masterchain-clap = { path = "../clap" }
 uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+serde = "1"

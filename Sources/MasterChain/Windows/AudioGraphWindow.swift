@@ -16,7 +16,9 @@ private struct GraphSource: Identifiable {
     let kind: MixSource.Kind
     /// The mixes it is in (the stereo mix included), with its ID there.
     var memberships: [(mix: UUID, source: MixSource)]
-    var id: String { "source:" + kind.key }
+    var id: String {
+        "source:" + kind.key
+    }
 }
 
 /// A connection: from a node's right edge to another's left edge.
@@ -59,59 +61,55 @@ struct AudioGraphView: View {
             // The graph grows with the window (up to 250 %); a window smaller than the graph at
             // 100 % scrolls.
             GeometryReader { space in
-            let scale = fitScale(graphSize, into: space.size)
-            ScrollView([.horizontal, .vertical]) {
-                HStack(alignment: .top, spacing: 120) {
-                    column(String(localized: "Sources")) {
-                        ForEach(sources) { source in SourceNode(source: source) }
-                        if sources.isEmpty {
-                            Text("Nothing plays").font(.caption).foregroundStyle(.tertiary)
+                let scale = fitScale(graphSize, into: space.size)
+                ScrollView([.horizontal, .vertical]) {
+                    HStack(alignment: .top, spacing: 120) {
+                        column(String(localized: "Sources")) {
+                            ForEach(sources) { source in SourceNode(source: source) }
+                            if sources.isEmpty {
+                                Text("Nothing plays").font(.caption).foregroundStyle(.tertiary)
+                            }
                         }
-                    }
-                    column(String(localized: "Mixes")) {
-                        ForEach(model.inputMixes) { mix in MixNode(mix: mix) }
-                        Button {
-                            model.addMix()
-                        } label: {
-                            Label("New mix", systemImage: "plus")
+                        column(String(localized: "Mixes")) {
+                            ForEach(model.inputMixes) { mix in MixNode(mix: mix) }
+                            Button {
+                                model.addMix()
+                            } label: {
+                                Label("New mix", systemImage: "plus")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(model.inputMixes.count >= InputMix.maxMixes)
                         }
-                        .buttonStyle(.borderless)
-                        .disabled(model.inputMixes.count >= InputMix.maxMixes)
-                    }
-                    column(String(localized: "Outputs")) {
-                        ForEach(0..<model.pairCount, id: \.self) { pair in PairNode(pair: pair) }
-                        if model.pairCount == 0 {
-                            Text("Select an output device first.").font(.caption).foregroundStyle(.tertiary)
-                        }
-                    }
-                }
-                .padding(20)
-                .backgroundPreferenceValue(NodeBoundsKey.self) { anchors in
-                    GeometryReader { geo in
-                        ForEach(Array(edges), id: \.self) { edge in
-                            if let from = anchors[edge.from], let to = anchors[edge.to] {
-                                connection(from: geo[from], to: geo[to], color: edge.colorKey.flatMap { model.pairColor($0) })
+                        column(String(localized: "Outputs")) {
+                            ForEach(0 ..< model.pairCount, id: \.self) { pair in PairNode(pair: pair) }
+                            if model.pairCount == 0 {
+                                Text("Select an output device first.").font(.caption).foregroundStyle(.tertiary)
                             }
                         }
                     }
+                    .padding(20)
+                    .backgroundPreferenceValue(NodeBoundsKey.self) { anchors in
+                        GeometryReader { geo in
+                            connections(of: Array(edges), anchors: anchors, in: geo)
+                        }
+                    }
+                    .fixedSize()
+                    // Its size at 100 %, read directly (a preference didn't get out of the scroll view).
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { graphSize = g.size }
+                            .onChange(of: g.size) { graphSize = g.size }
+                    })
+                    .scaleEffect(scale, anchor: .topLeading)
+                    // The scaled size, so the scroll view knows what there is to scroll.
+                    .frame(width: max(graphSize.width * scale, 1), height: max(graphSize.height * scale, 1), alignment: .topLeading)
+                    // Smaller than the room (it scales up to 250 % only): centered.
+                    .frame(minWidth: space.size.width, minHeight: space.size.height)
                 }
-                .fixedSize()
-                // Its size at 100 %, read directly (a preference didn't get out of the scroll view).
-                .background(GeometryReader { g in
-                    Color.clear
-                        .onAppear { graphSize = g.size }
-                        .onChange(of: g.size) { graphSize = g.size }
-                })
-                .scaleEffect(scale, anchor: .topLeading)
-                // The scaled size, so the scroll view knows what there is to scroll.
-                .frame(width: max(graphSize.width * scale, 1), height: max(graphSize.height * scale, 1), alignment: .topLeading)
-                // Smaller than the room (it scales up to 250 % only): centered.
-                .frame(minWidth: space.size.width, minHeight: space.size.height)
-            }
-            // The window fits the graph at 100 % when it opens.
-            .reportsScrollFit(content: graphSize)
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+                // The window fits the graph at 100 % when it opens.
+                .reportsScrollFit(content: graphSize)
+                .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
         .padding(14)
@@ -124,12 +122,23 @@ struct AudioGraphView: View {
         return min(max(min(space.width / size.width, space.height / size.height), 1), 2.5)
     }
 
-    private func column<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func column(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             content()
         }
         .frame(width: 200, alignment: .leading)
+    }
+
+    /// The curves between the nodes (a function of its own: inside the preference closure the
+    /// compiler took too long over it).
+    private func connections(of edges: [GraphEdge], anchors: [String: Anchor<CGRect>], in geo: GeometryProxy) -> some View {
+        ForEach(edges, id: \.self) { (edge: GraphEdge) in
+            let color: Color? = edge.colorKey.flatMap { model.pairColor($0) }
+            if let from = anchors[edge.from], let to = anchors[edge.to] {
+                connection(from: geo[from], to: geo[to], color: color)
+            }
+        }
     }
 
     /// A curve from a node's right edge to another's left edge.
@@ -160,7 +169,9 @@ struct AudioGraphView: View {
             byKey[key]?.memberships.append((mix, source))
         }
         for mix in model.inputMixes {
-            for source in mix.sources where source.kind != .others { add(source, in: mix.id) }
+            for source in mix.sources where source.kind != .others {
+                add(source, in: mix.id)
+            }
         }
         var sources = order.compactMap { byKey[$0] }
         // Applications that play in no mix of their own (in "Everything else"):
@@ -172,7 +183,9 @@ struct AudioGraphView: View {
             // Every MasterChain device, also one in no mix (to drag into one).
             for device in MasterChainDevices.usable() {
                 let kind = MixSource.Kind.device(uid: device.uid, name: device.name)
-                if byKey[kind.key] == nil { sources.append(GraphSource(kind: kind, memberships: [])) }
+                if byKey[kind.key] == nil {
+                    sources.append(GraphSource(kind: kind, memberships: []))
+                }
             }
         } else {
             // As in the mixer: MasterChain devices nothing plays to are left out.
@@ -250,7 +263,9 @@ private extension RouterModel {
     func effectsLine(_ chain: Int?) -> String {
         guard let chain else { return String(localized: "No effects") }
         let count = self.chain(for: chain).filter { !$0.bypassed }.count
-        if isChainBypassed(chain), count > 0 { return String(localized: "\(count) FX (bypassed)") }
+        if isChainBypassed(chain), count > 0 {
+            return String(localized: "\(count) FX (bypassed)")
+        }
         return count == 0 ? String(localized: "No effects") : String(localized: "\(count) FX")
     }
 }
@@ -281,14 +296,15 @@ private struct SourceNode: View {
 
     /// A MasterChain device: renamed with a double-click on its name.
     private var deviceRename: (() -> Void)? {
-        guard case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
+        guard case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
         return { [model] in askToRenameMasterChainDevice(uid, name: name, model: model) }
     }
 
     var body: some View {
         let first = source.memberships.first
         NodeBox(id: source.id, title: model.sourceName(source.kind),
-                subtitle: subtitle(first?.source), targeted: targeted, rename: deviceRename) {
+                subtitle: subtitle(first?.source), targeted: targeted, rename: deviceRename)
+        {
             SourceIcon(kind: source.kind, dimsStopped: false)
         }
         .draggable(GraphDrag.sourcePrefix + source.kind.key)
@@ -297,10 +313,12 @@ private struct SourceNode: View {
             items.contains { takeMix($0) }
         } isTargeted: { targeted = $0 }
         .onTapGesture(count: 2) {
-            if let first { model.openSourceChain(first.source, in: first.mix) }
+            if let first {
+                model.openSourceChain(first.source, in: first.mix)
+            }
         }
         .contextMenu {
-            if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
+            if case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
             }
@@ -314,7 +332,11 @@ private struct SourceNode: View {
                 Menu("Also in mix") {
                     ForEach(others) { mix in
                         Button(model.displayName(ofMix: mix.id)) {
-                            if let first { model.copySource(first.source, to: mix.id) } else { model.addSource(source.kind, to: mix.id) }
+                            if let first {
+                                model.copySource(first.source, to: mix.id)
+                            } else {
+                                model.addSource(source.kind, to: mix.id)
+                            }
                         }
                     }
                 }
@@ -346,7 +368,9 @@ private struct MixNode: View {
     @State private var targeted = false
 
     /// New applications arrive here.
-    private var arrivesNewApps: Bool { model.isNewAppMix(mix.id) }
+    private var arrivesNewApps: Bool {
+        model.isNewAppMix(mix.id)
+    }
 
     private func renameMix() {
         if let name = askForNewName(String(localized: "Rename “\(title)”"), current: mix.name) {
@@ -359,7 +383,8 @@ private struct MixNode: View {
         NodeBox(id: "mix:" + mix.id.uuidString, title: title,
                 subtitle: model.effectsLine(chain),
                 color: chain.flatMap { model.pairColor($0) }, targeted: targeted, newApps: arrivesNewApps,
-                rename: renameMix) {
+                rename: renameMix)
+        {
             Image(systemName: model.playsEverythingElse(mix.id) ? "desktopcomputer" : "slider.vertical.3").resizable().scaledToFit()
         }
         .draggable(GraphDrag.mixPrefix + mix.id.uuidString)
@@ -372,7 +397,7 @@ private struct MixNode: View {
             Button("Input mixer…") { model.showMixer() }
             Divider()
             ForEach(outputs, id: \.self) { pair in
-                Button(String(localized: "Off outputs \(model.pairLabel(pair))")) { setOutput(pair, false) }
+                Button(String(localized: "Off outputs \(model.entityLabel(pair))")) { setOutput(pair, false) }
             }
             Divider()
             Button("Rename…") { renameMix() }
@@ -406,7 +431,9 @@ private struct MixNode: View {
         let key = String(item.dropFirst(GraphDrag.sourcePrefix.count))
         var memberships: [(mix: UUID, source: MixSource)] = []
         for other in model.inputMixes {
-            for source in other.sources where source.kind.key == key { memberships.append((other.id, source)) }
+            for source in other.sources where source.kind.key == key {
+                memberships.append((other.id, source))
+            }
         }
         // Already in this mix (they are connected): dropped once more, it comes out.
         if let here = memberships.first(where: { $0.mix == mix.id }) {
@@ -450,7 +477,8 @@ private struct PairNode: View {
 
     var body: some View {
         NodeBox(id: "pair:\(pair)", title: model.outputPairTitle(pair),
-                subtitle: model.effectsLine(pair), color: model.pairColor(pair), targeted: targeted) {
+                subtitle: model.effectsLine(pair), color: model.pairColor(pair), targeted: targeted)
+        {
             Image(systemName: "hifispeaker.2").resizable().scaledToFit()
         }
         .opacity(model.activePairs.contains(pair) ? 1 : 0.55)
@@ -462,7 +490,7 @@ private struct PairNode: View {
         .contextMenu {
             Button("Effects…") { model.showEffectsEditor(pair: pair) }
             #if !MINIMAL
-            Button("Single view…") { model.showRack(pair: pair) }
+                Button("Single view…") { model.showRack(pair: pair) }
             #endif
         }
     }

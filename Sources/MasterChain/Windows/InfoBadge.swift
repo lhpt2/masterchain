@@ -6,7 +6,7 @@ struct InfoBadge: View {
     let text: Text
     var symbol = "info.circle"
     /// The symbol's colors (primary, secondary); nil: secondary.
-    var colors: (Color, Color)? = nil
+    var colors: (Color, Color)?
     @State private var shown = false
 
     var body: some View {

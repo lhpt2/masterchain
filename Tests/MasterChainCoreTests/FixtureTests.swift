@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 /// The files in Tests/Fixtures, which the Rust tests (core/tests/fixtures.rs) read as well:
 /// what one version writes, the other must read – scenes, chains, REAPER preset libraries.
@@ -14,18 +14,18 @@ final class FixtureTests: XCTestCase {
     private func checkChain(_ chain: ChainPreset, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(chain.slots.count, 3, file: file, line: line)
         guard chain.slots.count == 3 else { return }
-        guard case .eq(let profile) = chain.slots[0].effect else { return XCTFail("not an EQ", file: file, line: line) }
+        guard case let .eq(profile) = chain.slots[0].effect else { return XCTFail("not an EQ", file: file, line: line) }
         XCTAssertEqual(profile.name, "Warm")
         XCTAssertEqual(profile.gains[0], 6)
         XCTAssertEqual(profile.qs[9], 2)
         XCTAssertEqual(profile.preamp, -3)
         XCTAssertEqual(chain.slots[0].inputGain, -2)
-        guard case .jsfx(let path, let sliders) = chain.slots[1].effect else { return XCTFail("not JSFX", file: file, line: line) }
+        guard case let .jsfx(path, sliders) = chain.slots[1].effect else { return XCTFail("not JSFX", file: file, line: line) }
         XCTAssertTrue(path.hasSuffix("loser/3BandEQ"))
         XCTAssertEqual(sliders, [0: -12, 2: 4.5])
         XCTAssertTrue(chain.slots[1].bypassed)
         XCTAssertEqual(chain.slots[1].window?.showsGainStaging, true)
-        guard case .audioUnit(let component, let state) = chain.slots[2].effect else {
+        guard case let .audioUnit(component, state) = chain.slots[2].effect else {
             return XCTFail("not an Audio Unit", file: file, line: line)
         }
         XCTAssertEqual(component.name, "AUDelay")
@@ -52,11 +52,30 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(try MasterChainScene.decode(scene.encoded()), scene)
     }
 
+    func testCurrentScene() throws {
+        // The macOS app's current setup as a scene (the Rust side reads the same file).
+        let scene = try MasterChainScene.decode(fixture("Current.mcscene"))
+        XCTAssertEqual(scene.outputs?.count, 2)
+        XCTAssertEqual(scene.outputs?[1], MasterChainScene.OutputHint(device: "Scarlett 4i4 USB", channel: 2,
+                                                                      uid: "AppleUSBAudioEngine:Focusrite:Scarlett:1"))
+        XCTAssertEqual(scene.launch, MasterChainScene.Launch(scene: "Live.mcscene", chains: ["0": "Vocal.RfxChain"]))
+        XCTAssertEqual(scene.state?["app"]?.plain as? [String: String], ["current_scene": "Live"])
+        let mixer = try XCTUnwrap(scene.mixer)
+        XCTAssertEqual(mixer.newApplicationsTo?.count, 1)
+        XCTAssertEqual(mixer.dockedMix, mixer.mixes[0].id.uuidString)
+        XCTAssertEqual(mixer.invertedSources, ["input:0"])
+        XCTAssertTrue(scene.savedParts.contains(.outputs) && scene.savedParts.contains(.launch) == true)
+        XCTAssertEqual(try MasterChainScene.decode(scene.encoded()), scene)
+    }
+
     func testChain() throws {
-        let chain = try ChainPreset.decode(fixture("Vocal.msfxchain"))
-        XCTAssertEqual(chain.name, "Vocal")
-        checkChain(chain)
-        XCTAssertEqual(try ChainPreset.decode(chain.encoded()), chain)
+        // A REAPER FX chain as MasterChain writes it (REAPER reads it too).
+        let read = try XCTUnwrap(Reaper.chain(fromRfx: String(decoding: fixture("Vocal.RfxChain"), as: UTF8.self), name: "Vocal"))
+        XCTAssertEqual(read.skipped, 0)
+        XCTAssertEqual(read.chain.name, "Vocal")
+        checkChain(read.chain)
+        let again = try XCTUnwrap(try Reaper.chain(fromRfx: XCTUnwrap(Reaper.rfx(for: read.chain)), name: "Vocal"))
+        checkChain(again.chain)
     }
 
     func testPresetLibrary() throws {

@@ -1,9 +1,9 @@
 import AppKit
-#if AUDIO_UNITS
-import AVFoundation
-#endif
 import MasterChainCore
 import SwiftUI
+#if AUDIO_UNITS
+    import AVFoundation
+#endif
 
 // The plugin browser (not built in the Minimal version, which has only the 10-band EQ).
 // Audio Units only in the Full version (AUDIO_UNITS); elsewhere their list stays empty.
@@ -13,6 +13,8 @@ enum PluginChoice {
     case eq
     case jsfx(path: String)
     case audioUnit(AUComponent)
+    /// A CLAP effect, by its plugin ID.
+    case clap(id: String, name: String)
 }
 
 /// One plugin in the browser's list.
@@ -38,13 +40,15 @@ struct PluginBrowser: View {
     @State private var selected: String?
     @State private var showFolders = false
     @State private var allAudioUnits: [AUComponent] = []
+    /// The installed CLAP effects (id, name, vendor, path), read when the browser opens.
+    @State private var clapEffects: [(id: String, name: String, vendor: String, path: String)] = []
     /// Favorites (rows' IDs, any format), kept.
-    @State private var favorites: [String] = UserDefaults.standard.stringArray(forKey: Keys.pluginFavorites) ?? []
+    @State private var favorites: [String] = Stored.defaults.stringArray(forKey: Keys.pluginFavorites) ?? []
     #if AUDIO_UNITS
-    /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
-    @AppStorage(Keys.hideAppleAudioUnits) private var hideAppleAudioUnits = false
+        /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
+        @AppStorage(Keys.hideAppleAudioUnits) private var hideAppleAudioUnits = false
     #else
-    private let hideAppleAudioUnits = false
+        private let hideAppleAudioUnits = false
     #endif
 
     private var audioUnits: [AUComponent] {
@@ -67,13 +71,17 @@ struct PluginBrowser: View {
     /// The rows of the chosen category (favorites: of all plugins, the favorite ones).
     private var rows: [PluginRow] {
         guard category == .favorites else { return rows(in: category) }
-        let favorites = Set(self.favorites)
+        let favorites = Set(favorites)
         return rows(in: .all).filter { favorites.contains($0.id) }
     }
 
     private func toggleFavorite(_ id: String) {
-        if favorites.contains(id) { favorites.removeAll { $0 == id } } else { favorites.append(id) }
-        UserDefaults.standard.set(favorites, forKey: Keys.pluginFavorites)
+        if favorites.contains(id) {
+            favorites.removeAll { $0 == id }
+        } else {
+            favorites.append(id)
+        }
+        Stored.defaults.set(favorites, forKey: Keys.pluginFavorites)
     }
 
     private func rows(in category: BrowserCategory) -> [PluginRow] {
@@ -87,51 +95,67 @@ struct PluginBrowser: View {
             }
         }
         // JSFX
-        let jsfx: [JSFXPluginEntry]
-        switch category {
-        case .all, .jsfxAll: jsfx = usable
-        case .tag(let tag): jsfx = usable.filter { $0.categories.contains(tag) }
-        case .untagged: jsfx = usable.filter { $0.tags.isEmpty }
-        case .folder(let folder): jsfx = usable.filter { $0.folder == folder }
-        default: jsfx = []
+        let jsfx: [JSFXPluginEntry] = switch category {
+        case .all, .jsfxAll: usable
+        case let .tag(tag): usable.filter { $0.categories.contains(tag) }
+        case .untagged: usable.filter(\.tags.isEmpty)
+        case let .folder(folder): usable.filter { $0.folder == folder }
+        default: []
         }
         for entry in JSFXScanner.filter(jsfx, query: query) {
             var badges: [LocalizedStringKey] = []
             if Features.jsfxGraphics {
-                if entry.hasGraphics { badges.append("Graphics") }
+                if entry.hasGraphics {
+                    badges.append("Graphics")
+                }
             } else if entry.needsGraphics {
                 badges.append("Graphics only")
             } else if entry.hasGraphics {
                 badges.append("Graphics not shown")
             }
-            if entry.isMIDIOnly { badges.append("MIDI only") }
-            if entry.isInstrument { badges.append("Instrument") }
+            if entry.isMIDIOnly {
+                badges.append("MIDI only")
+            }
+            if entry.isInstrument {
+                badges.append("Instrument")
+            }
             result.append(PluginRow(id: "jsfx:" + entry.path, choice: .jsfx(path: entry.path), name: entry.name,
                                     detail: location(entry), format: "JS", badges: badges))
         }
         // Audio Units
-        let units: [AUComponent]
-        switch category {
-        case .all, .auAll: units = audioUnits
-        case .auManufacturer(let m): units = audioUnits.filter { $0.manufacturerName == m }
-        default: units = []
+        let units: [AUComponent] = switch category {
+        case .all, .auAll: audioUnits
+        case let .auManufacturer(m): audioUnits.filter { $0.manufacturerName == m }
+        default: []
         }
         for unit in units where q.isEmpty || unit.name.lowercased().contains(q) || unit.manufacturerName.lowercased().contains(q) {
             result.append(PluginRow(id: "au:\(unit.type)-\(unit.subtype)-\(unit.manufacturer)", choice: .audioUnit(unit),
                                     name: unit.name, detail: unit.manufacturerName, format: "AU"))
         }
+        // CLAP effects
+        let claps: [(id: String, name: String, vendor: String, path: String)] = switch category {
+        case .all, .clapAll: clapEffects
+        case let .clapVendor(vendor): clapEffects.filter { $0.vendor == vendor }
+        default: []
+        }
+        for effect in claps where q.isEmpty || effect.name.lowercased().contains(q) || effect.vendor.lowercased().contains(q) {
+            result.append(PluginRow(id: "clap:" + effect.id, choice: .clap(id: effect.id, name: effect.name),
+                                    name: effect.name, detail: effect.vendor, format: "CLAP"))
+        }
         return result
     }
 
     var body: some View {
-        let rows = self.rows
+        let rows = rows
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(mode == .add ? LocalizedStringKey("Add effect") : LocalizedStringKey("Replace effect")).font(.headline)
                 Spacer()
-                if model.effectState.isScanningJSFX { ProgressView().controlSize(.small) }
+                if model.effectState.isScanningJSFX {
+                    ProgressView().controlSize(.small)
+                }
                 Button { reloadAll() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Look for plugins again (JSFX folders, Audio Units – e.g. after installing one)")
+                    .help("Look for plugins again (JSFX folders, Audio Units, CLAP effects – e.g. after installing one)")
             }
 
             TextField("Search by name, manufacturer, folder or tag", text: $query)
@@ -177,19 +201,31 @@ struct PluginBrowser: View {
                             Button(favorites.contains(id) ? "Remove from favorites" : "Add to favorites") { toggleFavorite(id) }
                         }
                     }, primaryAction: { ids in
-                        if let id = ids.first, let row = rows.first(where: { $0.id == id }) { onPick(row.choice) }
+                        if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
+                            onPick(row.choice)
+                        }
                     })
                     Text("\(rows.count) plugins")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    #if CLAP
+                        // Where CLAP effects were looked for, when the CLAP list is empty.
+                        if clapEffects.isEmpty, [.all, .clapAll].contains(category) {
+                            Text(String(localized: "No CLAP effects found in: \(CLAPHost.searchPaths().joined(separator: ", "))"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .help("Only CLAP audio effects are listed (feature “audio-effect”); instruments and note effects aren't.")
+                        }
+                    #endif
                 }
             }
 
             if Features.jsfx || Features.audioUnits {
                 HStack(spacing: 16) {
                     #if AUDIO_UNITS
-                    Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
-                        .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
+                        Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
+                            .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
                     #endif
                     if Features.jsfx, !Features.jsfxGraphics {
                         Toggle("Hide plugins that need graphics", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
@@ -209,22 +245,29 @@ struct PluginBrowser: View {
                 }
             }
 
-
             HStack {
                 if Features.jsfx {
                     Button("Other JSFX file…") {
-                        if let path = model.chooseJSFXFileManually() { onPick(.jsfx(path: path)) }
+                        if let path = model.chooseJSFXFileManually() {
+                            onPick(.jsfx(path: path))
+                        }
                     }
                 }
+                #if CLAP
+                    Button("Show CLAP folder") { model.revealCLAPFolder() }
+                        .help("Opens ~/Library/Audio/Plug-Ins/CLAP – put CLAP plugins (.clap) there (more folders: Settings → Effects).")
+                #endif
                 #if AUDIO_UNITS
-                Button("Show AU folder") { model.revealAudioUnitFolder() }
-                    .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there (more folders: Settings → Effects). AUv3 plugins come with their app.")
+                    Button("Show AU folder") { model.revealAudioUnitFolder() }
+                        .help("Opens ~/Library/Audio/Plug-Ins/Components – put AUv2 plugins (.component) there (more folders: Settings → Effects). AUv3 plugins come with their app.")
                 #endif
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Button(mode == .add ? LocalizedStringKey("Add") : LocalizedStringKey("Choose")) {
-                    if let selected, let row = rows.first(where: { $0.id == selected }) { onPick(row.choice) }
+                    if let selected, let row = rows.first(where: { $0.id == selected }) {
+                        onPick(row.choice)
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected == nil)
@@ -234,13 +277,18 @@ struct PluginBrowser: View {
         .frame(width: 720, height: 600)
         .onAppear {
             #if AUDIO_UNITS
-            allAudioUnits = model.availableAudioUnits()
+                allAudioUnits = model.availableAudioUnits()
             #endif
-            if Features.jsfx, model.effectState.jsfxCatalog.isEmpty { showFolders = true }
+            loadCLAP(rescan: false)
+            if Features.jsfx, model.effectState.jsfxCatalog.isEmpty {
+                showFolders = true
+            }
         }
         .onChange(of: model.effectState.jsfxCatalog) {
             // The chosen category may be gone after a rescan.
-            if rows.isEmpty { category = .all }
+            if rows.isEmpty {
+                category = .all
+            }
         }
         #if AUDIO_UNITS
         // macOS registered or removed Audio Units (e.g. a plugin was installed): list them again.
@@ -254,11 +302,15 @@ struct PluginBrowser: View {
     private var categoryList: some View {
         let tags = JSFXScanner.categories(of: usable)
         let folders = JSFXScanner.folders(of: usable)
-        let untagged = usable.filter { $0.tags.isEmpty }.count
+        let untagged = usable.filter(\.tags.isEmpty).count
         let makers = Dictionary(grouping: audioUnits, by: \.manufacturerName)
             .map { (name: $0.key, count: $0.value.count) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        return List(selection: Binding(get: { category }, set: { if let c = $0 { category = c } })) {
+        return List(selection: Binding(get: { category }, set: {
+            if let c = $0 {
+                category = c
+            }
+        })) {
             Label("Favorites (\(favorites.count))", systemImage: "star.fill").tag(BrowserCategory.favorites)
             Text("All plugins").tag(BrowserCategory.all)
             Text("Built-in").tag(BrowserCategory.builtIn)
@@ -281,23 +333,48 @@ struct PluginBrowser: View {
                 }
             }
             #if AUDIO_UNITS
-            Section("AU") {
-                Text("All AU (\(audioUnits.count))").tag(BrowserCategory.auAll)
-                ForEach(makers, id: \.name) { maker in
-                    Text("\(maker.name) (\(maker.count))").tag(BrowserCategory.auManufacturer(maker.name))
+                Section("AU") {
+                    Text("All AU (\(audioUnits.count))").tag(BrowserCategory.auAll)
+                    ForEach(makers, id: \.name) { maker in
+                        Text("\(maker.name) (\(maker.count))").tag(BrowserCategory.auManufacturer(maker.name))
+                    }
                 }
-            }
+            #endif
+            #if CLAP
+                Section("CLAP") {
+                    Text("All CLAP (\(clapEffects.count))").tag(BrowserCategory.clapAll)
+                    ForEach(clapVendors, id: \.name) { vendor in
+                        Text("\(vendor.name) (\(vendor.count))").tag(BrowserCategory.clapVendor(vendor.name))
+                    }
+                }
             #endif
         }
         .listStyle(.sidebar)
     }
 
-    /// Looks for plugins again: the JSFX folders, the Audio Units.
+    /// The CLAP effects' vendors, with how many effects each.
+    private var clapVendors: [(name: String, count: Int)] {
+        Dictionary(grouping: clapEffects, by: \.vendor)
+            .map { (name: $0.key, count: $0.value.count) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Reads the installed CLAP effects (again, with `rescan`).
+    private func loadCLAP(rescan: Bool) {
+        #if CLAP
+            clapEffects = model.availableCLAPEffects(rescan: rescan).map { (id: $0.id, name: $0.name, vendor: $0.vendor, path: $0.path) }
+        #endif
+    }
+
+    /// Looks for plugins again: the JSFX folders, the Audio Units, the CLAP effects.
     private func reloadAll() {
-        if Features.jsfx { model.rescanJSFX() }
+        if Features.jsfx {
+            model.rescanJSFX()
+        }
+        loadCLAP(rescan: true)
         #if AUDIO_UNITS
-        model.registerExtraAudioUnits()
-        allAudioUnits = model.availableAudioUnits()
+            model.registerExtraAudioUnits()
+            allAudioUnits = model.availableAudioUnits()
         #endif
     }
 

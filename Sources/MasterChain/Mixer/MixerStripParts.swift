@@ -10,26 +10,12 @@ let stripFooterHeight: CGFloat = 24
 /// power button stays) and the faders take all the room up to it.
 let stripListsHiddenBelow: CGFloat = 420
 
-struct StripFaderHeightKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 240
-}
-
-struct StripPanelHeightKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 600
-}
-
 extension EnvironmentValues {
-    /// The height of the strips' panel (the faders' share is of it).
-    var stripPanelHeight: CGFloat {
-        get { self[StripPanelHeightKey.self] }
-        set { self[StripPanelHeightKey.self] = newValue }
-    }
+    // The height of the strips' panel (the faders' share is of it).
+    @Entry var stripPanelHeight: CGFloat = 600
 
-    /// The height of a strip's fader (its meters beside it).
-    var stripTopHeight: CGFloat {
-        get { self[StripFaderHeightKey.self] }
-        set { self[StripFaderHeightKey.self] = newValue }
-    }
+    // The height of a strip's fader (its meters beside it).
+    @Entry var stripTopHeight: CGFloat = 240
 }
 
 /// The top of a strip: a large icon and the name.
@@ -80,7 +66,7 @@ struct StripBackground: ViewModifier {
     /// A mix's color (color coding on): its tint and frame – a mix's or an output's strip
     /// strongly, its sources' strips lightly (the same color everywhere: mixer, matrix, graph,
     /// menu).
-    var tint: Color? = nil
+    var tint: Color?
     /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
     var key: String?
     /// Resized at its left edge (strips at the window's right, like the stereo mix's).
@@ -90,12 +76,16 @@ struct StripBackground: ViewModifier {
     /// The mouse is over its edge.
     @State private var hovering = false
 
-    private var defaultWidth: CGFloat { highlighted ? 124 : 108 }
+    private var defaultWidth: CGFloat {
+        highlighted ? 124 : 108
+    }
 
-    // (Plain statements: as one expression of optionals and ternaries, these took the
-    // compiler seconds to type-check.)
+    /// (Plain statements: as one expression of optionals and ternaries, these took the
+    /// compiler seconds to type-check.)
     private var width: CGFloat {
-        if let dragWidth { return dragWidth }
+        if let dragWidth {
+            return dragWidth
+        }
         guard let key else { return defaultWidth }
         return model.mixerStripWidth(key, default: defaultWidth)
     }
@@ -105,7 +95,9 @@ struct StripBackground: ViewModifier {
             let base: Color = tint ?? Color.accentColor
             return base.opacity(0.12)
         }
-        if let tint { return tint.opacity(0.05) }
+        if let tint {
+            return tint.opacity(0.05)
+        }
         return Color.secondary.opacity(0.1)
     }
 
@@ -126,7 +118,9 @@ struct StripBackground: ViewModifier {
             .background(RoundedRectangle(cornerRadius: 6).fill(fillColor))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(strokeColor, lineWidth: strokeWidth))
             .overlay(alignment: fromLeading ? .leading : .trailing) {
-                if let key { resizeHandle(key) }
+                if let key {
+                    resizeHandle(key)
+                }
             }
     }
 
@@ -152,7 +146,9 @@ struct StripBackground: ViewModifier {
                 NSCursor.resizeLeftRight.set()
             case .ended:
                 hovering = false
-                if dragWidth == nil { NSCursor.arrow.set() }
+                if dragWidth == nil {
+                    NSCursor.arrow.set()
+                }
             }
         }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -165,9 +161,13 @@ struct StripBackground: ViewModifier {
                                 RouterModel.stripWidthRange.upperBound)
             }
             .onEnded { _ in
-                if let dragWidth { model.setMixerStripWidth(Double(dragWidth), for: key) }
+                if let dragWidth {
+                    model.setMixerStripWidth(Double(dragWidth), for: key)
+                }
                 dragWidth = nil
-                if !hovering { NSCursor.arrow.set() }
+                if !hovering {
+                    NSCursor.arrow.set()
+                }
             })
         .onTapGesture(count: 2) { model.setMixerStripWidth(nil, for: key) }
         .contextMenu {
@@ -178,5 +178,7 @@ struct StripBackground: ViewModifier {
         .zIndex(2)
     }
 
-    private var handleActive: Bool { hovering || dragWidth != nil }
+    private var handleActive: Bool {
+        hovering || dragWidth != nil
+    }
 }

@@ -10,6 +10,10 @@ enum AboutWindow {
     static func show() {
         if window == nil {
             let hosting = NSHostingController(rootView: AboutView())
+            // Only the smallest size from the content: by default the window takes the content's
+            // ideal size, which for text is one line per paragraph – the window grew wider than
+            // the screen and the changelog ran out of it instead of wrapping.
+            hosting.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: hosting)
             window.title = String(localized: "About MasterChain")
             window.styleMask = [.titled, .closable, .resizable]
@@ -27,7 +31,9 @@ struct AboutView: View {
     private struct License: Identifiable {
         let name: String
         let text: String
-        var id: String { name }
+        var id: String {
+            name
+        }
     }
 
     private let info = Bundle.main.infoDictionary ?? [:]
@@ -41,14 +47,22 @@ struct AboutView: View {
 
     private var commit: String? {
         guard let commit = info["MasterChainCommit"] as? String, !commit.isEmpty else { return nil }
-        if let branch = info["MasterChainBranch"] as? String, !branch.isEmpty { return "\(branch) · \(commit)" }
+        if let branch = info["MasterChainBranch"] as? String, !branch.isEmpty {
+            return "\(branch) · \(commit)"
+        }
         return commit
     }
 
     private var variant: LocalizedStringKey {
-        if Features.audioUnits { return "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" }
-        if Features.jsfxGraphics { return "Graphics – 10-band EQ and JSFX plugins with their graphics" }
-        if Features.jsfx { return "Basic – 10-band EQ and JSFX plugins (without their graphics)" }
+        if Features.audioUnits {
+            return "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units"
+        }
+        if Features.jsfxGraphics {
+            return "Graphics – 10-band EQ and JSFX plugins with their graphics"
+        }
+        if Features.jsfx {
+            return "Basic – 10-band EQ and JSFX plugins (without their graphics)"
+        }
         return "Minimal – 10-band EQ only"
     }
 
@@ -56,11 +70,13 @@ struct AboutView: View {
     private var licenses: [License] {
         var result: [License] = []
         if let url = Bundle.main.url(forResource: "LICENSE", withExtension: "txt"),
-           let text = try? String(contentsOf: url, encoding: .utf8) {
+           let text = try? String(contentsOf: url, encoding: .utf8)
+        {
             result.append(License(name: "MasterChain (GNU GPL v3)", text: text))
         }
         if let folder = Bundle.main.resourceURL?.appendingPathComponent("ThirdPartyLicenses"),
-           let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+           let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        {
             for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
                 let name = file.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-LICENSE", with: "")
@@ -109,7 +125,7 @@ struct AboutView: View {
             Divider()
 
             Text("Licenses").font(.headline)
-            let licenses = self.licenses
+            let licenses = licenses
             if licenses.isEmpty {
                 Text("No license files found in the app.").foregroundStyle(.secondary)
             } else {
@@ -160,8 +176,8 @@ struct ChangelogView: View {
                 result.append(.item(String(line.dropFirst(2)), level: raw.prefix { $0 == " " }.count / 2)); open = true
             } else if open, let last = result.popLast() {
                 switch last {
-                case .item(let text, let level): result.append(.item(text + " " + line, level: level))
-                case .text(let text): result.append(.text(text + " " + line))
+                case let .item(text, level): result.append(.item(text + " " + line, level: level))
+                case let .text(text): result.append(.text(text + " " + line))
                 default: result.append(last)
                 }
             } else {
@@ -171,8 +187,34 @@ struct ChangelogView: View {
         return result
     }
 
+    /// The text as Markdown, long words breakable (SwiftUI breaks lines only at spaces: a long key
+    /// name or path would run out of the window).
     private func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        let parsed = (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        var result = AttributedString()
+        for run in parsed.runs {
+            if run.link != nil {
+                result += AttributedString(parsed[run.range])
+            } else {
+                var piece = AttributedString(Self.breakable(String(parsed[run.range].characters)))
+                piece.mergeAttributes(run.attributes)
+                result += piece
+            }
+        }
+        return result
+    }
+
+    /// Words longer than `limit` get invisible break points after their separators (. / _ - : ,).
+    static func breakable(_ text: String, limit: Int = 24) -> String {
+        text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+            guard word.count > limit else { return String(word) }
+            return word.reduce(into: "") { out, character in
+                out.append(character)
+                if "./_-:,)".contains(character) {
+                    out.append("\u{200B}")
+                }
+            }
+        }.joined(separator: " ")
     }
 
     var body: some View {
@@ -180,30 +222,38 @@ struct ChangelogView: View {
             Text("No changelog found in the app.").foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        switch line {
-                        case .version(let title):
-                            if index > 0 { Divider().padding(.vertical, 6) }
-                            Text(markdown(title)).font(.title3.weight(.semibold))
-                        case .section(let title):
-                            Text(markdown(title)).font(.headline).padding(.top, 4)
-                        case .item(let text, let level):
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
-                                Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
+            // The lines wrap at the window's width (given exactly: a scroll view would otherwise
+            // let them be as wide as they like).
+            GeometryReader { geometry in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            switch line {
+                            case let .version(title):
+                                if index > 0 {
+                                    Divider().padding(.vertical, 6)
+                                }
+                                Text(markdown(title)).font(.title3.weight(.semibold))
+                            case let .section(title):
+                                Text(markdown(title)).font(.headline).padding(.top, 4)
+                            case let .item(text, level):
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text(level == 0 ? "•" : "◦").foregroundStyle(.secondary)
+                                    Text(markdown(text)).fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.leading, CGFloat(level) * 16)
+                            case let .text(text):
+                                Text(markdown(text)).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.leading, CGFloat(level) * 16)
-                        case .text(let text):
-                            Text(markdown(text)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .textSelection(.enabled)
+                    .padding(12)
+                    .frame(width: max(geometry.size.width, 1), alignment: .leading)
                 }
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
             }
         }
     }

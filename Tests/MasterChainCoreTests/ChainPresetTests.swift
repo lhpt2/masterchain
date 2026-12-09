@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class ChainPresetTests: XCTestCase {
     private let sub = EQProfile(name: "Sub", gains: EQCurve.bassBoost.gains, preamp: -3)
@@ -20,9 +20,20 @@ final class ChainPresetTests: XCTestCase {
         XCTAssertEqual(preset.slots[1].outputGain, 1.5)
     }
 
-    func testFileRoundTrip() throws {
+    /// The form scenes hold chains in (JSON).
+    private func encoded(_ preset: ChainPreset) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(preset)
+    }
+
+    private func decoded(_ data: Data) throws -> ChainPreset {
+        try JSONDecoder().decode(ChainPreset.self, from: data)
+    }
+
+    func testJSONRoundTrip() throws {
         let preset = ChainPreset(name: "Monitors", chain: chain, profiles: [sub])
-        XCTAssertEqual(try ChainPreset.decode(preset.encoded()), preset)
+        XCTAssertEqual(try decoded(encoded(preset)), preset)
     }
 
     func testInstantiateGivesEachEQItsOwnSettings() {
@@ -42,37 +53,37 @@ final class ChainPresetTests: XCTestCase {
     }
 
     func testFileName() {
-        XCTAssertEqual(ChainPreset.fileName(for: "Bass / Sub: v2"), "Bass - Sub- v2.msfxchain")
-        XCTAssertEqual(ChainPreset.fileName(for: "  "), "Chain.msfxchain")
+        XCTAssertEqual(Reaper.chainFileName(for: "Bass / Sub: v2"), "Bass - Sub- v2.RfxChain")
+        XCTAssertEqual(Reaper.chainFileName(for: "  "), "Chain.RfxChain")
     }
 
     func testWindowStatesAreSavedAndOptional() throws {
         let window = ChainPreset.WindowState(x: 100, y: 200, width: 640, height: 400, placement: "floating", showsGainStaging: true)
-        let chain = self.chain // one set of slots: each access makes new slot IDs
+        let chain = chain // one set of slots: each access makes new slot IDs
         let jsfxID = chain[1].id
         let preset = ChainPreset(name: "w", chain: chain, profiles: [sub]) { $0 == jsfxID ? window : nil }
         XCTAssertNil(preset.slots[0].window)
         XCTAssertEqual(preset.slots[1].window, window)
-        XCTAssertEqual(try ChainPreset.decode(preset.encoded()).slots[1].window, window)
+        XCTAssertEqual(try decoded(encoded(preset)).slots[1].window, window)
 
         // Saved before windows could be stored: no "window" key at all.
         let old = ChainPreset(name: "old", chain: chain, profiles: [sub])
-        let json = String(decoding: try old.encoded(), as: UTF8.self)
+        let json = try String(decoding: encoded(old), as: UTF8.self)
         XCTAssertFalse(json.contains("window"))
-        XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).slots[1].window)
+        XCTAssertNil(try decoded(Data(json.utf8)).slots[1].window)
     }
 
     func testRackWindowIsSavedAndOptional() throws {
         let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
-        let chain = self.chain // one set of slots: each access makes new slot IDs
+        let chain = chain // one set of slots: each access makes new slot IDs
         let preset = ChainPreset(name: "r", chain: chain, profiles: [sub], rack: rack)
-        let decoded = try ChainPreset.decode(preset.encoded())
-        XCTAssertEqual(decoded.rack, rack)
+        let restored = try decoded(encoded(preset))
+        XCTAssertEqual(restored.rack, rack)
 
         // Saved without rack windows: no rack keys, loads fine.
         let plain = ChainPreset(name: "p", chain: chain, profiles: [sub])
-        let json = String(decoding: try plain.encoded(), as: UTF8.self)
+        let json = try String(decoding: encoded(plain), as: UTF8.self)
         XCTAssertFalse(json.contains("rack"))
-        XCTAssertNil(try ChainPreset.decode(Data(json.utf8)).rack)
+        XCTAssertNil(try decoded(Data(json.utf8)).rack)
     }
 }

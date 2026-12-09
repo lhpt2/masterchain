@@ -46,43 +46,13 @@ struct SourceStrip: View {
             SourceFXList(mix: mix, source: source)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: source.pan, stereo: source.kind.isStereo, name: model.sourceName(source.kind)) { pan in
-                model.updateSource(source.id, in: mix.id) { $0.pan = pan }
-            }
+            SourcePan(mixID: mix.id, source: source)
 
-            HStack(spacing: 4) {
-                MuteButton(muted: source.muted) {
-                    model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
-                }
-                SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
-                    model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
-                }
-                // In several mixes: its fader linked with theirs (those linked too).
-                if model.mixes(containing: source.kind.key).count > 1 {
-                    Button {
-                        model.setGainLinked(!source.linkedGain, source: source.id, in: mix.id)
-                    } label: {
-                        Image(systemName: source.linkedGain ? "link" : "link.badge.plus")
-                            .font(.caption)
-                            .foregroundStyle(source.linkedGain ? Color.accentColor : Color.secondary)
-                            .frame(width: 18, height: 18)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
-                                            : Text("Link the fader with this source's linked faders in the other mixes"))
-                }
-            }
+            SourceButtons(mixID: mix.id, source: source)
 
-            FaderArea {
-                VerticalFader(db: source.gainDB, range: MixSource.gainRange,
-                              help: Text("Level in the mix (double-click: 0 dB)"),
-                              name: model.sourceName(source.kind)) { db in
-                    model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
-                }
-                SourceMeters(mixID: mix.id, source: source)
-            }
+            FaderArea { SourceFader(mixID: mix.id, source: source) }
 
-            DecibelText(db: source.gainDB)
+            OutgoingLevelText(meterKey: "source-\(mix.id)-\(source.chainKey)", fader: source.gainDB, gains: source.channelGains)
                 .help(Text(verbatim: model.gainStages(of: source, in: mix)))
 
             // As high as the mixes' outputs below their faders: all faders at one height.
@@ -91,14 +61,16 @@ struct SourceStrip: View {
         // In the stereo mix (on the right) its left edge resizes it.
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)"))
+        // Touched: the effects tab shows its chain.
+        .simultaneousGesture(TapGesture().onEnded { model.touchSource(source) })
         .contextMenu {
-            if case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
+            if case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
             }
             Button("Effects…") { openChain() }
             #if !MINIMAL
-            Button("Single view…") { model.showSourceRack(source, in: mix.id) }
+                Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             // A strip of its own in another mix as well (the same chain).
@@ -125,21 +97,21 @@ struct SourceStrip: View {
 
     /// A MasterChain device: renamed with a double-click on its name.
     private var deviceRename: (() -> Void)? {
-        guard case .device(let uid, let name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
+        guard case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil else { return nil }
         return { [model] in askToRenameMasterChainDevice(uid, name: name, model: model) }
     }
 
     private var subtitle: String {
         switch source.kind {
-        case .app(let bundleID, _):
-            return model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
-        case .input: return String(localized: "Input of the interface (mono)")
-        case .inputPair: return String(localized: "Inputs of the interface (stereo)")
-        case .device(let uid, _):
-            return CA.deviceID(forUID: uid) == nil ? String(localized: "Audio device – not there")
-                                                    : String(localized: "Whatever plays to this audio device")
+        case let .app(bundleID, _):
+            model.isAppRunning(bundleID) ? bundleID : String(localized: "\(bundleID) – not running")
+        case .input: String(localized: "Input of the interface (mono)")
+        case .inputPair: String(localized: "Inputs of the interface (stereo)")
+        case let .device(uid, _):
+            CA.deviceID(forUID: uid) == nil ? String(localized: "Audio device – not there")
+                : String(localized: "Whatever plays to this audio device")
         case .others:
-            return String(localized: "Everything that plays in no mix of its own (applications that are no source anywhere, system sounds)")
+            String(localized: "Everything that plays in no mix of its own (applications that are no source anywhere, system sounds)")
         }
     }
 }
@@ -155,9 +127,10 @@ struct SourceFXList: View {
         StripFXList(chainIndex: model.sourceChain(of: source), effects: model.sourceChainEntry(source.chainKey).effects,
                     stripID: source.id, place: "mixer-\(mix.id.uuidString)",
                     rackHelp: Text("The source's effect chain in a window of its own (a column or a row)"),
-                    editorHelp: Text("The source's effect chain, in the effects window"),
+                    editorHelp: Text("The source's effect chain, in the Effects tab"),
                     onRack: { model.showSourceRack(source, in: mix.id) },
-                    onEditor: { model.openSourceChain(source, in: mix.id) }) {
+                    onEditor: { if let chain = model.sourceChain(of: source) { model.showEffectsTab(chain: chain) } })
+        {
             // Which chain: shared, or one of its own.
             Menu {
                 ChainChoiceMenu(mix: mix, source: source)
@@ -169,8 +142,8 @@ struct SourceFXList: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(source.chain == nil
-                  ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
-                  : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
+                ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
+                : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
         }
     }
 }
@@ -196,23 +169,26 @@ struct StripFXList<Link: View>: View {
 
     /// The FX bar: the chain's power, "FX", the chain choice, then the latency and the buttons
     /// (rack, effects window, add) – or, too narrow for them, one menu with all of them.
-    @ViewBuilder
     private func header(latency: Bool, buttons: Bool) -> some View {
         HStack(spacing: 2) {
-            if let chainIndex { ChainBypassToggle(pair: chainIndex) }
+            if let chainIndex {
+                ChainBypassToggle(pair: chainIndex)
+            }
             Text("FX").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 .fixedSize()
             link()
             Spacer(minLength: 0)
-            if latency, let chainIndex { ChainLatencyBadge(chainIndex: chainIndex) }
+            if latency, let chainIndex {
+                ChainLatencyBadge(chainIndex: chainIndex)
+            }
             if buttons {
                 #if !MINIMAL
-                Button(action: onRack) {
-                    Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
-                }
-                .buttonStyle(.borderless)
-                .help(rackHelp)
-                .accessibilityLabel(Text("Single view"))
+                    Button(action: onRack) {
+                        Image(systemName: "rectangle.portrait.on.rectangle.portrait").font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(rackHelp)
+                    .accessibilityLabel(Text("Single view"))
                 #endif
                 // The chain in the effects window (all its effects, their settings).
                 Button(action: onEditor) {
@@ -233,7 +209,7 @@ struct StripFXList<Link: View>: View {
                     Button("Add an effect…", action: addEffect)
                     Button("Effects window…", action: onEditor)
                     #if !MINIMAL
-                    Button("Single view…", action: onRack)
+                        Button("Single view…", action: onRack)
                     #endif
                     if let chainIndex, model.chainLatencyMS(chainIndex) >= 0.5 {
                         Divider()
@@ -251,7 +227,11 @@ struct StripFXList<Link: View>: View {
     }
 
     private func addEffect() {
-        if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } else { onEditor() }
+        if let chainIndex {
+            model.addEffectWithBrowser(to: chainIndex)
+        } else {
+            onEditor()
+        }
     }
 
     var body: some View {
@@ -266,114 +246,37 @@ struct StripFXList<Link: View>: View {
                 header(latency: false, buttons: false)
             }
             if panelHeight >= stripListsHiddenBelow {
-            GeometryReader { geo in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(effects) { slot in
-                        let hasView = model.hasMixerView(slot)
-                        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 2) {
-                                // Bypass, like in the effects window.
-                                if let chainIndex { EffectPowerButton(pair: chainIndex, slot: slot) }
-                                // A label, not a button: a click opens the effect, a drag moves
-                                // it (a button would take the drag as a click).
-                                Text(model.slotName(slot))
-                                    .font(.callout)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                    .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
-                                    .strikethrough(slot.bypassed)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if let chainIndex { model.openEffect(slot.id, in: chainIndex) }
-                                    }
-                                    .help("Click to open, drag to move (⌘: duplicate)")
-                                // Its small view in this strip, on or off (each effect, each strip).
-                                if hasView {
-                                    Button {
-                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
-                                    } label: {
-                                        Image(systemName: showsView ? "eye" : "eye.slash")
-                                            .font(.caption2)
-                                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
-                                }
+                GeometryReader { geo in
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(effects) { slot in
+                                StripFXEntry(slot: slot, chainIndex: chainIndex, effects: effects, stripID: stripID, place: place, chainOff: chainOff)
                             }
-                            .padding(.horizontal, 3)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
-                            // Dragged by its entry: to another place, or onto another strip
-                            // (moved; with ⌘ held: duplicated).
-                            .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
-                            .contextMenu {
-                                if let chainIndex {
-                                    Button("Open") { model.openEffect(slot.id, in: chainIndex) }
-                                    Button(slot.bypassed ? "Turn on" : "Bypass") {
-                                        model.updateSlot(slot.id, in: chainIndex) { $0.bypassed.toggle() }
-                                    }
-                                    #if !MINIMAL
-                                    Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
-                                    #endif
-                                    if model.canReloadPlugin(slot.id) {
-                                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
-                                    }
-                                    #if !MINIMAL
-                                    EffectTransferMenus(slotID: slot.id, from: chainIndex)
-                                    #endif
-                                    Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
-                                    Divider()
-                                }
-                                if hasView {
-                                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
-                                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
-                                    }
-                                    Button("Show all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(true, effect.id, in: stripID) }
-                                    }
-                                    Button("Hide all plugin views in this strip") {
-                                        for effect in effects { model.setShowsMixerView(false, effect.id, in: stripID) }
-                                    }
-                                }
-                            }
-                            // Like the menu's one-plugin view, small: its curve, graphics or
-                            // interface – the others just as an entry.
-                            if showsView {
-                                // Never wider than the strip: a wider interface is cut at its
-                                // right edge (its own window shows all of it).
-                                StripMiniView(slot: slot, place: place)
-                                    .opacity(slot.bypassed || chainOff ? 0.5 : 1)
-                                    .saturation(slot.bypassed || chainOff ? 0 : 1)
-                                    // minWidth 0: the strip's width, not the view's own.
-                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                    .clipped()
+                            if effects.isEmpty {
+                                Text("No effects – double-click or ＋").font(.caption2).foregroundStyle(.tertiary)
+                                    .lineLimit(3)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        // Dropped on it: placed before it.
-                        .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
+                        // As high as the space, so all of it – below and beside the effects, also when
+                        // there are some – takes a double-click (opens the plugin browser) and a drop
+                        // (the effect goes at the end). The effects take their own clicks.
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+                        .background(
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    if let chainIndex {
+                                        model.addEffectWithBrowser(to: chainIndex)
+                                    }
+                                },
+                        )
+                        .modifier(EffectDropTarget(pair: chainIndex, before: nil))
                     }
-                    if effects.isEmpty {
-                        Text("No effects – double-click or ＋").font(.caption2).foregroundStyle(.tertiary)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    // The scroll bar inside the strip.
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                 }
-                // As high as the space, so all of it – below and beside the effects, also when
-                // there are some – takes a double-click (opens the plugin browser) and a drop
-                // (the effect goes at the end). The effects take their own clicks.
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
-                .background(
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { if let chainIndex { model.addEffectWithBrowser(to: chainIndex) } }
-                )
-                .modifier(EffectDropTarget(pair: chainIndex, before: nil))
-            }
-            // The scroll bar inside the strip.
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-            }
             }
         }
         .modifier(StripTop())
@@ -399,8 +302,8 @@ struct SourceInputGain: View {
     }
 }
 
-extension SourceInputGain {
-    fileprivate func row(_ db: Double, label: Bool, value: Bool) -> some View {
+private extension SourceInputGain {
+    func row(_ db: Double, label: Bool, value: Bool) -> some View {
         HStack(spacing: 4) {
             if label {
                 Text("Gain").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
@@ -419,7 +322,13 @@ extension SourceInputGain {
                 .frame(width: 22, height: 22)
                 .help(Text(String(format: "%+.1f dB", db)))
             Toggle(isOn: Binding(get: { model.invertedSources.contains(chainKey) },
-                                 set: { on in if on { model.invertedSources.insert(chainKey) } else { model.invertedSources.remove(chainKey) } })) {
+                                 set: {
+                                     on in if on {
+                                         model.invertedSources.insert(chainKey)
+                                     } else {
+                                         model.invertedSources.remove(chainKey)
+                                     }
+                                 })) {
                 Text(verbatim: "Ø").font(.caption2.weight(.bold))
             }
             .toggleStyle(.button)
@@ -457,7 +366,11 @@ struct ChainChoiceMenu: View {
                 Button {
                     model.setChain(choice.key, for: source.id, in: mix.id)
                 } label: {
-                    if choice.key == source.chain { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
+                    if choice.key == source.chain {
+                        Label(choice.title, systemImage: "checkmark")
+                    } else {
+                        Text(choice.title)
+                    }
                 }
             }
             Button("New chain for this mix") { model.setChain(nil, newOwn: true, for: source.id, in: mix.id) }
@@ -471,7 +384,7 @@ struct AddSourceStrip: View {
     let mix: InputMix
     /// While the mix has no sources: how they get here – an (i) below "Add source" (the strip
     /// stays narrow).
-    var hint: Text? = nil
+    var hint: Text?
 
     var body: some View {
         Button {
@@ -536,7 +449,9 @@ struct AddSourceStrip: View {
         if !names.isEmpty {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: String(localized: "Inputs of the interface (mono)")))
-            for (channel, name) in names.enumerated() { add(.input(channel: channel), name) }
+            for (channel, name) in names.enumerated() {
+                add(.input(channel: channel), name)
+            }
         }
         if names.count >= 2 {
             menu.addItem(.separator())
@@ -571,7 +486,7 @@ struct SourceIcon: View {
 
     var body: some View {
         switch kind {
-        case .app(let bundleID, _):
+        case let .app(bundleID, _):
             if let image = model.appIcon(bundleID) {
                 Image(nsImage: image).resizable().opacity(!dimsStopped || model.isAppRunning(bundleID) ? 1 : 0.4)
             } else {
@@ -586,5 +501,115 @@ struct SourceIcon: View {
         case .others:
             Image(systemName: "ellipsis.circle").resizable().scaledToFit()
         }
+    }
+}
+
+/// One effect in a strip's FX list: its entry (bypass, name, view toggle, menu) and, when shown,
+/// its small view. Own view: keeps `StripFXList`'s body small for the type checker.
+private struct StripFXEntry: View {
+    @Environment(RouterModel.self) private var model
+    let slot: EffectSlot
+    let chainIndex: Int?
+    /// All of the strip's effects (for "show/hide all plugin views").
+    let effects: [EffectSlot]
+    let stripID: UUID
+    let place: String
+    /// The whole chain bypassed.
+    let chainOff: Bool
+
+    var body: some View {
+        let hasView = model.hasMixerView(slot)
+        let showsView = hasView && model.showsMixerView(slot.id, in: stripID)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) {
+                // Bypass, like in the effects window.
+                if let chainIndex {
+                    EffectPowerButton(pair: chainIndex, slot: slot)
+                }
+                // A label, not a button: a click opens the effect, a drag moves
+                // it (a button would take the drag as a click).
+                Text(model.slotName(slot))
+                    .font(.callout)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                    .foregroundStyle(slot.bypassed || chainOff ? Color.secondary : Color.primary)
+                    .strikethrough(slot.bypassed)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if let chainIndex {
+                            model.openEffect(slot.id, in: chainIndex)
+                        }
+                    }
+                    .help("Click to open, drag to move (⌘: duplicate)")
+                // Its small view in this strip, on or off (each effect, each strip).
+                if hasView {
+                    Button {
+                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                    } label: {
+                        Image(systemName: showsView ? "eye" : "eye.slash")
+                            .font(.caption2)
+                            .foregroundStyle(showsView ? Color.secondary : Color.secondary.opacity(0.6))
+                    }
+                    .buttonStyle(.borderless)
+                    .help(showsView ? "Hide the plugin view in this strip" : "Show the plugin view in this strip")
+                }
+            }
+            .padding(.horizontal, 3)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15)))
+            // Dragged by its entry: to another place, or onto another strip
+            // (moved; with ⌘ held: duplicated).
+            .modifier(EffectDragSource(pair: chainIndex, slot: slot, name: model.slotName(slot)))
+            .contextMenu {
+                if let chainIndex {
+                    Button("Open") { model.openEffect(slot.id, in: chainIndex) }
+                    Button(slot.bypassed ? "Turn on" : "Bypass") {
+                        model.updateSlot(slot.id, in: chainIndex) { $0.bypassed.toggle() }
+                    }
+                    #if !MINIMAL
+                        Button("Replace…") { model.replaceEffectWithBrowser(slot.id, in: chainIndex) }
+                    #endif
+                    #if CLAP && AUDIO_UNITS
+                        OtherFormatButton(slotID: slot.id)
+                    #endif
+                    if model.canReloadPlugin(slot.id) {
+                        Button("Reload plugin") { model.reloadPlugin(slot.id) }
+                    }
+                    #if !MINIMAL
+                        EffectTransferMenus(slotID: slot.id, from: chainIndex)
+                    #endif
+                    Button("Remove", role: .destructive) { model.removeSlot(slot.id, from: chainIndex) }
+                    Divider()
+                }
+                if hasView {
+                    Button(showsView ? "Hide plugin view" : "Show plugin view") {
+                        model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                    }
+                    Button("Show all plugin views in this strip") {
+                        for effect in effects {
+                            model.setShowsMixerView(true, effect.id, in: stripID)
+                        }
+                    }
+                    Button("Hide all plugin views in this strip") {
+                        for effect in effects {
+                            model.setShowsMixerView(false, effect.id, in: stripID)
+                        }
+                    }
+                }
+            }
+            // Like the menu's one-plugin view, small: its curve, graphics or
+            // interface – the others just as an entry.
+            if showsView {
+                // Never wider than the strip: a wider interface is cut at its
+                // right edge (its own window shows all of it).
+                StripMiniView(slot: slot, place: place)
+                    .opacity(slot.bypassed || chainOff ? 0.5 : 1)
+                    .saturation(slot.bypassed || chainOff ? 0 : 1)
+                    // minWidth 0: the strip's width, not the view's own.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+            }
+        }
+        // Dropped on it: placed before it.
+        .modifier(EffectDropTarget(pair: chainIndex, before: slot.id))
     }
 }

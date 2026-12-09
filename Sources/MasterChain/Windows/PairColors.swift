@@ -5,7 +5,9 @@ import SwiftUI
 enum PairColor: String, CaseIterable, Identifiable {
     case blue, orange, green, pink, purple, teal, yellow, red
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var color: Color {
         switch self {
@@ -58,7 +60,9 @@ enum PairColor: String, CaseIterable, Identifiable {
 /// Receives the color panel's changes (it needs an Objective-C target).
 final class ColorPanelTarget: NSObject {
     var onChange: ((NSColor) -> Void)?
-    @objc func colorChanged(_ sender: NSColorPanel) { onChange?(sender.color) }
+    @objc func colorChanged(_ sender: NSColorPanel) {
+        onChange?(sender.color)
+    }
 }
 
 /// A pair's color dot; a menu to change the color.
@@ -87,8 +91,8 @@ struct PairColorDot: View {
         }
         .buttonStyle(.plain)
         .help(model.audioState.colorCodePairs
-              ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
-              : Text("Color coding by output pair (off) – click to choose a color"))
+            ? (model.mix(ofChain: pair) != nil ? Text("Color of \(model.entityLabel(pair))") : Text("Color of the outputs \(model.entityLabel(pair))"))
+            : Text("Color coding by output pair (off) – click to choose a color"))
         .popover(isPresented: $showsPicker, arrowEdge: .bottom) {
             PairColorPicker(pair: pair) { showsPicker = false }
                 .environment(model)
@@ -104,7 +108,7 @@ private struct PairColorPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.pairLabel(pair))") : Text("Color of the outputs \(model.pairLabel(pair))"))
+            (model.mix(ofChain: pair) != nil ? Text("Color of \(model.entityLabel(pair))") : Text("Color of the outputs \(model.entityLabel(pair))"))
                 .font(.headline)
             Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
                 .toggleStyle(.checkbox)
@@ -177,13 +181,15 @@ struct PluginPairBadge: View {
                 if let color = model.pairColor(pair) {
                     Circle().fill(color).frame(width: 9, height: 9)
                 }
-                Text(model.pairLabel(pair))
+                Text(model.entityLabel(pair))
                     .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
-            .help(Text("Outputs \(model.pairLabel(pair))"))
+            .help(Text("Outputs \(model.entityLabel(pair))"))
         }
     }
 }
@@ -227,28 +233,38 @@ enum PairWindowTint {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
         defer {
-            let minimal = own ?? (widget && UserDefaults.standard.bool(forKey: minimalTitleBarsKey))
+            let minimal = own ?? (widget && Stored.defaults.bool(forKey: minimalTitleBarsKey))
             window.titleVisibility = minimal ? .hidden : .visible
             // Only the close button stays.
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal
             window.standardWindowButton(.zoomButton)?.isHidden = minimal
-            if minimal { window.titlebarAppearsTransparent = true }
+            if minimal {
+                window.titlebarAppearsTransparent = true
+            }
             // Plugin and rack windows: the content reaches under the title bar (not EQ windows).
             let underTitleBar = minimal && style != .subtle
             if underTitleBar != window.styleMask.contains(.fullSizeContentView) {
-                if underTitleBar { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+                if underTitleBar {
+                    window.styleMask.insert(.fullSizeContentView)
+                } else {
+                    window.styleMask.remove(.fullSizeContentView)
+                }
                 // AppKit leaves the title bar's accessories (the outputs' badge, the controls)
                 // where they were after this change: added again, they go back into the bar.
                 let accessories = window.titlebarAccessoryViewControllers
-                for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
-                for accessory in accessories { window.addTitlebarAccessoryViewController(accessory) }
+                for index in accessories.indices.reversed() {
+                    window.removeTitlebarAccessoryViewController(at: index)
+                }
+                for accessory in accessories {
+                    window.addTitlebarAccessoryViewController(accessory)
+                }
             }
             // Back from minimal without a tint or glass: a normal title bar again.
-            if !minimal, color == nil, !UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
+            if !minimal, color == nil, !Stored.defaults.bool(forKey: WindowGlass.defaultsKey) {
                 window.titlebarAppearsTransparent = false
             }
         }
-        if UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey) {
+        if Stored.defaults.bool(forKey: WindowGlass.defaultsKey) {
             // Translucent background; the pair color tints the glass.
             WindowGlass.install(in: window, tint: color.map { NSColor($0).withAlphaComponent(style.titleBarTint * 1.5) })
             if let color {

@@ -58,14 +58,18 @@ struct MiddleButtonPan {
         while true {
             if let scroll = view as? NSScrollView, let document = scroll.documentView {
                 let visible = scroll.contentView.bounds.size
-                if vertical == nil, document.frame.height > visible.height + 1 { vertical = scroll }
-                if horizontal == nil, document.frame.width > visible.width + 1 { horizontal = scroll }
+                if vertical == nil, document.frame.height > visible.height + 1 {
+                    vertical = scroll
+                }
+                if horizontal == nil, document.frame.width > visible.width + 1 {
+                    horizontal = scroll
+                }
             }
             guard let parent = view.superview else { break }
             view = parent
         }
         guard vertical != nil || horizontal != nil else { return nil }
-        self.last = point
+        last = point
         self.vertical = vertical
         self.horizontal = horizontal
     }
@@ -73,8 +77,12 @@ struct MiddleButtonPan {
     mutating func drag(to point: NSPoint) {
         let (dx, dy) = (point.x - last.x, point.y - last.y)
         last = point
-        if let scroll = horizontal { Self.move(scroll, dx: -dx, dy: 0) }
-        if let scroll = vertical { Self.move(scroll, dx: 0, dy: dy) }
+        if let scroll = horizontal {
+            Self.move(scroll, dx: -dx, dy: 0)
+        }
+        if let scroll = vertical {
+            Self.move(scroll, dx: 0, dy: dy)
+        }
     }
 
     /// Moves what the scroll view shows by (dx, dy) in window terms (y up), within its content.

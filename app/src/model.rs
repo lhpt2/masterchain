@@ -6,6 +6,7 @@ use masterchain_core::chain::ChainPreset;
 use masterchain_core::effects::{EffectKind, EffectSlot, MAX_SLOTS_PER_PAIR};
 use masterchain_core::eq::{db_to_gain, EqProcessor, EqProfile};
 use masterchain_core::json;
+use masterchain_core::reaper;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
 use masterchain_core::scene::{OutputTarget, Scene};
 use masterchain_core::volume::PairVolume;
@@ -16,28 +17,53 @@ use uuid::Uuid;
 pub struct Folders {
     pub scenes: PathBuf,
     pub chains: PathBuf,
-    pub current: PathBuf,
+    /// MasterChain's whole state – its settings and the current setup – in one file, a scene
+    /// (as on the Mac): ~/.config/masterchain/settings.cson.
+    pub settings: PathBuf,
     /// Where JSFX effects are looked for: our own folder, then REAPER's.
     pub jsfx: Vec<PathBuf>,
-    /// Your JSFX and EQ presets (REAPER preset libraries, one per effect).
+    /// Your JSFX and EQ presets: REAPER's preset files (`js-<plugin>.ini`), saved in REAPER's
+    /// presets folder if REAPER is set up here, else in this one; both are read.
     pub presets: PathBuf,
+    /// REAPER's presets folder (~/.config/REAPER/presets), if REAPER is set up.
+    pub reaper_presets: Option<PathBuf>,
 }
 
 impl Folders {
     pub fn new() -> Self {
         let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
         let config = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("masterchain");
-        let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER/Effects");
+        let reaper = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("REAPER");
+        // Named as REAPER's folders.
         Self {
             scenes: data.join("scenes"),
-            chains: data.join("fx_chains"),
-            current: config.join("current.cson"),
-            jsfx: vec![data.join("jsfx"), reaper],
-            presets: data.join("jsfx_presets"),
+            chains: data.join("FXChains"),
+            settings: config.join("settings.cson"),
+            jsfx: vec![data.join("jsfx"), reaper.join("Effects")],
+            presets: data.join("presets"),
+            reaper_presets: reaper.exists().then(|| reaper.join("presets")),
         }
     }
 
     /// Names of the files with `extension` in `folder`, sorted.
+    /// The folder your presets are saved in, then the other one.
+    pub fn preset_folders(&self) -> Vec<PathBuf> {
+        match &self.reaper_presets {
+            Some(reaper) => vec![reaper.clone(), self.presets.clone()],
+            None => vec![self.presets.clone()],
+        }
+    }
+
+    /// The saved chains (REAPER FX chains).
+    pub fn chains(folder: &Path) -> Vec<String> {
+        Self::list(folder, reaper::CHAIN_EXTENSION)
+    }
+
+    /// A saved chain's file.
+    pub fn chain_path(folder: &Path, name: &str) -> PathBuf {
+        folder.join(format!("{name}.{}", reaper::CHAIN_EXTENSION))
+    }
+
     pub fn list(folder: &Path, extension: &str) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(folder)
             .into_iter()
@@ -56,27 +82,13 @@ impl Folders {
     }
 }
 
-/// Writes a configuration file: as CSON when new, otherwise into the existing file (keeping
-/// its layout, comments and whatever this version doesn't know).
-pub fn write_config<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_with(path, value, json::to_cson)
-}
-
-/// Writes `value` to `path`, into the existing file if there is one (keeping its comments and
-/// whatever this version doesn't know).
+/// Writes a file (the settings, a scene …) as CSON, as on the Mac: into the existing file
+/// (keeping its comments, layout and whatever this version doesn't know), see `json::cson_file`.
 pub fn write_file<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    write_with(path, value, json::to_string)
-}
-
-fn write_with<T: serde::Serialize>(path: &Path, value: &T, new: fn(&T) -> Result<String, json::Error>) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let text = match std::fs::read_to_string(path) {
-        Ok(original) => json::update(&original, value),
-        Err(_) => new(value),
-    }
-    .map_err(|e| e.to_string())?;
+    let text = json::cson_file(std::fs::read_to_string(path).ok().as_deref(), value).map_err(|e| e.to_string())?;
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
@@ -346,12 +358,15 @@ impl Model {
             parts: rest.as_ref().and_then(|r| r.parts.clone()),
             overview: rest.as_ref().and_then(|r| r.overview.clone()),
             channel_names: rest.as_ref().and_then(|r| r.channel_names.clone()),
+            state: rest.as_ref().and_then(|r| r.state.clone()),
+            launch: rest.as_ref().and_then(|r| r.launch.clone()),
+            all_settings: rest.as_ref().and_then(|r| r.all_settings.clone()),
             mixer: rest.and_then(|r| r.mixer),
             outputs: self.outputs.clone(),
         }
     }
 
-    /// Takes over a scene. One without Linux outputs (from the Mac, or older): a pair per
+    /// Takes over a scene. One without outputs (from the Mac without its outputs part): a pair per
     /// channel pair of its device – the first one plays to the system output.
     pub fn apply_scene(&mut self, scene: Scene) {
         self.scene_name = scene.name.clone();
@@ -398,21 +413,25 @@ impl Model {
 
     pub fn load_scene_file(&mut self, path: &Path) -> Result<Option<String>, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let scene: Scene = json::from_str(&text).map_err(|e| e.to_string())?;
+        let scene = masterchain_core::scene::from_file_text(&text, path).map_err(|e| e.to_string())?;
         self.apply_scene(scene);
         Ok(version_notice(Scene::skipped_in(&text)))
     }
 
+    /// Loads a chain file (a REAPER FX chain).
     pub fn load_chain_file(&mut self, pair: usize, path: &Path) -> Result<Option<String>, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let chain: ChainPreset = json::from_str(&text).map_err(|e| e.to_string())?;
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let (chain, skipped) = reaper::rfx_to_chain(&text, &name);
         self.apply_chain(pair, &chain);
-        Ok(version_notice(ChainPreset::skipped_in(&text)))
+        Ok(version_notice(skipped))
     }
 
+    /// Saves a pair's chain as a REAPER FX chain (all of it, in the one file REAPER reads).
     pub fn save_chain_file(&self, pair: usize, name: &str, folder: &Path) -> Result<(), String> {
         let chain = ChainPreset::capture(name, &self.chains[pair], &self.profiles);
-        write_file(&folder.join(ChainPreset::file_name(name)), &chain)
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(reaper::chain_file_name(name)), reaper::chain_to_rfx(&chain)).map_err(|e| e.to_string())
     }
 }
 
@@ -453,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn old_scenes_get_outputs() {
+    fn scenes_without_outputs_get_them() {
         let scene: Scene = json::from_str(r#"{"name":"Mac","deviceName":"Scarlett","routes":[1,2,1,2,3,3],"volumes":[],"chains":[]}"#).unwrap();
         let mut model = Model::new();
         model.apply_scene(scene);
@@ -517,8 +536,9 @@ mod file_tests {
         let dir = folder("chain");
         let (model, eq) = model_with_effects();
         model.save_chain_file(0, "Vocal / Live", &dir).unwrap();
-        let path = dir.join("Vocal - Live.msfxchain");
+        let path = dir.join("Vocal - Live.RfxChain");
         assert!(path.exists());
+        assert!(std::fs::read_to_string(&path).unwrap().contains("BYPASS"));
 
         let mut other = Model::new();
         other.add_output(OutputTarget::default());
@@ -571,7 +591,7 @@ mod file_tests {
         model.load_scene_file(&path).unwrap();
         write_file(&path, &model.scene()).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
-        for kept in ["\"mixer\"", "Music", "inputGains", "glassWindows", "\"parts\"", "Monitor L"] {
+        for kept in ["mixer:", "Music", "inputGains", "glassWindows", "parts:", "Monitor L"] {
             assert!(written.contains(kept), "{kept} lost:\n{written}");
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -582,14 +602,12 @@ mod file_tests {
         let dir = folder("broken");
         let mut model = Model::new();
         assert!(model.load_scene_file(&dir.join("none.mcscene")).is_err());
-        let broken = dir.join("broken.msfxchain");
-        std::fs::write(&broken, "{\"slots\": [").unwrap();
-        assert!(model.load_chain_file(0, &broken).is_err());
+        assert!(model.load_chain_file(0, &dir.join("none.RfxChain")).is_err());
         assert!(model.chains[0].is_empty());
-        // Effects of a kind this version doesn't know: left out, and said so.
-        let newer = dir.join("newer.msfxchain");
-        std::fs::write(&newer, r#"{"name":"n","slots":[{"effect":{"vst9":{"id":"x"}},"bypassed":false,"inputGain":0,"outputGain":0}]}"#).unwrap();
-        assert!(model.load_chain_file(0, &newer).unwrap().is_some());
+        // Effects of a kind this version doesn't run (a VST from REAPER): left out, and said so.
+        let reaper = dir.join("reaper.RfxChain");
+        std::fs::write(&reaper, "BYPASS 0 0 0\n<VST \"VST: ReaComp (Cockos)\" reacomp.dll 0 \"\" 1<00> \"\"\n  AAAA\n>\n").unwrap();
+        assert!(model.load_chain_file(0, &reaper).unwrap().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -610,7 +628,7 @@ mod config_file_tests {
         struct S {
             make_default: bool,
         }
-        write_config(&path, &S { make_default: false }).unwrap();
+        write_file(&path, &S { make_default: false }).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# mine\nmakeDefault: false\n"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);

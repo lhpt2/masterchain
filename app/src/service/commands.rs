@@ -162,7 +162,7 @@ impl Service {
             }
             "list" => match rest {
                 "scenes" => Ok(Folders::list(&self.folders.scenes, SCENE_EXTENSION).join("\n")),
-                "chains" => Ok(Folders::list(&self.folders.chains, CHAIN_EXTENSION).join("\n")),
+                "chains" => Ok(Folders::chains(&self.folders.chains).join("\n")),
                 "devices" => Ok(self.devices.iter().map(|d| format!("{} ({} ch)", d.name, d.ports.len())).collect::<Vec<_>>().join("\n")),
                 "plugins" => {
                     let entries = self.browser_entries().to_vec();
@@ -182,6 +182,15 @@ impl Service {
             "scene" => {
                 let path = self.folders.scenes.join(format!("{rest}.{SCENE_EXTENSION}"));
                 let notice = self.model.load_scene_file(&path).map_err(|e| format!("“{rest}” couldn't be loaded: {e}"))?;
+                // its settings too: with them, a scene is the whole state
+                if let Some(settings) = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|t| masterchain_core::scene::from_file_text(&t, &path).ok())
+                    .and_then(|s| s.all_settings)
+                {
+                    self.apply_scene_settings(&settings);
+                    self.save_settings();
+                }
                 self.message = notice.clone();
                 self.loaded_chains.clear();
                 self.changed();
@@ -194,7 +203,7 @@ impl Service {
                 self.model.scene_name = rest.to_string();
                 self.pull_plugin_values();
                 self.pull_plugin_states();
-                write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.model.scene())?;
+                write_file(&self.folders.scenes.join(Scene::file_name(rest)), &self.full_scene())?;
                 self.changed();
                 Ok(String::new())
             }
@@ -212,7 +221,7 @@ impl Service {
                     self.remember_chain(pair, name);
                     return Ok(String::new());
                 }
-                let path = self.folders.chains.join(format!("{name}.{CHAIN_EXTENSION}"));
+                let path = Folders::chain_path(&self.folders.chains, name);
                 let notice = self.model.load_chain_file(pair, &path).map_err(|e| format!("“{name}” couldn't be loaded: {e}"))?;
                 self.message = notice.clone();
                 self.changed();
@@ -220,7 +229,7 @@ impl Service {
                 Ok(notice.unwrap_or_default())
             }
             "delete-chain" => {
-                let path = self.folders.chains.join(format!("{rest}.{CHAIN_EXTENSION}"));
+                let path = Folders::chain_path(&self.folders.chains, rest);
                 std::fs::remove_file(&path).map_err(|e| format!("“{rest}” couldn't be deleted: {e}"))?;
                 self.loaded_chains.retain(|_, (name, _)| name != rest);
                 self.revision += 1;
@@ -233,15 +242,15 @@ impl Service {
                 if new.is_empty() || new.contains('/') {
                     return Err("Choose another name.".into());
                 }
-                let from = self.folders.chains.join(format!("{old}.{CHAIN_EXTENSION}"));
-                let to = self.folders.chains.join(format!("{new}.{CHAIN_EXTENSION}"));
+                let from = Folders::chain_path(&self.folders.chains, old);
+                let to = self.folders.chains.join(masterchain_core::reaper::chain_file_name(new));
                 if to.exists() {
                     return Err(format!("There already is a chain “{new}”."));
                 }
                 let text = std::fs::read_to_string(&from).map_err(|e| format!("“{old}”: {e}"))?;
-                let mut chain: masterchain_core::chain::ChainPreset = json::from_str(&text).map_err(|e| e.to_string())?;
+                let (mut chain, _) = masterchain_core::reaper::rfx_to_chain(&text, new);
                 chain.name = new.to_string();
-                std::fs::write(&to, json::update(&text, &chain).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                std::fs::write(&to, masterchain_core::reaper::chain_to_rfx(&chain)).map_err(|e| e.to_string())?;
                 let _ = std::fs::remove_file(&from);
                 for (name, _) in self.loaded_chains.values_mut() {
                     if name == old {

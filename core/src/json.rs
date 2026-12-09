@@ -1,8 +1,8 @@
 //! Reading and writing the files with `cson_edit`.
 //!
-//! Scenes and chains are written as plain JSON (quoted keys, commas), so the macOS app reads
-//! them; MasterChain's own configuration (settings, the current setup) as CSON. Reading
-//! accepts both. `update` writes a value back into an existing file and keeps
+//! MasterChain's files are CSON – scenes, settings, the current setup, learned MIDI controls –
+//! on both systems (the macOS app's values cross as JSON and are written as CSON here). Reading
+//! accepts JSON too. Exchange with REAPER uses REAPER's formats. `update` writes a value back into an existing file and keeps
 //! its comments, layout and everything this version doesn't know.
 
 use cson_edit::{KeyStyle, Node, ParseError, Quote, Separator, Style, Value};
@@ -56,6 +56,30 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     let mut doc = cson_edit::Document::from_serialize(value)?;
     doc.set_style(json_style());
     Ok(doc.to_cson_string())
+}
+
+/// A CSON file's text changed to hold the values of a JSON (or CSON) text: only what differs
+/// changes, comments and layout stay, keys the values no longer have go. An original that
+/// isn't CSON (none, JSON, broken): written anew.
+pub fn cson_update_from_text(original: &str, text: &str) -> Result<String, Error> {
+    let value: Opaque = from_str(text)?;
+    cson_file(Some(original), &value)
+}
+
+/// A file's text for a value, as MasterChain writes its files: into the file as it is when it
+/// is CSON (only what differs changes; comments, layout and what this version doesn't know
+/// stay), else (none, JSON, broken) as a new CSON file.
+pub fn cson_file<T: Serialize + ?Sized>(original: Option<&str>, value: &T) -> Result<String, Error> {
+    match original {
+        Some(o) if !o.trim().is_empty() && !o.trim_start().starts_with('{') && cson_edit::parse(o).is_ok() => update(o, value),
+        _ => to_cson(value),
+    }
+}
+
+/// A CSON (or JSON) file's text as JSON, for the macOS app's decoders.
+pub fn json_from_text(text: &str) -> Result<String, Error> {
+    let value: Opaque = from_str(text)?;
+    to_string(&value)
 }
 
 /// Writes `value` into the file text `original`, changing only what differs. Falls back to a
@@ -210,6 +234,26 @@ impl<'de> Deserialize<'de> for Opaque {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn odd_keys_survive_cson() {
+        let json = r##"{"pairVolumesByDevice": {"AppleUSBAudioEngine:Focusrite:Scarlett 4i4 USB:1:1,2": [1], "a.b c": {"x": "#no comment"}}, "": 1, "k\"q": true}"##;
+        let cson = cson_update_from_text("", json).unwrap();
+        let back: Opaque = from_str(&cson).unwrap();
+        let want: Opaque = from_str(json).unwrap();
+        assert_eq!(back, want, "{cson}");
+    }
+
+    #[test]
+    fn cson_files_keep_their_comments() {
+        let original = "# my scene\nname: \"Live\"\nmixer: {\n  x: 1\n}\n";
+        let text = cson_update_from_text(original, "{\"name\": \"Stage\", \"routes\": [1]}").unwrap();
+        assert!(text.contains("# my scene"), "{text}");
+        assert!(text.contains("name: \"Stage\"") && text.contains("routes:"), "{text}");
+        assert!(!text.contains("mixer"), "{text}");
+        // JSON: written anew as CSON
+        assert!(cson_update_from_text("{\"name\": \"x\"}", "{\"name\": \"y\"}").unwrap().starts_with("name: \"y\""));
+    }
 
     #[test]
     fn writes_plain_json() {

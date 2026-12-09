@@ -188,6 +188,45 @@ pub unsafe extern "C" fn mc_engine_set_gains(engine: *mut McEngine, gains: *cons
     })
 }
 
+/// Per output pair: a brickwall limiter's ceiling (linear; 0: off). Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_limits(engine: *mut McEngine, ceilings: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let ceilings: &[f32] = if ceilings.is_null() { &[] } else { std::slice::from_raw_parts(ceilings, count) };
+        engine.params.set_limits(ceilings);
+    })
+}
+
+/// The limiters after the post-fader chains (true) or before them (false, the default). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_limit_after_post(engine: *mut McEngine, after: bool) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_limit_after_post(after);
+        }
+    })
+}
+
+/// Per output channel: the gain its pair's post-fader chain hears it at. Live.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_post_gains(engine: *mut McEngine, gains: *const f32, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let gains: &[f32] = if gains.is_null() { &[] } else { std::slice::from_raw_parts(gains, count) };
+        engine.params.set_post_gains(gains);
+    })
+}
+
 /// The device's sample rate (the meters' and loudness' timing). Live.
 ///
 /// # Safety
@@ -343,6 +382,33 @@ pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize
     })
 }
 
+/// The mixes a mix plays into (a bit per mix), after its fader, before their chains. Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, mask: u64) {
+    guarded((), || {
+        if let Some(engine) = engine.as_ref() {
+            engine.params.set_mix_into(mix, mask);
+        }
+    })
+}
+
+/// The order the mixes are worked out in (`count` mix indices; one playing into another comes
+/// before it; the ones left out after them). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`; `order` points to `count` bytes (or is null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_order(engine: *mut McEngine, order: *const u8, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let order = if order.is_null() { &[][..] } else { std::slice::from_raw_parts(order, count) };
+        engine.params.set_mix_order(order);
+    })
+}
+
 /// A mix source's peaks after its chain since the last call (linear), into `left` and `right`.
 ///
 /// # Safety
@@ -419,6 +485,48 @@ pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, le
         if !right.is_null() {
             *right = r;
         }
+    })
+}
+
+/// Whether the mix sources' RMS and loudness are measured. Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_source_detail(engine: *mut McEngine, on: bool) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_source_detail(on);
+        }
+    })
+}
+
+/// A mix source's RMS level after its chain (linear).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_source_rms(engine: *mut McEngine, source: usize, left: *mut f32, right: *mut f32) {
+    guarded((), || {
+        let (l, r) = engine.as_ref().map_or((0.0, 0.0), |e| e.params.source_rms(source));
+        if !left.is_null() {
+            *left = l;
+        }
+        if !right.is_null() {
+            *right = r;
+        }
+    })
+}
+
+/// A mix source's loudness after its chain, in LUFS (NaN: none).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_source_loudness(engine: *mut McEngine, source: usize, momentary: *mut f32, short_term: *mut f32) {
+    guarded((), || {
+        let values = engine.as_ref().map_or((None, None), |e| e.params.source_loudness(source));
+        write_loudness(values, momentary, short_term);
     })
 }
 
@@ -619,6 +727,9 @@ pub unsafe extern "C" fn mc_engine_free(engine: *mut McEngine) {
     })
 }
 
+// The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
+const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 193 && masterchain_engine::POST_CHAIN_BASE == 113 && masterchain_engine::MIX_POST_CHAIN_BASE == 177);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,6 +804,3 @@ mod tests {
         }
     }
 }
-
-// The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
-const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 113);

@@ -10,7 +10,11 @@ enum DockIcon {
     private static var windows = Set<String>()
 
     static func set(_ shown: Bool, for window: String) {
-        if shown { windows.insert(window) } else { windows.remove(window) }
+        if shown {
+            windows.insert(window)
+        } else {
+            windows.remove(window)
+        }
         NSApp.setActivationPolicy(windows.isEmpty ? .accessory : .regular)
     }
 }
@@ -29,16 +33,30 @@ final class InputMixerWindow: AppWindow {
 /// What the mixer window shows: the mixer, or the same routing as a matrix or a graph, or the
 /// rules for applications – one window for all of them.
 enum MixerTab: String, CaseIterable, Identifiable {
-    case mixer, matrix, graph, rules
+    case mixer, matrix, effects, graph, rules
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: LocalizedStringKey {
         switch self {
         case .mixer: "Mixer"
         case .matrix: "Matrix"
+        case .effects: "Effects"
         case .graph: "Graph"
         case .rules: "Rules"
+        }
+    }
+
+    /// The window's title on the tab.
+    var windowTitle: String {
+        switch self {
+        case .mixer: String(localized: "Mixer")
+        case .matrix: String(localized: "Matrix")
+        case .effects: String(localized: "Effects")
+        case .graph: String(localized: "Graph")
+        case .rules: String(localized: "Rules")
         }
     }
 
@@ -48,6 +66,7 @@ enum MixerTab: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: CGSize(width: 560, height: 500)
         case .matrix: CGSize(width: 470, height: 360)
+        case .effects: CGSize(width: 760, height: 460)
         case .graph: CGSize(width: 480, height: 360)
         case .rules: CGSize(width: 680, height: 330)
         }
@@ -57,6 +76,7 @@ enum MixerTab: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: "slider.vertical.3"
         case .matrix: "square.grid.3x3"
+        case .effects: "slider.horizontal.3"
         case .graph: "point.3.connected.trianglepath.dotted"
         case .rules: "list.bullet.rectangle"
         }
@@ -69,7 +89,9 @@ struct ScrollFitKey: PreferenceKey {
     static let defaultValue = CGSize.zero
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
         let next = nextValue()
-        if next != .zero { value = next }
+        if next != .zero {
+            value = next
+        }
     }
 }
 
@@ -79,12 +101,11 @@ extension View {
     /// fitted (e.g. strips that take whatever height there is).
     func reportsScrollFit(content: CGSize) -> some View {
         background(GeometryReader { geo in
-                Color.clear.preference(key: ScrollFitKey.self,
-                                       value: CGSize(width: content.width.isNaN ? 0 : max(0, content.width - geo.size.width),
-                                                     height: content.height.isNaN ? 0 : max(0, content.height - geo.size.height)))
-            })
+            Color.clear.preference(key: ScrollFitKey.self,
+                                   value: CGSize(width: content.width.isNaN ? 0 : max(0, content.width - geo.size.width),
+                                                 height: content.height.isNaN ? 0 : max(0, content.height - geo.size.height)))
+        })
     }
-
 
     /// On a scroll view's content: its size, into `size`.
     func measuresScrollContent(_ size: Binding<CGSize>) -> some View {
@@ -109,22 +130,45 @@ struct MixerWindowView: View {
             .labelsHidden()
             .fixedSize()
             .padding(.vertical, 8)
-            .help("The mixer, the routing as a matrix or a graph, the rules for applications")
+            .help("The mixer, the routing as a matrix, the effects, the routing as a graph, the rules and defaults")
+            // Named after the tab it shows.
+            .onChange(of: model.mixerState.mixerTab, initial: true) { _, tab in
+                model.mixerWindow.window?.title = tab.windowTitle
+            }
+            // The effects tab shows the mix touched last in the mixer.
+            .onChange(of: model.mixerState.mixerTab) { _, tab in
+                if tab == .effects, let chain = model.mixerState.lastTouchedChain {
+                    model.mixerState.effectsSelection.pair = chain
+                }
+            }
             Divider()
             Group {
                 switch model.mixerState.mixerTab {
                 case .mixer: InputMixerView()
                 case .matrix: RoutingMatrixView()
+                case .effects: EffectsEditorView(selection: model.mixerState.effectsSelection, addsInWindow: true).padding(12)
                 case .graph: AudioGraphView()
                 case .rules: AppRulesView()
                 }
             }
             // A tab that needs less room than the window: centered, from the top.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Always in view: how the audio keeps up.
+            if model.audioState.isRunning {
+                Divider()
+                HStack {
+                    HealthStatusLine()
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+            }
         }
         .onPreferenceChange(ScrollFitKey.self) { value in
             overflow = value
-            if fitsPending { fit() }
+            if fitsPending {
+                fit()
+            }
         }
         .onChange(of: model.mixerState.mixerTab) { requestFit() }
         .onChange(of: model.mixerState.mixerFitRequest) { requestFit() }
@@ -134,7 +178,11 @@ struct MixerWindowView: View {
     private func requestFit() {
         fitsPending = true
         // The same tab again: its overflow is known already (no change to report).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if fitsPending { fit() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if fitsPending {
+                fit()
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { fitsPending = false }
     }
 
@@ -153,7 +201,9 @@ struct MixerWindowView: View {
 func askForNewName(_ title: String, current: String, info: String? = nil) -> String? {
     let alert = NSAlert()
     alert.messageText = title
-    if let info { alert.informativeText = info }
+    if let info {
+        alert.informativeText = info
+    }
     let field = NSTextField(string: current)
     field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
     alert.accessoryView = field
@@ -168,7 +218,8 @@ func askForNewName(_ title: String, current: String, info: String? = nil) -> Str
 @MainActor
 func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterModel) {
     if let new = askForNewName(String(localized: "Rename “\(name)”"), current: name,
-                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name.")) {
+                               info: String(localized: "Applications and browser tabs see the device under this name. Empty: its default name."))
+    {
         model.renameMasterChainDevice(uid, to: new)
     }
 }
@@ -176,6 +227,7 @@ func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterMode
 struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
     @State private var showsProcesses = false
     /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
@@ -210,7 +262,9 @@ struct InputMixerView: View {
                             ForEach(devices, id: \.uid) { device in
                                 Button(String(localized: "Rename “\(device.name)”…")) { rename(device) }
                             }
-                            if devices.isEmpty { Text("No MasterChain devices yet") }
+                            if devices.isEmpty {
+                                Text("No MasterChain devices yet")
+                            }
                             Divider()
                             // More than the standard four, and removing those again.
                             Button("Add a MasterChain device") { model.addMasterChainDevice() }
@@ -241,6 +295,19 @@ struct InputMixerView: View {
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
                 }
                 .fixedSize()
+                // Only while there are some (read every 2 s: applications start and stop).
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    if model.hasUnassignedSources {
+                        Button {
+                            model.showUnassignedSources()
+                        } label: {
+                            Label("Show unassigned sources", systemImage: "questionmark.square.dashed")
+                        }
+                        .controlSize(.small)
+                        .help("The matrix, with the applications and MasterChain devices that are in no mix marked")
+                    }
+                }
+                .fixedSize()
                 if !model.audioState.isRunning {
                     Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
                         .font(.callout)
@@ -255,10 +322,23 @@ struct InputMixerView: View {
                 // The less used options.
                 Menu {
                     Toggle("Show the outputs as strips", isOn: Bindable(model.mixerState).mixerShowsOutputs)
+                    Toggle("Show idle sources", isOn: $showsIdleSources)
+                        .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
+                    Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
+                    Button("Show all sources") { model.setAllMixesCollapsed(false) }
+                    Divider()
                     Button("Graph…") { model.showGraph() }
-                    Button("Rules for applications…") { model.showRules() }
+                    Button("Rules/Defaults…") { model.showRules() }
+                    Divider()
+                    // The mixes as REAPER tracks, and back.
+                    Menu("REAPER") {
+                        Button("Export as track template…") { model.exportReaperMixer(project: false) }
+                        Button("Export as project…") { model.exportReaperMixer(project: true) }
+                        Divider()
+                        Button("Import mixes from REAPER…") { model.importReaperMixer() }
+                    }
                     Divider()
                     Button("Audio processes…") { showsProcesses = true }
                 } label: {
@@ -267,53 +347,53 @@ struct InputMixerView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
+                .help("More: idle MasterChain devices, the graph, rules for applications, REAPER export and import, audio processes (diagnosis)")
             }
             GeometryReader { geo in
-            // All mixes side by side in their order, and the outputs. A mix pinned (its pin): docked
-            // on the left, the others scroll beside it.
-            HStack(alignment: .top, spacing: 10) {
-            if let docked = model.dockedMix {
-                MixerMixGroup(id: docked)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.bottom, 8)
-            }
-            // The room the strips are given (read from outside the scroll view: nothing in it
-            // feeds back into its size).
-            GeometryReader { room in
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
-                        MixerMixGroup(id: id)
+                // All mixes side by side in their order, and the outputs. A mix pinned (its pin): docked
+                // on the left, the others scroll beside it.
+                HStack(alignment: .top, spacing: 10) {
+                    if let docked = model.dockedMix {
+                        MixerMixGroup(id: docked)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.bottom, 8)
                     }
-                    if model.mixerState.mixerShowsOutputs {
-                        // Set apart from the mixes: more room and a double line, like a desk's
-                        // master section.
-                        HStack(spacing: 3) {
-                            ForEach(0..<2, id: \.self) { _ in
-                                Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
+                    // The room the strips are given (read from outside the scroll view: nothing in it
+                    // feeds back into its size).
+                    GeometryReader { room in
+                        ScrollView(.horizontal) {
+                            HStack(alignment: .top, spacing: 14) {
+                                ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
+                                    MixerMixGroup(id: id)
+                                }
+                                if model.mixerState.mixerShowsOutputs {
+                                    // Set apart from the mixes: more room and a double line, like a desk's
+                                    // master section.
+                                    HStack(spacing: 3) {
+                                        ForEach(0 ..< 2, id: \.self) { _ in
+                                            Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 2)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 24)
+                                    .frame(maxHeight: .infinity)
+                                    OutputsGroup()
+                                }
                             }
+                            .padding(.bottom, 8)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .measuresScrollContent($stripsSize)
+                            // Fewer strips than the room: centered.
+                            .frame(minWidth: room.size.width, minHeight: room.size.height, alignment: .top)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 24)
-                        .frame(maxHeight: .infinity)
-                        OutputsGroup()
+                        .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
                     }
                 }
-                .padding(.bottom, 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .measuresScrollContent($stripsSize)
-                // Fewer strips than the room: centered.
-                .frame(minWidth: room.size.width, minHeight: room.size.height, alignment: .top)
-            }
-            .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
-            }
-            }
-            // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
-            // unless changed with the handle above them), the effects above them the rest.
-            .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
-                                                                        share: model.mixerState.mixerFaderDragShare ?? model.mixerState.mixerFaderShare))
-            .environment(\.stripPanelHeight, geo.size.height - 28)
+                // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
+                // unless changed with the handle above them), the effects above them the rest.
+                .environment(\.stripTopHeight, RouterModel.mixerFaderHeight(panel: geo.size.height - 28,
+                                                                            share: model.mixerState.mixerFaderDragShare ?? model.mixerState.mixerFaderShare))
+                .environment(\.stripPanelHeight, geo.size.height - 28)
             }
         }
         .padding(embedded ? 8 : 14)
@@ -325,13 +405,13 @@ struct InputMixerView: View {
     }
 }
 
-extension InputMixerView {
+private extension InputMixerView {
     /// Asks for a MasterChain device's new name (empty: its default name).
-    fileprivate func rename(_ device: (uid: String, name: String)) {
+    func rename(_ device: (uid: String, name: String)) {
         askToRenameMasterChainDevice(device.uid, name: device.name, model: model)
     }
 
-    fileprivate func remove(_ device: (uid: String, name: String)) {
+    func remove(_ device: (uid: String, name: String)) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove “\(device.name)”?")
         alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
@@ -427,7 +507,8 @@ final class ClosureMenuItem: NSMenuItem {
         target = self
     }
 
-    required init(coder: NSCoder) {
+    @available(*, unavailable)
+    required init(coder _: NSCoder) {
         fatalError("not used")
     }
 

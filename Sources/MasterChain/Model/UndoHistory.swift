@@ -13,46 +13,7 @@ import MasterChainCore
 /// either; an effect that comes back keeps the state it had.
 @MainActor
 final class UndoHistory {
-    struct State: Equatable {
-        var device: String
-        var routes: [ChannelSource]
-        var pairVolumes: [PairVolume]
-        var pairEffects: [[EffectSlot]]
-        var chainBypassed: [Bool]
-        var chainAutoGain: [Bool]
-        var eqProfiles: [EQProfile]
-        var inputMixes: [InputMix]
-        var sourceChains: [SourceChain]
-        var sourceInputGains: [String: Double]
-        var newAppMixIDs: [UUID]
-
-        /// Without the plugins' own saved states.
-        var comparable: State {
-            var state = self
-            state.pairEffects = pairEffects.map { $0.map(Self.plain) }
-            state.sourceChains = sourceChains.map { chain in
-                var chain = chain
-                chain.effects = chain.effects.map(Self.plain)
-                return chain
-            }
-            return state
-        }
-
-        static func plain(_ slot: EffectSlot) -> EffectSlot { slot.withoutOwnState }
-
-        /// What changed from `old` to this (both `comparable`), for the notice.
-        func change(from old: State) -> String {
-            if pairEffects != old.pairEffects || sourceChains != old.sourceChains || chainBypassed != old.chainBypassed || chainAutoGain != old.chainAutoGain {
-                return String(localized: "Effects")
-            }
-            if eqProfiles != old.eqProfiles { return String(localized: "EQ") }
-            if inputMixes != old.inputMixes || newAppMixIDs != old.newAppMixIDs || sourceInputGains != old.sourceInputGains {
-                return String(localized: "Mixer")
-            }
-            if routes != old.routes { return String(localized: "Routing") }
-            return String(localized: "Volume")
-        }
-    }
+    typealias State = SetupSnapshot
 
     private weak var model: RouterModel?
     let manager = UndoManager()
@@ -69,6 +30,17 @@ final class UndoHistory {
     /// Changes less than this apart are one step.
     private static let stepPause: TimeInterval = 0.7
 
+    /// A step's name, for the notice.
+    static func name(of part: SetupSnapshot.Part) -> String {
+        switch part {
+        case .effects: String(localized: "Effects")
+        case .eq: String(localized: "EQ")
+        case .mixer: String(localized: "Mixer")
+        case .routing: String(localized: "Routing")
+        case .volume: String(localized: "Volume")
+        }
+    }
+
     init(model: RouterModel) {
         self.model = model
         manager.levelsOfUndo = 100
@@ -83,8 +55,13 @@ final class UndoHistory {
         }
     }
 
-    var canUndo: Bool { manager.canUndo || pendingStep.isPending }
-    var canRedo: Bool { manager.canRedo }
+    var canUndo: Bool {
+        manager.canUndo || pendingStep.isPending
+    }
+
+    var canRedo: Bool {
+        manager.canRedo
+    }
 
     func undo() {
         stepNow()
@@ -108,8 +85,14 @@ final class UndoHistory {
         if event.type == .keyDown {
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if event.charactersIgnoringModifiers?.lowercased() == "z", flags == .command || flags == [.command, .shift] {
-                if event.window?.firstResponder is NSText { return false }
-                if flags.contains(.shift) { redo() } else { undo() }
+                if event.window?.firstResponder is NSText {
+                    return false
+                }
+                if flags.contains(.shift) {
+                    redo()
+                } else {
+                    undo()
+                }
                 return true
             }
         }
@@ -133,7 +116,7 @@ final class UndoHistory {
         }
         guard now.comparable != baseline.comparable, Date() > quietUntil,
               Date().timeIntervalSince(lastUserAction) < Self.stepPause + 1.5 else { return }
-        register(from: baseline, to: now, name: now.comparable.change(from: baseline.comparable))
+        register(from: baseline, to: now, name: Self.name(of: now.comparable.changedPart(from: baseline.comparable)))
     }
 
     private func register(from old: State, to new: State, name: String) {
@@ -166,32 +149,56 @@ extension RouterModel {
     func restore(_ state: UndoHistory.State) {
         guard state.device == selectedUID else { return }
         var current: [UUID: EffectSlot] = [:]
-        for slot in pairEffects.flatMap({ $0 }) + sourceChains.flatMap(\.effects) { current[slot.id] = slot }
+        for slot in pairEffects.flatMap(\.self) + sourceChains.flatMap(\.effects) {
+            current[slot.id] = slot
+        }
         func keepingOwnState(_ slot: EffectSlot) -> EffectSlot {
             guard let now = current[slot.id] else { return slot }
             var slot = slot
-            if now.audioUnit != nil { slot.kind.audioUnitState = now.kind.audioUnitState }
+            if now.audioUnit != nil {
+                slot.kind.audioUnitState = now.kind.audioUnitState
+            }
             slot.jsfxData = now.jsfxData
             return slot
         }
         // The EQs' settings first: the chains refer to them.
-        if eqProfiles != state.eqProfiles { eqProfiles = state.eqProfiles }
-        if routes != state.routes { routes = state.routes }
-        if pairVolumes != state.pairVolumes { pairVolumes = state.pairVolumes }
-        if chainBypassed != state.chainBypassed { chainBypassed = state.chainBypassed }
-        if chainAutoGain != state.chainAutoGain { chainAutoGain = state.chainAutoGain }
+        if eqProfiles != state.eqProfiles {
+            eqProfiles = state.eqProfiles
+        }
+        if routes != state.routes {
+            routes = state.routes
+        }
+        if pairVolumes != state.pairVolumes {
+            pairVolumes = state.pairVolumes
+        }
+        if chainBypassed != state.chainBypassed {
+            chainBypassed = state.chainBypassed
+        }
+        if chainAutoGain != state.chainAutoGain {
+            chainAutoGain = state.chainAutoGain
+        }
         let effects = state.pairEffects.map { $0.map(keepingOwnState) }
-        if pairEffects != effects { pairEffects = effects }
-        if sourceInputGains != state.sourceInputGains { sourceInputGains = state.sourceInputGains }
+        if pairEffects != effects {
+            pairEffects = effects
+        }
+        if sourceInputGains != state.sourceInputGains {
+            sourceInputGains = state.sourceInputGains
+        }
         let chains = state.sourceChains.map { chain in
             var chain = chain
             chain.effects = chain.effects.map(keepingOwnState)
             return chain
         }
         changeMixes {
-            if sourceChains != chains { sourceChains = chains }
-            if inputMixes != state.inputMixes { inputMixes = state.inputMixes }
-            if mixerState.newAppMixIDs != state.newAppMixIDs { mixerState.newAppMixIDs = state.newAppMixIDs }
+            if sourceChains != chains {
+                sourceChains = chains
+            }
+            if inputMixes != state.inputMixes {
+                inputMixes = state.inputMixes
+            }
+            if mixerState.newAppMixIDs != state.newAppMixIDs {
+                mixerState.newAppMixIDs = state.newAppMixIDs
+            }
         }
     }
 }

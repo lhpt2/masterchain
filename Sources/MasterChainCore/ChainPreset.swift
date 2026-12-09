@@ -1,9 +1,9 @@
 import Foundation
 
-/// A saved effect chain (like REAPER's FX chains), self-contained so it can be loaded on any
-/// pair, device or Mac: EQ settings are stored in the file instead of referring to a profile.
+/// A saved effect chain, self-contained so it can be loaded on any pair, device or Mac: EQ
+/// settings are stored with it instead of referring to a profile. Chain files are REAPER FX
+/// chains (`Reaper.rfx(for:)`, `Reaper.chain(fromRfx:name:)`); scenes hold chains in this form.
 public struct ChainPreset: Codable, Equatable, Sendable {
-    public static let fileExtension = "msfxchain"
     public static let currentVersion = 1
 
     public var version: Int
@@ -27,7 +27,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         public var window: WindowState?
 
         public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
-                    window: WindowState? = nil) {
+                    window: WindowState? = nil)
+        {
             self.effect = effect
             self.bypassed = bypassed
             self.inputGain = inputGain
@@ -78,6 +79,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         case eq(EQProfile)
         case jsfx(path: String, sliders: [Int: Double])
         case audioUnit(AUComponent, state: Data?)
+        case clap(id: String, name: String, params: [Int: Double], state: Data?)
     }
 
     private enum CodingKeys: String, CodingKey { case version, name, slots, rack }
@@ -104,18 +106,21 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     /// `window` returns the state of an effect's open window (by slot ID) to store with it.
     public init(name: String, chain: [EffectSlot], profiles: [EQProfile],
                 window: (UUID) -> WindowState? = { _ in nil },
-                rack: RackWindowState? = nil) {
+                rack: RackWindowState? = nil)
+    {
         let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         self.init(name: name, slots: chain.compactMap { slot in
             let effect: Effect
             switch slot.kind {
-            case .eq(let id):
+            case let .eq(id):
                 guard let profile = byID[id] else { return nil }
                 effect = .eq(profile)
-            case .jsfx(let path, let sliders):
+            case let .jsfx(path, sliders):
                 effect = .jsfx(path: path, sliders: sliders)
-            case .audioUnit(let component, let state):
+            case let .audioUnit(component, state):
                 effect = .audioUnit(component, state: state)
+            case let .clap(id, name, params, state):
+                effect = .clap(id: id, name: name, params: params, state: state)
             }
             var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
                              window: window(slot.id))
@@ -129,42 +134,26 @@ public struct ChainPreset: Codable, Equatable, Sendable {
     /// its slot's ID.
     public func instantiate() -> (slots: [EffectSlot], newProfiles: [EQProfile]) {
         var newProfiles: [EQProfile] = []
-        let slots = self.slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
+        let slots = slots.prefix(EffectChain.maxSlotsPerPair).map { saved -> EffectSlot in
             let id = UUID()
             let kind: EffectKind
             switch saved.effect {
-            case .eq(let profile):
+            case let .eq(profile):
                 var copy = profile
                 copy.id = id
                 newProfiles.append(copy)
                 kind = .eq(profileID: id)
-            case .jsfx(let path, let sliders):
+            case let .jsfx(path, sliders):
                 kind = .jsfx(path: path, sliders: sliders)
-            case .audioUnit(let component, let state):
+            case let .audioUnit(component, state):
                 kind = .audioUnit(component, state: state)
+            case let .clap(id, name, params, state):
+                kind = .clap(id: id, name: name, params: params, state: state)
             }
             return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
                               inputGain: saved.inputGain, outputGain: saved.outputGain,
                               wet: min(max(saved.wet ?? 1, 0), 1))
         }
         return (slots, newProfiles)
-    }
-
-    public func encoded() throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
-    }
-
-    public static func decode(_ data: Data) throws -> ChainPreset {
-        try JSONDecoder().decode(ChainPreset.self, from: data)
-    }
-
-    /// A file name for a chain name: characters not allowed in file names are replaced.
-    public static func fileName(for name: String) -> String {
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            .map { "/:\\\\".contains($0) ? "-" : $0 }
-        let base = String(cleaned).isEmpty ? "Chain" : String(cleaned)
-        return base + "." + fileExtension
     }
 }

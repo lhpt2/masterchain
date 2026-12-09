@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainRust
 
 /// An input mix: running applications (captured on their own, taken out of the Mac's normal
 /// output) and inputs of the interface, mixed with their own levels. Each source has an
@@ -23,6 +24,26 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
     /// `RouteBit`.
     public var pairRoutes: [String: Int] = [:]
+    /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
+    public var intoMixes: [UUID] = []
+    /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
+    public var intoRoutes: [String: Int] = [:]
+
+    /// Its points into another mix (0: not into it).
+    public func routes(intoMix target: UUID) -> Int {
+        intoMixes.contains(target) ? intoRoutes[target.uuidString] ?? RouteBit.straight : 0
+    }
+
+    /// Sets its points into another mix (0: not into it any more).
+    public mutating func setRoutes(intoMix target: UUID, _ bits: Int) {
+        if bits == 0 {
+            intoMixes.removeAll { $0 == target }
+            intoRoutes[target.uuidString] = nil
+        } else {
+            if !intoMixes.contains(target) { intoMixes.append(target) }
+            intoRoutes[target.uuidString] = bits == RouteBit.straight ? nil : bits
+        }
+    }
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
     public enum RouteBit {
@@ -36,13 +57,14 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         public static let swapped = leftToRight | rightToLeft
     }
 
-    public static let volumeRange: ClosedRange<Double> = -60...12
+    public static let volumeRange: ClosedRange<Double> = -60 ... 12
     /// The most sources per mix and mixes (as the engine runs them).
     public static let maxSources = 32
     public static let maxMixes = 16
 
     public init(id: UUID = UUID(), name: String, sources: [MixSource] = [], volumeDB: Double = 0, muted: Bool = false,
-                solo: Bool = false, pan: Double = 0, outputPairs: [Int] = []) {
+                solo: Bool = false, pan: Double = 0, outputPairs: [Int] = [])
+    {
         self.id = id
         self.name = name
         self.sources = sources
@@ -61,7 +83,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Whether one of its sources is soloed (the mix then plays only those).
-    public var hasSoloedSource: Bool { sources.contains(where: \.solo) }
+    public var hasSoloedSource: Bool {
+        sources.contains(where: \.solo)
+    }
 
     /// Its gain among mixes where some are soloed (`soloAmongMixes`): silent unless it is one.
     public func gain(soloAmongMixes: Bool) -> Float {
@@ -75,7 +99,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Output pairs as the engine takes them: bit n for pair n.
     public var outputPairMask: UInt64 {
-        outputPairs.filter { (0..<64).contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
+        outputPairs.filter { (0 ..< 64).contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
     }
 
     /// Its points on a pair (0: it doesn't play there).
@@ -92,19 +116,21 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
             pairRoutes[String(pair)] = nil
             return
         }
-        if !outputPairs.contains(pair) { outputPairs = (outputPairs + [pair]).sorted() }
+        if !outputPairs.contains(pair) {
+            outputPairs = (outputPairs + [pair]).sorted()
+        }
         pairRoutes[String(pair)] = bits == RouteBit.straight ? nil : bits
     }
 
     /// The pairs where one of its points is set, as the engine takes them: bit n for pair n.
     public func routeMask(_ bit: Int) -> UInt64 {
-        outputPairs.filter { (0..<64).contains($0) && routes(onPair: $0) & bit != 0 }
+        outputPairs.filter { (0 ..< 64).contains($0) && routes(onPair: $0) & bit != 0 }
             .reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
     }
 
-    // Fields added later are optional when decoding.
+    /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -117,7 +143,15 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         try c.encode(solo, forKey: .solo)
         try c.encode(pan, forKey: .pan)
         try c.encode(outputPairs, forKey: .outputPairs)
-        if !pairRoutes.isEmpty { try c.encode(pairRoutes, forKey: .pairRoutes) }
+        if !pairRoutes.isEmpty {
+            try c.encode(pairRoutes, forKey: .pairRoutes)
+        }
+        if !intoMixes.isEmpty {
+            try c.encode(intoMixes, forKey: .intoMixes)
+        }
+        if !intoRoutes.isEmpty {
+            try c.encode(intoRoutes, forKey: .intoRoutes)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -129,6 +163,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
+        intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
         // Saved by 1.5.x before the single points: the pairs it played swapped on.
@@ -157,16 +193,18 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         /// What identifies the source across mixes (its effect chain is stored under it).
         public var key: String {
             switch self {
-            case .app(let bundleID, _): return "app:\(bundleID)"
-            case .input(let channel): return "input:\(channel)"
-            case .inputPair(let first): return "inputs:\(first)"
-            case .device(let uid, _): return "device:\(uid)"
-            case .others: return "others"
+            case let .app(bundleID, _): "app:\(bundleID)"
+            case let .input(channel): "input:\(channel)"
+            case let .inputPair(first): "inputs:\(first)"
+            case let .device(uid, _): "device:\(uid)"
+            case .others: "others"
             }
         }
 
         public var isStereo: Bool {
-            if case .input = self { return false }
+            if case .input = self {
+                return false
+            }
             return true
         }
     }
@@ -188,10 +226,11 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// moves them all.
     public var linkedGain: Bool
 
-    public static let gainRange: ClosedRange<Double> = -60...12
+    public static let gainRange: ClosedRange<Double> = -60 ... 12
 
     public init(id: UUID = UUID(), kind: Kind, gainDB: Double = 0, pan: Double = 0, muted: Bool = false,
-                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false) {
+                solo: Bool = false, chain: String? = nil, linkedGain: Bool = false)
+    {
         self.id = id
         self.kind = kind
         self.gainDB = gainDB
@@ -202,7 +241,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         self.linkedGain = linkedGain
     }
 
-    // Fields added later are optional when decoding.
+    /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
         case id, kind, gainDB, pan, muted, solo, chain, linkedGain
     }
@@ -225,23 +264,29 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The key of the effect chain it runs through (`SourceChain.key`).
-    public var chainKey: String { chain ?? kind.key }
+    public var chainKey: String {
+        chain ?? kind.key
+    }
 
     /// A new key for another chain of this source.
-    public static func newChainKey(for kind: Kind) -> String { "\(kind.key)#\(UUID().uuidString)" }
+    public static func newChainKey(for kind: Kind) -> String {
+        "\(kind.key)#\(UUID().uuidString)"
+    }
 
     /// Linear gains to the mix's left and right: the level, and the pan as a balance (the
     /// middle leaves both sides at the level, turning to one side lowers the other).
     public var channelGains: (left: Float, right: Float) {
         guard !muted else { return (0, 0) }
         let level = GraphicEQ.decibelsToGain(min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound))
-        let pan = Float(min(max(self.pan, -1), 1))
+        let pan = Float(min(max(pan, -1), 1))
         return (level * min(1, 1 - pan), level * min(1, 1 + pan))
     }
 
     /// The application's bundle ID, if this is one.
     public var bundleID: String? {
-        if case .app(let id, _) = kind { return id }
+        if case let .app(id, _) = kind {
+            return id
+        }
         return nil
     }
 }
@@ -321,27 +366,51 @@ public enum InputMixStorage {
     /// What all mixes capture on their own (each once, in order of first use): applications and
     /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
     public static func captures(_ mixes: [InputMix]) -> [String] {
-        var seen = Set<String>()
-        return sources(mixes).compactMap { source -> String? in
-            switch source.kind {
-            case .app, .device: return source.kind.key
-            case .input, .inputPair, .others: return nil
-            }
-        }
-        .filter { seen.insert($0).inserted }
+        MixerCore.call("captures", mixes: mixes) ?? []
     }
 
     /// The applications all mixes take (each once, in order of first use): the ones captured
     /// on their own.
     public static func capturedApps(_ mixes: [InputMix]) -> [String] {
-        var seen = Set<String>()
-        return sources(mixes).compactMap { if case .app(let id, _) = $0.kind { return id } else { return nil } }
-            .filter { seen.insert($0).inserted }
+        MixerCore.call("capturedApps", mixes: mixes) ?? []
     }
 
     /// Whether a process (its bundle ID) belongs to an application: the app itself or one of
     /// its helpers (bundle IDs below the app's, e.g. com.google.Chrome.helper).
     public static func process(_ processBundleID: String, belongsTo appBundleID: String) -> Bool {
         processBundleID == appBundleID || processBundleID.hasPrefix(appBundleID + ".")
+    }
+}
+
+public extension [InputMix] {
+    /// Whether `mix` playing into `target` would close a circle (`target` plays into `mix`,
+    /// directly or through others), or is the mix itself.
+    func wouldNest(_ mix: UUID, into target: UUID) -> Bool {
+        if mix == target { return true }
+        var seen: Set<UUID> = []
+        var stack = [target]
+        while let current = stack.popLast() {
+            guard seen.insert(current).inserted, let found = first(where: { $0.id == current }) else { continue }
+            if found.intoMixes.contains(mix) { return true }
+            stack += found.intoMixes
+        }
+        return false
+    }
+
+    /// The mixes' indices in the order they are worked out: a mix after every mix that plays
+    /// into it.
+    var nestingOrder: [Int] {
+        var order: [Int] = []
+        var placed: Set<Int> = []
+        func place(_ index: Int, _ depth: Int) {
+            guard !placed.contains(index), depth < count + 1 else { return }
+            let id = self[index].id
+            for (child, other) in enumerated() where other.intoMixes.contains(id) {
+                place(child, depth + 1)
+            }
+            if placed.insert(index).inserted { order.append(index) }
+        }
+        for index in indices { place(index, 0) }
+        return order
     }
 }

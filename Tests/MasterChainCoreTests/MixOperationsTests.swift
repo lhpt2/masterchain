@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class MixOperationsTests: XCTestCase {
     private let app = MixSource.Kind.app(bundleID: "com.example.player", name: "Player")

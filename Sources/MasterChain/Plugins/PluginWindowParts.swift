@@ -26,7 +26,7 @@ final class PluginWindowState: ObservableObject {
 struct PluginWindowAccessory: View {
     @ObservedObject var state: PluginWindowState
     /// The plugin's slot: its own "minimal title bar" switch (needs the model in the environment).
-    var slotID: UUID? = nil
+    var slotID: UUID?
     let onHide: () -> Void
 
     var body: some View {
@@ -66,33 +66,34 @@ struct PluginScaleToggle: View {
 
     var body: some View {
         #if AUDIO_UNITS
-        if case .audioUnit = model.locateSlot(slotID)?.slot.kind {
-            Menu {
-                Picker("Interface scaling", selection: Binding(get: { model.audioUnitScaling(slotID) },
-                                                               set: { model.setAudioUnitScaling($0, for: slotID) })) {
-                    ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-                if model.effectState.remoteAudioUnits.contains(slotID) {
+            if case .audioUnit = model.locateSlot(slotID)?.slot.kind {
+                Menu {
+                    Picker("Interface scaling", selection: Binding(get: { model.audioUnitScaling(slotID) },
+                                                                   set: { model.setAudioUnitScaling($0, for: slotID) }))
+                    {
+                        ForEach(AUScaling.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    if model.effectState.remoteAudioUnits.contains(slotID) {
+                        Divider()
+                        Text("Runs in a process of its own – shown at its own size (scaled, its buttons would miss).")
+                    }
                     Divider()
-                    Text("Runs in a process of its own – shown at its own size (scaled, its buttons would miss).")
+                    Button("Copy diagnostics") {
+                        // Every place the plugin's view is in (one shows it, the others are empty).
+                        let roots = AUWindowContentView.all.allObjects.filter { $0.window != nil }
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(roots.map { PluginDiagnostics.report(for: $0) }.joined(separator: "\n\n"), forType: .string)
+                    }
+                    .help("Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)")
+                } label: {
+                    Image(systemName: model.effectState.remoteAudioUnits.contains(slotID) ? "exclamationmark.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
                 }
-                Divider()
-                Button("Copy diagnostics") {
-                    // Every place the plugin's view is in (one shows it, the others are empty).
-                    let roots = AUWindowContentView.all.allObjects.filter { $0.window != nil }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(roots.map { PluginDiagnostics.report(for: $0) }.joined(separator: "\n\n"), forType: .string)
-                }
-                .help("Copies what happened with the plugin's interface (for finding out why it doesn't take clicks)")
-            } label: {
-                Image(systemName: model.effectState.remoteAudioUnits.contains(slotID) ? "exclamationmark.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("How the plugin's interface is scaled (for plugins that draw wrongly when scaled)")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("How the plugin's interface is scaled (for plugins that draw wrongly when scaled)")
-        }
         #endif
     }
 }
@@ -148,7 +149,9 @@ struct CollapsibleControls<Content: View>: View {
             }
             .buttonStyle(.plain)
             .help(collapsed ? Text("Show the controls") : Text("Fold the controls away – more room for the interface"))
-            if !collapsed { content }
+            if !collapsed {
+                content
+            }
         }
     }
 }
@@ -178,7 +181,8 @@ struct PluginMinimalTitleBarToggle: View {
 
     var body: some View {
         Toggle(isOn: Binding(get: { model.pluginMinimalTitleBar(slotID) },
-                             set: { model.setPluginMinimalTitleBar($0, for: slotID) })) {
+                             set: { model.setPluginMinimalTitleBar($0, for: slotID) }))
+        {
             Image(systemName: "menubar.rectangle")
         }
         .toggleStyle(.button)
@@ -215,7 +219,9 @@ enum RackPlacement: String, CaseIterable, Identifiable {
     /// Sits on the desktop behind all windows, on all Spaces, like a desktop widget.
     case desktop
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var label: LocalizedStringKey {
         switch self {
@@ -272,7 +278,8 @@ final class PluginWindowChrome {
     init(window: NSWindow, state: PluginWindowState, slotID: UUID, model: RouterModel,
          tint style: PairWindowTint.Style = .strong, showPlacementControls: Bool = true,
          onHidePlacementControls: @escaping () -> Void = {},
-         onPlacementChange: @escaping (RackPlacement) -> Void, onChange: @escaping () -> Void) {
+         onPlacementChange: @escaping (RackPlacement) -> Void, onChange: @escaping () -> Void)
+    {
         window.isReleasedWhenClosed = false
         // ⌘-drag moves the window (its content may reach under a minimal title bar).
         CommandDragMovesWindow.install(on: window)
@@ -297,8 +304,12 @@ final class PluginWindowChrome {
             guard let window else { return }
             bar.frame.size = bar.fittingSize
             let accessories = window.titlebarAccessoryViewControllers
-            for index in accessories.indices.reversed() { window.removeTitlebarAccessoryViewController(at: index) }
-            for item in accessories { window.addTitlebarAccessoryViewController(item) }
+            for index in accessories.indices.reversed() {
+                window.removeTitlebarAccessoryViewController(at: index)
+            }
+            for item in accessories {
+                window.addTitlebarAccessoryViewController(item)
+            }
             _ = accessory
         }
 
@@ -372,18 +383,31 @@ struct InterfaceHereButton: View {
         switch slot.kind {
         case .audioUnit:
             #if AUDIO_UNITS
-            return model.audioUnit(slot.id) != nil && !model.viewState.reduceGraphics && model.audioUnitInterfaceOwner(slot.id) != place
+                model.audioUnit(slot.id) != nil && !model.viewState.reduceGraphics && model.audioUnitInterfaceOwner(slot.id) != place
             #else
-            return false
+                false
+            #endif
+        case .clap:
+            #if CLAP
+                model.clapNode(slot.id)?.hasGUI == true && !model.viewState.reduceGraphics && model.clapGUIOwners[slot.id] != place
+            #else
+                false
             #endif
         default:
-            return false
+            false
         }
     }
 
     private func bringHere() {
         #if AUDIO_UNITS
-        if case .audioUnit = slot.kind { model.claimAudioUnitInterface(slot.id, place: place) }
+            if case .audioUnit = slot.kind {
+                model.claimAudioUnitInterface(slot.id, place: place)
+            }
+        #endif
+        #if CLAP
+            if case .clap = slot.kind {
+                model.claimCLAPInterface(slot.id, place: place)
+            }
         #endif
     }
 }

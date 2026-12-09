@@ -296,6 +296,26 @@ struct DefaultChainsView: View {
                 .help("The brickwall limiter a new output gets")
                 Spacer()
             }
+            HStack(spacing: 10) {
+                Text("New output in the menu bar").frame(width: 180, alignment: .leading)
+                Picker("Shows", selection: binding("menuShow", default: "both")) {
+                    Text("Pre and post").tag("both")
+                    Text("Pre").tag("pre")
+                    Text("Post").tag("post")
+                    Text("Nothing").tag("none")
+                }
+                .frame(width: 200)
+                .help("Which of a new output's chains the menu bar's effects show")
+                Picker("View", selection: binding("menuView", default: "")) {
+                    Text("As before").tag("")
+                    ForEach(MenuEffectsMode.allCases) { mode in
+                        Text(mode.label).tag(mode.rawValue)
+                    }
+                }
+                .frame(width: 200)
+                .help("How the menu bar's effects show a new output: compact, as a list, or one plugin at a time")
+                Spacer()
+            }
         }
         .help("A saved chain a mix gets when it is made, and an output (its chain and its post-fader chain) when it is there for the first time")
         .padding(8)
@@ -303,6 +323,15 @@ struct DefaultChainsView: View {
         .onAppear { chains = model.defaultChains }
         // A scene brought others.
         .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.defaultChains }
+    }
+
+    /// A stored choice ("" or the default: none stored).
+    private func binding(_ key: String, default value: String) -> Binding<String> {
+        Binding(get: { chains[key] ?? value }, set: { new in
+            let stored = new == value ? nil : new
+            chains[key] = stored
+            model.setDefaultChain(stored, for: key)
+        })
     }
 
     private func picker(_ key: String, title: LocalizedStringKey) -> some View {

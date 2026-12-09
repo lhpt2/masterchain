@@ -325,7 +325,9 @@ extension RouterModel {
 
     /// The saved chains new mixes and new outputs get (Rules): "mix", "pre" (an output's
     /// chain), "post" (its post-fader chain) → a saved chain's file name; "limit" → a new
-    /// output's brickwall limiter ceiling (dBFS).
+    /// output's brickwall limiter ceiling (dBFS); "menuView" → how the menu bar's effects show a
+    /// new output (a `MenuEffectsMode`), "menuShow" → which of its chains they show ("pre",
+    /// "post", "both", "none"; missing: both).
     var defaultChains: [String: String] {
         get { defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
@@ -351,7 +353,20 @@ extension RouterModel {
         }
         guard count > seen else { return }
         let limit = defaultChains["limit"].flatMap(Double.init)
+        let menuView = defaultChains["menuView"].flatMap(MenuEffectsMode.init(rawValue:))
+        let menuShow = defaultChains["menuShow"] ?? "both"
+        var hidden = Set((defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? "").split(separator: ",").map(String.init))
         for pair in seen ..< count {
+            if let menuView {
+                viewState.menuEffectsModes[String(pair)] = menuView.rawValue
+                viewState.menuEffectsModes[String(postChain(pair))] = menuView.rawValue
+            }
+            // Shown in the menu: its chain (pre), its post-fader chain, both or neither.
+            for (token, shown) in [(String(pair), menuShow == "pre" || menuShow == "both"),
+                                   ("p\(pair)", menuShow == "post" || menuShow == "both")]
+            {
+                if shown { hidden.remove(token) } else { hidden.insert(token) }
+            }
             if let limit {
                 updateVolume(for: pair) { $0.limitDB = limit }
             }
@@ -360,6 +375,7 @@ extension RouterModel {
                 loadChain(url, into: index, append: false)
             }
         }
+        defaults.set(hidden.sorted().joined(separator: ","), forKey: Keys.menuHiddenEffectPairs)
         defaults.set(count, forKey: Self.outputPairsSeenKey)
     }
 

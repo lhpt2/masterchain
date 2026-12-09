@@ -99,7 +99,23 @@ fn scenes_menu(app: &mut App, ui: &mut egui::Ui) {
         for s in app.model.scenes.clone() {
             if ui.button(&s).clicked() { app.model.current_scene = Some(s.clone()); ui.close(); }
         }
-        ui.menu_button("Load parts", |ui| { for s in app.model.scenes.clone() { let _ = ui.button(format!("{s}…")); } });
+        ui.menu_button("Load parts", |ui| {
+            for s in app.model.scenes.clone() {
+                ui.menu_button(s.clone(), |ui| {
+                    for part in ["Outputs", "Chains", "Mixer", "Capture", "Display", "Windows", "Overview", "Channel names", "Other settings"] {
+                        let mut on = !matches!(part, "Display" | "Windows" | "Other settings");
+                        ui.checkbox(&mut on, part);
+                    }
+                    ui.separator();
+                    let mut no_restart = false;
+                    ui.checkbox(&mut no_restart, "Without audio restart").on_hover_text("Leaves out what would set audio up anew: another capture, outputs on other interfaces, the other settings");
+                    if ui.button("Load").clicked() { app.model.current_scene = Some(s.clone()); ui.close(); }
+                });
+            }
+        });
+        ui.menu_button("Load without audio restart", |ui| {
+            for s in app.model.scenes.clone() { if ui.button(&s).clicked() { app.model.current_scene = Some(s.clone()); ui.close(); } }
+        });
         ui.menu_button("Delete", |ui| { for s in app.model.scenes.clone() { let _ = ui.button(s); } });
         ui.separator();
         ui.menu_button("At launch: last state", |ui| { let _ = ui.button("✓ Last state"); for s in app.model.scenes.clone() { let _ = ui.button(s); } });
@@ -200,7 +216,11 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.menu_button("\u{e1fe}", |ui| {
                 if ui.button("Settings…").clicked() { app.show(Window::Settings); ui.close(); }
-                if ui.button("Rules for applications…").clicked() { app.show_mixer(MixerTab::Rules); ui.close(); }
+                if ui.button("Rules/Defaults…").clicked() { app.show_mixer(MixerTab::Rules); ui.close(); }
+                ui.separator();
+                for (i, t) in ["Pre-fader chains", "Post-fader chains", "Both"].iter().enumerate() {
+                    if ui.radio(app.model.menu_chains == i as u8, *t).clicked() { app.model.menu_chains = i as u8; }
+                }
                 ui.separator();
                 let _ = ui.button("Undo");
                 let _ = ui.button("Redo");
@@ -216,14 +236,17 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
             if ui.small_button("\u{eb58}").on_hover_text("Audio graph: sources → mixes → outputs; drag to reroute").clicked() { app.show_mixer(MixerTab::Graph); }
             if ui.small_button("\u{e228}").on_hover_text("Input mixer: mixes of applications and inputs, each with its own effect chain").clicked() { app.show_mixer(MixerTab::Mixer); }
             if ui.small_button("\u{e434}").on_hover_text("Effects window").clicked() { app.show_effects(ChainKey::Pair(0), None); }
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Single, "\u{e464}").on_hover_text("One plugin");
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::List, "\u{e2f2}").on_hover_text("List");
-            ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Compact, "\u{e482}").on_hover_text("Compact");
+            if ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Single, "\u{e464}").on_hover_text("One plugin (for all outputs)").clicked() { app.model.menu_view_per_pair.clear(); }
+            if ui.selectable_value(&mut app.model.menu_effects, MenuEffects::List, "\u{e2f2}").on_hover_text("List (for all outputs)").clicked() { app.model.menu_view_per_pair.clear(); }
+            if ui.selectable_value(&mut app.model.menu_effects, MenuEffects::Compact, "\u{e482}").on_hover_text("Compact (for all outputs)").clicked() { app.model.menu_view_per_pair.clear(); }
         });
     });
     let pairs = if app.model.show_all_outputs { app.model.pair_count() } else { app.model.pair_count().min(3) };
-    for pair in 0..pairs {
-        let key = ChainKey::Pair(pair);
+    let keys: Vec<(usize, ChainKey)> = (0..pairs)
+        .flat_map(|p| match app.model.menu_chains { 0 => vec![(p, ChainKey::Pair(p))], 1 => vec![(p, ChainKey::PairPost(p))], _ => vec![(p, ChainKey::Pair(p)), (p, ChainKey::PairPost(p))] })
+        .collect();
+    for (pair, key) in keys {
+        let view = app.model.menu_view_per_pair.get(&pair).cloned().unwrap_or(app.model.menu_effects.clone());
         ui.horizontal(|ui| {
             let bypassed = *app.model.chain_bypassed.get(&key).unwrap_or(&false);
             if widgets::power(ui, !bypassed, if bypassed { "Effects of this pair are bypassed. Click to turn them on." } else { "Click to bypass all effects of this pair." }) {
@@ -231,9 +254,17 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
             }
             let names: Vec<String> = app.model.chain(key).iter().map(|s| s.name()).collect();
             let text = format!("{}   {}", app.model.pair_label(pair), if names.is_empty() { "No effects".into() } else { names.join(", ") });
+            let text = if matches!(key, ChainKey::PairPost(_)) { format!("{text}  (post)") } else { text };
             if ui.add(egui::Button::new(text).frame(false)).clicked() { app.show_effects(key, None); }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button(match view { MenuEffects::Single => "\u{e464}", MenuEffects::List => "\u{e2f2}", MenuEffects::Compact => "\u{e482}" }, |ui| {
+                    for (v, t) in [(MenuEffects::Compact, "Compact"), (MenuEffects::List, "List"), (MenuEffects::Single, "One plugin")] {
+                        if ui.selectable_label(view == v, t).clicked() { app.model.menu_view_per_pair.insert(pair, v); ui.close(); }
+                    }
+                }).response.on_hover_text("This output's view");
+            });
         });
-        if app.model.menu_effects == MenuEffects::List {
+        if view == MenuEffects::List {
             let slots: Vec<(u64, String, bool)> = app.model.chain(key).iter().map(|s| (s.id, s.name(), s.bypassed)).collect();
             for (i, (id, name, bypassed)) in slots.into_iter().enumerate() {
                 ui.horizontal(|ui| {

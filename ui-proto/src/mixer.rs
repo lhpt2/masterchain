@@ -335,16 +335,31 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
             // linked faders move together
             let linked: Vec<Id> = app.model.fader_links.iter().filter(|(_, ms)| ms.contains(&id)).flat_map(|(_, ms)| ms.clone()).collect();
             for mix in app.model.mixes.iter_mut().filter(|x| x.id == id || linked.contains(&x.id)) { mix.volume_db = vol; }
-            ui.label(RichText::new(widgets::db_text(vol, -60.0)).small());
+            let db_label = ui.label(RichText::new(widgets::db_text(vol, -60.0)).small()).on_hover_text("Right-click: MIDI learn");
+            midi_learn_menu(app, &db_label, format!("{} – volume", app.model.mix_name(id)));
             if show_loud { ui.label(RichText::new("-18 LUFS").small().color(secondary(ui))); }
         }
         ui.label(RichText::new("Outputs").small().strong().color(secondary(ui)));
         let on: Vec<usize> = app.model.mixes.iter().find(|m| m.id == id).map(|m| m.routes.keys().copied().collect()).unwrap_or_default();
         let title = if on.is_empty() { "No outputs".to_string() } else { on.iter().map(|p| app.model.pairs[*p].name.clone().unwrap_or(app.model.pair_label(*p))).collect::<Vec<_>>().join(", ") };
+        let into = app.model.mix_into.get(&id).cloned().unwrap_or_default();
+        let title = if into.is_empty() { title } else { format!("{title} · into {}", into.iter().map(|m| app.model.mix_name(*m)).collect::<Vec<_>>().join(", ")) };
         ui.menu_button(title, |ui| {
             for p in 0..app.model.pair_count() {
                 let mut playing = on.contains(&p);
                 if ui.checkbox(&mut playing, app.model.pair_title(p)).changed() { app.model.set_mix_routes(id, p, if playing { STRAIGHT } else { 0 }); }
+            }
+            ui.separator();
+            ui.label(RichText::new("Into mixes").small().strong()).on_hover_text("Like a bus: after its fader, before their chains");
+            let others: Vec<(Id, String)> = app.model.mixes.iter().filter(|m| m.id != id).map(|m| (m.id, app.model.mix_name(m.id))).collect();
+            for (other, name) in others {
+                let mut plays = into.contains(&other);
+                // no circles: a mix that plays into this one can't be chosen
+                let possible = !app.model.plays_into(other, id);
+                if ui.add_enabled(possible || plays, egui::Checkbox::new(&mut plays, name)).changed() {
+                    let list = app.model.mix_into.entry(id).or_default();
+                    if plays { list.push(other); } else { list.retain(|m| *m != other); }
+                }
             }
         }).response.on_hover_text("Output pairs the mix plays on – through their effect chains");
     });
@@ -673,6 +688,31 @@ fn rules(app: &mut App, ui: &mut egui::Ui) {
             });
         });
     });
+    ui.add_space(6.0);
+    ui.label(RichText::new("Defaults for new …").strong());
+    let chains: Vec<String> = app.model.saved_chains.clone();
+    let chain_pick = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut Option<String>| {
+        ui.horizontal(|ui| {
+            ui.add_sized([180.0, 20.0], egui::Label::new(label));
+            egui::ComboBox::from_id_salt(id).selected_text(value.clone().unwrap_or("No chain".into())).show_ui(ui, |ui| {
+                ui.selectable_value(value, None, "No chain");
+                for c in &chains { ui.selectable_value(value, Some(c.clone()), c); }
+            });
+        });
+    };
+    chain_pick(ui, "def-mix", "Mixes: their chain", &mut app.model.default_mix_chain);
+    chain_pick(ui, "def-out", "Outputs: their chain", &mut app.model.default_output_chain);
+    chain_pick(ui, "def-post", "Outputs: post-fader chain", &mut app.model.default_output_post_chain);
+    ui.horizontal(|ui| {
+        ui.add_sized([180.0, 20.0], egui::Label::new("Outputs: limiter"));
+        let lim = app.model.default_output_limit;
+        egui::ComboBox::from_id_salt("def-lim").selected_text(lim.map_or("Off".into(), |c| format!("{c:.1} dBFS"))).show_ui(ui, |ui| {
+            ui.selectable_value(&mut app.model.default_output_limit, None, "Off");
+            for c in [0.0f32, -0.3, -1.0, -3.0] { ui.selectable_value(&mut app.model.default_output_limit, Some(c), format!("{c:.1} dBFS")); }
+        });
+    });
+    ui.add_space(6.0);
+    ui.label(RichText::new("Rules for applications").strong());
     if app.model.rules.is_empty() { ui.label(RichText::new("No rules yet.").color(secondary(ui))); }
     let mixes: Vec<(Id, String)> = app.model.mixes.iter().map(|m| (m.id, app.model.mix_name(m.id))).collect();
     let mut remove = None;
@@ -705,5 +745,27 @@ fn rules(app: &mut App, ui: &mut egui::Ui) {
         }
         ui.separator();
         let _ = ui.button("Other application…");
+    });
+}
+
+/// MIDI learn on a control (its context menu): the next MIDI control moved is bound to it.
+fn midi_learn_menu(app: &mut App, response: &egui::Response, target: String) {
+    response.context_menu(|ui| {
+        let bound: Vec<String> = app.model.midi_learned.iter().filter(|(_, t)| *t == target).map(|(c, _)| c.clone()).collect();
+        if app.model.midi_learning.as_ref() == Some(&target) {
+            ui.label(RichText::new("Move a MIDI control…").italics());
+            if ui.button("Cancel").clicked() { app.model.midi_learning = None; ui.close(); }
+            // the prototype has no MIDI: pretend one arrived
+            if ui.button("(simulate: CC 1 ch 1)").clicked() {
+                app.model.midi_learned.push(("CC 1 ch 1".into(), target.clone()));
+                app.model.midi_learning = None;
+                ui.close();
+            }
+        } else if ui.button("MIDI learn").clicked() {
+            app.model.midi_learning = Some(target.clone());
+        }
+        for c in bound {
+            if ui.button(format!("Forget {c}")).clicked() { app.model.midi_learned.retain(|(x, t)| !(x == &c && t == &target)); ui.close(); }
+        }
     });
 }

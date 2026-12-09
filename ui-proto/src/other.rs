@@ -134,12 +134,43 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
                         });
                     }
                     ui.separator();
+                    ui.label(RichText::new("Combined interfaces").strong());
+                    ui.label(RichText::new("Clock priority: the first one there gives the clock").small().color(secondary(ui)));
+                    let mut swap = None;
+                    let count = m.interfaces.len();
+                    for (i, name) in m.interfaces.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(format!("{}. {name}", i + 1));
+                            if ui.add_enabled(i > 0, egui::Button::new("▲").small()).clicked() { swap = Some(i - 1); }
+                            if ui.add_enabled(i + 1 < count, egui::Button::new("▼").small()).clicked() { swap = Some(i); }
+                        });
+                    }
+                    if let Some(i) = swap { m.interfaces.swap(i, i + 1); }
+                    ui.horizontal(|ui| {
+                        ui.menu_button("Add an interface", |ui| { for d in m.devices.clone() { let _ = ui.button(d); } });
+                        egui::ComboBox::from_label("Then add").selected_text(["Nothing", "Its outputs", "Its inputs", "Both"][m.then_add as usize]).show_ui(ui, |ui| {
+                            for (i, t) in ["Nothing", "Its outputs", "Its inputs", "Both"].iter().enumerate() { ui.selectable_value(&mut m.then_add, i as u8, *t); }
+                        });
+                    });
+                    ui.separator();
+                    ui.label(RichText::new("Delay compensation").strong());
+                    ui.label(RichText::new("The interfaces marked Align are aligned to the slowest; extra delay per interface").small().color(secondary(ui)));
+                    let names = m.interfaces.clone();
+                    if m.delays.len() < names.len() { m.delays.resize(names.len(), (true, 0.0)); }
+                    for (i, name) in names.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut m.delays[i].0, "Align");
+                            ui.add_sized([180.0, 20.0], egui::Label::new(name));
+                            ui.add(egui::DragValue::new(&mut m.delays[i].1).range(0.0..=500.0).suffix(" ms").speed(0.1));
+                        });
+                    }
+                    ui.separator();
+                    ui.label(RichText::new("Operating safety").strong());
                     ui.checkbox(&mut m.safety_mute, "Mute outputs that go far too loud");
                     ui.add(egui::Slider::new(&mut m.safety_limit_db, 0.0..=12.0).text("Limit (dBFS)"));
-                    ui.separator();
-                    ui.label(RichText::new("Combined interfaces").strong());
-                    for (i, name) in m.interfaces.iter().enumerate() { ui.label(format!("{}. {name}", i + 1)); }
-                    ui.menu_button("Add an interface", |ui| { for d in m.devices.clone() { let _ = ui.button(d); } });
+                    ui.checkbox(&mut m.silence_while_starting, "Silence applications while audio starts");
+                    ui.checkbox(&mut m.own_output_volume, "Always use MasterChain's own output volume").on_hover_text("Off: an output's fader sets the interface's own level where it has one");
+                    ui.checkbox(&mut m.limit_after_post, "Limiter after the post-fader chain (last)");
                 }
                 2 => {
                     ui.checkbox(&mut m.color_by_pair, "Color by output pair");

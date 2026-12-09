@@ -14,6 +14,13 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
         crate::theme::glass(ui, 16.0, 10.0, |ui| heading(app, ui, key));
         ui.add_space(4.0);
     });
+    // whose chain it is: its fader, as in the mixer (output volume, mix volume, source gain)
+    egui::Panel::left("fx-owner").exact_size(84.0).show_separator_line(false).show(ui, |ui| {
+        crate::theme::glass(ui, 16.0, 8.0, |ui| {
+            let h = (ui.available_height() - 60.0).max(120.0);
+            ui.vertical_centered(|ui| owner_fader(app, ui, key, h));
+        });
+    });
     egui::Panel::left("fx-chain").exact_size(270.0).show_separator_line(false).show(ui, |ui| {
         crate::theme::glass(ui, 16.0, 10.0, |ui| {
             ui.set_min_height(ui.available_height() - 24.0);
@@ -346,4 +353,38 @@ fn browser(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
         open = false;
     }
     app.browser_open = open;
+}
+
+/// The fader of whose chain it is (left of the chain list), as in the mixer.
+fn owner_fader(app: &mut App, ui: &mut egui::Ui, key: ChainKey, height: f32) {
+    let red = Color32::from_rgb(220, 70, 60);
+    match key {
+        ChainKey::Pair(p) | ChainKey::PairPost(p) => {
+            let level = app.model.pairs[p].level;
+            let mut db = if level <= 0.0 { -60.0 } else { (20.0 * level.log10()).max(-60.0) };
+            if widgets::fader(ui, &mut db, -60.0, 0.0, red, height, "Volume of the outputs").changed() {
+                app.model.pairs[p].level = if db <= -60.0 { 0.0 } else { 10f32.powf(db / 20.0) };
+            }
+            let pair = &mut app.model.pairs[p];
+            if widgets::letter_button(ui, "M", pair.muted, Color32::from_rgb(230, 120, 60), "Mute") { pair.muted = !pair.muted; }
+            ui.toggle_value(&mut pair.mono, "Mono");
+            ui.label(RichText::new(widgets::db_text(db, -60.0)).small());
+        }
+        ChainKey::Mix(id) | ChainKey::MixPost(id) => {
+            if let Some(m) = app.model.mix_mut(id) {
+                let mut db = m.volume_db;
+                widgets::fader(ui, &mut db, -60.0, 12.0, red, height, "Volume of the mix");
+                m.volume_db = db;
+                if widgets::letter_button(ui, "M", m.muted, Color32::from_rgb(230, 120, 60), "Mute") { m.muted = !m.muted; }
+                if widgets::letter_button(ui, "S", m.solo, Color32::from_rgb(230, 210, 60), "Solo") { m.solo = !m.solo; }
+                ui.label(RichText::new(widgets::db_text(db, -60.0)).small());
+            }
+        }
+        ChainKey::Source(id) => {
+            let mut gain = *app.model.source_input_gain.get(&id).unwrap_or(&0.0);
+            widgets::fader(ui, &mut gain, -60.0, 12.0, red, height, "The source's input gain");
+            app.model.source_input_gain.insert(id, gain);
+            ui.label(RichText::new(widgets::db_text(gain, -60.0)).small());
+        }
+    }
 }

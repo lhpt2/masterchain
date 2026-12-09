@@ -201,6 +201,26 @@ pub struct Model {
     /// Mute groups and fader links: name and the mixes in it.
     pub mute_groups: Vec<(String, Vec<Id>)>,
     pub fader_links: Vec<(String, Vec<Id>)>,
+    /// Nested mixes: a mix plays into these mixes (after its fader, before their chains).
+    pub mix_into: BTreeMap<Id, Vec<Id>>,
+    /// Defaults (Rules/Defaults): saved chains new mixes and outputs get, and a new output's limiter.
+    pub default_mix_chain: Option<String>,
+    pub default_output_chain: Option<String>,
+    pub default_output_post_chain: Option<String>,
+    pub default_output_limit: Option<f32>,
+    /// Delay compensation: per interface, aligned or not, and its extra delay in ms.
+    pub delays: Vec<(bool, f32)>,
+    /// Combined interfaces: what is added when an interface is added (0 nothing, 1 outputs, 2 inputs, 3 both).
+    pub then_add: u8,
+    pub own_output_volume: bool,
+    pub silence_while_starting: bool,
+    pub limit_after_post: bool,
+    /// MIDI learn: control → what it moves.
+    pub midi_learned: Vec<(String, String)>,
+    pub midi_learning: Option<String>,
+    /// The menu's effects: a view per output (else the common one), and which chains (0 pre, 1 post, 2 both).
+    pub menu_view_per_pair: BTreeMap<usize, MenuEffects>,
+    pub menu_chains: u8,
     pub safety_mute: bool,
     pub safety_limit_db: f32,
     pub realtime: bool,
@@ -264,6 +284,20 @@ impl Model {
             scene_crossfade: 0.0,
             mute_groups: Vec::new(),
             fader_links: Vec::new(),
+            mix_into: BTreeMap::new(),
+            default_mix_chain: None,
+            default_output_chain: None,
+            default_output_post_chain: None,
+            default_output_limit: None,
+            delays: vec![(true, 0.0); 4],
+            then_add: 0,
+            own_output_volume: true,
+            silence_while_starting: true,
+            limit_after_post: false,
+            midi_learned: vec![("CC 7 ch 1".into(), "Mix 1 – volume".into())],
+            midi_learning: None,
+            menu_view_per_pair: BTreeMap::new(),
+            menu_chains: 0,
             fader_share: 0.6,
             safety_mute: true,
             safety_limit_db: 6.0,
@@ -419,6 +453,18 @@ impl Model {
             let id = self.id();
             self.mixes.push(Mix { id, name: String::new(), sources: vec![], volume_db: 0.0, pan: 0.0, muted: false, solo: false, routes: BTreeMap::new(), color: None });
         }
+    }
+    /// Whether `from` plays (directly or through others) into `to`.
+    pub fn plays_into(&self, from: Id, to: Id) -> bool {
+        let mut todo = vec![from];
+        let mut seen = Vec::new();
+        while let Some(m) = todo.pop() {
+            if m == to { return true; }
+            if seen.contains(&m) { continue; }
+            seen.push(m);
+            todo.extend(self.mix_into.get(&m).cloned().unwrap_or_default());
+        }
+        false
     }
     pub fn remove_mix(&mut self, id: Id) {
         if self.mixes.len() > 1 {

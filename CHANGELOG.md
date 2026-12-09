@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Linux: Backup… (in the bar) packs settings, scenes, chains, presets and the JSFX and CLAP effects they use (Linux builds) into one `.tar.xz` in the Mac's layout, and restores one – the Mac's too (its scenes, chains, presets and JSFX). The Mac leaves a Linux backup's CLAP builds out when restoring.
+
 - Mixer: mixes fold – the chevron in a mix's strip (or its context menu) hides its sources' strips, only the mix's own shows; the … menu folds or unfolds all. Kept with the mixer's layout.
 
 ## 4.0 – 2026-12-09

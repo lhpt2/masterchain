@@ -294,8 +294,13 @@ enum Backup {
 
         // CLAP effects into the user's CLAP folder (installed ones stay)
         let clapFolder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Audio/Plug-Ins/CLAP", isDirectory: true)
+        // (only a Mac's: a Linux backup's are Linux builds)
         let claps = staging.appendingPathComponent("Plugins/CLAP", isDirectory: true)
-        for bundle in (try? fm.contentsOfDirectory(at: claps, includingPropertiesForKeys: nil)) ?? [] {
+        let macCLAPs = manifest.target == .macOS ? (try? fm.contentsOfDirectory(at: claps, includingPropertiesForKeys: nil)) ?? [] : []
+        if manifest.target == .linux, !manifest.clap.isEmpty {
+            notes.append(String(localized: "Its CLAP effects are Linux builds: install their Mac builds here."))
+        }
+        for bundle in macCLAPs {
             let target = clapFolder.appendingPathComponent(bundle.lastPathComponent)
             if fm.fileExists(atPath: target.path) {
                 continue

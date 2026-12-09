@@ -98,6 +98,8 @@ pub struct App {
     revision: u64,
     meters: Vec<f32>,
     scene_name: String,
+    /// The backup file to write or read (Backup… menu).
+    backup_path: String,
     chain_names: Vec<String>,
     /// Local edits to send to the service.
     edited: bool,
@@ -260,6 +262,7 @@ impl App {
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
+            backup_path: dirs::home_dir().unwrap_or_default().join("MasterChain.tar.xz").to_string_lossy().into(),
             preset_banks: HashMap::new(),
             applied_preset: HashMap::new(),
             preset_save_name: String::new(),

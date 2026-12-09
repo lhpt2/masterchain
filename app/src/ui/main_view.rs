@@ -85,6 +85,7 @@ impl App {
                     ui.close();
                 }
             });
+            self.backup_menu(ui);
             ui.separator();
             self.outputs_menu(ui);
             if ui.button("Rules").on_hover_text("Which applications play on which output").clicked() {
@@ -108,6 +109,35 @@ impl App {
                 if ui.button("Quit").on_hover_text("Stop MasterChain completely (closing the window keeps it running)").clicked() {
                     let _ = self.client.request("quit");
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+    }
+
+    /// Backup: everything in one file (settings, scenes, chains, presets, the JSFX and CLAP
+    /// effects they use), and putting one in place.
+    pub(super) fn backup_menu(&mut self, ui: &mut egui::Ui) {
+        form_menu(ui, "Backup…", |ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.backup_path).hint_text("File (.tar.xz)").desired_width(260.0));
+            let path = std::path::PathBuf::from(self.backup_path.trim());
+            ui.horizontal(|ui| {
+                if ui.button("Back up everything").on_hover_text("Settings, scenes, chains, presets and the JSFX and CLAP effects they use").clicked() {
+                    self.error = Some(match crate::backup::create(&path, &self.folders) {
+                        Ok(m) if m.missing.is_empty() => format!("Backed up to {}.", path.display()),
+                        Ok(m) => format!("Backed up to {}. Not in it: {}", path.display(), m.missing.join("; ")),
+                        Err(e) => format!("The backup failed: {e}"),
+                    });
+                    ui.close();
+                }
+                if ui.add_enabled(path.exists(), egui::Button::new("Restore…")).on_hover_text("Puts the backup in place (yours is kept beside it) and restarts").clicked() {
+                    match crate::backup::restore(&path, &self.folders) {
+                        Ok((_, notes)) => {
+                            self.command("restart");
+                            self.error = Some(format!("Restored. {}", notes.join(" ")));
+                        }
+                        Err(e) => self.error = Some(format!("The restore failed: {e}")),
+                    }
+                    ui.close();
                 }
             });
         });

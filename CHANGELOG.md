@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Routing matrix: the output routing shows the mixes as targets too (\"Into mixes\"): a mix into other mixes, loops left out.
+
 - Rules: a default brickwall limiter for new outputs (next to their default chains; saved in scenes with them).
 
 - Routing matrix: a matrix for the mute groups and one for the fader links (groups down, mixes across; add, rename, delete groups there).

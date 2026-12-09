@@ -88,6 +88,14 @@ struct RoutingMatrixView: View {
                                 .fixedSize()
                                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
                         }
+                        if model.inputMixes.count > 1 {
+                            Text("Into mixes").font(.subheadline.weight(.semibold)).padding(.top, 4)
+                            Text("A mix (down) plays into other mixes (across), after its fader and post-fader chain. A mix can't play into itself or into one that plays into it.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            MixNestMatrix()
+                                .fixedSize()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["nest"] = $0 }
+                        }
                         Divider()
                         Text("Mute groups").font(.headline)
                         Text("Mixes in a mute group get its mute button in their strips: it mutes them all.")
@@ -301,6 +309,71 @@ struct InputMatrix: View {
         .buttonStyle(.plain)
         .disabled(blocked)
         .opacity(blocked ? 0.4 : 1)
+    }
+}
+
+/// Nested mixes: the mixes down, the mixes they can play into across.
+struct MixNestMatrix: View {
+    @Environment(RouterModel.self) private var model
+
+    private let cell: CGFloat = 24
+    private let labelWidth: CGFloat = 170
+    private let columnWidth: CGFloat = 70
+
+    var body: some View {
+        let mixes = model.inputMixes
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: labelWidth, height: 1)
+                ForEach(mixes.indices, id: \.self) { index in
+                    HStack(spacing: 3) {
+                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
+                            Circle().fill(color).frame(width: 7, height: 7)
+                        }
+                        Text(model.mixName(index)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    }
+                    .frame(width: columnWidth)
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(mixes.indices, id: \.self) { row in
+                let mix = mixes[row]
+                HStack(spacing: 0) {
+                    Text(model.mixName(row)).font(.callout).lineLimit(1).truncationMode(.middle)
+                        .frame(width: labelWidth, alignment: .leading)
+                    ForEach(mixes.indices, id: \.self) { column in
+                        let target = mixes[column]
+                        let on = mix.intoMixes.contains(target.id)
+                        let blocked = row == column || (!on && mixes.wouldNest(mix.id, into: target.id))
+                        Button {
+                            model.updateMix(mix.id) { mix in
+                                if on { mix.intoMixes.removeAll { $0 == target.id } } else { mix.intoMixes.append(target.id) }
+                            }
+                        } label: {
+                            ZStack {
+                                Rectangle().fill(Color.secondary.opacity(0.07))
+                                if row != column {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(on ? (model.pairColor(RouterModel.mixChainBase + column) ?? Color.accentColor) : Color.clear)
+                                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
+                                        .frame(width: cell - 10, height: cell - 10)
+                                }
+                            }
+                            .frame(width: columnWidth, height: cell)
+                            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(blocked)
+                        .opacity(blocked && row != column ? 0.4 : 1)
+                        .help(row == column ? Text("")
+                            : on ? Text("\(model.mixName(row)) plays into \(model.mixName(column)) – click: not any more")
+                            : blocked ? Text("\(model.mixName(column)) already plays into \(model.mixName(row)): that would be a loop")
+                            : Text("\(model.mixName(row)) into \(model.mixName(column))"))
+                    }
+                }
+            }
+        }
     }
 }
 

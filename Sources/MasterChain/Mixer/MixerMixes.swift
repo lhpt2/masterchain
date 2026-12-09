@@ -171,6 +171,14 @@ struct MixStrip: View {
         .contextMenu {
             Button("Rename…") { renameMix() }
             Divider()
+            Button("Effects…") { model.openMixChain(mix.id) }
+            #if !MINIMAL
+                Button("Single view…") { model.showMixRack(mix.id) }
+            #endif
+            if let post = model.mixPostChain(of: mix.id) {
+                Button("Post-fader effects…") { model.showEffectsEditor(pair: post) }
+            }
+            Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }
                 .disabled(position == 0)

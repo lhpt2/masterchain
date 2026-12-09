@@ -171,7 +171,15 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
-        .contextMenu { RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair)) }
+        .contextMenu {
+            Button("Effects…") { model.showEffectsEditor(pair: pair) }
+            #if !MINIMAL
+                Button("Single view…") { model.showRack(pair: pair) }
+            #endif
+            Button("Post-fader effects…") { model.showEffectsEditor(pair: model.postChain(pair)) }
+            Divider()
+            RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair))
+        }
     }
 }
 

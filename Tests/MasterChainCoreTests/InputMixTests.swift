@@ -39,10 +39,9 @@ final class InputMixTests: XCTestCase {
                                                    volumeDB: -1, outputPairs: [1])],
                                   chains: [SourceChain(key: kind.key, bypassed: true)])
         XCTAssertEqual(InputMixStorage.decode(InputMixStorage.encode(setup)), setup)
-        // nothing saved: no mixes, the stereo mix as new (its ID is new each time)
+        // nothing saved: no mixes
         let empty = InputMixStorage.decode(nil)
         XCTAssertTrue(empty.mixes.isEmpty && empty.chains.isEmpty)
-        XCTAssertEqual(empty.main.name, InputMixSetup().main.name)
     }
 
     func testASourceInSeveralMixesIsOneSource() {

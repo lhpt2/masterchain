@@ -352,7 +352,7 @@ extension RouterModel {
         measureLatencies()
         applyOutputDelays()
         applyOutputGains()
-        applyOutputDefaultChains()
+        applyNewOutputDefaultChains()
         checkSystemOutput()
         checkInputAccess()
     }

@@ -277,40 +277,39 @@ extension RouterModel {
         return "default:\(bundleID)#\(pid)"
     }
 
-    /// Per output pair, the saved chain its pre-fader chain ("pre:<pair>") or post-fader chain
-    /// ("post:<pair>") gets while it is empty (Rules).
-    var outputDefaultChains: [String: String] {
+    /// The saved chains new mixes and new outputs get (Rules): "mix", "pre" (an output's
+    /// chain), "post" (its post-fader chain) → a saved chain's file name.
+    var defaultChains: [String: String] {
         get { defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
     }
 
-    /// An output's default chain: its own, else the one for all other outputs ("*").
-    func outputDefaultChain(pair: Int, post: Bool) -> String? {
-        let side = post ? "post:" : "pre:"
-        return outputDefaultChains[side + String(pair)] ?? outputDefaultChains[side + "*"]
+    func setDefaultChain(_ chain: String?, for key: String) {
+        var chains = defaultChains
+        chains[key] = chain
+        defaultChains = chains
     }
 
-    /// `pair` nil: the default for all outputs without one of their own.
-    func setOutputDefaultChain(_ chain: String?, pair: Int?, post: Bool) {
-        var chains = outputDefaultChains
-        chains[(post ? "post:" : "pre:") + (pair.map(String.init) ?? "*")] = chain
-        outputDefaultChains = chains
-        applyOutputDefaultChains()
-    }
+    /// Output pairs seen so far (outputs from this one on are new: they get the default chains).
+    private static let outputPairsSeenKey = "outputPairsSeen"
 
-
-    /// The outputs' default chains into their chains that are empty (when chosen, and each time
-    /// audio starts).
-    func applyOutputDefaultChains() {
-        for pair in 0 ..< pairCount {
-            for post in [false, true] {
-                guard let name = outputDefaultChain(pair: pair, post: post), let url = chainFile(named: name) else { continue }
-                let index = post ? postChain(pair) : pair
-                if chain(for: index).isEmpty {
-                    loadChain(url, into: index, append: false)
-                }
+    /// Outputs that are there for the first time get the default chains for new outputs (once;
+    /// at the first launch with this, the outputs there are count as seen).
+    func applyNewOutputDefaultChains() {
+        let count = pairCount
+        guard count > 0 else { return }
+        guard let seen = defaults.object(forKey: Self.outputPairsSeenKey) as? Int else {
+            defaults.set(count, forKey: Self.outputPairsSeenKey)
+            return
+        }
+        guard count > seen else { return }
+        for pair in seen ..< count {
+            for (key, index) in [("pre", pair), ("post", postChain(pair))] {
+                guard let name = defaultChains[key], let url = chainFile(named: name), chain(for: index).isEmpty else { continue }
+                loadChain(url, into: index, append: false)
             }
         }
+        defaults.set(count, forKey: Self.outputPairsSeenKey)
     }
 
     /// Applications that started playing (in no mix, without a rule) go to every mix chosen for
@@ -362,6 +361,13 @@ extension RouterModel {
         // No name of its own: "Mix n" by its place in the mixer.
         let mix = InputMix(name: "")
         inputMixes.append(mix)
+        // The default chain for new mixes (Rules), once its chain is there.
+        if let name = defaultChains["mix"], let url = chainFile(named: name) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let index = mixChain(of: mix.id), chain(for: index).isEmpty else { return }
+                loadChain(url, into: index, append: false)
+            }
+        }
         return mix.id
     }
 

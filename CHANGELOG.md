@@ -11,8 +11,8 @@ version uses too.
 
 ## Unreleased
 
-- Outputs' default chains: a rule for all other outputs (also ones added later), and kept in
-  scenes (saved with the mixer, loaded with it).
+- Rules: default chains – a saved chain a new mix gets when it is made, and a new output (its
+  chain and its post-fader chain) when it is there for the first time; kept in scenes.
 - Settings: "Rules" in the sidebar – the rules for applications and the outputs' default chains,
   as in the mixer window's Rules tab.
 - Nested mixes: a mix plays into other mixes like a bus (its outputs menu, "Into mixes") – after
@@ -20,8 +20,6 @@ version uses too.
   this one can't be chosen).
 - Meters go on over their fader's top (same curve), up to their own top; the outputs' faders are
   scaled up to +1 dB for that (their level still stops at 0 dB).
-- Rules: a default chain per output, pre-fader and post-fader – a saved chain the output's chain
-  gets while it is empty (when chosen, and each time audio starts).
 - Meters in the channel strips (mixer, effects window) on their fader's dB scale: a level sits at
   the fader's mark for that value.
 - Mixer (… menu): "Show idle sources" – off, applications in a mix that play nothing are hidden

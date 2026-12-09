@@ -157,7 +157,7 @@ struct AppRulesView: View {
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
-            OutputDefaultChainsView()
+            DefaultChainsView()
             if model.appRules.isEmpty {
                 Text("No rules yet.")
                     .foregroundStyle(.secondary)
@@ -263,60 +263,43 @@ private struct AppRuleRow: View {
     }
 }
 
-/// Per output: the saved chains its pre-fader and post-fader chain get while they are empty.
+/// The saved chains a new mix and a new output (its chain and its post-fader chain) get.
 @MainActor
-struct OutputDefaultChainsView: View {
+struct DefaultChainsView: View {
     @Environment(RouterModel.self) private var model
     /// Mirrors the stored choices (not observed).
     @State private var chains: [String: String] = [:]
-    @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 4) {
-                // The rule for every output without one of its own (also outputs added later).
-                HStack(spacing: 10) {
-                    Text("All other outputs")
-                        .fontWeight(.semibold)
-                        .frame(width: 180, alignment: .leading)
-                    picker(pair: nil, post: false)
-                    picker(pair: nil, post: true)
-                    Spacer()
-                }
-                Divider()
-                ForEach(0 ..< model.pairCount, id: \.self) { pair in
-                    HStack(spacing: 10) {
-                        Text(model.numberedPairLabel(pair))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .frame(width: 180, alignment: .leading)
-                        picker(pair: pair, post: false)
-                        picker(pair: pair, post: true)
-                        Spacer()
-                    }
-                }
-            }
-            .padding(.top, 4)
-        } label: {
-            Label("Default chains of the outputs", systemImage: "hifispeaker.2")
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Default chains", systemImage: "square.stack.3d.up")
                 .fontWeight(.semibold)
+            HStack(spacing: 10) {
+                Text("New mix").frame(width: 180, alignment: .leading)
+                picker("mix", title: "Chain")
+                Spacer()
+            }
+            HStack(spacing: 10) {
+                Text("New output").frame(width: 180, alignment: .leading)
+                picker("pre", title: "Pre")
+                picker("post", title: "Post")
+                Spacer()
+            }
         }
-        .help("A saved chain an output's pre-fader or post-fader chain gets while it is empty (when chosen, and each time audio starts)")
+        .help("A saved chain a mix gets when it is made, and an output (its chain and its post-fader chain) when it is there for the first time")
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
-        .onAppear { chains = model.outputDefaultChains }
+        .onAppear { chains = model.defaultChains }
         // A scene brought others.
-        .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.outputDefaultChains }
+        .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.defaultChains }
     }
 
-    /// `pair` nil: all other outputs.
-    private func picker(pair: Int?, post: Bool) -> some View {
-        let key = (post ? "post:" : "pre:") + (pair.map(String.init) ?? "*")
-        return Picker(post ? "Post" : "Pre", selection: Binding(get: { chains[key] ?? "" }, set: { chain in
+    private func picker(_ key: String, title: LocalizedStringKey) -> some View {
+        Picker(title, selection: Binding(get: { chains[key] ?? "" }, set: { chain in
             chains[key] = chain.isEmpty ? nil : chain
-            model.setOutputDefaultChain(chain.isEmpty ? nil : chain, pair: pair, post: post)
+            model.setDefaultChain(chain.isEmpty ? nil : chain, for: key)
         })) {
-            Text(pair == nil ? "None" : "As all others").tag("")
+            Text("None").tag("")
             ForEach(model.savedChains(), id: \.url) { chain in
                 Text(chain.name).tag(chain.url.lastPathComponent)
             }

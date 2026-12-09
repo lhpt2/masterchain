@@ -30,6 +30,9 @@
 > takes the number of `rust-foundation` with a last place of its own (e.g. 1.6.1 on
 > `feature-firefox-tabs`).
 
+
+How the code is laid out (threads, modules, where audio comes in and goes out): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); every file by module: [docs/CODE_MAP.md](docs/CODE_MAP.md).
+
 ## What it does (`rust-foundation`, 1.5 and later)
 
 1. **Output matrix** – the mixes and the stereo mix (the stereo sum), routed onto the outputs of

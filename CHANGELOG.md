@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Faders: the scale goes up to the top of faders reaching above +12 dB (a source's input gain, up to +24): marks at +18 and +24.
+
 - Fixed: in the effects window the meters next to the fader didn't line up with its dB scale (aligned at the top instead of the bottom as in the mixer).
 
 - Fixed: applying changed combined interfaces let the applications play past MasterChain for a moment – they are silenced from before the device is made anew (with “Silence applications while audio starts”). The silence now really holds: its tap is read by a private aggregate device (Core Audio mutes only while a tap is read).

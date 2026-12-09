@@ -11,9 +11,16 @@ version uses too.
 
 ## Unreleased
 
+## 4.0 – 2026-12-09
+
 - Code only for files of earlier versions removed: the converter `masterchain-convert` (and `make convert`), renaming the old scene folders, taking over channel names given by number, the converter's note for an older settings.cson (another format is now just named).
 
+## 3.15 – 2026-12-09
+
 - Scenes can crossfade (Settings → Scenes → Crossfade): levels move to the scene's, chains and routing switch under a short dip of the outputs. A fader touched during the fade stops it.
+
+## 3.14 – 2026-12-09
+
 - Code: what undo keeps (`SetupSnapshot`: the setup, which part changed, without the plugins' own states) is in MasterChainCore, with tests.
 - Code: the meters' fall (20 dB/s) is a service of its own in MasterChainCore (`FallingMeters`), with tests.
 - Code: EQ profiles (`RouterModel_EQ`) and the settings as a scene (`RouterModel_SettingsScene`) in files of their own.
@@ -26,6 +33,9 @@ version uses too.
 - Code: `RouterModel_Mixer` split: the mixes' routing, order, new applications and defaults (`RouterModel_MixRouting`), gain stages (`RouterModel_GainStages`).
 - Code: application rules (`AppRule`: which are left out, which mix an application joins) are in MasterChainCore, with tests.
 - Code: mute groups and fader links (`MixerGroup`) are in MasterChainCore, with tests.
+
+## 3.13 – 2026-12-09
+
 - Code: the combined interfaces' data and rules (channels, clock order, UID moves) are in MasterChainCore, with tests; Core Audio and storage stay in the app.
 - Code: when to switch to the fallback interface and back, and when to retry a failed start, is decided in MasterChainCore (`Failover`), with tests.
 - Code: the delay compensation's arithmetic (latest output as reference, interfaces aligned) is in MasterChainCore (`DelayMath`), with tests.
@@ -33,6 +43,9 @@ version uses too.
 - Audio waiting for Core Audio to settle before it starts shows as starting (phase `waiting`).
 - Code: start, stop and restart set `AudioPhase` directly; `isRunning`/`isStarting` only read it.
 - Code: where audio is (stopped, starting, running, restarting) is one state, `AudioPhase`, logged on each change; the behavior is the same.
+
+## 3.12 – 2026-12-09
+
 - Code: the model builds no panels or alerts any more: folders, applications, JSFX files, confirmations, names and scene parts are asked through `Dialogs`.
 - Code: file panels and choices go through `Dialogs` (scenes, REAPER, preset libraries so far) instead of being built in the model.
 - Code: how a scene's mixer merges with Recall Safe mixes and input gains, and scenes without Audio Unit states, are in MasterChainCore, with tests.
@@ -47,6 +60,8 @@ version uses too.
 
 - Code: the faders with their meters (output, mix, source), the outputs' mute/mono/limiter row and the mixes' and sources' pan and mute/solo rows are one component each (`Mixer/StripControls.swift`), shared by the mixer's strips and the effects window (which so gets the mute groups' buttons and the sources' fader link too); the matrices share one cell and column title; an interface's channels are appended in one place; `outputPair(ofChain:)`; the defaults' pickers share one binding.
 
+## 3.11 – 2026-12-09
+
 - Effects window: a source's fader is the mixer's again – its level in the mix (with its meters) – and its input gain (knob, Ø) is the chain's fixed first entry.
 
 - Fixed: in the effects window the meters next to the fader didn't line up with its dB scale (aligned at the top instead of the bottom as in the mixer).
@@ -59,6 +74,8 @@ version uses too.
 
 - Combined interfaces: when an interface is added, its outputs, inputs or both can be put at the end of MasterChain's channels right away (“Then add”; default: nothing).
 
+## 3.10 – 2026-12-09
+
 - Settings: Rules/Defaults shown as in the mixer window (no longer squeezed into a form).
 
 - Mixer window: named after the tab it shows (Mixer, Matrix, Effects, Graph, Rules).
@@ -66,6 +83,8 @@ version uses too.
 - Mixer: the context menus of mixes and outputs have “Effects…”, “Single view…” and “Post-fader effects…” (each in a window of its own), like the sources'.
 
 - Mixer window: an Effects tab between Matrix and Graph with the effects editor. It shows the mix touched last in the mixer; a strip's effects button switches to it with that chain. “Effects…” in a strip's context menu still opens the effects window of its own. Its “+” and “Replace…” open the effects window with the plugin browser.
+
+## 3.9 – 2026-12-09
 
 - Settings, the menu bar's setup menu, the mixer's … menu and the overview: “Rules/Defaults” (found by “defaults” in the settings too).
 
@@ -88,6 +107,9 @@ version uses too.
 - Nested mixes: a mix plays into other mixes like a bus (its outputs menu, "Into mixes") – after
   its fader, before their chains; on outputs too, or only there. No circles (a mix that plays into
   this one can't be chosen).
+
+## 3.8 – 2026-12-09
+
 - Meters go on over their fader's top (same curve), up to their own top; the outputs' faders are
   scaled up to +1 dB for that (their level still stops at 0 dB).
 - Meters in the channel strips (mixer, effects window) on their fader's dB scale: a level sits at
@@ -105,6 +127,9 @@ version uses too.
   up anew.
 - A/B with JSFX plugins: takes the plugin as it is (what was changed in its own interface, and
   its `@serialize` data – e.g. ReEQ's bands), not only the sliders last saved in the slot.
+
+## 3.7 – 2026-12-08
+
 - Menu effects: each output chooses its own view (compact, list, one plugin) in its row; the
   choice above sets it for all. Kept in scenes with the display part.
 - Scenes with the display part keep the menu's effects view in full: the effect shown per
@@ -118,6 +143,9 @@ version uses too.
 - Combined interfaces: with none of them there, all MasterChain outputs play on the stand-in
   interface (the fallback chosen in Settings → Audio, else the system output) in turn – output
   1 on its channel 1, 2 on 2, …, then again from its first channel, added up.
+
+## 3.6 – 2026-12-08
+
 - Brickwall limiter per output (optional): "Lim" next to "Mono" in the mixer chooses its
   ceiling (0 to -12 dBFS); after the volume and before the post-fader chain (Settings → Audio →
   Operating safety: after it, last), no sample goes over it.
@@ -136,6 +164,9 @@ version uses too.
 - Post-fader effects per output: a chain after the volume (a meter, say), opened with "Post"
   under the output's fader; where the interface sets the level itself, it hears that level.
   Shown at the bottom of the menu's effects.
+
+## 3.5 – 2026-12-08
+
 - Delay compensation: "Align" per interface (and per output, with delays per output) chooses
   which are aligned to the slowest; those left out keep their delay.
 - Combined interfaces: a clock priority list (Settings → Audio) – the first interface of it that

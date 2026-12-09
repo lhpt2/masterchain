@@ -45,15 +45,14 @@
   timers; where the settings are stored is declared next to their state classes now, their
   reading at launch (`RouterModel.init`) could follow.
 
-- **Refactor order (from the code analysis)** – done: setting keys with a CI check, typed
-  `NewItemDefaults`. Next, one step per commit:
-  1. A typed settings store instead of the ≈216 scattered `UserDefaults` reads and writes.
-  2. Split `RouterModel` (25 extension files, ≈7300 lines) into services: scenes,
-     persistence, windows, combined interfaces.
-  3. Tests for the model logic (scenes, routing, defaults).
-  4. One state machine for audio start and restart instead of ≈25 `asyncAfter` calls.
-  5. Alerts (`NSAlert.runModal`, 28 places) out of the model into the views.
-  6. Split the largest files (`StereoRouter`, `RouterModel_Mixer`, `RouterModel_Plugins`).
+- **Refactor (from the code analysis)** – done: setting keys with a CI check; typed
+  `NewItemDefaults`; all settings through `Stored.defaults`; dialogs out of the model
+  (`Dialogs`); `AudioPhase` for start/stop/restart; UI-free logic in MasterChainCore with tests
+  (scene parts and mixer merge, `DelayMath`, `Failover`, `InterfaceCombination`, `MixerGroup`,
+  `AppRule`); `RouterModel_Mixer`, `RouterModel_Plugins` and `StereoRouter` split. Left:
+  1. `RouterModel` as services of their own (objects, not extensions): scenes, windows,
+     combined interfaces – each with what it owns.
+  2. `StereoRouter`'s setting up and stopping (private state shared between them).
 
 ## Input mixer (macOS)
 

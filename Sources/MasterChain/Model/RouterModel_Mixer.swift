@@ -284,26 +284,31 @@ extension RouterModel {
         set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
     }
 
+    /// An output's default chain: its own, else the one for all other outputs ("*").
     func outputDefaultChain(pair: Int, post: Bool) -> String? {
-        outputDefaultChains[(post ? "post:" : "pre:") + String(pair)]
+        let side = post ? "post:" : "pre:"
+        return outputDefaultChains[side + String(pair)] ?? outputDefaultChains[side + "*"]
     }
 
-    func setOutputDefaultChain(_ chain: String?, pair: Int, post: Bool) {
+    /// `pair` nil: the default for all outputs without one of their own.
+    func setOutputDefaultChain(_ chain: String?, pair: Int?, post: Bool) {
         var chains = outputDefaultChains
-        chains[(post ? "post:" : "pre:") + String(pair)] = chain
+        chains[(post ? "post:" : "pre:") + (pair.map(String.init) ?? "*")] = chain
         outputDefaultChains = chains
         applyOutputDefaultChains()
     }
 
+
     /// The outputs' default chains into their chains that are empty (when chosen, and each time
     /// audio starts).
     func applyOutputDefaultChains() {
-        for (key, name) in outputDefaultChains {
-            let parts = key.split(separator: ":")
-            guard parts.count == 2, let pair = Int(parts[1]), pair < pairCount, let url = chainFile(named: name) else { continue }
-            let index = parts[0] == "post" ? postChain(pair) : pair
-            if chain(for: index).isEmpty {
-                loadChain(url, into: index, append: false)
+        for pair in 0 ..< pairCount {
+            for post in [false, true] {
+                guard let name = outputDefaultChain(pair: pair, post: post), let url = chainFile(named: name) else { continue }
+                let index = post ? postChain(pair) : pair
+                if chain(for: index).isEmpty {
+                    loadChain(url, into: index, append: false)
+                }
             }
         }
     }

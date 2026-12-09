@@ -238,6 +238,7 @@ extension RouterModel {
         mixer.newApplicationsTo = mixerState.newAppMixIDs
         mixer.dockedMix = mixerState.dockedMixID?.uuidString ?? ""
         mixer.invertedSources = invertedSources.filter { keys.contains($0) }.sorted()
+        mixer.outputDefaultChains = outputDefaultChains
         return mixer
     }
 
@@ -289,6 +290,12 @@ extension RouterModel {
         }
         if let inverted = mixer.invertedSources {
             invertedSources = invertedSources.subtracting(keys).union(inverted)
+        }
+        // The outputs' default chains (the Rules), filled in where an output's chain is empty.
+        if let chains = mixer.outputDefaultChains {
+            outputDefaultChains = chains
+            mixerState.outputDefaultChainsVersion += 1
+            DispatchQueue.main.async { [weak self] in self?.applyOutputDefaultChains() }
         }
         return slots
     }

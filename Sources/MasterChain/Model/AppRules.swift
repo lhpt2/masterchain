@@ -274,6 +274,16 @@ struct OutputDefaultChainsView: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 4) {
+                // The rule for every output without one of its own (also outputs added later).
+                HStack(spacing: 10) {
+                    Text("All other outputs")
+                        .fontWeight(.semibold)
+                        .frame(width: 180, alignment: .leading)
+                    picker(pair: nil, post: false)
+                    picker(pair: nil, post: true)
+                    Spacer()
+                }
+                Divider()
                 ForEach(0 ..< model.pairCount, id: \.self) { pair in
                     HStack(spacing: 10) {
                         Text(model.numberedPairLabel(pair))
@@ -295,15 +305,18 @@ struct OutputDefaultChainsView: View {
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
         .onAppear { chains = model.outputDefaultChains }
+        // A scene brought others.
+        .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.outputDefaultChains }
     }
 
-    private func picker(pair: Int, post: Bool) -> some View {
-        let key = (post ? "post:" : "pre:") + String(pair)
+    /// `pair` nil: all other outputs.
+    private func picker(pair: Int?, post: Bool) -> some View {
+        let key = (post ? "post:" : "pre:") + (pair.map(String.init) ?? "*")
         return Picker(post ? "Post" : "Pre", selection: Binding(get: { chains[key] ?? "" }, set: { chain in
             chains[key] = chain.isEmpty ? nil : chain
             model.setOutputDefaultChain(chain.isEmpty ? nil : chain, pair: pair, post: post)
         })) {
-            Text("None").tag("")
+            Text(pair == nil ? "None" : "As all others").tag("")
             ForEach(model.savedChains(), id: \.url) { chain in
                 Text(chain.name).tag(chain.url.lastPathComponent)
             }

@@ -291,6 +291,9 @@ final class MixerState {
     /// The input matrix marks the sources in no mix (for a while, after "Show unassigned sources").
     var highlightsUnassigned = false
 
+    /// Counts changes of the outputs' default chains from elsewhere (a scene), so the Rules redraw.
+    var outputDefaultChainsVersion = 0
+
     /// Counts Recall Safe changes (so the strips that show it redraw).
     var recallSafeVersion = 0
 

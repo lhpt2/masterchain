@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Outputs' default chains: a rule for all other outputs (also ones added later), and kept in
+  scenes (saved with the mixer, loaded with it).
 - Settings: "Rules" in the sidebar – the rules for applications and the outputs' default chains,
   as in the mixer window's Rules tab.
 - Nested mixes: a mix plays into other mixes like a bus (its outputs menu, "Into mixes") – after

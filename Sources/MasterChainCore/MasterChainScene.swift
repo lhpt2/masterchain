@@ -153,6 +153,9 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var dockedMix: String?
         /// The sources played with their polarity inverted, by chain key (missing: as they are).
         public var invertedSources: [String]?
+        /// The outputs' default chains ("pre:<pair>", "post:<pair>", "pre:*" for all other
+        /// outputs …: a saved chain's file name; missing: as they are).
+        public var outputDefaultChains: [String: String]?
 
         public init(mixes: [InputMix], chains: [SourceChainPreset], inputGains: [String: Double] = [:]) {
             self.inputGains = inputGains

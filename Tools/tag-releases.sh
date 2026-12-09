@@ -2,11 +2,11 @@
 # Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
 # From 1.9 on, a release is a branch release/<version> with a commit that sets the version
 # (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
-# Tags that exist already are left as they are (delete one with `git tag -d NAME` and
-# `git push origin :refs/tags/NAME` to set it anew).
+# Tags that exist on the right commit are left as they are; a tag on another commit is
+# deleted (locally and on origin) and set anew on the commit listed here.
 set -euo pipefail
 
-git fetch origin
+git fetch --tags origin
 
 tags=(
   "v1.0.1-jsfx-graphics 4775262 MasterChain 1.0.1 (Graphics)"
@@ -65,7 +65,15 @@ names=()
 for entry in "${tags[@]}"; do
   read -r name commit message <<<"$entry"
   if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
-    echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    if [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
+      echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    else
+      old=$(git rev-parse --short "$name^{commit}")
+      git tag -d "$name" >/dev/null
+      git push -q origin ":refs/tags/$name" || true
+      git tag -a "$name" "$commit" -m "$message"
+      echo "moved:   $name $old -> $commit"
+    fi
   else
     git tag -a "$name" "$commit" -m "$message"
     echo "tagged:  $name -> $commit"

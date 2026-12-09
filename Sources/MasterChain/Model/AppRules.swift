@@ -121,42 +121,12 @@ extension RouterModel {
 @MainActor
 struct AppRulesView: View {
     @Environment(RouterModel.self) private var model
-    /// The chain for all other applications (mirrors `model.newAppChain`, which isn't observed).
-    @State private var otherAppsChain = ""
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule go to the mixes chosen for them below.")
+            Text("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays – with a saved chain, if you like. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. Applications without a rule are handled as set under “Defaults for new …”.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // The rule for all others: always there.
-            HStack(spacing: 10) {
-                Image(systemName: "tray.and.arrow.down.fill")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                Text("All other applications")
-                    .fontWeight(.semibold)
-                    .frame(width: 180, alignment: .leading)
-                NewAppMixesMenu(prefix: String(localized: "Into"))
-                    .frame(width: 240, alignment: .leading)
-                Picker("", selection: Binding(get: { otherAppsChain }, set: { chain in
-                    otherAppsChain = chain
-                    model.newAppChain = chain.isEmpty ? nil : chain
-                })) {
-                    Text("Its own chain").tag("")
-                    ForEach(model.savedChains(), id: \.url) { chain in
-                        Text(chain.name).tag(chain.url.lastPathComponent)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 160)
-                .help("A saved chain each of these applications gets in its mixes (when its chain is still empty)")
-                .onAppear { otherAppsChain = model.newAppChain ?? "" }
-                Spacer()
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
             DefaultChainsView()
             if model.appRules.isEmpty {
                 Text("No rules yet.")
@@ -269,16 +239,45 @@ struct DefaultChainsView: View {
     @Environment(RouterModel.self) private var model
     /// Mirrors the stored choices (not observed).
     @State private var chains: [String: String] = [:]
+    /// The chain for applications without a rule (mirrors `model.newAppChain`, not observed).
+    @State private var otherAppsChain = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Default chains", systemImage: "square.stack.3d.up")
+            Label("Defaults for new …", systemImage: "square.stack.3d.up")
                 .fontWeight(.semibold)
+            // Applications without a rule of their own (the same as the matrix's “New
+            // applications” row and the audio settings).
+            HStack(spacing: 10) {
+                Text("New applications").frame(width: 180, alignment: .leading)
+                NewAppMixesMenu(prefix: String(localized: "Into"))
+                    .frame(width: 200, alignment: .leading)
+                Picker("Chain", selection: Binding(get: { otherAppsChain }, set: { chain in
+                    otherAppsChain = chain
+                    model.newAppChain = chain.isEmpty ? nil : chain
+                })) {
+                    Text("Its own chain").tag("")
+                    ForEach(model.savedChains(), id: \.url) { chain in
+                        Text(chain.name).tag(chain.url.lastPathComponent)
+                    }
+                }
+                .frame(width: 200)
+                .help("A saved chain each of these applications gets in its mixes (when its chain is still empty)")
+                Spacer()
+            }
+            HStack(spacing: 10) {
+                Color.clear.frame(width: 180, height: 1)
+                StereoMixCapturePicker(title: Text("Captured from"))
+                    .frame(width: 410)
+                Spacer()
+            }
+            Divider()
             HStack(spacing: 10) {
                 Text("New mix").frame(width: 180, alignment: .leading)
                 picker("mix", title: "Chain")
                 Spacer()
             }
+            Divider()
             HStack(spacing: 10) {
                 Text("New output").frame(width: 180, alignment: .leading)
                 picker("pre", title: "Pre")
@@ -320,7 +319,10 @@ struct DefaultChainsView: View {
         .help("A saved chain a mix gets when it is made, and an output (its chain and its post-fader chain) when it is there for the first time")
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
-        .onAppear { chains = model.defaultChains }
+        .onAppear {
+            chains = model.defaultChains
+            otherAppsChain = model.newAppChain ?? ""
+        }
         // A scene brought others.
         .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.defaultChains }
     }

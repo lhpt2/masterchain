@@ -4,52 +4,27 @@ import MasterChainCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A rule for an application: what MasterChain does with it on its own.
-struct AppRule: Codable, Equatable, Identifiable {
-    enum Action: Codable, Equatable, Hashable {
-        /// Never processed: left out of the stereo mix, it plays as without MasterChain.
-        case exclude
-        /// Into this mix (an input mix, or the stereo mix with settings of its own) once it plays.
-        case mix(UUID)
-    }
-
-    var id = UUID()
-    var bundleID: String
-    var name: String
-    var action: Action
-    /// A saved chain (its file name in the chains folder) the application gets in the mix –
-    /// when its chain is still empty.
-    var chain: String?
-    var enabled = true
-}
-
 extension RouterModel {
     /// The rules' applications left out of the stereo mix (the enabled "exclude" rules).
     var excludedByRules: Set<String> {
-        Set(appRules.filter { $0.enabled && $0.action == .exclude }.map(\.bundleID))
+        appRules.excluded
     }
 
     /// Main thread, every few seconds and when applications start: an application a "mix" rule
     /// names that plays now (and isn't in a mix) goes into its mix, with the rule's chain – once
     /// per launch of it, so taking it out by hand sticks until it starts again.
     func applyAppRules() {
-        let rules = appRules.filter { rule in
-            guard rule.enabled, case .mix = rule.action else { return false }
-            return true
-        }
+        let rules = appRules.filter { $0.mix != nil }
         guard !rules.isEmpty else { return }
         let processes = CA.audioProcesses()
         for rule in rules {
-            guard case let .mix(ruleMix) = rule.action,
-                  let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
+            guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
                   !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty else { continue }
             let launch = "\(rule.bundleID)#\(app.processIdentifier)"
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)
             let key = "app:\(rule.bundleID)"
-            let mixID = ruleMix
-            guard !inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }),
-                  inputMixes.contains(where: { $0.id == mixID }) else { continue }
+            guard let mixID = rule.mixToJoin(in: inputMixes) else { continue }
             Log.model.note("rule – %@ into a mix", rule.bundleID)
             addSource(.app(bundleID: rule.bundleID, name: app.localizedName ?? rule.name), to: mixID)
             // Its chain, if it has none yet.

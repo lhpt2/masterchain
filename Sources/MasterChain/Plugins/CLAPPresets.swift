@@ -135,6 +135,7 @@
         /// Applies a preset: its state loaded into the running effect, then its values (they count
         /// over the state, as in the scenes); the slot keeps both.
         func applyCLAPPreset(file url: URL, slot slotID: UUID) {
+            effectState.lastPresetNames[slotID] = url.deletingPathExtension().lastPathComponent
             guard let node = clapNode(slotID) else { return }
             guard let preset = CLAPPresets.load(url) else {
                 audioState.errorMessage = String(localized: "The preset could not be loaded.")
@@ -154,7 +155,8 @@
         func saveCLAPPreset(slot slotID: UUID) {
             guard let node = clapNode(slotID), let name = Self.askForName(title: String(localized: "Save preset"),
                                                                           message: String(localized: "Saves the current settings of “\(node.name)”."),
-                                                                          defaultName: "") else { return }
+                                                                          defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
+            effectState.lastPresetNames[slotID] = name
             let url = CLAPPresets.url(named: name, forPlugin: node.pluginID)
             if FileManager.default.fileExists(atPath: url.path),
                !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))

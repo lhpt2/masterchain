@@ -67,7 +67,7 @@ extension RouterModel {
         captureJSFXStates()
         guard let name = Self.askForName(title: String(localized: "Save effect chain"),
                                          message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
-                                         defaultName: chainSummary(for: pair)) else { return }
+                                         defaultName: loadedChains[String(pair)]?.name ?? chainSummary(for: pair)) else { return }
         let url = chainLibrary.url(forName: name)
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?"))

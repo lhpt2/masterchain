@@ -181,6 +181,8 @@ final class EffectState {
     }
 
     var loadedChains: [String: RouterModel.LoadedChain] = [:]
+    /// The preset last loaded or saved per effect (slot ID, or EQ profile ID): the name a save offers.
+    var lastPresetNames: [UUID: String] = [:]
     /// Saved chain (file name) each pair loads at launch, per device UID and pair. Saved.
     var startupChains: [String: String] = [:] {
         didSet { Stored.defaults.set(startupChains, forKey: Keys.startupChains) }

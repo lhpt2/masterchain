@@ -26,6 +26,7 @@ extension RouterModel {
     #if JSFX
 
         func applyJSFXPreset(_ preset: JSFXPreset, slot slotID: UUID, in pair: Int) {
+            effectState.lastPresetNames[slotID] = preset.name
             guard let node = effectState.effectNodes[slotID] as? JSFXNode,
                   let slot = chain(for: pair).first(where: { $0.id == slotID }),
                   case let .jsfx(path, _) = slot.kind else { return }
@@ -61,7 +62,8 @@ extension RouterModel {
                   case let .jsfx(_, values) = current.kind,
                   let name = Self.askForName(title: String(localized: "Save preset"),
                                              message: String(localized: "Saves the current settings of “\(node.info.name)”."),
-                                             defaultName: "") else { return }
+                                             defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
+            effectState.lastPresetNames[slotID] = name
             if JSFXPresets.userPresets(forPlugin: node.path).contains(where: { $0.name == name }),
                !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
             {
@@ -116,6 +118,7 @@ extension RouterModel {
 
     /// Sets an EQ profile's bands, Qs and preamp from a preset (its name stays).
     func applyEQPreset(_ preset: JSFXPreset, to profileID: UUID) {
+        effectState.lastPresetNames[profileID] = preset.name
         updateEQProfile(profileID) { EQPresetSliders.apply(preset.sliders, to: &$0) }
     }
 
@@ -123,7 +126,8 @@ extension RouterModel {
     func saveEQPreset(from profileID: UUID) {
         guard let profile = eqProfile(profileID), let name = Self.askForName(title: String(localized: "Save preset"),
                                                                              message: String(localized: "Saves the current settings of the 10-band EQ."),
-                                                                             defaultName: "") else { return }
+                                                                             defaultName: effectState.lastPresetNames[profileID] ?? "") else { return }
+        effectState.lastPresetNames[profileID] = name
         if JSFXPresets.userPresets(forPlugin: JSFXPresets.eqPluginPath).contains(where: { $0.name == name }),
            !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
         {

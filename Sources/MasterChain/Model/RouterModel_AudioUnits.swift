@@ -371,6 +371,7 @@ extension RouterModel {
 
         func applyAudioUnitPreset(_ preset: AUAudioUnitPreset, slot slotID: UUID) {
             guard let node = effectState.effectNodes[slotID] as? AUNode else { return }
+            effectState.lastPresetNames[slotID] = preset.name
             node.unit.currentPreset = preset
             node.notifyParametersChanged()
             captureAudioUnitStates()
@@ -380,6 +381,7 @@ extension RouterModel {
     #if AUDIO_UNITS
 
         func applyAudioUnitPreset(file url: URL, slot slotID: UUID) {
+            effectState.lastPresetNames[slotID] = url.deletingPathExtension().lastPathComponent
             guard let node = effectState.effectNodes[slotID] as? AUNode,
                   let data = try? Data(contentsOf: url),
                   let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
@@ -399,7 +401,8 @@ extension RouterModel {
         func saveAudioUnitPreset(slot slotID: UUID) {
             guard let node = effectState.effectNodes[slotID] as? AUNode, let state = node.unit.fullState, let name = Self.askForName(title: String(localized: "Save preset"),
                                                                                                                                      message: String(localized: "Saves the current settings of “\(node.component.name)”."),
-                                                                                                                                     defaultName: "") else { return }
+                                                                                                                                     defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
+            effectState.lastPresetNames[slotID] = name
             let folder = auPresetFolder(node.component)
             let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + ".aupreset")
             if FileManager.default.fileExists(atPath: url.path),

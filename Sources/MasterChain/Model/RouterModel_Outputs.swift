@@ -301,7 +301,7 @@ extension RouterModel {
         }
         guard selectedDevice != nil else {
             audioState.errorMessage = String(localized: "Please select an output device.")
-            audioState.isStarting = false
+            audioState.phase = audioState.phase.setupEnded(running: audioState.isRunning)
             catchUpOnDeviceList()
             return
         }
@@ -319,7 +319,7 @@ extension RouterModel {
         pendingStart = nil
         guard let device = selectedDevice else { return }
         audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
-        audioState.isStarting = true
+        audioState.phase = audioState.phase.settingUp
         let uid = device.uid
         // Set up off the main thread (Core Audio can take its time): the menu bar stays
         // responsive meanwhile and shows that audio is starting.
@@ -334,7 +334,6 @@ extension RouterModel {
 
     /// The router is done setting up (`error` nil: audio runs).
     private func started(_ error: Error?) {
-        audioState.isStarting = false
         defer { catchUpOnDeviceList() }
         // Running (its tap has the applications), or not trying again: they may play.
         let retries = selectedDevice != nil && defaults.bool(forKey: Keys.running) && audioState.startRetries < 3
@@ -342,15 +341,15 @@ extension RouterModel {
             StartSilencer.release()
         }
         if let error {
-            audioState.isRunning = false
+            audioState.phase = .stopped
             audioState.errorMessage = error.localizedDescription
             retryFailedStart()
             return
         }
         audioState.startRetries = 0
         audioState.capturing = captureKey
+        audioState.phase = .running
         pushEffects() // filters depend on the device's sample rate
-        audioState.isRunning = true
         defaults.set(true, forKey: Keys.running)
         measureLatencies()
         applyOutputDelays()
@@ -378,10 +377,9 @@ extension RouterModel {
         restartLater.cancel()
         pendingStart?.cancel()
         pendingStart = nil
-        audioState.isStarting = false
         router.stop()
         StartSilencer.release()
-        audioState.isRunning = false
+        audioState.phase = .stopped
         defaults.set(false, forKey: Keys.running)
     }
 
@@ -647,7 +645,7 @@ extension RouterModel {
         // Interface unplugged → stop cleanly; plugged back in → resume automatically.
         if audioState.isRunning, selectedDevice == nil {
             router.stop()
-            audioState.isRunning = false
+            audioState.phase = .stopped
             audioState.errorMessage = String(localized: "Output device was disconnected – MasterChain plays again as soon as it is back. A fallback interface can stand in meanwhile (Settings → Audio).")
         } else if !audioState.isRunning, selectedDevice != nil, defaults.bool(forKey: Keys.running) {
             start()

@@ -308,7 +308,7 @@ final class RouterModel {
         // The first contact with Core Audio (it loads its drivers, lists the devices) can take
         // seconds right after login. Made on the setup queue, so the menu bar opens at once and
         // shows that MasterChain is starting; the rest follows on the main thread.
-        audioState.isStarting = true
+        audioState.phase = .starting
         let began = Date()
         StereoRouter.setupQueue.async { [weak self] in
             _ = CA.outputDevices()

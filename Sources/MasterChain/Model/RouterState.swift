@@ -28,14 +28,12 @@ final class AudioState {
 
     /// Audio runs (also while it is set up anew).
     var isRunning: Bool {
-        get { phase == .running || phase == .restarting }
-        set { phase = AudioPhase(running: newValue, starting: isStarting) }
+        phase == .running || phase == .restarting
     }
 
     /// Audio is being set up (off the main thread): the interface shows it is starting.
     var isStarting: Bool {
-        get { phase == .starting || phase == .restarting }
-        set { phase = AudioPhase(running: isRunning, starting: newValue) }
+        phase == .starting || phase == .restarting
     }
     /// The launch is done (Core Audio answered, devices, chains and mixes are loaded).
     var launched: Bool = false
@@ -624,12 +622,13 @@ enum AudioPhase: String {
     /// Running and being set up anew.
     case restarting
 
-    init(running: Bool, starting: Bool) {
-        self = switch (running, starting) {
-        case (false, false): .stopped
-        case (false, true): .starting
-        case (true, false): .running
-        case (true, true): .restarting
-        }
+    /// Setting audio up (anew, if it runs).
+    var settingUp: AudioPhase {
+        self == .running || self == .restarting ? .restarting : .starting
+    }
+
+    /// Done setting up without a result: running as before, or stopped.
+    func setupEnded(running: Bool) -> AudioPhase {
+        running ? .running : .stopped
     }
 }

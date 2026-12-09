@@ -141,7 +141,7 @@ extension RouterModel {
         audioState.launched = true
         // Audio starts right after (if it ran when quit): it stays "starting" until then.
         if !defaults.bool(forKey: Keys.running) {
-            audioState.isStarting = false
+            audioState.phase = audioState.phase.setupEnded(running: false)
         }
         catchUpOnDeviceList()
         let took = Date().timeIntervalSince(began)

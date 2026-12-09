@@ -24,7 +24,7 @@ final class SettingsWindow: AppWindow {
 
 /// The settings' categories, with words to find them by.
 enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general, audio, routing, mixer, effects, chains, racks, scenes, remote, advanced
+    case general, audio, routing, mixer, rules, effects, chains, racks, scenes, remote, advanced
 
     var id: String {
         rawValue
@@ -36,6 +36,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio: "Audio"
         case .routing: "Routing & colors"
         case .mixer: "Mixer"
+        case .rules: "Rules"
         case .effects: "Effects & plugins"
         case .chains: "Chains & presets"
         case .racks: "Windows"
@@ -51,6 +52,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio: "hifispeaker"
         case .routing: "point.3.connected.trianglepath.dotted"
         case .mixer: "slider.vertical.3"
+        case .rules: "list.bullet.rectangle"
         case .effects: "puzzlepiece.extension"
         case .chains: "square.stack.3d.up"
         case .racks: "rectangle.3.group"
@@ -67,6 +69,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio: ["interface", "device", "output", "capture", "stereo mix", "everything else", "alles andere", "new applications", "neue programme", "masterchain devices", "tab", "default", "standard", "how many", "wie viele", "standard", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten", "lufs", "loudness", "lautheit"]
+        case .rules: ["rules", "rule", "applications", "default chain", "outputs", "regeln", "regel", "programme", "standardkette", "ausgänge"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
         case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]
@@ -133,6 +136,7 @@ struct SettingsView: View {
                 case .audio: AudioSettings()
                 case .routing: RoutingSettings()
                 case .mixer: MixerSettings()
+                case .rules: Section { AppRulesView().frame(minHeight: 420) }
                 case .effects: EffectsSettings()
                 case .chains: ChainSettings()
                 case .racks: RackSettings()
@@ -241,6 +245,8 @@ extension RouterModel {
             resetMixerViews()
             defaults.removeObject(forKey: Keys.mixerShowsIdleDevices)
             mixerState.mixerShowsLoudness = true
+        case .rules:
+            break
         case .effects:
             effectState.showGainStaging = false
             effectState.hideNonAudioJSFX = true

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings: "Rules" in the sidebar – the rules for applications and the outputs' default chains,
+  as in the mixer window's Rules tab.
 - Nested mixes: a mix plays into other mixes like a bus (its outputs menu, "Into mixes") – after
   its fader, before their chains; on outputs too, or only there. No circles (a mix that plays into
   this one can't be chosen).

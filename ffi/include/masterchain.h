@@ -145,7 +145,9 @@ void mc_engine_set_main_gain(McEngine *engine, float gain);
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
 /* Nested mixes: the mixes a mix plays into (a bit per mix), after its fader, before their
  * chains; and the order the mixes are worked out in (one playing into another before it). Live. */
-void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint32_t mask);
+/* Where mix `mix` plays into the other mixes: four bits per mix m (bits 4m … 4m + 3: left to
+ * left, left to right, right to left, right to right), after its fader. Live. */
+void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint64_t mask);
 void mc_engine_set_mix_order(McEngine *engine, const uint8_t *order, size_t count);
 /* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
  * call. */

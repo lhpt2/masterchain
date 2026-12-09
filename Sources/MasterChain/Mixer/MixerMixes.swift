@@ -362,7 +362,7 @@ struct OutputPairsMenu: View {
                         let on = mix.intoMixes.contains(other.id)
                         Button {
                             model.updateMix(mix.id) { mix in
-                                if on { mix.intoMixes.removeAll { $0 == other.id } } else { mix.intoMixes.append(other.id) }
+                                mix.setRoutes(intoMix: other.id, on ? 0 : InputMix.RouteBit.straight)
                             }
                         } label: {
                             let title = model.mixName(index)

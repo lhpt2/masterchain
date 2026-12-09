@@ -198,9 +198,11 @@ final class StereoRouter {
                                      mix.routeMask(InputMix.RouteBit.leftToRight), mix.routeMask(InputMix.RouteBit.rightToLeft),
                                      mix.routeMask(InputMix.RouteBit.rightToRight))
             // Nested: the mixes it plays into.
-            let into = mix.intoMixes.compactMap { id in mixes.firstIndex(where: { $0.id == id }) }
-                .filter { $0 < Int(MC_MAX_MIXES) && $0 != Int(MC_MAIN_MIX) }
-                .reduce(UInt32(0)) { $0 | (1 << UInt32($1)) }
+            var into: UInt64 = 0
+            for target in mix.intoMixes {
+                guard let t = mixes.firstIndex(where: { $0.id == target }), t < Int(MC_MAX_MIXES), t != Int(MC_MAIN_MIX) else { continue }
+                into |= UInt64(mix.routes(intoMix: target) & 0xF) << UInt64(4 * t)
+            }
             mc_engine_set_mix_into(rustEngine, mixIndex, into)
         }
         // A mix after the ones playing into it.

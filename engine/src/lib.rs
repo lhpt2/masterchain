@@ -129,8 +129,9 @@ struct MixParams {
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
-    /// A bit per mix it plays into (after its fader, before that mix's chain).
-    into: AtomicU32,
+    /// Four bits per mix it plays into (mix m: bits 4m … 4m + 3; left to left, left to right,
+    /// right to left, right to right), after its fader, before that mix's chain.
+    into: AtomicU64,
     /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
     loudness: [AtomicU32; 2],
     /// Its RMS level (left, right; linear, over about 300 ms).
@@ -149,7 +150,7 @@ impl MixParams {
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
-            into: AtomicU32::new(0),
+            into: AtomicU64::new(0),
             loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
             rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
@@ -519,8 +520,9 @@ impl Params {
     /// An input mix: whether it runs, its linear gain, the output pairs it is added to (a bit
     /// per pair; none: it plays only where the routing takes it) and its sources (at most
     /// [`MAX_MIX_SOURCES`]). Live.
-    /// The mixes a mix plays into (a bit per mix), after its fader, before their chains. Live.
-    pub fn set_mix_into(&self, mix: usize, mask: u32) {
+    /// Where a mix plays into the other mixes (four bits per mix, see `MixParams::into`), after
+    /// its fader, before their chains. Live.
+    pub fn set_mix_into(&self, mix: usize, mask: u64) {
         if let Some(m) = self.mixes.get(mix) {
             m.into.store(mask, Ordering::Relaxed);
         }
@@ -1257,9 +1259,8 @@ impl Core {
             }
             // The mixes playing into it (worked out before it, after their faders).
             for child in 0..MAX_MIXES {
-                if child == mix || !done[child] || !self.mix_ready[child]
-                    || params.mixes[child].into.load(Ordering::Relaxed) & (1 << mix) == 0
-                {
+                let bits = if mix < MAX_MIXES { (params.mixes[child].into.load(Ordering::Relaxed) >> (4 * mix)) & 0xF } else { 0 };
+                if child == mix || !done[child] || !self.mix_ready[child] || bits == 0 {
                     continue;
                 }
                 let (dst, src) = if child < mix {
@@ -1269,8 +1270,11 @@ impl Core {
                     let (a, b) = self.mix_buffers.split_at_mut(child);
                     (&mut a[mix], &b[0])
                 };
-                for side in 0..2 {
-                    dst[side][..n].iter_mut().zip(&src[side][..n]).for_each(|(o, x)| *o += x);
+                // Its left and right onto this one's left and right, as routed.
+                for (bit, from, to) in [(1, 0, 0), (2, 0, 1), (4, 1, 0), (8, 1, 1)] {
+                    if bits & bit != 0 {
+                        dst[to][..n].iter_mut().zip(&src[from][..n]).for_each(|(o, x)| *o += x);
+                    }
                 }
             }
             let [l, r] = &mut self.mix_buffers[mix];

@@ -425,7 +425,7 @@ extension RouterModel {
     func removeMix(_ id: UUID) {
         // Mixes playing into it no longer do.
         for other in inputMixes where other.intoMixes.contains(id) {
-            updateMix(other.id) { $0.intoMixes.removeAll { $0 == id } }
+            updateMix(other.id) { $0.setRoutes(intoMix: id, 0) }
         }
         // The last mix stays (there is always a mix).
         guard inputMixes.count > 1, let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }

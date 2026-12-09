@@ -387,7 +387,7 @@ pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize
 /// # Safety
 /// `engine` as described in `masterchain.h`.
 #[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, mask: u32) {
+pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, mask: u64) {
     guarded((), || {
         if let Some(engine) = engine.as_ref() {
             engine.params.set_mix_into(mix, mask);

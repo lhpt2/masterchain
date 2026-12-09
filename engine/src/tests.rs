@@ -690,7 +690,7 @@ fn a_mix_plays_into_another_after_its_fader() {
     // Mix 2 (at 0.5) into mix 1 (at 1.0), which comes first in the mixes' numbering.
     params.set_mix(2, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
     params.set_mix(1, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
-    params.set_mix_into(2, 1 << 1);
+    params.set_mix_into(2, 0b1001 << 4);
     params.set_mix_order(&[2, 1]);
     params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
     let out = run(&mut core, &inputs, 2, 2);

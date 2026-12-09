@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Routing matrix: the output routing shows the mixes as targets too (“Into mixes”): a mix into other mixes, loops left out.
+- Routing matrix: the output routing shows the mixes as targets too, in the same matrix after the output channels: a mix's left and right into another mix's left and right, each point on its own (like the outputs'; stereo-linked unless “Unlink stereo pairs”), loops left out. Nested mixes are routed per channel now (engine: four bits per target mix).
 
 - Rules: a default brickwall limiter for new outputs (next to their default chains; saved in scenes with them).
 

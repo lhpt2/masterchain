@@ -26,6 +26,24 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var pairRoutes: [String: Int] = [:]
     /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
     public var intoMixes: [UUID] = []
+    /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
+    public var intoRoutes: [String: Int] = [:]
+
+    /// Its points into another mix (0: not into it).
+    public func routes(intoMix target: UUID) -> Int {
+        intoMixes.contains(target) ? intoRoutes[target.uuidString] ?? RouteBit.straight : 0
+    }
+
+    /// Sets its points into another mix (0: not into it any more).
+    public mutating func setRoutes(intoMix target: UUID, _ bits: Int) {
+        if bits == 0 {
+            intoMixes.removeAll { $0 == target }
+            intoRoutes[target.uuidString] = nil
+        } else {
+            if !intoMixes.contains(target) { intoMixes.append(target) }
+            intoRoutes[target.uuidString] = bits == RouteBit.straight ? nil : bits
+        }
+    }
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
     public enum RouteBit {
@@ -112,7 +130,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -131,6 +149,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !intoMixes.isEmpty {
             try c.encode(intoMixes, forKey: .intoMixes)
         }
+        if !intoRoutes.isEmpty {
+            try c.encode(intoRoutes, forKey: .intoRoutes)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -143,6 +164,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
+        intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
         // Saved by 1.5.x before the single points: the pairs it played swapped on.

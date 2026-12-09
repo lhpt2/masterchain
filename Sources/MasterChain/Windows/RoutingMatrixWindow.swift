@@ -79,22 +79,14 @@ struct RoutingMatrixView: View {
                             Spacer()
                             StereoLinkButton(unlinked: $singlePoints)
                         }
-                        Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right.")
+                        Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right. On the right, the mixes as targets: a mix into another one (after its fader and post-fader chain; no loops).")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         if channels == 0 {
                             Text("Select an output device first.").foregroundStyle(.secondary)
                         } else {
-                            OutputMatrix(channels: 0 ..< channels, mixes: Array(model.inputMixes.indices))
+                            OutputMatrix(channels: 0 ..< channels, mixes: Array(model.inputMixes.indices), showsMixTargets: true)
                                 .fixedSize()
                                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
-                        }
-                        if model.inputMixes.count > 1 {
-                            Text("Into mixes").font(.subheadline.weight(.semibold)).padding(.top, 4)
-                            Text("A mix (down) plays into other mixes (across), after its fader and post-fader chain. A mix can't play into itself or into one that plays into it.")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            MixNestMatrix()
-                                .fixedSize()
-                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["nest"] = $0 }
                         }
                         Divider()
                         Text("Mute groups").font(.headline)
@@ -312,71 +304,6 @@ struct InputMatrix: View {
     }
 }
 
-/// Nested mixes: the mixes down, the mixes they can play into across.
-struct MixNestMatrix: View {
-    @Environment(RouterModel.self) private var model
-
-    private let cell: CGFloat = 24
-    private let labelWidth: CGFloat = 170
-    private let columnWidth: CGFloat = 70
-
-    var body: some View {
-        let mixes = model.inputMixes
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(mixes.indices, id: \.self) { index in
-                    HStack(spacing: 3) {
-                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
-                            Circle().fill(color).frame(width: 7, height: 7)
-                        }
-                        Text(model.mixName(index)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    }
-                    .frame(width: columnWidth)
-                }
-            }
-            .padding(.bottom, 4)
-            ForEach(mixes.indices, id: \.self) { row in
-                let mix = mixes[row]
-                HStack(spacing: 0) {
-                    Text(model.mixName(row)).font(.callout).lineLimit(1).truncationMode(.middle)
-                        .frame(width: labelWidth, alignment: .leading)
-                    ForEach(mixes.indices, id: \.self) { column in
-                        let target = mixes[column]
-                        let on = mix.intoMixes.contains(target.id)
-                        let blocked = row == column || (!on && mixes.wouldNest(mix.id, into: target.id))
-                        Button {
-                            model.updateMix(mix.id) { mix in
-                                if on { mix.intoMixes.removeAll { $0 == target.id } } else { mix.intoMixes.append(target.id) }
-                            }
-                        } label: {
-                            ZStack {
-                                Rectangle().fill(Color.secondary.opacity(0.07))
-                                if row != column {
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(on ? (model.pairColor(RouterModel.mixChainBase + column) ?? Color.accentColor) : Color.clear)
-                                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
-                                        .frame(width: cell - 10, height: cell - 10)
-                                }
-                            }
-                            .frame(width: columnWidth, height: cell)
-                            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(blocked)
-                        .opacity(blocked && row != column ? 0.4 : 1)
-                        .help(row == column ? Text("")
-                            : on ? Text("\(model.mixName(row)) plays into \(model.mixName(column)) – click: not any more")
-                            : blocked ? Text("\(model.mixName(column)) already plays into \(model.mixName(row)): that would be a loop")
-                            : Text("\(model.mixName(row)) into \(model.mixName(column))"))
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// The mute groups or fader links down, the mixes across; a click puts a mix in or takes it out.
 struct GroupMatrix: View {
     @Environment(RouterModel.self) private var model
@@ -469,6 +396,15 @@ struct OutputMatrix: View {
     /// The channels down and the mixes' sides across (the menu: wide and
     /// low), instead of the other way round.
     var transposed = false
+    /// The mixes as targets too, after the channels (a mix into another one: nested).
+    var showsMixTargets = false
+
+    /// The mixes a mix can play into (the engine runs 16).
+    private var targetMixes: [Int] {
+        showsMixTargets && model.inputMixes.count > 1
+            ? Array(model.inputMixes.indices.prefix(InputMix.maxMixes))
+            : []
+    }
 
     /// All of the interface's channels (a single last one plays L+R).
     private var channelCount: Int {
@@ -568,6 +504,16 @@ struct OutputMatrix: View {
                     }
                     .frame(width: width)
                 }
+                ForEach(targetMixes, id: \.self) { target in
+                    HStack(spacing: 2) {
+                        if let color = model.pairColor(RouterModel.mixChainBase + target) {
+                            Circle().fill(color).frame(width: 7, height: 7)
+                        }
+                        Text(model.mixName(target)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                    }
+                    .frame(width: 2 * cell)
+                    .help(Text("Into \(model.mixName(target)) (nested, after the fader)"))
+                }
             }
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
@@ -576,6 +522,10 @@ struct OutputMatrix: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: cell)
+                }
+                ForEach(targetMixes, id: \.self) { _ in
+                    Text(verbatim: "L").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                    Text(verbatim: "R").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
                 }
             }
         }
@@ -600,6 +550,45 @@ struct OutputMatrix: View {
             ForEach(Array(channels), id: \.self) { channel in
                 mixCell(index, right: right, channel: channel, groupStart: channel % 2 == 0)
             }
+            ForEach(targetMixes, id: \.self) { target in
+                nestCell(index, right: right, target: target, toRight: false)
+                nestCell(index, right: right, target: target, toRight: true)
+            }
+        }
+    }
+
+    /// A mix's side into another mix's left or right (nested). Not into itself, nor into one
+    /// that plays into it.
+    @ViewBuilder
+    private func nestCell(_ index: Int, right: Bool, target: Int, toRight: Bool) -> some View {
+        if index < model.inputMixes.count, target < model.inputMixes.count, index != target {
+            let mixes = model.inputMixes
+            let mix = mixes[index], other = mixes[target]
+            let title = model.mixName(index) + (right ? " R" : " L")
+            let into = model.mixName(target) + (toRight ? " R" : " L")
+            let point = Self.point(right: right, toRight: toRight)
+            let bits = mix.routes(intoMix: other.id)
+            let on = bits & point != 0
+            let loop = bits == 0 && mixes.wouldNest(mix.id, into: other.id)
+            matrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + target), pairStart: !toRight) {
+                let new: Int
+                if singlePoints {
+                    new = bits ^ point
+                } else {
+                    let wanted = toRight == right ? InputMix.RouteBit.straight : InputMix.RouteBit.swapped
+                    new = bits == wanted ? 0 : wanted
+                }
+                model.updateMix(mix.id) { $0.setRoutes(intoMix: other.id, new) }
+            }
+            .disabled(loop)
+            .opacity(loop ? 0.35 : 1)
+            .help(loop ? Text("\(model.mixName(target)) plays into \(model.mixName(index)): that would be a loop")
+                : on ? Text("\(title) plays into \(into) – click: off") : Text("Play \(title) into \(into)"))
+        } else {
+            Color.secondary.opacity(0.03).frame(width: cell, height: cell)
+                .overlay(alignment: .leading) {
+                    if !toRight { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
+                }
         }
     }
 

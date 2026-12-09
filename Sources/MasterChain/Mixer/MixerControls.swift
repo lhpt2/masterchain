@@ -112,7 +112,7 @@ struct VerticalFader: View {
     let onChange: (Double) -> Void
 
     /// The scale's marks (those in the range; the bottom one is -∞).
-    private static let marks: [Double] = [24, 18, 12, 6, 0, -6, -12, -24, -40]
+    private static let marks: [Double] = [12, 6, 0, -6, -12, -24, -40]
     private let scaleWidth: CGFloat = 18
     private let trackWidth: CGFloat = 26
 

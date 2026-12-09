@@ -57,7 +57,8 @@ struct MixSourcesMenu: View {
 }
 
 /// Left of the chain list, as in the mixer: the fader of whose chain it is – an output's
-/// volume (also for its post-fader chain), a mix's volume, a source's input gain – with its
+/// volume (also for its post-fader chain), a mix's volume, a source's level in its mix (and its
+/// input gain as a knob) – with its
 /// meters (a source's with RMS and loudness when chosen in Settings → Mixer).
 struct ChainEntityFader: View {
     @Environment(RouterModel.self) private var model
@@ -144,7 +145,6 @@ struct ChainEntityFader: View {
             .meterScale(InputMix.volumeRange, retro: true)
         } else if let source = model.sourceIndex(ofChain: chain) {
             let key = model.mixSources[source].chainKey
-            let db = model.sourceInputGain(key)
             // Its pan, mute and solo in the first mix that has it (as in that mix's strip).
             if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
                let entry = mix.sources.first(where: { $0.chainKey == key })
@@ -168,21 +168,24 @@ struct ChainEntityFader: View {
                     }
                 }
             }
-            labeled(String(format: "%+.1f dB", db)) {
-                VerticalFader(db: db, range: RouterModel.sourceInputGainRange,
-                              help: Text("Input gain of the source, before its chain (double-click: 0 dB)"),
-                              name: model.pairLabel(chain))
-                { new in
-                    model.setSourceInputGain(new, for: key)
-                }
-                // Its meters as in a mix that has it (after its chain).
-                if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
-                   let entry = mix.sources.first(where: { $0.chainKey == key })
-                {
+            // As in the mixer's source strip: its input gain (a knob), and its fader – its level
+            // in that mix – with its meters.
+            SourceInputGain(chainKey: key)
+            if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
+               let entry = mix.sources.first(where: { $0.chainKey == key })
+            {
+                labeled(String(format: "%.1f dB", entry.gainDB)) {
+                    VerticalFader(db: entry.gainDB, range: MixSource.gainRange,
+                                  help: Text("Level in the mix (double-click: 0 dB)"),
+                                  name: model.sourceName(entry.kind))
+                    { new in
+                        model.updateSource(entry.id, in: mix.id) { $0.gainDB = new }
+                    }
+                    .midiLearnable(.source(entry.id, mix: mix.id), .volume)
                     SourceMeters(mixID: mix.id, source: entry)
                 }
+                .meterScale(MixSource.gainRange, retro: false)
             }
-            .meterScale(RouterModel.sourceInputGainRange, retro: false)
         }
     }
 

@@ -63,7 +63,7 @@ struct ChainEntityFader: View {
     @Environment(RouterModel.self) private var model
     let chain: Int
 
-    private static let outputRange: ClosedRange<Double> = -60 ... 0
+    private static let outputRange: ClosedRange<Double> = -60 ... 3
 
     var body: some View {
         VStack(spacing: 6) { content }

@@ -46,8 +46,8 @@ struct OutputStrip: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
-    /// The volume's range in dB (its level is a gain up to 1, i.e. 0 dB; the bottom is silence).
-    private static let range: ClosedRange<Double> = -60 ... 0
+    /// The fader's scale in dB: up to +3 for room on the meters above 0 dB (the level stops at 0 dB, a gain of 1).
+    private static let range: ClosedRange<Double> = -60 ... 3
 
     /// A stable ID for the strip's plugin views.
     private var stripID: UUID {

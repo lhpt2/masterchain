@@ -47,12 +47,12 @@
 
 - **Refactor (from the code analysis)** – done: setting keys with a CI check; typed
   `NewItemDefaults`; all settings through `Stored.defaults`; dialogs out of the model
-  (`Dialogs`); `AudioPhase` for start/stop/restart; UI-free logic in MasterChainCore with tests
-  (scene parts and mixer merge, `DelayMath`, `Failover`, `InterfaceCombination`, `MixerGroup`,
-  `AppRule`); `RouterModel_Mixer`, `RouterModel_Plugins` and `StereoRouter` split. Left:
-  1. `RouterModel` as services of their own (objects, not extensions): scenes, windows,
-     combined interfaces – each with what it owns.
-  2. `StereoRouter`'s setting up and stopping (private state shared between them).
+  (`Dialogs`); `AudioPhase` for start/stop/restart; UI-free logic and services in
+  MasterChainCore with tests (scene parts and mixer merge, `SceneLibrary`, `ChainLibrary`,
+  `DelayMath`, `Failover`, `InterfaceCombination`, `MixerGroup`, `AppRule`, `FallingMeters`,
+  `SetupSnapshot`); the largest model and router files split by subject. Left, when a part is
+  touched anyway: `RouterModel`'s remaining extensions as objects of their own (windows, A/B,
+  plugin hosting); `StereoRouter`'s setting up and stopping.
 
 ## Input mixer (macOS)
 

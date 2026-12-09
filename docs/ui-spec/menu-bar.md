@@ -145,7 +145,7 @@ below it "L" "R". After them, if there are more than 6 mixes: link button
 Row
   [color coding] PairColorBar (4 pt)
   Column
-    [the pair has a name] Text "1/2 <name>" (subheadline semibold, monospaced digits)
+    [the pair has a name] Text "<name>" (subheadline semibold; the numbers stand right below it)
     Row
       Linked: Text "1/2" (callout semibold, width 44) + per mix a MatrixCell (26×16 inside a column-wide hit area, height 22):
               on = mix plays on the pair; "⇄" inside when swapped; click toggles (on → straight routing)

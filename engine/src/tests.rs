@@ -678,3 +678,25 @@ fn the_brickwall_limiter_keeps_every_sample_under_its_ceiling() {
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [1.0, 2.0]);
 }
+
+#[test]
+fn a_mix_plays_into_another_after_its_fader() {
+    use ChannelSource::*;
+    let (handle, mut core) = new(2, None);
+    let mut inputs = signal(2);
+    inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
+    let params = handle.params().clone();
+    params.set_sources(&[MixInput::App(0)]);
+    // Mix 2 (at 0.5) into mix 1 (at 1.0), which comes first in the mixes' numbering.
+    params.set_mix(2, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(1, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix_into(2, 1 << 1);
+    params.set_mix_order(&[2, 1]);
+    params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [0.75; 2]); // 0.5 + 0.5 × 0.5
+    // No longer into it: its own sources only.
+    params.set_mix_into(2, 0);
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [0.5; 2]);
+}

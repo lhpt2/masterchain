@@ -143,6 +143,10 @@ void mc_engine_set_main_gain(McEngine *engine, float gain);
 /* Balance (linear gains of left and right) of input mix `mix`, or (mix = SIZE_MAX) of the Mac's
  * mix. Live. */
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
+/* Nested mixes: the mixes a mix plays into (a bit per mix), after its fader, before their
+ * chains; and the order the mixes are worked out in (one playing into another before it). Live. */
+void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint32_t mask);
+void mc_engine_set_mix_order(McEngine *engine, const uint8_t *order, size_t count);
 /* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
  * call. */
 void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);

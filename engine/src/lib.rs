@@ -126,6 +126,8 @@ struct MixParams {
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
+    /// A bit per mix it plays into (after its fader, before that mix's chain).
+    into: AtomicU32,
     /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
     loudness: [AtomicU32; 2],
     /// Its RMS level (left, right; linear, over about 300 ms).
@@ -144,6 +146,7 @@ impl MixParams {
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
+            into: AtomicU32::new(0),
             loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
             rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
@@ -433,6 +436,8 @@ pub struct Params {
     /// The device's sample rate (f64 bits): the meters' and loudness' timing.
     sample_rate: AtomicU64,
     mixes: Vec<MixParams>,
+    /// The order the mixes are worked out in (see `set_mix_order`).
+    mix_order: Vec<AtomicU8>,
     /// The mix sources (`MixInput` encoded), each run once through its chain.
     sources: Vec<AtomicU32>,
     /// Per mix source: peaks (left, right) after its chain since the last read.
@@ -475,6 +480,7 @@ impl Params {
             auto_gain_current: (0..CHAINS).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             sample_rate: AtomicU64::new(48_000f64.to_bits()),
             mixes: (0..=MAX_MIXES).map(|_| MixParams::new()).collect(),
+            mix_order: (0..=MAX_MIXES).map(|m| AtomicU8::new(m as u8)).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
             source_rms: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
@@ -510,6 +516,22 @@ impl Params {
     /// An input mix: whether it runs, its linear gain, the output pairs it is added to (a bit
     /// per pair; none: it plays only where the routing takes it) and its sources (at most
     /// [`MAX_MIX_SOURCES`]). Live.
+    /// The mixes a mix plays into (a bit per mix), after its fader, before their chains. Live.
+    pub fn set_mix_into(&self, mix: usize, mask: u32) {
+        if let Some(m) = self.mixes.get(mix) {
+            m.into.store(mask, Ordering::Relaxed);
+        }
+    }
+
+    /// The order the mixes are worked out in (one playing into another comes before it); the
+    /// ones left out after it, in their order. Live.
+    pub fn set_mix_order(&self, order: &[u8]) {
+        for (slot, cell) in self.mix_order.iter().enumerate() {
+            let mix = order.get(slot).copied().filter(|&m| (m as usize) <= MAX_MIXES).unwrap_or(slot as u8);
+            cell.store(mix, Ordering::Relaxed);
+        }
+    }
+
     pub fn set_mix(&self, mix: usize, active: bool, gain: f32, output_pairs: u64, sources: &[MixSource]) {
         let Some(m) = self.mixes.get(mix) else { return };
         for (i, (index, left, right)) in m.sources.iter().enumerate() {
@@ -1193,7 +1215,15 @@ impl Core {
             }
             self.source_ready[k] = true;
         }
-        for mix in 0..=MAX_MIXES {
+        // Worked out this block (a mix playing into another one is added only once it is).
+        let mut done = [false; MAX_MIXES + 1];
+        // In their order, then any it left out.
+        let ordered = (0..=MAX_MIXES).map(|slot| (params.mix_order[slot].load(Ordering::Relaxed) as usize).min(MAX_MIXES));
+        for mix in ordered.chain(0..=MAX_MIXES) {
+            if done[mix] {
+                continue;
+            }
+            done[mix] = true;
             let settings = &params.mixes[mix];
             if !settings.active.load(Ordering::Relaxed) {
                 self.mix_ready[mix] = false;
@@ -1222,6 +1252,26 @@ impl Core {
                 l.iter_mut().zip(&a[..n]).for_each(|(o, x)| *o += x * gl);
                 r.iter_mut().zip(&b[..n]).for_each(|(o, x)| *o += x * gr);
             }
+            // The mixes playing into it (worked out before it, after their faders).
+            for child in 0..MAX_MIXES {
+                if child == mix || !done[child] || !self.mix_ready[child]
+                    || params.mixes[child].into.load(Ordering::Relaxed) & (1 << mix) == 0
+                {
+                    continue;
+                }
+                let (dst, src) = if child < mix {
+                    let (a, b) = self.mix_buffers.split_at_mut(mix);
+                    (&mut b[0], &a[child])
+                } else {
+                    let (a, b) = self.mix_buffers.split_at_mut(child);
+                    (&mut a[mix], &b[0])
+                };
+                for side in 0..2 {
+                    dst[side][..n].iter_mut().zip(&src[side][..n]).for_each(|(o, x)| *o += x);
+                }
+            }
+            let [l, r] = &mut self.mix_buffers[mix];
+            let (l, r) = (&mut l[..n], &mut r[..n]);
             // The mix's own chain, on the sum of its sources (before its pan and gain). The
             // stereo mix's own sources go through its chain with the rest of it (in `block`).
             if mix < MAX_MIXES {

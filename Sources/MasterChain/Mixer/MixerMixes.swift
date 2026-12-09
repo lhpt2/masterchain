@@ -353,20 +353,40 @@ struct OutputPairsMenu: View {
                     }
                 }
             }
+            if model.inputMixes.count > 1 {
+                Section("Into mixes (nested)") {
+                    ForEach(Array(model.inputMixes.enumerated()).filter { $0.element.id != mix.id }, id: \.element.id) { index, other in
+                        let on = mix.intoMixes.contains(other.id)
+                        Button {
+                            model.updateMix(mix.id) { mix in
+                                if on { mix.intoMixes.removeAll { $0 == other.id } } else { mix.intoMixes.append(other.id) }
+                            }
+                        } label: {
+                            let title = model.mixName(index)
+                            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        }
+                        // Not into a mix that plays into this one (a circle).
+                        .disabled(!on && model.inputMixes.wouldNest(mix.id, into: other.id))
+                    }
+                }
+            }
         } label: {
             Text(outputsTitle).font(.callout)
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
-        .help("Output pairs the mix plays on – through their effect chains")
+        .help("Output pairs the mix plays on – through their effect chains – and the mixes it plays into (nested, after its fader, before their chains)")
     }
 
     private var outputsTitle: String {
         let pairs = mix.outputPairs.filter { $0 < model.pairCount }
-        if pairs.isEmpty {
+        // Nested: the mixes it plays into, after its pairs.
+        let into = mix.intoMixes.compactMap { id in model.inputMixes.firstIndex(where: { $0.id == id }) }
+            .map { "→ " + model.mixName($0) }
+        if pairs.isEmpty, into.isEmpty {
             return String(localized: "No outputs")
         }
-        return pairs.map { model.numberedPairLabel($0) }.joined(separator: ", ")
+        return (pairs.map { model.numberedPairLabel($0) } + into).joined(separator: ", ")
     }
 }
 

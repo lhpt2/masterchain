@@ -24,6 +24,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
     /// `RouteBit`.
     public var pairRoutes: [String: Int] = [:]
+    /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
+    public var intoMixes: [UUID] = []
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
     public enum RouteBit {
@@ -110,7 +112,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -126,6 +128,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !pairRoutes.isEmpty {
             try c.encode(pairRoutes, forKey: .pairRoutes)
         }
+        if !intoMixes.isEmpty {
+            try c.encode(intoMixes, forKey: .intoMixes)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +142,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
         // Saved by 1.5.x before the single points: the pairs it played swapped on.
@@ -351,5 +357,38 @@ public enum InputMixStorage {
     /// its helpers (bundle IDs below the app's, e.g. com.google.Chrome.helper).
     public static func process(_ processBundleID: String, belongsTo appBundleID: String) -> Bool {
         processBundleID == appBundleID || processBundleID.hasPrefix(appBundleID + ".")
+    }
+}
+
+public extension [InputMix] {
+    /// Whether `mix` playing into `target` would close a circle (`target` plays into `mix`,
+    /// directly or through others), or is the mix itself.
+    func wouldNest(_ mix: UUID, into target: UUID) -> Bool {
+        if mix == target { return true }
+        var seen: Set<UUID> = []
+        var stack = [target]
+        while let current = stack.popLast() {
+            guard seen.insert(current).inserted, let found = first(where: { $0.id == current }) else { continue }
+            if found.intoMixes.contains(mix) { return true }
+            stack += found.intoMixes
+        }
+        return false
+    }
+
+    /// The mixes' indices in the order they are worked out: a mix after every mix that plays
+    /// into it.
+    var nestingOrder: [Int] {
+        var order: [Int] = []
+        var placed: Set<Int> = []
+        func place(_ index: Int, _ depth: Int) {
+            guard !placed.contains(index), depth < count + 1 else { return }
+            let id = self[index].id
+            for (child, other) in enumerated() where other.intoMixes.contains(id) {
+                place(child, depth + 1)
+            }
+            if placed.insert(index).inserted { order.append(index) }
+        }
+        for index in indices { place(index, 0) }
+        return order
     }
 }

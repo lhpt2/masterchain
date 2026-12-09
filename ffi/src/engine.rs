@@ -382,6 +382,33 @@ pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize
     })
 }
 
+/// The mixes a mix plays into (a bit per mix), after its fader, before their chains. Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, mask: u32) {
+    guarded((), || {
+        if let Some(engine) = engine.as_ref() {
+            engine.params.set_mix_into(mix, mask);
+        }
+    })
+}
+
+/// The order the mixes are worked out in (`count` mix indices; one playing into another comes
+/// before it; the ones left out after them). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`; `order` points to `count` bytes (or is null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_mix_order(engine: *mut McEngine, order: *const u8, count: usize) {
+    guarded((), || {
+        let Some(engine) = engine.as_ref() else { return };
+        let order = if order.is_null() { &[][..] } else { std::slice::from_raw_parts(order, count) };
+        engine.params.set_mix_order(order);
+    })
+}
+
 /// A mix source's peaks after its chain since the last call (linear), into `left` and `right`.
 ///
 /// # Safety

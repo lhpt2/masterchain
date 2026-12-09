@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Effects window: a source's fader is the mixer's again – its level in the mix (with its meters) – and its input gain a knob above it, as in the mixer's strip.
+- Effects window: a source's fader is the mixer's again – its level in the mix (with its meters) – and its input gain (knob, Ø) is the chain's fixed first entry.
 
 - Fixed: in the effects window the meters next to the fader didn't line up with its dB scale (aligned at the top instead of the bottom as in the mixer).
 

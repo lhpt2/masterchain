@@ -57,8 +57,8 @@ struct MixSourcesMenu: View {
 }
 
 /// Left of the chain list, as in the mixer: the fader of whose chain it is – an output's
-/// volume (also for its post-fader chain), a mix's volume, a source's level in its mix (and its
-/// input gain as a knob) – with its
+/// volume (also for its post-fader chain), a mix's volume, a source's level in its mix – with its
+///
 /// meters (a source's with RMS and loudness when chosen in Settings → Mixer).
 struct ChainEntityFader: View {
     @Environment(RouterModel.self) private var model
@@ -168,9 +168,8 @@ struct ChainEntityFader: View {
                     }
                 }
             }
-            // As in the mixer's source strip: its input gain (a knob), and its fader – its level
-            // in that mix – with its meters.
-            SourceInputGain(chainKey: key)
+            // As in the mixer's source strip: its fader – its level in that mix – with its
+            // meters (its input gain is the chain's first entry).
             if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
                let entry = mix.sources.first(where: { $0.chainKey == key })
             {

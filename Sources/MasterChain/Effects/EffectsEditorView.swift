@@ -331,6 +331,15 @@ struct EffectsEditorView: View {
             GeometryReader { geo in
                 ScrollView {
                     VStack(spacing: 3) {
+                        // A source's input gain: the chain's first entry, always there (not
+                        // moved, removed or bypassed).
+                        if let source = model.sourceIndex(ofChain: selection.pair) {
+                            SourceInputGain(chainKey: model.mixSources[source].chainKey)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
+                        }
                         if chain.isEmpty {
                             VStack(spacing: 4) {
                                 Text("No effects in this chain yet.")

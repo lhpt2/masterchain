@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "engine", "ysfx", "lv2", "clap", "app", "ffi"]
+members = ["core", "engine", "ysfx", "lv2", "clap", "app", "ffi", "ui-proto"]
 resolver = "2"
 
 [workspace.package]

@@ -1767,6 +1767,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "masterchain-ui-proto"
+version = "4.0.0"
+dependencies = [
+ "eframe",
+]
+
+[[package]]
 name = "masterchain-ysfx"
 version = "4.0.0"
 dependencies = [

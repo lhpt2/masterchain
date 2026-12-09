@@ -205,7 +205,7 @@ struct InputMatrix: View {
                 // The two rows that aren't single sources (new applications, everything else) set
                 // apart from the sources below.
                 .background(kind == .others ? RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.06))
-                    : model.mixerState.highlightsUnassigned && !model.inputMixes.contains(where: { $0.sources.contains { $0.kind.key == kind.key } })
+                    : model.mixerState.highlightsUnassigned && model.isUnassigned(kind)
                     ? RoundedRectangle(cornerRadius: 4).fill(Color.orange.opacity(0.25)) : nil)
                 .animation(.easeInOut(duration: 0.3), value: model.mixerState.highlightsUnassigned)
                 .padding(.bottom, kind == .others ? 4 : 0)

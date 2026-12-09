@@ -11,8 +11,8 @@ version uses too.
 
 ## Unreleased
 
-- Mixer: "Show unassigned sources" next to the MasterChain devices switches to the matrix and
-  marks the applications, inputs and devices that are in no mix (for a few seconds).
+- Mixer: "Show unassigned sources" next to the MasterChain devices (while applications playing or
+  MasterChain devices are in no mix) switches to the matrix and marks them (for a few seconds).
 - Mute groups and linked faders of mixes (a mix's context menu → Groups): a mute group adds a
   button to each of its mixes' strips that mutes them all; linked faders move together, all at
   the same value (a mix joining a link takes its value). A link icon marks linked mixes.

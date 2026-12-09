@@ -14,6 +14,21 @@ import UniformTypeIdentifiers
 /// The mixer's layout (strip widths, fader height, which plugin views a strip shows) and the
 /// windows that show it (overview, mixer, settings, graph …).
 extension RouterModel {
+    /// Whether a source counts as unassigned: an application or MasterChain device in no mix
+    /// (inputs left out: there are always some in none).
+    func isUnassigned(_ kind: MixSource.Kind) -> Bool {
+        switch kind {
+        case .app, .device: !inputMixes.contains { $0.sources.contains { $0.kind.key == kind.key } }
+        default: false
+        }
+    }
+
+    /// The applications playing and MasterChain devices that are in no mix.
+    var hasUnassignedSources: Bool {
+        appsInNoMix().contains { isUnassigned($0.kind) }
+            || MasterChainDevices.usable().contains { isUnassigned(.device(uid: $0.uid, name: $0.name)) }
+    }
+
     /// The matrix tab, with the sources in no mix marked (for 8 seconds).
     func showUnassignedSources() {
         mixerState.mixerTab = .matrix

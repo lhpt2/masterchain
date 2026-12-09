@@ -130,12 +130,12 @@ struct KeyShortcut: Codable, Equatable {
     }
 
     static func load(key: String) -> KeyShortcut? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(KeyShortcut.self, from: $0) }
+        Stored.defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(KeyShortcut.self, from: $0) }
     }
 
     func save(key: String) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: key)
+            Stored.defaults.set(data, forKey: key)
         }
     }
 }

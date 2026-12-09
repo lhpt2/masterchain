@@ -326,7 +326,7 @@ final class StereoRouter {
     }
 
     /// The output limiters after the post-fader chains (else before them). Live.
-    var limiterAfterPost = UserDefaults.standard.bool(forKey: Keys.limiterAfterPost) {
+    var limiterAfterPost = Stored.defaults.bool(forKey: Keys.limiterAfterPost) {
         didSet {
             if let rustEngine {
                 mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
@@ -335,7 +335,7 @@ final class StereoRouter {
     }
 
     /// Whether the engine measures the sources' RMS and loudness. Live.
-    var sourceDetail = UserDefaults.standard.bool(forKey: Keys.sourceMeterDetail) {
+    var sourceDetail = Stored.defaults.bool(forKey: Keys.sourceMeterDetail) {
         didSet {
             if let rustEngine {
                 mc_engine_set_source_detail(rustEngine, sourceDetail)

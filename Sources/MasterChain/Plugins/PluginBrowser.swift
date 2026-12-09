@@ -43,7 +43,7 @@ struct PluginBrowser: View {
     /// The installed CLAP effects (id, name, vendor, path), read when the browser opens.
     @State private var clapEffects: [(id: String, name: String, vendor: String, path: String)] = []
     /// Favorites (rows' IDs, any format), kept.
-    @State private var favorites: [String] = UserDefaults.standard.stringArray(forKey: Keys.pluginFavorites) ?? []
+    @State private var favorites: [String] = Stored.defaults.stringArray(forKey: Keys.pluginFavorites) ?? []
     #if AUDIO_UNITS
         /// Hide the Audio Units macOS brings along (AUDelay, AUReverb, …).
         @AppStorage(Keys.hideAppleAudioUnits) private var hideAppleAudioUnits = false
@@ -81,7 +81,7 @@ struct PluginBrowser: View {
         } else {
             favorites.append(id)
         }
-        UserDefaults.standard.set(favorites, forKey: Keys.pluginFavorites)
+        Stored.defaults.set(favorites, forKey: Keys.pluginFavorites)
     }
 
     private func rows(in category: BrowserCategory) -> [PluginRow] {

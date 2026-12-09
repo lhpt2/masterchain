@@ -282,11 +282,11 @@ final class RouterModel {
         /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
         @ObservationIgnored let auInterfaces = AUInterfaces()
     #endif
-    let defaults = UserDefaults.standard
+    let defaults = Stored.defaults
 
     init() {
         MiddleButtonScrolling.start()
-        let defaults = UserDefaults.standard
+        let defaults = Stored.defaults
         // No saved setup in the working copy (routing is always stored once there is one): it
         // comes from current.mcscene (see `CurrentSceneFile.needsLoad`).
         CurrentSceneFile.needsLoad = defaults.array(forKey: Keys.routes) == nil

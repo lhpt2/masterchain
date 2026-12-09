@@ -119,7 +119,7 @@ enum ChannelNaming {
                 }
                 for (deviceUID, number) in targets {
                     let writtenKey = "\(deviceUID)|\(inputs ? "in" : "out")|\(number)"
-                    var ours = UserDefaults.standard.dictionary(forKey: Keys.channelNamesWritten) as? [String: String] ?? [:]
+                    var ours = Stored.defaults.dictionary(forKey: Keys.channelNamesWritten) as? [String: String] ?? [:]
                     guard let id = CA.deviceID(forUID: deviceUID) else { continue }
                     let current = CA.channelName(id, channel: number, scope: scope)
                     // Only over a standard name, or one written here before.
@@ -128,7 +128,7 @@ enum ChannelNaming {
                     if CA.setChannelName(id, channel: number, scope: scope, name) {
                         written += 1
                         ours[writtenKey] = name
-                        UserDefaults.standard.set(ours, forKey: Keys.channelNamesWritten)
+                        Stored.defaults.set(ours, forKey: Keys.channelNamesWritten)
                     }
                 }
             }
@@ -313,7 +313,7 @@ enum CA {
     /// Whether identical devices (the same model) on different USB ports count as different ones
     /// (Settings → Audio). Off: an interface is recognized on any port.
     static var devicesByPort: Bool {
-        UserDefaults.standard.bool(forKey: Keys.devicesByPort)
+        Stored.defaults.bool(forKey: Keys.devicesByPort)
     }
 
     /// The UIDs of all devices there now.

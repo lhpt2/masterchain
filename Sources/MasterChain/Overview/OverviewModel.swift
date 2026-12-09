@@ -285,7 +285,7 @@ extension RouterModel {
 
     /// The overview's columns, kept.
     static func loadOverviewColumns() -> [OverviewColumn] {
-        guard let data = UserDefaults.standard.data(forKey: Keys.overviewColumns),
+        guard let data = Stored.defaults.data(forKey: Keys.overviewColumns),
               let columns = try? JSONDecoder().decode([OverviewColumn].self, from: data)
         else {
             return [OverviewColumn(title: String(localized: "Plugins"))]

@@ -43,7 +43,7 @@ enum SettingsFile {
         uniquingKeysWith: { first, _ in first },
     )
 
-    private static let defaults = UserDefaults.standard
+    private static let defaults = Stored.defaults
     private static var lastWritten: [SettingField.File: String] = [:]
     private static var applying = false
     private static var observer: NSObjectProtocol?

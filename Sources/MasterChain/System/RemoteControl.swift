@@ -51,7 +51,7 @@ final class RemoteControl {
     /// (Re)starts OSC and MIDI as the settings say.
     func configure() {
         stop()
-        let defaults = UserDefaults.standard
+        let defaults = Stored.defaults
         let oscOn = defaults.bool(forKey: Keys.oscEnabled)
         let midiOn = defaults.bool(forKey: Keys.midiEnabled)
         guard oscOn || midiOn else { return }
@@ -509,7 +509,7 @@ final class RemoteControl {
         guard status == noErr else { return }
         MIDIOutputPortCreate(midiClient, "MasterChain out" as CFString, &midiOut)
         // the chosen input, or all of them
-        let chosen = UserDefaults.standard.string(forKey: Keys.midiInput) ?? ""
+        let chosen = Stored.defaults.string(forKey: Keys.midiInput) ?? ""
         let chosenSource = chosen.isEmpty ? nil : Self.endpoint(named: chosen, inputs: true)
         for i in 0 ..< MIDIGetNumberOfSources() {
             let source = MIDIGetSource(i)
@@ -551,7 +551,7 @@ final class RemoteControl {
 
     private func sendMIDI(_ bytes: [UInt8]) {
         guard midiOut != 0, bytes.count == 3 else { return }
-        if midiDestination == 0, let name = UserDefaults.standard.string(forKey: Keys.midiOutput), !name.isEmpty {
+        if midiDestination == 0, let name = Stored.defaults.string(forKey: Keys.midiOutput), !name.isEmpty {
             midiDestination = Self.endpoint(named: name, inputs: false) ?? 0
         }
         let destination = midiDestination

@@ -440,7 +440,7 @@ extension StereoRouter {
         if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
             var uids = combination.presentUIDs
             if uids.isEmpty {
-                let chosen = UserDefaults.standard.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
+                let chosen = Stored.defaults.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
                     !uid.isEmpty && !InterfaceCombination.isCombined(uid) && CA.aggregateSubDevices(ofUID: uid) == nil
                         && CA.deviceID(forUID: uid) != nil ? uid : nil
                 }

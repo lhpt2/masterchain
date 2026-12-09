@@ -155,36 +155,39 @@ struct Default<Value> {
     }
 
     var wrappedValue: Value {
-        get { UserDefaults.standard.object(forKey: key) as? Value ?? fallback }
-        nonmutating set { UserDefaults.standard.set(newValue, forKey: key) }
+        get { Stored.defaults.object(forKey: key) as? Value ?? fallback }
+        nonmutating set { Stored.defaults.set(newValue, forKey: key) }
     }
 }
 
 /// Settings kept in the user defaults: their saved value, else the default.
 enum Stored {
+    /// Where the settings live: the app's user defaults; a test can put its own suite here.
+    nonisolated(unsafe) static var defaults = UserDefaults.standard
+
     static func bool(_ key: String, _ fallback: Bool = false) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? fallback
+        Stored.defaults.object(forKey: key) as? Bool ?? fallback
     }
 
     static func int(_ key: String, _ fallback: Int) -> Int {
-        UserDefaults.standard.object(forKey: key) as? Int ?? fallback
+        Stored.defaults.object(forKey: key) as? Int ?? fallback
     }
 
     static func string(_ key: String, _ fallback: String = "") -> String {
-        UserDefaults.standard.string(forKey: key) ?? fallback
+        Stored.defaults.string(forKey: key) ?? fallback
     }
 
     static func double(_ key: String, _ fallback: Double) -> Double {
-        UserDefaults.standard.object(forKey: key) as? Double ?? fallback
+        Stored.defaults.object(forKey: key) as? Double ?? fallback
     }
 
     static func strings(_ key: String) -> [String] {
-        UserDefaults.standard.stringArray(forKey: key) ?? []
+        Stored.defaults.stringArray(forKey: key) ?? []
     }
 
     /// A table by name (`[:]` if none). Typed calls keep the stored properties' initializers
     /// cheap for the type checker.
     static func table<Value>(_ key: String, of _: Value.Type) -> [String: Value] {
-        UserDefaults.standard.dictionary(forKey: key) as? [String: Value] ?? [:]
+        Stored.defaults.dictionary(forKey: key) as? [String: Value] ?? [:]
     }
 }

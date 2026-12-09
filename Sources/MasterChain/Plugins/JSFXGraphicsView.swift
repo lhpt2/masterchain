@@ -494,7 +494,7 @@ final class JSFXGraphicsView: NSView {
         layer?.contents = image
         // Letterboxing around the plugin (when its aspect ratio doesn't match): black, or
         // see-through on glass windows.
-        layer?.backgroundColor = UserDefaults.standard.bool(forKey: WindowGlass.defaultsKey)
+        layer?.backgroundColor = Stored.defaults.bool(forKey: WindowGlass.defaultsKey)
             ? NSColor.clear.cgColor : NSColor.black.cgColor
         CATransaction.commit()
     }

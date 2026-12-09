@@ -80,7 +80,7 @@ extension RouterModel {
     }
 
     static func storedMixerGroups() -> [MixerGroup] {
-        guard let data = UserDefaults.standard.data(forKey: Keys.mixerGroups) else { return [] }
+        guard let data = Stored.defaults.data(forKey: Keys.mixerGroups) else { return [] }
         // Groups of an earlier kind (VCA) are left out.
         return (try? JSONDecoder().decode([Lenient].self, from: data))?.compactMap(\.group) ?? []
     }

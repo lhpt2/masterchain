@@ -44,8 +44,8 @@ enum MasterChainDevices {
 
     /// Numbers of the devices added to the standard ones (5, 6, …), kept.
     private static var added: Set<Int> {
-        get { Set((UserDefaults.standard.array(forKey: addedKey) as? [Int] ?? []).filter { $0 > standardCount && $0 <= maxCount }) }
-        set { UserDefaults.standard.set(newValue.sorted(), forKey: addedKey) }
+        get { Set((Stored.defaults.array(forKey: addedKey) as? [Int] ?? []).filter { $0 > standardCount && $0 <= maxCount }) }
+        set { Stored.defaults.set(newValue.sorted(), forKey: addedKey) }
     }
 
     /// The numbers of the devices there should be: the standard ones (if they are made by default) and the added ones.

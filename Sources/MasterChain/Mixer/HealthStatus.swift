@@ -117,8 +117,8 @@ struct OperatingSafetySection: View {
                     .foregroundStyle(.orange)
             }
             Toggle("Silence applications while audio starts", isOn: Binding(
-                get: { UserDefaults.standard.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true },
-                set: { UserDefaults.standard.set($0, forKey: Keys.silenceWhileStarting) },
+                get: { Stored.defaults.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true },
+                set: { Stored.defaults.set($0, forKey: Keys.silenceWhileStarting) },
             ))
             Text("On: while MasterChain sets audio up (at launch, after a change), applications are muted – nothing plays past it unprocessed. Off: they play straight to the output for that moment, as before.")
                 .font(.caption)
@@ -126,7 +126,7 @@ struct OperatingSafetySection: View {
             Toggle("Limiter after the post-fader chain", isOn: Binding(
                 get: { model.router.limiterAfterPost },
                 set: {
-                    UserDefaults.standard.set($0, forKey: Keys.limiterAfterPost)
+                    Stored.defaults.set($0, forKey: Keys.limiterAfterPost)
                     model.router.limiterAfterPost = $0
                 },
             ))

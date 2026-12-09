@@ -85,7 +85,7 @@ extension RouterModel {
     }
 
     static func loadAppRules() -> [AppRule] {
-        guard let data = UserDefaults.standard.data(forKey: Keys.appRules),
+        guard let data = Stored.defaults.data(forKey: Keys.appRules),
               let rules = try? JSONDecoder().decode([AppRule].self, from: data) else { return [] }
         return rules
     }

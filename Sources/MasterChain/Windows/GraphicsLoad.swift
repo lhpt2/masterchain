@@ -9,7 +9,7 @@ enum GraphicsLoad {
     static let realtimeKey = "realtimeMode"
 
     static var reduced: Bool {
-        UserDefaults.standard.bool(forKey: defaultsKey) || UserDefaults.standard.bool(forKey: realtimeKey)
+        Stored.defaults.bool(forKey: defaultsKey) || Stored.defaults.bool(forKey: realtimeKey)
     }
 
     /// Settings → Windows: how often meters refresh, and at most plugin graphics (per second).
@@ -19,12 +19,12 @@ enum GraphicsLoad {
     static let defaultGraphicsRate = 30
 
     static var meterRate: Int {
-        let saved = UserDefaults.standard.integer(forKey: meterRateKey)
+        let saved = Stored.defaults.integer(forKey: meterRateKey)
         return saved > 0 ? saved : defaultMeterRate
     }
 
     static var graphicsRate: Int {
-        let saved = UserDefaults.standard.integer(forKey: graphicsRateKey)
+        let saved = Stored.defaults.integer(forKey: graphicsRateKey)
         return saved > 0 ? saved : defaultGraphicsRate
     }
 

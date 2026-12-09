@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         // Tooltips after 0.3 s instead of the system's 1.5 s (MasterChain explains much in them).
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
+        Stored.defaults.register(defaults: ["NSInitialToolTipDelay": 300])
         super.init()
     }
 
@@ -125,8 +125,8 @@ enum DockQuitBehavior: String, CaseIterable, Identifiable {
     }
 
     static var current: DockQuitBehavior {
-        get { UserDefaults.standard.string(forKey: Keys.dockQuitBehavior).flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: Keys.dockQuitBehavior) }
+        get { Stored.defaults.string(forKey: Keys.dockQuitBehavior).flatMap(DockQuitBehavior.init(rawValue:)) ?? .ask }
+        set { Stored.defaults.set(newValue.rawValue, forKey: Keys.dockQuitBehavior) }
     }
 
     var title: String {

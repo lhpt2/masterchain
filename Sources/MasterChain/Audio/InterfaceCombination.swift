@@ -165,13 +165,13 @@ struct InterfaceCombination: Codable, Equatable {
 
     static var current: InterfaceCombination? {
         get {
-            UserDefaults.standard.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
+            Stored.defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
         }
         set {
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
-                UserDefaults.standard.set(data, forKey: defaultsKey)
+                Stored.defaults.set(data, forKey: defaultsKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
+                Stored.defaults.removeObject(forKey: defaultsKey)
             }
         }
     }

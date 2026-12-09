@@ -10,7 +10,7 @@ extension StereoRouter {
     /// per second for the Mac. Otherwise the device's own.
     /// Returns the buffer size it runs with (frames). Setup queue: doesn't touch `bufferFrames`.
     func applyBufferSize() -> UInt32 {
-        let defaults = UserDefaults.standard
+        let defaults = Stored.defaults
         if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
             let wanted = UInt32(clamping: max(defaults.integer(forKey: Keys.realtimeBufferFrames), 0))
             let frames = wanted > 0 ? wanted : 128
@@ -114,7 +114,7 @@ extension StereoRouter {
                     return
                 }
                 // Set to set audio up anew on a rate change (the safer way): so be it.
-                if UserDefaults.standard.object(forKey: Keys.sampleRateRestarts) as? Bool ?? true {
+                if Stored.defaults.object(forKey: Keys.sampleRateRestarts) as? Bool ?? true {
                     restart("sample rate of \(uid)")
                     return
                 }

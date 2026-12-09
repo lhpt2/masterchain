@@ -230,7 +230,7 @@ extension RouterModel {
     /// A category's settings back to their defaults (what MasterChain comes with). Chains,
     /// scenes, presets, colors chosen per pair (except in Routing & colors) stay.
     func resetSettings(_ category: SettingsCategory) {
-        let defaults = UserDefaults.standard
+        let defaults = Stored.defaults
         switch category {
         case .general:
             volumeKeysEnabled = false

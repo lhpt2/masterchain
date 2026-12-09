@@ -14,7 +14,7 @@ enum StartSilencer {
 
     /// Silent while starting (on by default).
     static var enabled: Bool {
-        UserDefaults.standard.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true
+        Stored.defaults.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true
     }
 
     /// Mutes all other processes until `release` (once; nothing if off).

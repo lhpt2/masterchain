@@ -5,7 +5,7 @@
 # --- name and version ----------------------------------------------------------------------
 NAME      = MasterChain
 # Shown in Finder and "About" (CFBundleShortVersionString); the build number is the commit.
-VERSION   = 3.4
+VERSION   = 3.15
 BUNDLE_ID = de.masterchain.app
 
 # --- edition -------------------------------------------------------------------------------

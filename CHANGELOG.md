@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Fixed: the effects tab now also shows the source touched last in the mixer, not only the last mix.
 - Code: settings in the user defaults can be declared typed (`@Default(key, fallback)`); the first get/set pairs use it.
 
 - Fixed: mute groups and fader links, Recall Safe, “Show idle sources”, the combined interfaces' “Then add” and the scenes' “no audio restart” choice were in no settings file or scene. A CI check (scripts/check_setting_keys.py) now fails on a key without its place.

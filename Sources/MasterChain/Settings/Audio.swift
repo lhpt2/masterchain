@@ -69,6 +69,9 @@ private struct MasterChainDevicesSection: View {
 /// its channels as silent placeholders. Other applications can play to it too.
 struct InterfaceCombinationSection: View {
     @Environment(RouterModel.self) private var model
+    /// An interface added: its outputs, inputs, both or none put on MasterChain's channels, at
+    /// the end ("outputs", "inputs", "both", "none").
+    @AppStorage(Keys.combinationAddsChannels) private var addsChannels = "none"
     /// What is being edited (the model's; applied in one go).
     private var combination: InterfaceCombination {
         model.audioState.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
@@ -130,9 +133,16 @@ struct InterfaceCombinationSection: View {
                             change {
                                 let member = InterfaceCombination.Member(uid: device.uid, name: device.name,
                                                                          outputNames: device.channelNames, inputNames: device.inputNames)
-                                // No channels of its own yet: put MasterChain's outputs and
-                                // inputs on its channels below (or add them all with its button).
+                                // Its channels at the end of MasterChain's (as chosen), or none
+                                // yet: put them on its channels below (or with its button).
                                 $0.members.append(member)
+                                for inputs in [false, true] where addsChannels == "both" || addsChannels == (inputs ? "inputs" : "outputs") {
+                                    let current = $0.channels(inputs: inputs)
+                                    let new = InterfaceCombination.inOrder([member], inputs: inputs).filter { channel in
+                                        !current.contains { $0.device == channel.device && $0.index == channel.index }
+                                    }
+                                    $0.setChannels(current + new, inputs: inputs)
+                                }
                             }
                         }
                     }
@@ -141,6 +151,15 @@ struct InterfaceCombinationSection: View {
                     }
                 }
                 .fixedSize()
+                Spacer()
+                Picker("Then add", selection: $addsChannels) {
+                    Text("Its outputs").tag("outputs")
+                    Text("Its inputs").tag("inputs")
+                    Text("Its outputs and inputs").tag("both")
+                    Text("Nothing").tag("none")
+                }
+                .fixedSize()
+                .help("An interface added: its channels put at the end of MasterChain's outputs, inputs or both – or none (put them on its channels yourself)")
             }
             if !combination.members.isEmpty {
                 ClockPriorityList(combination: combination, change: change)

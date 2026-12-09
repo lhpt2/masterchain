@@ -77,8 +77,8 @@ final class ChainPresetTests: XCTestCase {
         let rack = ChainPreset.RackWindowState(x: 10, y: 20, width: 400, height: 700, placement: "desktop")
         let chain = chain // one set of slots: each access makes new slot IDs
         let preset = ChainPreset(name: "r", chain: chain, profiles: [sub], rack: rack)
-        let decoded = try decoded(encoded(preset))
-        XCTAssertEqual(decoded.rack, rack)
+        let restored = try decoded(encoded(preset))
+        XCTAssertEqual(restored.rack, rack)
 
         // Saved without rack windows: no rack keys, loads fine.
         let plain = ChainPreset(name: "p", chain: chain, profiles: [sub])

@@ -45,7 +45,7 @@ final class EffectsTests: XCTestCase {
         XCTAssertTrue(text.contains(#""clap":{"#), text)
         // In a saved chain too.
         let preset = ChainPreset(name: "c", chain: [slot], profiles: [])
-        XCTAssertEqual(try ChainPreset.decode(preset.encoded()).instantiate().slots.first?.kind, slot.kind)
+        XCTAssertEqual(try JSONDecoder().decode(ChainPreset.self, from: JSONEncoder().encode(preset)).instantiate().slots.first?.kind, slot.kind)
     }
 
     func testJSFXSlotsSurviveStorageAndSanitizing() {

@@ -17,7 +17,8 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
     // whose chain it is: its fader, as in the mixer (output volume, mix volume, source gain)
     egui::Panel::left("fx-owner").exact_size(84.0).show_separator_line(false).show(ui, |ui| {
         crate::theme::glass(ui, 16.0, 8.0, |ui| {
-            let h = (ui.available_height() - 60.0).max(120.0);
+            // room below the fader for its buttons and the dB value
+            let h = (ui.available_height() - 140.0).max(100.0);
             ui.vertical_centered(|ui| owner_fader(app, ui, key, h));
         });
     });
@@ -170,6 +171,24 @@ fn detail(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             EffectKind::Jsfx { name, author, .. } => { ui.heading(name); ui.label(RichText::new(author).color(secondary(ui))); }
             EffectKind::AudioUnit { name, maker, .. } => { ui.heading(name); ui.label(RichText::new(maker).color(secondary(ui))); }
         }
+        ui.add_space(8.0);
+        let b_shown = app.model.ab.get(&id).is_some_and(|ab| ab.1);
+        let label = if app.model.ab.contains_key(&id) { if b_shown { "A / [B]" } else { "[A] / B" } } else { "A/B" };
+        if ui.selectable_label(b_shown, label).on_hover_text("Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)").clicked() {
+            app.model.toggle_ab(key, id);
+        }
+        ui.menu_button("Presets", |ui| {
+            ui.label(RichText::new("Your presets").small().color(secondary(ui)));
+            let _ = ui.button("Warm");
+            ui.label(RichText::new("Factory presets").small().color(secondary(ui)));
+            let _ = ui.button("Flat");
+            ui.separator();
+            let _ = ui.button("Save preset…");
+            let _ = ui.button("Show presets folder");
+        });
+    });
+    // second row: too little room beside a long name for everything
+    ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let _ = ui.small_button("\u{e24a}").on_hover_text(if matches!(slot.kind, EffectKind::Eq { .. }) { "Show the presets folder in Finder" } else { "Show the plugin's file in Finder" });
             if !matches!(slot.kind, EffectKind::Eq { .. }) {
@@ -177,20 +196,6 @@ fn detail(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
             }
             let _ = ui.button("Open in window");
             mode_tabs(app, ui);
-            ui.menu_button("Presets", |ui| {
-                ui.label(RichText::new("Your presets").small().color(secondary(ui)));
-                let _ = ui.button("Warm");
-                ui.label(RichText::new("Factory presets").small().color(secondary(ui)));
-                let _ = ui.button("Flat");
-                ui.separator();
-                let _ = ui.button("Save preset…");
-                let _ = ui.button("Show presets folder");
-            });
-            let b_shown = app.model.ab.get(&id).is_some_and(|ab| ab.1);
-            let label = if app.model.ab.contains_key(&id) { if b_shown { "A / [B]" } else { "[A] / B" } } else { "A/B" };
-            if ui.selectable_label(b_shown, label).on_hover_text("Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)").clicked() {
-                app.model.toggle_ab(key, id);
-            }
         });
     });
     if let EffectKind::Jsfx { path, .. } = &slot.kind { ui.label(RichText::new(path).small().color(secondary(ui))); }

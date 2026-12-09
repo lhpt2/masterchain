@@ -157,6 +157,7 @@ struct AppRulesView: View {
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+            OutputDefaultChainsView()
             if model.appRules.isEmpty {
                 Text("No rules yet.")
                     .foregroundStyle(.secondary)
@@ -259,5 +260,54 @@ private struct AppRuleRow: View {
             return NSWorkspace.shared.icon(forFile: url.path)
         }
         return NSImage(systemSymbolName: "app", accessibilityDescription: nil) ?? NSImage()
+    }
+}
+
+/// Per output: the saved chains its pre-fader and post-fader chain get while they are empty.
+@MainActor
+struct OutputDefaultChainsView: View {
+    @Environment(RouterModel.self) private var model
+    /// Mirrors the stored choices (not observed).
+    @State private var chains: [String: String] = [:]
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(0 ..< model.pairCount, id: \.self) { pair in
+                    HStack(spacing: 10) {
+                        Text(model.numberedPairLabel(pair))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(width: 180, alignment: .leading)
+                        picker(pair: pair, post: false)
+                        picker(pair: pair, post: true)
+                        Spacer()
+                    }
+                }
+            }
+            .padding(.top, 4)
+        } label: {
+            Label("Default chains of the outputs", systemImage: "hifispeaker.2")
+                .fontWeight(.semibold)
+        }
+        .help("A saved chain an output's pre-fader or post-fader chain gets while it is empty (when chosen, and each time audio starts)")
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
+        .onAppear { chains = model.outputDefaultChains }
+    }
+
+    private func picker(pair: Int, post: Bool) -> some View {
+        let key = (post ? "post:" : "pre:") + String(pair)
+        return Picker(post ? "Post" : "Pre", selection: Binding(get: { chains[key] ?? "" }, set: { chain in
+            chains[key] = chain.isEmpty ? nil : chain
+            model.setOutputDefaultChain(chain.isEmpty ? nil : chain, pair: pair, post: post)
+        })) {
+            Text("None").tag("")
+            ForEach(model.savedChains(), id: \.url) { chain in
+                Text(chain.name).tag(chain.url.lastPathComponent)
+            }
+        }
+        .frame(width: 200)
     }
 }

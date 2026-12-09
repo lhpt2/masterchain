@@ -15,6 +15,7 @@ enum Keys {
     static let masterChainDevicesMade = "masterChainDevicesMade"
     /// The saved chain applications without a rule get in their mixes (Rules).
     static let newAppChain = "newAppChain"
+    static let outputDefaultChains = "outputDefaultChains"
     /// Output volume always in MasterChain, not on the interfaces' own level controls.
     static let virtualOutputVolume = "virtualOutputVolume"
     /// Applications muted while audio (re)starts (on by default).

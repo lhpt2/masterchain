@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Rules: a default chain per output, pre-fader and post-fader – a saved chain the output's chain
+  gets while it is empty (when chosen, and each time audio starts).
 - Meters in the channel strips (mixer, effects window) on their fader's dB scale: a level sits at
   the fader's mark for that value.
 - Mixer (… menu): "Show idle sources" – off, applications in a mix that play nothing are hidden

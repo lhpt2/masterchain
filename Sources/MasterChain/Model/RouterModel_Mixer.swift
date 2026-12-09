@@ -277,6 +277,37 @@ extension RouterModel {
         return "default:\(bundleID)#\(pid)"
     }
 
+    /// Per output pair, the saved chain its pre-fader chain ("pre:<pair>") or post-fader chain
+    /// ("post:<pair>") gets while it is empty (Rules).
+    var outputDefaultChains: [String: String] {
+        get { defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
+    }
+
+    func outputDefaultChain(pair: Int, post: Bool) -> String? {
+        outputDefaultChains[(post ? "post:" : "pre:") + String(pair)]
+    }
+
+    func setOutputDefaultChain(_ chain: String?, pair: Int, post: Bool) {
+        var chains = outputDefaultChains
+        chains[(post ? "post:" : "pre:") + String(pair)] = chain
+        outputDefaultChains = chains
+        applyOutputDefaultChains()
+    }
+
+    /// The outputs' default chains into their chains that are empty (when chosen, and each time
+    /// audio starts).
+    func applyOutputDefaultChains() {
+        for (key, name) in outputDefaultChains {
+            let parts = key.split(separator: ":")
+            guard parts.count == 2, let pair = Int(parts[1]), pair < pairCount, let url = chainFile(named: name) else { continue }
+            let index = parts[0] == "post" ? postChain(pair) : pair
+            if chain(for: index).isEmpty {
+                loadChain(url, into: index, append: false)
+            }
+        }
+    }
+
     /// Applications that started playing (in no mix, without a rule) go to every mix chosen for
     /// them – once per launch (taken out there, they play where everything else plays).
     func routeNewApps() {

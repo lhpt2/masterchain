@@ -465,6 +465,7 @@ extension AudioState {
         .at(Keys.fallbackDevice, "audio.fallback_interface"),
         .at(Keys.devicesByPort, "audio.devices_by_usb_port"),
         .at(Keys.newAppChain, "mixer.other_applications_chain"),
+        .at(Keys.outputDefaultChains, "mixer.output_default_chains"),
         .at(Keys.virtualOutputVolume, "audio.virtual_output_volume"),
         .at(Keys.silenceWhileStarting, "audio.silence_while_starting"),
         .at(Keys.limiterAfterPost, "audio.limiter_after_post_fader"),

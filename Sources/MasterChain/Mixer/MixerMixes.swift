@@ -104,6 +104,9 @@ struct MixStrip: View {
                         .help(Text(RouterModel.everythingElseHelp))
                 }
                 DockToggle(mix: mix.id)
+                if let post = model.mixPostChain(of: mix.id) {
+                    PostFaderButton(chain: post)
+                }
             }
 
             MixFXList(mix: mix)

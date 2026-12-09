@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixes: every mix has a post-fader chain (after its gain and balance, before its meters and before it plays anywhere), like the outputs'. The Post button in the mix strip and the Pre/Post toggle in the effects window open it; it is saved in scenes.
+
 - Rules: default chains – a saved chain a new mix gets when it is made, and a new output (its
   chain and its post-fader chain) when it is there for the first time; kept in scenes.
 - Settings: "Rules" in the sidebar – the rules for applications and the outputs' default chains,

@@ -208,16 +208,17 @@ struct PrePostToggle: View {
     @Binding var chain: Int
 
     var body: some View {
-        if let pair = chain < model.pairCount ? chain : model.pair(ofPostChain: chain) {
+        let pre = model.postFaderChain(of: chain) != nil ? chain : model.preFaderChain(of: chain)
+        if let pre, let post = model.postFaderChain(of: pre) {
             Picker("Chain", selection: $chain) {
-                Text("Pre").tag(pair)
-                Text("Post").tag(model.postChain(pair))
+                Text("Pre").tag(pre)
+                Text("Post").tag(post)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.small)
             .fixedSize()
-            .help("The outputs' chain before their fader (Pre) or after it (Post: a meter, say)")
+            .help("The chain before the fader (Pre) or after it (Post: a meter, say)")
         }
     }
 }

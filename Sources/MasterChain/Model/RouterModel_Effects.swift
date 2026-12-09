@@ -201,7 +201,7 @@ extension RouterModel {
                 return (sourceChain(index), slot)
             }
         }
-        for index in mixChainIndices + postChainIndices {
+        for index in mixChainIndices + postChainIndices + mixPostChainIndices {
             if let slot = chain(for: index).first(where: { $0.id == slotID }) {
                 return (index, slot)
             }
@@ -454,7 +454,7 @@ extension RouterModel {
         effectState.effectNodes = nodes
         // Forget errors of slots that were removed.
         let slotIDs = Set((pairEffects + sources.map { sourceChainEntry($0.chainKey).effects }
-                + (mixChainIndices + postChainIndices).map { chain(for: $0) }).flatMap { $0.map(\.id) })
+                + (mixChainIndices + postChainIndices + mixPostChainIndices).map { chain(for: $0) }).flatMap { $0.map(\.id) })
         effectState.jsfxErrors = effectState.jsfxErrors.filter { slotIDs.contains($0.key) }
         effectState.failedJSFX = effectState.failedJSFX.filter { slotIDs.contains($0.key) }
         #if CLAP

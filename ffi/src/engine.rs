@@ -728,7 +728,7 @@ pub unsafe extern "C" fn mc_engine_free(engine: *mut McEngine) {
 }
 
 // The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
-const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 177 && masterchain_engine::POST_CHAIN_BASE == 113);
+const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 193 && masterchain_engine::POST_CHAIN_BASE == 113 && masterchain_engine::MIX_POST_CHAIN_BASE == 177);
 
 #[cfg(test)]
 mod tests {

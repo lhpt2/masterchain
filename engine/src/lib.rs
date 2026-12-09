@@ -50,7 +50,10 @@ pub const SOURCE_CHAIN_BASE: usize = 64;
 pub const MIX_CHAIN_BASE: usize = SOURCE_CHAIN_BASE + MAX_SOURCES;
 /// All chains (the pairs', the mix sources', the input mixes', the stereo mix's): each can have
 /// its automatic gain.
-pub const CHAINS: usize = POST_CHAIN_BASE + MAX_PAIRS;
+pub const CHAINS: usize = MIX_POST_CHAIN_BASE + MAX_MIXES;
+/// Index of input mix 0's post-fader chain in [`Chains`]: after the pairs' post-fader chains. It
+/// runs after the mix's gain and balance, before its meters and before it goes anywhere.
+pub const MIX_POST_CHAIN_BASE: usize = POST_CHAIN_BASE + MAX_PAIRS;
 /// Index of output pair 0's post-fader chain in [`Chains`]: after the stereo mix's. It runs after
 /// the pair's volume (a meter, say) on what goes out, scaled by its post input gain first (where
 /// the interface itself sets the level, what that level would have made of it).
@@ -1288,6 +1291,13 @@ impl Core {
                 let g = start + step * i as f32;
                 *a *= g * bl;
                 *b *= g * br;
+            }
+            // The mix's post-fader chain, on what it plays out.
+            if mix < MAX_MIXES {
+                let index = MIX_POST_CHAIN_BASE + mix;
+                run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            }
+            for (a, b) in l.iter().zip(r.iter()) {
                 peak_l = peak_l.max(a.abs());
                 peak_r = peak_r.max(b.abs());
                 power_l += (*a as f64) * (*a as f64);

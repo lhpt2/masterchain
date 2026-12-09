@@ -86,6 +86,9 @@ extension RouterModel {
         if let output = self.pair(ofPostChain: pair) {
             return String(localized: "\(numberedPairLabel(output)) post-fader")
         }
+        if let mix = mix(ofPostChain: pair) {
+            return String(localized: "\(displayName(ofMix: mix.id)) post-fader")
+        }
         if let mix = mix(ofChain: pair) {
             return displayName(ofMix: mix.id)
         }

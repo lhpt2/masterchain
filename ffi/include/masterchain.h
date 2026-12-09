@@ -194,7 +194,9 @@ void mc_engine_set_limit_after_post(McEngine *engine, bool after);
  * volume, on what goes out, heard at the pair's post gains (mc_engine_set_post_gains). */
 #define MC_POST_CHAIN_BASE 113
 /* All chains: the pairs', the mix sources', the input mixes', the stereo mix's, the post-fader. */
-#define MC_CHAINS 177
+/* Input mix m's post-fader chain: index MC_MIX_POST_CHAIN_BASE + m; after its gain and balance. */
+#define MC_MIX_POST_CHAIN_BASE 177
+#define MC_CHAINS 193
 #define MC_MAX_APPS 32
 /* The stereo mix's own sources (applications in no input mix with settings of their own): a
  * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix

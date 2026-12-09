@@ -163,7 +163,7 @@ struct OutputStrip: View {
                 .controlSize(.small)
                 .help("The keyboard's volume keys change these outputs")
                 Spacer(minLength: 0)
-                PostFaderButton(pair: pair)
+                PostFaderButton(chain: model.postChain(pair), hardwareVolume: model.pairUsesHardwareVolume(pair))
                 OutputLatencyText(pair: pair)
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -212,13 +212,13 @@ struct LimiterMenu: View {
     }
 }
 
-/// The outputs' post-fader chain (after the fader: a meter, say), in the effects window.
+/// An output's or a mix's post-fader chain (after the fader: a meter, say), in the effects window.
 struct PostFaderButton: View {
     @Environment(RouterModel.self) private var model
-    let pair: Int
+    let chain: Int
+    var hardwareVolume = false
 
     var body: some View {
-        let chain = model.postChain(pair)
         let count = model.chain(for: chain).count
         Button {
             model.showEffectsEditor(pair: chain)
@@ -229,7 +229,7 @@ struct PostFaderButton: View {
                 .fixedSize()
         }
         .buttonStyle(.borderless)
-        .help(model.pairUsesHardwareVolume(pair)
+        .help(hardwareVolume
             ? Text("Post-fader effects: after the volume, on what goes out (a meter, say) – they hear the level the interface plays at")
             : Text("Post-fader effects: after the volume, on what goes out (a meter, say)"))
     }

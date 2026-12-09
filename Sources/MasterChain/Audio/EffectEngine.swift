@@ -119,7 +119,9 @@ final class EffectEngine {
     static let maxChains = Int(MC_CHAINS)
     /// The output pairs' post-fader chains (after their volume), from this index on.
     static let postChainBase = Int(MC_POST_CHAIN_BASE)
-    static let maxPostPairs = maxChains - postChainBase
+    static let maxPostPairs = mixPostChainBase - postChainBase
+    /// The input mixes' post-fader chains (after their gain and balance), from this index on.
+    static let mixPostChainBase = Int(MC_MIX_POST_CHAIN_BASE)
     static let maxSlots = EffectChain.maxSlotsPerPair
     /// Block size for chain processing; longer device buffers are processed in pieces (the
     /// shared engine's block size).

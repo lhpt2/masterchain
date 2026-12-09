@@ -463,14 +463,14 @@ struct EffectsEditorView: View {
                 EffectTransferMenus(slotID: slot.id, from: pair)
             #endif
             // From an output's chain into its post-fader chain, and back.
-            if pair < model.pairCount {
+            if let post = model.postFaderChain(of: pair) {
                 Button("Move to Post-Fader Chain") {
-                    model.transferSlot(slot.id, from: pair, to: model.postChain(pair), before: nil, copy: false)
+                    model.transferSlot(slot.id, from: pair, to: post, before: nil, copy: false)
                 }
                 Button("Duplicate to Post-Fader Chain") {
-                    model.transferSlot(slot.id, from: pair, to: model.postChain(pair), before: nil, copy: true)
+                    model.transferSlot(slot.id, from: pair, to: post, before: nil, copy: true)
                 }
-            } else if let output = model.pair(ofPostChain: pair) {
+            } else if let output = model.preFaderChain(of: pair) {
                 Button("Move to Pre-Fader Chain") {
                     model.transferSlot(slot.id, from: pair, to: output, before: nil, copy: false)
                 }

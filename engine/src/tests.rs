@@ -700,3 +700,20 @@ fn a_mix_plays_into_another_after_its_fader() {
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [0.5; 2]);
 }
+
+#[test]
+fn a_mix_post_fader_chain_runs_after_its_gain() {
+    use ChannelSource::*;
+    let (mut handle, mut core) = new(2, None);
+    let mut inputs = signal(2);
+    inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
+    let params = handle.params().clone();
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(1, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
+    params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
+    let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
+    chains[MIX_POST_CHAIN_BASE + 1].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Add(0.5))), 1.0, 1.0));
+    assert!(handle.set_chains(Chains(chains)).is_ok());
+    let out = run(&mut core, &inputs, 2, 2);
+    assert_eq!(out[0], [0.75; 2]); // 0.5 × 0.5 + 0.5
+}

@@ -14,7 +14,7 @@ extension RouterModel {
         if let output = self.pair(ofPostChain: pair) {
             return String(output)
         }
-        return mix(ofChain: pair).map { "mix:" + $0.id.uuidString } ?? String(pair)
+        return (mix(ofChain: pair) ?? mix(ofPostChain: pair)).map { "mix:" + $0.id.uuidString } ?? String(pair)
     }
 
     /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.

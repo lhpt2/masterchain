@@ -11,8 +11,6 @@ version uses too.
 
 ## Unreleased
 
-- A MasterChain device put into a mix: applications playing to it keep playing (through the mix)
-  instead of losing the device – its waiting tap is replaced by a new one, not changed in place.
 - Mute groups and linked faders of mixes (a mix's context menu → Groups): a mute group adds a
   button to each of its mixes' strips that mutes them all; linked faders move together, all at
   the same value (a mix joining a link takes its value). A link icon marks linked mixes.

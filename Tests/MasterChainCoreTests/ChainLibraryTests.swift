@@ -26,6 +26,8 @@ final class ChainLibraryTests: XCTestCase {
         XCTAssertEqual(library.otherFolders, [own.folder])
         XCTAssertEqual(library.chains().map(\.name), ["Bass", "voice"])
         XCTAssertEqual(library.chain(fileName: own.url(forName: "Voice").lastPathComponent), nil)
-        XCTAssertEqual(library.chain(fileName: reaper.url(forName: "Bass").lastPathComponent), reaper.url(forName: "Bass"))
+        // (the temporary folder may come back as /private/var/…: compared by path)
+        XCTAssertEqual(library.chain(fileName: reaper.url(forName: "Bass").lastPathComponent)?.resolvingSymlinksInPath().path,
+                       reaper.url(forName: "Bass").resolvingSymlinksInPath().path)
     }
 }

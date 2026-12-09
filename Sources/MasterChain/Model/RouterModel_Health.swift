@@ -123,19 +123,17 @@ extension RouterModel {
         let chosen = audioState.deviceLatencies.filter { DelayCompensation.isAligned($0.key) }
         guard rate > 0, chosen.count >= 2 else { return }
         let ms = chosen.mapValues { Double($0.output) / rate * 1000 }
-        let slowest = ms.values.max() ?? 0
-        let places = outputPlaces().compactMap { $0 }
-        for (uid, own) in ms {
-            // Outputs left out keep what they had in all (with delays per output).
-            let kept = DelayCompensation.perOutput
-                ? places.filter { $0.uid == uid && !DelayCompensation.isAligned(uid, index: $0.index) }
-                    .map { ($0.index, DelayCompensation.total(uid, index: $0.index)) }
-                : []
-            let interfaceDelay = slowest - own
-            DelayCompensation.setInterface(uid, interfaceDelay)
-            for (index, total) in kept { DelayCompensation.setOutput(uid, index: index, max(total - interfaceDelay, 0)) }
+        // Outputs left out keep what they had in all (with delays per output).
+        var kept: [DelayMath.Output: Double] = [:]
+        if DelayCompensation.perOutput {
+            for place in outputPlaces().compactMap(\.self)
+                where ms[place.uid] != nil && !DelayCompensation.isAligned(place.uid, index: place.index)
+            {
+                kept[DelayMath.Output(place.uid, place.index)] = DelayCompensation.total(place.uid, index: place.index)
+            }
         }
-        applyOutputDelays()
+        guard let change = DelayMath.aligned(latencies: ms, kept: kept) else { return }
+        setDelays(change)
         viewState.fileRevision += 1
     }
 
@@ -144,22 +142,25 @@ extension RouterModel {
     /// whether anything changed.
     @discardableResult
     func setLatestOutputAsReference() -> Bool {
-        let places = outputPlaces().compactMap(\.self)
-        guard let reference = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min(), reference > 0 else { return false }
-        for uid in Set(places.map(\.uid)) {
-            let indices = places.filter { $0.uid == uid }.map(\.index)
-            let totals = Dictionary(uniqueKeysWithValues: indices.map { ($0, DelayCompensation.total(uid, index: $0)) })
-            let lowest = totals.values.min() ?? 0
-            DelayCompensation.setInterface(uid, lowest - reference)
-            if DelayCompensation.perOutput {
-                for (index, total) in totals {
-                    DelayCompensation.setOutput(uid, index: index, total - lowest)
-                }
-            }
+        var totals: [DelayMath.Output: Double] = [:]
+        for place in outputPlaces().compactMap(\.self) {
+            totals[DelayMath.Output(place.uid, place.index)] = DelayCompensation.total(place.uid, index: place.index)
+        }
+        guard let change = DelayMath.latestAsReference(totals: totals, perOutput: DelayCompensation.perOutput) else { return false }
+        setDelays(change)
+        return true
+    }
+
+    /// Keeps the delays and hands them to the audio thread.
+    private func setDelays(_ change: DelayMath.Change) {
+        for (uid, ms) in change.interfaces {
+            DelayCompensation.setInterface(uid, ms)
+        }
+        for (output, ms) in change.outputs {
+            DelayCompensation.setOutput(output.uid, index: output.index, ms)
         }
         applyOutputDelays()
         viewState.fileRevision += 1
-        return true
     }
 
     /// The output(s) with the smallest delay now – the reference the others are delayed to.

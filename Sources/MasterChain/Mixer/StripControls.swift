@@ -1,9 +1,10 @@
 import MasterChainCore
 import SwiftUI
 
-// The faders with their meters, the same in the mixer's strips and beside a chain in the
-// effects window: an output pair's volume, a mix's volume, a source's level in a mix. Each on its
-// own dB scale (the meters' too); laid out by whoever shows them (side by side, bottoms aligned).
+// The strips' controls, the same in the mixer's strips and beside a chain in the effects window:
+// the faders with their meters (an output pair's volume, a mix's volume, a source's level in a
+// mix; each on its own dB scale, the meters' too), the pans and buttons above them. Laid out by
+// whoever shows them (side by side, bottoms aligned).
 
 /// An output pair's volume (as the volume keys and the menu set it) with its peak, RMS and
 /// loudness meters.
@@ -123,5 +124,93 @@ struct SourceFader: View {
             SourceMeters(mixID: mixID, source: source)
         }
         .meterScale(MixSource.gainRange, retro: false)
+    }
+}
+
+// The controls above the faders, also the same in both places.
+
+/// A mix's pan.
+struct MixPan: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
+            model.updateMix(mix.id) { $0.pan = pan }
+        }
+        .midiLearnable(.mix(mix.id), .pan)
+    }
+}
+
+/// A mix's mute and solo, its mute groups' buttons and whether its fader is linked.
+struct MixButtons: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        HStack(spacing: 4) {
+            MuteButton(muted: mix.muted) {
+                model.updateMix(mix.id) { $0.muted.toggle() }
+            }
+            .midiLearnable(.mix(mix.id), .mute)
+            SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
+                model.updateMix(mix.id) { $0.solo.toggle() }
+            }
+            ForEach(model.muteGroups(of: mix.id)) { group in
+                MuteGroupButton(group: group)
+            }
+            if !model.linkedMixes(of: mix.id).isEmpty {
+                Image(systemName: "link")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Its fader is linked: it moves with the others of its link")
+            }
+        }
+    }
+}
+
+/// A source's pan in a mix.
+struct SourcePan: View {
+    @Environment(RouterModel.self) private var model
+    let mixID: UUID
+    let source: MixSource
+
+    var body: some View {
+        PanControl(pan: source.pan, stereo: source.kind.isStereo, name: model.sourceName(source.kind)) { pan in
+            model.updateSource(source.id, in: mixID) { $0.pan = pan }
+        }
+        .midiLearnable(.source(source.id, mix: mixID), .pan)
+    }
+}
+
+/// A source's mute and solo in a mix, and – in several mixes – its fader's link with theirs.
+struct SourceButtons: View {
+    @Environment(RouterModel.self) private var model
+    let mixID: UUID
+    let source: MixSource
+
+    var body: some View {
+        HStack(spacing: 4) {
+            MuteButton(muted: source.muted) {
+                model.updateSource(source.id, in: mixID) { $0.muted.toggle() }
+            }
+            .midiLearnable(.source(source.id, mix: mixID), .mute)
+            SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
+                model.updateSource(source.id, in: mixID) { $0.solo.toggle() }
+            }
+            if model.mixes(containing: source.kind.key).count > 1 {
+                Button {
+                    model.setGainLinked(!source.linkedGain, source: source.id, in: mixID)
+                } label: {
+                    Image(systemName: source.linkedGain ? "link" : "link.badge.plus")
+                        .font(.caption)
+                        .foregroundStyle(source.linkedGain ? Color.accentColor : Color.secondary)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.borderless)
+                .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
+                    : Text("Link the fader with this source's linked faders in the other mixes"))
+            }
+        }
     }
 }

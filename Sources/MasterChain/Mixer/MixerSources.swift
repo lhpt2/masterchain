@@ -46,34 +46,9 @@ struct SourceStrip: View {
             SourceFXList(mix: mix, source: source)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: source.pan, stereo: source.kind.isStereo, name: model.sourceName(source.kind)) { pan in
-                model.updateSource(source.id, in: mix.id) { $0.pan = pan }
-            }
-            .midiLearnable(.source(source.id, mix: mix.id), .pan)
+            SourcePan(mixID: mix.id, source: source)
 
-            HStack(spacing: 4) {
-                MuteButton(muted: source.muted) {
-                    model.updateSource(source.id, in: mix.id) { $0.muted.toggle() }
-                }
-                .midiLearnable(.source(source.id, mix: mix.id), .mute)
-                SoloButton(solo: source.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
-                    model.updateSource(source.id, in: mix.id) { $0.solo.toggle() }
-                }
-                // In several mixes: its fader linked with theirs (those linked too).
-                if model.mixes(containing: source.kind.key).count > 1 {
-                    Button {
-                        model.setGainLinked(!source.linkedGain, source: source.id, in: mix.id)
-                    } label: {
-                        Image(systemName: source.linkedGain ? "link" : "link.badge.plus")
-                            .font(.caption)
-                            .foregroundStyle(source.linkedGain ? Color.accentColor : Color.secondary)
-                            .frame(width: 18, height: 18)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
-                        : Text("Link the fader with this source's linked faders in the other mixes"))
-                }
-            }
+            SourceButtons(mixID: mix.id, source: source)
 
             FaderArea { SourceFader(mixID: mix.id, source: source) }
 

@@ -118,29 +118,9 @@ struct MixStrip: View {
             MixFXList(mix: mix)
 
             FaderHeightHandleIfLists()
-            PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
-                model.updateMix(mix.id) { $0.pan = pan }
-            }
-            .midiLearnable(.mix(mix.id), .pan)
+            MixPan(mix: mix)
 
-            HStack(spacing: 4) {
-                MuteButton(muted: mix.muted) {
-                    model.updateMix(mix.id) { $0.muted.toggle() }
-                }
-                .midiLearnable(.mix(mix.id), .mute)
-                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
-                    model.updateMix(mix.id) { $0.solo.toggle() }
-                }
-                ForEach(model.muteGroups(of: mix.id)) { group in
-                    MuteGroupButton(group: group)
-                }
-                if !model.linkedMixes(of: mix.id).isEmpty {
-                    Image(systemName: "link")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .help("Its fader is linked: it moves with the others of its link")
-                }
-            }
+            MixButtons(mix: mix)
 
             FaderArea { MixFader(mix: mix, index: index) }
 

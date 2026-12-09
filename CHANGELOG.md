@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Code: the faders with their meters (output, mix, source) and the outputs' mute/mono/limiter row are one component each, shared by the mixer's strips and the effects window; the matrices share one cell and column title; an interface's channels are appended in one place; `outputPair(ofChain:)`; the defaults' pickers share one binding.
+- Code: the faders with their meters (output, mix, source), the outputs' mute/mono/limiter row and the mixes' and sources' pan and mute/solo rows are one component each (`Mixer/StripControls.swift`), shared by the mixer's strips and the effects window (which so gets the mute groups' buttons and the sources' fader link too); the matrices share one cell and column title; an interface's channels are appended in one place; `outputPair(ofChain:)`; the defaults' pickers share one binding.
 
 - Effects window: a source's fader is the mixer's again – its level in the mix (with its meters) – and its input gain (knob, Ø) is the chain's fixed first entry.
 

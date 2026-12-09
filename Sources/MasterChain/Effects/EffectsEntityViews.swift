@@ -79,20 +79,9 @@ struct ChainEntityFader: View {
                 OutputFader(pair: pair)
             }
         } else if let mix = model.mix(ofChain: chain), let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
-            // As in the mixer's mix strip: pan, mute, solo.
-            PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
-                model.updateMix(mix.id) { $0.pan = pan }
-            }
-            .midiLearnable(.mix(mix.id), .pan)
-            HStack(spacing: 4) {
-                MuteButton(muted: mix.muted) {
-                    model.updateMix(mix.id) { $0.muted.toggle() }
-                }
-                .midiLearnable(.mix(mix.id), .mute)
-                SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
-                    model.updateMix(mix.id) { $0.solo.toggle() }
-                }
-            }
+            // As in the mixer's mix strip.
+            MixPan(mix: mix)
+            MixButtons(mix: mix)
             labeled(String(format: "%.1f dB", mix.volumeDB)) {
                 MixFader(mix: mix, index: index)
             }
@@ -108,19 +97,8 @@ struct ChainEntityFader: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                PanControl(pan: entry.pan, stereo: entry.kind.isStereo, name: model.sourceName(entry.kind)) { pan in
-                    model.updateSource(entry.id, in: mix.id) { $0.pan = pan }
-                }
-                .midiLearnable(.source(entry.id, mix: mix.id), .pan)
-                HStack(spacing: 4) {
-                    MuteButton(muted: entry.muted) {
-                        model.updateSource(entry.id, in: mix.id) { $0.muted.toggle() }
-                    }
-                    .midiLearnable(.source(entry.id, mix: mix.id), .mute)
-                    SoloButton(solo: entry.solo, help: Text("Solo in this mix: it plays only its soloed sources")) {
-                        model.updateSource(entry.id, in: mix.id) { $0.solo.toggle() }
-                    }
-                }
+                SourcePan(mixID: mix.id, source: entry)
+                SourceButtons(mixID: mix.id, source: entry)
                 labeled(String(format: "%.1f dB", entry.gainDB)) {
                     SourceFader(mixID: mix.id, source: entry)
                 }

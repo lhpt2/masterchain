@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings → Audio: Combined interfaces and the combined device's channels right after Interface.
+
 - Combined interfaces: when an interface is added, its outputs, inputs or both can be put at the end of MasterChain's channels right away (“Then add”; default: nothing).
 
 - Settings: Rules/Defaults shown as in the mixer window (no longer squeezed into a form).

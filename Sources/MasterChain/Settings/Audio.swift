@@ -23,11 +23,12 @@ struct AudioSettings: View {
         } header: {
             Text("Interface")
         }
+        // Right after the interface: the combined interfaces and their channels.
+        InterfaceCombinationSection()
         RealtimeSection()
         OperatingSafetySection()
         DelayCompensationSection()
         SafetySection()
-        InterfaceCombinationSection()
         ChannelNamesSection()
         MasterChainDevicesSection()
         ResetSection(category: .audio)

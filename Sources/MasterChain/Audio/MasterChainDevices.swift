@@ -92,10 +92,7 @@ enum MasterChainDevices {
 
     private static let namesKey = "masterChainDeviceNames"
 
-    private static var customNames: [String: String] {
-        get { UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: namesKey) }
-    }
+    @Default(namesKey, [:]) private static var customNames: [String: String]
 
     /// Renames a device (empty: its default name): in place if macOS lets it, else made anew
     /// under the new name (`madeAnew`). `error`: a text if macOS refused.

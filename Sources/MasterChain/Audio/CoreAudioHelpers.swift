@@ -55,10 +55,7 @@ extension [OutputDevice] {
 enum ChannelNaming {
     private static let key = "channelNames"
 
-    private static var all: [String: [String: String]] {
-        get { UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
+    @Default(key, [:]) private static var all: [String: [String: String]]
 
     private static func channelKey(_ channel: Int, inputs: Bool) -> String {
         (inputs ? "in" : "out") + String(channel)
@@ -97,10 +94,7 @@ enum ChannelNaming {
 
     /// "Write channel names to the device": your names also go to the device itself, where its
     /// driver gives only standard names and lets them be set.
-    static var writesToDevice: Bool {
-        get { UserDefaults.standard.bool(forKey: Keys.channelNamesToDevice) }
-        set { UserDefaults.standard.set(newValue, forKey: Keys.channelNamesToDevice) }
-    }
+    @Default(Keys.channelNamesToDevice, false) static var writesToDevice: Bool
 
     /// Your names onto the device (see `writesToDevice`); for the combination, onto the
     /// interfaces' channels they play on. Returns how many it took.

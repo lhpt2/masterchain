@@ -10,16 +10,10 @@ enum DelayCompensation {
     /// The longest delay an output can get.
     static let maxMS = 500.0
 
-    static var all: [String: [String: Double]] {
-        get { UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Double]] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
+    @Default(key, [:]) static var all: [String: [String: Double]]
 
     /// Delays per output too (Settings → Audio), not only per interface.
-    static var perOutput: Bool {
-        get { UserDefaults.standard.bool(forKey: Keys.delayPerOutput) }
-        set { UserDefaults.standard.set(newValue, forKey: Keys.delayPerOutput) }
-    }
+    @Default(Keys.delayPerOutput, false) static var perOutput: Bool
 
     private static func outputKey(_ index: Int) -> String {
         "out\(index + 1)"

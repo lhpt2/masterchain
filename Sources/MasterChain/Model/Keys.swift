@@ -137,6 +137,24 @@ enum Keys {
     static let volumes = "pairVolumesByDevice"
 }
 
+/// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property
+/// list types (Bool, Int, Double, String, arrays and string-keyed tables of them).
+@propertyWrapper
+struct Default<Value> {
+    let key: String
+    let fallback: Value
+
+    init(_ key: String, _ fallback: Value) {
+        self.key = key
+        self.fallback = fallback
+    }
+
+    var wrappedValue: Value {
+        get { UserDefaults.standard.object(forKey: key) as? Value ?? fallback }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: key) }
+    }
+}
+
 /// Settings kept in the user defaults: their saved value, else the default.
 enum Stored {
     static func bool(_ key: String, _ fallback: Bool = false) -> Bool {

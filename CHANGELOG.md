@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: settings in the user defaults can be declared typed (`@Default(key, fallback)`); the first get/set pairs use it.
 
 - Fixed: mute groups and fader links, Recall Safe, “Show idle sources”, the combined interfaces' “Then add” and the scenes' “no audio restart” choice were in no settings file or scene. A CI check (scripts/check_setting_keys.py) now fails on a key without its place.
 - Code: the defaults for new mixes and outputs are typed (`NewItemDefaults`, over the same stored table), and “Then add” is an enum.

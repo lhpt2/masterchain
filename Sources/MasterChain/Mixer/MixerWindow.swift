@@ -33,7 +33,7 @@ final class InputMixerWindow: AppWindow {
 /// What the mixer window shows: the mixer, or the same routing as a matrix or a graph, or the
 /// rules for applications – one window for all of them.
 enum MixerTab: String, CaseIterable, Identifiable {
-    case mixer, matrix, graph, rules
+    case mixer, matrix, effects, graph, rules
 
     var id: String {
         rawValue
@@ -43,6 +43,7 @@ enum MixerTab: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: "Mixer"
         case .matrix: "Matrix"
+        case .effects: "Effects"
         case .graph: "Graph"
         case .rules: "Rules"
         }
@@ -54,6 +55,7 @@ enum MixerTab: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: CGSize(width: 560, height: 500)
         case .matrix: CGSize(width: 470, height: 360)
+        case .effects: CGSize(width: 760, height: 460)
         case .graph: CGSize(width: 480, height: 360)
         case .rules: CGSize(width: 680, height: 330)
         }
@@ -63,6 +65,7 @@ enum MixerTab: String, CaseIterable, Identifiable {
         switch self {
         case .mixer: "slider.vertical.3"
         case .matrix: "square.grid.3x3"
+        case .effects: "slider.horizontal.3"
         case .graph: "point.3.connected.trianglepath.dotted"
         case .rules: "list.bullet.rectangle"
         }
@@ -116,12 +119,19 @@ struct MixerWindowView: View {
             .labelsHidden()
             .fixedSize()
             .padding(.vertical, 8)
-            .help("The mixer, the routing as a matrix or a graph, the rules for applications")
+            .help("The mixer, the routing as a matrix, the effects, the routing as a graph, the rules and defaults")
+            // The effects tab shows the mix touched last in the mixer.
+            .onChange(of: model.mixerState.mixerTab) { _, tab in
+                if tab == .effects, let chain = model.mixerState.lastTouchedChain {
+                    model.mixerState.effectsSelection.pair = chain
+                }
+            }
             Divider()
             Group {
                 switch model.mixerState.mixerTab {
                 case .mixer: InputMixerView()
                 case .matrix: RoutingMatrixView()
+                case .effects: EffectsEditorView(selection: model.mixerState.effectsSelection).padding(12)
                 case .graph: AudioGraphView()
                 case .rules: AppRulesView()
                 }

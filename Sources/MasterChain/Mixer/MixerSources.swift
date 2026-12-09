@@ -160,9 +160,9 @@ struct SourceFXList: View {
         StripFXList(chainIndex: model.sourceChain(of: source), effects: model.sourceChainEntry(source.chainKey).effects,
                     stripID: source.id, place: "mixer-\(mix.id.uuidString)",
                     rackHelp: Text("The source's effect chain in a window of its own (a column or a row)"),
-                    editorHelp: Text("The source's effect chain, in the effects window"),
+                    editorHelp: Text("The source's effect chain, in the Effects tab"),
                     onRack: { model.showSourceRack(source, in: mix.id) },
-                    onEditor: { model.openSourceChain(source, in: mix.id) })
+                    onEditor: { if let chain = model.sourceChain(of: source) { model.showEffectsTab(chain: chain) } })
         {
             // Which chain: shared, or one of its own.
             Menu {

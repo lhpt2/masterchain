@@ -56,9 +56,9 @@ struct MixFXList: View {
         StripFXList(chainIndex: model.mixChain(of: mix.id), effects: model.sourceChainEntry(RouterModel.mixChainKey(mix.id)).effects,
                     stripID: mix.id, place: "mixer-own-\(mix.id.uuidString)",
                     rackHelp: Text("The mix's effect chain in a window of its own (a column or a row)"),
-                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the effects window"),
+                    editorHelp: Text("The mix's effect chain (on the sum of its sources), in the Effects tab"),
                     onRack: { model.showMixRack(mix.id) },
-                    onEditor: { model.openMixChain(mix.id) })
+                    onEditor: { if let chain = model.mixChain(of: mix.id) { model.showEffectsTab(chain: chain) } })
         {
             EmptyView()
         }
@@ -72,6 +72,12 @@ struct MixStrip: View {
     let mix: InputMix
 
     var body: some View {
+        strip
+            // Touched: the effects tab shows its chain.
+            .simultaneousGesture(TapGesture().onEnded { model.touchMix(mix.id) })
+    }
+
+    private var strip: some View {
         VStack(spacing: 4) {
             StripHeader {
                 // Everything else plays here: a screen.

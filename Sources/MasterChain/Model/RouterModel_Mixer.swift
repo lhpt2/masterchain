@@ -407,6 +407,7 @@ extension RouterModel {
     /// Every change of a mix goes through here (names without spaces at their ends).
     func updateMix(_ id: UUID, _ change: (inout InputMix) -> Void) {
         guard let index = inputMixes.firstIndex(where: { $0.id == id }) else { return }
+        touchMix(id)
         var mix = inputMixes[index]
         change(&mix)
         mix.sources = Array(mix.sources.prefix(InputMix.maxSources))

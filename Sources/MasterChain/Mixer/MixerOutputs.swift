@@ -81,9 +81,9 @@ struct OutputStrip: View {
 
             StripFXList(chainIndex: pair, effects: model.chain(for: pair), stripID: stripID, place: "mixer-out-\(pair)",
                         rackHelp: Text("The outputs' effect chain in a window of its own (a column or a row)"),
-                        editorHelp: Text("The outputs' effect chain, in the effects window"),
+                        editorHelp: Text("The outputs' effect chain, in the Effects tab"),
                         onRack: { model.showRack(pair: pair) },
-                        onEditor: { model.showEffectsEditor(pair: pair) })
+                        onEditor: { model.showEffectsTab(chain: pair) })
             {
                 EmptyView()
             }

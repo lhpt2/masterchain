@@ -96,6 +96,21 @@ extension RouterModel {
     }
 
     /// Opens a mix's own chain in the effects window.
+    /// The mix touched last in the mixer (the effects tab shows its chain).
+    func touchMix(_ mixID: UUID) {
+        if let chain = mixChain(of: mixID), mixerState.lastTouchedChain != chain {
+            mixerState.lastTouchedChain = chain
+        }
+    }
+
+    /// A chain in the mixer window's effects tab (switched to it).
+    func showEffectsTab(chain: Int, slot: UUID? = nil) {
+        mixerState.lastTouchedChain = chain
+        mixerState.effectsSelection.pair = chain
+        mixerState.effectsSelection.slotID = slot
+        mixerState.mixerTab = .effects
+    }
+
     func openMixChain(_ mixID: UUID) {
         if let chain = mixChain(of: mixID) {
             showEffectsEditor(pair: chain)

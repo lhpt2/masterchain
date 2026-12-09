@@ -338,7 +338,11 @@ final class MixerState {
     /// Raised when the mixer window is opened or shows another tab: it then grows (once) to
     /// show what the tab holds.
     var mixerFitRequest = 0
-    /// What the mixer window shows (mixer, matrix, graph, rules).
+    /// The chain the mixer window's effects tab shows (its own, apart from the effects window's).
+    @ObservationIgnored let effectsSelection = EffectsSelection()
+    /// The chain of the mix touched last in the mixer: the effects tab shows it.
+    var lastTouchedChain: Int?
+    /// What the mixer window shows (mixer, matrix, effects, graph, rules).
     var mixerTab: MixerTab = .init(rawValue: Stored.string(Keys.mixerTab)) ?? .mixer {
         didSet { UserDefaults.standard.set(mixerTab.rawValue, forKey: Keys.mixerTab) }
     }

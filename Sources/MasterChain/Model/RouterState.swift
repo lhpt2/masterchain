@@ -476,6 +476,8 @@ extension AudioState {
         .at(Keys.virtualOutputVolume, "audio.virtual_output_volume"),
         .at(Keys.silenceWhileStarting, "audio.silence_while_starting"),
         .at(Keys.limiterAfterPost, "audio.limiter_after_post_fader"),
+        .at(Keys.combinationAddsChannels, "audio.combined_interfaces_add_channels"),
+        .at(Keys.recallSafe, "scenes.recall_safe"),
         .at("outputDelays", "audio.delay_compensation"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
         .at(Keys.capture, "audio.capture", in: .current),
@@ -548,6 +550,8 @@ extension MixerState {
         .at(Keys.dockedMixID, "mixer.docked_mix", in: .current),
         .at(Keys.mixerFaderShare, "mixer.fader_share"),
         .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),
+        .at(Keys.mixerShowsIdleSources, "mixer.show_idle_sources"),
+        .at(Keys.mixerGroups, "mixer.groups", .json, in: .current),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
         .at(Keys.sourceMeterDetail, "mixer.source_meter_detail"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
@@ -587,5 +591,6 @@ extension ViewState {
         .at(Keys.sceneIncludesDisplay, "scenes.include_display"),
         .at(Keys.sceneSaveParts, "scenes.save_parts"),
         .at(Keys.sceneLoadParts, "scenes.load_parts"),
+        .at(Keys.sceneLoadWithoutRestart, "scenes.load_without_restart"),
     ]
 }

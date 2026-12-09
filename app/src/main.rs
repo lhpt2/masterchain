@@ -7,6 +7,7 @@ mod backup;
 mod control;
 mod bridge;
 mod engine;
+mod look;
 mod lv2_helper;
 mod model;
 mod pipewire;
@@ -43,9 +44,9 @@ MasterChain – several outputs, one effect chain each
 
 fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), String> {
     let size = match root {
-        View::Main => [1040.0, 600.0],
+        View::Main => [480.0, 820.0],
         View::Rack(_) => [900.0, 330.0],
-        View::Chain(_) => [820.0, 440.0],
+        View::Chain(_) => [960.0, 640.0],
         View::Browser => [860.0, 520.0],
         View::Rules => [820.0, 560.0],
     };

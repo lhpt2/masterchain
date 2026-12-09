@@ -6,6 +6,10 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- The interface of the UI prototype (egui-ui) on the real app: Geist and Phosphor icons, the
+  landscape with glass panels; the main window laid out like the Mac's menu bar panel (scene,
+  outputs as rows with mute, volume and meters, effects per output, messages), the FX window like
+  the Mac's effects window (outputs as tabs, the output's fader, the chain, the selected effect).
 - Fixed: saving a scene that came from the Mac dropped its parts, settings, overview and channel
   names; they are kept now (as its mixer and windows already were).
 - Tests: chains, scenes and preset libraries through real files (save, load, save over, Mac

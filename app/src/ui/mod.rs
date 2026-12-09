@@ -10,10 +10,12 @@ mod presets;
 mod lv2;
 mod chain;
 mod gfx;
+mod widgets;
 
 use crate::control::Client;
 use crate::model::Model;
 use crate::service::{BrowserEntry, PluginInfo, SliderInfo, Snapshot};
+use crate::look;
 use crate::theme::{self, Appearance};
 use eframe::egui;
 use masterchain_core::effects::{EffectKind, EffectSlot};
@@ -27,7 +29,6 @@ use std::time::Duration;
 use uuid::Uuid;
 
 /// The fader's length and the room for its dB value (the meters line up under it).
-const FADER_WIDTH: f32 = 240.0;
 const DB_WIDTH: f32 = 78.0;
 
 enum FxAction {
@@ -431,8 +432,8 @@ fn key_code(key: egui::Key, with_modifier: bool) -> Option<u32> {
 
 /// A horizontal peak meter (−60 … 0 dB) as long as the fader above it: green, yellow above
 /// −12 dB, red above −3 dB.
-fn meter(ui: &mut egui::Ui, level: f32, muted: bool) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(FADER_WIDTH, 5.0), egui::Sense::hover());
+fn meter(ui: &mut egui::Ui, width: f32, level: f32, muted: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 4.0), egui::Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, 2.5, ui.visuals().extreme_bg_color);
     let db = 20.0 * level.max(1e-6).log10();
@@ -596,9 +597,9 @@ impl eframe::App for App {
             }
             let id = egui::ViewportId::from_hash_of(format!("{view:?}"));
             let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_transparent(true).with_inner_size(match view {
-                View::Main => [1040.0, 600.0],
+                View::Main => [480.0, 820.0],
                 View::Rack(_) => [900.0, 330.0],
-                View::Chain(_) => [820.0, 440.0],
+                View::Chain(_) => [960.0, 640.0],
                 View::Browser => [860.0, 520.0],
                 View::Rules => [820.0, 560.0],
             });

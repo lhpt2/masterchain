@@ -117,7 +117,7 @@ impl App {
             for stream in &self.streams {
                 let p = &stream.properties;
                 let name = p.get("application.name").or(p.get("node.name")).cloned().unwrap_or_else(|| format!("Stream {}", stream.id));
-                theme::card(ui).show(ui, |ui| {
+                theme::panel(ui, &self.snapshot.appearance.clone(), |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.strong(&name);

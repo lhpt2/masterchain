@@ -3,7 +3,8 @@
 use super::*;
 
 impl App {
-    /// Like REAPER's FX chain window: the effects on the left, the selected one on the right.
+    /// The effects window, laid out like the Mac's: a heading with the outputs, then the
+    /// output's fader, its chain and the selected effect.
     pub(super) fn chain_view(&mut self, ui: &mut egui::Ui, pair: usize) {
         // Keep a valid selection: the chosen effect, else the first one.
         let chain = &self.model.chains[pair];
@@ -12,61 +13,122 @@ impl App {
             Some(id) => self.selected.insert(pair, id),
             None => self.selected.remove(&pair),
         };
-        egui::Panel::left(("fx-list", pair)).resizable(true).default_size(200.0).size_range(140.0..=360.0).show(ui, |ui| {
-            theme::backdrop(ui, &self.snapshot.appearance);
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let mut on = !self.model.chain_bypassed[pair];
-                if ui.toggle_value(&mut on, "FX").on_hover_text("Effect chain on/off").changed() {
-                    self.model.chain_bypassed[pair] = !on;
-                    self.edited = true;
-                }
-                ui.strong(self.model.pair_label(pair));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("▤").on_hover_text("Rack: all effects side by side").clicked() {
-                        self.open(View::Rack(pair));
-                    }
-                    self.chain_menu(ui, pair);
-                });
-            });
-            self.preset_bar(ui, pair);
-            ui.separator();
-            let width = ui.available_width();
-            let action = egui::ScrollArea::vertical().show(ui, |ui| self.slot_list(ui, pair, width, selected)).inner;
-            match action {
-                Some(FxAction::Open(id)) => {
-                    self.selected.insert(pair, id);
-                }
-                other => self.apply_fx_action(pair, other),
-            }
-        });
+        let appearance = self.snapshot.appearance;
         egui::CentralPanel::default().show(ui, |ui| {
-            theme::backdrop(ui, &self.snapshot.appearance);
-            let Some(index) = selected.and_then(|id| self.model.chains[pair].iter().position(|s| s.id == id)) else {
-                ui.centered_and_justified(|ui| ui.weak("No effects yet – add one with + on the left."));
-                return;
-            };
-            let slot = self.model.chains[pair][index].clone();
-            ui.horizontal(|ui| {
-                ui.heading(slot_title(&slot));
-                if let Some(plugin) = self.plugin(slot.id).filter(|p| !p.author.is_empty()) {
-                    ui.weak(format!("by {}", plugin.author));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mut on = !slot.bypassed;
-                    let text = if on { "On" } else { "Bypassed" };
-                    if ui.toggle_value(&mut on, text).changed() {
-                        self.model.chains[pair][index].bypassed = !on;
-                        self.edited = true;
-                    }
-                    self.effect_presets(ui, pair, index);
-                    self.plugin_window_button(ui, pair, index);
-                    self.process_toggle(ui, pair, index);
+            theme::backdrop(ui, &appearance);
+            theme::panel(ui, &appearance, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(look::icon::SPEAKER_HIFI).size(22.0));
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(egui::RichText::new("Effect chain of an output pair").small().color(widgets::secondary(ui)));
+                        ui.heading(format!("Outputs {}", self.model.pair_label(pair)));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        for p in (0..self.model.pair_count()).rev() {
+                            if ui.selectable_label(p == pair, self.model.pair_label(p)).on_hover_text("This output's effects").clicked() && p != pair {
+                                self.open(View::Chain(p));
+                            }
+                        }
+                    });
                 });
             });
-            ui.separator();
-            egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| self.effect_panel(ui, pair, index, false));
+            ui.add_space(6.0);
+            let height = ui.available_height();
+            ui.horizontal_top(|ui| {
+                theme::panel(ui, &appearance, |ui| {
+                    ui.set_width(60.0);
+                    ui.set_height(height - 16.0);
+                    ui.vertical_centered(|ui| self.owner_fader(ui, pair, height - 120.0));
+                });
+                theme::panel(ui, &appearance, |ui| {
+                    ui.set_width(240.0);
+                    ui.set_height(height - 16.0);
+                    ui.vertical(|ui| self.chain_sidebar(ui, pair, selected));
+                });
+                theme::panel(ui, &appearance, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_height(height - 16.0);
+                    ui.vertical(|ui| self.effect_detail(ui, pair, selected));
+                });
+            });
         });
+    }
+
+    /// The output's own fader in dB (as on the Mac: beside its chain), mute, its level.
+    fn owner_fader(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
+        let accent = widgets::accent(ui);
+        let volume = &mut self.model.volumes[pair];
+        let gain = gain_for_level(volume.level);
+        let mut db = if gain <= 0.0 { -60.0 } else { (20.0 * gain.log10()).max(-60.0) };
+        if widgets::fader(ui, &mut db, -60.0, 0.0, accent, height.max(100.0), "Volume of this output.").changed() {
+            volume.level = if db <= -60.0 { 0.0 } else { 10f64.powf(db as f64 / 20.0).sqrt() };
+            self.edited = true;
+        }
+        if widgets::letter_button(ui, "M", volume.muted, egui::Color32::from_rgb(255, 159, 10), "Mute") {
+            volume.muted = !volume.muted;
+            self.edited = true;
+        }
+        ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small());
+    }
+
+    /// The chain: on/off, chain presets, rack; the effect presets; the effects.
+    fn chain_sidebar(&mut self, ui: &mut egui::Ui, pair: usize, selected: Option<Uuid>) {
+        ui.horizontal(|ui| {
+            let on = !self.model.chain_bypassed[pair];
+            if widgets::power(ui, on, "Effect chain on/off") {
+                self.model.chain_bypassed[pair] = on;
+                self.edited = true;
+            }
+            ui.label(egui::RichText::new("Chain").color(widgets::secondary(ui)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.chain_menu(ui, pair);
+                if ui.small_button(look::icon::COLUMNS).on_hover_text("Rack: all effects side by side").clicked() {
+                    self.open(View::Rack(pair));
+                }
+            });
+        });
+        self.preset_bar(ui, pair);
+        ui.separator();
+        let width = ui.available_width();
+        let action = egui::ScrollArea::vertical().id_salt(("chain", pair)).auto_shrink(false).max_height(ui.available_height() - 40.0).show(ui, |ui| self.slot_list(ui, pair, width, selected)).inner;
+        match action {
+            Some(FxAction::Open(id)) => {
+                self.selected.insert(pair, id);
+            }
+            other => self.apply_fx_action(pair, other),
+        }
+        ui.add(egui::Label::new(egui::RichText::new("Signal flow: routing → effects (top to bottom) → volume").small().color(widgets::secondary(ui))).wrap());
+    }
+
+    /// The selected effect: name, on/off, presets, own window, own process; its controls.
+    fn effect_detail(&mut self, ui: &mut egui::Ui, pair: usize, selected: Option<Uuid>) {
+        let Some(index) = selected.and_then(|id| self.model.chains[pair].iter().position(|s| s.id == id)) else {
+            ui.centered_and_justified(|ui| ui.weak("No effects yet – add one with + on the left."));
+            return;
+        };
+        let slot = self.model.chains[pair][index].clone();
+        ui.horizontal(|ui| {
+            ui.heading(slot_title(&slot));
+            if let Some(plugin) = self.plugin(slot.id).filter(|p| !p.author.is_empty()) {
+                ui.label(egui::RichText::new(&plugin.author).color(widgets::secondary(ui)));
+            }
+            ui.add_space(8.0);
+            self.effect_presets(ui, pair, index);
+        });
+        ui.horizontal(|ui| {
+            if widgets::power(ui, !slot.bypassed, if slot.bypassed { "Bypassed – click to turn on" } else { "Click to bypass this effect" }) {
+                self.model.chains[pair][index].bypassed = !slot.bypassed;
+                self.edited = true;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.plugin_window_button(ui, pair, index);
+                self.process_toggle(ui, pair, index);
+            });
+        });
+        ui.separator();
+        egui::ScrollArea::both().id_salt(("effect", pair)).auto_shrink(false).show(ui, |ui| self.effect_panel(ui, pair, index, false));
     }
 
     pub(super) fn rack(&mut self, ui: &mut egui::Ui, pair: usize) {
@@ -75,7 +137,7 @@ impl App {
                 ui.label("No effects on this output.");
             }
             for index in 0..self.model.chains[pair].len() {
-                theme::card(ui).show(ui, |ui| {
+                theme::panel(ui, &self.snapshot.appearance.clone(), |ui| {
                     ui.vertical(|ui| self.effect_panel(ui, pair, index, true));
                 });
             }

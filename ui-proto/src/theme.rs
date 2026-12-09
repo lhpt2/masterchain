@@ -65,11 +65,11 @@ pub fn install(ctx: &egui::Context) {
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     };
-    add(&mut fonts, "Geist", include_bytes!("../assets/fonts/Geist-Regular.ttf"));
-    add(&mut fonts, "Geist Medium", include_bytes!("../assets/fonts/Geist-Medium.ttf"));
-    add(&mut fonts, "Geist SemiBold", include_bytes!("../assets/fonts/Geist-SemiBold.ttf"));
-    add(&mut fonts, "Phosphor", include_bytes!("../assets/fonts/Phosphor.ttf"));
-    add(&mut fonts, "Phosphor Fill", include_bytes!("../assets/fonts/Phosphor-Fill.ttf"));
+    add(&mut fonts, "Geist", include_bytes!("../../resources/fonts/Geist-Regular.ttf"));
+    add(&mut fonts, "Geist Medium", include_bytes!("../../resources/fonts/Geist-Medium.ttf"));
+    add(&mut fonts, "Geist SemiBold", include_bytes!("../../resources/fonts/Geist-SemiBold.ttf"));
+    add(&mut fonts, "Phosphor", include_bytes!("../../resources/fonts/Phosphor.ttf"));
+    add(&mut fonts, "Phosphor Fill", include_bytes!("../../resources/fonts/Phosphor-Fill.ttf"));
     let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     proportional.insert(0, "Geist".into());
     proportional.insert(1, "Phosphor".into());

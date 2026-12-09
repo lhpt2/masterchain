@@ -1,110 +1,188 @@
-//! The main window: toolbar and a row per output (target, routing, FX chain, fader, meters).
+//! The main window, laid out like the Mac's menu bar panel: scene, outputs, effects, messages.
 
 use super::*;
 
 impl App {
+    /// Laid out like the Mac's menu bar panel (and the UI prototype): header, scene, the
+    /// outputs as glass rows, the effects per output, messages, footer.
     pub(super) fn main_view(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            ui.add_space(4.0);
-            self.toolbar(ui);
-            ui.add_space(2.0);
-        });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let message = self.error.clone().or(self.snapshot.message.clone());
-                match message {
-                    Some(message) => {
-                        ui.colored_label(ui.visuals().warn_fg_color, message);
-                        if ui.small_button("✕").clicked() {
-                            self.error = None;
-                            self.command("clear-message");
-                        }
-                    }
-                    None => {
-                        let state = if self.snapshot.running { "Running" } else { "Stopped" };
-                        let scene = if self.model.scene_name.is_empty() { String::new() } else { format!(" · Scene “{}”", self.model.scene_name) };
-                        let n = self.model.pair_count();
-                        ui.weak(format!("{state} · {n} output{}{scene}", if n == 1 { "" } else { "s" }));
-                    }
-                }
-            });
-        });
         egui::CentralPanel::default().show(ui, |ui| {
             theme::backdrop(ui, &self.snapshot.appearance);
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                for pair in 0..self.model.pair_count() {
-                    self.output_row(ui, pair);
-                    ui.add_space(4.0);
-                }
-                if ui.add(egui::Button::new("＋  Add output").min_size(egui::vec2(170.0, 30.0))).on_hover_text("Another pair of outputs, with its own effect chain").clicked() {
-                    self.command("add-output");
+                let appearance = self.snapshot.appearance;
+                let inner = |this: &mut Self, ui: &mut egui::Ui| {
+                    ui.set_max_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 10.0;
+                    this.header(ui);
+                    this.toolbar(ui);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Outputs").color(widgets::secondary(ui)));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            this.outputs_menu(ui);
+                            ui.menu_button("Everything else", |ui| {
+                                for (preset, label) in [
+                                    (RoutingPreset::StereoAllPairs, "Stereo on all pairs"),
+                                    (RoutingPreset::FirstPairOnly, "Only on 1/2"),
+                                    (RoutingPreset::MonoAll, "Mono (L+R) on all"),
+                                ] {
+                                    if ui.button(label).clicked() {
+                                        this.model.routes = preset.routes(this.model.channels());
+                                        this.edited = true;
+                                        ui.close();
+                                    }
+                                }
+                            })
+                            .response
+                            .on_hover_text("What plays on the outputs");
+                            if ui.small_button(format!("{} Rules", look::icon::LIST)).on_hover_text("Which applications play on which output").clicked() {
+                                this.open(View::Rules);
+                            }
+                        });
+                    });
+                    for pair in 0..this.model.pair_count() {
+                        this.output_row(ui, pair);
+                    }
+                    if ui.small_button(format!("{} Add output", look::icon::PLUS_CIRCLE)).on_hover_text("Another pair of outputs, with its own effect chain").clicked() {
+                        this.command("add-output");
+                    }
+                    ui.separator();
+                    this.effects_summary(ui);
+                    this.messages(ui);
+                    ui.separator();
+                    this.footer(ui);
+                };
+                if appearance.glass {
+                    look::glass_window(ui, 18.0, 14.0, |ui| inner(self, ui));
+                } else {
+                    inner(self, ui);
                 }
             });
         });
     }
 
+    /// "MasterChain", running on/off, MasterChain as the default output.
+    fn header(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("MasterChain");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut running = self.snapshot.running;
+                if ui.checkbox(&mut running, "").on_hover_text(if running { "Running – click to stop" } else { "Stopped – click to start" }).changed() {
+                    self.command(if running { "start" } else { "stop" });
+                }
+                let mut make_default = self.snapshot.make_default;
+                if ui
+                    .toggle_value(&mut make_default, "Default output")
+                    .on_hover_text("Make MasterChain the system's default output, so every application plays through it")
+                    .changed()
+                {
+                    self.command(if make_default { "default on" } else { "default off" });
+                }
+            });
+        });
+    }
+
+    /// The scene menu (load, save, backup) and the look.
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let running = self.snapshot.running;
-            if ui.add(egui::Button::new(if running { "⏹" } else { "▶" }).selected(running)).on_hover_text(if running { "Stop" } else { "Start" }).clicked() {
-                self.command(if running { "stop" } else { "start" });
-            }
-            let mut make_default = self.snapshot.make_default;
-            if ui
-                .toggle_value(&mut make_default, "Default output")
-                .on_hover_text("Make MasterChain the system's default output, so every application plays through it")
-                .changed()
-            {
-                self.command(if make_default { "default on" } else { "default off" });
-            }
-            ui.separator();
-
+            let label = if self.model.scene_name.is_empty() { "Scene: –".to_string() } else { format!("Scene: {}", self.model.scene_name) };
             let mut load = None;
-            egui::ComboBox::from_id_salt("scenes")
-                .width(140.0)
-                .selected_text(if self.model.scene_name.is_empty() { "Scene…".to_string() } else { self.model.scene_name.clone() })
-                .show_ui(ui, |ui| {
-                    if self.lists.scenes.is_empty() {
-                        ui.weak("No saved scenes");
-                    }
-                    for name in &self.lists.scenes {
-                        if ui.selectable_label(*name == self.model.scene_name, name).clicked() {
-                            load = Some(name.clone());
-                        }
+            let mut save = None;
+            form_menu(ui, label, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.scene_name).hint_text("Scene name").desired_width(160.0));
+                    let name = self.scene_name.trim().to_string();
+                    if ui.add_enabled(!name.is_empty(), egui::Button::new("Save scene")).clicked() {
+                        save = Some(name);
+                        ui.close();
                     }
                 });
+                ui.separator();
+                ui.label(egui::RichText::new("Load").small().color(widgets::secondary(ui)));
+                if self.lists.scenes.is_empty() {
+                    ui.weak("No saved scenes");
+                }
+                for name in &self.lists.scenes {
+                    if ui.selectable_label(*name == self.model.scene_name, name).clicked() {
+                        load = Some(name.clone());
+                        ui.close();
+                    }
+                }
+            })
+            .on_hover_text("MasterChain scenes: the whole setup in one preset – load, save");
             if let Some(name) = load {
                 self.command(&format!("scene {name}"));
                 self.scene_name = name;
             }
-            form_menu(ui, "Save…", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.scene_name).hint_text("Scene name").desired_width(160.0));
-                let name = self.scene_name.trim().to_string();
-                if ui.add_enabled(!name.is_empty(), egui::Button::new("Save scene")).clicked() {
-                    self.command(&format!("save-scene {name}"));
-                    ui.close();
-                }
-            });
-            self.backup_menu(ui);
-            ui.separator();
-            self.outputs_menu(ui);
-            if ui.button("Rules").on_hover_text("Which applications play on which output").clicked() {
-                self.open(View::Rules);
+            if let Some(name) = save {
+                self.command(&format!("save-scene {name}"));
             }
-            ui.menu_button("Routing", |ui| {
-                for (preset, label) in [
-                    (RoutingPreset::StereoAllPairs, "Stereo on all pairs"),
-                    (RoutingPreset::FirstPairOnly, "First pair only"),
-                    (RoutingPreset::MonoAll, "Mono everywhere"),
-                ] {
-                    if ui.button(label).clicked() {
-                        self.model.routes = preset.routes(self.model.channels());
-                        self.edited = true;
-                        ui.close();
-                    }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.view_menu(ui);
+                self.backup_menu(ui);
+            });
+        });
+    }
+
+    /// The effects of each output in a line (click: the FX window), then their effects.
+    fn effects_summary(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Effects").color(widgets::secondary(ui)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(look::icon::SLIDERS_H).on_hover_text("Effects window").clicked() {
+                    self.open(View::Chain(0));
                 }
             });
-            self.view_menu(ui);
+        });
+        for pair in 0..self.model.pair_count() {
+            ui.horizontal(|ui| {
+                let bypassed = self.model.chain_bypassed[pair];
+                if widgets::power(ui, !bypassed, if bypassed { "Effects of this pair are bypassed. Click to turn them on." } else { "Click to bypass all effects of this pair." }) {
+                    self.model.chain_bypassed[pair] = !bypassed;
+                    self.edited = true;
+                }
+                let names: Vec<String> = self.model.chains[pair].iter().map(slot_title).collect();
+                let text = format!("{}   {}", self.model.pair_label(pair), if names.is_empty() { "No effects".into() } else { names.join(", ") });
+                if ui.add(egui::Button::new(text).frame(false).truncate()).on_hover_text("Open this output's effects").clicked() {
+                    self.open(View::Chain(pair));
+                }
+            });
+            let slots: Vec<(Uuid, String, bool)> = self.model.chains[pair].iter().map(|s| (s.id, slot_title(s), s.bypassed)).collect();
+            for (i, (id, name, bypassed)) in slots.into_iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.add_space(20.0);
+                    if widgets::power(ui, !bypassed, "Click to bypass this effect.") {
+                        self.apply_fx_action(pair, Some(FxAction::Bypass(i)));
+                    }
+                    ui.label(format!("{}. {name}", i + 1));
+                    if ui.small_button(look::icon::SLIDERS_H).on_hover_text("Show this effect in the effects window").clicked() {
+                        self.open_effect(pair, id);
+                    }
+                });
+            }
+        }
+    }
+
+    /// The service's message or an error, with a button to close it.
+    fn messages(&mut self, ui: &mut egui::Ui) {
+        if let Some(message) = self.error.clone().or(self.snapshot.message.clone()) {
+            let width = ui.available_width() - 34.0;
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui(egui::vec2(width, 0.0), |ui| widgets::banner(ui, egui::Color32::from_rgb(255, 69, 58), &message));
+                if ui.small_button(look::icon::X).on_hover_text("Close the message").clicked() {
+                    self.error = None;
+                    self.command("clear-message");
+                }
+            });
+        }
+    }
+
+    fn footer(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let n = self.model.pair_count();
+            ui.label(egui::RichText::new(format!("{} · {n} output{}", if self.snapshot.running { "Running" } else { "Stopped" }, if n == 1 { "" } else { "s" })).small().color(widgets::secondary(ui)));
+            if ui.button("Refresh devices").clicked() {
+                self.command("rescan");
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Quit").on_hover_text("Stop MasterChain completely (closing the window keeps it running)").clicked() {
                     let _ = self.client.request("quit");
@@ -220,38 +298,28 @@ impl App {
         });
     }
 
-    /// An output: where it plays, routing, its chain, fader and meters.
+    /// An output as a glass row: label, where it plays, the routing of its two channels,
+    /// mute, volume with its meters.
     pub(super) fn output_row(&mut self, ui: &mut egui::Ui, pair: usize) {
-        theme::card(ui).show(ui, |ui| {
+        let appearance = self.snapshot.appearance;
+        let mut removed = false;
+        theme::panel(ui, &appearance, |ui| {
             ui.set_width(ui.available_width());
-            // Left: what and where; right: volume. Short of room, the left side gives way.
-            let mut removed = false;
-            // Both sides change the app; Sides runs them one after the other.
-            let this = std::cell::RefCell::new(&mut *self);
-            egui::Sides::new().shrink_left().show(
-                ui,
-                |ui| {
-                    let mut this = this.borrow_mut();
-                    if pair > 0 {
-                        if ui.small_button("✕").on_hover_text("Remove this output (with its chain)").clicked() {
-                            removed = true;
-                        }
-                    } else {
-                        ui.add_space(22.0);
+            ui.horizontal(|ui| {
+                ui.add_sized([44.0, 22.0], egui::Label::new(egui::RichText::new(self.model.pair_label(pair)).strong()));
+                self.target_menu(ui, pair);
+                self.routing(ui, pair);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if pair > 0 && ui.small_button(look::icon::X).on_hover_text("Remove this output (with its chain)").clicked() {
+                        removed = true;
                     }
-                    ui.label(egui::RichText::new(this.model.pair_label(pair)).size(16.0).strong());
-                    this.target_menu(ui, pair);
-                    ui.separator();
-                    this.routing(ui, pair);
-                },
-                |ui| this.borrow_mut().fader(ui, pair),
-            );
-            if removed {
-                self.command(&format!("remove-output {}", self.model.pair_label(pair)));
-                return;
-            }
-            ui.horizontal_wrapped(|ui| self.fx_chips(ui, pair));
+                });
+            });
+            ui.horizontal(|ui| self.fader(ui, pair));
         });
+        if removed {
+            self.command(&format!("remove-output {}", self.model.pair_label(pair)));
+        }
     }
 
     /// Where a pair plays: the system output or a device's channel pair (menu).
@@ -261,9 +329,9 @@ impl App {
         let system = &self.snapshot.system_device;
         let mut text = if target.is_system() {
             let channels = if target.channel > 0 { format!(" · {}/{}", target.channel + 1, target.channel + 2) } else { String::new() };
-            egui::RichText::new(format!("🔈 System output · {}{channels}", if system.is_empty() { "none" } else { system }))
+            egui::RichText::new(format!("{} System output · {}{channels}", look::icon::SPEAKER_HIFI, if system.is_empty() { "none" } else { system }))
         } else {
-            egui::RichText::new(format!("🔈 {} · {}/{}", target.device, target.channel + 1, target.channel + 2))
+            egui::RichText::new(format!("{} {} · {}/{}", look::icon::SPEAKER_HIFI, target.device, target.channel + 1, target.channel + 2))
         };
         if !found {
             text = text.color(ui.visuals().warn_fg_color);
@@ -312,62 +380,6 @@ impl App {
         if let Some(command) = command {
             self.command(&command);
         }
-    }
-
-    /// The chain as small chips: click opens the effect, right-click more; then add, chain
-    /// presets, rack.
-    pub(super) fn fx_chips(&mut self, ui: &mut egui::Ui, pair: usize) {
-        let mut on = !self.model.chain_bypassed[pair];
-        if ui.toggle_value(&mut on, "FX").on_hover_text("Effect chain on/off").changed() {
-            self.model.chain_bypassed[pair] = !on;
-            self.edited = true;
-        }
-        let chain_off = self.model.chain_bypassed[pair];
-        let mut action = None;
-        let count = self.model.chains[pair].len();
-        for (index, slot) in self.model.chains[pair].iter().enumerate() {
-            let available = slot_available(slot);
-            let mut text = egui::RichText::new(slot_title(slot)).small();
-            if slot.bypassed || chain_off || !available {
-                text = text.weak();
-            }
-            if slot.bypassed {
-                text = text.strikethrough();
-            }
-            let chip = ui
-                .add(egui::Button::new(text))
-                .on_hover_text(if available { "Click: open · middle-click: bypass · right-click: more" } else { "Not available on Linux – audio passes through" });
-            if chip.clicked() {
-                action = Some(FxAction::Open(slot.id));
-            }
-            if chip.middle_clicked() {
-                action = Some(FxAction::Bypass(index));
-            }
-            chip.context_menu(|ui| {
-                if ui.button(if slot.bypassed { "Turn on" } else { "Bypass" }).clicked() {
-                    action = Some(FxAction::Bypass(index));
-                }
-                if index > 0 && ui.button("Move left").clicked() {
-                    action = Some(FxAction::Swap(index - 1));
-                }
-                if index + 1 < count && ui.button("Move right").clicked() {
-                    action = Some(FxAction::Swap(index));
-                }
-                ui.separator();
-                if ui.button("Replace…").clicked() {
-                    action = Some(FxAction::Replace(index));
-                }
-                if ui.button("Remove").clicked() {
-                    action = Some(FxAction::Remove(index));
-                }
-            });
-        }
-        self.add_menu(ui, pair);
-        self.chain_menu(ui, pair);
-        if ui.small_button("▤").on_hover_text("Rack: all effects in one window").clicked() {
-            self.open(View::Rack(pair));
-        }
-        self.apply_fx_action(pair, action);
     }
 
     /// The effects of a chain as rows (click: open/select, middle-click: bypass, right-click:
@@ -550,22 +562,24 @@ impl App {
         }
     }
 
-    /// Horizontal fader with its level in dB and mute (in a right-to-left layout).
+    /// Mute, the volume with the pair's two meters under it, its level.
     pub(super) fn fader(&mut self, ui: &mut egui::Ui, pair: usize) {
-        let volume = &mut self.model.volumes[pair];
-        let gain = gain_for_level(volume.level);
-        let db = if gain <= 0.0 { "-inf".to_string() } else { format!("{:+.1} dB", 20.0 * gain.log10()) };
-        ui.add_sized([DB_WIDTH, 20.0], egui::Label::new(egui::RichText::new(db).monospace()));
-        // The fader with the pair's two meters right under it.
         let levels = [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)];
+        let volume = &mut self.model.volumes[pair];
+        let icon = if volume.muted { look::icon::SPEAKER_OFF } else { look::icon::SPEAKER };
+        if ui.add(egui::Button::new(icon).frame(false)).on_hover_text(if volume.muted { "Unmute" } else { "Mute" }).clicked() {
+            volume.muted = !volume.muted;
+            self.edited = true;
+        }
+        let width = (ui.available_width() - DB_WIDTH - 10.0).max(80.0);
         let muted = volume.muted;
         let fader = ui
-            .allocate_ui_with_layout(egui::vec2(FADER_WIDTH + 14.0, 36.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.spacing_mut().slider_width = FADER_WIDTH;
+            .allocate_ui_with_layout(egui::vec2(width, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.spacing_mut().slider_width = width;
                 ui.spacing_mut().item_spacing.y = 3.0;
-                let fader = ui.add(egui::Slider::new(&mut volume.level, 0.0..=1.0).show_value(false)).on_hover_text("Volume (double-click: 0 dB)");
+                let fader = ui.add_enabled(!muted, egui::Slider::new(&mut volume.level, 0.0..=1.0).show_value(false)).on_hover_text("Volume (double-click: 0 dB)");
                 for level in levels {
-                    meter(ui, level, muted);
+                    meter(ui, width, level, muted);
                 }
                 fader
             })
@@ -574,11 +588,9 @@ impl App {
             volume.level = 1.0;
         }
         self.edited |= fader.changed() || fader.double_clicked();
-        let mute = egui::Button::new(egui::RichText::new("M").strong()).selected(volume.muted).min_size(egui::vec2(30.0, 22.0));
-        if ui.add(mute).on_hover_text("Mute").clicked() {
-            volume.muted = !volume.muted;
-            self.edited = true;
-        }
+        let gain = gain_for_level(volume.level);
+        let db = if gain <= 0.0 { "-∞ dB".to_string() } else { format!("{:+.1} dB", 20.0 * gain.log10()) };
+        ui.label(egui::RichText::new(db).small().color(widgets::secondary(ui)));
     }
 
     pub(super) fn plugin(&self, slot: Uuid) -> Option<&PluginInfo> {

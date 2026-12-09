@@ -15,6 +15,13 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         public var id: String {
             uid
         }
+
+        public init(uid: String, name: String, outputNames: [String], inputNames: [String]) {
+            self.uid = uid
+            self.name = name
+            self.outputNames = outputNames
+            self.inputNames = inputNames
+        }
     }
 
     public var members: [Member] = []

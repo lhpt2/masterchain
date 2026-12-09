@@ -283,6 +283,7 @@ extension RouterModel {
         case .scenes:
             viewState.sceneIncludesWindows = true
             viewState.sceneIncludesDisplay = true
+            defaults.removeObject(forKey: Keys.sceneCrossfade)
         case .remote:
             for key in [Keys.oscEnabled, Keys.oscPort, Keys.oscHost, Keys.oscSendPort, Keys.oscPatternFile,
                         Keys.midiEnabled, Keys.midiInput, Keys.midiOutput]

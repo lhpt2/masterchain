@@ -227,11 +227,19 @@ struct RackSettings: View {
 
 struct SceneSettings: View {
     @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.sceneCrossfade) private var crossfade = 0.0
 
     var body: some View {
         Section("Scenes") {
             Toggle("Save and load window layout with scenes", isOn: Bindable(model.viewState).sceneIncludesWindows)
             Toggle("Save and load display settings with scenes", isOn: Bindable(model.viewState).sceneIncludesDisplay)
+            Picker("Crossfade when a scene is loaded", selection: $crossfade) {
+                Text("Off").tag(0.0)
+                ForEach([0.5, 1.0, 2.0, 5.0], id: \.self) { seconds in
+                    Text(verbatim: seconds.formatted() + " s").tag(seconds)
+                }
+            }
+            .help("Levels move to the scene's over this time; chains and routing switch under a short dip of the outputs")
             Button("Save scene…") { model.saveScene() }
                 .disabled(model.selectedDevice == nil)
             Button("Show scenes folder") { model.revealScenesFolder() }

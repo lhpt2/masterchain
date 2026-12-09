@@ -253,7 +253,7 @@ extension RouterModel {
     /// all its parts, or only `parts` (then it doesn't become the current scene).
     /// `withoutRestart`: only what needs no audio set up anew (nor MasterChain started again):
     /// no other capture, no outputs put on other interfaces, none of the other settings.
-    func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil, withoutRestart: Bool = false) {
+    func applyScene(_ url: URL, parts chosen: Set<ScenePart>? = nil, withoutRestart: Bool = false) {
         let state: MasterChainScene
         do {
             state = try MasterChainScene.readable(Data(contentsOf: url))

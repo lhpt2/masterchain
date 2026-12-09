@@ -17,6 +17,8 @@ enum Keys {
     static let newAppChain = "newAppChain"
     static let outputDefaultChains = "outputDefaultChains"
     static let sceneLoadWithoutRestart = "scenes.load_without_restart"
+    /// Seconds a recalled scene's levels take to arrive (0: at once).
+    static let sceneCrossfade = "scenes.crossfade"
     static let combinationAddsChannels = "audio.combination_adds_channels"
     /// Output volume always in MasterChain, not on the interfaces' own level controls.
     static let virtualOutputVolume = "virtualOutputVolume"

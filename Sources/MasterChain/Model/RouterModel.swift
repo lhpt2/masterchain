@@ -497,6 +497,8 @@ final class RouterModel {
     var deviceListChangedWhileStarting = false
     /// A start waiting for Core Audio to settle after a stop (see `start`).
     var pendingStart: DispatchWorkItem?
+    /// A scene's crossfade running (see `RouterModel_SceneFade`).
+    var sceneFadeTimer: Timer?
     /// Restarts because of overloads, to give up when they don't help (a Mac that's simply busy).
     var overloadRestarts: [Date] = []
 }

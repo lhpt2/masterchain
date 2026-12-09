@@ -609,6 +609,7 @@ extension ViewState {
         .at(Keys.sceneSaveParts, "scenes.save_parts"),
         .at(Keys.sceneLoadParts, "scenes.load_parts"),
         .at(Keys.sceneLoadWithoutRestart, "scenes.load_without_restart"),
+        .at(Keys.sceneCrossfade, "scenes.crossfade"),
     ]
 }
 

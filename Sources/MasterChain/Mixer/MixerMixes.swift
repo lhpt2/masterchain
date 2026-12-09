@@ -142,18 +142,7 @@ struct MixStrip: View {
                 }
             }
 
-            FaderArea {
-                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
-                              help: Text("Volume of the mix (double-click: 0 dB)"),
-                              name: model.displayName(ofMix: mix.id),
-                              retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red)
-                { db in
-                    model.updateMix(mix.id) { $0.volumeDB = db }
-                }
-                .midiLearnable(.mix(mix.id), .volume)
-                MixMeters(index: index)
-            }
-            .meterScale(InputMix.volumeRange, retro: true)
+            FaderArea { MixFader(mix: mix, index: index) }
 
             LevelAndLoudness(db: mix.volumeDB, meterKey: "mix-\(index)") { model.router.mixLoudness(index) }
                 .help(Text(verbatim: model.gainStages(of: mix)))

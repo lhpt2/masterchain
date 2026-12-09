@@ -282,10 +282,7 @@ struct DefaultChainsView: View {
                 Text("New output").frame(width: 180, alignment: .leading)
                 picker("pre", title: "Pre")
                 picker("post", title: "Post")
-                Picker("Limiter", selection: Binding(get: { chains["limit"] ?? "" }, set: { value in
-                    chains["limit"] = value.isEmpty ? nil : value
-                    model.setDefaultChain(value.isEmpty ? nil : value, for: "limit")
-                })) {
+                Picker("Limiter", selection: binding("limit", default: "")) {
                     Text("Off").tag("")
                     ForEach(LimiterMenu.ceilings, id: \.self) { db in
                         Text(String(format: "%.1f dBFS", db)).tag(String(db))
@@ -337,10 +334,7 @@ struct DefaultChainsView: View {
     }
 
     private func picker(_ key: String, title: LocalizedStringKey) -> some View {
-        Picker(title, selection: Binding(get: { chains[key] ?? "" }, set: { chain in
-            chains[key] = chain.isEmpty ? nil : chain
-            model.setDefaultChain(chain.isEmpty ? nil : chain, for: key)
-        })) {
+        Picker(title, selection: binding(key, default: "")) {
             Text("None").tag("")
             ForEach(model.savedChains(), id: \.url) { chain in
                 Text(chain.name).tag(chain.url.lastPathComponent)

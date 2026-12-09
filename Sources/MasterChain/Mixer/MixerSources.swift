@@ -75,17 +75,7 @@ struct SourceStrip: View {
                 }
             }
 
-            FaderArea {
-                VerticalFader(db: source.gainDB, range: MixSource.gainRange,
-                              help: Text("Level in the mix (double-click: 0 dB)"),
-                              name: model.sourceName(source.kind))
-                { db in
-                    model.updateSource(source.id, in: mix.id) { $0.gainDB = db }
-                }
-                .midiLearnable(.source(source.id, mix: mix.id), .volume)
-                SourceMeters(mixID: mix.id, source: source)
-            }
-            .meterScale(MixSource.gainRange, retro: false)
+            FaderArea { SourceFader(mixID: mix.id, source: source) }
 
             OutgoingLevelText(meterKey: "source-\(mix.id)-\(source.chainKey)", fader: source.gainDB, gains: source.channelGains)
                 .help(Text(verbatim: model.gainStages(of: source, in: mix)))

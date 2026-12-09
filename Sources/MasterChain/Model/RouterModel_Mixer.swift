@@ -89,6 +89,11 @@ extension RouterModel {
         return pair >= 0 && pair < min(pairCount, EffectEngine.maxPostPairs) ? pair : nil
     }
 
+    /// The output pair whose chain this is: its own (pre-fader) or its post-fader chain.
+    func outputPair(ofChain index: Int) -> Int? {
+        index < pairCount ? index : pair(ofPostChain: index)
+    }
+
     /// The post-fader chains of all output pairs.
     var postChainIndices: [Int] {
         (0 ..< min(pairCount, EffectEngine.maxPostPairs)).map { postChain($0) }

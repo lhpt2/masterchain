@@ -105,11 +105,7 @@ struct InterfaceCombinationSection: View {
                         Button {
                             change { combination in
                                 for inputs in [false, true] {
-                                    let current = combination.channels(inputs: inputs)
-                                    let new = InterfaceCombination.inOrder([member], inputs: inputs).filter { channel in
-                                        !current.contains { $0.device == channel.device && $0.index == channel.index }
-                                    }
-                                    combination.setChannels(current + new, inputs: inputs)
+                                    combination.appendChannels(of: member, inputs: inputs)
                                 }
                             }
                         } label: { Image(systemName: "plus.rectangle.on.rectangle") }
@@ -138,11 +134,7 @@ struct InterfaceCombinationSection: View {
                                 // yet: put them on its channels below (or with its button).
                                 $0.members.append(member)
                                 for inputs in [false, true] where addsChannels == "both" || addsChannels == (inputs ? "inputs" : "outputs") {
-                                    let current = $0.channels(inputs: inputs)
-                                    let new = InterfaceCombination.inOrder([member], inputs: inputs).filter { channel in
-                                        !current.contains { $0.device == channel.device && $0.index == channel.index }
-                                    }
-                                    $0.setChannels(current + new, inputs: inputs)
+                                    $0.appendChannels(of: member, inputs: inputs)
                                 }
                             }
                         }

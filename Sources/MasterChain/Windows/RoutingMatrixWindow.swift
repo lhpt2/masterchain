@@ -275,32 +275,14 @@ struct InputMatrix: View {
     }
 
     private func column(_ title: String, color: Color?, mix: UUID) -> some View {
-        HStack(spacing: 3) {
-            if let color {
-                Circle().fill(color).frame(width: 7, height: 7)
-            }
-            FirstContactBadge(mix: mix)
-            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-        }
-        .frame(width: columnWidth)
+        MatrixColumnTitle(title: title, color: color, mix: mix)
+            .frame(width: columnWidth)
     }
 
     private func cellButton(on: Bool, color: Color?, blocked: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                Rectangle().fill(Color.secondary.opacity(0.07))
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(on ? (color ?? Color.accentColor) : Color.clear)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
-                    .frame(width: cell - 10, height: cell - 10)
-            }
-            .frame(width: columnWidth, height: cell)
-            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(blocked)
-        .opacity(blocked ? 0.4 : 1)
+        MatrixCell(on: on, color: color, width: columnWidth, height: cell, action: action)
+            .disabled(blocked)
+            .opacity(blocked ? 0.4 : 1)
     }
 }
 
@@ -319,13 +301,8 @@ struct GroupMatrix: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(model.inputMixes.indices, id: \.self) { index in
-                    HStack(spacing: 3) {
-                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
-                            Circle().fill(color).frame(width: 7, height: 7)
-                        }
-                        Text(model.mixName(index)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    }
-                    .frame(width: columnWidth)
+                    MatrixColumnTitle(title: model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
+                        .frame(width: columnWidth)
                 }
             }
             .padding(.bottom, 4)
@@ -349,21 +326,9 @@ struct GroupMatrix: View {
                     ForEach(model.inputMixes.indices, id: \.self) { index in
                         let mix = model.inputMixes[index]
                         let on = group.members.contains(mix.id)
-                        Button {
+                        MatrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + index), width: columnWidth, height: cell) {
                             model.toggleMember(mix.id, of: group.id)
-                        } label: {
-                            ZStack {
-                                Rectangle().fill(Color.secondary.opacity(0.07))
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(on ? (model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor) : Color.clear)
-                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
-                                    .frame(width: cell - 10, height: cell - 10)
-                            }
-                            .frame(width: columnWidth, height: cell)
-                            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
                         .help(on ? Text("\(model.mixName(index)) is in \(group.name) – click: out") : Text("\(model.mixName(index)) into \(group.name)"))
                     }
                 }
@@ -640,23 +605,60 @@ struct OutputMatrix: View {
     private func matrixCell(on: Bool, color: Color?, pairStart: Bool, width: CGFloat? = nil,
                             action: @escaping () -> Void) -> some View
     {
+        MatrixCell(on: on, color: color, width: width ?? cell, height: cell, inset: cell < 22 ? 3 : 5,
+                   leadingLine: pairStart, action: action)
+    }
+}
+
+/// A matrix point: a dot filled in its color when on (outlined when off), on a light cell with
+/// a line at its left (where a column or pair starts). The input, group and output matrices'.
+struct MatrixCell: View {
+    let on: Bool
+    let color: Color?
+    let width: CGFloat
+    let height: CGFloat
+    /// The dot's distance from the cell's edges (at most the cell's height).
+    var inset: CGFloat = 5
+    var leadingLine = true
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             ZStack {
                 Rectangle().fill(Color.secondary.opacity(0.07))
                 RoundedRectangle(cornerRadius: 4)
                     .fill(on ? (color ?? Color.accentColor) : Color.clear)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
-                    .padding(cell < 22 ? 3 : 5)
+                    .frame(width: height - 2 * inset, height: height - 2 * inset)
             }
-            .frame(width: width ?? cell, height: cell)
+            .frame(width: width, height: height)
             .overlay(alignment: .leading) {
-                if pairStart {
+                if leadingLine {
                     Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A matrix column's title: its color, the new-applications mark (for a mix), its name.
+struct MatrixColumnTitle: View {
+    let title: String
+    let color: Color?
+    var mix: UUID?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let color {
+                Circle().fill(color).frame(width: 7, height: 7)
+            }
+            if let mix {
+                FirstContactBadge(mix: mix)
+            }
+            Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+        }
     }
 }
 

@@ -8,7 +8,7 @@ struct ChainInputsMenu: View {
     let chain: Int
 
     var body: some View {
-        if let pair = chain < model.pairCount ? chain : model.pair(ofPostChain: chain) {
+        if let pair = model.outputPair(ofChain: chain) {
             PairSourcesMenu(pair: pair)
                 .fixedSize()
         } else if let mix = model.mix(ofChain: chain) {
@@ -58,13 +58,10 @@ struct MixSourcesMenu: View {
 
 /// Left of the chain list, as in the mixer: the fader of whose chain it is – an output's
 /// volume (also for its post-fader chain), a mix's volume, a source's level in its mix – with its
-///
 /// meters (a source's with RMS and loudness when chosen in Settings → Mixer).
 struct ChainEntityFader: View {
     @Environment(RouterModel.self) private var model
     let chain: Int
-
-    private static let outputRange: ClosedRange<Double> = -60 ... 1
 
     var body: some View {
         VStack(spacing: 6) { content }
@@ -75,50 +72,12 @@ struct ChainEntityFader: View {
 
     @ViewBuilder
     private var content: some View {
-        if let pair = chain < model.pairCount ? chain : model.pair(ofPostChain: chain) {
-            let volume = model.volume(for: pair)
-            let level = volume.level
-            let db = level <= 0 ? Self.outputRange.lowerBound : max(40 * log10(level), Self.outputRange.lowerBound)
-            // As in the mixer's output strip: mute, mono, the limiter.
-            HStack(spacing: 4) {
-                MuteButton(muted: volume.muted) {
-                    model.updateVolume(for: pair) { $0.muted.toggle() }
-                }
-                .midiLearnable(.output(pair), .mute)
-                Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
-                    Text("Mono").font(.caption2.weight(.semibold))
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .tint(.orange)
-                .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
-                LimiterMenu(pair: pair)
+        if let pair = model.outputPair(ofChain: chain) {
+            // As in the mixer's output strip.
+            OutputControls(pair: pair)
+            labeled(String(format: "%.1f dB", OutputFader.db(model.volume(for: pair).level))) {
+                OutputFader(pair: pair)
             }
-            labeled(String(format: "%.1f dB", db)) {
-                VerticalFader(db: db, range: Self.outputRange, help: Text("Volume of the outputs (double-click: 0 dB)"),
-                              name: model.outputPairTitle(pair), retroAccent: model.pairColor(pair) ?? .red)
-                { new in
-                    let value = new <= Self.outputRange.lowerBound + 0.01 ? 0 : min(pow(10, new / 40), 1)
-                    model.updateVolume(for: pair) { $0.level = value }
-                }
-                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
-                    let levels = model.outputMeters(pair)
-                    let rms = model.outputRMS(pair)
-                    VStack(spacing: 2) {
-                        PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
-                        HStack(spacing: 2) {
-                            VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                            VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                            if model.mixerState.mixerShowsLoudness {
-                                let loudness = model.router.pairLoudness(pair)
-                                LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
-                            }
-                        }
-                        .meterTopExtra(14)
-                    }
-                }
-            }
-            .meterScale(Self.outputRange, retro: true)
         } else if let mix = model.mix(ofChain: chain), let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
             // As in the mixer's mix strip: pan, mute, solo.
             PanControl(pan: mix.pan, stereo: true, name: model.displayName(ofMix: mix.id)) { pan in
@@ -135,17 +94,12 @@ struct ChainEntityFader: View {
                 }
             }
             labeled(String(format: "%.1f dB", mix.volumeDB)) {
-                VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange, help: Text("Volume of the mix (double-click: 0 dB)"),
-                              name: model.displayName(ofMix: mix.id), retroAccent: model.pairColor(chain) ?? .red)
-                { db in
-                    model.updateMix(mix.id) { $0.volumeDB = db }
-                }
-                MixMeters(index: index)
+                MixFader(mix: mix, index: index)
             }
-            .meterScale(InputMix.volumeRange, retro: true)
         } else if let source = model.sourceIndex(ofChain: chain) {
+            // As in the strip of the first mix that has it: pan, mute, solo and its fader – its
+            // level in that mix – with its meters (its input gain is the chain's first entry).
             let key = model.mixSources[source].chainKey
-            // Its pan, mute and solo in the first mix that has it (as in that mix's strip).
             if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
                let entry = mix.sources.first(where: { $0.chainKey == key })
             {
@@ -167,23 +121,9 @@ struct ChainEntityFader: View {
                         model.updateSource(entry.id, in: mix.id) { $0.solo.toggle() }
                     }
                 }
-            }
-            // As in the mixer's source strip: its fader – its level in that mix – with its
-            // meters (its input gain is the chain's first entry).
-            if let mix = model.inputMixes.first(where: { $0.sources.contains { $0.chainKey == key } }),
-               let entry = mix.sources.first(where: { $0.chainKey == key })
-            {
                 labeled(String(format: "%.1f dB", entry.gainDB)) {
-                    VerticalFader(db: entry.gainDB, range: MixSource.gainRange,
-                                  help: Text("Level in the mix (double-click: 0 dB)"),
-                                  name: model.sourceName(entry.kind))
-                    { new in
-                        model.updateSource(entry.id, in: mix.id) { $0.gainDB = new }
-                    }
-                    .midiLearnable(.source(entry.id, mix: mix.id), .volume)
-                    SourceMeters(mixID: mix.id, source: entry)
+                    SourceFader(mixID: mix.id, source: entry)
                 }
-                .meterScale(MixSource.gainRange, retro: false)
             }
         }
     }

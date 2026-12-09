@@ -46,25 +46,9 @@ struct OutputStrip: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
-    /// The fader's scale in dB: up to +3 for room on the meters above 0 dB (the level stops at 0 dB, a gain of 1).
-    private static let range: ClosedRange<Double> = -60 ... 1
-
-    /// A stable ID for the strip's plugin views.
-    private var stripID: UUID {
-        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
-    }
-
-    private func db(_ level: Double) -> Double {
-        level <= 0 ? Self.range.lowerBound : max(40 * log10(level), Self.range.lowerBound)
-    }
-
-    private func level(_ db: Double) -> Double {
-        db <= Self.range.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
-    }
-
     var body: some View {
         let volume = model.volume(for: pair)
-        let volumeDB = db(volume.level)
+        let volumeDB = OutputFader.db(volume.level)
         VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "hifispeaker.2").resizable().scaledToFit()
@@ -104,50 +88,9 @@ struct OutputStrip: View {
                 .buttonStyle(.plain)
                 .help("Muted for safety: the level went far too high. Click to let these outputs play again.")
             }
-            HStack(spacing: 4) {
-                MuteButton(muted: volume.muted) {
-                    model.updateVolume(for: pair) { $0.muted.toggle() }
-                }
-                .midiLearnable(.output(pair), .mute)
-                Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
-                    Text("Mono").font(.caption2.weight(.semibold))
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .tint(.orange)
-                .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
-                LimiterMenu(pair: pair)
-            }
+            OutputControls(pair: pair)
 
-            FaderArea {
-                VerticalFader(db: volumeDB, range: Self.range,
-                              help: model.pairUsesHardwareVolume(pair) ? Text("Volume of the outputs – the interface's own level, in its driver (as the volume keys set it; double-click: 0 dB)") : Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
-                              name: model.outputPairTitle(pair),
-                              retroAccent: model.pairColor(pair) ?? .red)
-                { db in
-                    let new = level(db)
-                    model.updateVolume(for: pair) { $0.level = new }
-                }
-                .midiLearnable(.output(pair), .volume)
-                TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
-                    let levels = model.outputMeters(pair)
-                    let rms = model.outputRMS(pair)
-                    VStack(spacing: 2) {
-                        PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
-                        HStack(spacing: 2) {
-                            VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                            VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                            if model.mixerState.mixerShowsLoudness {
-                                let loudness = model.router.pairLoudness(pair)
-                                LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
-                            }
-                        }
-                        .meterTopExtra(14)
-                    }
-                }
-                .frame(minHeight: 120)
-            }
-            .meterScale(Self.range, retro: true)
+            FaderArea { OutputFader(pair: pair) }
 
             LevelAndLoudness(db: volume.level <= 0 ? -.infinity : volumeDB, meterKey: "out-\(pair)") { model.router.pairLoudness(pair) }
 

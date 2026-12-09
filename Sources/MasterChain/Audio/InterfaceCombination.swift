@@ -64,6 +64,16 @@ struct InterfaceCombination: Codable, Equatable {
     var outputChannels: [Channel]?
     var inputChannels: [Channel]?
 
+    /// Puts an interface's channels (those not on one of MasterChain's yet) at the end of its
+    /// outputs or inputs.
+    mutating func appendChannels(of member: Member, inputs: Bool) {
+        let current = channels(inputs: inputs)
+        let new = Self.inOrder([member], inputs: inputs).filter { channel in
+            !current.contains { $0.device == channel.device && $0.index == channel.index }
+        }
+        setChannels(current + new, inputs: inputs)
+    }
+
     /// Its channels: its own, or the interfaces' in order. An interface's channel is on one of
     /// them at most (one that is on several – saved that way before – is on the first).
     func channels(inputs: Bool) -> [Channel] {

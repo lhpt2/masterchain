@@ -31,9 +31,10 @@ final class AudioState {
         phase == .running || phase == .restarting
     }
 
-    /// Audio is being set up (off the main thread): the interface shows it is starting.
+    /// Audio is being set up (off the main thread), or about to be: the interface shows it is
+    /// starting.
     var isStarting: Bool {
-        phase == .starting || phase == .restarting
+        phase == .waiting || phase == .starting || phase == .restarting
     }
     /// The launch is done (Core Audio answered, devices, chains and mixes are loaded).
     var launched: Bool = false
@@ -615,6 +616,8 @@ extension ViewState {
 enum AudioPhase: String {
     /// Not running, nothing being set up.
     case stopped
+    /// Not running; set up as soon as Core Audio has settled after a stop.
+    case waiting
     /// Being set up, not running yet (launch, start).
     case starting
     /// Running.
@@ -625,6 +628,11 @@ enum AudioPhase: String {
     /// Setting audio up (anew, if it runs).
     var settingUp: AudioPhase {
         self == .running || self == .restarting ? .restarting : .starting
+    }
+
+    /// About to set audio up (Core Audio settles first): running ones count as restarting.
+    var waitingToSetUp: AudioPhase {
+        self == .running || self == .restarting ? .restarting : .waiting
     }
 
     /// Done setting up without a result: running as before, or stopped.

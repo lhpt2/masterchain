@@ -312,6 +312,7 @@ extension RouterModel {
         guard wait > 0 else { return startNow() }
         let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.startNow() } }
         pendingStart = item
+        audioState.phase = audioState.phase.waitingToSetUp
         DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: item)
     }
 

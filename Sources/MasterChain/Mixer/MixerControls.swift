@@ -316,7 +316,7 @@ struct LevelAndLoudness: View {
     @Environment(RouterModel.self) private var model
     /// The fader's position (in the tooltip).
     let db: Double
-    /// The strip's meter (its key in `mixMeterLevels`): the level shown is what goes out.
+    /// The strip's meter (its key in `meters`): the level shown is what goes out.
     let meterKey: String
     /// The loudness now (momentary, short-term; nil: silent).
     let loudness: () -> (momentary: Float?, shortTerm: Float?)
@@ -360,7 +360,7 @@ struct OutgoingLevelText: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            let level = model.mixMeterLevels[meterKey].map { max($0.left * gains.left, $0.right * gains.right) } ?? 0
+            let level = model.meters.level(meterKey).map { max($0.left * gains.left, $0.right * gains.right) } ?? 0
             Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)

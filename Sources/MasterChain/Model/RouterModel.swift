@@ -407,8 +407,8 @@ final class RouterModel {
         }
     }
 
-    /// Meter levels of the input mixes as shown: peaks falling by 20 dB/s.
-    var mixMeterLevels: [String: (left: Float, right: Float, time: Date)] = [:]
+    /// Meter levels as shown (mixes, sources, outputs): peaks falling by 20 dB/s.
+    let meters = FallingMeters()
 
     /// Mix sources' last peaks (shared by the meters of all mixes they are in).
     var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]

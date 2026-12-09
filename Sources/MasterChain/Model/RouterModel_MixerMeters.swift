@@ -56,11 +56,6 @@ extension RouterModel {
     }
 
     func falling(_ peaks: (left: Float, right: Float), key: String) -> (left: Float, right: Float) {
-        let now = Date()
-        let last = mixMeterLevels[key] ?? (0, 0, now)
-        let fall = Float(pow(10, -20 * min(now.timeIntervalSince(last.time), 1) / 20))
-        let levels = (left: max(peaks.left, last.left * fall), right: max(peaks.right, last.right * fall))
-        mixMeterLevels[key] = (levels.left, levels.right, now)
-        return levels
+        meters.falling(peaks, key: key)
     }
 }

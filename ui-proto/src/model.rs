@@ -221,6 +221,12 @@ pub struct Model {
     /// The menu's effects: a view per output (else the common one), and which chains (0 pre, 1 post, 2 both).
     pub menu_view_per_pair: BTreeMap<usize, MenuEffects>,
     pub menu_chains: u8,
+    /// Undo as a history: each step with its name and the setup after it; `history_pos` is the
+    /// step shown (undo goes back, redo forward, a click in the list jumps).
+    pub history: Vec<(String, Snapshot)>,
+    pub history_pos: usize,
+    /// A/B per effect: the other setting (A or B) and whether B is shown.
+    pub ab: BTreeMap<Id, (Slot, bool)>,
     pub safety_mute: bool,
     pub safety_limit_db: f32,
     pub realtime: bool,
@@ -235,7 +241,87 @@ fn slot(id: Id, kind: EffectKind) -> Slot {
     Slot { id, kind, bypassed: false, input_db: 0.0, output_db: 0.0, wet: 1.0, latency_ms: 0.0, shows_view: true }
 }
 
+/// What undo keeps: the setup (not the plugins' own states, not the windows).
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub mixes: Vec<Mix>,
+    pub pairs: Vec<Pair>,
+    pub chains: BTreeMap<ChainKey, Vec<Slot>>,
+    pub chain_bypassed: BTreeMap<ChainKey, bool>,
+}
+
+impl Snapshot {
+    fn same(&self, other: &Snapshot) -> bool {
+        format!("{self:?}") == format!("{other:?}")
+    }
+}
+
 impl Model {
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot { mixes: self.mixes.clone(), pairs: self.pairs.clone(), chains: self.chains.clone(), chain_bypassed: self.chain_bypassed.clone() }
+    }
+    fn restore(&mut self, s: &Snapshot) {
+        self.mixes = s.mixes.clone();
+        self.pairs = s.pairs.clone();
+        self.chains = s.chains.clone();
+        self.chain_bypassed = s.chain_bypassed.clone();
+    }
+    /// After an edit (nothing held any more): a step in the history when the setup changed,
+    /// named after what changed. Steps after the one shown go.
+    pub fn record_if_changed(&mut self) {
+        let now = self.snapshot();
+        if self.history.is_empty() {
+            self.history.push(("Start".into(), now));
+            self.history_pos = 0;
+            return;
+        }
+        let before = &self.history[self.history_pos].1;
+        if before.same(&now) {
+            return;
+        }
+        let name = if format!("{:?}", before.chains) != format!("{:?}", now.chains) || format!("{:?}", before.chain_bypassed) != format!("{:?}", now.chain_bypassed) {
+            "Effects"
+        } else if before.mixes.len() != now.mixes.len() {
+            if now.mixes.len() > before.mixes.len() { "New mix" } else { "Delete mix" }
+        } else if format!("{:?}", before.mixes) != format!("{:?}", now.mixes) {
+            "Mixer"
+        } else {
+            "Outputs"
+        };
+        self.history.truncate(self.history_pos + 1);
+        self.history.push((name.into(), now));
+        if self.history.len() > 100 {
+            self.history.remove(0);
+        }
+        self.history_pos = self.history.len() - 1;
+    }
+    pub fn jump_to(&mut self, step: usize) {
+        if let Some((_, s)) = self.history.get(step).cloned() {
+            self.restore(&s);
+            self.history_pos = step;
+        }
+    }
+    pub fn undo(&mut self) {
+        if self.history_pos > 0 { self.jump_to(self.history_pos - 1); }
+    }
+    pub fn redo(&mut self) {
+        if self.history_pos + 1 < self.history.len() { self.jump_to(self.history_pos + 1); }
+    }
+    /// A/B: switches the effect to its other setting (the first time B is a copy of A).
+    pub fn toggle_ab(&mut self, key: ChainKey, id: Id) {
+        let Some(current) = self.slot_mut(key, id).map(|s| s.clone()) else { return };
+        let (other, b_shown) = self.ab.remove(&id).unwrap_or((current.clone(), false));
+        if let Some(slot) = self.slot_mut(key, id) {
+            // only the settings switch: the slot stays where and as it is (bypass, gain staging)
+            let (bypassed, input, output) = (slot.bypassed, slot.input_db, slot.output_db);
+            *slot = other;
+            slot.bypassed = bypassed;
+            slot.input_db = input;
+            slot.output_db = output;
+        }
+        self.ab.insert(id, (current, !b_shown));
+    }
+
     pub fn demo() -> Self {
         let mut m = Model {
             next_id: 100,
@@ -298,6 +384,9 @@ impl Model {
             midi_learning: None,
             menu_view_per_pair: BTreeMap::new(),
             menu_chains: 0,
+            history: Vec::new(),
+            history_pos: 0,
+            ab: BTreeMap::new(),
             fader_share: 0.6,
             safety_mute: true,
             safety_limit_db: 6.0,

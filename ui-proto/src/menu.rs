@@ -222,8 +222,19 @@ fn effects_summary(app: &mut App, ui: &mut egui::Ui) {
                     if ui.radio(app.model.menu_chains == i as u8, *t).clicked() { app.model.menu_chains = i as u8; }
                 }
                 ui.separator();
-                let _ = ui.button("Undo");
-                let _ = ui.button("Redo");
+                let pos = app.model.history_pos;
+                let undo_name = app.model.history.get(pos).map(|h| h.0.clone()).filter(|_| pos > 0);
+                let redo_name = app.model.history.get(pos + 1).map(|h| h.0.clone());
+                if ui.add_enabled(undo_name.is_some(), egui::Button::new(format!("Undo {}", undo_name.unwrap_or_default()))).clicked() { app.model.undo(); }
+                if ui.add_enabled(redo_name.is_some(), egui::Button::new(format!("Redo {}", redo_name.unwrap_or_default()))).clicked() { app.model.redo(); }
+                ui.menu_button("History", |ui| {
+                    // newest on top; a click goes back (or forward) to that step
+                    let steps: Vec<(usize, String)> = app.model.history.iter().enumerate().map(|(i, h)| (i, h.0.clone())).rev().collect();
+                    for (i, name) in steps {
+                        let label = if i == app.model.history_pos { format!("● {name}") } else if i > app.model.history_pos { format!("   {name} (undone)") } else { format!("   {name}") };
+                        if ui.selectable_label(i == app.model.history_pos, label).clicked() { app.model.jump_to(i); }
+                    }
+                });
                 ui.separator();
                 ui.checkbox(&mut app.model.color_by_pair, "Color by output pair");
                 ui.checkbox(&mut app.model.distinct_colors, "Distinct colors automatically");

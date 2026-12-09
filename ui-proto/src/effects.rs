@@ -186,7 +186,11 @@ fn detail(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
                 let _ = ui.button("Save preset…");
                 let _ = ui.button("Show presets folder");
             });
-            let _ = ui.small_button("A/B").on_hover_text("Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)");
+            let b_shown = app.model.ab.get(&id).is_some_and(|ab| ab.1);
+            let label = if app.model.ab.contains_key(&id) { if b_shown { "A / [B]" } else { "[A] / B" } } else { "A/B" };
+            if ui.selectable_label(b_shown, label).on_hover_text("Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)").clicked() {
+                app.model.toggle_ab(key, id);
+            }
         });
     });
     if let EffectKind::Jsfx { path, .. } = &slot.kind { ui.label(RichText::new(path).small().color(secondary(ui))); }

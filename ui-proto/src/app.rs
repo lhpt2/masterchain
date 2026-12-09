@@ -26,7 +26,13 @@ pub struct App {
     pub settings_category: usize,
     pub settings_search: String,
     pub launched: bool,
+    /// Workspace sketch: the strips unfolded into their plugin column (by strip key: a source's
+    /// or a mix's id, outputs from `PAIR_KEY`).
+    pub expanded: std::collections::BTreeSet<u64>,
+    pub layout: &'static str,
 }
+
+pub const PAIR_KEY: u64 = 1_000_000;
 
 impl App {
     pub fn new() -> Self {
@@ -42,6 +48,10 @@ impl App {
                 "overview" => app.show(Window::Overview),
                 "settings" => app.show(Window::Settings),
                 "about" => app.show(Window::About),
+                "workspace" => {
+                    app.show_mixer(MixerTab::Mixer);
+                    crate::mixer::apply_layout(&mut app, "Vocal channel open");
+                }
                 _ => {}
             }
         }
@@ -61,6 +71,8 @@ impl App {
             settings_category: 0,
             settings_search: String::new(),
             launched: false,
+            expanded: Default::default(),
+            layout: "Mixer",
         }
     }
 
@@ -97,7 +109,7 @@ impl App {
 
     fn size(window: Window) -> [f32; 2] {
         match window {
-            Window::Mixer => [1120.0, 700.0],
+            Window::Mixer => [1420.0, 760.0],
             Window::Effects => [960.0, 680.0],
             Window::Overview => [1100.0, 760.0],
             Window::Settings => [760.0, 520.0],
@@ -116,6 +128,13 @@ impl eframe::App for App {
             self.model.start(now);
         }
         self.model.tick(now);
+        // undo history: a step once an edit is let go; ⌘Z / ⇧⌘Z (Ctrl on Linux)
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.model.record_if_changed();
+        }
+        let (undo, redo) = ctx.input(|i| (i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Z), i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::Z)));
+        if undo { self.model.undo(); }
+        if redo { self.model.redo(); }
 
         crate::theme::backdrop(&ctx);
         egui::CentralPanel::default().show(ui, |ui| {

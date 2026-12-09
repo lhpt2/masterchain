@@ -46,6 +46,11 @@ struct OutputStrip: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
+    /// A stable ID for the strip's plugin views.
+    private var stripID: UUID {
+        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+    }
+
     var body: some View {
         let volume = model.volume(for: pair)
         let volumeDB = OutputFader.db(volume.level)

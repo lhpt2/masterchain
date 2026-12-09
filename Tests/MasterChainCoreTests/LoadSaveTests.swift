@@ -140,8 +140,8 @@ final class LoadSaveTests: XCTestCase {
 
         let read = try MasterChainScene.decode(Data(contentsOf: url))
         XCTAssertEqual(read, scene)
-        // Every part is in it.
-        XCTAssertEqual(read.savedParts, Set(ScenePart.allCases).subtracting([.windows]))
+        // Every part it has (no launch choice set: no launch part).
+        XCTAssertEqual(read.savedParts, Set(ScenePart.allCases).subtracting([.windows, .launch]))
         XCTAssertEqual(read.mixer?.mixes.first?.sources.map(\.kind.key), ["app:com.apple.Music", "inputs:0"])
         XCTAssertEqual(read.mixer?.mixes.first?.outputPairs, [0, 1])
         XCTAssertEqual(read.mixer?.inputGains["app:com.apple.Music"], -1.5)

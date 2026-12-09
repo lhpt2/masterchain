@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: EQ profiles (`RouterModel_EQ`) and the settings as a scene (`RouterModel_SettingsScene`) in files of their own.
 - Code: `RouterModel_Outputs` split: volume keys, starting and stopping audio, and the combined interfaces in files of their own.
 - Code: the saved chains' folders are a service of their own in MasterChainCore (`ChainLibrary`), with tests.
 - Code: the scene files (listing, by name, where one goes, settings-only) are a service of their own in MasterChainCore (`SceneLibrary`), with tests.

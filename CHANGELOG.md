@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Version 4.0.0 everywhere it is set: Info.plist (CFBundleShortVersionString 4.0.0, build 27); the Makefile now takes VERSION from Cargo.toml (it was undefined before).
+
 - Menu outputs: the name above a pair's row without its numbers again (they stand right below it).
 - Saving a chain or a preset offers the name of the one last loaded (or saved) there, so it can be saved over or under a changed name.
 

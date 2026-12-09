@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Muting the applications while audio starts waits until MasterChain has its permissions (audio recording, and the microphone where inputs play): their dialogs no longer come up while the Mac is silent.
 - Audio waiting for Core Audio to settle before it starts shows as starting (phase `waiting`).
 - Code: start, stop and restart set `AudioPhase` directly; `isRunning`/`isStarting` only read it.
 - Code: where audio is (stopped, starting, running, restarting) is one state, `AudioPhase`, logged on each change; the behavior is the same.

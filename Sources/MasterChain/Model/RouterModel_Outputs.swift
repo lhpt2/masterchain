@@ -208,7 +208,7 @@ extension RouterModel {
             CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
             return
         }
-        StartSilencer.hold()
+        holdStartSilence()
         router.stop()
         CA.setDouble(deviceID, kAudioDevicePropertyNominalSampleRate, rate)
         // Started again once the interface is at the rate (at most two seconds).
@@ -293,11 +293,20 @@ extension RouterModel {
         audioState.isRunning || audioState.isStarting ? stop() : start()
     }
 
+    /// Mutes the other applications while audio is set up – only once the permissions it needs
+    /// are granted: their dialogs would otherwise come up while the Mac is silent (and the
+    /// silencing tap itself would ask for the recording permission first).
+    func holdStartSilence() {
+        guard defaults.bool(forKey: Keys.audioCaptureGranted),
+              !usesInputs || InputAccess.isGranted else { return }
+        StartSilencer.hold()
+    }
+
     func start() {
         audioState.errorMessage = nil
         // Nothing plays past MasterChain while it sets up (released in `started`).
         if selectedDevice != nil {
-            StartSilencer.hold()
+            holdStartSilence()
         }
         guard selectedDevice != nil else {
             audioState.errorMessage = String(localized: "Please select an output device.")
@@ -350,6 +359,7 @@ extension RouterModel {
         audioState.startRetries = 0
         audioState.capturing = captureKey
         audioState.phase = .running
+        defaults.set(true, forKey: Keys.audioCaptureGranted)
         pushEffects() // filters depend on the device's sample rate
         defaults.set(true, forKey: Keys.running)
         measureLatencies()
@@ -598,7 +608,7 @@ extension RouterModel {
         // takes MasterChain's output away (released once audio has started again).
         let restarts = audioState.isRunning && InterfaceCombination.isCombined(selectedUID)
         if restarts {
-            StartSilencer.hold()
+            holdStartSilence()
         }
         InterfaceCombination.current = combination
         if let combination, !combination.members.isEmpty {

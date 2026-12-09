@@ -152,14 +152,18 @@ extension RouterModel {
 
     /// Routes and input mixes that take an input need the microphone permission: asks for it
     /// (then sets up the audio again, so the inputs come through), or says how to allow it.
-    func checkInputAccess() {
-        let mixesUseInputs = mixSources.contains { source in
+    /// Something plays the interface's inputs (needs the microphone permission).
+    var usesInputs: Bool {
+        routes.contains { $0.inputIndex != nil } || mixSources.contains { source in
             switch source.kind {
             case .input, .inputPair: true
             case .app, .device, .others: false
             }
         }
-        guard routes.contains(where: { $0.inputIndex != nil }) || mixesUseInputs, !InputAccess.isGranted else { return }
+    }
+
+    func checkInputAccess() {
+        guard usesInputs, !InputAccess.isGranted else { return }
         if InputAccess.isDenied {
             audioState.errorMessage = String(localized: "MasterChain may not use the audio inputs, so they stay silent. Allow it in System Settings → Privacy & Security → Microphone.")
             return

@@ -50,6 +50,9 @@ enum Keys {
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).
     static let failoverFrom = "failoverFromUID"
+    /// MasterChain's audio ran once with its taps: the recording permission is granted (macOS
+    /// has no way to ask for it before).
+    static let audioCaptureGranted = "audioCaptureGranted"
     static let distinctColors = "distinctColors"
     static let dockQuitBehavior = "dockQuitBehavior"
     static let effects = "effectChainsByDevice"
@@ -139,7 +142,7 @@ enum Keys {
     /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
     /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
     /// checks that in CI).
-    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom]
+    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted]
 }
 
 /// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property

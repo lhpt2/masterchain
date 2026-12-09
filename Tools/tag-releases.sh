@@ -47,6 +47,18 @@ tags=(
   "v3.3 44c6869 MasterChain 3.3: MIDI learn on controls, operating safety, delay compensation, interfaces on any USB port"
   "v3.3.1 8e6c830 MasterChain 3.3.1: JSFX state with file_avail, buffer sizes 1024/2048, MasterChain devices not made anew"
   "v3.4 0abbe95 MasterChain 3.4: outgoing level under the faders, chain for all other applications, no freeze with JSFX menus"
+  "v3.5 235b2ac MasterChain 3.5: delay compensation per interface and output, clock priority, output volume on the interface"
+  "v3.6 8956f45 MasterChain 3.6: brickwall limiter, post-fader effects per output, LUFS/RMS meters"
+  "v3.7 741c09e MasterChain 3.7: menu effects view per output, silence while audio starts, fallback for combined interfaces"
+  "v3.8 5bea6a1 MasterChain 3.8: meters on the fader scale, mute groups and fader links, Recall Safe"
+  "v3.9 748cee4 MasterChain 3.9: Rules/Defaults, nested mixes, post-fader chains for mixes"
+  "v3.10 2bf834a MasterChain 3.10: effects tab in the mixer window"
+  "v3.11 2370ffe MasterChain 3.11: load without audio restart, combined interfaces' Then add"
+  "v3.12 fe51cda MasterChain 3.12: code: typed settings, dialogs out of the model, shared strip controls"
+  "v3.13 ba00b46 MasterChain 3.13: code: AudioPhase, Failover, DelayMath, combined interfaces in MasterChainCore"
+  "v3.14 494dd41 MasterChain 3.14: code: services in MasterChainCore, model files split by subject"
+  "v3.15 67fd854 MasterChain 3.15: scene crossfade"
+  "v4.0 3946d55 MasterChain 4.0: without the code for files of earlier versions (breaking)"
 )
 
 names=()

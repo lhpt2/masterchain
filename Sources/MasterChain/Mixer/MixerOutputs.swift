@@ -47,7 +47,7 @@ struct OutputStrip: View {
     let pair: Int
 
     /// The fader's scale in dB: up to +3 for room on the meters above 0 dB (the level stops at 0 dB, a gain of 1).
-    private static let range: ClosedRange<Double> = -60 ... 3
+    private static let range: ClosedRange<Double> = -60 ... 1
 
     /// A stable ID for the strip's plugin views.
     private var stripID: UUID {

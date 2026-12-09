@@ -19,7 +19,7 @@ version uses too.
   its fader, before their chains; on outputs too, or only there. No circles (a mix that plays into
   this one can't be chosen).
 - Meters go on over their fader's top (same curve), up to their own top; the outputs' faders are
-  scaled up to +3 dB for that (their level still stops at 0 dB).
+  scaled up to +1 dB for that (their level still stops at 0 dB).
 - Rules: a default chain per output, pre-fader and post-fader – a saved chain the output's chain
   gets while it is empty (when chosen, and each time audio starts).
 - Meters in the channel strips (mixer, effects window) on their fader's dB scale: a level sits at

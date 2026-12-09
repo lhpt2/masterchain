@@ -19,14 +19,12 @@ extension RouterModel {
         captureAudioUnitStates()
         captureJSFXStates()
         let ext = project ? Reaper.projectExtension : Reaper.trackTemplateExtension
-        let panel = NSSavePanel()
-        panel.title = project ? String(localized: "Export the mixes as a REAPER project") : String(localized: "Export the mixes as a REAPER track template")
-        panel.message = String(localized: "Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels.")
-        panel.nameFieldStringValue = String(localized: "MasterChain mixes") + "." + ext
-        panel.allowedContentTypes = [UTType(filenameExtension: ext)].compactMap(\.self)
-        panel.directoryURL = project ? nil : Reaper.folder("TrackTemplates")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = Dialogs.saveFile(
+            title: project ? String(localized: "Export the mixes as a REAPER project") : String(localized: "Export the mixes as a REAPER track template"),
+            message: String(localized: "Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels."),
+            name: String(localized: "MasterChain mixes") + "." + ext, types: [ext],
+            folder: project ? nil : Reaper.folder("TrackTemplates"),
+        ) else { return }
         var mixer = mixerSnapshot(windows: [:])
         mixer.chains = mixer.chains.map { var c = $0; c.chain = reaperReady(c.chain); return c }
         guard let text = Reaper.tracks(for: mixer, project: project) else {
@@ -45,14 +43,11 @@ extension RouterModel {
     /// tracks inside their sources (by MasterChain's data, or the track's audio input). Replaces
     /// the mixes, or adds them.
     func importReaperMixer() {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Import mixes from REAPER")
-        panel.message = String(localized: "Folder tracks become mixes, the tracks in them their sources: tracks exported by MasterChain as they were, others by their audio input.")
-        panel.allowedContentTypes = [Reaper.trackTemplateExtension, Reaper.projectExtension, "rpp"].compactMap { UTType(filenameExtension: $0) }
-        panel.directoryURL = Reaper.folder("TrackTemplates")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? Data(contentsOf: url) else { return }
+        guard let url = Dialogs.openFile(
+            title: String(localized: "Import mixes from REAPER"),
+            message: String(localized: "Folder tracks become mixes, the tracks in them their sources: tracks exported by MasterChain as they were, others by their audio input."),
+            types: [Reaper.trackTemplateExtension, Reaper.projectExtension, "rpp"], folder: Reaper.folder("TrackTemplates"),
+        ), let data = try? Data(contentsOf: url) else { return }
         let name = url.deletingPathExtension().lastPathComponent
         guard let imported = Reaper.mixer(fromTracks: String(decoding: data, as: UTF8.self), name: name),
               !imported.mixer.mixes.isEmpty
@@ -60,18 +55,13 @@ extension RouterModel {
             audioState.errorMessage = String(localized: "“\(name)” holds no tracks MasterChain can take as mixes or sources.")
             return
         }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Import \(imported.mixer.mixes.count) mix(es) from “\(name)”")
-        alert.informativeText = String(localized: "Replace your mixes with them, or add them to your mixes?")
-        alert.addButton(withTitle: String(localized: "Add"))
-        alert.addButton(withTitle: String(localized: "Replace"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate()
-        let answer = alert.runModal()
-        guard answer != .alertThirdButtonReturn else { return }
+        guard let answer = Dialogs.choose(String(localized: "Import \(imported.mixer.mixes.count) mix(es) from “\(name)”"),
+                                          message: String(localized: "Replace your mixes with them, or add them to your mixes?"),
+                                          buttons: [String(localized: "Add"), String(localized: "Replace"), String(localized: "Cancel")])
+        else { return }
         var mixer = imported.mixer
         mixer.chains = mixer.chains.map { var c = $0; c.chain = fromReaper(c.chain); return c }
-        if answer == .alertFirstButtonReturn {
+        if answer == 0 {
             mixer = addedToCurrentMixes(mixer)
         }
         let slots = applyMixer(mixer)

@@ -92,14 +92,12 @@ extension RouterModel {
     /// choose): only the settings, display settings and colors – no routing, volumes, chains or
     /// mixes. Loading it (Scene menu, or "Import settings") changes only the settings.
     func exportSettings() {
-        let panel = NSSavePanel()
-        panel.title = String(localized: "Export settings")
-        panel.message = String(localized: "Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes.")
-        panel.nameFieldStringValue = MasterChainScene.fileName(for: String(localized: "MasterChain settings"))
         try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
-        panel.directoryURL = scenesFolder
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = Dialogs.saveFile(
+            title: String(localized: "Export settings"),
+            message: String(localized: "Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes."),
+            name: MasterChainScene.fileName(for: String(localized: "MasterChain settings")), folder: scenesFolder,
+        ) else { return }
         var scene = MasterChainScene(name: url.deletingPathExtension().lastPathComponent, deviceName: "",
                                      routes: [], volumes: [], chains: [], chainBypassed: [], autoGain: [],
                                      colorCoding: audioState.colorCodePairs, pairColors: audioState.pairColors,
@@ -117,13 +115,11 @@ extension RouterModel {
     /// Takes only the settings from a scene file (a settings scene, or any scene: its display
     /// settings and colors); the routing, volumes, chains and mixes stay as they are.
     func importSettings() {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Import settings")
-        panel.message = String(localized: "Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are.")
-        panel.allowedContentTypes = [UTType(filenameExtension: MasterChainScene.fileExtension)].compactMap(\.self)
-        panel.directoryURL = scenesFolder
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = Dialogs.openFile(
+            title: String(localized: "Import settings"),
+            message: String(localized: "Only the settings are taken from the scene file – your routing, volumes, chains and mixes stay as they are."),
+            types: [MasterChainScene.fileExtension], folder: scenesFolder,
+        ) else { return }
         do {
             try applySettings(from: MasterChainScene.readable(Data(contentsOf: url)))
         } catch {

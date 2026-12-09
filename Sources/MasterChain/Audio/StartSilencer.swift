@@ -72,18 +72,18 @@ enum StartSilencer {
         }
         var id = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateAggregateDevice(description as CFDictionary, &id) == noErr else {
-            Log.audio.error("start silence: no aggregate device to read its tap")
+            Log.audio.note("start silence: no aggregate device to read its tap")
             return
         }
         aggregate = id
         var proc: AudioDeviceIOProcID?
         guard AudioDeviceCreateIOProcIDWithBlock(&proc, id, nil, { _, _, _, _, _ in }) == noErr, let proc else {
-            Log.audio.error("start silence: no IO proc")
+            Log.audio.note("start silence: no IO proc")
             return
         }
         ioProc = proc
         if AudioDeviceStart(id, proc) != noErr {
-            Log.audio.error("start silence: aggregate device not started")
+            Log.audio.note("start silence: aggregate device not started")
         }
     }
 

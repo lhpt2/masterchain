@@ -595,6 +595,12 @@ extension RouterModel {
 
     /// Settings → Audio: the combination changed – kept, its device made anew, played on.
     func setInterfaceCombination(_ combination: InterfaceCombination?) {
+        // Playing on it: the applications silent from now on – remaking the device already
+        // takes MasterChain's output away (released once audio has started again).
+        let restarts = audioState.isRunning && InterfaceCombination.isCombined(selectedUID)
+        if restarts {
+            StartSilencer.hold()
+        }
         InterfaceCombination.current = combination
         if let combination, !combination.members.isEmpty {
             if let error = combination.apply() {
@@ -608,6 +614,8 @@ extension RouterModel {
         mixesChanged()
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {
             start()
+        } else if restarts {
+            StartSilencer.release()
         }
     }
 

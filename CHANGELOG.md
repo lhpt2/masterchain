@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings: the Rules category is called Rules/Defaults (found by “defaults” too).
+
 - Rules: one place for the defaults, “Defaults for new …”: new applications (the mixes they go to, their chain, where they are captured), new mixes (chain), new outputs (chains, limiter, menu bar). The other places (matrix, mixer, settings) stay and set the same.
 
 - Rules: how the menu bar's effects show a new output (compact, list, one plugin) and which of its chains (pre, post, both, nothing); saved in scenes with the default chains.

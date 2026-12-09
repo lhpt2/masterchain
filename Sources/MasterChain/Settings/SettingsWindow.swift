@@ -36,7 +36,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio: "Audio"
         case .routing: "Routing & colors"
         case .mixer: "Mixer"
-        case .rules: "Rules"
+        case .rules: "Rules/Defaults"
         case .effects: "Effects & plugins"
         case .chains: "Chains & presets"
         case .racks: "Windows"
@@ -69,7 +69,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio: ["interface", "device", "output", "capture", "stereo mix", "everything else", "alles andere", "new applications", "neue programme", "masterchain devices", "tab", "default", "standard", "how many", "wie viele", "standard", "audio", "gerät", "ausgabe", "aufnahme", "stereomix", "geräte", "latency", "latenz", "real-time", "echtzeit", "buffer", "puffer"]
         case .routing: ["routing", "color", "colour", "distinct", "outputs", "farbe", "farben", "ausgänge"]
         case .mixer: ["mixer", "fader", "strip", "width", "height", "plugin views", "idle", "breite", "höhe", "ansichten", "lufs", "loudness", "lautheit"]
-        case .rules: ["rules", "rule", "applications", "default chain", "outputs", "regeln", "regel", "programme", "standardkette", "ausgänge"]
+        case .rules: ["rules", "rule", "applications", "default chain", "outputs", "regeln", "regel", "programme", "standardkette", "ausgänge", "defaults", "default", "standard", "standards", "new", "neu"]
         case .effects: ["jsfx", "audio unit", "plugin", "folder", "gain staging", "eq", "curve", "effekte", "ordner", "kurve"]
         case .chains: ["chain", "preset", "save", "load", "launch", "window", "kette", "presets", "sichern", "laden", "start", "fenster"]
         case .racks: ["rack", "window", "glass", "title bar", "graphics", "fenster", "glas", "titelleiste", "grafik"]

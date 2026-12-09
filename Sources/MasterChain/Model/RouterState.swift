@@ -16,9 +16,27 @@ import UniformTypeIdentifiers
 @Observable
 final class AudioState {
     var devices: [OutputDevice] = []
-    var isRunning: Bool = false
+    /// Where audio is: one state instead of two flags that could contradict each other.
+    /// Each change is logged.
+    var phase: AudioPhase = .stopped {
+        didSet {
+            if phase != oldValue {
+                Log.audio.note("audio: %@ → %@", oldValue.rawValue, phase.rawValue)
+            }
+        }
+    }
+
+    /// Audio runs (also while it is set up anew).
+    var isRunning: Bool {
+        get { phase == .running || phase == .restarting }
+        set { phase = AudioPhase(running: newValue, starting: isStarting) }
+    }
+
     /// Audio is being set up (off the main thread): the interface shows it is starting.
-    var isStarting: Bool = false
+    var isStarting: Bool {
+        get { phase == .starting || phase == .restarting }
+        set { phase = AudioPhase(running: isRunning, starting: newValue) }
+    }
     /// The launch is done (Core Audio answered, devices, chains and mixes are loaded).
     var launched: Bool = false
     /// The system output's UID as last read (`checkSystemOutput`).
@@ -593,4 +611,25 @@ extension ViewState {
         .at(Keys.sceneLoadParts, "scenes.load_parts"),
         .at(Keys.sceneLoadWithoutRestart, "scenes.load_without_restart"),
     ]
+}
+
+/// Where audio is.
+enum AudioPhase: String {
+    /// Not running, nothing being set up.
+    case stopped
+    /// Being set up, not running yet (launch, start).
+    case starting
+    /// Running.
+    case running
+    /// Running and being set up anew.
+    case restarting
+
+    init(running: Bool, starting: Bool) {
+        self = switch (running, starting) {
+        case (false, false): .stopped
+        case (false, true): .starting
+        case (true, false): .running
+        case (true, true): .restarting
+        }
+    }
 }

@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: where audio is (stopped, starting, running, restarting) is one state, `AudioPhase`, logged on each change; the behavior is the same.
 - Code: the model builds no panels or alerts any more: folders, applications, JSFX files, confirmations, names and scene parts are asked through `Dialogs`.
 - Code: file panels and choices go through `Dialogs` (scenes, REAPER, preset libraries so far) instead of being built in the model.
 - Code: how a scene's mixer merges with Recall Safe mixes and input gains, and scenes without Audio Unit states, are in MasterChainCore, with tests.

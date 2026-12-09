@@ -151,6 +151,15 @@ struct EffectsEditorView: View {
         #endif
     }
 
+    /// The browser to replace an effect: here, or in the effects window (from the mixer's tab).
+    private func replace(_ slotID: UUID) {
+        if addsInWindow {
+            model.effectsWindow.showBrowser(pair: selection.pair, replacing: slotID)
+        } else {
+            selection.jsfxBrowser = .replace(slotID: slotID)
+        }
+    }
+
     private func fixSelection() {
         let active = model.editorPairs
         if !active.contains(selection.pair), let first = active.first {
@@ -496,7 +505,7 @@ struct EffectsEditorView: View {
                 #endif
                 Button("Replace…") {
                     selection.slotID = slot.id
-                    selection.jsfxBrowser = .replace(slotID: slot.id)
+                    replace(slot.id)
                 }
                 Divider()
             #endif
@@ -555,7 +564,7 @@ struct EffectsEditorView: View {
             case let .clap(id, name, _, _):
                 #if CLAP
                     CLAPEditor(slotID: slot.id, pluginID: id, name: name) {
-                        selection.jsfxBrowser = .replace(slotID: slot.id)
+                        replace(slot.id)
                     }
                 #else
                     let _ = id

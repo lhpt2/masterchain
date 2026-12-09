@@ -238,8 +238,12 @@ extension RouterModel {
         func name(_ uid: String) -> String {
             (before + audioState.devices).first { $0.uid == uid }?.name ?? uid
         }
-        // Back: on the interface again.
-        if let original = failoverFrom, present.contains(original) {
+        let wanted = audioState.isRunning || defaults.bool(forKey: Keys.running)
+        switch Failover.decide(selected: selectedUID, present: present, failoverFrom: failoverFrom,
+                               fallback: fallbackUID, wanted: wanted) {
+        case nil:
+            return false
+        case let .back(original):
             failoverFrom = nil
             let fallback = selectedUID
             selectedUID = original // sets audio up anew if it runs
@@ -248,20 +252,15 @@ extension RouterModel {
             }
             audioState.errorMessage = String(localized: "“\(name(original))” is back – playing on it again (instead of “\(name(fallback))”).")
             return true
+        case let .toFallback(fallback, gone):
+            failoverFrom = gone
+            selectedUID = fallback
+            if !audioState.isRunning {
+                start()
+            }
+            audioState.errorMessage = String(localized: "“\(name(gone))” is gone – playing on the fallback “\(name(fallback))” until it is back.")
+            return true
         }
-        // Gone: on the fallback, if there is one.
-        let wanted = audioState.isRunning || defaults.bool(forKey: Keys.running)
-        let fallback = fallbackUID
-        guard wanted, selectedDevice == nil, failoverFrom == nil, !fallback.isEmpty, fallback != selectedUID,
-              present.contains(fallback) else { return false }
-        let gone = selectedUID
-        failoverFrom = gone
-        selectedUID = fallback
-        if !audioState.isRunning {
-            start()
-        }
-        audioState.errorMessage = String(localized: "“\(name(gone))” is gone – playing on the fallback “\(name(fallback))” until it is back.")
-        return true
     }
 
     /// Playing on a combination of interfaces: says which of them went or came back (their
@@ -281,9 +280,9 @@ extension RouterModel {
     /// A start failed while the interface is there: tried again a few times (an interface just
     /// plugged in often isn't ready at once).
     func retryFailedStart() {
-        guard selectedDevice != nil, defaults.bool(forKey: Keys.running), audioState.startRetries < 3 else { return }
+        guard selectedDevice != nil, defaults.bool(forKey: Keys.running),
+              let delay = Failover.retryDelay(attempt: audioState.startRetries + 1) else { return }
         audioState.startRetries += 1
-        let delay = [2.0, 5.0, 10.0][audioState.startRetries - 1]
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.audioState.isRunning, !self.audioState.isStarting else { return }

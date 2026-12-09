@@ -81,6 +81,7 @@ ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
   SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
 endif
 
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 HOST_ARCH := $(shell uname -m)
 ifeq ($(UNIVERSAL),1)
   RUST_TARGETS := aarch64-apple-darwin x86_64-apple-darwin

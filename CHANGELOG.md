@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: what undo keeps (`SetupSnapshot`: the setup, which part changed, without the plugins' own states) is in MasterChainCore, with tests.
 - Code: the meters' fall (20 dB/s) is a service of its own in MasterChainCore (`FallingMeters`), with tests.
 - Code: EQ profiles (`RouterModel_EQ`) and the settings as a scene (`RouterModel_SettingsScene`) in files of their own.
 - Code: `RouterModel_Outputs` split: volume keys, starting and stopping audio, and the combined interfaces in files of their own.

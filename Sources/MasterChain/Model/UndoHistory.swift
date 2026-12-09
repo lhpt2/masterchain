@@ -13,52 +13,7 @@ import MasterChainCore
 /// either; an effect that comes back keeps the state it had.
 @MainActor
 final class UndoHistory {
-    struct State: Equatable {
-        var device: String
-        var routes: [ChannelSource]
-        var pairVolumes: [PairVolume]
-        var pairEffects: [[EffectSlot]]
-        var chainBypassed: [Bool]
-        var chainAutoGain: [Bool]
-        var eqProfiles: [EQProfile]
-        var inputMixes: [InputMix]
-        var sourceChains: [SourceChain]
-        var sourceInputGains: [String: Double]
-        var newAppMixIDs: [UUID]
-
-        /// Without the plugins' own saved states.
-        var comparable: State {
-            var state = self
-            state.pairEffects = pairEffects.map { $0.map(Self.plain) }
-            state.sourceChains = sourceChains.map { chain in
-                var chain = chain
-                chain.effects = chain.effects.map(Self.plain)
-                return chain
-            }
-            return state
-        }
-
-        static func plain(_ slot: EffectSlot) -> EffectSlot {
-            slot.withoutOwnState
-        }
-
-        /// What changed from `old` to this (both `comparable`), for the notice.
-        func change(from old: State) -> String {
-            if pairEffects != old.pairEffects || sourceChains != old.sourceChains || chainBypassed != old.chainBypassed || chainAutoGain != old.chainAutoGain {
-                return String(localized: "Effects")
-            }
-            if eqProfiles != old.eqProfiles {
-                return String(localized: "EQ")
-            }
-            if inputMixes != old.inputMixes || newAppMixIDs != old.newAppMixIDs || sourceInputGains != old.sourceInputGains {
-                return String(localized: "Mixer")
-            }
-            if routes != old.routes {
-                return String(localized: "Routing")
-            }
-            return String(localized: "Volume")
-        }
-    }
+    typealias State = SetupSnapshot
 
     private weak var model: RouterModel?
     let manager = UndoManager()
@@ -74,6 +29,17 @@ final class UndoHistory {
     private var quietUntil = Date.distantPast
     /// Changes less than this apart are one step.
     private static let stepPause: TimeInterval = 0.7
+
+    /// A step's name, for the notice.
+    static func name(of part: SetupSnapshot.Part) -> String {
+        switch part {
+        case .effects: String(localized: "Effects")
+        case .eq: String(localized: "EQ")
+        case .mixer: String(localized: "Mixer")
+        case .routing: String(localized: "Routing")
+        case .volume: String(localized: "Volume")
+        }
+    }
 
     init(model: RouterModel) {
         self.model = model
@@ -150,7 +116,7 @@ final class UndoHistory {
         }
         guard now.comparable != baseline.comparable, Date() > quietUntil,
               Date().timeIntervalSince(lastUserAction) < Self.stepPause + 1.5 else { return }
-        register(from: baseline, to: now, name: now.comparable.change(from: baseline.comparable))
+        register(from: baseline, to: now, name: Self.name(of: now.comparable.changedPart(from: baseline.comparable)))
     }
 
     private func register(from old: State, to new: State, name: String) {

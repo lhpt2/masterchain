@@ -31,19 +31,20 @@ text), e.g. "Undo: Effects", "Redo: Mixer", safety mute.
 
 ## About window
 Title "About MasterChain", resizable. Tabs "About" | "Changelog".
-- About: app icon · "MasterChain" (title2 semibold) · "Version 1.x" (secondary) · commit hash
+- About: app icon · "MasterChain" (title2 semibold) · "Version 4.0" (secondary) · commit hash
   (caption, monospaced, selectable) · description "Plays your Mac's sound on several outputs of an
   audio interface at the same time – in mixes, with an effect chain and volume per output pair." ·
   edition [box] · "Free software under the GNU General Public License v3" [doc] · link
   "github.com/lhpt2/masterchain" · Divider · "Licenses" (headline): Picker of the bundled licenses
   and the selected text in a scroll area ("No license files found in the app.").
-- Changelog: CHANGELOG.md rendered (versions as title3, headings, bullets "•"/"◦" by level, plain
-  paragraphs secondary), newest first ("No changelog found in the app.").
+- Changelog: CHANGELOG.md rendered (versions "## 4.0" … as title3, headings, bullets "•"/"◦" by
+  level, plain paragraphs secondary), newest first, wrapping at the window's width (long words
+  break at their separators) ("No changelog found in the app.").
 
 ## Keyboard
 | Shortcut | Where | Does |
 |----------|-------|------|
-| ⌘, | menu "More" | Settings |
+| ⌘, | Setup popover | Settings |
 | ⌘Z / ⇧⌘Z | anywhere in the app | undo / redo (one history; HUD notice) |
 | user-defined (e.g. ⌥⌘Space) | global | overview overlay on/off |
 | Esc | overview overlay | hide it |

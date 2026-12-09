@@ -53,13 +53,19 @@ open window states, rack placements, overview columns and saved views.
 ## Actions (grouped)
 
 - **Audio**: `start()`, `stop()`, `toggleRunning()`, `refreshDevices()`, `releaseSafetyMute(pair?)`,
-  `useSuggestedSystemOutput()`, `relaunch()`.
+  `useSuggestedSystemOutput()`, `relaunch()`, `resetDropouts()`, fallback interface, delay
+  compensation (`setLatestOutputAsReference()`, `alignInterfaceDelays()`), backup
+  (`createBackup()`, `restoreBackup()`).
 - **Outputs**: `updateVolume(pair, change)`, `apply(routingPreset)` (on the mixes that play
-  everything else: stereo on all pairs | only 1/2 | mono on all | off), `swapChannels(ofPair)`.
+  everything else: stereo on all pairs | only 1/2 | mono on all | off), `swapChannels(ofPair)`;
+  per output: mono, limiter (`limitDB`), follows volume keys; `setRecallSafe(on, key)`.
 - **Mixes**: `addMix()`, `removeMix(id)`, `moveMix(id, by)`, `moveMix(id, before)`,
   `updateMix(id, change)` (name, volume, pan, mute, solo, outputs, routes),
   `setMix(index, onPair, on)`, `setMixRoutes(index, onPair, bits)`,
-  `setNewAppMix(id, on)`, `setPlaysEverythingElse(id, on)`, `dockedMixID = id|nil`.
+  `setNewAppMix(id, on)`, `setPlaysEverythingElse(id, on)`, `dockedMixID = id|nil`,
+  `setRoutes(intoMix:)` (nested mixes), `setCollapsed(mix)` / `setAllMixesCollapsed(on)`,
+  groups (`addGroup(mute|link, with)`, `updateGroup`, `toggleMember`, `removeGroup`),
+  `touchMix(id)` (the Effects tab follows), REAPER export/import of the mixes.
 - **Sources**: `addSource(kind, to: mix)` (refuses inputs that would feed back),
   `removeSource(id, from)`, `moveSource(id, from, to)`, `copySource(source, to)`,
   `setGainLinked`, `setSourceInputGain(db, chainKey)`, `invertedSources` toggle,
@@ -69,11 +75,15 @@ open window states, rack placements, overview columns and saved views.
   `updateSlot(slot, change)` (bypass), `setGain(input|output, slot)`, `setWet`,
   `openEffect(slot)`, `openJSFXGraphics(slot)` (its window), `showEffectsEditor(pair, slot)`,
   `reloadPlugin`, `revealPlugin` (its file / bundle / presets folder in the file manager), presets (`apply…Preset`, `save…Preset`, `delete…Preset`), A/B switch,
-  `saveChain`, `loadChain(url, into, append)`, `deleteChain`, launch chains.
+  `saveChain`, `loadChain(url, into, append)`, `deleteChain`, launch chains; post-fader chains
+  (`postChain(pair)`, `mixPostChain(mix)`; move/duplicate between pre and post); `useOtherFormat(slot)`;
+  preset libraries (`importPresetLibrary`, `exportPresetLibrary`); CLAP (`addCLAP`, `replaceWithCLAP`).
 - **Windows**: `showMixer(tab)`, `showRoutingMatrix()`, `showGraph()`, `showRules()`,
   `showEffectsEditor()`, `showRack(pair|key)`, `showSourceRack`, `showMixRack`,
   `showOverview()`, `showSettings()`, About.
-- **Scenes**: `saveScene()`, `loadScene(url)`, `loadSceneParts(url)`, `deleteScene(url)`,
+- **Scenes**: `saveScene()`, `loadScene(url, withoutRestart)`, `loadSceneParts(url)`, `deleteScene(url)`,
   `setStartupScene(name|nil)`, `revealScenesFolder()`.
+- **Remote control**: OSC (REAPER's addresses, pattern files), MIDI learn (`learnMIDI(address)`,
+  `forget`), feedback to controllers.
 - **Undo/redo**: one history over routing, volumes, chains, EQ, mixes (⌘Z / ⇧⌘Z); a short
   notice (HUD) names what was undone.

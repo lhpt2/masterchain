@@ -56,4 +56,4 @@ only the header), with side strips when gain staging is on.
   the mixer half.", Save/Cancel) · "Replace" ▸ · "Delete" ▸.
 - **Windows** ("Open the effects window, the rack, the mixer, the routing matrix, the audio graph,
   the rules or the settings"): "Effects window", "Input mixer", —, "Routing matrix", "Audio
-  graph", "Rules for applications", —, "Settings…" (the overlay hides first).
+  graph", "Rules/Defaults", —, "Settings…" (the overlay hides first).

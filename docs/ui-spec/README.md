@@ -11,7 +11,7 @@ to** and **what it does** – not how SwiftUI draws it.
 | [state-and-actions.md](state-and-actions.md) | The state the UI reads and the actions it calls (the view-model contract) |
 | [components.md](components.md) | Reusable widgets (fader, knob, meters, matrix cell, banners, menus …) with exact behaviour |
 | [menu-bar.md](menu-bar.md) | The menu bar extra: the app's main panel |
-| [mixer-window.md](mixer-window.md) | The mixer window and its tabs: Mixer, Matrix, Graph, Rules |
+| [mixer-window.md](mixer-window.md) | The mixer window and its tabs: Mixer, Matrix, Effects, Graph, Rules |
 | [effects-window.md](effects-window.md) | The effects window: chain editor, effect editors, plugin browser, chains/presets menus |
 | [plugin-windows.md](plugin-windows.md) | A plugin's own window, the single view (rack), gain staging strips |
 | [overview.md](overview.md) | The overview window/overlay: columns and rows of plugins above the mixer |
@@ -42,7 +42,7 @@ to** and **what it does** – not how SwiftUI draws it.
 ```
 Menu bar icon ──▶ Menu panel (menu-bar.md)
                    ├─ Effects window (effects-window.md) ──▶ Plugin browser (sheet)
-                   ├─ Mixer window (mixer-window.md): tabs Mixer | Matrix | Graph | Rules
+                   ├─ Mixer window (mixer-window.md): tabs Mixer | Matrix | Effects | Graph | Rules
                    ├─ Overview (overview.md)  – also as a global overlay (shortcut)
                    ├─ Single views / racks (plugin-windows.md)
                    ├─ Plugin windows (plugin-windows.md)

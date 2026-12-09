@@ -88,6 +88,20 @@ struct RoutingMatrixView: View {
                                 .fixedSize()
                                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["out"] = $0 }
                         }
+                        Divider()
+                        Text("Mute groups").font(.headline)
+                        Text("Mixes in a mute group get its mute button in their strips: it mutes them all.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        GroupMatrix(kind: .mute)
+                            .fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["mute"] = $0 }
+                        Divider()
+                        Text("Fader links").font(.headline)
+                        Text("Linked mixes' faders move together, all at the same value.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        GroupMatrix(kind: .link)
+                            .fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["link"] = $0 }
                     }
                     // As wide as the matrices (the texts wrap to that), at least a readable width.
                     .frame(width: max(420, matrixWidths.values.max() ?? 0), alignment: .leading)
@@ -287,6 +301,81 @@ struct InputMatrix: View {
         .buttonStyle(.plain)
         .disabled(blocked)
         .opacity(blocked ? 0.4 : 1)
+    }
+}
+
+/// The mute groups or fader links down, the mixes across; a click puts a mix in or takes it out.
+struct GroupMatrix: View {
+    @Environment(RouterModel.self) private var model
+    let kind: MixerGroup.Kind
+
+    private let cell: CGFloat = 24
+    private let labelWidth: CGFloat = 170
+    private let columnWidth: CGFloat = 70
+
+    var body: some View {
+        let groups = model.mixerGroups.filter { $0.kind == kind }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: labelWidth, height: 1)
+                ForEach(model.inputMixes.indices, id: \.self) { index in
+                    HStack(spacing: 3) {
+                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
+                            Circle().fill(color).frame(width: 7, height: 7)
+                        }
+                        Text(model.mixName(index)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    }
+                    .frame(width: columnWidth)
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(groups) { group in
+                HStack(spacing: 0) {
+                    HStack(spacing: 4) {
+                        TextField("Name", text: Binding(get: { group.name },
+                                                        set: { name in model.updateGroup(group.id) { $0.name = name } }))
+                            .textFieldStyle(.plain)
+                            .font(.callout)
+                        Button {
+                            model.removeGroup(group.id)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Delete this group")
+                    }
+                    .padding(.trailing, 6)
+                    .frame(width: labelWidth, alignment: .leading)
+                    ForEach(model.inputMixes.indices, id: \.self) { index in
+                        let mix = model.inputMixes[index]
+                        let on = group.members.contains(mix.id)
+                        Button {
+                            model.toggleMember(mix.id, of: group.id)
+                        } label: {
+                            ZStack {
+                                Rectangle().fill(Color.secondary.opacity(0.07))
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(on ? (model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor) : Color.clear)
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(on ? 0 : 0.35), lineWidth: 1))
+                                    .frame(width: cell - 10, height: cell - 10)
+                            }
+                            .frame(width: columnWidth, height: cell)
+                            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1) }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(on ? Text("\(model.mixName(index)) is in \(group.name) – click: out") : Text("\(model.mixName(index)) into \(group.name)"))
+                    }
+                }
+            }
+            Button {
+                model.addGroup(kind)
+            } label: {
+                Label(kind == .mute ? "New mute group" : "New fader link", systemImage: "plus")
+            }
+            .buttonStyle(.borderless)
+            .padding(.top, 4)
+        }
     }
 }
 

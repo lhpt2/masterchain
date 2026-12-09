@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: mute groups and fader links, Recall Safe, “Show idle sources”, the combined interfaces' “Then add” and the scenes' “no audio restart” choice were in no settings file or scene. A CI check (scripts/check_setting_keys.py) now fails on a key without its place.
+- Code: the defaults for new mixes and outputs are typed (`NewItemDefaults`, over the same stored table), and “Then add” is an enum.
+
 - Code: the faders with their meters (output, mix, source), the outputs' mute/mono/limiter row and the mixes' and sources' pan and mute/solo rows are one component each (`Mixer/StripControls.swift`), shared by the mixer's strips and the effects window (which so gets the mute groups' buttons and the sources' fader link too); the matrices share one cell and column title; an interface's channels are appended in one place; `outputPair(ofChain:)`; the defaults' pickers share one binding.
 
 - Effects window: a source's fader is the mixer's again – its level in the mix (with its meters) – and its input gain (knob, Ø) is the chain's fixed first entry.

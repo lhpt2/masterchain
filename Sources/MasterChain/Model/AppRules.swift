@@ -238,7 +238,7 @@ private struct AppRuleRow: View {
 struct DefaultChainsView: View {
     @Environment(RouterModel.self) private var model
     /// Mirrors the stored choices (not observed).
-    @State private var chains: [String: String] = [:]
+    @State private var stored = NewItemDefaults()
     /// The chain for applications without a rule (mirrors `model.newAppChain`, not observed).
     @State private var otherAppsChain = ""
 
@@ -274,18 +274,18 @@ struct DefaultChainsView: View {
             Divider()
             HStack(spacing: 10) {
                 Text("New mix").frame(width: 180, alignment: .leading)
-                picker("mix", title: "Chain")
+                chainPicker("Chain", \.mixChain)
                 Spacer()
             }
             Divider()
             HStack(spacing: 10) {
                 Text("New output").frame(width: 180, alignment: .leading)
-                picker("pre", title: "Pre")
-                picker("post", title: "Post")
-                Picker("Limiter", selection: binding("limit", default: "")) {
-                    Text("Off").tag("")
+                chainPicker("Pre", \.outputChain)
+                chainPicker("Post", \.outputPostChain)
+                Picker("Limiter", selection: binding(\.limitDB)) {
+                    Text("Off").tag(Double?.none)
                     ForEach(LimiterMenu.ceilings, id: \.self) { db in
-                        Text(String(format: "%.1f dBFS", db)).tag(String(db))
+                        Text(String(format: "%.1f dBFS", db)).tag(Double?.some(db))
                     }
                 }
                 .frame(width: 170)
@@ -294,18 +294,18 @@ struct DefaultChainsView: View {
             }
             HStack(spacing: 10) {
                 Text("New output in the menu bar").frame(width: 180, alignment: .leading)
-                Picker("Shows", selection: binding("menuShow", default: "both")) {
-                    Text("Pre and post").tag("both")
-                    Text("Pre").tag("pre")
-                    Text("Post").tag("post")
-                    Text("Nothing").tag("none")
+                Picker("Shows", selection: binding(\.menuShows)) {
+                    Text("Pre and post").tag(NewItemDefaults.MenuShows.both)
+                    Text("Pre").tag(NewItemDefaults.MenuShows.pre)
+                    Text("Post").tag(NewItemDefaults.MenuShows.post)
+                    Text("Nothing").tag(NewItemDefaults.MenuShows.none)
                 }
                 .frame(width: 200)
                 .help("Which of a new output's chains the menu bar's effects show")
-                Picker("View", selection: binding("menuView", default: "")) {
-                    Text("As before").tag("")
+                Picker("View", selection: binding(\.menuView)) {
+                    Text("As before").tag(MenuEffectsMode?.none)
                     ForEach(MenuEffectsMode.allCases) { mode in
-                        Text(mode.label).tag(mode.rawValue)
+                        Text(mode.label).tag(MenuEffectsMode?.some(mode))
                     }
                 }
                 .frame(width: 200)
@@ -317,27 +317,27 @@ struct DefaultChainsView: View {
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
         .onAppear {
-            chains = model.defaultChains
+            stored = model.newItemDefaults
             otherAppsChain = model.newAppChain ?? ""
         }
         // A scene brought others.
-        .onChange(of: model.mixerState.outputDefaultChainsVersion) { chains = model.defaultChains }
+        .onChange(of: model.mixerState.outputDefaultChainsVersion) { stored = model.newItemDefaults }
     }
 
-    /// A stored choice ("" or the default: none stored).
-    private func binding(_ key: String, default value: String) -> Binding<String> {
-        Binding(get: { chains[key] ?? value }, set: { new in
-            let stored = new == value ? nil : new
-            chains[key] = stored
-            model.setDefaultChain(stored, for: key)
+    /// One of the choices, stored as soon as it changes.
+    private func binding<Value>(_ choice: WritableKeyPath<NewItemDefaults, Value>) -> Binding<Value> {
+        Binding(get: { stored[keyPath: choice] }, set: { value in
+            stored[keyPath: choice] = value
+            model.newItemDefaults = stored
         })
     }
 
-    private func picker(_ key: String, title: LocalizedStringKey) -> some View {
-        Picker(title, selection: binding(key, default: "")) {
-            Text("None").tag("")
+    /// A saved chain, or none.
+    private func chainPicker(_ title: LocalizedStringKey, _ choice: WritableKeyPath<NewItemDefaults, String?>) -> some View {
+        Picker(title, selection: binding(choice)) {
+            Text("None").tag(String?.none)
             ForEach(model.savedChains(), id: \.url) { chain in
-                Text(chain.name).tag(chain.url.lastPathComponent)
+                Text(chain.name).tag(String?.some(chain.url.lastPathComponent))
             }
         }
         .frame(width: 200)

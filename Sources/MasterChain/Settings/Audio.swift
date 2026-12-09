@@ -68,11 +68,20 @@ private struct MasterChainDevicesSection: View {
 /// Settings → Audio: several interfaces as one device ("MasterChain Combined"), in an order of
 /// your choice – its outputs and inputs are numbered in that order; one that isn't there keeps
 /// its channels as silent placeholders. Other applications can play to it too.
+/// Which of an interface's channels are put on MasterChain's when it is added to the combination.
+enum AddedChannels: String {
+    case outputs, inputs, both, none
+
+    func adds(inputs: Bool) -> Bool {
+        self == .both || self == (inputs ? .inputs : .outputs)
+    }
+}
+
 struct InterfaceCombinationSection: View {
     @Environment(RouterModel.self) private var model
     /// An interface added: its outputs, inputs, both or none put on MasterChain's channels, at
-    /// the end ("outputs", "inputs", "both", "none").
-    @AppStorage(Keys.combinationAddsChannels) private var addsChannels = "none"
+    /// the end.
+    @AppStorage(Keys.combinationAddsChannels) private var addsChannels = AddedChannels.none
     /// What is being edited (the model's; applied in one go).
     private var combination: InterfaceCombination {
         model.audioState.editedInterfaceCombination ?? InterfaceCombination.current ?? InterfaceCombination()
@@ -133,7 +142,7 @@ struct InterfaceCombinationSection: View {
                                 // Its channels at the end of MasterChain's (as chosen), or none
                                 // yet: put them on its channels below (or with its button).
                                 $0.members.append(member)
-                                for inputs in [false, true] where addsChannels == "both" || addsChannels == (inputs ? "inputs" : "outputs") {
+                                for inputs in [false, true] where addsChannels.adds(inputs: inputs) {
                                     $0.appendChannels(of: member, inputs: inputs)
                                 }
                             }
@@ -146,10 +155,10 @@ struct InterfaceCombinationSection: View {
                 .fixedSize()
                 Spacer()
                 Picker("Then add", selection: $addsChannels) {
-                    Text("Its outputs").tag("outputs")
-                    Text("Its inputs").tag("inputs")
-                    Text("Its outputs and inputs").tag("both")
-                    Text("Nothing").tag("none")
+                    Text("Its outputs").tag(AddedChannels.outputs)
+                    Text("Its inputs").tag(AddedChannels.inputs)
+                    Text("Its outputs and inputs").tag(AddedChannels.both)
+                    Text("Nothing").tag(AddedChannels.none)
                 }
                 .fixedSize()
                 .help("An interface added: its channels put at the end of MasterChain's outputs, inputs or both – or none (put them on its channels yourself)")

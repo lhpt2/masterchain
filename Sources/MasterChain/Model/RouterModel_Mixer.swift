@@ -328,20 +328,10 @@ extension RouterModel {
         return "default:\(bundleID)#\(pid)"
     }
 
-    /// The saved chains new mixes and new outputs get (Rules): "mix", "pre" (an output's
-    /// chain), "post" (its post-fader chain) → a saved chain's file name; "limit" → a new
-    /// output's brickwall limiter ceiling (dBFS); "menuView" → how the menu bar's effects show a
-    /// new output (a `MenuEffectsMode`), "menuShow" → which of its chains they show ("pre",
-    /// "post", "both", "none"; missing: both).
-    var defaultChains: [String: String] {
-        get { defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:] }
-        set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
-    }
-
-    func setDefaultChain(_ chain: String?, for key: String) {
-        var chains = defaultChains
-        chains[key] = chain
-        defaultChains = chains
+    /// What new mixes and new outputs get (Rules/Defaults).
+    var newItemDefaults: NewItemDefaults {
+        get { NewItemDefaults(table: defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:]) }
+        set { defaults.set(newValue.table, forKey: Keys.outputDefaultChains) }
     }
 
     /// Output pairs seen so far (outputs from this one on are new: they get the default chains).
@@ -357,26 +347,24 @@ extension RouterModel {
             return
         }
         guard count > seen else { return }
-        let limit = defaultChains["limit"].flatMap(Double.init)
-        let menuView = defaultChains["menuView"].flatMap(MenuEffectsMode.init(rawValue:))
-        let menuShow = defaultChains["menuShow"] ?? "both"
+        let new = newItemDefaults
         var hidden = Set((defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? "").split(separator: ",").map(String.init))
         for pair in seen ..< count {
-            if let menuView {
+            if let menuView = new.menuView {
                 viewState.menuEffectsModes[String(pair)] = menuView.rawValue
                 viewState.menuEffectsModes[String(postChain(pair))] = menuView.rawValue
             }
             // Shown in the menu: its chain (pre), its post-fader chain, both or neither.
-            for (token, shown) in [(String(pair), menuShow == "pre" || menuShow == "both"),
-                                   ("p\(pair)", menuShow == "post" || menuShow == "both")]
+            for (token, shown) in [(String(pair), new.menuShows.shows(post: false)),
+                                   ("p\(pair)", new.menuShows.shows(post: true))]
             {
                 if shown { hidden.remove(token) } else { hidden.insert(token) }
             }
-            if let limit {
+            if let limit = new.limitDB {
                 updateVolume(for: pair) { $0.limitDB = limit }
             }
-            for (key, index) in [("pre", pair), ("post", postChain(pair))] {
-                guard let name = defaultChains[key], let url = chainFile(named: name), chain(for: index).isEmpty else { continue }
+            for (name, index) in [(new.outputChain, pair), (new.outputPostChain, postChain(pair))] {
+                guard let name, let url = chainFile(named: name), chain(for: index).isEmpty else { continue }
                 loadChain(url, into: index, append: false)
             }
         }
@@ -435,7 +423,7 @@ extension RouterModel {
         let mix = InputMix(name: "")
         inputMixes.append(mix)
         // The default chain for new mixes (Rules), once its chain is there.
-        if let name = defaultChains["mix"], let url = chainFile(named: name) {
+        if let name = newItemDefaults.mixChain, let url = chainFile(named: name) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let index = mixChain(of: mix.id), chain(for: index).isEmpty else { return }
                 loadChain(url, into: index, append: false)

@@ -239,7 +239,7 @@ extension RouterModel {
         mixer.newApplicationsTo = mixerState.newAppMixIDs
         mixer.dockedMix = mixerState.dockedMixID?.uuidString ?? ""
         mixer.invertedSources = invertedSources.filter { keys.contains($0) }.sorted()
-        mixer.outputDefaultChains = defaultChains
+        mixer.outputDefaultChains = newItemDefaults.table
         return mixer
     }
 
@@ -294,7 +294,7 @@ extension RouterModel {
         }
         // The default chains for new mixes and outputs (Rules).
         if let chains = mixer.outputDefaultChains {
-            defaultChains = chains
+            newItemDefaults = NewItemDefaults(table: chains)
             mixerState.outputDefaultChainsVersion += 1
         }
         return slots

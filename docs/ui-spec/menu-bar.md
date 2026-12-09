@@ -27,13 +27,16 @@ Column(spacing 12, leading)
     Spacer
     [isStarting] Spinner(small) + Text "Starting…" (caption, secondary)
     Toggle(switch) ⇐ isRunning || isStarting  ⇒ on: start() / off: stop()
+  HealthStatusLine          (load, dropouts, latency – see components.md)
   ScenesMenu
   StereoMixCapturePicker  title "Redirect from"
+  Toolbar (centred row of glass items, see below)
+  Divider
   Row
     Text "Outputs: <n> channels"
-    Text <interfaces joined " + "> (secondary, 1 line, middle-truncated)
+    Text <interfaces of the combination joined " + ", placeholders left out> (secondary, 1 line, middle-truncated)
     Spacer
-    Button "Interfaces…" ⇒ showSettings()   (Audio category)
+    Button(small) "Interfaces…" ⇒ showSettings()   (Audio category)
   [device selected]
     RoutingView            (outputs)
     VolumeKeysView
@@ -44,6 +47,9 @@ Column(spacing 12, leading)
     [suggestion] Button(small) "Use “<name>” as system output" ⇒ useSuggestedSystemOutput()
   SafetyMuteBanner(compact)
   [errorMessage] MessageBanner(compact)
+  [a clip lamp is lit]
+    Row: *waveform with exclamation* (red) · Text "A meter reached 0 dBFS (its clip lamp in the mixer is lit)." (callout, wraps) · Spacer
+         · Button(small) "Show" ⇒ showMixer() · Button(small) "Reset" ⇒ clear all clip lamps
   Divider
   Row
     Toggle(checkbox) "Launch at login" → launchAtLogin
@@ -53,11 +59,39 @@ Column(spacing 12, leading)
     Button "Quit" ⇒ stop(); quit
 ```
 
+## Toolbar
+A centred row (spacing 6, padding 8×7) of plain buttons, each 55×45 pt: an icon (21 pt,
+medium, hierarchical) above a title (10 pt, medium, 1 line).
+
+| Item | Icon | Action | Tip |
+|------|------|--------|-----|
+| Overview | *columns* (`rectangle.split.3x1`) | showOverview() | "Overview: columns of plugins with their graphics, the mixer below" |
+| Effects | *sliders* (`slider.horizontal.3`) | showEffectsEditor() | "Effects window" |
+| Mixer | *vertical sliders* (`slider.vertical.3`) | showMixer() | "Input mixer: mixes of applications and inputs, each with its own effect chain" |
+| Racks | *columns* | opens the Racks popover | "Rack: the plugins of one chain in a window of their own – also usable as a desktop widget" |
+| Graph | *graph* (`point.3.connected.trianglepath.dotted`) | showGraph() | "Audio graph: sources → mixes → outputs; drag to reroute" |
+| Setup | *gear* (`gearshape`) | opens the Setup popover | "More: color coding by output pair, glass windows" |
+
+**Racks popover** (padding 12, min width 230): heading "Outputs", then per output chain a row
+button (*columns* icon · "Chain <number name>" · Spacer · *arrow up right*, secondary; light
+rounded fill) ⇒ showRack(pair); Divider; heading "Mixes", per mix a row button (*sliders* · the
+mix's chain label or name · *arrow up right*) ⇒ showMixRack(mix). Choosing closes the popover.
+
+**Setup popover** (width 290, padding 14, toggles as switches, label left, switch right):
+- heading "General": "Setup…" (*gear*) ⇒ showSettings() · "Rules/Defaults…" (*app badge*) ⇒ showRules()
+- Divider, heading "Editing": "Undo" (*arrow uturn backward*, ⌘Z) · "Redo" (*arrow uturn forward*, ⇧⌘Z)
+- Divider: "Color by output pair" → colorCodePairs · "Distinct colors automatically" →
+  distinctColors (disabled while color coding is off) · "Glass windows" → glassWindows ·
+  "Reduce graphics load" → reduceGraphics · "Minimal title bars" → minimalTitleBars
+
 ## ScenesMenu
 A borderless menu whose label is "Scene: <name>" (✱ appended when modified) or "Scene: –".
 Tip: "MasterChain scenes: the whole setup in one preset – load, save, choose one for launch".
 - "Save scene…" (disabled without a device) ⇒ saveScene() (asks for a name and the parts)
 - Section "Load": every scene; settings-only scenes as "<name> (settings only)" ⇒ loadScene
+- Submenu "Load without audio restart" (full scenes only; tip "The scene without what would set
+  audio up anew or restart MasterChain: another capture, outputs on other interfaces, the other
+  settings") ⇒ loadScene(withoutRestart)
 - Submenu "Load parts": every full scene as "<name>…" ⇒ loadSceneParts (choose parts)
 - Submenu "Delete": every scene ⇒ deleteScene
 - Submenu "At launch: <name|last state>" (tip "What this audio interface starts with: the last
@@ -111,6 +145,7 @@ below it "L" "R". After them, if there are more than 6 mixes: link button
 Row
   [color coding] PairColorBar (4 pt)
   Column
+    [the pair has a name] Text "1/2 <name>" (subheadline semibold, monospaced digits)
     Row
       Linked: Text "1/2" (callout semibold, width 44) + per mix a MatrixCell (26×16 inside a column-wide hit area, height 22):
               on = mix plays on the pair; "⇄" inside when swapped; click toggles (on → straight routing)
@@ -133,27 +168,33 @@ volume keys." + Button(small) "Open Accessibility settings".
 
 ## EffectsSummaryView (effects)
 ```
-Row
-  Text "Effects" (subheadline, secondary)
-  Spacer
-  Picker(segmented, icons) → menuEffectsMode: Compact [text lines] | List [bullets] | One plugin [stacked rects]
-      tip "Compact summary, list of all effects, or one plugin at a time"
-  Menu [rack icon]  tip "Rack: the plugins of one chain in a window of its own – also usable as a desktop widget"
-      Section "Outputs": "Chain 1/2" … ⇒ showRack(pair)
-      Section "Mixes": every mix ⇒ showMixRack(mix)
-  IconButton [sliders] ⇒ showEffectsEditor()            tip "Effects window"
-  IconButton [vertical sliders] ⇒ showMixer(.mixer)     tip "Input mixer: mixes of applications and inputs, each with its own effect chain"
-  IconButton [graph] ⇒ showGraph()                      tip "Audio graph: sources → mixes → outputs; drag to reroute"
-  IconButton [columns] ⇒ showOverview()                 tip "Overview: columns of plugins with their graphics, the mixer below"
-  Menu [ellipsis]  tip "More: color coding by output pair, glass windows"
-      "Settings…" (⌘,) · "Rules for applications…" · — · "Undo" (⌘Z) · "Redo" (⇧⌘Z) · —
-      Toggle "Color by output pair" · Toggle "Distinct colors automatically" · "Reset colors" · —
-      Toggle "Glass windows" · Toggle "Reduce graphics load" · Toggle "Minimal title bars"
-Per output pair (first 3, or all) – a row:
-  ChainBypassToggle · Button(row): Text "1/2" (40 pt) + chain title (e.g. "ReEQ, Lexikan 2") + chevron ⇒ showEffectsEditor(pair)
-      tip = chain summary
-  then, if the chain is on and not empty, by mode:
-    Compact: nothing more
-    List (MenuEffectList): per effect a row: EffectPowerButton · "1." · name · EffectOpenButtons ([window] "Open the effect's own window", [sliders] "Show this effect in the effects window")
-    One plugin (MenuSinglePlugin): ‹ (prev) · "2/5" · › (next) · power · name · its graphics/EQ curve below
+Column(spacing 6)
+  Stack (header)
+    Picker(segmented, icons, small, centred) → menuEffectsMode for all outputs (clears the per-output views):
+        Compact [text lines] | List [bullets] | One plugin [stacked rects]
+        tip "Compact summary, list of all effects, or one plugin at a time"
+    Row: Text "Effects" (subheadline, secondary) · Spacer · OutputsFilterMenu
+  Per shown output pair (first 3, or all with "Show all outputs"; minus those hidden) – pair header, then its content
+  [post-fader chains shown and not empty]
+    Text "Post-fader" (subheadline, secondary)
+    per post-fader chain: pair header, content
 ```
+**OutputsFilterMenu** (borderless, icon *filter circle*, filled while something is hidden;
+tip "Which outputs' effects the menu shows"): Section "Pre-fader": a toggle per output
+("<number name>") · Section "Post-fader": the same for the post-fader chains · [something
+hidden] Divider, "Show All". Hidden chains are stored as a list of pair numbers (post-fader
+ones prefixed "p").
+
+**Pair header** (Row, spacing 6):
+ChainBypassToggle (*power*: green on, red bypassed, grey and disabled when empty; tips "Click to
+bypass all effects of this pair." / "Effects of this pair are bypassed. Click to turn them on.")
+· PairColorDot · Button(row, plain) ⇒ showEffectsEditor(pair): Text "<number name>" (monospaced
+digits, ≤ 140 pt, truncated, tip = the full label) + chain title (1 line, struck through when
+bypassed, secondary when empty/bypassed, tip = chain summary) + Spacer + *chevron right*
+(tertiary) · Picker(segmented, icons, small) → this output's own view (tip "How the menu shows
+these effects: compact, as a list, or one plugin at a time").
+
+**Content**, only if the chain is on and not empty, by the output's view:
+- Compact: nothing more
+- List (MenuEffectList): per effect a row: EffectPowerButton · "1." · name · EffectOpenButtons ([window] "Open the effect's own window", [sliders] "Show this effect in the effects window")
+- One plugin (MenuSinglePlugin): ‹ (prev) · "2/5" · › (next) · power · name · its graphics/EQ curve below

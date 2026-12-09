@@ -9,7 +9,8 @@ effect on the right. Opened from the menu bar, strips (sliders icon), graph/over
 Column(spacing 14, padding 16)
   [no device] "Select an output device first."
   Heading row
-  Row(top)
+  Row(top, spacing 0)
+    EntityFader (full height, its own width)
     Sidebar (260 wide, full height)
     Divider
     Detail: Scroll(v), padding leading 16; width = available − scroll bar reserve (so a scroll bar never shrinks the graphics)
@@ -18,23 +19,40 @@ Column(spacing 14, padding 16)
 ## Heading row – whose chain it is
 ```
 Row(center, spacing 12)
-  Icon 26 pt (secondary): app icon / mic / device icon for a mixer source; *stack* for a mix; *speaker* for an output pair
-  Column
+  Icon 26 pt (secondary): app icon / mic / device icon for a mixer source; *stack* for a mix; *speakers* (`hifispeaker.2`) for an output pair
+  Column(spacing 1)
     Text (caption, secondary) – what it belongs to:
-       "Effect chain of an output pair · Outputs 1/2"
+       "Effect chain of an output pair · Outputs 1/2 Monitor"
        "Effect chain of a mix (on the sum of its sources, before its pan and fader)"
        "Effect chain of a mixer source · in Music, Games"
        "Effect chain of everything else (what plays in no mix of its own)"
-    Row: PairColorDot · Text (title3, semibold, 1 line) – the name: pair title ("Monitor L/R" / "Outputs 1/2"), mix name, source name
-  Spacer
-  ChainLatency ("2.0 ms")
+    Row: PairColorDot · Text (title3, semibold, 1 line, middle-truncated) – the name: pair title ("3/4 Monitor" / "Outputs 1/2"), mix name, source name, "1/2 post-fader"
+    ChainInputsMenu (only for outputs and mixes):
+       output: its sources menu (what plays on it, as in the mixer)
+       mix: Menu(borderless, caption, ≤ 2 lines) titled with its sources' names ("Nothing" when empty); every source kind,
+            ✓ the ones in the mix; choosing toggles it in/out of the mix. Tip "What plays in this mix: its sources"
+  Spacer(min 8)
+  ChainLatencyBadge ("2.0 ms")
   AutoGainToggle
-  Picker(segmented) – quick access to the output pairs ("1/2", "3/4"; tooltip = pair title; none selected while a mix/source chain is shown); ≈ 64 pt per pair
-  Menu "Mixes & sources" [stack]  tip "Show a mix's effect chain or a mixer source's"
+  Picker(segmented) "Outputs" – the output pairs' (pre-fader) chains, labelled with the numbers ("1/2", "3/4"; tooltip = pair title;
+      none selected while another chain is shown); ≈ 64 pt per pair. Tip "The output pairs' chains"
+  Menu "Mixes, sources & post-fader" [stack]  tip "Show a mix's effect chain, a mixer source's or an output's post-fader chain"
      Section "Mixes (on the sum of their sources)": every mix (✓ current)
      Section "Mixer sources": every source (not Everything else) (✓ current)
+     Section "Post-fader (after the outputs' volume)": "1/2 post-fader", … (✓ current)
      — "Everything else" (tooltip: the Everything-else explanation)
 ```
+
+## EntityFader – the fader of whose chain it is
+The same controls as that thing's strip in the mixer, the fader filling the height, its
+level below (caption2, monospaced, secondary, "-3.5 dB"); padding trailing 8. Meters and fader
+are aligned at the bottom as in the mixer.
+- Output pair (pre- or post-fader chain): OutputControls (mute, Toggle(button) "Mono" – tip "Hear
+  these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is",
+  LimiterMenu) · OutputFader with its meters.
+- Mix: MixPan · MixButtons (mute, solo) · MixFader.
+- Mixer source: "in <mix>" (caption2, secondary; the first mix it is in) · SourcePan · SourceButtons
+  · SourceFader of that mix. Optional RMS and loudness meters for sources (setting).
 
 **AutoGainToggle**: Toggle "Auto gain" (tip "Keeps the chain's output as loud as its input, so
 effects don't change the overall level") + the current correction "+1.3 dB" / "±0.0 dB".
@@ -42,15 +60,23 @@ effects don't change the overall level") + the current correction "+1.3 dB" / "�
 ## Sidebar – the chain
 ```
 Column(spacing 8)
-  Row: ChainBypassToggle · "Chain" (subheadline, secondary) or "Chain – bypassed" (red, semibold) · Spacer
+  Row: ChainBypassToggle · "Chain" (subheadline, secondary) or "Bypassed" (red, semibold, one line; tip "The whole chain is bypassed") · Spacer
        · Toggle(button) [gauge] → showGainStaging ("Show input/output gain and level meters for each effect")
+       · PrePostToggle: Picker(segmented, small) "Pre" | "Post" – the pre-fader chain and the post-fader chain of the same output or mix
+         (tip "The chain before the fader (Pre) or after it (Post: a meter, say)"); only where there is a post-fader chain
        · ChainsMenu (see components.md)
+  [a mixer source's chain] SourceInputGain as the chain's fixed first entry: Knob "Gain" (±24 dB; value "+1.5 dB" below;
+       double-click 0 dB; tip "Input gain before the effect chain (double-click the knob: 0 dB)")
   Scroll(v) list (fills the height):
      [empty] "No effects in this chain yet." / "Add one with ＋ (the plugin browser), or drag one here from another chain." (secondary, centred)
      Slot row per effect (own height):
         Row: EffectPowerButton · type icon (warning triangle if failed, vertical sliders for the EQ, puzzle piece for plugins) · name · Spacer · [gain staging on, not bypassed] compact EffectMeters
         selected: accent background; click selects; draggable (effect payload); a drop puts the effect before it
-        context menu: "Move up" · "Move down" · Move to ▸ · Duplicate to ▸ · — · "Replace…" (browser) / Minimal edition: "Replace with 10-band EQ" · — · "Remove from chain"
+        context menu: "Move up" · "Move down" · Move to ▸ · Duplicate to ▸ ·
+           [pre-fader chain with a post one] "Move to Post-Fader Chain" · "Duplicate to Post-Fader Chain"
+           [post-fader chain] "Move to Pre-Fader Chain" · "Duplicate to Pre-Fader Chain" · — ·
+           "Replace…" (browser; the effects tab of the mixer opens the effects window with it) / Minimal edition: "Replace with 10-band EQ" ·
+           [a plugin also installed in another format] "Use the <format> version" (tip "The same plugin in its other format, in this place – with its settings where they carry over") · — · "Remove from chain"
      [not empty, not full] Button "Add an effect (or double-click here)" [+ circle] (accent tint on light accent background)
      Empty area below: double-click = add; context menu = add menu ("Add effect…", "Add 10-band EQ"); drop = at the end; tip "Double-click the empty space to add an effect"
   Text (caption, secondary) "Signal flow: routing → effects (top to bottom) → volume"
@@ -131,7 +157,8 @@ Column
       [star] "Favorites (n)" · "All plugins" · "Built-in"
       Section "JS": "All JS (n)" · tags ("Analysis (n)", …) · "Without tags (n)" · folders [folder] ("Top level (n)", …)
       Section "AU": "All AU (n)" · per manufacturer "(n)"
-    Table (single selection; double-click = choose): format badge ("JS", "AU", "Built-in") · name · star toggle ("Add to favorites"/"Remove from favorites") · detail (author / manufacturer / folder, secondary)
+      Section "CLAP": "All CLAP (n)" · per vendor "(n)"
+    Table (single selection; double-click = choose): format badge ("JS", "AU", "CLAP", "Built-in") · name · star toggle ("Add to favorites"/"Remove from favorites") · detail (author / manufacturer / folder, secondary)
       context menu: "Add to favorites"/"Remove from favorites"
   Text "<n> plugins" (caption)
   Filters: Toggle "Hide Apple's Audio Units" ("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)") · Toggle "Hide plugins that need graphics" ("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.") · Toggle "Only audio effects" ("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")

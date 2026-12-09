@@ -28,7 +28,9 @@ All tooltips appear after 300 ms (shorter than the system default).
 ## Fader (`VerticalFader`)
 Vertical fader for a level in dB with a **scale** to its left.
 
-- Range: sources and mixes −60 … +12 dB; outputs −60 … 0 dB (from the volume 0–1).
+- Range: sources and mixes −60 … +12 dB; outputs −60 … +1 dB (dB = 40·log10(volume 0–1);
+  the level stops at 0 dB, the +1 leaves room on the meters above 0 dB). Where the interface has
+  a level of its own for that channel, an output fader sets it (setting: always MasterChain's).
 - Travel mapping: `position = ((10^(dB/20) / top)^(1/4) − bottom) / (1 − bottom)` with
   `top = 10^(max/20)`, `bottom = (10^(min/20)/top)^(1/4)` – fourth-root curve, like a desk.
   Bottom of the travel = −∞ (off).
@@ -75,7 +77,9 @@ only its soloed sources", "Solo: only the soloed mixes play").
   pair." / "Effects of this pair are bypassed. Click to turn them on."
 
 ## Meters
-- **VerticalLevelMeter**: capsule, scale −60 … +6 dBFS (`position = (dB+60)/66`), gradient
+- **VerticalLevelMeter**: in the strips the meters stand beside their fader **on the fader's dB
+  scale** (same curve, a value is where the cap would be for it) and go on above the fader's top
+  to their own top (a few dB); elsewhere: capsule, scale −60 … +6 dBFS (`position = (dB+60)/66`), gradient
   green → yellow (−6) → red (≥ 0). With an RMS value: the RMS as the solid bar, the peak
   lighter above it. **Peak hold** line (2 pt): holds 1.5 s, then falls (×10^−t); red when it
   reached 0 dBFS. Widths 5–6 pt; L and R side by side.
@@ -90,6 +94,32 @@ only its soloed sources", "Solo: only the soloed mixes play").
   ("−3.2", "–" for nothing); **red with white text once 0 dBFS was reached, stays lit until
   clicked** (click resets). The menu bar icon shows a clip while any lamp is lit.
 - **EffectMeters**: "In" and "Out" `LevelMeterBar`s with their dB values (30 Hz).
+
+## HealthStatusLine
+Shown while audio runs (caption, 1 line, spacing 10): *cpu* "37 %" – load of the audio thread
+(its longest cycle in the last second as a share of the time a cycle has; orange ≥ 70 %, red ≥
+90 %; tip explains, "Near 100 % it drops out – take a larger buffer (Settings → Audio →
+Real-time) or fewer plugins.") · Button *check circle* / *warning triangle* (orange) "Dropouts:
+3" (compact: "3"; click counts from zero; tip "Dropouts since audio was set up: cycles that came
+too late (crackles, gaps). Click to count from zero. Last: <time>.") · "256 @ 48 kHz (5.3 ms)"
+(secondary; tip: the latency to each output, "1/2: ≈ 11.4 ms"). Refresh ≈ 1 s.
+**OutputLatencyText**: "≈ 11.4 ms" (caption2, secondary) under an output strip; tip with its parts.
+
+## LimiterMenu (per output)
+Borderless menu labelled "Lim" (secondary, off) or "Lim -0.3" (orange): "Off", —, ceilings
+0.0 · −0.1 · −0.3 · −1.0 · −3.0 · −6.0 · −12.0 dBFS (✓ the current). Tip "Brickwall limiter: no
+sample goes over −0.3 dBFS (after the volume)" / "Brickwall limiter after the volume: off".
+
+## Recall Safe
+`RecallSafeToggle`: a menu item "Recall Safe" (✓ when on; tip "Loading a scene leaves this as it
+is") in the context menus of mixes and outputs. `RecallSafeBadge`: a small *lock* on the strip
+while on (tip "Recall Safe: loading a scene leaves this as it is").
+
+## MIDI Learn
+Every fader, mute button and pan control has, in its context menu: "MIDI Learn" (or "MIDI Learn
+(another control)" when one is assigned) · [assigned] "MIDI: <controls>" (disabled) · "Forget MIDI
+Control" · [learning] "Cancel MIDI Learn". While learning, the control is outlined in the accent
+color with the tip "Move a MIDI control to assign it (right-click to cancel)".
 
 ## MatrixCell
 Square cell (20–24 pt) with a light background; **on** = a rounded square filled with the
@@ -138,9 +168,13 @@ to the one shown; B starts as a copy of A). Tooltip explains it; accessibility "
   toggles "Save FX window positions with the chain", "Restore FX window positions when
   loading", "Save and restore the chain's single view (window, layout)"; "Show chains folder".
   Label "Chains" (compact: an icon *stack*). Tip: "Save or load effect chains".
-- **Presets menus** (EQ / JSFX / AU): sections "Your presets", "Factory presets"; "Save
+- **Save dialogs** for a chain or a preset propose the name of the chain/preset last loaded
+  there (else the chain's summary / empty).
+- **Presets menus** (EQ / JSFX / AU / CLAP): sections "Your presets", "Factory presets"; "Save
   preset…", submenu "Delete preset", "Reset to defaults" (JSFX) / "Reset all Q values" (EQ),
-  "Show presets folder". Label "Presets" (compact: icon). Empty: "No presets yet".
+  "Show presets folder"; JSFX also "Import preset library…" / "Export preset library…" (REAPER
+  `.rpl`). Presets are REAPER's preset files in REAPER-like folders. Label "Presets" (compact:
+  icon). Empty: "No presets yet".
 - **EffectTransferMenus**: "Move to" / "Duplicate to" → every chain (outputs, sources, mixes).
 - **PlacementPicker**: segmented symbols for a window's placement: normal window / always on
   top / on the desktop (widget). Tooltip per symbol.

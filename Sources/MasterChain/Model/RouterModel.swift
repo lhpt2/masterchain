@@ -13,19 +13,8 @@ import UniformTypeIdentifiers
     import AVFoundation
 #endif
 
-/// How the menu shows each pair's effects.
-enum MenuEffectsMode: String, CaseIterable, Identifiable {
-    /// One line per pair with a summary of its chain.
-    case compact
-    /// Every effect of the chain, with bypass and buttons to open it.
-    case list
-    /// One effect at a time (with its graphics), switchable with ‹ ›.
-    case single
-
-    var id: String {
-        rawValue
-    }
-
+/// The menu effects views' names and symbols.
+extension MenuEffectsMode {
     var label: LocalizedStringKey {
         switch self {
         case .compact: "Compact"

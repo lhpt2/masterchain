@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: `NewItemDefaults` and `MenuEffectsMode` live in MasterChainCore now, with tests.
 - Code: every settings access goes through `Stored.defaults` (one place, replaceable in tests).
 - Fixed: the effects tab now also shows the source touched last in the mixer, not only the last mix.
 - Code: settings in the user defaults can be declared typed (`@Default(key, fallback)`); the first get/set pairs use it.

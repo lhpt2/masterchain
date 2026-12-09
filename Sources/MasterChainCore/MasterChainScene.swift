@@ -259,3 +259,29 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         safeFileName(name, fallback: "Scene", extension: fileExtension)
     }
 }
+
+extension MasterChainScene {
+    /// The parts a load applies: what it has of `chosen` (nil: all of it, with the display and
+    /// windows only as the settings say). `withoutRestart`: nothing that would set the audio up
+    /// anew – none of the other settings, no other capture than `runningCapture` (the one
+    /// running; nil: not running, then any capture is fine).
+    public func partsToLoad(chosen: Set<ScenePart>?, includesDisplay: Bool, includesWindows: Bool,
+                            withoutRestart: Bool, runningCapture: String?) -> Set<ScenePart> {
+        var parts = savedParts.intersection(chosen ?? Set(ScenePart.allCases))
+        if chosen == nil {
+            if !includesDisplay {
+                parts.remove(.display)
+            }
+            if !includesWindows {
+                parts.remove(.windows)
+            }
+        }
+        if withoutRestart {
+            parts.remove(.settings)
+            if let capture, let runningCapture, capture.uid != runningCapture {
+                parts.remove(.capture)
+            }
+        }
+        return parts
+    }
+}

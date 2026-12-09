@@ -380,22 +380,10 @@ extension RouterModel {
             }
             return
         }
-        var parts = state.savedParts.intersection(chosen ?? Set(ScenePart.allCases))
-        // All of it: the windows and display as set in the settings.
-        if chosen == nil {
-            if !viewState.sceneIncludesDisplay {
-                parts.remove(.display)
-            }
-            if !viewState.sceneIncludesWindows {
-                parts.remove(.windows)
-            }
-        }
-        if withoutRestart {
-            parts.remove(.settings)
-            if let capture = state.capture, capture.uid != captureUID, audioState.isRunning {
-                parts.remove(.capture)
-            }
-        }
+        let parts = state.partsToLoad(chosen: chosen, includesDisplay: viewState.sceneIncludesDisplay,
+                                      includesWindows: viewState.sceneIncludesWindows,
+                                      withoutRestart: withoutRestart,
+                                      runningCapture: audioState.isRunning ? captureUID : nil)
         // Its outputs on this hardware first (more channels may come of it; not without a
         // restart: the combined interfaces would change).
         let outputNote = parts.contains(.outputs) && !withoutRestart ? state.outputs.flatMap { applyOutputHints($0) } : nil

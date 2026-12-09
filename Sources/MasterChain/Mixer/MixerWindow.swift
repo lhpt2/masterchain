@@ -202,6 +202,7 @@ func askToRenameMasterChainDevice(_ uid: String, name: String, model: RouterMode
 struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
     @State private var showsProcesses = false
     /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
@@ -296,6 +297,8 @@ struct InputMixerView: View {
                 // The less used options.
                 Menu {
                     Toggle("Show the outputs as strips", isOn: Bindable(model.mixerState).mixerShowsOutputs)
+                    Toggle("Show idle sources", isOn: $showsIdleSources)
+                        .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
                     Button("Graph…") { model.showGraph() }

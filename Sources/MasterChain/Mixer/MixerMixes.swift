@@ -11,6 +11,7 @@ struct MixGroup: View {
     @State private var targeted = false
 
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
+    @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
@@ -19,7 +20,9 @@ struct MixGroup: View {
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
                 let sources = mix.sources.filter { $0.kind != .others }
-                let shown = showsIdleDevices ? sources : sources.filter { !model.isIdleDevice($0.kind) }
+                let shown = sources.filter { source in
+                    (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
+                }
                 HStack(alignment: .top, spacing: 4) {
                     ForEach(shown) { source in
                         SourceStrip(mix: mix, source: source)

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer (… menu): "Show idle sources" – off, applications in a mix that play nothing are hidden
+  until they play (as "Show idle MasterChain devices" does for the devices).
 - Mixer: "Show unassigned sources" next to the MasterChain devices (while applications playing or
   MasterChain devices are in no mix) switches to the matrix and marks them (for a few seconds).
 - Mute groups and linked faders of mixes (a mix's context menu → Groups): a mute group adds a

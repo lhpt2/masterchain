@@ -442,6 +442,21 @@ extension RouterModel {
         return now.timeIntervalSince(deviceLastHeard[uid] ?? .distantPast) > 5
     }
 
+    /// Whether an application source plays nothing now (no process of it outputs audio).
+    func isIdleApp(_ kind: MixSource.Kind) -> Bool {
+        guard case let .app(bundleID, _) = kind else { return false }
+        let now = Date()
+        if now.timeIntervalSince(processesRead.time) > 1 {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+        }
+        // Playing now (its helpers too); hidden only after 5 s of silence (no flicker in pauses).
+        if processesRead.processes.contains(where: { $0.bundleID == bundleID || $0.bundleID.hasPrefix(bundleID + ".") }) {
+            deviceLastHeard["app:" + bundleID] = now
+            return false
+        }
+        return now.timeIntervalSince(deviceLastHeard["app:" + bundleID] ?? .distantPast) > 5
+    }
+
     /// An ID derived from a text (the same every time).
     static func stableID(_ text: String) -> UUID {
         let bytes = Array(SHA256.hash(data: Data(text.utf8)).prefix(16))

@@ -58,7 +58,7 @@ extension RouterModel {
             start()
         case "quit": AppDelegate.quit()
         case "scene", "state":
-            guard let name = value("name"), let scene = savedScenes().first(where: { $0.name.lowercased() == name.lowercased() }) else {
+            guard let name = value("name"), let scene = sceneLibrary.scene(named: name) else {
                 audioState.errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")
                 return
             }

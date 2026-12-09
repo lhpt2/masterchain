@@ -22,6 +22,11 @@ extension RouterModel {
         AppFolders.folder("scenes", former: ["Scenes", "States"])
     }
 
+    /// The scene files.
+    var sceneLibrary: SceneLibrary {
+        SceneLibrary(folder: scenesFolder)
+    }
+
     /// Name of the state last loaded or saved (shown in the menu).
     var currentScene: String? {
         _ = viewState.fileRevision
@@ -36,17 +41,12 @@ extension RouterModel {
 
     /// Whether a scene file holds only settings (see `exportSettings`).
     func isSettingsScene(_ url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url) else { return false }
-        // Written with sorted keys and pretty-printed; cheaper than decoding the whole scene.
-        return String(decoding: data, as: UTF8.self).contains("\"settingsOnly\" : true")
+        SceneLibrary.isSettingsOnly(url)
     }
 
     func savedScenes() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
-        let files = (try? FileManager.default.contentsOfDirectory(at: scenesFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == MasterChainScene.fileExtension }
-            .map { (name: $0.deletingPathExtension().lastPathComponent, url: $0) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return sceneLibrary.scenes()
     }
 
     // MARK: Settings as a scene
@@ -92,7 +92,7 @@ extension RouterModel {
     /// choose): only the settings, display settings and colors – no routing, volumes, chains or
     /// mixes. Loading it (Scene menu, or "Import settings") changes only the settings.
     func exportSettings() {
-        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
+        sceneLibrary.ensureFolder()
         guard let url = Dialogs.saveFile(
             title: String(localized: "Export settings"),
             message: String(localized: "Only MasterChain's settings go into this scene file – no routing, volumes, chains or mixes."),
@@ -141,7 +141,7 @@ extension RouterModel {
                                                  button: String(localized: "Save")),
             let name = choice.name else { return }
         defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneSaveParts)
-        let url = scenesFolder.appendingPathComponent(MasterChainScene.fileName(for: name))
+        let url = sceneLibrary.url(forName: name)
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A scene named “\(name)” already exists. Replace it?"))
         {
@@ -534,7 +534,6 @@ extension RouterModel {
     }
 
     func revealScenesFolder() {
-        try? FileManager.default.createDirectory(at: scenesFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(scenesFolder)
+        NSWorkspace.shared.open(sceneLibrary.ensureFolder())
     }
 }

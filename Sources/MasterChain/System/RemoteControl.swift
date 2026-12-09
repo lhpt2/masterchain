@@ -246,7 +246,7 @@ final class RemoteControl {
             model.loadChain(chain.url, into: output - 1, append: false)
         case "scene":
             guard let name = command.name,
-                  let scene = model.savedScenes().first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+                  let scene = model.sceneLibrary.scene(named: name) else { return }
             model.loadScene(scene.url)
         case "safetyMute":
             model.safetyMute = command.on ?? !model.safetyMute

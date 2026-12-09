@@ -288,6 +288,9 @@ final class MixerState {
     /// The VCA and mute groups of mixes (see `RouterModel.mixerGroups`).
     var mixerGroups: [MixerGroup] = RouterModel.storedMixerGroups()
 
+    /// The input matrix marks the sources in no mix (for a while, after "Show unassigned sources").
+    var highlightsUnassigned = false
+
     /// Counts Recall Safe changes (so the strips that show it redraw).
     var recallSafeVersion = 0
 

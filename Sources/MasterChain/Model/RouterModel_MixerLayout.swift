@@ -14,6 +14,15 @@ import UniformTypeIdentifiers
 /// The mixer's layout (strip widths, fader height, which plugin views a strip shows) and the
 /// windows that show it (overview, mixer, settings, graph …).
 extension RouterModel {
+    /// The matrix tab, with the sources in no mix marked (for 8 seconds).
+    func showUnassignedSources() {
+        mixerState.mixerTab = .matrix
+        mixerState.highlightsUnassigned = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.mixerState.highlightsUnassigned = false
+        }
+    }
+
     /// A fader's height in a panel of this height at this share (at least 120 points).
     static func mixerFaderHeight(panel: CGFloat, share: Double) -> CGFloat {
         let share = min(max(share, mixerFaderShareRange.lowerBound), mixerFaderShareRange.upperBound)

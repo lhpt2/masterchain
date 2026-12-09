@@ -269,6 +269,14 @@ struct InputMixerView: View {
                     .help("Audio devices other applications and browser tabs can play to (MasterChain Tab 1–4, and the ones you add)")
                 }
                 .fixedSize()
+                Button {
+                    model.showUnassignedSources()
+                } label: {
+                    Label("Show unassigned sources", systemImage: "questionmark.square.dashed")
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .help("The matrix, with the applications, inputs and MasterChain devices that are in no mix marked")
                 if !model.audioState.isRunning {
                     Label("MasterChain is stopped: the mixes play once it runs.", systemImage: "pause.circle")
                         .font(.callout)

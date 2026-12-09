@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Mixer window: an Effects tab between Matrix and Graph with the effects editor. It shows the mix touched last in the mixer; a strip's effects button switches to it with that chain. “Effects…” in a strip's context menu still opens the effects window of its own.
+- Mixer window: an Effects tab between Matrix and Graph with the effects editor. It shows the mix touched last in the mixer; a strip's effects button switches to it with that chain. “Effects…” in a strip's context menu still opens the effects window of its own. Its “+” opens the effects window with the plugin browser.
 
 - Settings, the menu bar's setup menu, the mixer's … menu and the overview: “Rules/Defaults” (found by “defaults” in the settings too).
 

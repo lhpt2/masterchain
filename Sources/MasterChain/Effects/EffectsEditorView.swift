@@ -7,6 +7,8 @@ import SwiftUI
 struct EffectsEditorView: View {
     @Environment(RouterModel.self) private var model
     @ObservedObject var selection: EffectsSelection
+    /// In the mixer window's tab: “+” opens the effects window (of its own) with the browser.
+    var addsInWindow = false
 
     private var chain: [EffectSlot] {
         model.chain(for: selection.pair)
@@ -141,7 +143,11 @@ struct EffectsEditorView: View {
                 selection.slotID = id
             }
         #else
-            selection.jsfxBrowser = .add
+            if addsInWindow {
+                model.effectsWindow.showBrowser(pair: selection.pair)
+            } else {
+                selection.jsfxBrowser = .add
+            }
         #endif
     }
 

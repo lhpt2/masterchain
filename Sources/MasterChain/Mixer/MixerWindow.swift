@@ -131,7 +131,7 @@ struct MixerWindowView: View {
                 switch model.mixerState.mixerTab {
                 case .mixer: InputMixerView()
                 case .matrix: RoutingMatrixView()
-                case .effects: EffectsEditorView(selection: model.mixerState.effectsSelection).padding(12)
+                case .effects: EffectsEditorView(selection: model.mixerState.effectsSelection, addsInWindow: true).padding(12)
                 case .graph: AudioGraphView()
                 case .rules: AppRulesView()
                 }

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- tag-releases.sh sets a tag on the latest commit of its branch release/<version> when that branch exists.
+
 - tag-releases.sh moves a tag that points at another commit than listed (deletes it locally and on origin, sets it anew).
 
 - Release branches release/3.5 … release/4.0 with a commit that sets the version (Cargo.toml, Cargo.lock, Info.plist, config.mk; builds 27–38); tag-releases.sh puts v3.5 … v4.0 on them. Main line: Info.plist and config.mk at 4.0, build 38.

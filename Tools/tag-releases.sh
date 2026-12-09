@@ -64,6 +64,10 @@ tags=(
 names=()
 for entry in "${tags[@]}"; do
   read -r name commit message <<<"$entry"
+  # A release with a branch release/<version> gets its tag on the latest commit of that branch.
+  if tip=$(git rev-parse -q --verify "refs/remotes/origin/release/${name#v}^{commit}"); then
+    commit=$(git rev-parse --short "$tip")
+  fi
   if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
     if [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
       echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"

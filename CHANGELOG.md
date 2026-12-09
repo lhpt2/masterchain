@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: the saved chains' folders are a service of their own in MasterChainCore (`ChainLibrary`), with tests.
 - Code: the scene files (listing, by name, where one goes, settings-only) are a service of their own in MasterChainCore (`SceneLibrary`), with tests.
 - Code: `StereoRouter.swift` split: the audio thread's rendering (`StereoRouter_Render`) and `ChannelMaps` in files of their own.
 - Code: the four places that laid the taps out again a moment later share `relayoutTapsSoon`.

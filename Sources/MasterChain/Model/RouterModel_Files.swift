@@ -32,32 +32,22 @@ extension RouterModel {
         effectState.chainsInReaper ? reaperChainsFolder ?? ownChainsFolder : ownChainsFolder
     }
 
+    /// The saved chains: where they are saved, and the other folder read too.
+    var chainLibrary: ChainLibrary {
+        ChainLibrary(folder: chainsFolder, otherFolders: [ownChainsFolder, reaperChainsFolder].compactMap(\.self))
+    }
+
     /// Saved chains (REAPER FX chains) in both folders, alphabetically; a name once (the folder
     /// chains are saved in wins).
     func savedChains() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
-        // in steps with their types: one chained expression took the type checker 150 ms
-        var folders: [URL] = [chainsFolder]
-        for folder in [ownChainsFolder, reaperChainsFolder] {
-            if let folder, folder != chainsFolder {
-                folders.append(folder)
-            }
-        }
-        var seen = Set<String>()
-        var chains: [(name: String, url: URL)] = []
-        for folder in folders {
-            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            for url in files where url.pathExtension == Reaper.chainExtension && seen.insert(url.lastPathComponent.lowercased()).inserted {
-                chains.append((name: url.deletingPathExtension().lastPathComponent, url: url))
-            }
-        }
-        chains.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        return chains
+        return chainLibrary.chains()
     }
 
     /// A saved chain by its file name (as launch settings and rules name it), in either folder.
     func chainFile(named fileName: String) -> URL? {
-        savedChains().first { $0.url.lastPathComponent == fileName }?.url
+        _ = viewState.fileRevision
+        return chainLibrary.chain(fileName: fileName)
     }
 
     /// Reads a chain file (a REAPER FX chain), with how many effects were left out.
@@ -78,7 +68,7 @@ extension RouterModel {
         guard let name = Self.askForName(title: String(localized: "Save effect chain"),
                                          message: String(localized: "Saves the chain of \(pairLabel(pair)) so you can load it on any pair later."),
                                          defaultName: chainSummary(for: pair)) else { return }
-        let url = chainsFolder.appendingPathComponent(Reaper.chainFileName(for: name))
+        let url = chainLibrary.url(forName: name)
         if FileManager.default.fileExists(atPath: url.path),
            !Self.confirm(String(localized: "A chain named “\(name)” already exists. Replace it?"))
         {
@@ -177,7 +167,6 @@ extension RouterModel {
     }
 
     func revealChainsFolder() {
-        try? FileManager.default.createDirectory(at: chainsFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(chainsFolder)
+        NSWorkspace.shared.open(chainLibrary.ensureFolder())
     }
 }

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Tools/set-version.sh VERSION [BUILD]: sets the version in config.mk, Cargo.toml, Cargo.lock, Info.plist (build one up) and turns "## Unreleased" in the CHANGELOG into the new version.
+
 - tag-releases.sh sets a tag on the latest commit of its branch release/<version> when that branch exists.
 
 - tag-releases.sh moves a tag that points at another commit than listed (deletes it locally and on origin, sets it anew).

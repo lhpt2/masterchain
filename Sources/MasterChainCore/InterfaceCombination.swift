@@ -64,7 +64,7 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         /// (channel) it is put on – and on a placeholder.
         public var name: String? = nil
 
-        public init(device: String?, index: Int?, name: String? = nil) {
+        public init(device: String? = nil, index: Int? = nil, name: String? = nil) {
             self.device = device
             self.index = index
             self.name = name

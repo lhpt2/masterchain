@@ -160,6 +160,16 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
                     ui.checkbox(&mut m.minimal_titles, "Minimal title bars");
                     ui.checkbox(&mut m.reduce_graphics, "Reduce graphics load");
                 }
+                7 => {
+                    egui::ComboBox::from_label("Crossfade when a scene is loaded")
+                        .selected_text(if m.scene_crossfade == 0.0 { "Off".to_string() } else { format!("{} s", m.scene_crossfade) })
+                        .show_ui(ui, |ui| {
+                            for s in [0.0f32, 0.5, 1.0, 2.0, 5.0] {
+                                ui.selectable_value(&mut m.scene_crossfade, s, if s == 0.0 { "Off".to_string() } else { format!("{s} s") });
+                            }
+                        });
+                    ui.label(RichText::new("Levels move to the scene's; chains and routing switch under a short dip of the outputs. A fader touched during the fade stops it.").small().color(secondary(ui)));
+                }
                 _ => { ui.label(RichText::new("(not rebuilt in the prototype yet – see docs/ui-spec/settings.md)").color(secondary(ui))); }
             }
             ui.add_space(12.0);

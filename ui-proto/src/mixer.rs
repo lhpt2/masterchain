@@ -12,7 +12,7 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         widgets::centered_row(ui, |ui| {
             ui.horizontal(|ui| {
-                for (tab, label) in [(MixerTab::Mixer, "\u{e228} Mixer"), (MixerTab::Matrix, "\u{e296} Matrix"), (MixerTab::Graph, "\u{eb58} Graph"), (MixerTab::Rules, "\u{e434} Rules")] {
+                for (tab, label) in [(MixerTab::Mixer, "\u{e228} Mixer"), (MixerTab::Matrix, "\u{e296} Matrix"), (MixerTab::Effects, "\u{e434} Effects"), (MixerTab::Graph, "\u{eb58} Graph"), (MixerTab::Rules, "\u{e434} Rules")] {
                     ui.selectable_value(&mut app.mixer_tab, tab, label);
                 }
             }).response.on_hover_text("The mixer, the routing as a matrix or a graph, the rules for applications");
@@ -22,6 +22,7 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| match app.mixer_tab {
         MixerTab::Mixer => mixer(app, ui),
         MixerTab::Matrix => egui::ScrollArea::both().show(ui, |ui| matrix(app, ui)).inner,
+        MixerTab::Effects => crate::effects::window(app, ui),
         MixerTab::Graph => graph(app, ui),
         MixerTab::Rules => rules(app, ui),
     });
@@ -44,9 +45,13 @@ fn mixer(app: &mut App, ui: &mut egui::Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.menu_button("\u{e1fe}", |ui| {
                 ui.checkbox(&mut app.model.mixer_shows_outputs, "Show the outputs as strips");
+                ui.checkbox(&mut app.model.shows_idle_sources, "Show idle sources").on_hover_text("Applications in a mix that play nothing now: shown, or their strips hidden until they play");
+                ui.separator();
+                if ui.button("Hide all sources (mixes folded)").clicked() { app.model.collapsed = app.model.mixes.iter().map(|m| m.id).collect(); ui.close(); }
+                if ui.button("Show all sources").clicked() { app.model.collapsed.clear(); ui.close(); }
                 ui.separator();
                 if ui.button("Graph…").clicked() { app.mixer_tab = MixerTab::Graph; }
-                if ui.button("Rules for applications…").clicked() { app.mixer_tab = MixerTab::Rules; }
+                if ui.button("Rules/Defaults…").clicked() { app.mixer_tab = MixerTab::Rules; }
             });
             widgets::info_badge(ui, "Applications in a mix play only through it. What plays in no mix of its own (“Everything else”) plays in the mixes it is routed to (input matrix, a screen marks them). Applications that start playing without a rule arrive in the mixes chosen for them (a tray marks them). A source's effect chain is shared by its mixes (it runs once), unless a mix gives it one of its own. The pin on a mix docks it on the left.");
         });
@@ -87,8 +92,10 @@ fn mix_group(app: &mut App, ui: &mut egui::Ui, id: Id, height: f32, now: f64) {
     egui::Frame::new().stroke(Stroke::new(1.0, Color32::from_white_alpha(40))).corner_radius(18.0).inner_margin(5.0).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let sources: Vec<(Id, SourceKind)> = app.model.mixes.iter().find(|m| m.id == id).map(|m| m.sources.iter().filter(|s| s.kind != SourceKind::EverythingElse).map(|s| (s.id, s.kind.clone())).collect()).unwrap_or_default();
-            for (sid, kind) in &sources { source_strip(app, ui, id, *sid, kind, tint, height, now); }
-            add_source_strip(app, ui, id, sources.is_empty(), height);
+            if !app.model.collapsed.contains(&id) {
+                for (sid, kind) in &sources { source_strip(app, ui, id, *sid, kind, tint, height, now); }
+                add_source_strip(app, ui, id, sources.is_empty(), height);
+            }
             mix_strip(app, ui, id, tint, height, now);
         });
     });
@@ -267,6 +274,13 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
         }).response;
         name_resp.context_menu(|ui| mix_menu(app, ui, id));
         widgets::centered_row(ui, |ui| {
+            let collapsed = app.model.collapsed.contains(&id);
+            if ui.add(egui::Button::new(if collapsed { "\u{e13a}" } else { "\u{e138}" }).frame(false))
+                .on_hover_text(if collapsed { "Show the sources' strips" } else { "Hide the sources' strips: only the mix's own" }).clicked() {
+                if collapsed { app.model.collapsed.remove(&id); } else { app.model.collapsed.insert(id); }
+            }
+            if app.model.recall_safe.contains(&format!("mix-{id}")) { ui.label("\u{e2fa}").on_hover_text("Recall Safe: loading a scene leaves this mix as it is"); }
+            if app.model.fader_links.iter().any(|(_, m)| m.contains(&id)) { ui.label("\u{e2e2}").on_hover_text("Its fader is linked"); }
             if arrives { ui.label("\u{e010}").on_hover_text("Applications that start playing without a rule arrive here"); }
             if plays_else { ui.label("\u{e560}").on_hover_text(EVERYTHING_ELSE_HELP); }
             let docked = app.model.docked_mix == Some(id);
@@ -275,6 +289,7 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
                 app.model.docked_mix = if docked { None } else { Some(id) };
             }
             ui.menu_button("\u{e1fe}", |ui| mix_menu(app, ui, id));
+            if ui.small_button("Post").on_hover_text("Post-fader effects: after its fader, before its meters").clicked() { app.show_effects(ChainKey::MixPost(id), None); }
         });
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
         ui.allocate_ui(Vec2::new(width, (fx_height - 70.0).max(30.0)), |ui| {
@@ -287,6 +302,20 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
                 if widgets::letter_button(ui, "M", m.muted, Color32::from_rgb(230, 120, 60), "Mute") { m.muted = !m.muted; }
                 if widgets::letter_button(ui, "S", m.solo, Color32::from_rgb(230, 210, 60), "Solo: only the soloed mixes play") { m.solo = !m.solo; }
             });
+            // mute groups: a button per group that mutes all its mixes
+            let groups: Vec<(usize, String)> = app.model.mute_groups.iter().enumerate().filter(|(_, (_, ms))| ms.contains(&id)).map(|(i, (n, _))| (i, n.clone())).collect();
+            if !groups.is_empty() {
+                widgets::centered_row(ui, |ui| {
+                    for (i, name) in groups {
+                        if ui.small_button(&name).on_hover_text("Mute group: mutes all of its mixes").clicked() {
+                            let members = app.model.mute_groups[i].1.clone();
+                            let on = !members.iter().all(|m| app.model.mixes.iter().any(|x| x.id == *m && x.muted));
+                            for mix in app.model.mixes.iter_mut().filter(|x| members.contains(&x.id)) { mix.muted = on; }
+                        }
+                    }
+                });
+            }
+            let Some(m) = app.model.mixes.iter_mut().find(|m| m.id == id) else { return };
             let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
             let mut vol = m.volume_db;
             widgets::centered_row(ui, |ui| {
@@ -303,7 +332,9 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
                     });
                 });
             });
-            if let Some(m) = app.model.mix_mut(id) { m.volume_db = vol; }
+            // linked faders move together
+            let linked: Vec<Id> = app.model.fader_links.iter().filter(|(_, ms)| ms.contains(&id)).flat_map(|(_, ms)| ms.clone()).collect();
+            for mix in app.model.mixes.iter_mut().filter(|x| x.id == id || linked.contains(&x.id)) { mix.volume_db = vol; }
             ui.label(RichText::new(widgets::db_text(vol, -60.0)).small());
             if show_loud { ui.label(RichText::new("-18 LUFS").small().color(secondary(ui))); }
         }
@@ -320,6 +351,36 @@ fn mix_strip(app: &mut App, ui: &mut egui::Ui, id: Id, tint: Option<Color32>, he
 }
 
 fn mix_menu(app: &mut App, ui: &mut egui::Ui, id: Id) {
+    let collapsed = app.model.collapsed.contains(&id);
+    if ui.button(if collapsed { "Show its sources" } else { "Hide its sources" }).clicked() {
+        if collapsed { app.model.collapsed.remove(&id); } else { app.model.collapsed.insert(id); }
+        ui.close();
+    }
+    if ui.button("Effects…").clicked() { app.show_effects(ChainKey::Mix(id), None); ui.close(); }
+    if ui.button("Post-fader effects…").clicked() { app.show_effects(ChainKey::MixPost(id), None); ui.close(); }
+    let key = format!("mix-{id}");
+    let mut safe = app.model.recall_safe.contains(&key);
+    if ui.checkbox(&mut safe, "Recall Safe").on_hover_text("Loading a scene leaves this mix as it is: its sources, levels and chains").changed() {
+        if safe { app.model.recall_safe.insert(key); } else { app.model.recall_safe.remove(&key); }
+    }
+    ui.menu_button("Groups", |ui| {
+        for (label, links) in [("Mute groups", false), ("Fader links", true)] {
+            ui.label(RichText::new(label).small().strong());
+            let list = if links { &mut app.model.fader_links } else { &mut app.model.mute_groups };
+            for (name, members) in list.iter_mut() {
+                let mut on = members.contains(&id);
+                if ui.checkbox(&mut on, name.as_str()).changed() {
+                    if on { members.push(id); } else { members.retain(|m| *m != id); }
+                }
+            }
+            if ui.button(if links { "New fader link" } else { "New mute group" }).clicked() {
+                let n = list.len() + 1;
+                list.push((format!("{} {n}", if links { "Link" } else { "Group" }), vec![id]));
+            }
+            ui.separator();
+        }
+    });
+    ui.separator();
     if ui.button("Move left").clicked() { app.model.move_mix(id, -1); }
     if ui.button("Move right").clicked() { app.model.move_mix(id, 1); }
     ui.separator();
@@ -344,7 +405,20 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
     let key = ChainKey::Pair(pair);
     strip_frame(ui, tint, width, height, |ui| {
         ui.label(RichText::new("\u{e44a}").size(24.0));
-        widgets::centered_row(ui, |ui| { widgets::color_dot(ui, tint); ui.label(RichText::new(app.model.pair_title(pair)).strong()); }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
+        let safe_key = format!("pair-{pair}");
+        let title = widgets::centered_row(ui, |ui| {
+            widgets::color_dot(ui, tint);
+            if app.model.recall_safe.contains(&safe_key) { ui.label("\u{e2fa}").on_hover_text("Recall Safe: loading a scene leaves these outputs as they are"); }
+            ui.label(RichText::new(app.model.pair_title(pair)).strong());
+        }).response.on_hover_text(format!("Outputs {}", app.model.pair_label(pair)));
+        title.context_menu(|ui| {
+            if ui.button("Effects…").clicked() { app.show_effects(ChainKey::Pair(pair), None); ui.close(); }
+            if ui.button("Post-fader effects…").clicked() { app.show_effects(ChainKey::PairPost(pair), None); ui.close(); }
+            let mut safe = app.model.recall_safe.contains(&safe_key);
+            if ui.checkbox(&mut safe, "Recall Safe").changed() {
+                if safe { app.model.recall_safe.insert(safe_key.clone()); } else { app.model.recall_safe.remove(&safe_key); }
+            }
+        });
         let plays: Vec<String> = app.model.mixes_on_pair(pair).iter().map(|m| app.model.mix_name(*m)).collect();
         ui.label(RichText::new(if plays.is_empty() { "Nothing".into() } else { plays.join(", ") }).small().color(secondary(ui)));
         let fx_height = (height - 12.0) * (1.0 - app.model.fader_share);
@@ -358,6 +432,13 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
         widgets::centered_row(ui, |ui| {
             if widgets::letter_button(ui, "M", p.muted, Color32::from_rgb(230, 120, 60), "Mute") { p.muted = !p.muted; }
             ui.toggle_value(&mut p.mono, "Mono").on_hover_text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is");
+            let lim = p.limit_db;
+            ui.menu_button(if lim.is_some() { RichText::new("Lim").strong() } else { RichText::new("Lim") }, |ui| {
+                if ui.selectable_label(lim.is_none(), "Off").clicked() { p.limit_db = None; ui.close(); }
+                for c in [0.0f32, -0.3, -1.0, -3.0, -6.0, -12.0] {
+                    if ui.selectable_label(lim == Some(c), format!("{c:.1} dBFS")).clicked() { p.limit_db = Some(c); ui.close(); }
+                }
+            }).response.on_hover_text("Brickwall limiter: no sample goes over the ceiling (after the volume)");
         });
         let fader_h = ((height - 12.0) * app.model.fader_share - 70.0).max(80.0);
         let mut db = if p.level <= 0.0 { -60.0 } else { (20.0 * p.level.log10()).max(-60.0) };
@@ -376,6 +457,7 @@ fn output_strip(app: &mut App, ui: &mut egui::Ui, pair: usize, height: f32, now:
                 });
             });
         });
+        if ui.small_button("Post").on_hover_text("Post-fader effects: after the volume").clicked() { app.show_effects(ChainKey::PairPost(pair), None); }
         ui.checkbox(&mut app.model.pairs[pair].follows_keys, "Volume keys").on_hover_text("The keyboard's volume keys change these outputs");
     });
 }

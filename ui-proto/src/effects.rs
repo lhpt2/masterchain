@@ -33,7 +33,7 @@ pub fn window(app: &mut App, ui: &mut egui::Ui) {
 
 fn heading(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
     ui.horizontal(|ui| {
-        let icon = match key { ChainKey::Pair(_) => "\u{e44a}", ChainKey::Mix(_) => "\u{e466}", ChainKey::Source(_) => "\u{e5da}" };
+        let icon = match key { ChainKey::Pair(_) => "\u{e44a}", ChainKey::Mix(_) => "\u{e466}", ChainKey::Source(_) => "\u{e5da}", ChainKey::PairPost(_) | ChainKey::MixPost(_) => "\u{e3b4}" };
         ui.label(RichText::new(icon).size(24.0).color(secondary(ui)));
         ui.vertical(|ui| {
             let kind = match key {
@@ -44,10 +44,12 @@ fn heading(app: &mut App, ui: &mut egui::Ui, key: ChainKey) {
                     let mixes: Vec<String> = app.model.mixes.iter().filter(|m| m.sources.iter().any(|s| Some(&s.kind) == kind.as_ref())).map(|m| app.model.mix_name(m.id)).collect();
                     format!("Effect chain of a mixer source · in {}", mixes.join(", "))
                 }
+                ChainKey::PairPost(p) => format!("Post-fader effects of Outputs {} (after the volume and limiter)", app.model.pair_label(p)),
+                ChainKey::MixPost(_) => "Post-fader effects of a mix (after its fader, before its meters)".into(),
             };
             ui.label(RichText::new(kind).small().color(secondary(ui)));
             ui.horizontal(|ui| {
-                let color = match key { ChainKey::Pair(p) => app.model.pair_color(p), ChainKey::Mix(m) => app.model.mix_color(m), ChainKey::Source(_) => None };
+                let color = match key { ChainKey::Pair(p) => app.model.pair_color(p), ChainKey::Mix(m) | ChainKey::MixPost(m) => app.model.mix_color(m), ChainKey::PairPost(p) => app.model.pair_color(p), ChainKey::Source(_) => None };
                 widgets::color_dot(ui, rgb(color));
                 ui.label(RichText::new(app.model.chain_title(key)).size(18.0).strong());
             });

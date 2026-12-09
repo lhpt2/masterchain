@@ -10,6 +10,10 @@ pub enum ChainKey {
     Pair(usize),
     Mix(Id),
     Source(Id),
+    /// After an output pair's volume (its post-fader chain).
+    PairPost(usize),
+    /// After a mix's fader.
+    MixPost(Id),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -68,6 +72,8 @@ pub struct Pair {
     pub follows_keys: bool,
     pub safety_muted: bool,
     pub color: Option<egui_color::Rgb>,
+    /// Brickwall limiter ceiling in dBFS (None: off).
+    pub limit_db: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +139,7 @@ pub enum DetailMode {
 pub enum MixerTab {
     Mixer,
     Matrix,
+    Effects,
     Graph,
     Rules,
 }
@@ -183,6 +190,17 @@ pub struct Model {
     pub mixer_shows_outputs: bool,
     pub mixer_shows_loudness: bool,
     pub fader_share: f32,
+    /// Mixes folded in the mixer: only their own strip.
+    pub collapsed: std::collections::BTreeSet<Id>,
+    /// Recall Safe: outputs ("pair-N") and mixes ("mix-ID") a scene leaves as they are.
+    pub recall_safe: std::collections::BTreeSet<String>,
+    /// Applications in a mix that play nothing are shown.
+    pub shows_idle_sources: bool,
+    /// Scene crossfade in seconds (0: off).
+    pub scene_crossfade: f32,
+    /// Mute groups and fader links: name and the mixes in it.
+    pub mute_groups: Vec<(String, Vec<Id>)>,
+    pub fader_links: Vec<(String, Vec<Id>)>,
     pub safety_mute: bool,
     pub safety_limit_db: f32,
     pub realtime: bool,
@@ -208,7 +226,7 @@ impl Model {
             channels: 8,
             input_names: vec!["Mic".into(), "Instrument".into(), "Line 3".into(), "Line 4".into()],
             pairs: (0..4)
-                .map(|p| Pair { name: (p == 1).then(|| "Monitor L/R".to_string()), level: 0.8, muted: false, mono: false, follows_keys: p == 0, safety_muted: false, color: None })
+                .map(|p| Pair { name: (p == 1).then(|| "Monitor L/R".to_string()), level: 0.8, muted: false, mono: false, follows_keys: p == 0, safety_muted: false, color: None, limit_db: None })
                 .collect(),
             mixes: Vec::new(),
             new_app_mixes: Vec::new(),
@@ -240,6 +258,12 @@ impl Model {
             controls_collapsed: false,
             mixer_shows_outputs: true,
             mixer_shows_loudness: true,
+            collapsed: Default::default(),
+            recall_safe: Default::default(),
+            shows_idle_sources: true,
+            scene_crossfade: 0.0,
+            mute_groups: Vec::new(),
+            fader_links: Vec::new(),
             fader_share: 0.6,
             safety_mute: true,
             safety_limit_db: 6.0,
@@ -337,6 +361,8 @@ impl Model {
             ChainKey::Pair(p) => self.pair_title(p),
             ChainKey::Mix(id) => self.mix_name(id),
             ChainKey::Source(id) => self.source(id).map(|s| self.source_name(&s.kind)).unwrap_or_default(),
+            ChainKey::PairPost(p) => format!("{} (post-fader)", self.pair_title(p)),
+            ChainKey::MixPost(id) => format!("{} (post-fader)", self.mix_name(id)),
         }
     }
     pub fn source(&self, id: Id) -> Option<&Source> {

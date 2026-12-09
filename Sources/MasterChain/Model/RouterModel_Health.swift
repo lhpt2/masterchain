@@ -239,7 +239,7 @@ extension RouterModel {
             (before + audioState.devices).first { $0.uid == uid }?.name ?? uid
         }
         let wanted = audioState.isRunning || defaults.bool(forKey: Keys.running)
-        switch Failover.decide(selected: selectedUID, present: present, failoverFrom: failoverFrom,
+        switch Failover.decide(selected: selectedUID, selectedThere: selectedDevice != nil, present: present, failoverFrom: failoverFrom,
                                fallback: fallbackUID, wanted: wanted) {
         case nil:
             return false

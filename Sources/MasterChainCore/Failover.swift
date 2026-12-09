@@ -8,16 +8,16 @@ public enum Failover: Equatable, Sendable {
     /// On the fallback while `gone` is missing.
     case toFallback(String, gone: String)
 
-    /// The switch to make, if any. `selected`: the interface played on now; `present`: the
-    /// interfaces there; `failoverFrom`: the one the fallback stands in for; `wanted`: audio
+    /// The switch to make, if any. `selected`: the interface played on now (`selectedThere`:
+    /// whether it can be played on); `present`: the interfaces there; `failoverFrom`: the one the fallback stands in for; `wanted`: audio
     /// runs or should.
-    public static func decide(selected: String, present: Set<String>, failoverFrom: String?,
+    public static func decide(selected: String, selectedThere: Bool, present: Set<String>, failoverFrom: String?,
                               fallback: String, wanted: Bool) -> Failover?
     {
         if let original = failoverFrom, present.contains(original) {
             return .back(original: original)
         }
-        guard wanted, !present.contains(selected), failoverFrom == nil, !fallback.isEmpty, fallback != selected,
+        guard wanted, !selectedThere, failoverFrom == nil, !fallback.isEmpty, fallback != selected,
               present.contains(fallback) else { return nil }
         return .toFallback(fallback, gone: selected)
     }

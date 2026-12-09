@@ -285,3 +285,58 @@ extension MasterChainScene {
         return parts
     }
 }
+
+extension MasterChainScene.Mixer {
+    /// The chain keys of its sources and saved chains.
+    public var sourceKeys: Set<String> {
+        Set(chains.map(\.key)).union(mixes.flatMap(\.sources).map(\.chainKey))
+    }
+
+    /// Its mixes, with `safe` ones (Recall Safe) in their place, or added where it lacks them.
+    public func mixes(keeping safe: [InputMix]) -> [InputMix] {
+        var all = mixes.map { mix in safe.first { $0.id == mix.id } ?? mix }
+        for mix in safe where !all.contains(where: { $0.id == mix.id }) {
+            all.append(mix)
+        }
+        return Array(all.prefix(InputMix.maxMixes))
+    }
+
+    /// The input gains after loading it: those of `keys` from it (0 dB left out), the others
+    /// as in `current`.
+    public func inputGains(over current: [String: Double], replacing keys: Set<String>) -> [String: Double] {
+        var all = current.filter { !keys.contains($0.key) }
+        for (key, db) in inputGains where abs(db) >= 0.05 {
+            all[key] = db
+        }
+        return all
+    }
+}
+
+extension ChainPreset {
+    /// Without Audio Units' internal state.
+    public func withoutUnitStates() -> ChainPreset {
+        var chain = self
+        chain.slots = chain.slots.map { slot in
+            var slot = slot
+            if case let .audioUnit(component, _) = slot.effect {
+                slot.effect = .audioUnit(component, state: nil)
+            }
+            return slot
+        }
+        return chain
+    }
+}
+
+extension MasterChainScene {
+    /// Without Audio Units' internal state: it is copied in now and then and may differ in its
+    /// bytes without a change (for comparing scenes).
+    public func withoutUnitStates() -> MasterChainScene {
+        var scene = self
+        scene.chains = chains.map { $0.withoutUnitStates() }
+        if var mixer = scene.mixer {
+            mixer.chains = mixer.chains.map { var c = $0; c.chain = c.chain.withoutUnitStates(); return c }
+            scene.mixer = mixer
+        }
+        return scene
+    }
+}

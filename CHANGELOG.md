@@ -10,6 +10,7 @@ From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine
 version uses too.
 
 ## Unreleased
+- Code: how a scene's mixer merges with Recall Safe mixes and input gains, and scenes without Audio Unit states, are in MasterChainCore, with tests.
 - Code: which parts of a scene a load applies is decided in MasterChainCore (`partsToLoad`), with tests.
 - Code: `NewItemDefaults` and `MenuEffectsMode` live in MasterChainCore now, with tests.
 - Code: every settings access goes through `Stored.defaults` (one place, replaceable in tests).

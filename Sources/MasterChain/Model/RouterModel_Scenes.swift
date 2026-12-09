@@ -267,20 +267,10 @@ extension RouterModel {
         }
         changeMixes {
             sourceChains = chains
-            // The scene's mixes, the safe ones in their place (or added where the scene lacks them).
-            var mixes = mixer.mixes.map { mix in safeMixes.first { $0.id == mix.id } ?? mix }
-            for mix in safeMixes where !mixes.contains(where: { $0.id == mix.id }) {
-                mixes.append(mix)
-            }
-            inputMixes = Array(mixes.prefix(InputMix.maxMixes))
+            inputMixes = mixer.mixes(keeping: safeMixes)
         }
-        // The scene's sources' input gains (the others' stay).
-        let keys = Set(mixer.chains.map(\.key)).union(mixer.mixes.flatMap(\.sources).map(\.chainKey)).subtracting(safeKeys)
-        var all = sourceInputGains.filter { !keys.contains($0.key) }
-        for (key, db) in mixer.inputGains where abs(db) >= 0.05 {
-            all[key] = db
-        }
-        sourceInputGains = all
+        let keys = mixer.sourceKeys.subtracting(safeKeys)
+        sourceInputGains = mixer.inputGains(over: sourceInputGains, replacing: keys)
         // Where new applications go, the docked mix, the sources' polarity (the others' stay).
         let mixIDs = Set(inputMixes.map(\.id))
         if let ids = mixer.newApplicationsTo {
@@ -303,25 +293,7 @@ extension RouterModel {
     /// A fingerprint of what a scene holds, to see whether the setup changed since the scene was
     /// loaded or saved. Without window positions (they move all the time).
     func sceneFingerprint() -> String {
-        var scene = sceneSnapshot(name: "", deviceName: "", withWindows: false)
-        // Without Audio Units' internal state: it is copied in now and then and may differ in
-        // its bytes without a change.
-        func withoutUnitStates(_ chain: ChainPreset) -> ChainPreset {
-            var chain = chain
-            chain.slots = chain.slots.map { slot in
-                var slot = slot
-                if case let .audioUnit(component, _) = slot.effect {
-                    slot.effect = .audioUnit(component, state: nil)
-                }
-                return slot
-            }
-            return chain
-        }
-        scene.chains = scene.chains.map(withoutUnitStates)
-        if var mixer = scene.mixer {
-            mixer.chains = mixer.chains.map { var c = $0; c.chain = withoutUnitStates(c.chain); return c }
-            scene.mixer = mixer
-        }
+        let scene = sceneSnapshot(name: "", deviceName: "", withWindows: false).withoutUnitStates()
         guard let data = try? scene.encoded() else { return "" }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

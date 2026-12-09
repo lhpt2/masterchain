@@ -46,7 +46,7 @@ jobs:
       - name: Every setting key has its place in the settings file or a scene
         run: python3 scripts/check_setting_keys.py
       - name: Rust tests (shared core and the app's C interface)
-        run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi -p masterchain-convert
+        run: cargo test -p masterchain-core -p masterchain-engine -p masterchain-ffi
 
   build-and-test:
     needs: rust-tests

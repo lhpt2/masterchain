@@ -2,8 +2,7 @@ import Foundation
 import MasterChainCore
 import MasterChainRust
 
-/// Reading JSFX preset libraries (`.rpl`: factory presets, and your presets of earlier
-/// versions) via ysfx, with the plugins' own data (not built in the Minimal version).
+/// Reading JSFX preset libraries (`.rpl`: factory presets) via ysfx, with the plugins' own data (not built in the Minimal version).
 extension JSFXPresets {
     /// All presets in an RPL file (empty if it doesn't exist or can't be read).
     static func load(bankPath path: String) -> [JSFXPreset] {

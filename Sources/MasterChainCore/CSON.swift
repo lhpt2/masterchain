@@ -3,7 +3,7 @@ import MasterChainRust
 
 /// MasterChain's files are CSON (readable, with comments; the same on Linux). The values keep
 /// their `Codable` types: they cross to the Rust foundation as JSON, which writes and reads the
-/// CSON (`masterchain_core::json`). Reading takes JSON too (files of earlier versions).
+/// CSON (`masterchain_core::json`). Reading takes JSON too.
 public enum CSON {
     public enum Failure: Error { case notCSON }
 

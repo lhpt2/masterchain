@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Code only for files of earlier versions removed: the converter `masterchain-convert` (and `make convert`), renaming the old scene folders, taking over channel names given by number, the converter's note for an older settings.cson (another format is now just named).
+
 - Scenes can crossfade (Settings → Scenes → Crossfade): levels move to the scene's, chains and routing switch under a short dip of the outputs. A fader touched during the fade stops it.
 - Code: what undo keeps (`SetupSnapshot`: the setup, which part changed, without the plugins' own states) is in MasterChainCore, with tests.
 - Code: the meters' fall (20 dB/s) is a service of its own in MasterChainCore (`FallingMeters`), with tests.

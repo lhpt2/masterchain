@@ -2,7 +2,7 @@
 //!
 //! MasterChain's files are CSON – scenes, settings, the current setup, learned MIDI controls –
 //! on both systems (the macOS app's values cross as JSON and are written as CSON here). Reading
-//! accepts JSON too (files of earlier versions). Exchange with REAPER uses REAPER's formats. `update` writes a value back into an existing file and keeps
+//! accepts JSON too. Exchange with REAPER uses REAPER's formats. `update` writes a value back into an existing file and keeps
 //! its comments, layout and everything this version doesn't know.
 
 use cson_edit::{KeyStyle, Node, ParseError, Quote, Separator, Style, Value};
@@ -60,7 +60,7 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
 
 /// A CSON file's text changed to hold the values of a JSON (or CSON) text: only what differs
 /// changes, comments and layout stay, keys the values no longer have go. An original that
-/// isn't CSON (none, JSON of an earlier version, broken): written anew.
+/// isn't CSON (none, JSON, broken): written anew.
 pub fn cson_update_from_text(original: &str, text: &str) -> Result<String, Error> {
     let value: Opaque = from_str(text)?;
     cson_file(Some(original), &value)
@@ -68,7 +68,7 @@ pub fn cson_update_from_text(original: &str, text: &str) -> Result<String, Error
 
 /// A file's text for a value, as MasterChain writes its files: into the file as it is when it
 /// is CSON (only what differs changes; comments, layout and what this version doesn't know
-/// stay), else (none, JSON of an earlier version, broken) as a new CSON file.
+/// stay), else (none, JSON, broken) as a new CSON file.
 pub fn cson_file<T: Serialize + ?Sized>(original: Option<&str>, value: &T) -> Result<String, Error> {
     match original {
         Some(o) if !o.trim().is_empty() && !o.trim_start().starts_with('{') && cson_edit::parse(o).is_ok() => update(o, value),
@@ -251,7 +251,7 @@ mod tests {
         assert!(text.contains("# my scene"), "{text}");
         assert!(text.contains("name: \"Stage\"") && text.contains("routes:"), "{text}");
         assert!(!text.contains("mixer"), "{text}");
-        // JSON of an earlier version: written anew as CSON
+        // JSON: written anew as CSON
         assert!(cson_update_from_text("{\"name\": \"x\"}", "{\"name\": \"y\"}").unwrap().starts_with("name: \"y\""));
     }
 

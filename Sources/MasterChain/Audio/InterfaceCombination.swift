@@ -45,26 +45,6 @@ extension InterfaceCombination {
         CA.deviceID(forUID: uid) != nil
     }
 
-    /// Names given to MasterChain's channels by their number (as before, under the combined
-    /// device's UID) taken onto the channels themselves, so they stay with them whichever
-    /// interface they are put on. Returns whether any were.
-    mutating func adoptNamesByNumber() -> Bool {
-        guard let legacy = ChannelNaming.exported[Self.uid], !legacy.isEmpty else { return false }
-        for inputs in [false, true] {
-            var list = channels(inputs: inputs)
-            for number in list.indices where list[number].name == nil {
-                list[number].name = ChannelNaming.name(device: Self.uid, channel: number + 1, inputs: inputs)
-            }
-            if inputs {
-                inputChannels = list
-            } else {
-                outputChannels = list
-            }
-        }
-        ChannelNaming.removeAll(device: Self.uid)
-        return true
-    }
-
     /// The members there now, in order.
     var presentUIDs: [String] {
         members.map(\.uid).filter(Self.isPresent)

@@ -18,7 +18,6 @@ extension RouterModel {
         rehomeDevices()
         guard var combination = InterfaceCombination.current, !combination.members.isEmpty else { return }
         let before = combination
-        _ = combination.adoptNamesByNumber()
         combination.refreshMembers(from: CA.outputDevices().filter { !InterfaceCombination.isCombined($0.uid) })
         if combination != before {
             InterfaceCombination.current = combination

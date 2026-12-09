@@ -51,29 +51,29 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
     public var racks: [String: ChainPreset.RackWindowState]?
     /// Display settings, if saved with the scene.
     public var display: Display?
-    /// Whose output is captured as the stereo mix. Missing in scenes of earlier versions: then
-    /// loading leaves the current choice.
+    /// Whose output is captured as the stereo mix. Missing (not saved with it): loading leaves
+    /// the current choice.
     public var capture: Capture?
-    /// The input mixer: mixes, the stereo mix and the sources' chains. Missing in scenes of
-    /// earlier versions: then loading leaves the mixer as it is.
+    /// The input mixer: mixes, the stereo mix and the sources' chains. Missing (not saved with
+    /// it): loading leaves the mixer as it is.
     /// Every setting no other part holds, as the settings file has them (`ScenePart.settings`):
-    /// with all parts, the scene is MasterChain's whole state. Missing in earlier scenes.
+    /// with all parts, the scene is MasterChain's whole state. Missing: not saved with it.
     public var allSettings: [String: JSONValue]?
     public var mixer: Mixer?
     /// A settings scene: only `allSettings`, `display`, the colors and the channel names count –
     /// loading it leaves the routing, volumes, chains and mixes as they are.
     public var settingsOnly: Bool?
-    /// The parts saved with it (`ScenePart` raw values); missing (scenes of earlier versions):
+    /// The parts saved with it (`ScenePart` raw values); missing (scenes from Linux):
     /// all of them.
     public var parts: [String]?
     /// The overview's view (its columns and rows, the app's own format), if saved with it.
     public var overview: Data?
-    /// Your own channel names, per interface (UID → "out3"/"in1" → name); missing in scenes of
-    /// earlier versions (then the names stay as they are).
+    /// Your own channel names, per interface (UID → "out3"/"in1" → name); missing: not saved with
+    /// it (the names stay as they are).
     public var channelNames: [String: [String: String]]?
     /// Per output pair: where it played when saved – an interface and its channel – so the scene
     /// finds its outputs on other hardware (`OutputHint`). The same as a Linux scene's `outputs`.
-    /// Missing in earlier scenes.
+    /// Missing: not saved with it.
     public var outputs: [OutputHint]?
     /// What MasterChain notes beside what plays: in the current scene all of it (the mixer's
     /// layout, the scene loaded, markers), in saved scenes with their windows the mixer's layout.
@@ -111,7 +111,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
 
     /// The parts it holds.
     public var savedParts: Set<ScenePart> {
-        // (scenes of earlier versions: all parts they had; the launch choice is newer)
+        // (scenes from Linux name no parts: all they have, but not the launch choice)
         var saved = parts.map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(ScenePart.allCases).subtracting([.launch])
         if mixer == nil {
             saved.remove(.mixer)
@@ -147,7 +147,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         public var chains: [SourceChainPreset]
         /// The sources' input gains in dB (before their chains), by chain key.
         public var inputGains: [String: Double]
-        /// The mixes new applications go to (missing in earlier scenes: as they are).
+        /// The mixes new applications go to (missing: as they are).
         public var newApplicationsTo: [UUID]?
         /// The mix docked on the mixer's left ("" in the file: none; missing: as it is).
         public var dockedMix: String?
@@ -245,7 +245,7 @@ public struct MasterChainScene: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    /// A scene from its file (CSON; JSON of earlier versions too).
+    /// A scene from its file (CSON; JSON too).
     public static func decode(_ data: Data) throws -> MasterChainScene {
         try CSON.decode(MasterChainScene.self, from: data)
     }

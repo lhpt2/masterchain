@@ -1,6 +1,5 @@
 //! REAPER's preset library format (`.rpl`): a plugin's factory presets (the file next to it,
-//! as in REAPER), and your presets of earlier versions. Your presets now are REAPER's preset
-//! files (`reaper_presets`); a preset's data is the same in both (`reaper_presets::js_blob`).
+//! as in REAPER). Your presets are REAPER's preset files (`reaper_presets`); a preset's data is the same in both (`reaper_presets::js_blob`).
 //!
 //! ```text
 //! <REAPER_PRESET_LIBRARY `JS: name`

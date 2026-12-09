@@ -19,10 +19,8 @@ import MasterChainCore
 /// What isn't declared is under `other` by its internal key (values the app keeps as data there
 /// as themselves, listed in `jsonData`, or base64, listed in `base64Data`).
 ///
-/// A settings.cson of an earlier format (without `version: 3`) is neither read nor written (nor
-/// the other files):
-/// `masterchain-convert mac-settings` converts it (and the scenes) – a program of its own, in
-/// the app bundle beside MasterChain.
+/// A settings.cson of another format (not `version: 3`) is neither read nor written (nor the
+/// other files).
 @MainActor
 enum SettingsFile {
     static var url: URL {
@@ -89,8 +87,8 @@ enum SettingsFile {
         grouped(ownValues().filter { !notSceneSettings.contains($0.key) }, in: .settings).compactMapValues { JSONValue(plain: $0) }
     }
 
-    /// A scene's settings taken over (only the ones it has; the others stay). Settings of an
-    /// earlier format (scenes not converted) are not. Returns whether anything changed.
+    /// A scene's settings taken over (only the ones it has; the others stay). Settings of
+    /// another format are not. Returns whether anything changed.
     @discardableResult
     static func apply(sceneSettings: [String: JSONValue]) -> Bool {
         let file = sceneSettings.mapValues(\.plain)
@@ -350,35 +348,18 @@ enum SettingsFile {
         watch(target)
     }
 
-    /// How to run the converter that comes with the app (for the note).
-    private static var converterCommand: String {
-        let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/masterchain-convert").path
-        return "\"\(tool)\" mac-settings"
-    }
-
-    /// Says that the file is of another format and how to convert it (once, at launch).
+    /// Says that the file is of another format (once, at launch).
     private static func tellOtherFormat() {
-        guard let otherFormat else { return }
+        guard otherFormat != nil else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "settings.cson is of another format")
-        alert.informativeText = otherFormat < version
-            ? String(localized: "It is from an earlier MasterChain. Until it is converted, MasterChain neither reads nor changes it, and your changes aren't saved into it. Quit MasterChain and run in Terminal:\n\n\(converterCommand)\n\nIt converts the files and your scenes, keeping copies of the old ones.")
-            : String(localized: "It is from a newer MasterChain. MasterChain neither reads nor changes it, and your changes aren't saved into it.")
+        alert.informativeText = String(localized: "MasterChain neither reads nor changes it, and your changes aren't saved into it.")
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Show in Finder"))
-        if otherFormat < version {
-            alert.addButton(withTitle: String(localized: "Copy the command"))
-        }
         NSApp.activate()
-        switch alert.runModal() {
-        case .alertSecondButtonReturn:
+        if alert.runModal() == .alertSecondButtonReturn {
             NSWorkspace.shared.activateFileViewerSelecting([url])
-        case .alertThirdButtonReturn:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(converterCommand, forType: .string)
-        default:
-            break
         }
     }
 

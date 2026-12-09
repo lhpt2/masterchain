@@ -16,10 +16,9 @@ import UniformTypeIdentifiers
 extension RouterModel {
     // MARK: MasterChain scenes (everything in one preset)
 
-    /// ~/Library/Application Support/MasterChain/scenes (earlier "Scenes" or "States" folders
-    /// are renamed on first use).
+    /// ~/Library/Application Support/MasterChain/scenes.
     var scenesFolder: URL {
-        AppFolders.folder("scenes", former: ["Scenes", "States"])
+        AppFolders.folder("scenes")
     }
 
     /// The scene files.

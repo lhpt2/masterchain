@@ -1726,15 +1726,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "masterchain-convert"
-version = "3.4.0"
-dependencies = [
- "cson_edit",
- "masterchain-core",
- "uuid",
-]
-
-[[package]]
 name = "masterchain-core"
 version = "3.4.0"
 dependencies = [

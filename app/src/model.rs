@@ -366,7 +366,7 @@ impl Model {
         }
     }
 
-    /// Takes over a scene. One without Linux outputs (from the Mac, or older): a pair per
+    /// Takes over a scene. One without outputs (from the Mac without its outputs part): a pair per
     /// channel pair of its device – the first one plays to the system output.
     pub fn apply_scene(&mut self, scene: Scene) {
         self.scene_name = scene.name.clone();
@@ -472,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn old_scenes_get_outputs() {
+    fn scenes_without_outputs_get_them() {
         let scene: Scene = json::from_str(r#"{"name":"Mac","deviceName":"Scarlett","routes":[1,2,1,2,3,3],"volumes":[],"chains":[]}"#).unwrap();
         let mut model = Model::new();
         model.apply_scene(scene);

@@ -146,13 +146,6 @@ enum ChannelNaming {
         all = names
     }
 
-    /// All names given to a device's channels taken back.
-    static func removeAll(device: String) {
-        var names = all
-        guard names.removeValue(forKey: device) != nil else { return }
-        all = names
-    }
-
     /// The names with the ones given replacing the driver's ("3: Kick").
     static func apply(_ names: [String], device: String, inputs: Bool) -> [String] {
         names.enumerated().map { index, original in

@@ -935,3 +935,11 @@
 "Rename and remove them in the mixer's menu “MasterChain devices”. Fewer than there are now: the extra ones stay until you remove them there." = "Umbenennen und entfernen im Mixer-Menü „MasterChain-Geräte“. Weniger als jetzt: Die überzähligen bleiben, bis du sie dort entfernst.";
 
 "MasterChain neither reads nor changes it, and your changes aren't saved into it." = "MasterChain liest und ändert sie nicht, und deine Änderungen werden nicht darin gespeichert.";
+"Show its sources" = "Quellen zeigen";
+"Hide its sources" = "Quellen ausblenden";
+"Hide all sources (mixes folded)" = "Alle Quellen ausblenden (Mixe eingeklappt)";
+"Show all sources" = "Alle Quellen zeigen";
+"Show the sources' strips (%lld)" = "Die Strips der Quellen zeigen (%lld)";
+"Hide the sources' strips: only the mix's own" = "Die Strips der Quellen ausblenden: nur der des Mixes";
+"Show sources" = "Quellen zeigen";
+"Hide sources" = "Quellen ausblenden";

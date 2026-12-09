@@ -351,6 +351,10 @@ final class MixerState {
     var mixerHiddenViews: Set<String> = Set(Stored.strings(Keys.mixerHiddenViews)) {
         didSet { Stored.defaults.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
     }
+    /// Mixes folded in the mixer: only their own strip shows, not their sources' (mix ids).
+    var mixerCollapsedMixes: Set<String> = Set(Stored.strings(Keys.mixerCollapsedMixes)) {
+        didSet { Stored.defaults.set(mixerCollapsedMixes.sorted(), forKey: Keys.mixerCollapsedMixes) }
+    }
 
     /// Raised when the mixer window is opened or shows another tab: it then grows (once) to
     /// show what the tab holds.
@@ -574,6 +578,7 @@ extension MixerState {
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
         .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .state),
+        .at(Keys.mixerCollapsedMixes, "mixer.collapsed_mixes", in: .state),
         .at(Keys.mixerTab, "mixer.tab", in: .state),
         .at(Keys.appRules, "rules", .json),
     ]

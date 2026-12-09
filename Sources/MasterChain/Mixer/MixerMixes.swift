@@ -3,7 +3,7 @@ import Combine
 import MasterChainCore
 import SwiftUI
 
-/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip.
+/// A mix as in REAPER's mixer: a strip per source, then the mix's own strip (folded: only that).
 struct MixGroup: View {
     @Environment(RouterModel.self) private var model
     let index: Int
@@ -15,22 +15,24 @@ struct MixGroup: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
-            // MasterChain devices nothing plays to are hidden (unless asked for); checked every
-            // two seconds.
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
-                let sources = mix.sources.filter { $0.kind != .others }
-                let shown = sources.filter { source in
-                    (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
-                }
-                HStack(alignment: .top, spacing: 4) {
-                    ForEach(shown) { source in
-                        SourceStrip(mix: mix, source: source)
+            if !model.isCollapsed(mix: mix.id) {
+                // MasterChain devices nothing plays to are hidden (unless asked for); checked every
+                // two seconds.
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
+                    let sources = mix.sources.filter { $0.kind != .others }
+                    let shown = sources.filter { source in
+                        (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
                     }
-                    // No sources yet: the add strip, wider, says how they get here.
-                    AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
-                        ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
-                        : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(shown) { source in
+                            SourceStrip(mix: mix, source: source)
+                        }
+                        // No sources yet: the add strip, wider, says how they get here.
+                        AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
+                            ? Text("Applications without a rule of their own arrive here when they play. Click to add a source, or drag one here.")
+                            : Text("No sources yet. Click to add an application, inputs or a MasterChain device – or drag one here from another mix."))
+                    }
                 }
             }
             MixStrip(index: index, mix: mix)
@@ -97,6 +99,7 @@ struct MixStrip: View {
             }
             // New applications arrive here (marked), and the pin that docks it on the left.
             HStack(spacing: 3) {
+                CollapseToggle(mix: mix)
                 if model.isNewAppMix(mix.id) {
                     Image(systemName: "tray.and.arrow.down.fill")
                         .font(.caption2)
@@ -139,6 +142,9 @@ struct MixStrip: View {
                                   key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
             Button("Rename…") { renameMix() }
+            Button(model.isCollapsed(mix: mix.id) ? "Show its sources" : "Hide its sources") {
+                model.setCollapsed(!model.isCollapsed(mix: mix.id), mix: mix.id)
+            }
             Divider()
             Button("Effects…") { model.openMixChain(mix.id) }
             #if !MINIMAL
@@ -406,5 +412,25 @@ struct RecallSafeBadge: View {
                 .foregroundStyle(.orange)
                 .help("Recall Safe: loading a scene leaves this as it is")
         }
+    }
+}
+
+/// Folds a mix (only its own strip) or unfolds it (its sources' strips too).
+struct CollapseToggle: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+
+    var body: some View {
+        let collapsed = model.isCollapsed(mix: mix.id)
+        Button {
+            model.setCollapsed(!collapsed, mix: mix.id)
+        } label: {
+            Image(systemName: collapsed ? "chevron.right" : "chevron.left")
+                .font(.caption2)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(collapsed ? Text("Show the sources' strips (\(mix.sources.filter { $0.kind != .others }.count))") : Text("Hide the sources' strips: only the mix's own"))
+        .accessibilityLabel(collapsed ? Text("Show sources") : Text("Hide sources"))
     }
 }

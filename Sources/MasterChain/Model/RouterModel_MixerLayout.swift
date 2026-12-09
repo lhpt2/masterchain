@@ -71,6 +71,24 @@ extension RouterModel {
         mixerState.mixerHiddenViews = []
     }
 
+    /// Whether a mix is folded in the mixer (only its own strip shows).
+    func isCollapsed(mix: UUID) -> Bool {
+        mixerState.mixerCollapsedMixes.contains(mix.uuidString)
+    }
+
+    func setCollapsed(_ collapsed: Bool, mix: UUID) {
+        if collapsed {
+            mixerState.mixerCollapsedMixes.insert(mix.uuidString)
+        } else {
+            mixerState.mixerCollapsedMixes.remove(mix.uuidString)
+        }
+    }
+
+    /// Every mix folded or unfolded.
+    func setAllMixesCollapsed(_ collapsed: Bool) {
+        mixerState.mixerCollapsedMixes = collapsed ? Set(inputMixes.map(\.id.uuidString)) : []
+    }
+
     /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
     func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
         !mixerState.mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")

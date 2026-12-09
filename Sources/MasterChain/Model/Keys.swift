@@ -77,6 +77,7 @@ enum Keys {
     static let menuHiddenEffectPairs = "menuHiddenEffectPairs"
     static let mixerFaderShare = "mixerFaderShare"
     static let mixerHiddenViews = "mixerHiddenViews"
+    static let mixerCollapsedMixes = "mixerCollapsedMixes"
     static let mixerShowsIdleDevices = "mixerShowsIdleDevices"
     static let mixerShowsIdleSources = "mixerShowsIdleSources"
     static let mixerShowsLoudness = "mixerShowsLoudness"

@@ -326,6 +326,9 @@ struct InputMixerView: View {
                         .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     Divider()
+                    Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
+                    Button("Show all sources") { model.setAllMixesCollapsed(false) }
+                    Divider()
                     Button("Graph…") { model.showGraph() }
                     Button("Rules/Defaults…") { model.showRules() }
                     Divider()

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: mixes fold – the chevron in a mix's strip (or its context menu) hides its sources' strips, only the mix's own shows; the … menu folds or unfolds all. Kept with the mixer's layout.
+
 ## 4.0 – 2026-12-09
 
 - Code only for files of earlier versions removed: the converter `masterchain-convert` (and `make convert`), renaming the old scene folders, taking over channel names given by number, the converter's note for an older settings.cson (another format is now just named).

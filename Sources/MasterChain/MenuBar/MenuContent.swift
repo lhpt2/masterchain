@@ -483,6 +483,16 @@ struct ScenesMenu: View {
                         }
                     }
                 }
+                // All but what sets audio up anew or needs MasterChain started again.
+                let setupsNoRestart = states.filter { !model.isSettingsScene($0.url) }
+                if !setupsNoRestart.isEmpty {
+                    Menu("Load without audio restart") {
+                        ForEach(setupsNoRestart, id: \.url) { state in
+                            Button(state.name) { model.loadScene(state.url, withoutRestart: true) }
+                        }
+                    }
+                    .help("The scene without what would set audio up anew or restart MasterChain: another capture, outputs on other interfaces, the other settings")
+                }
                 // Only some of a scene's parts (asked which).
                 let setups = states.filter { !model.isSettingsScene($0.url) }
                 if !setups.isEmpty {

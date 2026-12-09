@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Scenes: “Load without audio restart” loads a scene without what would set audio up anew or restart MasterChain (another capture, outputs put on other interfaces, the other settings).
+
 - Settings → Audio: Combined interfaces and the combined device's channels right after Interface.
 
 - Combined interfaces: when an interface is added, its outputs, inputs or both can be put at the end of MasterChain's channels right away (“Then add”; default: nothing).

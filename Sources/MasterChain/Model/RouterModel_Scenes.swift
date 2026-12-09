@@ -361,7 +361,9 @@ extension RouterModel {
 
     /// Applies a saved scene to the selected interface (what it doesn't have is left out):
     /// all its parts, or only `parts` (then it doesn't become the current scene).
-    func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil) {
+    /// `withoutRestart`: only what needs no audio set up anew (nor MasterChain started again):
+    /// no other capture, no outputs put on other interfaces, none of the other settings.
+    func loadScene(_ url: URL, parts chosen: Set<ScenePart>? = nil, withoutRestart: Bool = false) {
         let state: MasterChainScene
         do {
             state = try MasterChainScene.readable(Data(contentsOf: url))
@@ -388,8 +390,15 @@ extension RouterModel {
                 parts.remove(.windows)
             }
         }
-        // Its outputs on this hardware first (more channels may come of it).
-        let outputNote = parts.contains(.outputs) ? state.outputs.flatMap { applyOutputHints($0) } : nil
+        if withoutRestart {
+            parts.remove(.settings)
+            if let capture = state.capture, capture.uid != captureUID, audioState.isRunning {
+                parts.remove(.capture)
+            }
+        }
+        // Its outputs on this hardware first (more channels may come of it; not without a
+        // restart: the combined interfaces would change).
+        let outputNote = parts.contains(.outputs) && !withoutRestart ? state.outputs.flatMap { applyOutputHints($0) } : nil
         ensureRoutes()
         let count = pairCount
         if parts.contains(.outputs) {

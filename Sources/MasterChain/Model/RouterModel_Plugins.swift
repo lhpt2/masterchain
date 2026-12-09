@@ -64,14 +64,7 @@ extension RouterModel {
 
     /// Lets the user add a folder to `jsfxFolders`.
     func addJSFXFolder() {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Add a JSFX folder")
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = true
-        NSApp.activate()
-        guard panel.runModal() == .OK else { return }
-        let new = panel.urls.map(\.path).filter { !jsfxFolders.contains($0) }
+        let new = Dialogs.chooseFolders(title: String(localized: "Add a JSFX folder")).map(\.path).filter { !jsfxFolders.contains($0) }
         if !new.isEmpty {
             jsfxFolders += new
         }
@@ -257,14 +250,7 @@ extension RouterModel {
     #if AUDIO_UNITS
 
         func addAudioUnitFolder() {
-            let panel = NSOpenPanel()
-            panel.title = String(localized: "Add an Audio Unit folder")
-            panel.canChooseFiles = false
-            panel.canChooseDirectories = true
-            panel.allowsMultipleSelection = true
-            NSApp.activate()
-            guard panel.runModal() == .OK else { return }
-            let new = panel.urls.map(\.path).filter { !auFolders.contains($0) }
+            let new = Dialogs.chooseFolders(title: String(localized: "Add an Audio Unit folder")).map(\.path).filter { !auFolders.contains($0) }
             if !new.isEmpty {
                 auFolders += new
             }

@@ -105,12 +105,9 @@ extension RouterModel {
 
     /// Another application (not running): chosen in the Applications folder.
     func chooseRuleApplication() -> (bundleID: String, name: String)? {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Choose an application")
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        guard let url = Dialogs.openFile(title: String(localized: "Choose an application"), types: ["app"],
+                                         folder: URL(fileURLWithPath: "/Applications")),
+              let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
         let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? url.deletingPathExtension().lastPathComponent
         return (id, name)

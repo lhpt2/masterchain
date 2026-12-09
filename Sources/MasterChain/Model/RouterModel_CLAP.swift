@@ -120,14 +120,7 @@ extension RouterModel {
         }
 
         func addCLAPFolder() {
-            let panel = NSOpenPanel()
-            panel.title = String(localized: "Add a CLAP folder")
-            panel.canChooseFiles = false
-            panel.canChooseDirectories = true
-            panel.allowsMultipleSelection = true
-            NSApp.activate()
-            guard panel.runModal() == .OK else { return }
-            let new = panel.urls.map(\.path).filter { !clapFolders.contains($0) }
+            let new = Dialogs.chooseFolders(title: String(localized: "Add a CLAP folder")).map(\.path).filter { !clapFolders.contains($0) }
             if !new.isEmpty {
                 clapFolders += new
             }

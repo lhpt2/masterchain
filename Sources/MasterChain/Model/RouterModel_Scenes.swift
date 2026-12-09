@@ -135,7 +135,7 @@ extension RouterModel {
             ?? Set(ScenePart.allCases.filter {
                 ($0 != .windows || viewState.sceneIncludesWindows) && ($0 != .display || viewState.sceneIncludesDisplay) && $0 != .launch
             })
-        guard let choice = Self.askForSceneParts(title: String(localized: "Save MasterChain scene"),
+        guard let choice = Dialogs.askForSceneParts(title: String(localized: "Save MasterChain scene"),
                                                  message: String(localized: "Saves the setup of “\(device.name)” – the parts chosen below."),
                                                  name: currentScene ?? "", parts: ScenePart.allCases, selected: last,
                                                  button: String(localized: "Save")),
@@ -464,13 +464,9 @@ extension RouterModel {
         // Every other setting: into the settings file. Much of it is read at launch, so
         // MasterChain offers to start again.
         if parts.contains(.settings), let settings = state.allSettings, SettingsFile.apply(sceneSettings: settings) {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Restart MasterChain to take all settings of the scene?")
-            alert.informativeText = String(localized: "The scene's routing, chains and mixes are in place; some of its other settings take effect when MasterChain starts again.")
-            alert.addButton(withTitle: String(localized: "Restart"))
-            alert.addButton(withTitle: String(localized: "Later"))
-            NSApp.activate()
-            if alert.runModal() == .alertFirstButtonReturn {
+            if Dialogs.confirm(String(localized: "Restart MasterChain to take all settings of the scene?"),
+                               message: String(localized: "The scene's routing, chains and mixes are in place; some of its other settings take effect when MasterChain starts again."),
+                               ok: String(localized: "Restart"), cancel: String(localized: "Later")) {
                 saveMixesNow()
                 relaunch()
             }
@@ -497,7 +493,7 @@ extension RouterModel {
         }
         let available = ScenePart.allCases.filter { state.savedParts.contains($0) }
         let last = (defaults.stringArray(forKey: Keys.sceneLoadParts)).map { Set($0.compactMap(ScenePart.init(rawValue:))) } ?? Set(available).subtracting([.launch])
-        guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
+        guard let choice = Dialogs.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
                                                  message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
                                                  name: nil, parts: available, selected: last,
                                                  button: String(localized: "Load"),
@@ -505,84 +501,6 @@ extension RouterModel {
         defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneLoadParts)
         defaults.set(choice.noRestart, forKey: Keys.sceneLoadWithoutRestart)
         loadScene(url, parts: choice.parts, withoutRestart: choice.noRestart)
-    }
-
-    /// A scene part's name in the dialogs.
-    static func title(of part: ScenePart) -> String {
-        switch part {
-        case .outputs: String(localized: "Output routing and volumes")
-        case .chains: String(localized: "Output effect chains (with bypass and auto gain)")
-        case .mixer: String(localized: "Input mixer (mixes, the sources' chains and input gains)")
-        case .capture: String(localized: "Where new applications come from")
-        case .colors: String(localized: "Colors")
-        case .display: String(localized: "Display settings")
-        case .windows: String(localized: "Window positions (plugin and rack windows)")
-        case .overview: String(localized: "Overview (columns, rows and mixer)")
-        case .channelNames: String(localized: "Channel names")
-        case .settings: String(localized: "All other settings (rules, audio, remote control …)")
-        case .launch: String(localized: "What MasterChain starts with (the scene and chains loaded at launch)")
-        }
-    }
-
-    /// Asks for a scene's parts (a checkbox each) and – with `name` – its name. Nil if cancelled
-    /// or nothing chosen.
-    static func askForSceneParts(title: String, message: String, name: String?, parts: [ScenePart],
-                                 selected: Set<ScenePart>, button: String,
-                                 noRestart: Bool? = nil) -> (name: String?, parts: Set<ScenePart>, noRestart: Bool)?
-    {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: button)
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 6
-        var field: NSTextField?
-        if let name {
-            let nameField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-            nameField.stringValue = name
-            nameField.translatesAutoresizingMaskIntoConstraints = false
-            nameField.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            stack.addArrangedSubview(nameField)
-            field = nameField
-        }
-        let boxes = parts.map { part -> (ScenePart, NSButton) in
-            let box = NSButton(checkboxWithTitle: Self.title(of: part), target: nil, action: nil)
-            box.state = selected.contains(part) ? .on : .off
-            stack.addArrangedSubview(box)
-            return (part, box)
-        }
-        // Loading: leave out what would set audio up anew (a box of its own, below the parts).
-        var restartBox: NSButton?
-        if let noRestart {
-            let box = NSButton(checkboxWithTitle: String(localized: "Only what needs no audio restart"), target: nil, action: nil)
-            box.state = noRestart ? .on : .off
-            box.toolTip = String(localized: "Leaves out another capture, outputs put on other interfaces and the other settings")
-            let line = NSBox()
-            line.boxType = .separator
-            line.translatesAutoresizingMaskIntoConstraints = false
-            line.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            stack.addArrangedSubview(line)
-            stack.addArrangedSubview(box)
-            restartBox = box
-        }
-        stack.layoutSubtreeIfNeeded()
-        stack.frame = NSRect(origin: .zero, size: NSSize(width: max(300, stack.fittingSize.width), height: stack.fittingSize.height))
-        alert.accessoryView = stack
-        if let field {
-            alert.window.initialFirstResponder = field
-        }
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let chosen = Set(boxes.filter { $0.1.state == .on }.map(\.0))
-        guard !chosen.isEmpty else { return nil }
-        if let field {
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? nil : (name, chosen, false)
-        }
-        return (nil, chosen, restartBox?.state == .on)
     }
 
     /// File name of the scene MasterChain loads at launch, or `nil` for the last

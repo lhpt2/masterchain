@@ -14,30 +14,12 @@ import UniformTypeIdentifiers
 extension RouterModel {
     // MARK: Dialogs
 
-    /// Small dialog with a text field; `nil` if cancelled or empty.
     static func askForName(title: String, message: String, defaultName: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: String(localized: "Save"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = defaultName
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
+        Dialogs.askForName(title: title, message: message, defaultName: defaultName)
     }
 
     static func confirm(_ question: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = question
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate()
-        return alert.runModal() == .alertFirstButtonReturn
+        Dialogs.confirm(question)
     }
 
     /// Short description of a chain for the menu, e.g. "EQ: Sub → EQ: Loudness".
@@ -409,18 +391,10 @@ extension RouterModel {
     }
 
     func chooseJSFXFile() -> URL? {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Choose a JSFX plugin")
-        panel.message = String(localized: "JSFX files often have no file extension, or end in .jsfx.")
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
         // Start in the first search folder that exists (REAPER's Effects folder by default).
-        if let folder = jsfxFolders.first(where: { FileManager.default.fileExists(atPath: $0) }) {
-            panel.directoryURL = URL(fileURLWithPath: folder)
-        }
-        NSApp.activate()
-        return panel.runModal() == .OK ? panel.url : nil
+        Dialogs.openFile(title: String(localized: "Choose a JSFX plugin"),
+                         message: String(localized: "JSFX files often have no file extension, or end in .jsfx."),
+                         folder: jsfxFolders.first { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) })
     }
 
     #if JSFX

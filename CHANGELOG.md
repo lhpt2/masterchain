@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Rules: a default brickwall limiter for new outputs (next to their default chains; saved in scenes with them).
+
 - Routing matrix: a matrix for the mute groups and one for the fader links (groups down, mixes across; add, rename, delete groups there).
 
 - Mixes: every mix has a post-fader chain (after its gain and balance, before its meters and before it plays anywhere), like the outputs'. The Post button in the mix strip and the Pre/Post toggle in the effects window open it; it is saved in scenes.

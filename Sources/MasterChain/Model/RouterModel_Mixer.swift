@@ -324,7 +324,8 @@ extension RouterModel {
     }
 
     /// The saved chains new mixes and new outputs get (Rules): "mix", "pre" (an output's
-    /// chain), "post" (its post-fader chain) → a saved chain's file name.
+    /// chain), "post" (its post-fader chain) → a saved chain's file name; "limit" → a new
+    /// output's brickwall limiter ceiling (dBFS).
     var defaultChains: [String: String] {
         get { defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: Keys.outputDefaultChains) }
@@ -349,7 +350,11 @@ extension RouterModel {
             return
         }
         guard count > seen else { return }
+        let limit = defaultChains["limit"].flatMap(Double.init)
         for pair in seen ..< count {
+            if let limit {
+                updateVolume(for: pair) { $0.limitDB = limit }
+            }
             for (key, index) in [("pre", pair), ("post", postChain(pair))] {
                 guard let name = defaultChains[key], let url = chainFile(named: name), chain(for: index).isEmpty else { continue }
                 loadChain(url, into: index, append: false)

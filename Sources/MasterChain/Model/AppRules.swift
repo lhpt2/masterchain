@@ -283,6 +283,17 @@ struct DefaultChainsView: View {
                 Text("New output").frame(width: 180, alignment: .leading)
                 picker("pre", title: "Pre")
                 picker("post", title: "Post")
+                Picker("Limiter", selection: Binding(get: { chains["limit"] ?? "" }, set: { value in
+                    chains["limit"] = value.isEmpty ? nil : value
+                    model.setDefaultChain(value.isEmpty ? nil : value, for: "limit")
+                })) {
+                    Text("Off").tag("")
+                    ForEach(LimiterMenu.ceilings, id: \.self) { db in
+                        Text(String(format: "%.1f dBFS", db)).tag(String(db))
+                    }
+                }
+                .frame(width: 170)
+                .help("The brickwall limiter a new output gets")
                 Spacer()
             }
         }

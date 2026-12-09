@@ -180,7 +180,7 @@ struct LimiterMenu: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
-    private static let ceilings: [Double] = [0, -0.1, -0.3, -1, -3, -6, -12]
+    static let ceilings: [Double] = [0, -0.1, -0.3, -1, -3, -6, -12]
 
     var body: some View {
         let limit = model.volume(for: pair).limitDB

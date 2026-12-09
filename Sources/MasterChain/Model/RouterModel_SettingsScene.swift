@@ -11,9 +11,6 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Scenes: saving and loading the whole setup (or parts), settings as a scene, the scene loaded at
-/// launch.
-
 /// MasterChain's settings as a scene file: exported, imported, applied.
 extension RouterModel {
     // MARK: Settings as a scene

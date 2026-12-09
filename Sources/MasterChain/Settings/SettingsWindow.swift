@@ -110,6 +110,28 @@ struct SettingsView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
+            // The rules and defaults: as in the mixer window (their own list, not in a form;
+            // wider than the pane: scrolled sideways).
+            if found.isEmpty, (selection ?? shown.first) == .rules {
+                ScrollView(.horizontal) {
+                    AppRulesView()
+                        .padding(16)
+                        .frame(minWidth: 820, maxHeight: .infinity, alignment: .topLeading)
+                }
+            } else {
+                settingsForm
+            }
+        }
+        .searchable(text: $search, placement: .sidebar, prompt: Text("Search settings"))
+        .onChange(of: search) {
+            if let selection, !shown.contains(selection) {
+                self.selection = shown.first
+            }
+        }
+        .frame(minWidth: 640, minHeight: 420)
+    }
+
+    private var settingsForm: some View {
             Form {
                 // Searching: the settings found, each with where it is (a click shows it).
                 if !found.isEmpty {
@@ -136,7 +158,7 @@ struct SettingsView: View {
                 case .audio: AudioSettings()
                 case .routing: RoutingSettings()
                 case .mixer: MixerSettings()
-                case .rules: Section { AppRulesView().frame(minHeight: 420) }
+                case .rules: Section { Text("Rules/Defaults") }
                 case .effects: EffectsSettings()
                 case .chains: ChainSettings()
                 case .racks: RackSettings()
@@ -146,14 +168,6 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-        }
-        .searchable(text: $search, placement: .sidebar, prompt: Text("Search settings"))
-        .onChange(of: search) {
-            if let selection, !shown.contains(selection) {
-                self.selection = shown.first
-            }
-        }
-        .frame(minWidth: 640, minHeight: 420)
     }
 }
 

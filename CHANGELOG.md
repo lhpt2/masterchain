@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Settings: Rules/Defaults shown as in the mixer window (no longer squeezed into a form).
+
 - Mixer window: named after the tab it shows (Mixer, Matrix, Effects, Graph, Rules).
 
 - Mixer: the context menus of mixes and outputs have “Effects…”, “Single view…” and “Post-fader effects…” (each in a window of its own), like the sources'.

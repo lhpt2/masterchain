@@ -544,9 +544,11 @@ extension RouterModel {
         guard let choice = Self.askForSceneParts(title: String(localized: "Load parts of “\(state.name)”"),
                                                  message: String(localized: "Only the parts chosen below change; the rest stays as it is."),
                                                  name: nil, parts: available, selected: last,
-                                                 button: String(localized: "Load")) else { return }
+                                                 button: String(localized: "Load"),
+                                                 noRestart: defaults.bool(forKey: Keys.sceneLoadWithoutRestart)) else { return }
         defaults.set(choice.parts.map(\.rawValue).sorted(), forKey: Keys.sceneLoadParts)
-        loadScene(url, parts: choice.parts)
+        defaults.set(choice.noRestart, forKey: Keys.sceneLoadWithoutRestart)
+        loadScene(url, parts: choice.parts, withoutRestart: choice.noRestart)
     }
 
     /// A scene part's name in the dialogs.
@@ -569,7 +571,8 @@ extension RouterModel {
     /// Asks for a scene's parts (a checkbox each) and – with `name` – its name. Nil if cancelled
     /// or nothing chosen.
     static func askForSceneParts(title: String, message: String, name: String?, parts: [ScenePart],
-                                 selected: Set<ScenePart>, button: String) -> (name: String?, parts: Set<ScenePart>)?
+                                 selected: Set<ScenePart>, button: String,
+                                 noRestart: Bool? = nil) -> (name: String?, parts: Set<ScenePart>, noRestart: Bool)?
     {
         let alert = NSAlert()
         alert.messageText = title
@@ -595,6 +598,20 @@ extension RouterModel {
             stack.addArrangedSubview(box)
             return (part, box)
         }
+        // Loading: leave out what would set audio up anew (a box of its own, below the parts).
+        var restartBox: NSButton?
+        if let noRestart {
+            let box = NSButton(checkboxWithTitle: String(localized: "Only what needs no audio restart"), target: nil, action: nil)
+            box.state = noRestart ? .on : .off
+            box.toolTip = String(localized: "Leaves out another capture, outputs put on other interfaces and the other settings")
+            let line = NSBox()
+            line.boxType = .separator
+            line.translatesAutoresizingMaskIntoConstraints = false
+            line.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            stack.addArrangedSubview(line)
+            stack.addArrangedSubview(box)
+            restartBox = box
+        }
         stack.layoutSubtreeIfNeeded()
         stack.frame = NSRect(origin: .zero, size: NSSize(width: max(300, stack.fittingSize.width), height: stack.fittingSize.height))
         alert.accessoryView = stack
@@ -607,9 +624,9 @@ extension RouterModel {
         guard !chosen.isEmpty else { return nil }
         if let field {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? nil : (name, chosen)
+            return name.isEmpty ? nil : (name, chosen, false)
         }
-        return (nil, chosen)
+        return (nil, chosen, restartBox?.state == .on)
     }
 
     /// File name of the scene MasterChain loads at launch, or `nil` for the last

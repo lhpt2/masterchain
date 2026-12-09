@@ -16,6 +16,7 @@ enum Keys {
     /// The saved chain applications without a rule get in their mixes (Rules).
     static let newAppChain = "newAppChain"
     static let outputDefaultChains = "outputDefaultChains"
+    static let sceneLoadWithoutRestart = "scenes.load_without_restart"
     static let combinationAddsChannels = "audio.combination_adds_channels"
     /// Output volume always in MasterChain, not on the interfaces' own level controls.
     static let virtualOutputVolume = "virtualOutputVolume"

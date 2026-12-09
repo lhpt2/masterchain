@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Scenes: “Load without audio restart” loads a scene without what would set audio up anew or restart MasterChain (another capture, outputs put on other interfaces, the other settings).
+- Scenes: “Load without audio restart” loads a scene without what would set audio up anew or restart MasterChain (another capture, outputs put on other interfaces, the other settings). Also a box in “Load parts…”.
 
 - Settings → Audio: Combined interfaces and the combined device's channels right after Interface.
 

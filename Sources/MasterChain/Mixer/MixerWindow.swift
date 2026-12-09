@@ -49,6 +49,17 @@ enum MixerTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The window's title on the tab.
+    var windowTitle: String {
+        switch self {
+        case .mixer: String(localized: "Mixer")
+        case .matrix: String(localized: "Matrix")
+        case .effects: String(localized: "Effects")
+        case .graph: String(localized: "Graph")
+        case .rules: String(localized: "Rules")
+        }
+    }
+
     /// The window's content never smaller than this on the tab (tab bar included): smaller, its
     /// content would stick out at both sides.
     var minimumContentSize: CGSize {
@@ -120,6 +131,10 @@ struct MixerWindowView: View {
             .fixedSize()
             .padding(.vertical, 8)
             .help("The mixer, the routing as a matrix, the effects, the routing as a graph, the rules and defaults")
+            // Named after the tab it shows.
+            .onChange(of: model.mixerState.mixerTab, initial: true) { _, tab in
+                model.mixerWindow.window?.title = tab.windowTitle
+            }
             // The effects tab shows the mix touched last in the mixer.
             .onChange(of: model.mixerState.mixerTab) { _, tab in
                 if tab == .effects, let chain = model.mixerState.lastTouchedChain {

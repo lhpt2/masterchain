@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer window: named after the tab it shows (Mixer, Matrix, Effects, Graph, Rules).
+
 - Mixer: the context menus of mixes and outputs have “Effects…”, “Single view…” and “Post-fader effects…” (each in a window of its own), like the sources'.
 
 - Mixer window: an Effects tab between Matrix and Graph with the effects editor. It shows the mix touched last in the mixer; a strip's effects button switches to it with that chain. “Effects…” in a strip's context menu still opens the effects window of its own. Its “+” and “Replace…” open the effects window with the plugin browser.

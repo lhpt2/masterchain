@@ -219,7 +219,11 @@ struct MeterScale {
         let db = 20 * log10(Double(level))
         guard db > range.lowerBound else { return 0 }
         let travel = max(meterHeight + topExtra - 2 * inset, 1)
-        return min(meterHeight, inset + travel * VerticalFader.position(db, range: range))
+        // Over the fader's top: on along the same curve, up to the meter's own top.
+        let top = pow(10, range.upperBound / 20)
+        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
+        let position = max(0, (pow(pow(10, db / 20) / top, 0.25) - bottom) / (1 - bottom))
+        return min(meterHeight, inset + travel * position)
     }
 }
 

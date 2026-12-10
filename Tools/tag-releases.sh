@@ -2,11 +2,11 @@
 # Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
 # From 1.9 on, a release is a branch release/<version> with a commit that sets the version
 # (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
-# Tags that exist already are left as they are (delete one with `git tag -d NAME` and
-# `git push origin :refs/tags/NAME` to set it anew).
+# Tags that exist on the right commit are left as they are; a tag on another commit is
+# deleted (locally and on origin) and set anew on the commit listed here.
 set -euo pipefail
 
-git fetch origin
+git fetch --tags origin
 
 tags=(
   "v1.0.1-jsfx-graphics 4775262 MasterChain 1.0.1 (Graphics)"
@@ -47,25 +47,37 @@ tags=(
   "v3.3 44c6869 MasterChain 3.3: MIDI learn on controls, operating safety, delay compensation, interfaces on any USB port"
   "v3.3.1 8e6c830 MasterChain 3.3.1: JSFX state with file_avail, buffer sizes 1024/2048, MasterChain devices not made anew"
   "v3.4 0abbe95 MasterChain 3.4: outgoing level under the faders, chain for all other applications, no freeze with JSFX menus"
-  "v3.5 235b2ac MasterChain 3.5: delay compensation per interface and output, clock priority, output volume on the interface"
-  "v3.6 8956f45 MasterChain 3.6: brickwall limiter, post-fader effects per output, LUFS/RMS meters"
-  "v3.7 741c09e MasterChain 3.7: menu effects view per output, silence while audio starts, fallback for combined interfaces"
-  "v3.8 5bea6a1 MasterChain 3.8: meters on the fader scale, mute groups and fader links, Recall Safe"
-  "v3.9 748cee4 MasterChain 3.9: Rules/Defaults, nested mixes, post-fader chains for mixes"
-  "v3.10 2bf834a MasterChain 3.10: effects tab in the mixer window"
-  "v3.11 2370ffe MasterChain 3.11: load without audio restart, combined interfaces' Then add"
-  "v3.12 fe51cda MasterChain 3.12: code: typed settings, dialogs out of the model, shared strip controls"
-  "v3.13 ba00b46 MasterChain 3.13: code: AudioPhase, Failover, DelayMath, combined interfaces in MasterChainCore"
-  "v3.14 494dd41 MasterChain 3.14: code: services in MasterChainCore, model files split by subject"
-  "v3.15 67fd854 MasterChain 3.15: scene crossfade"
-  "v4.0 3946d55 MasterChain 4.0: without the code for files of earlier versions (breaking)"
+  "v3.5 8148b04 MasterChain 3.5: delay compensation per interface and output, clock priority, output volume on the interface"
+  "v3.6 e447e23 MasterChain 3.6: brickwall limiter, post-fader effects per output, LUFS/RMS meters"
+  "v3.7 23cfe60 MasterChain 3.7: menu effects view per output, silence while audio starts, fallback for combined interfaces"
+  "v3.8 809aca0 MasterChain 3.8: meters on the fader scale, mute groups and fader links, Recall Safe"
+  "v3.9 e864be9 MasterChain 3.9: Rules/Defaults, nested mixes, post-fader chains for mixes"
+  "v3.10 eca441d MasterChain 3.10: effects tab in the mixer window"
+  "v3.11 9993b1e MasterChain 3.11: load without audio restart, combined interfaces' Then add"
+  "v3.12 a98e923 MasterChain 3.12: code: typed settings, dialogs out of the model, shared strip controls"
+  "v3.13 e97c821 MasterChain 3.13: code: AudioPhase, Failover, DelayMath, combined interfaces in MasterChainCore"
+  "v3.14 d229900 MasterChain 3.14: code: services in MasterChainCore, model files split by subject"
+  "v3.15 e504d8b MasterChain 3.15: scene crossfade"
+  "v4.0 55e6420 MasterChain 4.0: without the code for files of earlier versions (breaking)"
 )
 
 names=()
 for entry in "${tags[@]}"; do
   read -r name commit message <<<"$entry"
+  # A release with a branch release/<version> gets its tag on the latest commit of that branch.
+  if tip=$(git rev-parse -q --verify "refs/remotes/origin/release/${name#v}^{commit}"); then
+    commit=$(git rev-parse --short "$tip")
+  fi
   if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
-    echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    if [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
+      echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    else
+      old=$(git rev-parse --short "$name^{commit}")
+      git tag -d "$name" >/dev/null
+      git push -q origin ":refs/tags/$name" || true
+      git tag -a "$name" "$commit" -m "$message"
+      echo "moved:   $name $old -> $commit"
+    fi
   else
     git tag -a "$name" "$commit" -m "$message"
     echo "tagged:  $name -> $commit"

@@ -41,7 +41,27 @@ impl Service {
             "poll" => {
                 let meters = self.engine.as_ref().map(|e| e.meters.take()).unwrap_or_default();
                 let levels: Vec<String> = meters.iter().map(|m| format!("{m:.4}")).collect();
-                Ok(format!("{} {}", self.revision, levels.join(" ")))
+                // The outputs the safety mute silenced: "s<mask>" at the end.
+                Ok(format!("{} {} s{}", self.revision, levels.join(" "), self.safety_muted()))
+            }
+            "safety" => {
+                // safety on|off | limit <dBFS> | release
+                match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
+                    ["on"] => self.safety.mute = true,
+                    ["off"] => self.safety.mute = false,
+                    ["limit", db] => self.safety.limit_db = db.parse::<f64>().map_err(|_| "safety limit <dBFS>")?.clamp(-20.0, 24.0),
+                    ["release"] => {
+                        if let Some(engine) = self.engine.as_ref() {
+                            engine.meters.params().reset_safety(u64::MAX);
+                        }
+                        return Ok(String::new());
+                    }
+                    [] => return Ok(format!("{} {:+.1} dBFS, muted now: {:b}", if self.safety.mute { "on" } else { "off" }, self.safety.limit_db, self.safety_muted())),
+                    _ => return Err("safety on|off | limit <dBFS> | release".into()),
+                }
+                self.save_settings();
+                self.changed();
+                Ok(String::new())
             }
             "mixer-meters" => {
                 // Per mix, source (by chain key) and output: peaks, RMS, loudness (momentary,

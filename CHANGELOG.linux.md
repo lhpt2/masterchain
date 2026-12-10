@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Safety mute as on the Mac (on by default, +6 dBFS): an output whose level goes over the limit goes silent at once; a banner in the main window and the mixer says which and why ("Let play again"), the output's strip shows "Safety mute". CLI: `masterchain safety on|off|limit <dBFS>|release`.
+
 - Mixer meters as on the Mac: peak (held) and RMS per side, the loudness meter (EBU R 128, momentary line, short-term bar) and the short-term LUFS under each strip's level – for sources, mixes and outputs.
 
 - Mixer: a mix can be docked on the mixer's left (pin in its strip): it stays in view while the others scroll.

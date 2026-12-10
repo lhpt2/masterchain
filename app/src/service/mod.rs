@@ -124,6 +124,8 @@ pub struct Snapshot {
     /// Its input channels (by name).
     #[serde(default)]
     pub capture_channels: Vec<String>,
+    #[serde(default)]
+    pub safety: Safety,
     pub state: State,
 }
 
@@ -144,6 +146,24 @@ struct Settings {
     /// Remote control (OSC).
     #[serde(default)]
     remote: remote::RemoteSettings,
+    #[serde(default)]
+    safety: Safety,
+}
+
+/// Safety mute (as on the Mac): an output whose level goes over the limit goes silent at once,
+/// until let play again.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Safety {
+    pub mute: bool,
+    /// dBFS.
+    pub limit_db: f64,
+}
+
+impl Default for Safety {
+    fn default() -> Self {
+        Self { mute: true, limit_db: 6.0 }
+    }
 }
 
 /// An application playing now, for the rules window.
@@ -218,6 +238,7 @@ pub struct Service {
     last_rules_check: Instant,
     last_input_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
+    pub(crate) safety: Safety,
     /// Learned MIDI controls, and the address the next one is learned for.
     midi_bindings: Vec<masterchain_core::control::MidiBinding>,
     learning: Option<String>,
@@ -236,6 +257,7 @@ impl Service {
         let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
         let rules = settings.as_ref().map(|s| s.rules.clone()).unwrap_or_default();
         let remote = settings.as_ref().map(|s| s.remote.clone()).unwrap_or_default();
+        let safety = settings.as_ref().map(|s| s.safety).unwrap_or_default();
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(),
@@ -273,6 +295,7 @@ impl Service {
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
             remote,
+            safety,
             midi_bindings: Vec::new(),
             learning: None,
         };
@@ -405,6 +428,16 @@ impl Service {
         if added {
             self.changed();
         }
+    }
+
+    /// The safety mute's limit for the engine (linear; 0: off).
+    fn safety_limit(&self) -> f32 {
+        if self.safety.mute { 10f64.powf(self.safety.limit_db / 20.0) as f32 } else { 0.0 }
+    }
+
+    /// The output pairs the safety mute silenced (a bit per pair).
+    pub(crate) fn safety_muted(&self) -> u64 {
+        self.engine.as_ref().map_or(0, |e| e.meters.params().safety_tripped())
     }
 
     /// The system's own output (where applications left out of MasterChain play).
@@ -604,7 +637,8 @@ impl Service {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
+        let mut config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
+        config.safety_limit = self.safety_limit();
         match Engine::start(&self.destinations(), &inputs, self.model.captured_apps().len(), self.model.device_inputs(), config) {
             Ok(engine) => {
                 self.engine = Some(engine);
@@ -693,8 +727,10 @@ impl Service {
             clap: self.clap.iter().map(|(id, (_, p))| (*id, p.clone())).collect(),
             bridged: self.bridges.iter().map(|(id, b)| (*id, b.audio.clone())).collect(),
         };
+        let safety_limit = self.safety_limit();
         if let Some(engine) = &mut self.engine {
-            let config = self.model.engine_config(engine.sample_rate, &plugins);
+            let mut config = self.model.engine_config(engine.sample_rate, &plugins);
+            config.safety_limit = safety_limit;
             engine.update(config);
         }
     }
@@ -719,6 +755,7 @@ impl Service {
             output_defaults: self.output_defaults.clone(),
             rules: self.rules.clone(),
             remote: self.remote.clone(),
+            safety: self.safety,
         }
     }
 
@@ -752,6 +789,7 @@ impl Service {
         self.output_defaults = settings.output_defaults;
         self.rules = settings.rules;
         self.remote = settings.remote;
+        self.safety = settings.safety;
         let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
         crate::rules::migrate(&mut self.rules, &mixes);
     }
@@ -799,6 +837,7 @@ impl Service {
                 .collect(),
             capture_device: self.capture_device(),
             capture_channels: self.capture_channels(),
+            safety: self.safety,
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,

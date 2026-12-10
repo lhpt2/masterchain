@@ -86,6 +86,8 @@ pub struct Config {
     pub mixes: Vec<MixConfig>,
     /// The mixes in an order where each comes after the ones playing into it.
     pub mix_order: Vec<u8>,
+    /// Safety mute: the level (linear) an output goes silent above; 0: off.
+    pub safety_limit: f32,
 }
 
 /// An input mix as the engine runs it.
@@ -103,7 +105,7 @@ pub struct MixConfig {
 
 impl Config {
     pub fn new(routes: Vec<ChannelSource>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
-        Self { routes, gains, chains, sources: Vec::new(), source_gains: Vec::new(), mixes: Vec::new(), mix_order: Vec::new() }
+        Self { routes, gains, chains, sources: Vec::new(), source_gains: Vec::new(), mixes: Vec::new(), mix_order: Vec::new(), safety_limit: 0.0 }
     }
 
     /// Routing and volume to the engine (live), the chains through its queue.
@@ -131,6 +133,7 @@ impl Config {
             }
         }
         params.set_mix_order(&self.mix_order);
+        params.set_safety_limit(self.safety_limit);
         let chains = shared::Chains(self.chains.into_iter().map(|chain| chain.into_iter().map(Effect::shared).collect()).collect());
         let _ = handle.set_chains(chains);
     }

@@ -130,6 +130,8 @@ pub struct App {
     /// A window to bring to the front.
     focus: Option<View>,
     browser: Browser,
+    /// The output pairs the safety mute silenced (a bit per pair).
+    safety_muted: u64,
     /// The chain (index into `chain_keys`) lent out while its FX window is drawn.
     lent_mix: Option<usize>,
     /// Chain keys of mixes and sources that FX windows were opened for.
@@ -277,6 +279,7 @@ impl App {
             focus: None,
             browser: Browser::default(),
             lent_mix: None,
+            safety_muted: 0,
             chain_keys: Vec::new(),
             mixer: Default::default(),
             preset_edit: String::new(),
@@ -354,7 +357,9 @@ impl App {
             Ok(answer) => {
                 let mut parts = answer.split_whitespace();
                 let revision: u64 = parts.next().and_then(|r| r.parse().ok()).unwrap_or(0);
-                let peaks: Vec<f32> = parts.filter_map(|p| p.parse().ok()).collect();
+                let words: Vec<&str> = parts.collect();
+                self.safety_muted = words.iter().find_map(|w| w.strip_prefix('s')).and_then(|m| m.parse().ok()).unwrap_or(0);
+                let peaks: Vec<f32> = words.iter().filter_map(|p| p.parse().ok()).collect();
                 self.meters.resize(peaks.len(), 0.0);
                 for (m, p) in self.meters.iter_mut().zip(peaks) {
                     *m = p.max(*m * 0.85);
@@ -364,6 +369,32 @@ impl App {
                 }
             }
             Err(e) => self.error = Some(e),
+        }
+    }
+
+    /// Outputs the safety mute silenced: which, why, and a button to let them play again.
+    pub(super) fn safety_banner(&mut self, ui: &mut egui::Ui) {
+        let pairs: Vec<usize> = (0..self.model.pair_count().min(64)).filter(|p| self.safety_muted & (1 << p) != 0).collect();
+        if pairs.is_empty() {
+            return;
+        }
+        let outputs = pairs.iter().map(|p| self.model.pair_label(*p)).collect::<Vec<_>>().join(", ");
+        let red = egui::Color32::from_rgb(255, 69, 58);
+        let text = format!(
+            "{}  Outputs {outputs} muted for safety: the level went over {:+.0} dBFS (feedback? a plugin?). Find the cause, then let them play again.",
+            look::icon::WARNING,
+            self.snapshot.safety.limit_db
+        );
+        let mut release = false;
+        egui::Frame::new().fill(red.gamma_multiply(0.15)).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(red, text);
+                release = ui.button("Let play again").on_hover_text("Let the outputs play again (they go silent again if the level goes over the limit)").clicked();
+            });
+        });
+        if release {
+            self.command("safety release");
         }
     }
 

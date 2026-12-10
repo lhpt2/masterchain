@@ -14,6 +14,7 @@ impl App {
                     ui.set_max_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 12.0;
                     this.header(ui);
+                    this.safety_banner(ui);
                     this.scene_menu(ui);
                     this.redirect_picker(ui);
                     this.toolbar(ui);

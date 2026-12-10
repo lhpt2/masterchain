@@ -196,6 +196,7 @@ impl App {
 
     fn mixer_tab(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 8.0;
+        self.safety_banner(ui);
         ui.horizontal(|ui| {
             let full = self.model.mixes.len() >= MAX_MIXES;
             if ui.add_enabled(!full, egui::Button::new(format!("{}  New mix", look::icon::PLUS))).clicked() {
@@ -1021,6 +1022,7 @@ impl App {
         let playing: Vec<bool> = self.model.mixes.iter().map(|m| m.output_pairs.contains(&(pair as i64))).collect();
         let mut toggle = None;
         let mut open_post = false;
+        let mut release = false;
         let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
             ui.set_width(STRIP);
             ui.set_min_height(height - 12.0);
@@ -1044,6 +1046,14 @@ impl App {
                     self.open(View::Chain(pair));
                 }
                 let volume = self.model.volumes[pair].clone();
+                if self.safety_muted & (1 << pair.min(63)) != 0
+                    && ui
+                        .add(egui::Button::new(egui::RichText::new(format!("{}  Safety mute", look::icon::WARNING)).small().color(egui::Color32::WHITE)).fill(egui::Color32::from_rgb(255, 69, 58)))
+                        .on_hover_text("Muted for safety: the level went far too high. Click to let these outputs play again.")
+                        .clicked()
+                {
+                    release = true;
+                }
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     if widgets::letter_button(ui, "M", volume.muted, egui::Color32::from_rgb(255, 69, 58), "Mute these outputs") {
@@ -1086,6 +1096,9 @@ impl App {
         });
         if open_post {
             self.open_key_chain(&format!("post:{pair}"));
+        }
+        if release {
+            self.command("safety release");
         }
         if let Some((m, on)) = toggle {
             self.model.mixes[m].set_playing(pair as i64, on);

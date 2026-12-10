@@ -71,23 +71,40 @@ impl Service {
             "remote" => {
                 // remote | remote osc on|off | remote osc port <n> | remote osc feedback <host> <port> | remote osc pattern <file>
                 let words: Vec<&str> = rest.split_whitespace().collect();
-                let usage = "remote osc on|off | port <n> | feedback [<host>] <port> | pattern [<file>]";
-                let osc = &mut self.remote.osc;
-                match words.as_slice() {
+                let usage = "remote osc on|off | port <n> | feedback [<host>] <port> | pattern [<file>] · remote midi on|off | input|output [<port>] | learn <address> | forget <address> | controls";
+                                match words.as_slice() {
                     [] => return json::to_string(&self.remote).map_err(|e| e.to_string()),
-                    ["osc", "on"] => osc.enabled = true,
-                    ["osc", "off"] => osc.enabled = false,
-                    ["osc", "port", n] => osc.port = n.parse().map_err(|_| usage)?,
+                    ["osc", "on"] => self.remote.osc.enabled = true,
+                    ["osc", "off"] => self.remote.osc.enabled = false,
+                    ["osc", "port", n] => self.remote.osc.port = n.parse().map_err(|_| usage)?,
                     ["osc", "feedback", port] => {
-                        osc.feedback_host.clear();
-                        osc.feedback_port = port.parse().map_err(|_| usage)?;
+                        self.remote.osc.feedback_host.clear();
+                        self.remote.osc.feedback_port = port.parse().map_err(|_| usage)?;
                     }
                     ["osc", "feedback", host, port] => {
-                        osc.feedback_host = host.to_string();
-                        osc.feedback_port = port.parse().map_err(|_| usage)?;
+                        self.remote.osc.feedback_host = host.to_string();
+                        self.remote.osc.feedback_port = port.parse().map_err(|_| usage)?;
                     }
-                    ["osc", "pattern"] => osc.pattern_file.clear(),
-                    ["osc", "pattern", ..] => osc.pattern_file = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
+                    ["osc", "pattern"] => self.remote.osc.pattern_file.clear(),
+                    ["midi", "on"] => self.remote.midi.enabled = true,
+                    ["midi", "off"] => self.remote.midi.enabled = false,
+                    ["midi", "input"] => self.remote.midi.input.clear(),
+                    ["midi", "output"] => self.remote.midi.output.clear(),
+                    ["midi", "input", ..] => self.remote.midi.input = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
+                    ["midi", "output", ..] => self.remote.midi.output = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
+                    ["midi", "learn", address] => {
+                        self.learning = Some(address.to_string());
+                        return Ok(format!("Move a control on the MIDI device for {address}."));
+                    }
+                    ["midi", "forget", address] => {
+                        self.midi_bindings.retain(|b| b.address != *address);
+                        let _ = std::fs::write(remote::bindings_path(&self.folders), masterchain_core::control::write_bindings(&self.midi_bindings));
+                        return Ok(String::new());
+                    }
+                    ["midi", "controls"] => {
+                        return Ok(self.midi_bindings.iter().map(|b| format!("{} → {}", masterchain_core::control::control_title(b.control), b.address)).collect::<Vec<_>>().join("\n"));
+                    }
+                    ["osc", "pattern", ..] => self.remote.osc.pattern_file = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
                     _ => return Err(usage.into()),
                 }
                 self.save_settings();

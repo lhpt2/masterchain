@@ -5,19 +5,26 @@
 use super::*;
 use masterchain_core::control::{self, Command, FxState, Strip, Target};
 use masterchain_core::osc::{self, Config};
+use masterchain_core::control::MidiBinding;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 
 /// Remote control's settings, where the Mac keeps them too (`remote.osc.…`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[derive(Default)]
 pub struct RemoteSettings {
     pub osc: OscSettings,
+    pub midi: MidiSettings,
 }
 
-impl Default for RemoteSettings {
-    fn default() -> Self {
-        Self { osc: OscSettings::default() }
-    }
+/// MIDI over JACK: a client "MasterChain MIDI" with an input for controls and an output for
+/// feedback (motor faders, LEDs), connected to these ports if given.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MidiSettings {
+    pub enabled: bool,
+    pub input: String,
+    pub output: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -114,6 +121,15 @@ impl Service {
         Ok(())
     }
 
+    /// The next MIDI control that comes in moves `address`.
+    pub(super) fn learn_midi(&mut self, control: control::MidiControl, address: &str) {
+        control::learn(&mut self.midi_bindings, control, address);
+        self.learning = None;
+        let _ = std::fs::write(bindings_path(&self.folders), control::write_bindings(&self.midi_bindings));
+        self.message = Some(format!("{} now moves {address}.", control::control_title(control)));
+        self.revision += 1;
+    }
+
     /// What remote control reports: the outputs (output 1/2 also as master and track 1).
     pub(super) fn remote_state(&self) -> control::State {
         let outputs: Vec<Strip> = (0..self.model.pair_count())
@@ -136,68 +152,156 @@ impl Service {
     }
 }
 
-/// The OSC thread: listens while the settings say so (opened anew when they change), runs
-/// commands and sends feedback for what changed, ten times a second.
+/// The learned MIDI controls, where the Mac keeps them (next to the settings).
+pub(super) fn bindings_path(folders: &Folders) -> PathBuf {
+    folders.settings.parent().unwrap_or(Path::new(".")).join("MIDI controls.cson")
+}
+
+pub(super) fn read_bindings(folders: &Folders) -> Vec<MidiBinding> {
+    std::fs::read_to_string(bindings_path(folders)).map(|t| control::read_bindings(&t)).unwrap_or_default()
+}
+
+/// MIDI through JACK: what came in, what goes out (filled and emptied by the process callback).
+struct Midi {
+    _client: jack::AsyncClient<(), jack::contrib::ClosureProcessHandler<(), Box<dyn FnMut(&jack::Client, &jack::ProcessScope) -> jack::Control + Send>>>,
+    incoming: Arc<Mutex<Vec<Vec<u8>>>>,
+    outgoing: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+impl Midi {
+    fn open(settings: &MidiSettings) -> Result<Self, String> {
+        let (client, _) = jack::Client::new("MasterChain MIDI", jack::ClientOptions::NO_START_SERVER).map_err(|e| e.to_string())?;
+        let input = client.register_port("control in", jack::MidiIn::default()).map_err(|e| e.to_string())?;
+        let mut output = client.register_port("feedback out", jack::MidiOut::default()).map_err(|e| e.to_string())?;
+        let in_name = input.name().unwrap_or_default();
+        let out_name = output.name().unwrap_or_default();
+        let incoming = Arc::new(Mutex::new(Vec::new()));
+        let outgoing: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
+        let process: Box<dyn FnMut(&jack::Client, &jack::ProcessScope) -> jack::Control + Send> = {
+            let (incoming, outgoing) = (incoming.clone(), outgoing.clone());
+            Box::new(move |_, ps| {
+                if let Ok(mut queue) = incoming.try_lock() {
+                    queue.extend(input.iter(ps).map(|e| e.bytes.to_vec()));
+                }
+                let mut writer = output.writer(ps);
+                if let Ok(mut queue) = outgoing.try_lock() {
+                    for bytes in queue.drain(..) {
+                        let _ = writer.write(&jack::RawMidi { time: 0, bytes: &bytes });
+                    }
+                }
+                jack::Control::Continue
+            })
+        };
+        let active = client.activate_async((), jack::contrib::ClosureProcessHandler::new(process)).map_err(|e| e.to_string())?;
+        if !settings.input.is_empty() {
+            let _ = active.as_client().connect_ports_by_name(&settings.input, &in_name);
+        }
+        if !settings.output.is_empty() {
+            let _ = active.as_client().connect_ports_by_name(&out_name, &settings.output);
+        }
+        Ok(Self { _client: active, incoming, outgoing })
+    }
+}
+
+/// The remote control thread: OSC and MIDI while the settings say so (opened anew when they
+/// change), commands run as they come, feedback for what changed ten times a second.
 pub(super) fn start(service: Arc<Mutex<Service>>, quit: Arc<AtomicBool>) {
     std::thread::Builder::new()
-        .name("masterchain-osc".into())
+        .name("masterchain-remote".into())
         .spawn(move || {
-            let mut current: Option<OscSettings> = None;
+            let mut current: Option<RemoteSettings> = None;
             let mut socket: Option<UdpSocket> = None;
+            let mut midi: Option<Midi> = None;
             let mut config = Config::default_config();
             let mut sender: Option<SocketAddr> = None;
             let mut last: Option<control::State> = None;
             let mut last_feedback = Instant::now();
             let mut buffer = [0u8; 65536];
             while !quit.load(Ordering::SeqCst) {
-                let settings = service.lock().unwrap().remote.osc.clone();
+                let settings = service.lock().unwrap().remote.clone();
                 if current.as_ref() != Some(&settings) {
                     socket = None;
+                    midi = None;
                     last = None;
                     sender = None;
-                    if settings.enabled {
-                        config = settings.config();
-                        match UdpSocket::bind(("0.0.0.0", settings.port)) {
+                    config = settings.osc.config();
+                    if settings.osc.enabled {
+                        match UdpSocket::bind(("0.0.0.0", settings.osc.port)) {
                             Ok(s) => {
-                                let _ = s.set_read_timeout(Some(Duration::from_millis(50)));
+                                let _ = s.set_read_timeout(Some(Duration::from_millis(10)));
                                 socket = Some(s);
                             }
-                            Err(e) => service.lock().unwrap().remote_error(format!("OSC couldn't listen on port {}: {e}", settings.port)),
+                            Err(e) => service.lock().unwrap().remote_error(format!("OSC couldn't listen on port {}: {e}", settings.osc.port)),
+                        }
+                    }
+                    if settings.midi.enabled {
+                        match Midi::open(&settings.midi) {
+                            Ok(m) => midi = Some(m),
+                            Err(e) => service.lock().unwrap().remote_error(format!("MIDI couldn't be opened: {e}")),
                         }
                     }
                     current = Some(settings.clone());
                 }
-                let Some(sock) = &socket else {
+                if socket.is_none() && midi.is_none() {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
-                };
-                if let Ok((n, from)) = sock.recv_from(&mut buffer) {
-                    sender = Some(SocketAddr::new(from.ip(), settings.feedback_port));
-                    let commands: Vec<Command> = osc::decode(&buffer[..n]).iter().filter_map(|m| control::command(&config, m)).collect();
-                    if !commands.is_empty() {
-                        let mut s = service.lock().unwrap();
-                        for command in commands {
+                }
+                let mut messages = Vec::new();
+                match &socket {
+                    Some(sock) => {
+                        if let Ok((n, from)) = sock.recv_from(&mut buffer) {
+                            sender = Some(SocketAddr::new(from.ip(), settings.osc.feedback_port));
+                            messages = osc::decode(&buffer[..n]);
+                        }
+                    }
+                    None => std::thread::sleep(Duration::from_millis(10)),
+                }
+                let midi_in: Vec<Vec<u8>> = midi.as_ref().map(|m| std::mem::take(&mut *m.incoming.lock().unwrap())).unwrap_or_default();
+                if !messages.is_empty() || !midi_in.is_empty() {
+                    let mut s = service.lock().unwrap();
+                    for bytes in &midi_in {
+                        if let Some(address) = s.learning.clone() {
+                            if let Some((control, _)) = control::midi_control(bytes) {
+                                s.learn_midi(control, &address);
+                                continue;
+                            }
+                        }
+                        messages.extend(control::midi_message(&s.midi_bindings, bytes));
+                    }
+                    for message in &messages {
+                        if let Some(command) = control::command(&config, message) {
                             let _ = s.remote_command(command);
                         }
                     }
                 }
                 if last_feedback.elapsed() >= Duration::from_millis(100) {
                     last_feedback = Instant::now();
-                    let to = if settings.feedback_host.is_empty() {
-                        sender
-                    } else {
-                        (settings.feedback_host.as_str(), settings.feedback_port).to_socket_addrs().ok().and_then(|mut a| a.next())
+                    let (state, bindings) = {
+                        let s = service.lock().unwrap();
+                        (s.remote_state(), s.midi_bindings.clone())
                     };
-                    if let Some(to) = to {
-                        let state = service.lock().unwrap().remote_state();
-                        let messages = control::feedback(&config, last.as_ref(), &state);
-                        for chunk in messages.chunks(32) {
-                            let _ = sock.send_to(&osc::encode_bundle(chunk), to);
+                    let feedback = control::feedback(&config, last.as_ref(), &state);
+                    last = Some(state);
+                    if feedback.is_empty() {
+                        continue;
+                    }
+                    if let Some(sock) = &socket {
+                        let to = if settings.osc.feedback_host.is_empty() {
+                            sender
+                        } else {
+                            (settings.osc.feedback_host.as_str(), settings.osc.feedback_port).to_socket_addrs().ok().and_then(|mut a| a.next())
+                        };
+                        if let Some(to) = to {
+                            for chunk in feedback.chunks(32) {
+                                let _ = sock.send_to(&osc::encode_bundle(chunk), to);
+                            }
                         }
-                        last = Some(state);
+                    }
+                    if let Some(m) = &midi {
+                        m.outgoing.lock().unwrap().extend(control::midi_feedback(&bindings, &feedback));
                     }
                 }
             }
         })
-        .expect("OSC thread");
+        .expect("remote control thread");
 }

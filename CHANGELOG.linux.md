@@ -6,6 +6,11 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- MIDI remote control over JACK: a client “MasterChain MIDI” (control in, feedback out for motor
+  faders and LEDs), controls learned onto OSC addresses as on the Mac and kept in the same file
+  (`MIDI controls.cson`): `masterchain remote midi on|off | input|output [<port>] |
+  learn <address> | forget <address> | controls`.
+
 - `masterchain://` URLs as on the Mac (scene, chain, bypass, effects, rack, menu/overview, start,
   stop, toggle, quit): `masterchain <url>`; `resources/masterchain.desktop` registers the
   scheme (`xdg-mime default masterchain.desktop x-scheme-handler/masterchain`).

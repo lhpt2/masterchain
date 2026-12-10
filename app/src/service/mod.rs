@@ -204,6 +204,9 @@ pub struct Service {
     last_rules_check: Instant,
     last_input_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
+    /// Learned MIDI controls, and the address the next one is learned for.
+    midi_bindings: Vec<masterchain_core::control::MidiBinding>,
+    learning: Option<String>,
 }
 
 impl Service {
@@ -252,7 +255,10 @@ impl Service {
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
             remote,
+            midi_bindings: Vec::new(),
+            learning: None,
         };
+        service.midi_bindings = remote::read_bindings(&service.folders);
         crate::pipewire::watch_server(service.server_changed.clone());
         let state = service.folders.settings.clone();
         if scene.is_some() {

@@ -206,6 +206,11 @@ impl Service {
                     ["midi", "output", ..] => self.remote.midi.output = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
                     ["midi", "learn", address] => {
                         self.learning = Some(address.to_string());
+                        // as on the Mac: MIDI goes on for it
+                        if !self.remote.midi.enabled {
+                            self.remote.midi.enabled = true;
+                            self.save_settings();
+                        }
                         return Ok(format!("Move a control on the MIDI device for {address}."));
                     }
                     ["midi", "forget", address] => {

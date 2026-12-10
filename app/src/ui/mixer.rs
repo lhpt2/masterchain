@@ -433,6 +433,7 @@ impl App {
         let accent = widgets::accent(ui);
         let source = self.model.mixes[m].sources[s].clone();
         let key = source.chain_key();
+        let remote = self.track_address(self.model.mixes[m].id, Some(source.id));
         let (name, icon, tip) = source_label(&source.kind, &running);
         let faded = matches!(&source.kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id));
         let stereo = !matches!(source.kind, SourceKind::Input { .. });
@@ -493,7 +494,7 @@ impl App {
                     }
                 });
                 let mut db = changed.gain_db as f32;
-                self.fader_with_meters(ui, &mut db, levels, changed.muted, accent, height, "Level of this source in the mix (double-click: 0 dB)");
+                self.fader_with_meters(ui, &mut db, levels, changed.muted, accent, height, "Level of this source in the mix (double-click: 0 dB; right-click: MIDI learn)", &remote);
                 changed.gain_db = db as f64;
             });
         });
@@ -556,7 +557,8 @@ impl App {
     }
 
     /// The fader with its two meters, the level under it (the footer).
-    fn fader_with_meters(&self, ui: &mut egui::Ui, db: &mut f32, levels: Level, muted: bool, accent: egui::Color32, height: f32, help: &str) -> bool {
+    /// `remote`: the strip's OSC address ("/track/3"), for MIDI learn on a right-click.
+    fn fader_with_meters(&mut self, ui: &mut egui::Ui, db: &mut f32, levels: Level, muted: bool, accent: egui::Color32, height: f32, help: &str, remote: &str) -> bool {
         let fader_height = self.fader_height(height);
         // Down to the bottom: every strip's fader on the same line.
         ui.add_space((ui.available_height() - fader_height - FOOTER - 14.0).max(0.0));
@@ -564,7 +566,9 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.add_space(8.0);
-            changed = widgets::fader(ui, db, -60.0, 12.0, accent, fader_height, help).changed();
+            let fader = widgets::fader(ui, db, -60.0, 12.0, accent, fader_height, help);
+            changed = fader.changed();
+            self.midi_learn_menu(&fader, remote);
             meters(ui, &levels, fader_height - 24.0, muted);
         });
         level_text(ui, *db, &levels);
@@ -790,6 +794,7 @@ impl App {
         let accent = widgets::accent(ui);
         let mix = self.model.mixes[m].clone();
         let key = mix.chain_key();
+        let remote = self.track_address(mix.id, None);
         let id = mix.id;
         let count = self.model.mixes.len();
         let folded = self.mixer.folded.contains(&id);
@@ -885,7 +890,7 @@ impl App {
                     }
                 });
                 let mut db = changed.volume_db as f32;
-                self.fader_with_meters(ui, &mut db, levels, changed.muted, accent, height, "Volume of the mix (double-click: 0 dB)");
+                self.fader_with_meters(ui, &mut db, levels, changed.muted, accent, height, "Volume of the mix (double-click: 0 dB; right-click: MIDI learn)", &remote);
                 changed.volume_db = db as f64;
                 ui.label(egui::RichText::new("Outputs").small().strong().color(widgets::secondary(ui)));
                 ui.menu_button(egui::RichText::new(outputs_text(&changed, &labels, &others)).small(), |ui| {
@@ -1227,7 +1232,9 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     ui.add_space(8.0);
-                    if widgets::fader(ui, &mut db, -60.0, 0.0, accent, fader_height, "Volume of the outputs (double-click: 0 dB)").changed() {
+                    let fader = widgets::fader(ui, &mut db, -60.0, 0.0, accent, fader_height, "Volume of the outputs (double-click: 0 dB; right-click: MIDI learn)");
+                    self.midi_learn_menu(&fader, &format!("/masterchain/output/{}", pair + 1));
+                    if fader.changed() {
                         self.model.volumes[pair].level = if db <= -60.0 { 0.0 } else { 10f64.powf(db as f64 / 20.0).sqrt() };
                         self.edited = true;
                     }
@@ -1987,6 +1994,38 @@ impl super::App {
         if response.clicked() {
             self.model.recall_safe.remove(key);
             self.edited = true;
+        }
+    }
+}
+
+impl super::App {
+    /// The OSC address of a mixer track (as the Mac numbers them: each mix, then its sources).
+    fn track_address(&self, mix: Uuid, source: Option<Uuid>) -> String {
+        let mixer = masterchain_core::reaper::Mixer { mixes: self.model.mixes.clone(), ..Default::default() };
+        let n = masterchain_core::control::tracks(&mixer).iter().position(|t| t.mix == mix && t.source == source).map_or(0, |i| i + 1);
+        format!("/track/{n}")
+    }
+
+    /// Right-click on a fader: the next MIDI control moved drives it (or its mute).
+    fn midi_learn_menu(&mut self, fader: &egui::Response, remote: &str) {
+        let mut request = None;
+        fader.context_menu(|ui| {
+            if ui.button("MIDI Learn").on_hover_text("The next MIDI control moved drives this fader (MIDI goes on)").clicked() {
+                request = Some(format!("remote midi learn {remote}/volume"));
+                ui.close();
+            }
+            if ui.button("MIDI Learn for mute").on_hover_text("The next MIDI button pressed mutes this (and again: unmutes)").clicked() {
+                request = Some(format!("remote midi learn {remote}/mute/toggle"));
+                ui.close();
+            }
+            if ui.button("Forget MIDI controls").clicked() {
+                let _ = self.client.request(&format!("remote midi forget {remote}/volume"));
+                request = Some(format!("remote midi forget {remote}/mute/toggle"));
+                ui.close();
+            }
+        });
+        if let Some(command) = request {
+            self.error = Some(self.client.request(&command).unwrap_or_else(|e| e)).filter(|m| !m.is_empty());
         }
     }
 }

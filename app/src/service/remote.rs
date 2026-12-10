@@ -1,6 +1,7 @@
 //! Remote control in the service: OSC over UDP with the commands and feedback of
 //! `masterchain_core::control` (REAPER's addresses and MasterChain's own `/masterchain/…`).
-//! On Linux there is no mixer: tracks are the output pairs (track 1 = outputs 1/2 = master).
+//! Tracks are numbered as on the Mac, as in a REAPER project exported from the mixer (each mix,
+//! then its sources); the master is outputs 1/2.
 
 use super::*;
 use masterchain_core::control::{self, Command, FxState, Strip, Target};
@@ -72,41 +73,140 @@ fn db_for_position(position: f64) -> f64 {
     }
 }
 
+/// The range of the mixer's faders (mixes and sources), in dB.
+const FADER_RANGE: (f64, f64) = (-60.0, 12.0);
+
+/// A fader's position (0…1) for a level, as the Mac's mixer faders place it.
+pub fn fader_position(db: f64) -> f64 {
+    let (low, high) = FADER_RANGE;
+    let top = 10f64.powf(high / 20.0);
+    let gain = 10f64.powf(db.clamp(low, high) / 20.0);
+    let bottom = (10f64.powf(low / 20.0) / top).powf(0.25);
+    ((gain / top).powf(0.25) - bottom).max(0.0) / (1.0 - bottom)
+}
+
+pub fn fader_db(position: f64) -> f64 {
+    let (low, high) = FADER_RANGE;
+    let top = 10f64.powf(high / 20.0);
+    let bottom = (10f64.powf(low / 20.0) / top).powf(0.25);
+    let root = bottom + position.clamp(0.0, 1.0) * (1.0 - bottom);
+    let db = 20.0 * (root.powi(4) * top).max(1e-9).log10();
+    (db.clamp(low, high) * 10.0).round() / 10.0
+}
+
+/// What a remote command moves: an output pair, a mix or a source in one (indices).
+#[derive(Clone, Copy)]
+enum Spot {
+    Pair(usize),
+    Mix(usize),
+    Source(usize, usize),
+}
+
 impl Service {
     fn target_pair(&self, target: Target) -> Option<usize> {
-        let pair = match target {
-            Target::Master => 0,
-            Target::Track(n) | Target::Output(n) => (n as usize).checked_sub(1)?,
-        };
-        (pair < self.model.pair_count()).then_some(pair)
+        match self.spot(target)? {
+            Spot::Pair(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    fn spot(&self, target: Target) -> Option<Spot> {
+        match target {
+            Target::Master => Some(Spot::Pair(0)),
+            Target::Output(n) => {
+                let pair = (n as usize).checked_sub(1)?;
+                (pair < self.model.pair_count()).then_some(Spot::Pair(pair))
+            }
+            Target::Track(n) => {
+                let index = (n as usize).checked_sub(1)?;
+                let mixer = masterchain_core::reaper::Mixer { mixes: self.model.mixes.clone(), ..Default::default() };
+                let track = control::tracks(&mixer).into_iter().nth(index)?;
+                let m = self.model.mixes.iter().position(|x| x.id == track.mix)?;
+                Some(match track.source {
+                    None => Spot::Mix(m),
+                    Some(id) => Spot::Source(m, self.model.mixes[m].sources.iter().position(|s| s.id == id)?),
+                })
+            }
+        }
+    }
+
+    fn spot_chain(&mut self, spot: Spot) -> Option<&mut Vec<masterchain_core::effects::EffectSlot>> {
+        match spot {
+            Spot::Pair(p) => self.model.chains.get_mut(p),
+            Spot::Mix(m) => {
+                let key = self.model.mixes[m].chain_key();
+                Some(self.model.mix_chains.entry(key).or_default())
+            }
+            Spot::Source(m, s) => {
+                let key = self.model.mixes[m].sources[s].chain_key();
+                Some(self.model.mix_chains.entry(key).or_default())
+            }
+        }
     }
 
     /// Runs a remote command; an error message for what can't be done.
     pub(super) fn remote_command(&mut self, command: Command) -> Result<(), String> {
         match command {
-            Command::Volume { target, position, db } => {
-                let pair = self.target_pair(target).ok_or("no such output")?;
-                let level = position.or(db.map(position_for_db)).ok_or("no value")?;
-                self.model.volumes[pair].level = level.clamp(0.0, 1.0);
-            }
-            Command::Mute { target, on } => {
-                let pair = self.target_pair(target).ok_or("no such output")?;
-                let volume = &mut self.model.volumes[pair];
-                volume.muted = on.unwrap_or(!volume.muted);
-            }
+            Command::Volume { target, position, db } => match self.spot(target).ok_or("no such track")? {
+                Spot::Pair(pair) => {
+                    let level = position.or(db.map(position_for_db)).ok_or("no value")?;
+                    self.model.volumes[pair].level = level.clamp(0.0, 1.0);
+                }
+                Spot::Mix(m) => {
+                    let db = db.or(position.map(fader_db)).ok_or("no value")?;
+                    self.model.mixes[m].volume_db = db.clamp(FADER_RANGE.0, FADER_RANGE.1);
+                }
+                Spot::Source(m, s) => {
+                    let db = db.or(position.map(fader_db)).ok_or("no value")?;
+                    self.model.mixes[m].sources[s].gain_db = db.clamp(FADER_RANGE.0, FADER_RANGE.1);
+                    // linked faders follow
+                    let (source, mix) = (self.model.mixes[m].sources[s].clone(), self.model.mixes[m].id);
+                    self.model.mixes = masterchain_core::mixer::following_linked_gain(&self.model.mixes, &source, mix);
+                }
+            },
+            Command::Mute { target, on } => match self.spot(target).ok_or("no such track")? {
+                Spot::Pair(pair) => {
+                    let volume = &mut self.model.volumes[pair];
+                    volume.muted = on.unwrap_or(!volume.muted);
+                }
+                Spot::Mix(m) => {
+                    let mix = &mut self.model.mixes[m];
+                    mix.muted = on.unwrap_or(!mix.muted);
+                }
+                Spot::Source(m, s) => {
+                    let source = &mut self.model.mixes[m].sources[s];
+                    source.muted = on.unwrap_or(!source.muted);
+                }
+            },
+            Command::Solo { target, on } => match self.spot(target).ok_or("no such track")? {
+                Spot::Pair(_) => return Err("outputs have no solo".into()),
+                Spot::Mix(m) => {
+                    let mix = &mut self.model.mixes[m];
+                    mix.solo = on.unwrap_or(!mix.solo);
+                }
+                Spot::Source(m, s) => {
+                    let source = &mut self.model.mixes[m].sources[s];
+                    source.solo = on.unwrap_or(!source.solo);
+                }
+            },
+            Command::Pan { target, pan } => match self.spot(target).ok_or("no such track")? {
+                Spot::Pair(_) => return Err("outputs have no pan".into()),
+                Spot::Mix(m) => self.model.mixes[m].pan = pan.clamp(-1.0, 1.0),
+                Spot::Source(m, s) => self.model.mixes[m].sources[s].pan = pan.clamp(-1.0, 1.0),
+            },
             Command::ChainBypass { output, on } => {
                 let pair = self.target_pair(Target::Output(output)).ok_or("no such output")?;
                 let bypassed = on.unwrap_or(!self.model.chain_bypassed[pair]);
                 self.model.chain_bypassed[pair] = bypassed;
             }
             Command::FxBypass { target, fx, bypassed } => {
-                let pair = self.target_pair(target).ok_or("no such output")?;
-                let slot = self.model.chains[pair].get_mut((fx as usize).wrapping_sub(1)).ok_or("no such effect")?;
+                let spot = self.spot(target).ok_or("no such track")?;
+                let slot = self.spot_chain(spot).and_then(|c| c.get_mut((fx as usize).wrapping_sub(1))).ok_or("no such effect")?;
                 slot.bypassed = bypassed.unwrap_or(!slot.bypassed);
             }
             Command::FxWet { target, fx, wet } => {
-                let pair = self.target_pair(target).ok_or("no such output")?;
-                let slot = self.model.chains[pair].get_mut((fx as usize).wrapping_sub(1)).ok_or("no such effect")?;
+                let spot = self.spot(target).ok_or("no such track")?;
+                let slot = self.spot_chain(spot).and_then(|c| c.get_mut((fx as usize).wrapping_sub(1))).ok_or("no such effect")?;
                 slot.wet = Some(wet.clamp(0.0, 1.0));
             }
             Command::LoadChain { output, name } => {
@@ -114,7 +214,7 @@ impl Service {
                 return self.handle(&format!("chain {output} {name}")).map(|_| ());
             }
             Command::Scene { name } => return self.handle(&format!("scene {name}")).map(|_| ()),
-            // Not on Linux (yet): pan, solo, names, plugin parameters and presets, windows, safety mute.
+            // Not on Linux (yet): names, plugin parameters and presets, windows, safety mute.
             _ => return Err("not available on Linux".into()),
         }
         self.changed();
@@ -148,7 +248,39 @@ impl Service {
                 }
             })
             .collect();
-        control::State { tracks: outputs.clone(), outputs, chain_bypassed: self.model.chain_bypassed.clone(), safety_muted: false }
+        let fx = |key: &str| -> Vec<FxState> {
+            self.model
+                .mix_chains
+                .get(key)
+                .map(|c| c.iter().map(|slot| FxState { name: crate::ui::slot_title(slot), bypassed: slot.bypassed, wet: slot.wet.unwrap_or(1.0) }).collect())
+                .unwrap_or_default()
+        };
+        let mut tracks = Vec::new();
+        for (m, mix) in self.model.mixes.iter().enumerate() {
+            tracks.push(Strip {
+                name: self.model.mix_name(m),
+                position: fader_position(mix.volume_db),
+                db: mix.volume_db,
+                pan: mix.pan,
+                muted: mix.muted,
+                solo: mix.solo,
+                fx: fx(&mix.chain_key()),
+                ..Default::default()
+            });
+            for source in &mix.sources {
+                tracks.push(Strip {
+                    name: source.kind.title(),
+                    position: fader_position(source.gain_db),
+                    db: source.gain_db,
+                    pan: source.pan,
+                    muted: source.muted,
+                    solo: source.solo,
+                    fx: fx(&source.chain_key()),
+                    ..Default::default()
+                });
+            }
+        }
+        control::State { tracks, outputs, chain_bypassed: self.model.chain_bypassed.clone(), safety_muted: self.safety_muted() != 0 }
     }
 }
 

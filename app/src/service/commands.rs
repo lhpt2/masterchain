@@ -43,6 +43,25 @@ impl Service {
                 let levels: Vec<String> = meters.iter().map(|m| format!("{m:.4}")).collect();
                 Ok(format!("{} {}", self.revision, levels.join(" ")))
             }
+            "mixer-meters" => {
+                // "<mix L> <mix R> …|<source key> <L> <R> …" (sources by chain key).
+                let Some(engine) = self.engine.as_ref() else { return Ok("|".into()) };
+                let mixes: Vec<String> = (0..self.model.mixes.len())
+                    .map(|m| {
+                        let (l, r) = engine.meters.take_mix(m);
+                        format!("{l:.4} {r:.4}")
+                    })
+                    .collect();
+                let sources: Vec<String> = masterchain_core::mixer::engine_sources(&self.model.mixes)
+                    .iter()
+                    .enumerate()
+                    .map(|(k, s)| {
+                        let (l, r) = engine.meters.take_source(k);
+                        format!("{} {l:.4} {r:.4}", s.chain_key)
+                    })
+                    .collect();
+                Ok(format!("{}|{}", mixes.join(" "), sources.join(" ")))
+            }
             "snapshot" => json::to_string(&self.snapshot()).map_err(|e| e.to_string()),
             "set-state" => {
                 let state: State = json::from_str(rest).map_err(|e| e.to_string())?;
@@ -342,8 +361,10 @@ impl Service {
                 let (target, what) = rest.split_once(' ').ok_or("add <output> eq | <JSFX name or path>")?;
                 let what = what.trim();
                 // A mix's chain ("mix:<ID>"): lent out as the chain after the pairs'.
-                let mix = if target.to_lowercase().starts_with("mix:") {
-                    Some(self.model.mixes.iter().find(|m| m.chain_key().eq_ignore_ascii_case(target)).map(|m| m.chain_key()).ok_or_else(|| format!("There is no mix “{target}”."))?)
+                // A mix's or a source's chain, by its key ("mix:<ID>", "app:<ID>", "input:0", "others" …).
+                let keys: Vec<String> = self.model.mixes.iter().flat_map(|m| std::iter::once(m.chain_key()).chain(m.sources.iter().map(|s| s.chain_key()))).collect();
+                let mix = if self.pair(target).is_err() {
+                    Some(keys.into_iter().find(|k| k.eq_ignore_ascii_case(target)).ok_or_else(|| format!("There is no output, mix or source “{target}”."))?)
                 } else {
                     None
                 };

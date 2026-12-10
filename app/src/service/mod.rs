@@ -121,6 +121,9 @@ pub struct Snapshot {
     /// Where the mixes' inputs come from (the system's default input).
     #[serde(default)]
     pub capture_device: String,
+    /// Its input channels (by name).
+    #[serde(default)]
+    pub capture_channels: Vec<String>,
     pub state: State,
 }
 
@@ -208,6 +211,10 @@ pub struct Service {
     app_sinks: HashMap<String, crate::pipewire::PairSink>,
     /// What the mixes take (applications, input channels) as last set up.
     mix_inputs: (Vec<String>, usize),
+    /// Application launches (app#pid) already sent into mixes (once per launch).
+    applied_launches: std::collections::HashSet<String>,
+    /// The capture device's channels, and when they were looked up.
+    capture_cache: (Option<Instant>, Vec<String>),
     last_rules_check: Instant,
     last_input_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
@@ -261,6 +268,8 @@ impl Service {
             pair_sinks: HashMap::new(),
             app_sinks: HashMap::new(),
             mix_inputs: (Vec::new(), 0),
+            applied_launches: Default::default(),
+            capture_cache: (None, Vec::new()),
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
             remote,
@@ -302,7 +311,8 @@ impl Service {
     /// The outputs rules send applications to: a sink of their own each (made or removed as
     /// needed), its monitor connected to the output's own input.
     fn sync_pair_sinks(&mut self) {
-        let wanted: std::collections::BTreeSet<usize> = self.rules.iter().filter(|r| r.enabled && r.output < self.model.pair_count()).map(|r| r.output).collect();
+        // Applications reach outputs only through mixes now (as on the Mac).
+        let wanted: std::collections::BTreeSet<usize> = Default::default();
         self.pair_sinks.retain(|pair, _| wanted.contains(pair));
         let mut made = false;
         for &pair in &wanted {
@@ -340,28 +350,68 @@ impl Service {
         }
     }
 
-    /// Sends each application where the rules say: to an output's own sink, or (no rule
-    /// matches) back to the main input if it was on one of those.
+    /// As on the Mac: an application a rule leaves out plays straight to the system output;
+    /// one in a mix plays to its own sink (the mix takes it); one that starts playing in no
+    /// mix goes – once per launch – into the mix its rule names, else into the mixes chosen
+    /// for new applications. Taken out of a mix by hand, it plays as "Everything else".
     fn apply_rules(&mut self) {
         self.last_rules_check = Instant::now();
         if self.sink.is_none() {
             return;
         }
+        use crate::rules::Target;
+        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
+        crate::rules::migrate(&mut self.rules, &mixes);
         let sinks = crate::pipewire::sink_names();
+        let mix_ids: Vec<Uuid> = self.model.mixes.iter().map(|m| m.id).collect();
+        let mut added = false;
         for stream in crate::pipewire::streams().into_iter().filter(|s| !s.is_ours()) {
             let current = sinks.get(&stream.sink).cloned().unwrap_or_default();
-            // A mix takes the application: its own sink; else the rules.
-            let app_sink = crate::pipewire::app_id(&stream.properties).and_then(|id| self.app_sinks.get(&id)).map(|s| s.name.clone());
-            let wanted = match (app_sink, crate::rules::target(&self.rules, &stream.properties, self.model.pair_count())) {
-                (Some(sink), _) => Some(sink),
-                (None, Some(pair)) => self.pair_sinks.get(&pair).map(|s| s.name.clone()),
-                (None, None) if current.starts_with("masterchain_out") || current.starts_with("masterchain_app") => Some(crate::pipewire::SINK_NAME.to_string()),
-                (None, None) => None,
+            let Some(app) = crate::pipewire::app_id(&stream.properties) else { continue };
+            let rule = crate::rules::mix_target(&self.rules, &stream.properties, &mix_ids);
+            let ours = |sink: &str| sink == crate::pipewire::SINK_NAME || sink.starts_with("masterchain_");
+            let wanted = if rule == Some(Target::LeaveOut) {
+                // Straight to the system output, not through MasterChain.
+                if ours(&current) { self.system_output_sink() } else { None }
+            } else if let Some(sink) = self.app_sinks.get(&app) {
+                Some(sink.name.clone())
+            } else {
+                let pid = stream.properties.get("application.process.id").cloned().unwrap_or_default();
+                let launch = format!("{app}#{pid}");
+                let in_mix = self.model.captured_apps().contains(&app);
+                if !in_mix && self.applied_launches.insert(launch) {
+                    let name = stream.properties.get("application.name").cloned().unwrap_or_else(|| app.clone());
+                    let targets = match rule {
+                        Some(Target::Mix(id)) => vec![id],
+                        _ => self.model.new_app_mix_ids(),
+                    };
+                    for target in targets {
+                        if let Some(mix) = self.model.mixes.iter_mut().find(|m| m.id == target) {
+                            let kind = masterchain_core::mixer::SourceKind::App { bundle_id: app.clone(), name: name.clone() };
+                            if mix.sources.len() < 32 && !mix.sources.iter().any(|s| s.kind.key() == kind.key()) {
+                                mix.sources.push(masterchain_core::mixer::MixSource::new(kind));
+                                added = true;
+                            }
+                        }
+                    }
+                }
+                // In no mix (yet): "Everything else", the main input.
+                (current.starts_with("masterchain_") || !ours(&current)).then(|| crate::pipewire::SINK_NAME.to_string())
             };
             if let Some(wanted) = wanted.filter(|w| *w != current) {
                 crate::pipewire::move_stream(stream.id, &wanted);
             }
         }
+        if added {
+            self.changed();
+        }
+    }
+
+    /// The system's own output (where applications left out of MasterChain play).
+    fn system_output_sink(&self) -> Option<String> {
+        self.system_sink.clone().filter(|s| !s.is_empty()).or_else(|| {
+            crate::pipewire::sinks().into_iter().map(|s| s.name).find(|n| n != crate::pipewire::SINK_NAME && !n.starts_with("masterchain_"))
+        })
     }
 
     /// The mixes' inputs: a sink of MasterChain's own per application they take (made or
@@ -416,6 +466,19 @@ impl Service {
         if made {
             self.apply_rules();
         }
+    }
+
+    /// The capture device's input channels (port names without the client).
+    fn capture_channels(&mut self) -> Vec<String> {
+        if self.capture_cache.0.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
+            return self.capture_cache.1.clone();
+        }
+        let captures = Engine::capture_devices().into_iter().filter(|d| !d.name.starts_with("MasterChain")).collect::<Vec<_>>();
+        let default = crate::pipewire::default_source().and_then(|s| crate::pipewire::sink_description(&s).or(Some(s)));
+        let device = captures.iter().find(|d| default.as_deref().is_some_and(|n| d.name == n || d.name.contains(n) || n.contains(&d.name))).or(captures.first());
+        let channels: Vec<String> = device.map(|d| d.ports.iter().map(|p| p.rsplit(':').next().unwrap_or(p).to_string()).collect()).unwrap_or_default();
+        self.capture_cache = (Some(Instant::now()), channels.clone());
+        channels
     }
 
     /// The capture device's name (where the mixes' inputs come from).
@@ -689,6 +752,8 @@ impl Service {
         self.output_defaults = settings.output_defaults;
         self.rules = settings.rules;
         self.remote = settings.remote;
+        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
+        crate::rules::migrate(&mut self.rules, &mixes);
     }
 
     /// A remote control problem, shown in the windows.
@@ -733,6 +798,7 @@ impl Service {
                 })
                 .collect(),
             capture_device: self.capture_device(),
+            capture_channels: self.capture_channels(),
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,

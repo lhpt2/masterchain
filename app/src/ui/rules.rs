@@ -19,18 +19,55 @@ impl App {
         }
     }
 
+    /// "Defaults for new …": the mixes applications without a rule arrive in.
+    fn new_app_defaults(&mut self, ui: &mut egui::Ui) {
+        let chosen = self.model.new_app_mix_ids();
+        let names: Vec<String> = self.model.mixes.iter().enumerate().filter(|(_, m)| chosen.contains(&m.id)).map(|(i, _)| self.model.mix_name(i)).collect();
+        let mut set = None;
+        ui.add_space(6.0);
+        theme::panel(ui, &self.snapshot.appearance.clone(), |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(format!("{}  Defaults for new …", look::icon::STACK)).strong());
+            ui.horizontal(|ui| {
+                ui.add_sized([160.0, 18.0], egui::Label::new("New applications"));
+                ui.menu_button(format!("Into {}", names.join(", ")), |ui| {
+                    for (m, mix) in self.model.mixes.iter().enumerate() {
+                        let mut on = chosen.contains(&mix.id);
+                        let last = on && chosen.len() == 1;
+                        if ui.add_enabled(!last, egui::Checkbox::new(&mut on, self.model.mix_name(m))).changed() {
+                            set = Some((mix.id, on));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("The mixes applications that start playing without a rule arrive in (one strip in each) – several can be chosen");
+            });
+        });
+        if let Some((id, on)) = set {
+            let mut ids = chosen;
+            if on {
+                ids.push(id);
+            } else {
+                ids.retain(|x| *x != id);
+            }
+            self.model.new_app_mixes = self.model.mixes.iter().map(|m| m.id).filter(|x| ids.contains(x)).collect();
+            self.edited = true;
+            self.send_edits_now(true);
+        }
+    }
+
     pub(super) fn rules_view(&mut self, ui: &mut egui::Ui) {
         use crate::rules::{rule_for, Rule, PROPERTIES};
         ui.heading("Rules");
-        ui.weak("Applications a rule matches play only on its output (through that output's chain); the first enabled rule that matches decides. All others play in the main mix.");
+        ui.weak("What MasterChain does with an application on its own: leave it out of MasterChain (it plays as without it), or put it into a mix as soon as it plays. A rule acts once each time the application starts, so taking it out of the mix by hand sticks. The first enabled rule that matches decides; applications without a rule arrive in the mixes chosen below.");
+        self.new_app_defaults(ui);
         ui.add_space(6.0);
         let mut rules = self.rules_edit.clone().unwrap_or_else(|| self.snapshot.rules.clone());
-        let pairs = self.model.pair_count();
         let mut send = false;
         let mut edited = false;
         let (mut remove, mut swap) = (None, None);
         egui::Grid::new("rules").num_columns(6).striped(true).spacing([10.0, 6.0]).show(ui, |ui| {
-            for title in ["On", "Property", "Pattern (regular expression)", "Output", "", ""] {
+            for title in ["On", "Property", "Pattern (regular expression)", "Does", "", ""] {
                 ui.weak(title);
             }
             ui.end_row();
@@ -59,10 +96,24 @@ impl App {
                 let response = if valid { response } else { response.on_hover_text(rule.regex().err().unwrap_or_default()) };
                 edited |= response.changed();
                 send |= response.lost_focus();
-                egui::ComboBox::from_id_salt(("rule-output", i)).width(200.0).selected_text(self.output_name(rule.output)).show_ui(ui, |ui| {
-                    for pair in 0..pairs {
-                        if ui.selectable_label(rule.output == pair, self.output_name(pair)).clicked() {
-                            rule.output = pair;
+                let shown = if rule.leave_out {
+                    "Leave out of MasterChain".to_string()
+                } else {
+                    match rule.mix.and_then(|id| self.model.mixes.iter().position(|m| m.id == id)) {
+                        Some(m) => format!("Into “{}”", self.model.mix_name(m)),
+                        None => "– mix deleted –".to_string(),
+                    }
+                };
+                egui::ComboBox::from_id_salt(("rule-target", i)).width(200.0).selected_text(shown).show_ui(ui, |ui| {
+                    if ui.selectable_label(rule.leave_out, "Leave out of MasterChain").clicked() {
+                        rule.leave_out = true;
+                        send = true;
+                    }
+                    ui.separator();
+                    for (m, mix) in self.model.mixes.iter().enumerate() {
+                        if ui.selectable_label(!rule.leave_out && rule.mix == Some(mix.id), format!("Into “{}”", self.model.mix_name(m))).clicked() {
+                            rule.leave_out = false;
+                            rule.mix = Some(mix.id);
                             send = true;
                         }
                     }
@@ -90,7 +141,7 @@ impl App {
             send = true;
         }
         if ui.button("＋ Add rule").clicked() {
-            rules.push(Rule { output: if pairs > 1 { 1 } else { 0 }, ..Default::default() });
+            rules.push(Rule { mix: self.model.mixes.first().map(|m| m.id), ..Default::default() });
             edited = true;
         }
         if send {
@@ -129,17 +180,32 @@ impl App {
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.menu_button("Make rule ▸", |ui| {
-                                for pair in 0..pairs {
-                                    if ui.button(self.output_name(pair)).clicked() {
-                                        new_rule = Some(rule_for(p, pair));
+                                if ui.button("Leave out of MasterChain").clicked() {
+                                    new_rule = Some(Rule { leave_out: true, ..rule_for(p, 0) });
+                                    ui.close();
+                                }
+                                ui.separator();
+                                for (m, mix) in self.model.mixes.iter().enumerate() {
+                                    if ui.button(format!("Into “{}”", self.model.mix_name(m))).clicked() {
+                                        new_rule = Some(Rule { mix: Some(mix.id), ..rule_for(p, 0) });
                                         ui.close();
                                     }
                                 }
                             });
-                            match stream.output {
-                                Some(pair) => ui.label(format!("→ {}", self.output_name(pair))),
-                                None => ui.weak("→ main mix"),
-                            };
+                            let app = crate::pipewire::app_id(p).unwrap_or_default();
+                            let mixes: Vec<String> = self
+                                .model
+                                .mixes
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, m)| m.sources.iter().any(|s| matches!(&s.kind, masterchain_core::mixer::SourceKind::App { bundle_id, .. } if *bundle_id == app)))
+                                .map(|(i, _)| self.model.mix_name(i))
+                                .collect();
+                            if mixes.is_empty() {
+                                ui.weak("→ Everything else");
+                            } else {
+                                ui.label(format!("→ {}", mixes.join(", ")));
+                            }
                         });
                     });
                     egui::CollapsingHeader::new("Properties").id_salt(("stream", stream.id)).show(ui, |ui| {

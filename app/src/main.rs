@@ -54,7 +54,7 @@ fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), 
         View::Chain(_) => [960.0, 640.0],
         View::Browser => [860.0, 520.0],
         View::Rules => [820.0, 560.0],
-        View::Mixer => [900.0, 560.0],
+        View::Mixer => [1000.0, 720.0],
         View::MixChain(_) => [960.0, 640.0],
     };
     let options = eframe::NativeOptions {

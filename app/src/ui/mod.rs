@@ -61,7 +61,7 @@ pub enum View {
     Rules,
     /// The input mixer.
     Mixer,
-    /// A mix's FX window (by its index in the mixer).
+    /// The FX window of a mix's or a source's chain (index into `App::chain_keys`).
     MixChain(usize),
 }
 
@@ -130,8 +130,13 @@ pub struct App {
     /// A window to bring to the front.
     focus: Option<View>,
     browser: Browser,
-    /// The mix whose chain is lent out while its FX window is drawn.
+    /// The chain (index into `chain_keys`) lent out while its FX window is drawn.
     lent_mix: Option<usize>,
+    /// Chain keys of mixes and sources that FX windows were opened for.
+    chain_keys: Vec<String>,
+    /// The mixer window: its tab, folded mixes, outputs shown, the strip last touched (chain key
+    /// or "pair:n"), levels of mixes and sources.
+    mixer: mixer::MixerUi,
     preset_edit: String,
     rename_edit: String,
     folders: crate::model::Folders,
@@ -272,6 +277,8 @@ impl App {
             focus: None,
             browser: Browser::default(),
             lent_mix: None,
+            chain_keys: Vec::new(),
+            mixer: Default::default(),
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
@@ -385,7 +392,7 @@ impl App {
             View::Browser => "Add effect – MasterChain".into(),
             View::Rules => "Rules – MasterChain".into(),
             View::Mixer => "Mixer – MasterChain".into(),
-            View::MixChain(m) => format!("FX {} – MasterChain", self.model.mixes.get(m).map_or("", |x| x.name.as_str())),
+            View::MixChain(k) => format!("FX {} – MasterChain", self.chain_title(k)),
         }
     }
 
@@ -395,7 +402,7 @@ impl App {
             View::Main => true,
             View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
             View::Browser | View::Rules | View::Mixer => true,
-            View::MixChain(m) => m < self.model.mixes.len(),
+            View::MixChain(k) => self.chain_keys.get(k).is_some_and(|key| self.chain_owner(key).is_some()),
         }
     }
 
@@ -409,10 +416,10 @@ impl App {
             View::Browser => self.browser_view(ui),
             View::Rules => self.rules_view(ui),
             View::Mixer => self.mixer_view(ui),
-            View::MixChain(m) => {
-                let key = self.model.mixes[m].chain_key();
+            View::MixChain(k) => {
+                let key = self.chain_keys[k].clone();
                 let index = self.model.lend_mix_chain(&key);
-                self.lent_mix = Some(m);
+                self.lent_mix = Some(k);
                 self.chain_view(ui, index);
                 self.lent_mix = None;
                 self.model.return_mix_chain();
@@ -656,7 +663,7 @@ impl eframe::App for App {
                 View::Chain(_) => [960.0, 640.0],
                 View::Browser => [860.0, 520.0],
                 View::Rules => [820.0, 560.0],
-                View::Mixer => [900.0, 560.0],
+                View::Mixer => [1000.0, 720.0],
                 View::MixChain(_) => [960.0, 640.0],
             });
             if self.focus == Some(view) {

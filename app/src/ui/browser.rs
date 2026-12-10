@@ -5,7 +5,7 @@ use super::*;
 impl App {
     pub(super) fn open_browser(&mut self, pair: usize) {
         self.browser.target = pair;
-        self.browser.mix = self.lent_mix.filter(|_| pair + 1 == self.model.chains.len()).map(|m| self.model.mixes[m].chain_key());
+        self.browser.mix = self.lent_mix.filter(|_| pair + 1 == self.model.chains.len()).map(|k| self.chain_keys[k].clone());
         self.browser.replace = None;
         self.open(View::Browser);
     }
@@ -77,7 +77,6 @@ impl App {
 
     /// Adds the effect to the end of a mix's chain.
     fn browser_use_mix(&mut self, item: &BrowserEntry, key: &str) {
-        let Some(m) = self.model.mixes.iter().position(|x| x.chain_key() == *key) else { return };
         match item.kind.as_str() {
             "eq" => {
                 let index = self.model.lend_mix_chain(key);
@@ -102,7 +101,7 @@ impl App {
                 }
             }
         }
-        self.open(View::MixChain(m));
+        self.open_key_chain(key);
     }
 
     /// Adds the effect (or loads the chain) to the end of the pair's chain; `open`: shows it.

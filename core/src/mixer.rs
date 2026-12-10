@@ -420,6 +420,81 @@ pub fn process_belongs_to(process: &str, app: &str) -> bool {
     process == app || process.starts_with(&format!("{app}."))
 }
 
+/// Where a mix's sides go in another mix (`route_bit`; none set: straight).
+pub fn routes_into(mix: &InputMix, target: Uuid) -> i64 {
+    if !mix.into_mixes.contains(&target) {
+        return 0;
+    }
+    mix.into_routes.get(&target.to_string().to_uppercase()).or_else(|| mix.into_routes.get(&target.to_string())).copied().filter(|b| *b != 0).unwrap_or(route_bit::STRAIGHT)
+}
+
+/// Sets where a mix's sides go in another mix (0: not into it).
+pub fn set_routes_into(mix: &mut InputMix, target: Uuid, bits: i64) {
+    let key = target.to_string().to_uppercase();
+    mix.into_routes.remove(&target.to_string());
+    if bits == 0 {
+        mix.into_mixes.retain(|m| *m != target);
+        mix.into_routes.remove(&key);
+        return;
+    }
+    if !mix.into_mixes.contains(&target) {
+        mix.into_mixes.push(target);
+    }
+    if bits == route_bit::STRAIGHT {
+        mix.into_routes.remove(&key);
+    } else {
+        mix.into_routes.insert(key, bits);
+    }
+}
+
+/// Whether `from` playing into `to` would make a circle (`to` plays into `from`, directly or
+/// through others).
+pub fn would_loop(mixes: &[InputMix], from: Uuid, to: Uuid) -> bool {
+    if from == to {
+        return true;
+    }
+    let mut stack = vec![to];
+    let mut seen = BTreeSet::new();
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(mix) = mixes.iter().find(|m| m.id == id) else { continue };
+        for next in &mix.into_mixes {
+            if *next == from {
+                return true;
+            }
+            stack.push(*next);
+        }
+    }
+    false
+}
+
+/// The mixes' indices in an order where each comes after the ones playing into it.
+pub fn nesting_order(mixes: &[InputMix]) -> Vec<usize> {
+    let mut order = Vec::new();
+    let mut placed = vec![false; mixes.len()];
+    fn visit(i: usize, mixes: &[InputMix], placed: &mut Vec<bool>, order: &mut Vec<usize>, depth: usize) {
+        if placed[i] || depth > mixes.len() {
+            return;
+        }
+        // The mixes playing into it first.
+        for (j, other) in mixes.iter().enumerate() {
+            if other.into_mixes.contains(&mixes[i].id) {
+                visit(j, mixes, placed, order, depth + 1);
+            }
+        }
+        if !placed[i] {
+            placed[i] = true;
+            order.push(i);
+        }
+    }
+    for i in 0..mixes.len() {
+        visit(i, mixes, &mut placed, &mut order, 0);
+    }
+    order
+}
+
 /// Mixes as saved: no more than the engine runs.
 pub fn limited(mut mixes: Vec<InputMix>) -> Vec<InputMix> {
     mixes.truncate(MAX_MIXES);

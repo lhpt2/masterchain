@@ -81,7 +81,11 @@ pub struct Config {
     pub chains: Vec<Vec<Effect>>,
     /// The input mixer: its sources, its mixes.
     pub sources: Vec<shared::MixInput>,
+    /// Per source: its input gain (linear, negative: polarity inverted).
+    pub source_gains: Vec<f32>,
     pub mixes: Vec<MixConfig>,
+    /// The mixes in an order where each comes after the ones playing into it.
+    pub mix_order: Vec<u8>,
 }
 
 /// An input mix as the engine runs it.
@@ -93,11 +97,13 @@ pub struct MixConfig {
     /// Left→left, left→right, right→left, right→right, a bit per pair each.
     pub routes: [u64; 4],
     pub balance: (f32, f32),
+    /// The mixes it plays into: 4 route bits per mix.
+    pub into: u64,
 }
 
 impl Config {
     pub fn new(routes: Vec<ChannelSource>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
-        Self { routes, gains, chains, sources: Vec::new(), mixes: Vec::new() }
+        Self { routes, gains, chains, sources: Vec::new(), source_gains: Vec::new(), mixes: Vec::new(), mix_order: Vec::new() }
     }
 
     /// Routing and volume to the engine (live), the chains through its queue.
@@ -107,16 +113,22 @@ impl Config {
         let channel_gains: Vec<f32> = (0..params.channels()).map(|c| self.gains.get(c / 2).copied().unwrap_or(0.0)).collect();
         params.set_gains(&channel_gains);
         params.set_sources(&self.sources);
+        params.set_source_gains(&self.source_gains);
+        // As on the Mac: the main capture's own sum plays nowhere; the mixes play it
+        // ("Everything else", a source).
+        params.set_main_gain(0.0);
         for m in 0..shared::MAX_MIXES {
             match self.mixes.get(m) {
                 Some(mix) => {
                     params.set_mix(m, true, mix.gain, mix.outputs, &mix.sources);
                     params.set_mix_routes(m, mix.routes[0], mix.routes[1], mix.routes[2], mix.routes[3]);
                     params.set_mix_balance(m, mix.balance.0, mix.balance.1);
+                    params.set_mix_into(m, mix.into);
                 }
                 None => params.set_mix(m, false, 0.0, 0, &[]),
             }
         }
+        params.set_mix_order(&self.mix_order);
         let chains = shared::Chains(self.chains.into_iter().map(|chain| chain.into_iter().map(Effect::shared).collect()).collect());
         let _ = handle.set_chains(chains);
     }
@@ -129,6 +141,16 @@ impl Meters {
     /// Peaks since the last call, resetting them.
     pub fn take(&self) -> Vec<f32> {
         self.0.take_meters()
+    }
+
+    /// A mix's peaks (left, right) since the last call.
+    pub fn take_mix(&self, mix: usize) -> (f32, f32) {
+        self.0.take_mix_meters(mix)
+    }
+
+    /// A mix source's peaks (after its chain) since the last call.
+    pub fn take_source(&self, source: usize) -> (f32, f32) {
+        self.0.take_source_meters(source)
     }
 }
 

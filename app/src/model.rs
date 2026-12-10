@@ -111,6 +111,15 @@ pub struct State {
     pub mixes: Vec<InputMix>,
     #[serde(default)]
     pub mix_chains: BTreeMap<String, Vec<EffectSlot>>,
+    /// The mixes applications without a rule arrive in when they start playing.
+    #[serde(default)]
+    pub new_app_mixes: Vec<Uuid>,
+    /// Input gain of mix sources (by chain key), in dB, before their chains.
+    #[serde(default)]
+    pub input_gains: BTreeMap<String, f64>,
+    /// Mix sources (by chain key) with their polarity inverted.
+    #[serde(default)]
+    pub inverted: std::collections::BTreeSet<String>,
 }
 
 /// Pair from a label ("3/4", "5") or a 1-based pair number.
@@ -135,6 +144,9 @@ pub struct Model {
     /// The input mixer (as the Mac's): mixes, and the chains of mixes by chain key.
     pub mixes: Vec<InputMix>,
     pub mix_chains: BTreeMap<String, Vec<EffectSlot>>,
+    pub new_app_mixes: Vec<Uuid>,
+    pub input_gains: BTreeMap<String, f64>,
+    pub inverted: std::collections::BTreeSet<String>,
     /// A mix's chain lent out as the chain after the pairs' (to edit it like a pair's): its key.
     pub lent: Option<String>,
     /// The rest of the last scene (macOS display settings, colors, …), written back as is.
@@ -154,6 +166,9 @@ impl Model {
             profiles: HashMap::new(),
             mixes: Vec::new(),
             mix_chains: BTreeMap::new(),
+            new_app_mixes: Vec::new(),
+            input_gains: BTreeMap::new(),
+            inverted: Default::default(),
             lent: None,
             rest: None,
         };
@@ -186,6 +201,55 @@ impl Model {
         self.volumes.resize(pairs, PairVolume::default());
         self.chains.resize(pairs, Vec::new());
         self.chain_bypassed.resize(pairs, false);
+        self.ensure_everything_else();
+    }
+
+    /// As on the Mac: there is always a mix (the first one plays on all outputs), and
+    /// "Everything else" plays in one at least.
+    pub fn ensure_everything_else(&mut self) {
+        use masterchain_core::mixer::{MixSource, SourceKind};
+        if self.lent.is_some() {
+            return;
+        }
+        if self.mixes.is_empty() {
+            let mut mix = InputMix::new("");
+            mix.output_pairs = (0..self.outputs.len() as i64).collect();
+            self.mixes.push(mix);
+        }
+        if !self.mixes.iter().any(|m| m.sources.iter().any(|s| matches!(s.kind, SourceKind::Others {}))) {
+            self.mixes[0].sources.insert(0, MixSource::new(SourceKind::Others {}));
+        }
+        let pairs = self.outputs.len() as i64;
+        for mix in &mut self.mixes {
+            mix.output_pairs.retain(|&p| p < pairs);
+        }
+    }
+
+    /// The mixes new applications arrive in: the chosen ones still there, else the first mix.
+    pub fn new_app_mix_ids(&self) -> Vec<Uuid> {
+        let valid: Vec<Uuid> = self.mixes.iter().map(|m| m.id).filter(|id| self.new_app_mixes.contains(id)).collect();
+        if valid.is_empty() { self.mixes.first().map(|m| vec![m.id]).unwrap_or_default() } else { valid }
+    }
+
+    /// The mixes "Everything else" plays in.
+    pub fn everything_else_mixes(&self) -> Vec<Uuid> {
+        use masterchain_core::mixer::SourceKind;
+        self.mixes.iter().filter(|m| m.sources.iter().any(|s| matches!(s.kind, SourceKind::Others {}))).map(|m| m.id).collect()
+    }
+
+    /// A mix's name: its own, or "Mix n" by its place.
+    pub fn mix_name(&self, index: usize) -> String {
+        match self.mixes.get(index).map(|m| m.name.trim()) {
+            Some(name) if !name.is_empty() => name.to_string(),
+            _ => format!("Mix {}", index + 1),
+        }
+    }
+
+    /// A source's input gain (linear; negative: polarity inverted).
+    pub fn source_input_gain(&self, key: &str) -> f32 {
+        let db = self.input_gains.get(key).copied().unwrap_or(0.0);
+        let gain = 10f64.powf(db / 20.0) as f32;
+        if self.inverted.contains(key) { -gain } else { gain }
     }
 
     /// Adds a pair playing to `target`; its index.
@@ -369,6 +433,12 @@ impl Model {
                     sources: mix_sources,
                     routes: [route_bit::LEFT_TO_LEFT, route_bit::LEFT_TO_RIGHT, route_bit::RIGHT_TO_LEFT, route_bit::RIGHT_TO_RIGHT].map(|b| m.route_mask(b)),
                     balance: balance_gains(m.pan),
+                    into: m.into_mixes.iter().fold(0u64, |mask, target| {
+                        match self.mixes.iter().position(|x| x.id == *target).filter(|&t| t < shared::MAX_MIXES) {
+                            Some(t) => mask | ((masterchain_core::mixer::routes_into(m, *target) as u64 & 0xF) << (4 * t)),
+                            None => mask,
+                        }
+                    }),
                 }
             })
             .collect();
@@ -384,8 +454,24 @@ impl Model {
             }
             chains[at] = effects;
         }
+        // The sources' chains (each runs once, before the mixes).
+        for (k, source) in sources.iter().enumerate() {
+            let slots = self.mix_chains.get(&source.chain_key).map(Vec::as_slice).unwrap_or(&[]);
+            let effects = self.engine_effects(slots, sample_rate, plugins);
+            if effects.is_empty() {
+                continue;
+            }
+            let at = shared::SOURCE_CHAIN_BASE + k;
+            while chains.len() <= at {
+                chains.push(Vec::new());
+            }
+            chains[at] = effects;
+        }
+        let source_gains = sources.iter().map(|s| self.source_input_gain(&s.chain_key)).collect();
         let mut config = Config::new(self.routes.clone(), gains, chains);
+        config.source_gains = source_gains;
         config.sources = inputs;
+        config.mix_order = masterchain_core::mixer::nesting_order(&self.mixes).into_iter().map(|i| i as u8).collect();
         config.mixes = mixes;
         config
     }
@@ -427,6 +513,9 @@ impl Model {
             profiles: self.profiles.values().cloned().collect(),
             mixes: self.mixes.clone(),
             mix_chains: self.mix_chains.clone(),
+            new_app_mixes: self.new_app_mixes.clone(),
+            input_gains: self.input_gains.clone(),
+            inverted: self.inverted.clone(),
         }
     }
 
@@ -441,6 +530,9 @@ impl Model {
             profiles: self.profiles.clone(),
             mixes: self.mixes.clone(),
             mix_chains: self.mix_chains.clone(),
+            new_app_mixes: self.new_app_mixes.clone(),
+            input_gains: self.input_gains.clone(),
+            inverted: self.inverted.clone(),
             lent: self.lent.clone(),
             rest: None,
         }
@@ -458,6 +550,9 @@ impl Model {
         self.profiles = state.profiles.into_iter().map(|p| (p.id, p)).collect();
         self.mixes = masterchain_core::mixer::limited(state.mixes);
         self.mix_chains = state.mix_chains;
+        self.new_app_mixes = state.new_app_mixes;
+        self.input_gains = state.input_gains;
+        self.inverted = state.inverted;
         self.fit();
     }
 
@@ -511,11 +606,16 @@ impl Model {
             .map(|(key, slots)| reaper::SourceChain { key: key.clone(), chain: ChainPreset::capture(key, slots, &self.profiles), bypassed: false, auto_gain: false })
             .collect();
         #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
         struct Ours<'a> {
             mixes: &'a [InputMix],
             chains: Vec<reaper::SourceChain>,
+            input_gains: &'a BTreeMap<String, f64>,
+            #[serde(rename = "newAppMixIDs")]
+            new_app_mix_ids: &'a [Uuid],
         }
-        let mine = json::from_str::<json::Opaque>(&json::to_string(&Ours { mixes: &self.mixes, chains }).unwrap_or_default()).unwrap_or_default();
+        let ours = Ours { mixes: &self.mixes, chains, input_gains: &self.input_gains, new_app_mix_ids: &self.new_app_mixes };
+        let mine = json::from_str::<json::Opaque>(&json::to_string(&ours).unwrap_or_default()).unwrap_or_default();
         match (kept, mine) {
             (Some(json::Opaque::Object(mut theirs)), json::Opaque::Object(mine)) => {
                 for (key, value) in mine {
@@ -562,6 +662,16 @@ impl Model {
         self.mix_chains.clear();
         if let Some(mixer) = scene.mixer.as_ref().and_then(|m| m.decode::<reaper::Mixer>().ok()) {
             self.mixes = masterchain_core::mixer::limited(mixer.mixes);
+            self.input_gains = mixer.input_gains;
+            #[derive(serde::Deserialize, Default)]
+            #[serde(rename_all = "camelCase", default)]
+            struct Extra {
+                #[serde(rename = "newAppMixIDs")]
+                new_app_mix_ids: Vec<Uuid>,
+            }
+            if let Some(extra) = scene.mixer.as_ref().and_then(|m| m.decode::<Extra>().ok()) {
+                self.new_app_mixes = extra.new_app_mix_ids;
+            }
             for chain in mixer.chains {
                 let (slots, profiles) = chain.chain.instantiate();
                 self.profiles.extend(profiles.into_iter().map(|p| (p.id, p)));

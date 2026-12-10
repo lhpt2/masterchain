@@ -16,6 +16,14 @@ impl App {
         let appearance = self.snapshot.appearance;
         egui::CentralPanel::default().show(ui, |ui| {
             theme::backdrop(ui, &appearance);
+            self.chain_body(ui, pair, selected);
+        });
+    }
+
+    /// The effects window's content: heading, fader, chain, the selected effect.
+    pub(super) fn chain_body(&mut self, ui: &mut egui::Ui, pair: usize, selected: Option<Uuid>) {
+        let appearance = self.snapshot.appearance;
+        {
             theme::panel(ui, &appearance, |ui| {
                 ui.set_width(ui.available_width());
                 self.chain_heading(ui, pair);
@@ -39,19 +47,34 @@ impl App {
                     ui.vertical(|ui| self.effect_detail(ui, pair, selected));
                 });
             });
-        });
+        }
+    }
+
+    /// The selected effect of a chain (kept valid: the chosen one, else the first).
+    pub(super) fn chain_selection(&mut self, pair: usize) -> Option<Uuid> {
+        let chain = &self.model.chains[pair];
+        let selected = self.selected.get(&pair).copied().filter(|id| chain.iter().any(|s| s.id == *id)).or(chain.first().map(|s| s.id));
+        match selected {
+            Some(id) => self.selected.insert(pair, id),
+            None => self.selected.remove(&pair),
+        };
+        selected
     }
 
     /// Whose chain it is, and the outputs to switch to.
     fn chain_heading(&mut self, ui: &mut egui::Ui, pair: usize) {
-        if let Some(m) = self.lent_mix {
-            let name = self.model.mixes[m].name.clone();
+        if let Some(k) = self.lent_mix {
+            let name = self.chain_title(k);
+            let what = match self.chain_owner(&self.chain_keys[k]) {
+                Some(mixer::Owner::Mix(_)) => "Effect chain of a mix · after its sources are summed",
+                _ => "Effect chain of a source · before its mixes (shared by them)",
+            };
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 ui.label(egui::RichText::new(look::icon::FADERS).size(26.0).color(widgets::secondary(ui)));
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(egui::RichText::new("Effect chain of a mix · after its sources are summed").small().color(widgets::secondary(ui)));
+                    ui.label(egui::RichText::new(what).small().color(widgets::secondary(ui)));
                     ui.label(egui::RichText::new(&name).size(18.0).strong());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -94,7 +117,18 @@ impl App {
     /// its level.
     fn owner_fader(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
         let accent = widgets::accent(ui);
-        if let Some(m) = self.lent_mix {
+        if let Some(owner) = self.lent_mix.and_then(|k| self.chain_owner(&self.chain_keys[k])) {
+            let mixer::Owner::Mix(m) = owner else {
+                // A source: its input gain (before the chain).
+                let key = self.chain_keys[self.lent_mix.unwrap_or(0)].clone();
+                let mut db = self.model.input_gains.get(&key).copied().unwrap_or(0.0) as f32;
+                if widgets::fader(ui, &mut db, -24.0, 24.0, accent, height.max(100.0), "Input gain of the source, before its chain.").changed() {
+                    self.model.input_gains.insert(key, db as f64);
+                    self.edited = true;
+                }
+                ui.label(egui::RichText::new(format!("{db:+.1} dB")).small().monospace().color(widgets::secondary(ui)));
+                return;
+            };
             let mix = &mut self.model.mixes[m];
             let icon = egui::RichText::new(if mix.muted { look::icon::SPEAKER_OFF } else { look::icon::SPEAKER });
             let icon = if mix.muted { icon.color(egui::Color32::from_rgb(255, 69, 58)) } else { icon };

@@ -5,6 +5,7 @@
 
 mod main_view;
 mod rules;
+mod mixer;
 mod browser;
 mod presets;
 mod lv2;
@@ -58,6 +59,10 @@ pub enum View {
     Browser,
     /// Rules: which applications play on which output.
     Rules,
+    /// The input mixer.
+    Mixer,
+    /// A mix's FX window (by its index in the mixer).
+    MixChain(usize),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -81,6 +86,8 @@ struct Browser {
     selected: Option<(String, String)>,
     /// The pair effects are added to.
     target: usize,
+    /// …or the mix (chain key) they are added to.
+    mix: Option<String>,
     /// Replacing this effect (pair, slot) instead of adding one.
     replace: Option<(usize, Uuid)>,
 }
@@ -123,6 +130,8 @@ pub struct App {
     /// A window to bring to the front.
     focus: Option<View>,
     browser: Browser,
+    /// The mix whose chain is lent out while its FX window is drawn.
+    lent_mix: Option<usize>,
     preset_edit: String,
     rename_edit: String,
     folders: crate::model::Folders,
@@ -262,6 +271,7 @@ impl App {
             selected: HashMap::new(),
             focus: None,
             browser: Browser::default(),
+            lent_mix: None,
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
@@ -360,6 +370,10 @@ impl App {
     /// Shows an effect: selected in its pair's FX window, which opens (or comes to the front).
     fn open_effect(&mut self, pair: usize, id: Uuid) {
         self.selected.insert(pair, id);
+        if let Some(m) = self.lent_mix.filter(|_| pair + 1 == self.model.chains.len()) {
+            self.open(View::MixChain(m));
+            return;
+        }
         self.open(View::Chain(pair));
     }
 
@@ -370,6 +384,8 @@ impl App {
             View::Chain(pair) => format!("FX {} – MasterChain", self.model.pair_label(pair)),
             View::Browser => "Add effect – MasterChain".into(),
             View::Rules => "Rules – MasterChain".into(),
+            View::Mixer => "Mixer – MasterChain".into(),
+            View::MixChain(m) => format!("FX {} – MasterChain", self.model.mixes.get(m).map_or("", |x| x.name.as_str())),
         }
     }
 
@@ -378,7 +394,8 @@ impl App {
         match view {
             View::Main => true,
             View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
-            View::Browser | View::Rules => true,
+            View::Browser | View::Rules | View::Mixer => true,
+            View::MixChain(m) => m < self.model.mixes.len(),
         }
     }
 
@@ -391,12 +408,21 @@ impl App {
             View::Chain(pair) => self.chain_view(ui, pair),
             View::Browser => self.browser_view(ui),
             View::Rules => self.rules_view(ui),
+            View::Mixer => self.mixer_view(ui),
+            View::MixChain(m) => {
+                let key = self.model.mixes[m].chain_key();
+                let index = self.model.lend_mix_chain(&key);
+                self.lent_mix = Some(m);
+                self.chain_view(ui, index);
+                self.lent_mix = None;
+                self.model.return_mix_chain();
+            }
         }
     }
 
     /// Views that lay out their own panels (the others go into a central panel).
     fn has_panels(view: View) -> bool {
-        matches!(view, View::Main | View::Chain(_) | View::Browser)
+        matches!(view, View::Main | View::Chain(_) | View::MixChain(_) | View::Browser)
     }
 }
 
@@ -630,6 +656,8 @@ impl eframe::App for App {
                 View::Chain(_) => [960.0, 640.0],
                 View::Browser => [860.0, 520.0],
                 View::Rules => [820.0, 560.0],
+                View::Mixer => [900.0, 560.0],
+                View::MixChain(_) => [960.0, 640.0],
             });
             if self.focus == Some(view) {
                 ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);

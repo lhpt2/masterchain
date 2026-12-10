@@ -7,6 +7,31 @@ impl Service {
         parse_pair(text, self.model.pair_count(), self.model.channels()).ok_or_else(|| format!("There is no output “{text}”."))
     }
 
+    /// Adds an effect (eq, clap:<id>, lv2:<uri>, a JSFX name or path) to the end of a chain.
+    fn add_effect(&mut self, pair: usize, what: &str) -> Result<Option<Uuid>, String> {
+        Ok(if what.eq_ignore_ascii_case("eq") {
+            self.model.add_eq(pair)
+        } else if let Some(id) = what.strip_prefix("clap:") {
+            let name = self.browser_entries().iter().find(|e| e.kind == "clap" && e.id == id).map(|e| e.name.clone());
+            let name = name.ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
+            self.model.add_clap(pair, id, &name)
+        } else if let Some(uri) = what.strip_prefix("lv2:") {
+            let name = self.browser_entries().iter().find(|e| e.kind == "lv2" && e.id == uri).map(|e| e.name.clone());
+            let name = name.ok_or_else(|| format!("The LV2 plugin {uri} isn't installed."))?;
+            self.model.add_lv2(pair, uri, &name)
+        } else {
+            let files = jsfx_files(&self.folders.jsfx);
+            let path = files
+                .iter()
+                .find(|(name, path)| name == what || path == what)
+                .or_else(|| files.iter().find(|(name, _)| name.rsplit('/').next() == Some(what)))
+                .map(|(_, path)| path.clone())
+                .or_else(|| Path::new(what).is_file().then(|| what.to_string()))
+                .ok_or_else(|| format!("There is no JSFX effect “{what}”."))?;
+            self.model.add_jsfx(pair, &path)
+        })
+    }
+
     /// Runs one command; the answer for "ok …" or the error message.
     pub(super) fn handle(&mut self, line: &str) -> Result<String, String> {
         let (command, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -314,42 +339,105 @@ impl Service {
                 Ok(String::new())
             }
             "add" => {
-                let (pair, what) = rest.split_once(' ').ok_or("add <output> eq | <JSFX name or path>")?;
-                let pair = self.pair(pair)?;
+                let (target, what) = rest.split_once(' ').ok_or("add <output> eq | <JSFX name or path>")?;
                 let what = what.trim();
-                let added = if what.eq_ignore_ascii_case("eq") {
-                    self.model.add_eq(pair)
-                } else if let Some(id) = what.strip_prefix("clap:") {
-                    let name = self.browser_entries().iter().find(|e| e.kind == "clap" && e.id == id).map(|e| e.name.clone());
-                    let name = name.ok_or_else(|| format!("The CLAP plugin {id} isn't installed."))?;
-                    self.model.add_clap(pair, id, &name)
-                } else if let Some(uri) = what.strip_prefix("lv2:") {
-                    let name = self.browser_entries().iter().find(|e| e.kind == "lv2" && e.id == uri).map(|e| e.name.clone());
-                    let name = name.ok_or_else(|| format!("The LV2 plugin {uri} isn't installed."))?;
-                    self.model.add_lv2(pair, uri, &name)
+                // A mix's chain ("mix:<ID>"): lent out as the chain after the pairs'.
+                let mix = if target.to_lowercase().starts_with("mix:") {
+                    Some(self.model.mixes.iter().find(|m| m.chain_key().eq_ignore_ascii_case(target)).map(|m| m.chain_key()).ok_or_else(|| format!("There is no mix “{target}”."))?)
                 } else {
-                    let files = jsfx_files(&self.folders.jsfx);
-                    let path = files
-                        .iter()
-                        .find(|(name, path)| name == what || path == what)
-                        .or_else(|| files.iter().find(|(name, _)| name.rsplit('/').next() == Some(what)))
-                        .map(|(_, path)| path.clone())
-                        .or_else(|| Path::new(what).is_file().then(|| what.to_string()))
-                        .ok_or_else(|| format!("There is no JSFX effect “{what}”."))?;
-                    self.model.add_jsfx(pair, &path)
+                    None
                 };
-                added.ok_or("The chain is full.")?;
+                let pair = match &mix {
+                    Some(key) => self.model.lend_mix_chain(key),
+                    None => self.pair(target)?,
+                };
+                let added = self.add_effect(pair, what);
+                if mix.is_some() {
+                    self.model.return_mix_chain();
+                }
+                let id = added?.ok_or("The chain is full.")?;
                 self.changed();
-                let id = self.model.chains[pair].last().map(|s| s.id);
-                match id.and_then(|id| self.plugin_errors.get(&id).cloned()) {
+                match self.plugin_errors.get(&id).cloned() {
                     Some(error) => {
-                        let last = self.model.chains[pair].len() - 1;
-                        self.model.remove_slot(pair, last);
+                        match &mix {
+                            Some(key) => {
+                                if let Some(chain) = self.model.mix_chains.get_mut(key) {
+                                    chain.retain(|s| s.id != id);
+                                }
+                            }
+                            None => {
+                                let last = self.model.chains[pair].len() - 1;
+                                self.model.remove_slot(pair, last);
+                            }
+                        }
                         self.changed();
                         Err(error)
                     }
                     None => Ok(String::new()),
                 }
+            }
+            "mix" => {
+                // mix add <name> | remove <n> | source <n> app <id> [<name>] | input <ch> | pair <first ch>
+                // | volume <n> <dB> | mute <n> on|off | output <n> <output>…  (n from 1)
+                use masterchain_core::mixer::{InputMix, MixSource, SourceKind};
+                let words: Vec<&str> = rest.split_whitespace().collect();
+                let usage = "mix add <name> | remove <n> | source <n> app <id> [<name>] | input <channel> | pair <first channel> | volume <n> <dB> | mute <n> on|off | output <n> <output>…";
+                let index = |w: Option<&&str>, count: usize| w.and_then(|w| w.parse::<usize>().ok()).filter(|&n| n >= 1 && n <= count).map(|n| n - 1).ok_or("No such mix.");
+                let count = self.model.mixes.len();
+                match words.first().copied() {
+                    Some("add") => {
+                        if count >= 16 {
+                            return Err("There are 16 mixes already.".into());
+                        }
+                        let name = if words.len() > 1 { words[1..].join(" ") } else { format!("Mix {}", count + 1) };
+                        let mut mix = InputMix::new(&name);
+                        mix.output_pairs = vec![0];
+                        self.model.mixes.push(mix);
+                    }
+                    Some("remove") => {
+                        let m = index(words.get(1), count)?;
+                        let mix = self.model.mixes.remove(m);
+                        self.model.mix_chains.remove(&mix.chain_key());
+                    }
+                    Some("source") => {
+                        let m = index(words.get(1), count)?;
+                        let number = |w: Option<&&str>| w.and_then(|w| w.parse::<i64>().ok()).filter(|&c| c >= 1).map(|c| c - 1).ok_or(usage);
+                        let kind = match words.get(2).copied() {
+                            Some("app") => {
+                                let id = words.get(3).ok_or(usage)?.to_string();
+                                let name = if words.len() > 4 { words[4..].join(" ") } else { id.clone() };
+                                SourceKind::App { bundle_id: id, name }
+                            }
+                            Some("input") => SourceKind::Input { channel: number(words.get(3))? },
+                            Some("pair") => SourceKind::InputPair { first_channel: number(words.get(3))? },
+                            _ => return Err(usage.into()),
+                        };
+                        let mix = &mut self.model.mixes[m];
+                        if mix.sources.len() >= 32 {
+                            return Err("The mix has 32 sources already.".into());
+                        }
+                        if !mix.sources.iter().any(|s| s.kind.key() == kind.key()) {
+                            mix.sources.push(MixSource::new(kind));
+                        }
+                    }
+                    Some("volume") => {
+                        let m = index(words.get(1), count)?;
+                        let db: f64 = words.get(2).and_then(|w| w.parse().ok()).ok_or(usage)?;
+                        self.model.mixes[m].volume_db = db.clamp(-60.0, 12.0);
+                    }
+                    Some("mute") => {
+                        let m = index(words.get(1), count)?;
+                        self.model.mixes[m].muted = words.get(2).is_none_or(|w| *w == "on");
+                    }
+                    Some("output") => {
+                        let m = index(words.get(1), count)?;
+                        let pairs = words[2..].iter().map(|w| self.pair(w).map(|p| p as i64)).collect::<Result<Vec<_>, _>>()?;
+                        self.model.mixes[m].output_pairs = pairs;
+                    }
+                    _ => return Err(usage.into()),
+                }
+                self.changed();
+                Ok(String::new())
             }
             "remove" => {
                 let (pair, n) = rest.split_once(' ').ok_or("remove <output> <n>")?;

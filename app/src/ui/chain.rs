@@ -44,6 +44,25 @@ impl App {
 
     /// Whose chain it is, and the outputs to switch to.
     fn chain_heading(&mut self, ui: &mut egui::Ui, pair: usize) {
+        if let Some(m) = self.lent_mix {
+            let name = self.model.mixes[m].name.clone();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                ui.label(egui::RichText::new(look::icon::FADERS).size(26.0).color(widgets::secondary(ui)));
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.label(egui::RichText::new("Effect chain of a mix · after its sources are summed").small().color(widgets::secondary(ui)));
+                    ui.label(egui::RichText::new(&name).size(18.0).strong());
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(format!("{}  Mixer", look::icon::FADERS)).clicked() {
+                        self.open(View::Mixer);
+                    }
+                });
+            });
+            let _ = pair;
+            return;
+        }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             ui.label(egui::RichText::new(look::icon::SPEAKER_HIFI).size(26.0).color(widgets::secondary(ui)));
@@ -75,6 +94,23 @@ impl App {
     /// its level.
     fn owner_fader(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
         let accent = widgets::accent(ui);
+        if let Some(m) = self.lent_mix {
+            let mix = &mut self.model.mixes[m];
+            let icon = egui::RichText::new(if mix.muted { look::icon::SPEAKER_OFF } else { look::icon::SPEAKER });
+            let icon = if mix.muted { icon.color(egui::Color32::from_rgb(255, 69, 58)) } else { icon };
+            if ui.add(egui::Button::new(icon).frame(false)).on_hover_text(if mix.muted { "Unmute" } else { "Mute" }).clicked() {
+                mix.muted = !mix.muted;
+                self.edited = true;
+            }
+            let mut db = mix.volume_db as f32;
+            if widgets::fader(ui, &mut db, -60.0, 12.0, accent, height.max(100.0), "Volume of the mix.").changed() {
+                mix.volume_db = db as f64;
+                self.edited = true;
+            }
+            ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small().monospace().color(widgets::secondary(ui)));
+            let _ = pair;
+            return;
+        }
         let levels = [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)];
         let volume = &mut self.model.volumes[pair];
         let icon = egui::RichText::new(if volume.muted { look::icon::SPEAKER_OFF } else { look::icon::SPEAKER });

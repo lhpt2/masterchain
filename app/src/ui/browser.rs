@@ -5,6 +5,7 @@ use super::*;
 impl App {
     pub(super) fn open_browser(&mut self, pair: usize) {
         self.browser.target = pair;
+        self.browser.mix = self.lent_mix.filter(|_| pair + 1 == self.model.chains.len()).map(|m| self.model.mixes[m].chain_key());
         self.browser.replace = None;
         self.open(View::Browser);
     }
@@ -43,6 +44,10 @@ impl App {
     /// Adds the effect (or loads the chain) to the target pair – or puts it in the place of
     /// the effect being replaced, with that one's gain staging and bypass.
     pub(super) fn browser_use(&mut self, item: &BrowserEntry) {
+        if let Some(key) = self.browser.mix.clone() {
+            self.browser_use_mix(item, &key);
+            return;
+        }
         let pair = self.browser.target;
         if pair >= self.model.chains.len() {
             return;
@@ -68,6 +73,36 @@ impl App {
         self.model.remove_slot(pair, old_index + 1);
         self.edited = true;
         self.open_effect(pair, id);
+    }
+
+    /// Adds the effect to the end of a mix's chain.
+    fn browser_use_mix(&mut self, item: &BrowserEntry, key: &str) {
+        let Some(m) = self.model.mixes.iter().position(|x| x.chain_key() == *key) else { return };
+        match item.kind.as_str() {
+            "eq" => {
+                let index = self.model.lend_mix_chain(key);
+                let id = self.model.add_eq(index);
+                self.model.return_mix_chain();
+                if let Some(id) = id {
+                    self.edited = true;
+                    self.selected.insert(self.model.chains.len(), id);
+                }
+            }
+            "chain" => self.error = Some("FX chains can only be loaded into an output's chain for now.".into()),
+            kind => {
+                let what = match kind {
+                    "lv2" => format!("lv2:{}", item.id),
+                    "clap" => format!("clap:{}", item.id),
+                    _ => item.id.clone(),
+                };
+                self.command(&format!("add {key} {what}"));
+                self.fetch();
+                if let Some(id) = self.model.mix_chains.get(key).and_then(|c| c.last()).map(|s| s.id) {
+                    self.selected.insert(self.model.chains.len(), id);
+                }
+            }
+        }
+        self.open(View::MixChain(m));
     }
 
     /// Adds the effect (or loads the chain) to the end of the pair's chain; `open`: shows it.

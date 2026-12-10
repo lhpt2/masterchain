@@ -139,6 +139,9 @@ impl App {
                     }
                 }
             });
+            if widgets::tool_button(ui, look::icon::FADERS, "Mixer", "Mixes of applications and inputs, played on outputs of your choice").clicked() {
+                self.open(View::Mixer);
+            }
             if widgets::tool_button(ui, look::icon::APP, "Rules", "Which applications play on which output").clicked() {
                 self.open(View::Rules);
             }

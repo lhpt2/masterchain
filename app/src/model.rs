@@ -135,6 +135,8 @@ pub struct Model {
     /// The input mixer (as the Mac's): mixes, and the chains of mixes by chain key.
     pub mixes: Vec<InputMix>,
     pub mix_chains: BTreeMap<String, Vec<EffectSlot>>,
+    /// A mix's chain lent out as the chain after the pairs' (to edit it like a pair's): its key.
+    pub lent: Option<String>,
     /// The rest of the last scene (macOS display settings, colors, …), written back as is.
     rest: Option<Scene>,
 }
@@ -152,6 +154,7 @@ impl Model {
             profiles: HashMap::new(),
             mixes: Vec::new(),
             mix_chains: BTreeMap::new(),
+            lent: None,
             rest: None,
         };
         model.fit();
@@ -387,7 +390,33 @@ impl Model {
         config
     }
 
+    /// Lends a mix's chain (by key) out as the chain after the pairs'; its index.
+    pub fn lend_mix_chain(&mut self, key: &str) -> usize {
+        self.return_mix_chain();
+        let chain = self.mix_chains.remove(key).unwrap_or_default();
+        self.chains.push(chain);
+        self.chain_bypassed.push(false);
+        self.lent = Some(key.to_string());
+        self.chains.len() - 1
+    }
+
+    /// Puts a lent mix chain back.
+    pub fn return_mix_chain(&mut self) {
+        if let Some(key) = self.lent.take() {
+            let chain = self.chains.pop().unwrap_or_default();
+            self.chain_bypassed.pop();
+            if !chain.is_empty() {
+                self.mix_chains.insert(key, chain);
+            }
+        }
+    }
+
     pub fn state(&self) -> State {
+        if self.lent.is_some() {
+            let mut model = self.clone_for_state();
+            model.return_mix_chain();
+            return model.state();
+        }
         State {
             scene_name: self.scene_name.clone(),
             outputs: self.outputs.clone(),
@@ -401,8 +430,25 @@ impl Model {
         }
     }
 
+    fn clone_for_state(&self) -> Model {
+        Model {
+            scene_name: self.scene_name.clone(),
+            outputs: self.outputs.clone(),
+            routes: self.routes.clone(),
+            volumes: self.volumes.clone(),
+            chains: self.chains.clone(),
+            chain_bypassed: self.chain_bypassed.clone(),
+            profiles: self.profiles.clone(),
+            mixes: self.mixes.clone(),
+            mix_chains: self.mix_chains.clone(),
+            lent: self.lent.clone(),
+            rest: None,
+        }
+    }
+
     /// Takes over an edited setup.
     pub fn apply_state(&mut self, state: State) {
+        self.lent = None;
         self.scene_name = state.scene_name;
         self.outputs = state.outputs;
         self.routes = routing::decode_routes(Some(&state.routes), 2 * self.outputs.len().max(1));

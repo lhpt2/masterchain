@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer window (toolbar "Mixer", `masterchain mixer`): one group per mix with source strips (pan, mute, solo, fader), "Add source" (playing applications, inputs 1/2), the mix strip (name, outputs, FX, pan, mute, solo, fader). A mix's FX window edits its chain like an output's. CLI: `masterchain mix add|remove|source|volume|mute|output`, `masterchain add mix:<ID> …`.
+
 - Input mixer in the engine and service: mixes from the Mac scene are loaded and saved, applications get their own MasterChain sinks, hardware inputs come from the default source, mix chains run in the engine.
 
 - No landscape behind the windows any more: the window is transparent, the desktop shows

@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Input mixer in the engine and service: mixes from the Mac scene are loaded and saved, applications get their own MasterChain sinks, hardware inputs come from the default source, mix chains run in the engine.
+
 - No landscape behind the windows any more: the window is transparent, the desktop shows
   through a dark tint (as opaque as set under Setup → Opacity), the glass panels are
   translucent over it.

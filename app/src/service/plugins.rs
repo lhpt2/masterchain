@@ -9,7 +9,7 @@ impl Service {
     pub(super) fn sync_plugins(&mut self) {
         let (sample_rate, block_size) = self.engine.as_ref().map_or((48_000.0, 1024), |e| (e.sample_rate, e.block_size));
         let mut present = Vec::new();
-        for chain in &self.model.chains {
+        for chain in self.model.chains.iter().chain(self.model.mix_chains.values()) {
             for slot in chain {
                 let pluggable = matches!(slot.kind, EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } | EffectKind::Clap { .. });
                 if slot.separate_process && pluggable {
@@ -146,7 +146,7 @@ impl Service {
 
     /// Takes over slider values the effects changed themselves.
     pub(super) fn pull_plugin_values(&mut self) {
-        for chain in &mut self.model.chains {
+        for chain in self.model.chains.iter_mut().chain(self.model.mix_chains.values_mut()) {
             for slot in chain {
                 if let (EffectKind::Jsfx { sliders, .. }, Some((_, fx))) = (&mut slot.kind, self.jsfx.get(&slot.id)) {
                     sliders.extend(fx.slider_values());
@@ -205,7 +205,7 @@ impl Service {
 
     /// Takes over the whole state of the CLAP plugins (for saving to a file).
     pub(super) fn pull_plugin_states(&mut self) {
-        for chain in &mut self.model.chains {
+        for chain in self.model.chains.iter_mut().chain(self.model.mix_chains.values_mut()) {
             for slot in chain {
                 if let (EffectKind::Clap { state, .. }, Some((_, plugin))) = (&mut slot.kind, self.clap.get(&slot.id)) {
                     if let Some(saved) = plugin.save_state() {

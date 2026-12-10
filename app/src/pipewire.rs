@@ -24,6 +24,16 @@ fn pactl(args: &[&str]) -> Result<String, String> {
 }
 
 /// The current default output (sink name).
+pub fn default_source() -> Option<String> {
+    pactl(&["get-default-source"]).ok().filter(|s| !s.is_empty())
+}
+
+/// What a stream's application is called in the mixer (its key there): the program's binary,
+/// else the application's name.
+pub fn app_id(properties: &std::collections::BTreeMap<String, String>) -> Option<String> {
+    properties.get("application.process.binary").or_else(|| properties.get("application.name")).filter(|v| !v.is_empty()).cloned()
+}
+
 pub fn default_sink() -> Option<String> {
     pactl(&["get-default-sink"]).ok().filter(|s| !s.is_empty())
 }

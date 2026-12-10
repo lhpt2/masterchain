@@ -1,7 +1,7 @@
 //! The setup being edited: routing, aux outputs, volumes and effect chains, with scene and
 //! chain files (the same formats as the macOS app).
 
-use crate::engine::{Config, Effect, Plugins, Processor};
+use crate::engine::{Config, Effect, MixConfig, Plugins, Processor};
 use masterchain_core::chain::ChainPreset;
 use masterchain_core::effects::{EffectKind, EffectSlot, MAX_SLOTS_PER_PAIR};
 use masterchain_core::eq::{db_to_gain, EqProcessor, EqProfile};
@@ -9,8 +9,9 @@ use masterchain_core::json;
 use masterchain_core::reaper;
 use masterchain_core::routing::{self, ChannelSource, RoutingPreset};
 use masterchain_core::scene::{OutputTarget, Scene};
+use masterchain_core::mixer::InputMix;
 use masterchain_core::volume::PairVolume;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -105,6 +106,11 @@ pub struct State {
     pub chains: Vec<Vec<EffectSlot>>,
     pub chain_bypassed: Vec<bool>,
     pub profiles: Vec<EqProfile>,
+    /// The input mixer: mixes of applications and inputs, and their chains by chain key.
+    #[serde(default)]
+    pub mixes: Vec<InputMix>,
+    #[serde(default)]
+    pub mix_chains: BTreeMap<String, Vec<EffectSlot>>,
 }
 
 /// Pair from a label ("3/4", "5") or a 1-based pair number.
@@ -126,6 +132,9 @@ pub struct Model {
     pub chains: Vec<Vec<EffectSlot>>,
     pub chain_bypassed: Vec<bool>,
     pub profiles: HashMap<Uuid, EqProfile>,
+    /// The input mixer (as the Mac's): mixes, and the chains of mixes by chain key.
+    pub mixes: Vec<InputMix>,
+    pub mix_chains: BTreeMap<String, Vec<EffectSlot>>,
     /// The rest of the last scene (macOS display settings, colors, …), written back as is.
     rest: Option<Scene>,
 }
@@ -141,6 +150,8 @@ impl Model {
             chains: Vec::new(),
             chain_bypassed: Vec::new(),
             profiles: HashMap::new(),
+            mixes: Vec::new(),
+            mix_chains: BTreeMap::new(),
             rest: None,
         };
         model.fit();
@@ -267,39 +278,113 @@ impl Model {
         }
     }
 
+    /// The effects of a chain as the engine runs them (bypassed and unavailable ones left out).
+    fn engine_effects(&self, slots: &[EffectSlot], sample_rate: f64, plugins: &Plugins) -> Vec<Effect> {
+        slots
+            .iter()
+            .filter(|s| !s.bypassed)
+            .filter_map(|slot| {
+                let processor = match &slot.kind {
+                    _ if slot.separate_process && plugins.bridged.contains_key(&slot.id) => Processor::Bridged(plugins.bridged[&slot.id].clone()),
+                    EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
+                    EffectKind::Jsfx { .. } => Processor::Jsfx(plugins.jsfx.get(&slot.id)?.clone()),
+                    EffectKind::Lv2 { .. } => Processor::Lv2(plugins.lv2.get(&slot.id)?.clone()),
+                    EffectKind::Clap { .. } => Processor::Clap(plugins.clap.get(&slot.id)?.clone()),
+                    _ => return None, // not available on Linux (yet): passes audio through
+                };
+                Some(Effect {
+                    id: slot.id,
+                    processor,
+                    input_gain: db_to_gain(slot.input_gain),
+                    output_gain: db_to_gain(slot.output_gain),
+                    wet: slot.wet.unwrap_or(1.0) as f32,
+                })
+            })
+            .collect()
+    }
+
+    /// The applications the mixes take, in the engine's order (its application index).
+    pub fn captured_apps(&self) -> Vec<String> {
+        masterchain_core::mixer::captured_apps(&self.mixes)
+    }
+
+    /// The input channels the mixes take (the highest one + 1).
+    pub fn device_inputs(&self) -> usize {
+        use masterchain_core::mixer::SourceKind;
+        self.mixes
+            .iter()
+            .flat_map(|m| &m.sources)
+            .map(|s| match s.kind {
+                SourceKind::Input { channel } => channel as usize + 1,
+                SourceKind::InputPair { first_channel } => first_channel as usize + 2,
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// What the audio thread runs for this setup.
     pub fn engine_config(&self, sample_rate: f64, plugins: &Plugins) -> Config {
+        use masterchain_core::mixer::{balance_gains, engine_sources, route_bit, SourceKind};
+        use masterchain_engine as shared;
         let pairs = self.pair_count();
         let gains = (0..pairs).map(|p| self.volumes[p].gain()).collect();
-        let chains = (0..pairs)
-            .map(|p| {
-                if self.chain_bypassed[p] {
-                    return Vec::new();
-                }
-                self.chains[p]
-                    .iter()
-                    .filter(|s| !s.bypassed)
-                    .filter_map(|slot| {
-                        let processor = match &slot.kind {
-                            _ if slot.separate_process && plugins.bridged.contains_key(&slot.id) => Processor::Bridged(plugins.bridged[&slot.id].clone()),
-                            EffectKind::Eq { profile_id } => Processor::Eq(Box::new(EqProcessor::new(self.profiles.get(profile_id)?, sample_rate))),
-                            EffectKind::Jsfx { .. } => Processor::Jsfx(plugins.jsfx.get(&slot.id)?.clone()),
-                            EffectKind::Lv2 { .. } => Processor::Lv2(plugins.lv2.get(&slot.id)?.clone()),
-                            EffectKind::Clap { .. } => Processor::Clap(plugins.clap.get(&slot.id)?.clone()),
-                            _ => return None, // not available on Linux (yet): passes audio through
-                        };
-                        Some(Effect {
-                            id: slot.id,
-                            processor,
-                            input_gain: db_to_gain(slot.input_gain),
-                            output_gain: db_to_gain(slot.output_gain),
-                            wet: slot.wet.unwrap_or(1.0) as f32,
-                        })
-                    })
-                    .collect()
+        let mut chains: Vec<Vec<Effect>> = (0..pairs)
+            .map(|p| if self.chain_bypassed[p] { Vec::new() } else { self.engine_effects(&self.chains[p], sample_rate, plugins) })
+            .collect();
+        // The mixer: its sources, each mix's settings, the mixes' chains.
+        let sources = engine_sources(&self.mixes);
+        let apps = self.captured_apps();
+        let inputs: Vec<shared::MixInput> = sources
+            .iter()
+            .map(|s| match &s.kind {
+                SourceKind::App { bundle_id, .. } => apps.iter().position(|a| a == bundle_id).map_or(shared::MixInput::None, shared::MixInput::App),
+                SourceKind::Input { channel } => shared::MixInput::Device(*channel as usize),
+                SourceKind::InputPair { first_channel } => shared::MixInput::DevicePair(*first_channel as usize),
+                SourceKind::Others {} => shared::MixInput::Main,
+                SourceKind::Device { .. } => shared::MixInput::None,
             })
             .collect();
-        Config::new(self.routes.clone(), gains, chains)
+        let solo_among = self.mixes.iter().any(|m| m.solo);
+        let mixes = self
+            .mixes
+            .iter()
+            .map(|m| {
+                let solo_in_mix = m.has_soloed_source();
+                let mix_sources = m
+                    .sources
+                    .iter()
+                    .filter_map(|s| {
+                        let source = sources.iter().position(|e| e.chain_key == s.chain_key())?;
+                        let (gain_left, gain_right) = s.channel_gains_soloed(solo_in_mix);
+                        Some(shared::MixSource { source, gain_left, gain_right })
+                    })
+                    .collect();
+                MixConfig {
+                    gain: m.gain_soloed(solo_among),
+                    outputs: m.output_pair_mask(),
+                    sources: mix_sources,
+                    routes: [route_bit::LEFT_TO_LEFT, route_bit::LEFT_TO_RIGHT, route_bit::RIGHT_TO_LEFT, route_bit::RIGHT_TO_RIGHT].map(|b| m.route_mask(b)),
+                    balance: balance_gains(m.pan),
+                }
+            })
+            .collect();
+        for (index, mix) in self.mixes.iter().enumerate() {
+            let slots = self.mix_chains.get(&mix.chain_key()).map(Vec::as_slice).unwrap_or(&[]);
+            let effects = self.engine_effects(slots, sample_rate, plugins);
+            if effects.is_empty() {
+                continue;
+            }
+            let at = shared::MIX_CHAIN_BASE + index;
+            while chains.len() <= at {
+                chains.push(Vec::new());
+            }
+            chains[at] = effects;
+        }
+        let mut config = Config::new(self.routes.clone(), gains, chains);
+        config.sources = inputs;
+        config.mixes = mixes;
+        config
     }
 
     pub fn state(&self) -> State {
@@ -311,6 +396,8 @@ impl Model {
             chains: self.chains.clone(),
             chain_bypassed: self.chain_bypassed.clone(),
             profiles: self.profiles.values().cloned().collect(),
+            mixes: self.mixes.clone(),
+            mix_chains: self.mix_chains.clone(),
         }
     }
 
@@ -323,6 +410,8 @@ impl Model {
         self.chains = state.chains;
         self.chain_bypassed = state.chain_bypassed;
         self.profiles = state.profiles.into_iter().map(|p| (p.id, p)).collect();
+        self.mixes = masterchain_core::mixer::limited(state.mixes);
+        self.mix_chains = state.mix_chains;
         self.fit();
     }
 
@@ -361,8 +450,37 @@ impl Model {
             state: rest.as_ref().and_then(|r| r.state.clone()),
             launch: rest.as_ref().and_then(|r| r.launch.clone()),
             all_settings: rest.as_ref().and_then(|r| r.all_settings.clone()),
-            mixer: rest.and_then(|r| r.mixer),
+            mixer: Some(self.mixer_opaque(rest.as_ref().and_then(|r| r.mixer.clone()))),
             outputs: self.outputs.clone(),
+        }
+    }
+
+    /// The mixer as a scene keeps it (the Mac's format): mixes and chains replaced, what else the
+    /// Mac keeps there left as it was.
+    fn mixer_opaque(&self, kept: Option<json::Opaque>) -> json::Opaque {
+        let chains: Vec<reaper::SourceChain> = self
+            .mix_chains
+            .iter()
+            .filter(|(_, slots)| !slots.is_empty())
+            .map(|(key, slots)| reaper::SourceChain { key: key.clone(), chain: ChainPreset::capture(key, slots, &self.profiles), bypassed: false, auto_gain: false })
+            .collect();
+        #[derive(serde::Serialize)]
+        struct Ours<'a> {
+            mixes: &'a [InputMix],
+            chains: Vec<reaper::SourceChain>,
+        }
+        let mine = json::from_str::<json::Opaque>(&json::to_string(&Ours { mixes: &self.mixes, chains }).unwrap_or_default()).unwrap_or_default();
+        match (kept, mine) {
+            (Some(json::Opaque::Object(mut theirs)), json::Opaque::Object(mine)) => {
+                for (key, value) in mine {
+                    match theirs.iter_mut().find(|(k, _)| *k == key) {
+                        Some(entry) => entry.1 = value,
+                        None => theirs.push((key, value)),
+                    }
+                }
+                json::Opaque::Object(theirs)
+            }
+            (_, mine) => mine,
         }
     }
 
@@ -394,6 +512,16 @@ impl Model {
             })
             .collect();
         self.chain_bypassed = scene.chain_bypassed.clone();
+        self.mixes.clear();
+        self.mix_chains.clear();
+        if let Some(mixer) = scene.mixer.as_ref().and_then(|m| m.decode::<reaper::Mixer>().ok()) {
+            self.mixes = masterchain_core::mixer::limited(mixer.mixes);
+            for chain in mixer.chains {
+                let (slots, profiles) = chain.chain.instantiate();
+                self.profiles.extend(profiles.into_iter().map(|p| (p.id, p)));
+                self.mix_chains.insert(chain.key, slots);
+            }
+        }
         self.rest = Some(scene);
         self.chains.truncate(self.outputs.len());
         self.fit();

@@ -118,6 +118,9 @@ pub struct Snapshot {
     /// Per pair: the chain preset loaded or saved last ("" for none), and whether the chain
     /// changed since.
     pub chain_presets: Vec<(String, bool)>,
+    /// Where the mixes' inputs come from (the system's default input).
+    #[serde(default)]
+    pub capture_device: String,
     pub state: State,
 }
 
@@ -201,6 +204,10 @@ pub struct Service {
     rules: Vec<crate::rules::Rule>,
     /// Sinks of MasterChain's own for outputs that rules send applications to, by pair.
     pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
+    /// Sinks of MasterChain's own for the applications the mixes take, by application.
+    app_sinks: HashMap<String, crate::pipewire::PairSink>,
+    /// What the mixes take (applications, input channels) as last set up.
+    mix_inputs: (Vec<String>, usize),
     last_rules_check: Instant,
     last_input_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
@@ -252,6 +259,8 @@ impl Service {
             server_changed: Arc::new(AtomicBool::new(false)),
             rules,
             pair_sinks: HashMap::new(),
+            app_sinks: HashMap::new(),
+            mix_inputs: (Vec::new(), 0),
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
             remote,
@@ -341,15 +350,78 @@ impl Service {
         let sinks = crate::pipewire::sink_names();
         for stream in crate::pipewire::streams().into_iter().filter(|s| !s.is_ours()) {
             let current = sinks.get(&stream.sink).cloned().unwrap_or_default();
-            let wanted = match crate::rules::target(&self.rules, &stream.properties, self.model.pair_count()) {
-                Some(pair) => self.pair_sinks.get(&pair).map(|s| s.name.clone()),
-                None if current.starts_with("masterchain_out") => Some(crate::pipewire::SINK_NAME.to_string()),
-                None => None,
+            // A mix takes the application: its own sink; else the rules.
+            let app_sink = crate::pipewire::app_id(&stream.properties).and_then(|id| self.app_sinks.get(&id)).map(|s| s.name.clone());
+            let wanted = match (app_sink, crate::rules::target(&self.rules, &stream.properties, self.model.pair_count())) {
+                (Some(sink), _) => Some(sink),
+                (None, Some(pair)) => self.pair_sinks.get(&pair).map(|s| s.name.clone()),
+                (None, None) if current.starts_with("masterchain_out") || current.starts_with("masterchain_app") => Some(crate::pipewire::SINK_NAME.to_string()),
+                (None, None) => None,
             };
             if let Some(wanted) = wanted.filter(|w| *w != current) {
                 crate::pipewire::move_stream(stream.id, &wanted);
             }
         }
+    }
+
+    /// The mixes' inputs: a sink of MasterChain's own per application they take (made or
+    /// removed as needed, its monitor connected to the application's input), the capture
+    /// device's channels to the input channels.
+    fn sync_mix_inputs(&mut self) {
+        let apps = self.model.captured_apps();
+        self.app_sinks.retain(|app, _| apps.contains(app));
+        let mut made = false;
+        for (i, app) in apps.iter().enumerate() {
+            if self.app_sinks.contains_key(app) {
+                continue;
+            }
+            let name = format!("masterchain_app{}", i + 1);
+            match crate::pipewire::PairSink::create(&name, &format!("MasterChain {app}")) {
+                Ok(sink) => {
+                    self.app_sinks.insert(app.clone(), sink);
+                    made = true;
+                }
+                Err(e) => self.message = Some(format!("The sink for {app} couldn't be made: {e}")),
+            }
+        }
+        let mut sources = Vec::new();
+        for app in &apps {
+            let ports = match self.app_sinks.get(app) {
+                Some(sink) => {
+                    let mut ports: [String; 2] = Default::default();
+                    for _ in 0..if made { 20 } else { 1 } {
+                        ports = Engine::find_ports(&crate::pipewire::sink_port_prefixes(&sink.name, &sink.description), ["monitor_FL", "monitor_FR"]);
+                        if ports.iter().all(|p| !p.is_empty()) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    ports
+                }
+                None => Default::default(),
+            };
+            sources.push(ports);
+        }
+        // The capture device: the system's default input, else the first one.
+        let captures = Engine::capture_devices().into_iter().filter(|d| !d.name.starts_with("MasterChain")).collect::<Vec<_>>();
+        let default = crate::pipewire::default_source().and_then(|s| crate::pipewire::sink_description(&s).or(Some(s)));
+        let device = captures
+            .iter()
+            .find(|d| default.as_deref().is_some_and(|n| d.name == n || d.name.contains(n) || n.contains(&d.name)))
+            .or(captures.first());
+        let device_ports = device.map(|d| d.ports.clone()).unwrap_or_default();
+        if let Some(engine) = self.engine.as_mut() {
+            engine.connect_mix_inputs(&sources, &device_ports);
+        }
+        if made {
+            self.apply_rules();
+        }
+    }
+
+    /// The capture device's name (where the mixes' inputs come from).
+    pub(crate) fn capture_device(&self) -> String {
+        let default = crate::pipewire::default_source().and_then(|s| crate::pipewire::sink_description(&s).or(Some(s)));
+        default.unwrap_or_default()
     }
 
     /// The JACK device of a PipeWire sink (pipewire-jack names it after the sink's description).
@@ -470,13 +542,15 @@ impl Service {
             std::thread::sleep(Duration::from_millis(100));
         }
         let config = self.model.engine_config(48_000.0, &crate::engine::Plugins::default());
-        match Engine::start(&self.destinations(), &inputs, config) {
+        match Engine::start(&self.destinations(), &inputs, self.model.captured_apps().len(), self.model.device_inputs(), config) {
             Ok(engine) => {
                 self.engine = Some(engine);
                 self.check_input();
                 self.sync_plugins(); // at the engine's sample rate and block size
                 self.push_config();
                 self.sync_pair_sinks();
+                self.mix_inputs = (self.model.captured_apps(), self.model.device_inputs());
+                self.sync_mix_inputs();
                 if self.make_default {
                     if let Some(sink) = &mut self.sink {
                         if let Err(e) = sink.make_default() {
@@ -528,7 +602,8 @@ impl Service {
     fn changed(&mut self) {
         // A pair more or less: the engine with its ports anew; other changes of the outputs:
         // connected anew, without interruption.
-        if self.engine.as_ref().is_some_and(|e| e.channels != self.model.channels()) {
+        let mix_inputs = (self.model.captured_apps().len(), self.model.device_inputs());
+        if self.engine.as_ref().is_some_and(|e| e.channels != self.model.channels() || (e.app_input_names.len(), e.device_input_names.len()) != mix_inputs) {
             self.start();
         } else if self.engine.is_some() {
             let destinations = self.destinations();
@@ -538,6 +613,12 @@ impl Service {
         }
         self.sync_plugins();
         self.push_config();
+        // The mixes take other applications or inputs: their sinks and connections anew.
+        let key = (self.model.captured_apps(), self.model.device_inputs());
+        if self.engine.is_some() && self.mix_inputs != key {
+            self.mix_inputs = key;
+            self.sync_mix_inputs();
+        }
         self.revision += 1;
         self.save_due.get_or_insert_with(|| Instant::now() + AUTOSAVE);
     }
@@ -651,6 +732,7 @@ impl Service {
                     None => (String::new(), false),
                 })
                 .collect(),
+            capture_device: self.capture_device(),
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,
@@ -750,6 +832,7 @@ pub fn run() -> Result<(), String> {
     s.save();
     // Applications routed by rules back to the main input first, then all to the card.
     s.pair_sinks.clear();
+    s.app_sinks.clear();
     s.stop();
     let _ = std::fs::remove_file(&path);
     let prefix = "masterchain-gfx-";

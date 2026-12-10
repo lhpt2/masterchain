@@ -76,13 +76,28 @@ pub struct Config {
     pub routes: Vec<ChannelSource>,
     /// Per pair: linear gain (volume, mute).
     pub gains: Vec<f32>,
-    /// Per pair: the effects that run (bypassed ones are left out).
+    /// Per pair: the effects that run (bypassed ones are left out); after them, at
+    /// `MIX_CHAIN_BASE + m`, the mixes' chains.
     pub chains: Vec<Vec<Effect>>,
+    /// The input mixer: its sources, its mixes.
+    pub sources: Vec<shared::MixInput>,
+    pub mixes: Vec<MixConfig>,
+}
+
+/// An input mix as the engine runs it.
+pub struct MixConfig {
+    pub gain: f32,
+    /// A bit per output pair it plays on.
+    pub outputs: u64,
+    pub sources: Vec<shared::MixSource>,
+    /// Left→left, left→right, right→left, right→right, a bit per pair each.
+    pub routes: [u64; 4],
+    pub balance: (f32, f32),
 }
 
 impl Config {
     pub fn new(routes: Vec<ChannelSource>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
-        Self { routes, gains, chains }
+        Self { routes, gains, chains, sources: Vec::new(), mixes: Vec::new() }
     }
 
     /// Routing and volume to the engine (live), the chains through its queue.
@@ -91,6 +106,17 @@ impl Config {
         params.set_routes(&self.routes);
         let channel_gains: Vec<f32> = (0..params.channels()).map(|c| self.gains.get(c / 2).copied().unwrap_or(0.0)).collect();
         params.set_gains(&channel_gains);
+        params.set_sources(&self.sources);
+        for m in 0..shared::MAX_MIXES {
+            match self.mixes.get(m) {
+                Some(mix) => {
+                    params.set_mix(m, true, mix.gain, mix.outputs, &mix.sources);
+                    params.set_mix_routes(m, mix.routes[0], mix.routes[1], mix.routes[2], mix.routes[3]);
+                    params.set_mix_balance(m, mix.balance.0, mix.balance.1);
+                }
+                None => params.set_mix(m, false, 0.0, 0, &[]),
+            }
+        }
         let chains = shared::Chains(self.chains.into_iter().map(|chain| chain.into_iter().map(Effect::shared).collect()).collect());
         let _ = handle.set_chains(chains);
     }
@@ -111,6 +137,8 @@ struct PortInputs<'a> {
     left: &'a [f32],
     right: &'a [f32],
     pairs: &'a [[jack::Port<jack::AudioIn>; 2]],
+    apps: &'a [[jack::Port<jack::AudioIn>; 2]],
+    devices: &'a [jack::Port<jack::AudioIn>],
     ps: &'a jack::ProcessScope,
 }
 
@@ -124,12 +152,22 @@ impl shared::Inputs for PortInputs<'_> {
     fn pair(&self, pair: usize) -> Option<(&[f32], &[f32])> {
         self.pairs.get(pair).map(|[l, r]| (l.as_slice(self.ps), r.as_slice(self.ps)))
     }
+    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
+        self.apps.get(index).map(|[l, r]| (l.as_slice(self.ps), r.as_slice(self.ps)))
+    }
+    fn device(&self, index: usize) -> Option<&[f32]> {
+        self.devices.get(index).map(|p| p.as_slice(self.ps))
+    }
 }
 
 struct Process {
     input: [jack::Port<jack::AudioIn>; 2],
     /// Per pair: its own input (applications routed to just this output by a rule).
     pair_inputs: Vec<[jack::Port<jack::AudioIn>; 2]>,
+    /// Per application the mixes take: its input (the monitor of its own sink).
+    app_inputs: Vec<[jack::Port<jack::AudioIn>; 2]>,
+    /// The input channels the mixes take (the capture device's).
+    device_inputs: Vec<jack::Port<jack::AudioIn>>,
     outputs: Vec<jack::Port<jack::AudioOut>>,
     core: shared::Core,
 }
@@ -137,7 +175,7 @@ struct Process {
 impl jack::ProcessHandler for Process {
     fn process(&mut self, _: &jack::Client, ps: &jack::ProcessScope) -> jack::Control {
         let frames = ps.n_frames() as usize;
-        let inputs = PortInputs { left: self.input[0].as_slice(ps), right: self.input[1].as_slice(ps), pairs: &self.pair_inputs, ps };
+        let inputs = PortInputs { left: self.input[0].as_slice(ps), right: self.input[1].as_slice(ps), pairs: &self.pair_inputs, apps: &self.app_inputs, devices: &self.device_inputs, ps };
         let outputs = &mut self.outputs;
         self.core.process(&inputs, frames, |channel, offset, samples| {
             if let Some(port) = outputs.get_mut(channel) {
@@ -169,6 +207,11 @@ pub struct Engine {
     pub pair_input_names: Vec<[String; 2]>,
     /// What they're connected to (a pair's own sink's monitor).
     pair_input_sources: Vec<[String; 2]>,
+    /// The mixes' inputs: per application, per input channel; and what each is connected to.
+    pub app_input_names: Vec<[String; 2]>,
+    app_input_sources: Vec<[String; 2]>,
+    pub device_input_names: Vec<String>,
+    device_input_sources: Vec<String>,
     /// Our output ports (two per pair) and what each is connected to.
     output_names: Vec<String>,
     connected: Vec<String>,
@@ -183,7 +226,7 @@ impl Engine {
     /// Starts the client with an output port per channel (two per pair) and connects it: the
     /// inputs to the ports named in `input_sources`, the outputs to `destinations` (a port
     /// name per channel; empty: not connected).
-    pub fn start(destinations: &[String], input_sources: &[String; 2], config: Config) -> Result<Self, String> {
+    pub fn start(destinations: &[String], input_sources: &[String; 2], apps: usize, devices: usize, config: Config) -> Result<Self, String> {
         let (client, _) = jack::Client::new(CLIENT_NAME, jack::ClientOptions::NO_START_SERVER)
             .map_err(|e| format!("Can't connect to PipeWire/JACK: {e}"))?;
         let sample_rate = client.sample_rate() as f64;
@@ -201,6 +244,19 @@ impl Engine {
             ]);
         }
         let pair_input_names: Vec<[String; 2]> = pair_inputs.iter().map(|[l, r]| [l.name().unwrap_or_default(), r.name().unwrap_or_default()]).collect();
+        let mut app_inputs = Vec::new();
+        for app in 0..apps.min(shared::MAX_APPS) {
+            app_inputs.push([
+                client.register_port(&format!("app{}_in_L", app + 1), jack::AudioIn::default()).map_err(|e| e.to_string())?,
+                client.register_port(&format!("app{}_in_R", app + 1), jack::AudioIn::default()).map_err(|e| e.to_string())?,
+            ]);
+        }
+        let app_input_names: Vec<[String; 2]> = app_inputs.iter().map(|[l, r]| [l.name().unwrap_or_default(), r.name().unwrap_or_default()]).collect();
+        let mut device_inputs = Vec::new();
+        for c in 0..devices.min(64) {
+            device_inputs.push(client.register_port(&format!("capture_{}", c + 1), jack::AudioIn::default()).map_err(|e| e.to_string())?);
+        }
+        let device_input_names: Vec<String> = device_inputs.iter().map(|p| p.name().unwrap_or_default()).collect();
         let channels = destinations.len();
         let mut outputs = Vec::with_capacity(channels);
         for c in 0..channels {
@@ -210,7 +266,7 @@ impl Engine {
         let (mut handle, core) = shared::new(channels, None);
         let meters = Meters(handle.params().clone());
         config.apply(&mut handle);
-        let process = Process { input, pair_inputs, outputs, core };
+        let process = Process { input, pair_inputs, app_inputs, device_inputs, outputs, core };
         let active = client.activate_async((), process).map_err(|e| e.to_string())?;
         let pair_input_sources = vec![[String::new(), String::new()]; pair_input_names.len()];
         let mut engine = Self {
@@ -219,6 +275,10 @@ impl Engine {
             input_sources: Default::default(),
             pair_input_names,
             pair_input_sources,
+            app_input_sources: vec![Default::default(); app_input_names.len()],
+            app_input_names,
+            device_input_sources: vec![String::new(); device_input_names.len()],
+            device_input_names,
             output_names,
             connected: vec![String::new(); channels],
             channels,
@@ -271,6 +331,51 @@ impl Engine {
             }
             current[c] = sources[c].clone();
         }
+    }
+
+    /// Connects the mixes' application inputs (stereo each) and input channels to the given
+    /// ports (empty: none), changing only what differs.
+    pub fn connect_mix_inputs(&mut self, apps: &[[String; 2]], devices: &[String]) {
+        let client = self.client.as_client();
+        let link = |current: &mut String, ours: &str, source: &str| {
+            if current == source {
+                return;
+            }
+            if !current.is_empty() {
+                let _ = client.disconnect_ports_by_name(current, ours);
+            }
+            if !source.is_empty() {
+                let _ = client.connect_ports_by_name(source, ours);
+            }
+            *current = source.to_string();
+        };
+        for (i, ours) in self.app_input_names.iter().enumerate() {
+            let wanted = apps.get(i).cloned().unwrap_or_default();
+            for c in 0..2 {
+                link(&mut self.app_input_sources[i][c], &ours[c], &wanted[c]);
+            }
+        }
+        for (i, ours) in self.device_input_names.iter().enumerate() {
+            let wanted = devices.get(i).cloned().unwrap_or_default();
+            link(&mut self.device_input_sources[i], ours, &wanted);
+        }
+    }
+
+    /// Capture ports of the physical inputs: per device (JACK client), its ports in order.
+    pub fn capture_devices() -> Vec<Device> {
+        let Ok((client, _)) = jack::Client::new("MasterChain-scan", jack::ClientOptions::NO_START_SERVER) else {
+            return Vec::new();
+        };
+        let ports = client.ports(None, Some("audio"), jack::PortFlags::IS_OUTPUT | jack::PortFlags::IS_PHYSICAL);
+        let mut devices: Vec<Device> = Vec::new();
+        for port in ports {
+            let name = port.split(':').next().unwrap_or_default().to_string();
+            match devices.iter_mut().find(|d| d.name == name) {
+                Some(d) => d.ports.push(port),
+                None => devices.push(Device { name, ports: vec![port] }),
+            }
+        }
+        devices
     }
 
     /// Connects the outputs to other ports (one per channel; empty: none), changing only what
@@ -365,7 +470,7 @@ mod tests {
         let mut chains: Vec<Vec<Effect>> = (0..pairs).map(|_| Vec::new()).collect();
         chains[0].push(eq);
         let config = Config::new(routes, vec![1.0; pairs], chains);
-        let engine = Engine::start(&device.ports, &names, config).unwrap();
+        let engine = Engine::start(&device.ports, &names, 0, 0, config).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         let _ = engine.meters.take();
         std::thread::sleep(std::time::Duration::from_millis(200));

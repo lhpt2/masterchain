@@ -6,6 +6,12 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Main window closer to the Mac's menu: a switch to start/stop, “Scene:” menu (with the scenes
+  folder), “Redirect from” (system output or only applications sent by rules), the toolbar of
+  icon buttons (Effects, Racks, Rules, effect browser, Setup with backup and look), “Outputs: <n>
+  channels” with the interfaces, pair cards with routing, mute, volume in % and meters (where
+  the pair plays below), effects as compact lines or a list with power buttons.
+
 - MIDI remote control over JACK: a client “MasterChain MIDI” (control in, feedback out for motor
   faders and LEDs), controls learned onto OSC addresses as on the Mac and kept in the same file
   (`MIDI controls.cson`): `masterchain remote midi on|off | input|output [<port>] |

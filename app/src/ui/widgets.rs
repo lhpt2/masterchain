@@ -319,3 +319,32 @@ pub fn centered_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::Inn
         inner
     })
 }
+
+/// A toolbar item as in the Mac's menu: an icon above a short title, 55×45.
+pub fn tool_button(ui: &mut Ui, icon: &str, title: &str, help: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(55.0, 45.0), egui::Sense::click());
+    let visuals = ui.style().interact(&response);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 8.0, visuals.weak_bg_fill);
+    }
+    let color = visuals.text_color();
+    ui.painter().text(rect.center_top() + egui::vec2(0.0, 15.0), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(21.0), color);
+    ui.painter().text(rect.center_bottom() - egui::vec2(0.0, 9.0), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(10.0), color);
+    response.on_hover_text(help)
+}
+
+/// An on/off switch (iOS style), as the Mac's toggles look.
+pub fn switch(ui: &mut Ui, on: &mut bool, help: &str) -> Response {
+    let size = egui::vec2(34.0, 20.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let t = ui.ctx().animate_bool_responsive(response.id, *on);
+    let fill = if *on { accent(ui) } else { ui.visuals().widgets.inactive.bg_fill };
+    ui.painter().rect_filled(rect, 10.0, fill);
+    let x = egui::lerp((rect.left() + 10.0)..=(rect.right() - 10.0), t);
+    ui.painter().circle_filled(egui::pos2(x, rect.center().y), 8.0, Color32::WHITE);
+    response.on_hover_text(help)
+}

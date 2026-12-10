@@ -29,7 +29,6 @@ use std::time::Duration;
 use uuid::Uuid;
 
 /// The fader's length and the room for its dB value (the meters line up under it).
-const DB_WIDTH: f32 = 78.0;
 
 enum FxAction {
     /// Show the effect (in the FX window of its pair).
@@ -101,6 +100,8 @@ pub struct App {
     scene_name: String,
     /// The backup file to write or read (Backup… menu).
     backup_path: String,
+    /// How the main window shows the effects: compact (one line per output) or as a list.
+    effects_list: bool,
     chain_names: Vec<String>,
     /// Local edits to send to the service.
     edited: bool,
@@ -263,6 +264,7 @@ impl App {
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
+            effects_list: true,
             backup_path: dirs::home_dir().unwrap_or_default().join("MasterChain.tar.xz").to_string_lossy().into(),
             preset_banks: HashMap::new(),
             applied_preset: HashMap::new(),

@@ -44,23 +44,40 @@ impl Service {
                 Ok(format!("{} {}", self.revision, levels.join(" ")))
             }
             "mixer-meters" => {
-                // "<mix L> <mix R> …|<source key> <L> <R> …" (sources by chain key).
-                let Some(engine) = self.engine.as_ref() else { return Ok("|".into()) };
-                let mixes: Vec<String> = (0..self.model.mixes.len())
-                    .map(|m| {
-                        let (l, r) = engine.meters.take_mix(m);
-                        format!("{l:.4} {r:.4}")
-                    })
-                    .collect();
-                let sources: Vec<String> = masterchain_core::mixer::engine_sources(&self.model.mixes)
-                    .iter()
-                    .enumerate()
-                    .map(|(k, s)| {
-                        let (l, r) = engine.meters.take_source(k);
-                        format!("{} {l:.4} {r:.4}", s.chain_key)
-                    })
-                    .collect();
-                Ok(format!("{}|{}", mixes.join(" "), sources.join(" ")))
+                // Per mix, source (by chain key) and output: peaks, RMS, loudness (momentary,
+                // short-term LUFS; none: -70).
+                #[derive(serde::Serialize)]
+                struct Level {
+                    peak: [f32; 2],
+                    rms: [f32; 2],
+                    lufs: [f32; 2],
+                }
+                #[derive(serde::Serialize, Default)]
+                struct Levels {
+                    mixes: Vec<Level>,
+                    sources: std::collections::BTreeMap<String, Level>,
+                    pairs: Vec<Level>,
+                }
+                let Some(engine) = self.engine.as_ref() else { return json::to_string(&Levels::default()).map_err(|e| e.to_string()) };
+                let lufs = |(m, s): (Option<f32>, Option<f32>)| [m.unwrap_or(-70.0), s.unwrap_or(-70.0)];
+                let params = engine.meters.params();
+                let mut levels = Levels::default();
+                for m in 0..self.model.mixes.len() {
+                    let (l, r) = engine.meters.take_mix(m);
+                    let (rl, rr) = params.mix_rms(m);
+                    levels.mixes.push(Level { peak: [l, r], rms: [rl, rr], lufs: lufs(params.mix_loudness(m)) });
+                }
+                for (k, s) in masterchain_core::mixer::engine_sources(&self.model.mixes).iter().enumerate() {
+                    let (l, r) = engine.meters.take_source(k);
+                    let (rl, rr) = params.source_rms(k);
+                    levels.sources.insert(s.chain_key.clone(), Level { peak: [l, r], rms: [rl, rr], lufs: lufs(params.source_loudness(k)) });
+                }
+                let rms = params.rms();
+                for p in 0..self.model.pair_count() {
+                    let r = [rms.get(2 * p).copied().unwrap_or(0.0), rms.get(2 * p + 1).copied().unwrap_or(0.0)];
+                    levels.pairs.push(Level { peak: [0.0; 2], rms: r, lufs: lufs(params.pair_loudness(p)) });
+                }
+                json::to_string(&levels).map_err(|e| e.to_string())
             }
             "snapshot" => json::to_string(&self.snapshot()).map_err(|e| e.to_string()),
             "set-state" => {

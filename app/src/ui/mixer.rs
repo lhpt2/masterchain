@@ -12,7 +12,7 @@ const MAX_SOURCES: usize = 32;
 const STRIP: f32 = 92.0;
 /// Height of the strips' footer (level text; a mix's outputs under it), the same in every strip
 /// so faders line up.
-const FOOTER: f32 = 66.0;
+const FOOTER: f32 = 84.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Tab {
@@ -45,8 +45,9 @@ pub struct MixerUi {
     hide_outputs: bool,
     /// The strip last touched: a chain key, or "pair:<n>" (the Effects tab shows its chain).
     touched: Option<String>,
-    mix_levels: Vec<[f32; 2]>,
-    source_levels: HashMap<String, [f32; 2]>,
+    mix_levels: Vec<Level>,
+    source_levels: HashMap<String, Level>,
+    pair_levels: Vec<Level>,
     /// Output matrix: single points instead of left and right together.
     unlinked: bool,
 }
@@ -174,24 +175,21 @@ impl App {
                 self.streams = json::from_str(&text).unwrap_or_default();
             }
         }
-        let Ok(answer) = self.client.request("mixer-meters") else { return };
-        let (mixes, sources) = answer.split_once('|').unwrap_or((&answer, ""));
-        let values: Vec<f32> = mixes.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-        self.mixer.mix_levels.resize(values.len() / 2, [0.0; 2]);
-        for (m, level) in self.mixer.mix_levels.iter_mut().enumerate() {
-            for side in 0..2 {
-                level[side] = values[2 * m + side].max(level[side] * 0.85);
-            }
+        #[derive(serde::Deserialize, Default)]
+        struct Levels {
+            mixes: Vec<Level>,
+            sources: std::collections::BTreeMap<String, Level>,
+            pairs: Vec<Level>,
         }
-        let words: Vec<&str> = sources.split_whitespace().collect();
-        for chunk in words.chunks(3) {
-            if let [key, l, r] = chunk {
-                let level = self.mixer.source_levels.entry(key.to_string()).or_default();
-                for (side, value) in [l, r].into_iter().enumerate() {
-                    level[side] = value.parse::<f32>().unwrap_or(0.0).max(level[side] * 0.85);
-                }
-            }
+        let Some(levels) = self.client.request("mixer-meters").ok().and_then(|t| json::from_str::<Levels>(&t).ok()) else { return };
+        // Peaks fall back slowly (held), the rest as it is.
+        let hold = |old: &Level, new: Level| Level { peak: [new.peak[0].max(old.peak[0] * 0.85), new.peak[1].max(old.peak[1] * 0.85)], ..new };
+        self.mixer.mix_levels = levels.mixes.into_iter().enumerate().map(|(m, new)| hold(&self.mixer.mix_levels.get(m).cloned().unwrap_or_default(), new)).collect();
+        for (key, new) in levels.sources {
+            let old = self.mixer.source_levels.get(&key).cloned().unwrap_or_default();
+            self.mixer.source_levels.insert(key, hold(&old, new));
         }
+        self.mixer.pair_levels = levels.pairs;
     }
 
     // MARK: Tab "Mixer"
@@ -367,7 +365,7 @@ impl App {
         let (name, icon, tip) = source_label(&source.kind, &running);
         let faded = matches!(&source.kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id));
         let stereo = !matches!(source.kind, SourceKind::Input { .. });
-        let levels = self.mixer.source_levels.get(&key).copied().unwrap_or_default();
+        let levels = self.mixer.source_levels.get(&key).cloned().unwrap_or_default();
         let gain = (source.gain_db as f32, source.muted);
         let others: Vec<(Uuid, String)> = self.model.mixes.iter().enumerate().filter(|(i, _)| *i != m).map(|(i, x)| (x.id, self.model.mix_name(i))).collect();
         let mut changed = source.clone();
@@ -481,7 +479,7 @@ impl App {
     }
 
     /// The fader with its two meters, the level under it (the footer).
-    fn fader_with_meters(&self, ui: &mut egui::Ui, db: &mut f32, levels: [f32; 2], muted: bool, accent: egui::Color32, height: f32, help: &str) -> bool {
+    fn fader_with_meters(&self, ui: &mut egui::Ui, db: &mut f32, levels: Level, muted: bool, accent: egui::Color32, height: f32, help: &str) -> bool {
         let fader_height = (height - 330.0).clamp(110.0, 460.0);
         // Down to the bottom: every strip's fader on the same line.
         ui.add_space((ui.available_height() - fader_height - FOOTER - 14.0).max(0.0));
@@ -490,9 +488,9 @@ impl App {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.add_space(8.0);
             changed = widgets::fader(ui, db, -60.0, 12.0, accent, fader_height, help).changed();
-            meters(ui, levels, fader_height - 24.0, muted);
+            meters(ui, &levels, fader_height - 24.0, muted);
         });
-        ui.label(egui::RichText::new(widgets::db_text(*db, -60.0)).small().monospace());
+        level_text(ui, *db, &levels);
         changed
     }
 
@@ -653,7 +651,7 @@ impl App {
         let arrive = new_apps.contains(&id);
         let everything = self.model.everything_else_mixes();
         let plays_else = everything.contains(&id);
-        let levels = self.mixer.mix_levels.get(m).copied().unwrap_or_default();
+        let levels = self.mixer.mix_levels.get(m).cloned().unwrap_or_default();
         let pairs = self.model.pair_count();
         let labels: Vec<String> = (0..pairs).map(|p| self.model.pair_label(p)).collect();
         let others: Vec<(Uuid, String, bool)> = self
@@ -1015,7 +1013,10 @@ impl App {
         let accent = widgets::accent(ui);
         let label = self.model.pair_label(pair);
         let title = self.output_name(pair);
-        let levels = [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)];
+        let levels = Level {
+            peak: [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)],
+            ..self.mixer.pair_levels.get(pair).cloned().unwrap_or_default()
+        };
         let names: Vec<String> = (0..self.model.mixes.len()).map(|m| self.model.mix_name(m)).collect();
         let playing: Vec<bool> = self.model.mixes.iter().map(|m| m.output_pairs.contains(&(pair as i64))).collect();
         let mut toggle = None;
@@ -1064,9 +1065,9 @@ impl App {
                         self.model.volumes[pair].level = if db <= -60.0 { 0.0 } else { 10f64.powf(db as f64 / 20.0).sqrt() };
                         self.edited = true;
                     }
-                    meters(ui, levels, fader_height - 24.0, volume.muted);
+                    meters(ui, &levels, fader_height - 24.0, volume.muted);
                 });
-                ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small().monospace());
+                level_text(ui, db, &levels);
             });
         });
         let response = response.response.interact(egui::Sense::click());
@@ -1607,13 +1608,22 @@ fn fx_text(count: usize) -> String {
     }
 }
 
-/// Two level meters (left, right).
-fn meters(ui: &mut egui::Ui, levels: [f32; 2], height: f32, muted: bool) {
-    for level in levels {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(5.0, height), egui::Sense::hover());
+/// A strip's levels: peaks (held), RMS, loudness (momentary, short-term LUFS).
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+struct Level {
+    peak: [f32; 2],
+    rms: [f32; 2],
+    lufs: [f32; 2],
+}
+
+/// Two level meters (left, right: the peak bar, the RMS inside it), then the loudness meter.
+fn meters(ui: &mut egui::Ui, levels: &Level, height: f32, muted: bool) {
+    let position = |level: f32| (level.max(1e-6).log10() * 20.0 / 60.0 + 1.0).clamp(0.0, 1.0);
+    for side in 0..2 {
+        let (level, rms) = (levels.peak[side], levels.rms[side]);
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(6.0, height), egui::Sense::hover());
         ui.painter().rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
-        let fill = (level.max(1e-6).log10() * 20.0 / 60.0 + 1.0).clamp(0.0, 1.0);
-        let top = rect.bottom() - rect.height() * fill;
+        let top = rect.bottom() - rect.height() * position(level);
         let color = if muted {
             ui.visuals().weak_text_color()
         } else if level >= 1.0 {
@@ -1623,8 +1633,23 @@ fn meters(ui: &mut egui::Ui, levels: [f32; 2], height: f32, muted: bool) {
         } else {
             egui::Color32::from_rgb(48, 209, 88)
         };
-        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.right_bottom()), 2.0, color);
+        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.right_bottom()), 2.0, color.gamma_multiply(0.55));
+        let rms_top = rect.bottom() - rect.height() * position(rms);
+        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), rms_top), rect.right_bottom()), 2.0, color);
+        let db = |v: f32| if v <= 1e-6 { "−∞".to_string() } else { format!("{:.1}", 20.0 * v.log10()) };
+        response.on_hover_text(format!("{}: peak {} dBFS, RMS {} dBFS", if side == 0 { "Left" } else { "Right" }, db(level), db(rms)));
     }
+    ui.add_space(1.0);
+    widgets::loudness_meter(ui, levels.lufs[0], levels.lufs[1], height);
+}
+
+/// The level set (dB) and the loudness that comes out (short-term LUFS).
+fn level_text(ui: &mut egui::Ui, db: f32, levels: &Level) {
+    ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small().monospace());
+    let lufs = levels.lufs[1];
+    let text = if lufs <= -69.0 { "– LUFS".to_string() } else { format!("{lufs:.1} LUFS") };
+    ui.label(egui::RichText::new(text).small().monospace().color(widgets::secondary(ui)))
+        .on_hover_text("Loudness of what comes out (EBU R 128, short-term 3 s)");
 }
 
 pub(super) fn source_label(kind: &SourceKind, running: &[(String, String)]) -> (String, &'static str, String) {

@@ -114,6 +114,8 @@ impl Config {
         params.set_gains(&channel_gains);
         params.set_sources(&self.sources);
         params.set_source_gains(&self.source_gains);
+        // The sources' RMS and loudness, for the mixer's meters.
+        params.set_source_detail(true);
         // As on the Mac: the main capture's own sum plays nowhere; the mixes play it
         // ("Everything else", a source).
         params.set_main_gain(0.0);
@@ -141,6 +143,11 @@ impl Meters {
     /// Peaks since the last call, resetting them.
     pub fn take(&self) -> Vec<f32> {
         self.0.take_meters()
+    }
+
+    /// The engine's live values (RMS, loudness).
+    pub fn params(&self) -> &shared::Params {
+        &self.0
     }
 
     /// A mix's peaks (left, right) since the last call.

@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer meters as on the Mac: peak (held) and RMS per side, the loudness meter (EBU R 128, momentary line, short-term bar) and the short-term LUFS under each strip's level – for sources, mixes and outputs.
+
 - Mixer: a mix can be docked on the mixer's left (pin in its strip): it stays in view while the others scroll.
 
 - Mixer: post-fader chains as on the Mac (`mixpost:<mix>` after a mix's volume, `post:<pair>` after an output's volume; in scenes as the Mac keeps them): "Post" / "Post n" in mix and output strips, "Post-fader effects…" in their context menus, `masterchain add mixpost:<ID>|post:<n> …`.

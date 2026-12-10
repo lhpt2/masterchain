@@ -40,6 +40,8 @@ pub enum Owner {
 pub struct MixerUi {
     pub tab: Tab,
     folded: BTreeSet<Uuid>,
+    /// The mix docked on the mixer's left (it stays in view while the others scroll).
+    docked: Option<Uuid>,
     hide_outputs: bool,
     /// The strip last touched: a chain key, or "pair:<n>" (the Effects tab shows its chain).
     touched: Option<String>,
@@ -251,23 +253,34 @@ impl App {
         let height = (ui.available_height() - 18.0).max(380.0);
         let mut source_actions = Vec::new();
         let mut mix_actions = Vec::new();
-        egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
-                for m in 0..self.model.mixes.len() {
-                    let (sources, mix) = self.mix_group(ui, m, height);
-                    source_actions.extend(sources.into_iter().map(|(s, a)| (m, s, a)));
-                    if let Some(a) = mix {
-                        mix_actions.push((m, a));
-                    }
+        let docked = self.mixer.docked.and_then(|id| self.model.mixes.iter().position(|m| m.id == id));
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            if let Some(m) = docked {
+                let (sources, mix) = self.mix_group(ui, m, height);
+                source_actions.extend(sources.into_iter().map(|(s, a)| (m, s, a)));
+                if let Some(a) = mix {
+                    mix_actions.push((m, a));
                 }
-                if !self.mixer.hide_outputs {
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(8.0, height - 10.0), egui::Sense::hover());
-                    for x in [rect.center().x - 2.0, rect.center().x + 2.0] {
-                        ui.painter().vline(x, rect.y_range(), egui::Stroke::new(2.0, ui.visuals().weak_text_color()));
+            }
+            egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    for m in (0..self.model.mixes.len()).filter(|m| Some(*m) != docked) {
+                        let (sources, mix) = self.mix_group(ui, m, height);
+                        source_actions.extend(sources.into_iter().map(|(s, a)| (m, s, a)));
+                        if let Some(a) = mix {
+                            mix_actions.push((m, a));
+                        }
                     }
-                    self.outputs_group(ui, height);
-                }
+                    if !self.mixer.hide_outputs {
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(8.0, height - 10.0), egui::Sense::hover());
+                        for x in [rect.center().x - 2.0, rect.center().x + 2.0] {
+                            ui.painter().vline(x, rect.y_range(), egui::Stroke::new(2.0, ui.visuals().weak_text_color()));
+                        }
+                        self.outputs_group(ui, height);
+                    }
+                });
             });
         });
         // Changes after drawing (indices stay valid while drawing).
@@ -653,6 +666,7 @@ impl App {
             .collect();
         let post_key = mix.post_chain_key();
         let mut open_post = false;
+        let mut toggle_dock = false;
         let groups = self.model.groups.clone();
         let mut group_mute = None;
         let mut group_action: Option<GroupAction> = None;
@@ -690,6 +704,11 @@ impl App {
                     }
                     if plays_else {
                         ui.label(look::icon::DESKTOP).on_hover_text("Everything else plays here: what plays in no mix of its own – system sounds, applications without a strip");
+                    }
+                    let pinned = self.mixer.docked == Some(id);
+                    let help = if pinned { "Docked on the mixer's left (click: among the other mixes)" } else { "Dock on the mixer's left: it stays in view while the others scroll" };
+                    if ui.add(egui::Button::selectable(pinned, egui::RichText::new(look::icon::PIN).small())).on_hover_text(help).clicked() {
+                        toggle_dock = true;
                     }
                     if self.post_button(ui, &post_key, "Post-fader effects: after the volume, on what goes out (a meter, say)") {
                         open_post = true;
@@ -829,6 +848,9 @@ impl App {
         }
         if open_post {
             self.open_key_chain(&post_key);
+        }
+        if toggle_dock {
+            self.mixer.docked = if self.mixer.docked == Some(id) { None } else { Some(id) };
         }
         if let Some(g) = group_mute {
             self.model.groups[g].muted = !self.model.groups[g].muted;

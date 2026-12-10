@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer: a mix can be docked on the mixer's left (pin in its strip): it stays in view while the others scroll.
+
 - Mixer: post-fader chains as on the Mac (`mixpost:<mix>` after a mix's volume, `post:<pair>` after an output's volume; in scenes as the Mac keeps them): "Post" / "Post n" in mix and output strips, "Post-fader effects…" in their context menus, `masterchain add mixpost:<ID>|post:<n> …`.
 
 - Mixer: mute groups and fader links as on the Mac – a mute group's button in each member's strip mutes them all; linked mixes' faders move together (joining, a mix takes the others' level); "Groups" in a mix's context menu; group matrices in the Matrix tab.

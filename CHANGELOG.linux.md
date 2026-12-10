@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer: strip widths by dragging their right edge (double-click: usual width; “Reset all strip widths”), fader height and “Hide idle sources” in the “…” menu, mixes reordered by dragging their icon onto another mix.
+
 - Mixer: drag a source by its icon onto another mix to move it there (Ctrl: copy).
 
 - Mixer: REAPER export and import in the “…” menu (mixes as folder tracks with their sources, chains and outputs; as a track template or a project). Service: `export-mixer <file> [project]`, `import-mixer <file>`.

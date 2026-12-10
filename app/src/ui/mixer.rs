@@ -53,7 +53,19 @@ pub struct MixerUi {
     /// REAPER export/import: the file, and whether the export is a whole project.
     reaper_path: String,
     reaper_project: bool,
+    /// Strip widths changed by dragging their edge (chain key or "pair:<n>").
+    widths: HashMap<String, f32>,
+    /// Added to every fader's usual height (dragged in the "…" menu).
+    fader_extra: f32,
+    /// Applications in a mix that play nothing now: strips hidden.
+    hide_idle: bool,
+    /// A mix dropped onto another one this frame: (from, to).
+    mix_drop: Option<(usize, usize)>,
 }
+
+/// A mix being dragged: its place.
+#[derive(Clone, Copy)]
+struct MixPayload(usize);
 
 /// A source being dragged: its mix and its place there.
 #[derive(Clone, Copy)]
@@ -222,6 +234,18 @@ impl App {
                     if ui.checkbox(&mut show, "Show the outputs as strips").changed() {
                         self.mixer.hide_outputs = !show;
                     }
+                    ui.checkbox(&mut self.mixer.hide_idle, "Hide idle sources").on_hover_text("Applications in a mix that play nothing now: their strips hidden");
+                    ui.horizontal(|ui| {
+                        ui.label("Fader height");
+                        ui.add(egui::Slider::new(&mut self.mixer.fader_extra, -150.0..=300.0).show_value(false));
+                        if ui.small_button("Reset").clicked() {
+                            self.mixer.fader_extra = 0.0;
+                        }
+                    });
+                    if ui.add_enabled(!self.mixer.widths.is_empty(), egui::Button::new("Reset all strip widths")).clicked() {
+                        self.mixer.widths.clear();
+                        ui.close();
+                    }
                     ui.separator();
                     if ui.button("Hide all sources (mixes folded)").clicked() {
                         self.mixer.folded = self.model.mixes.iter().map(|m| m.id).collect();
@@ -292,6 +316,13 @@ impl App {
             });
         });
         // Changes after drawing (indices stay valid while drawing).
+        if let Some((from, to)) = self.mixer.mix_drop.take() {
+            if from < self.model.mixes.len() && to < self.model.mixes.len() {
+                let mix = self.model.mixes.remove(from);
+                self.model.mixes.insert(to, mix);
+                self.edited = true;
+            }
+        }
         for (m, s, action) in source_actions.into_iter().rev() {
             let Some(source) = self.model.mixes.get(m).and_then(|x| x.sources.get(s)).cloned() else { continue };
             match action {
@@ -343,8 +374,9 @@ impl App {
         let mut source_actions = Vec::new();
         let mut mix_action = None;
         let folded = self.mixer.folded.contains(&self.model.mixes[m].id);
+        let running = if self.mixer.hide_idle { self.running_apps() } else { Vec::new() };
         let fill = ui.visuals().faint_bg_color.gamma_multiply(1.8);
-        let dragging = egui::DragAndDrop::payload::<SourcePayload>(ui.ctx()).is_some_and(|p| p.0 != m);
+        let dragging = egui::DragAndDrop::payload::<SourcePayload>(ui.ctx()).is_some_and(|p| p.0 != m) || egui::DragAndDrop::payload::<MixPayload>(ui.ctx()).is_some_and(|p| p.0 != m);
         let group = egui::Frame::new().fill(fill).corner_radius(8.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_min_height(height);
             ui.horizontal_top(|ui| {
@@ -352,6 +384,9 @@ impl App {
                 if !folded {
                     for s in 0..self.model.mixes[m].sources.len() {
                         if matches!(self.model.mixes[m].sources[s].kind, SourceKind::Others {}) {
+                            continue;
+                        }
+                        if self.mixer.hide_idle && matches!(&self.model.mixes[m].sources[s].kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id)) {
                             continue;
                         }
                         if let Some(action) = self.source_strip(ui, m, s, height) {
@@ -373,6 +408,11 @@ impl App {
                 let target = self.model.mixes[m].id;
                 let copy = ui.input(|i| i.modifiers.command);
                 source_actions.push((from, s, if copy { SourceAction::CopyTo(target) } else { SourceAction::MoveTo(target) }));
+            }
+        }
+        if let Some(payload) = group.response.dnd_release_payload::<MixPayload>() {
+            if payload.0 != m {
+                self.mixer.mix_drop = Some((payload.0, m));
             }
         }
         (source_actions, mix_action)
@@ -397,8 +437,9 @@ impl App {
         let mut inverted = self.model.inverted.contains(&key);
         let mut gain_changed = false;
         let mut open_chain = false;
+        let width = self.strip_width(&key, STRIP);
         let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
-            ui.set_width(STRIP);
+            ui.set_width(width);
             ui.set_min_height(height - 12.0);
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
@@ -423,7 +464,7 @@ impl App {
                 });
                 open_chain |= self.strip_fx_list(ui, &key, None, height);
                 let mut pan = changed.pan as f32;
-                if widgets::pan(ui, &mut pan, stereo, STRIP - 6.0).changed() {
+                if widgets::pan(ui, &mut pan, stereo, width - 6.0).changed() {
                     changed.pan = pan as f64;
                 }
                 ui.horizontal(|ui| {
@@ -449,6 +490,7 @@ impl App {
                 changed.gain_db = db as f64;
             });
         });
+        self.width_handle(ui, response.response.rect, &key, STRIP);
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(key.clone());
@@ -508,7 +550,7 @@ impl App {
 
     /// The fader with its two meters, the level under it (the footer).
     fn fader_with_meters(&self, ui: &mut egui::Ui, db: &mut f32, levels: Level, muted: bool, accent: egui::Color32, height: f32, help: &str) -> bool {
-        let fader_height = (height - 330.0).clamp(110.0, 460.0);
+        let fader_height = self.fader_height(height);
         // Down to the bottom: every strip's fader on the same line.
         ui.add_space((ui.available_height() - fader_height - FOOTER - 14.0).max(0.0));
         let mut changed = false;
@@ -547,7 +589,7 @@ impl App {
         });
         let list_height = (height * 0.16).clamp(36.0, 140.0);
         egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.6)).corner_radius(4.0).inner_margin(2.0).show(ui, |ui| {
-            ui.set_width(STRIP - 6.0);
+            ui.set_width(ui.available_width());
             ui.set_height(list_height);
             egui::ScrollArea::vertical().id_salt(("fx", key, pair)).show(ui, |ui| {
                 if slots.is_empty() {
@@ -701,13 +743,18 @@ impl App {
         let mut set_arrive = None;
         let mut set_else = None;
         let mut toggle_fold = false;
+        let width = self.strip_width(&key, STRIP + 16.0);
         let response = egui::Frame::new().fill(accent.gamma_multiply(0.16)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
-            ui.set_width(STRIP + 16.0);
+            ui.set_width(width);
             ui.set_min_height(height - 12.0);
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let icon = if plays_else { look::icon::DESKTOP } else { look::icon::SLIDERS };
-                ui.label(egui::RichText::new(icon).size(20.0)).on_hover_text("A mix: its sources summed, through its chain, at its volume");
+                // The icon is the handle: drag it onto another mix to put this one there.
+                let handle = ui.dnd_drag_source(ui.make_persistent_id(("mix-drag", mix.id)), MixPayload(m), |ui| {
+                    ui.label(egui::RichText::new(icon).size(20.0));
+                });
+                handle.response.on_hover_text("A mix: its sources summed, through its chain, at its volume.\nDrag onto another mix to put it there").on_hover_cursor(egui::CursorIcon::Grab);
                 let mut name = changed.name.clone();
                 let field = egui::TextEdit::singleline(&mut name).hint_text(format!("Mix {}", m + 1)).font(egui::TextStyle::Small).align(egui::Align2::CENTER_CENTER);
                 if ui.add(field).changed() {
@@ -742,7 +789,7 @@ impl App {
                 });
                 open_chain |= self.strip_fx_list(ui, &key, None, height);
                 let mut pan = changed.pan as f32;
-                if widgets::pan(ui, &mut pan, true, STRIP + 8.0).changed() {
+                if widgets::pan(ui, &mut pan, true, width - 8.0).changed() {
                     changed.pan = pan as f64;
                 }
                 ui.horizontal(|ui| {
@@ -789,6 +836,7 @@ impl App {
                 .on_hover_text("Output pairs the mix plays on – through their effect chains – and the mixes it plays into (nested, after its fader, before their chains)");
             });
         });
+        self.width_handle(ui, response.response.rect, &key, STRIP + 16.0);
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(key.clone());
@@ -1050,8 +1098,10 @@ impl App {
         let mut toggle = None;
         let mut open_post = false;
         let mut release = false;
+        let width_key = format!("pair:{pair}");
+        let width = self.strip_width(&width_key, STRIP);
         let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
-            ui.set_width(STRIP);
+            ui.set_width(width);
             ui.set_min_height(height - 12.0);
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
@@ -1093,7 +1143,7 @@ impl App {
                 });
                 let gain = gain_for_level(volume.level);
                 let mut db = if gain <= 0.0 { -60.0 } else { (20.0 * gain.log10()).max(-60.0) as f32 };
-                let fader_height = (height - 330.0).clamp(110.0, 460.0);
+                let fader_height = self.fader_height(height);
                 ui.add_space((ui.available_height() - fader_height - FOOTER - 14.0).max(0.0));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
@@ -1107,6 +1157,7 @@ impl App {
                 level_text(ui, db, &levels);
             });
         });
+        self.width_handle(ui, response.response.rect, &width_key, STRIP);
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(format!("pair:{pair}"));
@@ -1736,5 +1787,32 @@ impl super::App {
                 ui.close();
             }
         });
+    }
+}
+
+impl super::App {
+    /// The faders' height in a mixer this high: the usual one plus what was dragged, never more
+    /// than fits.
+    fn fader_height(&self, height: f32) -> f32 {
+        ((height - 330.0).clamp(110.0, 460.0) + self.mixer.fader_extra).clamp(70.0, (height - 300.0).max(70.0))
+    }
+
+    fn strip_width(&self, key: &str, usual: f32) -> f32 {
+        self.mixer.widths.get(key).copied().unwrap_or(usual)
+    }
+
+    /// The strip's right edge: drag it to change its width, double-click for the usual one.
+    fn width_handle(&mut self, ui: &egui::Ui, rect: egui::Rect, key: &str, usual: f32) {
+        let edge = egui::Rect::from_x_y_ranges(rect.right() - 3.0..=rect.right() + 3.0, rect.y_range());
+        let handle = ui
+            .interact(edge, ui.make_persistent_id(("strip-width", key)), egui::Sense::click_and_drag())
+            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+            .on_hover_text("Drag to change the strip's width; double-click for its usual width");
+        if handle.double_clicked() {
+            self.mixer.widths.remove(key);
+        } else if handle.dragged() {
+            let width = (self.strip_width(key, usual) + handle.drag_delta().x).clamp(70.0, 260.0);
+            self.mixer.widths.insert(key.to_string(), width);
+        }
     }
 }

@@ -6,6 +6,10 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- No landscape behind the windows any more: the window is transparent, the desktop shows
+  through a dark tint (as opaque as set under Setup → Opacity), the glass panels are
+  translucent over it.
+
 - Effects window closer to the Mac's: heading “Effect chain of an output pair · Outputs 1/2” with
   the outputs as a segmented control, the output's fader with mute and its meters, the chain with
   power buttons and type icons per effect, “Bypassed” in red, a gain staging toggle, “Add an

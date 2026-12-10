@@ -1,10 +1,10 @@
-//! The look shared with the UI prototype (ui-proto) and after the Mac app: Geist (text), Phosphor (icons), a landscape behind every window and "liquid
-//! glass" over it – each glass surface shows the landscape behind it blurred, tinted, with a
-//! light edge and a soft shadow.
+//! The look after the Mac app: Geist (text), Phosphor (icons), a transparent window (the
+//! desktop shows through a dark tint) with translucent "glass" panels –
+//! tinted, with a light edge and a soft shadow.
 
 #![allow(dead_code)] // shared with ui-proto; not every part is used here yet
-use eframe::egui::{self, Color32, ColorImage, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, TextureHandle, TextureOptions, Vec2};
-use std::sync::{Arc, OnceLock};
+use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, Vec2};
+use std::sync::Arc;
 
 /// Icons (Phosphor, regular), usable in any text – the code points the interface uses.
 #[allow(dead_code)]
@@ -124,195 +124,20 @@ pub fn style(style: &mut egui::Style) {
     }
 }
 
-// ---- the landscape ------------------------------------------------------------------------
+// ---- the window ---------------------------------------------------------------------------
 
-struct Backdrop {
-    sharp: TextureHandle,
-    blurred: TextureHandle,
-    aspect: f32,
-}
-
-static BACKDROP: OnceLock<Backdrop> = OnceLock::new();
-
-fn backdrop_textures(ctx: &egui::Context) -> &'static Backdrop {
-    BACKDROP.get_or_init(|| {
-        let (w, h) = (1600, 1000);
-        let image = landscape(w, h);
-        let small = blur(&downscale(&image, w, h, 4), w / 4, h / 4, 7, 3);
-        let sharp = ctx.load_texture("landscape", ColorImage::from_rgba_unmultiplied([w, h], &image), TextureOptions::LINEAR);
-        let blurred = ctx.load_texture("landscape-blurred", ColorImage::from_rgba_unmultiplied([w / 4, h / 4], &small), TextureOptions::LINEAR);
-        Backdrop { sharp, blurred, aspect: w as f32 / h as f32 }
-    })
-}
-
-fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    let t = t.clamp(0.0, 1.0);
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
-fn noise(x: f32, seed: f32) -> f32 {
-    let mut v = 0.0;
-    let mut amp = 1.0;
-    let mut freq = 1.0;
-    for i in 0..6 {
-        let s = seed + i as f32 * 17.3;
-        v += amp * ((x * freq * 1.3 + s).sin() * 0.6 + (x * freq * 2.9 + s * 1.7).sin() * 0.4);
-        amp *= 0.5;
-        freq *= 2.1;
-    }
-    v
-}
-
-/// A mountain lake at golden hour, painted pixel by pixel (no image file needed).
-fn landscape(w: usize, h: usize) -> Vec<u8> {
-    let mut px = vec![0u8; w * h * 4];
-    let horizon = 0.66;
-    let sky_top = [22.0, 40.0, 92.0];
-    let sky_mid = [98.0, 120.0, 190.0];
-    let sky_low = [246.0, 176.0, 132.0];
-    let sun = (0.70, 0.50);
-    // mountain layers: far to near
-    let layers: [(f32, f32, f32, [f32; 3]); 4] = [
-        (0.43, 0.10, 1.0, [150.0, 140.0, 190.0]),
-        (0.50, 0.09, 4.0, [96.0, 92.0, 150.0]),
-        (0.57, 0.08, 9.0, [52.0, 62.0, 104.0]),
-        (0.63, 0.07, 15.0, [22.0, 36.0, 58.0]),
-    ];
-    let color_at = |x: f32, y: f32| -> [f32; 3] {
-        // sky
-        let mut c = if y < 0.45 { mix(sky_top, sky_mid, y / 0.45) } else { mix(sky_mid, sky_low, (y - 0.45) / (horizon - 0.45)) };
-        let d = ((x - sun.0) * 1.6).hypot(y - sun.1);
-        let glow = (1.0 - d * 2.2).max(0.0).powf(2.0);
-        c = mix(c, [255.0, 220.0, 170.0], glow * 0.9);
-        if d < 0.035 {
-            c = mix(c, [255.0, 244.0, 220.0], 1.0 - d / 0.035);
-        }
-        for (base, amp, seed, color) in layers {
-            let ridge = base - amp * (0.5 + 0.5 * noise(x * 3.0, seed)) * 0.9;
-            if y > ridge {
-                let depth = ((y - ridge) / 0.25).clamp(0.0, 1.0);
-                let haze = mix(color, sky_low, 0.25 * (1.0 - depth));
-                c = mix(haze, [color[0] * 0.6, color[1] * 0.6, color[2] * 0.6], depth);
-            }
-        }
-        c
-    };
-    for j in 0..h {
-        let y = j as f32 / h as f32;
-        for i in 0..w {
-            let x = i as f32 / w as f32;
-            let c = if y < horizon {
-                color_at(x, y)
-            } else {
-                // the lake: the world mirrored, darker and bluer, gently rippled
-                let depth = (y - horizon) / (1.0 - horizon);
-                let ripple = (y * 900.0).sin() * 0.003 * (1.0 - depth * 0.5);
-                let mirrored = color_at((x + ripple).clamp(0.0, 1.0), horizon - (y - horizon) * 0.9);
-                let water = mix(mirrored, [16.0, 34.0, 58.0], 0.35 + depth * 0.45);
-                // the sun's path on the water: soft, broken by the waves
-                let path = (1.0 - ((x - sun.0).abs() / (0.03 + 0.05 * depth))).max(0.0);
-                let waves = (0.5 + 0.5 * (y * 420.0 + (x * 90.0).sin() * 3.0).sin()).powf(4.0);
-                let sparkle = path * waves * 0.45 * (1.0 - depth * 0.6);
-                mix(water, [255.0, 220.0, 170.0], sparkle)
-            };
-            let k = (j * w + i) * 4;
-            px[k] = c[0] as u8;
-            px[k + 1] = c[1] as u8;
-            px[k + 2] = c[2] as u8;
-            px[k + 3] = 255;
-        }
-    }
-    px
-}
-
-fn downscale(src: &[u8], w: usize, h: usize, f: usize) -> Vec<u8> {
-    let (sw, sh) = (w / f, h / f);
-    let mut out = vec![0u8; sw * sh * 4];
-    for j in 0..sh {
-        for i in 0..sw {
-            let mut acc = [0u32; 4];
-            for dj in 0..f {
-                for di in 0..f {
-                    let k = ((j * f + dj) * w + i * f + di) * 4;
-                    for c in 0..4 { acc[c] += src[k + c] as u32; }
-                }
-            }
-            let k = (j * sw + i) * 4;
-            for c in 0..4 { out[k + c] = (acc[c] / (f * f) as u32) as u8; }
-        }
-    }
-    out
-}
-
-/// Box blur, `passes` times (≈ Gaussian).
-fn blur(src: &[u8], w: usize, h: usize, radius: usize, passes: usize) -> Vec<u8> {
-    let mut a = src.to_vec();
-    let mut b = vec![0u8; a.len()];
-    for _ in 0..passes {
-        // horizontal
-        for j in 0..h {
-            for i in 0..w {
-                let mut acc = [0u32; 4];
-                let mut n = 0;
-                for d in i.saturating_sub(radius)..=(i + radius).min(w - 1) {
-                    let k = (j * w + d) * 4;
-                    for c in 0..4 { acc[c] += a[k + c] as u32; }
-                    n += 1;
-                }
-                let k = (j * w + i) * 4;
-                for c in 0..4 { b[k + c] = (acc[c] / n) as u8; }
-            }
-        }
-        // vertical
-        for j in 0..h {
-            for i in 0..w {
-                let mut acc = [0u32; 4];
-                let mut n = 0;
-                for d in j.saturating_sub(radius)..=(j + radius).min(h - 1) {
-                    let k = (d * w + i) * 4;
-                    for c in 0..4 { acc[c] += b[k + c] as u32; }
-                    n += 1;
-                }
-                let k = (j * w + i) * 4;
-                for c in 0..4 { a[k + c] = (acc[c] / n) as u8; }
-            }
-        }
-    }
-    a
-}
-
-/// The window's whole area and where the landscape lies in it (scaled to cover it).
-fn cover(ctx: &egui::Context, aspect: f32) -> (Rect, Rect) {
-    let window = ctx.content_rect();
-    let size = if window.width() / window.height() > aspect {
-        Vec2::new(window.width(), window.width() / aspect)
-    } else {
-        Vec2::new(window.height() * aspect, window.height())
-    };
-    (window, Rect::from_center_size(window.center(), size))
-}
-
-fn uv_of(rect: Rect, image: Rect) -> Rect {
-    Rect::from_min_max(
-        Pos2::new((rect.min.x - image.min.x) / image.width(), (rect.min.y - image.min.y) / image.height()),
-        Pos2::new((rect.max.x - image.min.x) / image.width(), (rect.max.y - image.min.y) / image.height()),
-    )
-}
-
-/// Paints the landscape behind everything in the window.
-pub fn backdrop(ctx: &egui::Context) {
-    let b = backdrop_textures(ctx);
-    let (window, image) = cover(ctx, b.aspect);
+/// Behind everything: the window itself, a dark tint the desktop shows through (`opacity`:
+/// 0 = clear … 1 = solid).
+pub fn backdrop(ctx: &egui::Context, opacity: f32) {
+    let rect = ctx.content_rect();
     let painter = ctx.layer_painter(egui::LayerId::background());
-    painter.image(b.sharp.id(), image, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-    let _ = window;
+    painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(22, 24, 30, (opacity.clamp(0.0, 1.0) * 255.0) as u8));
 }
 
 /// The shapes of a glass surface over `rect`: shadow, the landscape blurred, a tint, a light
 /// edge (stronger at the top) and a sheen.
 pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32, edge: f32, tint: Option<Color32>) -> Shape {
-    let b = backdrop_textures(ctx);
-    let (_, image) = cover(ctx, b.aspect);
+    let _ = ctx;
     let r = CornerRadius::same(radius as u8);
     let mut shapes = Vec::new();
     // soft shadow
@@ -320,10 +145,8 @@ pub fn glass_shapes(ctx: &egui::Context, rect: Rect, radius: f32, strength: f32,
         let grow = i as f32 * 2.0;
         shapes.push(Shape::rect_filled(rect.translate(Vec2::new(0.0, 3.0)).expand(grow), CornerRadius::same((radius + grow) as u8), Color32::from_black_alpha((14.0 / i as f32 * strength * edge) as u8)));
     }
-    // the blurred landscape, rounded (a textured rounded rect)
-    let mut blurred = egui::epaint::RectShape::filled(rect, r, Color32::from_gray(232));
-    blurred.brush = Some(Arc::new(egui::epaint::Brush { fill_texture_id: b.blurred.id(), uv: uv_of(rect, image) }));
-    shapes.push(Shape::Rect(blurred));
+    // the glass itself: a translucent surface over what's behind (the window's tint, the desktop)
+    shapes.push(Shape::rect_filled(rect, r, Color32::from_rgba_unmultiplied(60, 64, 76, 110)));
     // tint and sheen
     shapes.push(Shape::rect_filled(rect, r, Color32::from_rgba_unmultiplied(255, 255, 255, (16.0 * strength) as u8)));
     // a color of its own: a wash from the top, fading out downwards

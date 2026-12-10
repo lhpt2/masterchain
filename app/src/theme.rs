@@ -59,10 +59,11 @@ fn with_alpha(color: Color32, alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
-/// Behind a window's content: the landscape (glass look); nothing in the classic look.
+/// Behind a window's content (glass look): a dark tint, as opaque as set; with transparent
+/// windows the desktop shows through it.
 pub fn backdrop(ui: &egui::Ui, appearance: &Appearance) {
     if appearance.glass {
-        crate::look::backdrop(ui.ctx());
+        crate::look::backdrop(ui.ctx(), if appearance.transparent { appearance.opacity * 0.6 } else { 1.0 });
     }
 }
 

@@ -495,6 +495,50 @@ pub fn nesting_order(mixes: &[InputMix]) -> Vec<usize> {
     order
 }
 
+/// A group of mixes (as the Mac's `MixerGroup`): a mute group (an extra mute button in each
+/// member's strip, muting them all) or a fader link (their faders move together).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MixerGroup {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    #[serde(default)]
+    pub name: String,
+    pub kind: GroupKind,
+    #[serde(default)]
+    pub members: Vec<Uuid>,
+    /// A mute group's mute.
+    #[serde(default)]
+    pub muted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GroupKind {
+    Link,
+    Mute,
+}
+
+impl MixerGroup {
+    /// Short label for its button in the strips ("M1", …).
+    pub fn short_name(&self) -> String {
+        if self.name.chars().count() <= 3 {
+            return self.name.clone();
+        }
+        let first: String = self.name.chars().take(1).collect();
+        first + self.name.split(' ').next_back().unwrap_or("")
+    }
+}
+
+/// The mixes whose faders move with this one's (itself not included).
+pub fn linked_mixes(groups: &[MixerGroup], mix: Uuid) -> BTreeSet<Uuid> {
+    groups.iter().filter(|g| g.kind == GroupKind::Link && g.members.contains(&mix)).flat_map(|g| g.members.iter().copied()).filter(|m| *m != mix).collect()
+}
+
+/// Whether one of its mute groups mutes the mix.
+pub fn group_mutes(groups: &[MixerGroup], mix: Uuid) -> bool {
+    groups.iter().any(|g| g.kind == GroupKind::Mute && g.muted && g.members.contains(&mix))
+}
+
 /// Mixes as saved: no more than the engine runs.
 pub fn limited(mut mixes: Vec<InputMix>) -> Vec<InputMix> {
     mixes.truncate(MAX_MIXES);

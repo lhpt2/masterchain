@@ -120,6 +120,9 @@ pub struct State {
     /// Mix sources (by chain key) with their polarity inverted.
     #[serde(default)]
     pub inverted: std::collections::BTreeSet<String>,
+    /// Mute groups and fader links of mixes.
+    #[serde(default)]
+    pub groups: Vec<masterchain_core::mixer::MixerGroup>,
 }
 
 /// Pair from a label ("3/4", "5") or a 1-based pair number.
@@ -147,6 +150,7 @@ pub struct Model {
     pub new_app_mixes: Vec<Uuid>,
     pub input_gains: BTreeMap<String, f64>,
     pub inverted: std::collections::BTreeSet<String>,
+    pub groups: Vec<masterchain_core::mixer::MixerGroup>,
     /// A mix's chain lent out as the chain after the pairs' (to edit it like a pair's): its key.
     pub lent: Option<String>,
     /// The rest of the last scene (macOS display settings, colors, …), written back as is.
@@ -169,6 +173,7 @@ impl Model {
             new_app_mixes: Vec::new(),
             input_gains: BTreeMap::new(),
             inverted: Default::default(),
+            groups: Vec::new(),
             lent: None,
             rest: None,
         };
@@ -427,6 +432,13 @@ impl Model {
                         Some(shared::MixSource { source, gain_left, gain_right })
                     })
                     .collect();
+                let grouped;
+                let m = if masterchain_core::mixer::group_mutes(&self.groups, m.id) {
+                    grouped = InputMix { muted: true, ..m.clone() };
+                    &grouped
+                } else {
+                    m
+                };
                 MixConfig {
                     gain: m.gain_soloed(solo_among),
                     outputs: m.output_pair_mask(),
@@ -516,6 +528,7 @@ impl Model {
             new_app_mixes: self.new_app_mixes.clone(),
             input_gains: self.input_gains.clone(),
             inverted: self.inverted.clone(),
+            groups: self.groups.clone(),
         }
     }
 
@@ -533,6 +546,7 @@ impl Model {
             new_app_mixes: self.new_app_mixes.clone(),
             input_gains: self.input_gains.clone(),
             inverted: self.inverted.clone(),
+            groups: self.groups.clone(),
             lent: self.lent.clone(),
             rest: None,
         }
@@ -553,6 +567,7 @@ impl Model {
         self.new_app_mixes = state.new_app_mixes;
         self.input_gains = state.input_gains;
         self.inverted = state.inverted;
+        self.groups = state.groups;
         self.fit();
     }
 

@@ -4,7 +4,7 @@
 //! source in one mix at least.
 
 use super::*;
-use masterchain_core::mixer::{self as mx, route_bit, InputMix, MixSource, SourceKind};
+use masterchain_core::mixer::{self as mx, route_bit, GroupKind, InputMix, MixSource, MixerGroup, SourceKind};
 use std::collections::{BTreeSet, HashMap};
 
 const MAX_MIXES: usize = 16;
@@ -49,6 +49,12 @@ enum SourceAction {
     Remove,
     MoveTo(Uuid),
     CopyTo(Uuid),
+}
+
+enum GroupAction {
+    New(GroupKind),
+    Toggle(usize),
+    Delete(usize),
 }
 
 enum MixAction {
@@ -633,6 +639,9 @@ impl App {
             .filter(|(i, _)| *i != m)
             .map(|(i, x)| (x.id, self.model.mix_name(i), mx::would_loop(&self.model.mixes, id, x.id)))
             .collect();
+        let groups = self.model.groups.clone();
+        let mut group_mute = None;
+        let mut group_action: Option<GroupAction> = None;
         let mut changed = mix.clone();
         let mut open_chain = false;
         let mut set_arrive = None;
@@ -682,6 +691,12 @@ impl App {
                     }
                     if widgets::letter_button(ui, "S", changed.solo, egui::Color32::from_rgb(255, 214, 10), "Solo: only the soloed mixes play") {
                         changed.solo = !changed.solo;
+                    }
+                    for (g, group) in groups.iter().enumerate().filter(|(_, g)| g.kind == GroupKind::Mute && g.members.contains(&id)) {
+                        let help = format!("Mute group “{}”: mutes all its mixes", group.name);
+                        if widgets::letter_button(ui, &group.short_name(), group.muted, egui::Color32::from_rgb(255, 159, 10), &help) {
+                            group_mute = Some(g);
+                        }
                     }
                 });
                 let mut db = changed.volume_db as f32;
@@ -740,6 +755,36 @@ impl App {
                 set_else = Some(on);
             }
             ui.separator();
+            ui.menu_button("Groups", |ui| {
+                for (kind, title, new) in [(GroupKind::Mute, "Mute groups", "New mute group with this mix"), (GroupKind::Link, "Linked faders", "New fader link with this mix")] {
+                    let of_kind: Vec<(usize, &MixerGroup)> = groups.iter().enumerate().filter(|(_, g)| g.kind == kind).collect();
+                    if !of_kind.is_empty() {
+                        ui.label(egui::RichText::new(title).small().strong());
+                        for (g, group) in of_kind {
+                            let mut on = group.members.contains(&id);
+                            if ui.checkbox(&mut on, &group.name).changed() {
+                                group_action = Some(GroupAction::Toggle(g));
+                            }
+                        }
+                    }
+                    if ui.button(new).clicked() {
+                        group_action = Some(GroupAction::New(kind));
+                        ui.close();
+                    }
+                    ui.separator();
+                }
+                if !groups.is_empty() {
+                    ui.menu_button("Delete", |ui| {
+                        for (g, group) in groups.iter().enumerate() {
+                            if ui.button(egui::RichText::new(&group.name).color(egui::Color32::from_rgb(255, 69, 58))).clicked() {
+                                group_action = Some(GroupAction::Delete(g));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
+            ui.separator();
             if ui.add_enabled(count > 1, egui::Button::new(egui::RichText::new("Delete the mix").color(egui::Color32::from_rgb(255, 69, 58)))).clicked() {
                 action = Some(MixAction::Delete);
                 ui.close();
@@ -761,11 +806,110 @@ impl App {
         if let Some(on) = set_else {
             self.set_plays_everything_else(m, on);
         }
+        if let Some(g) = group_mute {
+            self.model.groups[g].muted = !self.model.groups[g].muted;
+            self.edited = true;
+        }
+        if let Some(a) = group_action {
+            self.group_action(a, id);
+        }
         if changed != mix {
+            // Linked faders move by the same value, all at the same level.
+            if changed.volume_db != mix.volume_db {
+                let linked = mx::linked_mixes(&self.model.groups, id);
+                for other in self.model.mixes.iter_mut().filter(|x| linked.contains(&x.id)) {
+                    other.volume_db = changed.volume_db;
+                }
+            }
             self.model.mixes[m] = changed;
             self.edited = true;
         }
         action
+    }
+
+    fn group_action(&mut self, action: GroupAction, mix: Uuid) {
+        match action {
+            GroupAction::New(kind) => {
+                let count = self.model.groups.iter().filter(|g| g.kind == kind).count() + 1;
+                let name = if kind == GroupKind::Link { format!("Link {count}") } else { format!("Mute {count}") };
+                self.model.groups.push(MixerGroup { id: Uuid::new_v4(), name, kind, members: vec![mix], muted: false });
+            }
+            GroupAction::Toggle(g) => self.toggle_member(g, mix),
+            GroupAction::Delete(g) => {
+                self.model.groups.remove(g);
+            }
+        }
+        self.edited = true;
+    }
+
+    /// A mix into a group or out of it; joining a link, it takes the others' level.
+    fn toggle_member(&mut self, g: usize, mix: Uuid) {
+        let group = &mut self.model.groups[g];
+        if group.members.contains(&mix) {
+            group.members.retain(|m| *m != mix);
+            return;
+        }
+        group.members.push(mix);
+        if group.kind == GroupKind::Link {
+            let other = group.members.iter().find(|m| **m != mix).copied();
+            let db = other.and_then(|o| self.model.mixes.iter().find(|x| x.id == o)).map(|x| x.volume_db);
+            if let (Some(db), Some(target)) = (db, self.model.mixes.iter_mut().find(|x| x.id == mix)) {
+                target.volume_db = db;
+            }
+        }
+        self.edited = true;
+    }
+
+    /// Mute groups or fader links: a row per group (name, delete), a column per mix.
+    fn group_matrix(&mut self, ui: &mut egui::Ui, kind: GroupKind) {
+        let names: Vec<(Uuid, String)> = self.model.mixes.iter().enumerate().map(|(i, m)| (m.id, self.model.mix_name(i))).collect();
+        let mut toggle = None;
+        let mut delete = None;
+        let mut renamed = None;
+        let cell = egui::vec2(60.0, 22.0);
+        egui::Grid::new(("groups", kind == GroupKind::Mute)).spacing([4.0, 3.0]).show(ui, |ui| {
+            ui.label("");
+            ui.label("");
+            for (_, name) in &names {
+                ui.add_sized([cell.x, 18.0], egui::Label::new(egui::RichText::new(name).small().strong()).truncate());
+            }
+            ui.end_row();
+            for (g, group) in self.model.groups.iter().enumerate().filter(|(_, g)| g.kind == kind) {
+                let mut name = group.name.clone();
+                if ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0).hint_text("Name")).changed() {
+                    renamed = Some((g, name));
+                }
+                if ui.small_button(look::icon::MINUS).on_hover_text("Delete this group").clicked() {
+                    delete = Some(g);
+                }
+                for (id, mix) in &names {
+                    let on = group.members.contains(id);
+                    let tip = if on { format!("{mix} is in {} – click: out", group.name) } else { format!("{mix} into {}", group.name) };
+                    if widgets::matrix_cell(ui, on, None, false, cell).on_hover_text(tip).clicked() {
+                        toggle = Some((g, *id));
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        let new = if kind == GroupKind::Mute { "New mute group" } else { "New fader link" };
+        if ui.add(egui::Button::new(format!("{}  {new}", look::icon::PLUS)).frame(false)).clicked() {
+            let count = self.model.groups.iter().filter(|g| g.kind == kind).count() + 1;
+            let name = if kind == GroupKind::Link { format!("Link {count}") } else { format!("Mute {count}") };
+            self.model.groups.push(MixerGroup { id: Uuid::new_v4(), name, kind, members: Vec::new(), muted: false });
+            self.edited = true;
+        }
+        if let Some((g, name)) = renamed {
+            self.model.groups[g].name = name;
+            self.edited = true;
+        }
+        if let Some((g, mix)) = toggle {
+            self.toggle_member(g, mix);
+        }
+        if let Some(g) = delete {
+            self.model.groups.remove(g);
+            self.edited = true;
+        }
     }
 
     /// New applications into a mix too, or not any more (not out of the last one).
@@ -913,6 +1057,14 @@ impl App {
             .color(widgets::secondary(ui)),
         );
         self.output_matrix(ui);
+        ui.separator();
+        ui.heading("Mute groups");
+        ui.label(egui::RichText::new("Mixes in a mute group get its mute button in their strips: it mutes them all.").small().color(widgets::secondary(ui)));
+        self.group_matrix(ui, GroupKind::Mute);
+        ui.separator();
+        ui.heading("Fader links");
+        ui.label(egui::RichText::new("Linked mixes' faders move together, all at the same value.").small().color(widgets::secondary(ui)));
+        self.group_matrix(ui, GroupKind::Link);
     }
 
     fn input_matrix(&mut self, ui: &mut egui::Ui) {

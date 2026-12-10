@@ -6,6 +6,12 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Remote control over OSC in the background service, with the Mac's commands and feedback
+  (REAPER's addresses and `/masterchain/…`): volume, mute, chain bypass, effect bypass and
+  dry/wet, chains and scenes by name; tracks are the output pairs (track 1 = master = 1/2).
+  `masterchain remote osc on|off | port <n> | feedback [<host>] <port> | pattern [<file>]`;
+  kept under `remote.osc` in the settings, as on the Mac.
+
 - The interface of the UI prototype (egui-ui) on the real app: Geist and Phosphor icons, the
   landscape with glass panels; the main window laid out like the Mac's menu bar panel (scene,
   outputs as rows with mute, volume and meters, effects per output, messages), the FX window like

@@ -5,6 +5,7 @@
 mod commands;
 mod gfx;
 mod plugins;
+mod remote;
 
 pub(crate) use gfx::*;
 pub(crate) use plugins::*;
@@ -134,6 +135,9 @@ struct Settings {
     /// Which applications go to which output.
     #[serde(default)]
     rules: Vec<crate::rules::Rule>,
+    /// Remote control (OSC).
+    #[serde(default)]
+    remote: remote::RemoteSettings,
 }
 
 /// An application playing now, for the rules window.
@@ -199,6 +203,7 @@ pub struct Service {
     pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
     last_rules_check: Instant,
     last_input_check: Instant,
+    pub(crate) remote: remote::RemoteSettings,
 }
 
 impl Service {
@@ -213,6 +218,7 @@ impl Service {
         let system_sink = settings.as_ref().and_then(|s| s.system_output.clone());
         let output_defaults = settings.as_ref().map(|s| s.output_defaults.clone()).unwrap_or_default();
         let rules = settings.as_ref().map(|s| s.rules.clone()).unwrap_or_default();
+        let remote = settings.as_ref().map(|s| s.remote.clone()).unwrap_or_default();
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(),
@@ -245,6 +251,7 @@ impl Service {
             pair_sinks: HashMap::new(),
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
+            remote,
         };
         crate::pipewire::watch_server(service.server_changed.clone());
         let state = service.folders.settings.clone();
@@ -561,6 +568,7 @@ impl Service {
             system_output: self.system_sink.clone(),
             output_defaults: self.output_defaults.clone(),
             rules: self.rules.clone(),
+            remote: self.remote.clone(),
         }
     }
 
@@ -593,6 +601,13 @@ impl Service {
         self.system_sink = settings.system_output;
         self.output_defaults = settings.output_defaults;
         self.rules = settings.rules;
+        self.remote = settings.remote;
+    }
+
+    /// A remote control problem, shown in the windows.
+    fn remote_error(&mut self, message: String) {
+        self.message = Some(message);
+        self.revision += 1;
     }
 
     fn save_settings(&mut self) {
@@ -698,6 +713,7 @@ pub fn run() -> Result<(), String> {
     }
     start_gfx_thread();
     let service = Arc::new(Mutex::new(Service::new()));
+    remote::start(service.clone(), quit.clone());
     {
         let (service, quit) = (service.clone(), quit.clone());
         std::thread::spawn(move || {

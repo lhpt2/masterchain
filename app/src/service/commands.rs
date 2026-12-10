@@ -68,6 +68,31 @@ impl Service {
                 self.changed();
                 Ok(self.model.pair_label(pair))
             }
+            "remote" => {
+                // remote | remote osc on|off | remote osc port <n> | remote osc feedback <host> <port> | remote osc pattern <file>
+                let words: Vec<&str> = rest.split_whitespace().collect();
+                let usage = "remote osc on|off | port <n> | feedback [<host>] <port> | pattern [<file>]";
+                let osc = &mut self.remote.osc;
+                match words.as_slice() {
+                    [] => return json::to_string(&self.remote).map_err(|e| e.to_string()),
+                    ["osc", "on"] => osc.enabled = true,
+                    ["osc", "off"] => osc.enabled = false,
+                    ["osc", "port", n] => osc.port = n.parse().map_err(|_| usage)?,
+                    ["osc", "feedback", port] => {
+                        osc.feedback_host.clear();
+                        osc.feedback_port = port.parse().map_err(|_| usage)?;
+                    }
+                    ["osc", "feedback", host, port] => {
+                        osc.feedback_host = host.to_string();
+                        osc.feedback_port = port.parse().map_err(|_| usage)?;
+                    }
+                    ["osc", "pattern"] => osc.pattern_file.clear(),
+                    ["osc", "pattern", ..] => osc.pattern_file = rest.splitn(3, ' ').nth(2).unwrap_or("").trim().to_string(),
+                    _ => return Err(usage.into()),
+                }
+                self.save_settings();
+                Ok(String::new())
+            }
             "rules" => json::to_string(&self.rules).map_err(|e| e.to_string()),
             "set-rules" => {
                 self.rules = json::from_str(rest).map_err(|e| e.to_string())?;

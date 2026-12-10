@@ -453,7 +453,7 @@ fn meter(ui: &mut egui::Ui, width: f32, level: f32, muted: bool) {
     }
 }
 
-fn slot_title(slot: &EffectSlot) -> String {
+pub(crate) fn slot_title(slot: &EffectSlot) -> String {
     match &slot.kind {
         EffectKind::Eq { .. } => "EQ".into(),
         EffectKind::Lv2 { name, .. } | EffectKind::Clap { name, .. } => name.clone(),

@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer: “Audio processes…” (what plays now, its process and mixes; copy as text); the strips' effects with a right-click menu (open, reload plugin, replace, remove; the chain button: add, effects window, single view); Recall Safe for mixes and outputs (right-click; a scene leaves them as they are, marked SAFE).
+
 - Mixer: strip widths by dragging their right edge (double-click: usual width; “Reset all strip widths”), fader height and “Hide idle sources” in the “…” menu, mixes reordered by dragging their icon onto another mix.
 
 - Mixer: drag a source by its icon onto another mix to move it there (Ctrl: copy).

@@ -123,6 +123,10 @@ pub struct State {
     /// Mute groups and fader links of mixes.
     #[serde(default)]
     pub groups: Vec<masterchain_core::mixer::MixerGroup>,
+    /// Recall Safe: outputs ("out:<pair>") and mixes ("mix:<UUID>") loading a scene leaves as
+    /// they are.
+    #[serde(default)]
+    pub recall_safe: std::collections::BTreeSet<String>,
 }
 
 /// Pair from a label ("3/4", "5") or a 1-based pair number.
@@ -151,6 +155,7 @@ pub struct Model {
     pub input_gains: BTreeMap<String, f64>,
     pub inverted: std::collections::BTreeSet<String>,
     pub groups: Vec<masterchain_core::mixer::MixerGroup>,
+    pub recall_safe: std::collections::BTreeSet<String>,
     /// A mix's chain lent out as the chain after the pairs' (to edit it like a pair's): its key.
     pub lent: Option<String>,
     /// The rest of the last scene (macOS display settings, colors, …), written back as is.
@@ -174,6 +179,7 @@ impl Model {
             input_gains: BTreeMap::new(),
             inverted: Default::default(),
             groups: Vec::new(),
+            recall_safe: Default::default(),
             lent: None,
             rest: None,
         };
@@ -548,6 +554,7 @@ impl Model {
             input_gains: self.input_gains.clone(),
             inverted: self.inverted.clone(),
             groups: self.groups.clone(),
+            recall_safe: self.recall_safe.clone(),
         }
     }
 
@@ -566,6 +573,7 @@ impl Model {
             input_gains: self.input_gains.clone(),
             inverted: self.inverted.clone(),
             groups: self.groups.clone(),
+            recall_safe: self.recall_safe.clone(),
             lent: self.lent.clone(),
             rest: None,
         }
@@ -587,6 +595,7 @@ impl Model {
         self.input_gains = state.input_gains;
         self.inverted = state.inverted;
         self.groups = state.groups;
+        self.recall_safe = state.recall_safe;
         self.fit();
     }
 
@@ -703,6 +712,7 @@ impl Model {
     /// Takes over a scene. One without outputs (from the Mac without its outputs part): a pair per
     /// channel pair of its device – the first one plays to the system output.
     pub fn apply_scene(&mut self, scene: Scene) {
+        let before = (!self.recall_safe.is_empty()).then(|| self.clone_for_state());
         self.scene_name = scene.name.clone();
         self.outputs = if scene.outputs.is_empty() {
             let pairs = routing::pair_count(scene.routes.len()).max(scene.chains.len()).max(1);
@@ -750,7 +760,73 @@ impl Model {
         }
         self.rest = Some(scene);
         self.chains.truncate(self.outputs.len());
+        if let Some(before) = before {
+            self.keep_recall_safe(before);
+        }
         self.fit();
+    }
+
+    pub fn recall_safe_key(pair: Option<usize>, mix: Option<Uuid>) -> String {
+        match (pair, mix) {
+            (Some(p), _) => format!("out:{p}"),
+            (_, Some(id)) => format!("mix:{}", id.as_hyphenated().to_string().to_uppercase()),
+            _ => String::new(),
+        }
+    }
+
+    /// After a scene: the Recall Safe outputs (routing, volume, chain) and mixes (sources,
+    /// levels, routing, chains, input gains) as they were.
+    fn keep_recall_safe(&mut self, before: Model) {
+        let keep_profiles = |slots: &[EffectSlot], profiles: &mut HashMap<Uuid, EqProfile>| {
+            for id in slots.iter().filter_map(|s| s.eq_profile_id()) {
+                if let Some(profile) = before.profiles.get(&id) {
+                    profiles.insert(id, profile.clone());
+                }
+            }
+        };
+        for pair in 0..before.chains.len().min(self.chains.len()) {
+            if !self.recall_safe.contains(&Self::recall_safe_key(Some(pair), None)) {
+                continue;
+            }
+            for c in [2 * pair, 2 * pair + 1] {
+                if c < self.routes.len() && c < before.routes.len() {
+                    self.routes[c] = before.routes[c];
+                }
+            }
+            if let Some(volume) = before.volumes.get(pair) {
+                if pair < self.volumes.len() {
+                    self.volumes[pair] = volume.clone();
+                }
+            }
+            self.chains[pair] = before.chains[pair].clone();
+            keep_profiles(&before.chains[pair], &mut self.profiles);
+            if let (Some(on), true) = (before.chain_bypassed.get(pair), pair < self.chain_bypassed.len()) {
+                self.chain_bypassed[pair] = *on;
+            }
+        }
+        for mix in before.mixes.iter().filter(|m| self.recall_safe.contains(&Self::recall_safe_key(None, Some(m.id)))) {
+            let keys: Vec<String> = [mix.chain_key(), mix.post_chain_key()].into_iter().chain(mix.sources.iter().map(|s| s.chain_key())).collect();
+            for key in keys {
+                match before.mix_chains.get(&key) {
+                    Some(slots) => {
+                        keep_profiles(slots, &mut self.profiles);
+                        self.mix_chains.insert(key.clone(), slots.clone());
+                    }
+                    None => {
+                        self.mix_chains.remove(&key);
+                    }
+                }
+                match before.input_gains.get(&key) {
+                    Some(db) => self.input_gains.insert(key, *db),
+                    None => self.input_gains.remove(&key),
+                };
+            }
+            match self.mixes.iter_mut().find(|m| m.id == mix.id) {
+                Some(there) => *there = mix.clone(),
+                None => self.mixes.push(mix.clone()),
+            }
+        }
+        self.mixes = masterchain_core::mixer::limited(std::mem::take(&mut self.mixes));
     }
 
     /// Replaces a pair's chain with a saved one.
@@ -832,6 +908,26 @@ mod tests {
         model.apply_scene(scene);
         assert_eq!(model.outputs, vec![OutputTarget::system(), OutputTarget { device: "Scarlett".into(), channel: 2 }, OutputTarget { device: "Scarlett".into(), channel: 4 }]);
         assert_eq!(model.routes.len(), 6);
+    }
+
+    #[test]
+    fn recall_safe_survives_a_scene() {
+        let mut model = Model::new();
+        model.mixes.push(InputMix::new("Safe"));
+        model.mixes.push(InputMix::new("Other"));
+        let scene = model.scene();
+        let (safe, other) = (model.mixes[0].id, model.mixes[1].id);
+        model.mixes[0].volume_db = -10.0;
+        model.mixes[1].volume_db = -10.0;
+        model.add_eq(0).unwrap();
+        model.recall_safe.insert(Model::recall_safe_key(None, Some(safe)));
+        model.recall_safe.insert(Model::recall_safe_key(Some(0), None));
+        model.apply_scene(scene);
+        let volume = |id: Uuid, m: &Model| m.mixes.iter().find(|x| x.id == id).unwrap().volume_db;
+        assert_eq!(volume(safe, &model), -10.0);
+        assert_eq!(volume(other, &model), 0.0);
+        assert_eq!(model.chains[0].len(), 1);
+        assert!(model.profiles.contains_key(&model.chains[0][0].eq_profile_id().unwrap()));
     }
 }
 

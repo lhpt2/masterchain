@@ -61,6 +61,8 @@ pub struct MixerUi {
     hide_idle: bool,
     /// A mix dropped onto another one this frame: (from, to).
     mix_drop: Option<(usize, usize)>,
+    /// The "Audio processes" window is open.
+    processes: bool,
 }
 
 /// A mix being dragged: its place.
@@ -214,6 +216,7 @@ impl App {
     // MARK: Tab "Mixer"
 
     fn mixer_tab(&mut self, ui: &mut egui::Ui) {
+        self.processes_window(ui);
         ui.spacing_mut().item_spacing.y = 8.0;
         self.safety_banner(ui);
         ui.horizontal(|ui| {
@@ -258,6 +261,10 @@ impl App {
                     ui.separator();
                     ui.menu_button("REAPER", |ui| self.reaper_menu(ui));
                     ui.separator();
+                    if ui.button("Audio processes…").on_hover_text("What plays now: each application's streams, its process and the mixes it is in").clicked() {
+                        self.mixer.processes = true;
+                        ui.close();
+                    }
                     if ui.button("Graph…").clicked() {
                         self.mixer.tab = Tab::Graph;
                         ui.close();
@@ -568,11 +575,15 @@ impl App {
     /// chain's window is to be opened. `pair`: an output's chain (else a mix's or a source's).
     fn strip_fx_list(&mut self, ui: &mut egui::Ui, key: &str, pair: Option<usize>, height: f32) -> bool {
         let mut open = false;
-        let slots: Vec<(Uuid, String, bool)> = match pair {
-            Some(p) => self.model.chains.get(p).map(|c| c.iter().map(|s| (s.id, super::slot_title(s), s.bypassed)).collect()).unwrap_or_default(),
-            None => self.model.mix_chains.get(key).map(|c| c.iter().map(|s| (s.id, super::slot_title(s), s.bypassed)).collect()).unwrap_or_default(),
+        let slots: Vec<(Uuid, String, bool, bool)> = match pair {
+            Some(p) => self.model.chains.get(p).map(|c| c.iter().map(|s| (s.id, super::slot_title(s), s.bypassed, s.separate_process)).collect()).unwrap_or_default(),
+            None => self.model.mix_chains.get(key).map(|c| c.iter().map(|s| (s.id, super::slot_title(s), s.bypassed, s.separate_process)).collect()).unwrap_or_default(),
         };
         let mut toggle = None;
+        let mut remove = None;
+        let mut replace = None;
+        let mut restart = None;
+        let mut rack = false;
         let mut show = None;
         let mut add = false;
         ui.horizontal(|ui| {
@@ -582,9 +593,24 @@ impl App {
                 if ui.small_button(look::icon::PLUS).on_hover_text("Add an effect (plugin browser)").clicked() {
                     add = true;
                 }
-                if ui.small_button(look::icon::SLIDERS_H).on_hover_text("The effect chain in the effects window").clicked() {
+                let chain = ui.small_button(look::icon::SLIDERS_H).on_hover_text("The effect chain in the effects window (right-click: more)");
+                if chain.clicked() {
                     open = true;
                 }
+                chain.context_menu(|ui| {
+                    if ui.button("Add an effect…").clicked() {
+                        add = true;
+                        ui.close();
+                    }
+                    if ui.button("Effects window…").clicked() {
+                        open = true;
+                        ui.close();
+                    }
+                    if pair.is_some() && ui.button("Single view…").on_hover_text("All effects side by side (rack)").clicked() {
+                        rack = true;
+                        ui.close();
+                    }
+                });
             });
         });
         let list_height = (height * 0.16).clamp(36.0, 140.0);
@@ -598,7 +624,7 @@ impl App {
                         add = true;
                     }
                 }
-                for (id, title, bypassed) in &slots {
+                for (id, title, bypassed, separate) in &slots {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if widgets::power(ui, !bypassed, if *bypassed { "Turn on" } else { "Bypass" }) {
@@ -608,9 +634,29 @@ impl App {
                         if *bypassed {
                             text = text.strikethrough().weak();
                         }
-                        if ui.add(egui::Label::new(text).truncate().sense(egui::Sense::click())).on_hover_text("Click to open").clicked() {
+                        let label = ui.add(egui::Label::new(text).truncate().sense(egui::Sense::click())).on_hover_text("Click to open (right-click: more)");
+                        if label.clicked() {
                             show = Some(*id);
                         }
+                        label.context_menu(|ui| {
+                            if ui.button("Open").clicked() {
+                                show = Some(*id);
+                                ui.close();
+                            }
+                            if *separate && ui.button("Reload plugin").on_hover_text("Start the plugin's process again").clicked() {
+                                restart = Some(*id);
+                                ui.close();
+                            }
+                            if pair.is_some() && ui.button("Replace…").clicked() {
+                                replace = Some(*id);
+                                ui.close();
+                            }
+                            ui.separator();
+                            if ui.button("Remove").clicked() {
+                                remove = Some(*id);
+                                ui.close();
+                            }
+                        });
                     });
                 }
             });
@@ -624,6 +670,36 @@ impl App {
                 slot.bypassed = !slot.bypassed;
                 self.edited = true;
             }
+        }
+        if let Some(id) = restart {
+            self.command(&format!("restart {id}"));
+        }
+        if let Some(id) = remove {
+            match pair {
+                Some(p) => {
+                    if let Some(i) = self.model.chains.get(p).and_then(|c| c.iter().position(|s| s.id == id)) {
+                        self.model.remove_slot(p, i);
+                    }
+                }
+                None => {
+                    if let Some(chain) = self.model.mix_chains.get_mut(key) {
+                        if let Some(i) = chain.iter().position(|s| s.id == id) {
+                            if let Some(profile) = chain.remove(i).eq_profile_id() {
+                                self.model.profiles.remove(&profile);
+                            }
+                        }
+                    }
+                }
+            }
+            self.edited = true;
+        }
+        if let (Some(p), Some(id)) = (pair, replace) {
+            self.browser.target = p;
+            self.browser.replace = Some((p, id));
+            self.open(super::View::Browser);
+        }
+        if let (Some(p), true) = (pair, rack) {
+            self.open(super::View::Rack(p));
         }
         match (pair, show) {
             (Some(p), Some(id)) => self.open_effect(p, id),
@@ -837,11 +913,14 @@ impl App {
             });
         });
         self.width_handle(ui, response.response.rect, &key, STRIP + 16.0);
+        let safe_key = crate::model::Model::recall_safe_key(None, Some(mix.id));
+        self.recall_safe_badge(ui, response.response.rect, &safe_key);
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(key.clone());
         }
         response.context_menu(|ui| {
+            self.recall_safe_toggle(ui, &safe_key, "Recall Safe: loading a scene leaves this mix as it is (sources, levels, routing, chains)");
             if ui.button("Effects…").clicked() {
                 open_chain = true;
                 ui.close();
@@ -1158,11 +1237,14 @@ impl App {
             });
         });
         self.width_handle(ui, response.response.rect, &width_key, STRIP);
+        let safe_key = crate::model::Model::recall_safe_key(Some(pair), None);
+        self.recall_safe_badge(ui, response.response.rect, &safe_key);
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(format!("pair:{pair}"));
         }
         response.context_menu(|ui| {
+            self.recall_safe_toggle(ui, &safe_key, "Recall Safe: loading a scene leaves these outputs as they are (routing, volume, chain)");
             if ui.button("Effects…").clicked() {
                 self.open(View::Chain(pair));
                 ui.close();
@@ -1813,6 +1895,98 @@ impl super::App {
         } else if handle.dragged() {
             let width = (self.strip_width(key, usual) + handle.drag_delta().x).clamp(70.0, 260.0);
             self.mixer.widths.insert(key.to_string(), width);
+        }
+    }
+}
+
+impl super::App {
+    /// The applications' streams playing now: process, what plays, where it goes.
+    fn process_rows(&self) -> Vec<[String; 5]> {
+        let mut rows = Vec::new();
+        for stream in &self.streams {
+            let p = &stream.properties;
+            let get = |k: &str| p.get(k).cloned().unwrap_or_default();
+            let id = crate::pipewire::app_id(p);
+            let mixes: Vec<String> = match &id {
+                Some(id) => self
+                    .model
+                    .mixes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, m)| m.sources.iter().any(|s| matches!(&s.kind, SourceKind::App { bundle_id, .. } if bundle_id == id)))
+                    .map(|(i, _)| self.model.mix_name(i))
+                    .collect(),
+                None => Vec::new(),
+            };
+            let mixes = if mixes.is_empty() { "Everything else".to_string() } else { mixes.join(", ") };
+            let name = p.get("application.name").cloned().or(id).unwrap_or_else(|| format!("Stream {}", stream.id));
+            rows.push([name, get("application.process.binary"), get("application.process.id"), get("media.name"), mixes]);
+        }
+        rows.sort();
+        rows
+    }
+
+    fn processes_window(&mut self, ui: &mut egui::Ui) {
+        if !self.mixer.processes {
+            return;
+        }
+        let rows = self.process_rows();
+        let mut open = true;
+        egui::Window::new("Audio processes").open(&mut open).default_width(620.0).collapsible(false).show(ui.ctx(), |ui| {
+            ui.label(egui::RichText::new("The applications' playback streams now (PipeWire), and the mixes they play in.").small().color(widgets::secondary(ui)));
+            if rows.is_empty() {
+                ui.weak("Nothing plays now.");
+            }
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                egui::Grid::new("processes").striped(true).spacing([12.0, 4.0]).show(ui, |ui| {
+                    for title in ["Application", "Process", "PID", "Playing", "Mixes"] {
+                        ui.strong(title);
+                    }
+                    ui.end_row();
+                    for row in &rows {
+                        for cell in row {
+                            ui.add(egui::Label::new(cell.as_str()).truncate());
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            if ui.button("Copy as text").clicked() {
+                let text: Vec<String> = rows.iter().map(|r| r.join("\t")).collect();
+                ui.ctx().copy_text(format!("Application\tProcess\tPID\tPlaying\tMixes\n{}", text.join("\n")));
+            }
+        });
+        self.mixer.processes = open;
+    }
+}
+
+impl super::App {
+    fn recall_safe_toggle(&mut self, ui: &mut egui::Ui, key: &str, help: &str) {
+        let mut on = self.model.recall_safe.contains(key);
+        if ui.checkbox(&mut on, "Recall Safe").on_hover_text(help).changed() {
+            if on {
+                self.model.recall_safe.insert(key.to_string());
+            } else {
+                self.model.recall_safe.remove(key);
+            }
+            self.edited = true;
+        }
+        ui.separator();
+    }
+
+    /// "SAFE" in the strip's top right corner while it is Recall Safe (click: off).
+    fn recall_safe_badge(&mut self, ui: &mut egui::Ui, rect: egui::Rect, key: &str) {
+        if !self.model.recall_safe.contains(key) {
+            return;
+        }
+        let badge = egui::Rect::from_min_size(rect.right_top() + egui::vec2(-34.0, 3.0), egui::vec2(31.0, 13.0));
+        let color = egui::Color32::from_rgb(255, 159, 10);
+        ui.painter().rect_filled(badge, 3.0, color.gamma_multiply(0.25));
+        ui.painter().text(badge.center(), egui::Align2::CENTER_CENTER, "SAFE", egui::FontId::proportional(8.5), color);
+        let response = ui.interact(badge, ui.make_persistent_id(("recall-safe", key)), egui::Sense::click()).on_hover_text("Recall Safe: loading a scene leaves this as it is (click: off)");
+        if response.clicked() {
+            self.model.recall_safe.remove(key);
+            self.edited = true;
         }
     }
 }

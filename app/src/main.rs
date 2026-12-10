@@ -5,6 +5,7 @@
 
 mod backup;
 mod control;
+mod url;
 mod bridge;
 mod engine;
 mod look;
@@ -40,7 +41,9 @@ MasterChain – several outputs, one effect chain each
   masterchain default on|off
   masterchain appearance glass | classic | transparent on|off | opacity <0.15…1>
   masterchain start | stop | status | quit
-  masterchain list scenes | chains | devices | outputs | jsfx";
+  masterchain list scenes | chains | devices | outputs | jsfx
+  masterchain remote osc on|off | port <n> | feedback [<host>] <port> | pattern [<file>]
+  masterchain masterchain://scene?name=Live   (URLs as on the Mac; resources/masterchain.desktop)";
 
 fn window(root: View, client: Client, select: Option<uuid::Uuid>) -> Result<(), String> {
     let size = match root {
@@ -68,6 +71,14 @@ fn run(args: &[String]) -> Result<(), String> {
     match words.as_slice() {
         [] | ["show"] => window(View::Main, Client::connect_or_start()?, None),
         ["daemon"] | ["--headless"] => service::run(),
+        [url] if url.starts_with("masterchain:") => {
+            let words = url::words(url)?;
+            if words.first().map(String::as_str) == Some("toggle") {
+                let running = Client::connect().ok().and_then(|mut c| c.request("status").ok()).is_some_and(|s| s.starts_with("running"));
+                return run(&[if running { "stop" } else { "start" }.to_string()]);
+            }
+            run(&words)
+        }
         ["-h" | "--help" | "help"] => {
             println!("{HELP}");
             Ok(())

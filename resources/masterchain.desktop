@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MasterChain
+Comment=Effect chains and routing for every output
+Exec=masterchain %u
+Icon=masterchain
+Terminal=false
+Categories=AudioVideo;Audio;
+MimeType=x-scheme-handler/masterchain;

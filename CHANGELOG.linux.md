@@ -6,6 +6,10 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- `masterchain://` URLs as on the Mac (scene, chain, bypass, effects, rack, menu/overview, start,
+  stop, toggle, quit): `masterchain <url>`; `resources/masterchain.desktop` registers the
+  scheme (`xdg-mime default masterchain.desktop x-scheme-handler/masterchain`).
+
 - Remote control over OSC in the background service, with the Mac's commands and feedback
   (REAPER's addresses and `/masterchain/…`): volume, mute, chain bypass, effect bypass and
   dry/wet, chains and scenes by name; tracks are the output pairs (track 1 = master = 1/2).

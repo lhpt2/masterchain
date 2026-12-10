@@ -67,6 +67,8 @@ impl App {
             let name = self.chain_title(k);
             let what = match self.chain_owner(&self.chain_keys[k]) {
                 Some(mixer::Owner::Mix(_)) => "Effect chain of a mix · after its sources are summed",
+                Some(mixer::Owner::MixPost(_)) => "Post-fader chain of a mix · after its volume, on what it plays out",
+                Some(mixer::Owner::PairPost(_)) => "Post-fader chain of an output pair · after its volume, on what goes out",
                 _ => "Effect chain of a source · before its mixes (shared by them)",
             };
             ui.horizontal(|ui| {
@@ -118,7 +120,14 @@ impl App {
     fn owner_fader(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
         let accent = widgets::accent(ui);
         if let Some(owner) = self.lent_mix.and_then(|k| self.chain_owner(&self.chain_keys[k])) {
-            let mixer::Owner::Mix(m) = owner else {
+            if let mixer::Owner::PairPost(p) = owner {
+                // The output's own fader.
+                let lent = self.lent_mix.take();
+                self.owner_fader(ui, p, height);
+                self.lent_mix = lent;
+                return;
+            }
+            let (mixer::Owner::Mix(m) | mixer::Owner::MixPost(m)) = owner else {
                 // A source: its input gain (before the chain).
                 let key = self.chain_keys[self.lent_mix.unwrap_or(0)].clone();
                 let mut db = self.model.input_gains.get(&key).copied().unwrap_or(0.0) as f32;

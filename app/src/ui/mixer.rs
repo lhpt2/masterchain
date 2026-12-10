@@ -28,6 +28,10 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Owner {
     Mix(usize),
+    /// A mix's post-fader chain.
+    MixPost(usize),
+    /// An output pair's post-fader chain.
+    PairPost(usize),
     /// A source: (mix, source) of its first strip.
     Source(usize, usize),
 }
@@ -67,6 +71,12 @@ impl App {
 
     /// Whose chain a key is (its first place).
     pub(super) fn chain_owner(&self, key: &str) -> Option<Owner> {
+        if let Some(pair) = key.strip_prefix("post:").and_then(|p| p.parse::<usize>().ok()) {
+            return (pair < self.model.pair_count()).then_some(Owner::PairPost(pair));
+        }
+        if let Some(m) = self.model.mixes.iter().position(|m| m.post_chain_key().eq_ignore_ascii_case(key)) {
+            return Some(Owner::MixPost(m));
+        }
         for (m, mix) in self.model.mixes.iter().enumerate() {
             if mix.chain_key().eq_ignore_ascii_case(key) {
                 return Some(Owner::Mix(m));
@@ -85,6 +95,8 @@ impl App {
         let Some(key) = self.chain_keys.get(k) else { return String::new() };
         match self.chain_owner(key) {
             Some(Owner::Mix(m)) => self.model.mix_name(m),
+            Some(Owner::MixPost(m)) => format!("{} · post-fader", self.model.mix_name(m)),
+            Some(Owner::PairPost(p)) => format!("Outputs {} · post-fader", self.model.pair_label(p)),
             Some(Owner::Source(m, s)) => source_label(&self.model.mixes[m].sources[s].kind, &[]).0,
             None => key.clone(),
         }
@@ -639,6 +651,8 @@ impl App {
             .filter(|(i, _)| *i != m)
             .map(|(i, x)| (x.id, self.model.mix_name(i), mx::would_loop(&self.model.mixes, id, x.id)))
             .collect();
+        let post_key = mix.post_chain_key();
+        let mut open_post = false;
         let groups = self.model.groups.clone();
         let mut group_mute = None;
         let mut group_action: Option<GroupAction> = None;
@@ -676,6 +690,9 @@ impl App {
                     }
                     if plays_else {
                         ui.label(look::icon::DESKTOP).on_hover_text("Everything else plays here: what plays in no mix of its own – system sounds, applications without a strip");
+                    }
+                    if self.post_button(ui, &post_key, "Post-fader effects: after the volume, on what goes out (a meter, say)") {
+                        open_post = true;
                     }
                 });
                 open_chain |= self.strip_fx_list(ui, &key, None, height);
@@ -734,6 +751,10 @@ impl App {
         response.context_menu(|ui| {
             if ui.button("Effects…").clicked() {
                 open_chain = true;
+                ui.close();
+            }
+            if ui.button("Post-fader effects…").clicked() {
+                open_post = true;
                 ui.close();
             }
             ui.separator();
@@ -805,6 +826,9 @@ impl App {
         }
         if let Some(on) = set_else {
             self.set_plays_everything_else(m, on);
+        }
+        if open_post {
+            self.open_key_chain(&post_key);
         }
         if let Some(g) = group_mute {
             self.model.groups[g].muted = !self.model.groups[g].muted;
@@ -912,6 +936,17 @@ impl App {
         }
     }
 
+    /// "Post" / "Post 2": the post-fader chain (accent while it has effects). True: open it.
+    fn post_button(&self, ui: &mut egui::Ui, key: &str, help: &str) -> bool {
+        let count = self.model.mix_chains.get(key).map_or(0, |c| c.len());
+        let text = if count == 0 { "Post".to_string() } else { format!("Post {count}") };
+        let mut text = egui::RichText::new(text).small().strong();
+        if count > 0 {
+            text = text.color(widgets::accent(ui));
+        }
+        ui.add(egui::Button::new(text).frame(false)).on_hover_text(help).clicked()
+    }
+
     /// New applications into a mix too, or not any more (not out of the last one).
     fn set_new_app_mix(&mut self, id: Uuid, on: bool) {
         let mut ids = self.model.new_app_mix_ids();
@@ -962,6 +997,7 @@ impl App {
         let names: Vec<String> = (0..self.model.mixes.len()).map(|m| self.model.mix_name(m)).collect();
         let playing: Vec<bool> = self.model.mixes.iter().map(|m| m.output_pairs.contains(&(pair as i64))).collect();
         let mut toggle = None;
+        let mut open_post = false;
         let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
             ui.set_width(STRIP);
             ui.set_min_height(height - 12.0);
@@ -986,10 +1022,13 @@ impl App {
                 }
                 let volume = self.model.volumes[pair].clone();
                 ui.horizontal(|ui| {
-                    ui.add_space(24.0);
+                    ui.add_space(12.0);
                     if widgets::letter_button(ui, "M", volume.muted, egui::Color32::from_rgb(255, 69, 58), "Mute these outputs") {
                         self.model.volumes[pair].muted = !volume.muted;
                         self.edited = true;
+                    }
+                    if self.post_button(ui, &format!("post:{pair}"), "Post-fader effects: after the volume, on what goes out (a meter, say)") {
+                        open_post = true;
                     }
                 });
                 let gain = gain_for_level(volume.level);
@@ -1017,7 +1056,14 @@ impl App {
                 self.open(View::Chain(pair));
                 ui.close();
             }
+            if ui.button("Post-fader effects…").clicked() {
+                open_post = true;
+                ui.close();
+            }
         });
+        if open_post {
+            self.open_key_chain(&format!("post:{pair}"));
+        }
         if let Some((m, on)) = toggle {
             self.model.mixes[m].set_playing(pair as i64, on);
             self.edited = true;

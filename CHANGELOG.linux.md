@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer: post-fader chains as on the Mac (`mixpost:<mix>` after a mix's volume, `post:<pair>` after an output's volume; in scenes as the Mac keeps them): "Post" / "Post n" in mix and output strips, "Post-fader effects…" in their context menus, `masterchain add mixpost:<ID>|post:<n> …`.
+
 - Mixer: mute groups and fader links as on the Mac – a mute group's button in each member's strip mutes them all; linked mixes' faders move together (joining, a mix takes the others' level); "Groups" in a mix's context menu; group matrices in the Matrix tab.
 
 - Mixer logic as on the Mac: everything plays through mixes. The main capture's own sum plays nowhere; "Everything else" (what plays in no mix of its own) is a source in one mix at least, and there is always a mix (the first plays on all outputs). Applications that start playing without a rule arrive – once per launch – in the mixes chosen for new applications; rules leave an application out of MasterChain (straight to the system output) or put it into a mix (older rules to an output are taken over as the mix playing there). Sources' chains and input gains (with polarity) run in the engine; mixes can play into other mixes (nested, no loops).

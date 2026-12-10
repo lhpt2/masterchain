@@ -200,6 +200,11 @@ impl InputMix {
         format!("mix:{}", self.id.to_string().to_uppercase())
     }
 
+    /// The key of its post-fader chain (after its volume and balance).
+    pub fn post_chain_key(&self) -> String {
+        format!("mixpost:{}", self.id.to_string().to_uppercase())
+    }
+
     /// Whether one of its sources is soloed (the mix then plays only those).
     pub fn has_soloed_source(&self) -> bool {
         self.sources.iter().any(|s| s.solo)

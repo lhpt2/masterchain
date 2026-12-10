@@ -362,7 +362,13 @@ impl Service {
                 let what = what.trim();
                 // A mix's chain ("mix:<ID>"): lent out as the chain after the pairs'.
                 // A mix's or a source's chain, by its key ("mix:<ID>", "app:<ID>", "input:0", "others" …).
-                let keys: Vec<String> = self.model.mixes.iter().flat_map(|m| std::iter::once(m.chain_key()).chain(m.sources.iter().map(|s| s.chain_key()))).collect();
+                let mut keys: Vec<String> = self
+                    .model
+                    .mixes
+                    .iter()
+                    .flat_map(|m| [m.chain_key(), m.post_chain_key()].into_iter().chain(m.sources.iter().map(|s| s.chain_key())))
+                    .collect();
+                keys.extend((0..self.model.pair_count()).map(|p| format!("post:{p}")));
                 let mix = if self.pair(target).is_err() {
                     Some(keys.into_iter().find(|k| k.eq_ignore_ascii_case(target)).ok_or_else(|| format!("There is no output, mix or source “{target}”."))?)
                 } else {

@@ -466,6 +466,25 @@ impl Model {
             }
             chains[at] = effects;
         }
+        // The post-fader chains: of the mixes (after their volume), of the outputs (on what goes out).
+        let post: Vec<(usize, String)> = self
+            .mixes
+            .iter()
+            .enumerate()
+            .map(|(m, mix)| (shared::MIX_POST_CHAIN_BASE + m, mix.post_chain_key()))
+            .chain((0..pairs.min(shared::MAX_PAIRS)).map(|p| (shared::POST_CHAIN_BASE + p, format!("post:{p}"))))
+            .collect();
+        for (at, key) in post {
+            let slots = self.mix_chains.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+            let effects = self.engine_effects(slots, sample_rate, plugins);
+            if effects.is_empty() {
+                continue;
+            }
+            while chains.len() <= at {
+                chains.push(Vec::new());
+            }
+            chains[at] = effects;
+        }
         // The sources' chains (each runs once, before the mixes).
         for (k, source) in sources.iter().enumerate() {
             let slots = self.mix_chains.get(&source.chain_key).map(Vec::as_slice).unwrap_or(&[]);

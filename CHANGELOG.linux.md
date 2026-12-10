@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Mixer: drag a source by its icon onto another mix to move it there (Ctrl: copy).
+
 - Mixer: REAPER export and import in the “…” menu (mixes as folder tracks with their sources, chains and outputs; as a track template or a project). Service: `export-mixer <file> [project]`, `import-mixer <file>`.
 
 - Safety mute as on the Mac (on by default, +6 dBFS): an output whose level goes over the limit goes silent at once; a banner in the main window and the mixer says which and why ("Let play again"), the output's strip shows "Safety mute". CLI: `masterchain safety on|off|limit <dBFS>|release`.

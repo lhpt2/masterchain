@@ -55,6 +55,10 @@ pub struct MixerUi {
     reaper_project: bool,
 }
 
+/// A source being dragged: its mix and its place there.
+#[derive(Clone, Copy)]
+struct SourcePayload(usize, usize);
+
 enum SourceAction {
     Remove,
     MoveTo(Uuid),
@@ -262,7 +266,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 10.0;
             if let Some(m) = docked {
                 let (sources, mix) = self.mix_group(ui, m, height);
-                source_actions.extend(sources.into_iter().map(|(s, a)| (m, s, a)));
+                source_actions.extend(sources);
                 if let Some(a) = mix {
                     mix_actions.push((m, a));
                 }
@@ -272,7 +276,7 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 14.0;
                     for m in (0..self.model.mixes.len()).filter(|m| Some(*m) != docked) {
                         let (sources, mix) = self.mix_group(ui, m, height);
-                        source_actions.extend(sources.into_iter().map(|(s, a)| (m, s, a)));
+                        source_actions.extend(sources);
                         if let Some(a) = mix {
                             mix_actions.push((m, a));
                         }
@@ -334,12 +338,14 @@ impl App {
     }
 
     /// One mix: its sources' strips (unless folded), "Add source", its own strip.
-    fn mix_group(&mut self, ui: &mut egui::Ui, m: usize, height: f32) -> (Vec<(usize, SourceAction)>, Option<MixAction>) {
+    /// Source changes come as (mix, source, change); a source dropped here comes from another mix.
+    fn mix_group(&mut self, ui: &mut egui::Ui, m: usize, height: f32) -> (Vec<(usize, usize, SourceAction)>, Option<MixAction>) {
         let mut source_actions = Vec::new();
         let mut mix_action = None;
         let folded = self.mixer.folded.contains(&self.model.mixes[m].id);
         let fill = ui.visuals().faint_bg_color.gamma_multiply(1.8);
-        egui::Frame::new().fill(fill).corner_radius(8.0).inner_margin(6.0).show(ui, |ui| {
+        let dragging = egui::DragAndDrop::payload::<SourcePayload>(ui.ctx()).is_some_and(|p| p.0 != m);
+        let group = egui::Frame::new().fill(fill).corner_radius(8.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_min_height(height);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -349,7 +355,7 @@ impl App {
                             continue;
                         }
                         if let Some(action) = self.source_strip(ui, m, s, height) {
-                            source_actions.push((s, action));
+                            source_actions.push((m, s, action));
                         }
                     }
                     self.add_source_strip(ui, m, height);
@@ -357,6 +363,18 @@ impl App {
                 mix_action = self.mix_strip(ui, m, height);
             });
         });
+        // Sources dragged here from another mix: moved, or copied with Ctrl.
+        if dragging && group.response.contains_pointer() {
+            ui.painter().rect_stroke(group.response.rect, 8.0, egui::Stroke::new(2.0, widgets::accent(ui)), egui::StrokeKind::Inside);
+        }
+        if let Some(payload) = group.response.dnd_release_payload::<SourcePayload>() {
+            let SourcePayload(from, s) = *payload;
+            if from != m {
+                let target = self.model.mixes[m].id;
+                let copy = ui.input(|i| i.modifiers.command);
+                source_actions.push((from, s, if copy { SourceAction::CopyTo(target) } else { SourceAction::MoveTo(target) }));
+            }
+        }
         (source_actions, mix_action)
     }
 
@@ -385,7 +403,11 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 let color = if faded { ui.visuals().weak_text_color() } else { ui.visuals().text_color() };
-                ui.label(egui::RichText::new(icon).size(20.0).color(color)).on_hover_text(&tip);
+                // The icon is the handle: drag it onto another mix (Ctrl: copy).
+                let handle = ui.dnd_drag_source(ui.make_persistent_id(("mix-source", source.id)), SourcePayload(m, s), |ui| {
+                    ui.label(egui::RichText::new(icon).size(20.0).color(color));
+                });
+                handle.response.on_hover_text(format!("{tip}\nDrag onto another mix to move it there (Ctrl: copy)")).on_hover_cursor(egui::CursorIcon::Grab);
                 ui.add(egui::Label::new(egui::RichText::new(&name).small().strong().color(color)).truncate()).on_hover_text(&tip);
                 // Input gain before the chain, polarity.
                 ui.horizontal(|ui| {

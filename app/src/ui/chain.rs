@@ -3,8 +3,8 @@
 use super::*;
 
 impl App {
-    /// The effects window, laid out like the Mac's: a heading with the outputs, then the
-    /// output's fader, its chain and the selected effect.
+    /// The effects window (docs/ui-spec/effects-window.md): a heading with whose chain it is
+    /// and the outputs, then the output's fader, its chain and the selected effect.
     pub(super) fn chain_view(&mut self, ui: &mut egui::Ui, pair: usize) {
         // Keep a valid selection: the chosen effect, else the first one.
         let chain = &self.model.chains[pair];
@@ -18,32 +18,18 @@ impl App {
             theme::backdrop(ui, &appearance);
             theme::panel(ui, &appearance, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(look::icon::SPEAKER_HIFI).size(22.0));
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(egui::RichText::new("Effect chain of an output pair").small().color(widgets::secondary(ui)));
-                        ui.heading(format!("Outputs {}", self.model.pair_label(pair)));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        for p in (0..self.model.pair_count()).rev() {
-                            if ui.selectable_label(p == pair, self.model.pair_label(p)).on_hover_text("This output's effects").clicked() && p != pair {
-                                self.open(View::Chain(p));
-                            }
-                        }
-                    });
-                });
+                self.chain_heading(ui, pair);
             });
             ui.add_space(6.0);
             let height = ui.available_height();
             ui.horizontal_top(|ui| {
                 theme::panel(ui, &appearance, |ui| {
-                    ui.set_width(60.0);
+                    ui.set_width(64.0);
                     ui.set_height(height - 16.0);
-                    ui.vertical_centered(|ui| self.owner_fader(ui, pair, height - 120.0));
+                    ui.vertical_centered(|ui| self.owner_fader(ui, pair, height - 110.0));
                 });
                 theme::panel(ui, &appearance, |ui| {
-                    ui.set_width(240.0);
+                    ui.set_width(260.0);
                     ui.set_height(height - 16.0);
                     ui.vertical(|ui| self.chain_sidebar(ui, pair, selected));
                 });
@@ -56,79 +42,314 @@ impl App {
         });
     }
 
-    /// The output's own fader in dB (as on the Mac: beside its chain), mute, its level.
+    /// Whose chain it is, and the outputs to switch to.
+    fn chain_heading(&mut self, ui: &mut egui::Ui, pair: usize) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.label(egui::RichText::new(look::icon::SPEAKER_HIFI).size(26.0).color(widgets::secondary(ui)));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(egui::RichText::new(format!("Effect chain of an output pair · Outputs {}", self.model.pair_label(pair))).small().color(widgets::secondary(ui)));
+                ui.label(egui::RichText::new(format!("Outputs {}", self.model.pair_label(pair))).size(18.0).strong());
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.5)).corner_radius(7.0).inner_margin(2.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for p in (0..self.model.pair_count()).rev() {
+                            let button = egui::Button::selectable(p == pair, self.model.pair_label(p)).min_size(egui::vec2(52.0, 22.0));
+                            if ui.add(button).on_hover_text(format!("Outputs {}", self.model.pair_label(p))).clicked() && p != pair {
+                                self.open(View::Chain(p));
+                            }
+                        }
+                    });
+                })
+                .response
+                .on_hover_text("The output pairs' chains");
+                ui.label(egui::RichText::new("Outputs").color(widgets::secondary(ui)));
+            });
+        });
+    }
+
+    /// The output's own fader in dB with its meters (as on the Mac: beside its chain), mute,
+    /// its level.
     fn owner_fader(&mut self, ui: &mut egui::Ui, pair: usize, height: f32) {
         let accent = widgets::accent(ui);
+        let levels = [self.meters.get(2 * pair).copied().unwrap_or(0.0), self.meters.get(2 * pair + 1).copied().unwrap_or(0.0)];
         let volume = &mut self.model.volumes[pair];
-        let gain = gain_for_level(volume.level);
-        let mut db = if gain <= 0.0 { -60.0 } else { (20.0 * gain.log10()).max(-60.0) };
-        if widgets::fader(ui, &mut db, -60.0, 0.0, accent, height.max(100.0), "Volume of this output.").changed() {
-            volume.level = if db <= -60.0 { 0.0 } else { 10f64.powf(db as f64 / 20.0).sqrt() };
-            self.edited = true;
-        }
-        if widgets::letter_button(ui, "M", volume.muted, egui::Color32::from_rgb(255, 159, 10), "Mute") {
+        let icon = egui::RichText::new(if volume.muted { look::icon::SPEAKER_OFF } else { look::icon::SPEAKER });
+        let icon = if volume.muted { icon.color(egui::Color32::from_rgb(255, 69, 58)) } else { icon };
+        if ui.add(egui::Button::new(icon).frame(false)).on_hover_text(if volume.muted { "Unmute" } else { "Mute" }).clicked() {
             volume.muted = !volume.muted;
             self.edited = true;
         }
-        ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small());
+        let gain = gain_for_level(volume.level);
+        let mut db = if gain <= 0.0 { -60.0 } else { (20.0 * gain.log10()).max(-60.0) };
+        let height = height.max(100.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            if widgets::fader(ui, &mut db, -60.0, 0.0, accent, height, "Volume of this output.").changed() {
+                volume.level = if db <= -60.0 { 0.0 } else { 10f64.powf(db as f64 / 20.0).sqrt() };
+                self.edited = true;
+            }
+            for level in levels {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(4.0, height), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
+                let fill = (level.max(1e-6).log10() * 20.0 / 60.0 + 1.0).clamp(0.0, 1.0);
+                let top = rect.bottom() - rect.height() * fill;
+                let color = if volume.muted { ui.visuals().weak_text_color() } else { egui::Color32::from_rgb(48, 209, 88) };
+                ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.right_bottom()), 2.0, color);
+            }
+        });
+        ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small().monospace().color(widgets::secondary(ui)));
     }
 
-    /// The chain: on/off, chain presets, rack; the effect presets; the effects.
+    /// The chain: on/off, gain staging, chain presets; the effects; add, remove, move.
     fn chain_sidebar(&mut self, ui: &mut egui::Ui, pair: usize, selected: Option<Uuid>) {
+        ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             let on = !self.model.chain_bypassed[pair];
-            if widgets::power(ui, on, "Effect chain on/off") {
+            let empty = self.model.chains[pair].is_empty();
+            if ui.add_enabled_ui(!empty, |ui| widgets::power(ui, on, if on { "Click to bypass all effects of this pair." } else { "Effects of this pair are bypassed. Click to turn them on." })).inner {
                 self.model.chain_bypassed[pair] = on;
                 self.edited = true;
             }
-            ui.label(egui::RichText::new("Chain").color(widgets::secondary(ui)));
+            if on {
+                ui.label(egui::RichText::new("Chain").color(widgets::secondary(ui)));
+            } else {
+                ui.label(egui::RichText::new("Bypassed").strong().color(egui::Color32::from_rgb(255, 69, 58))).on_hover_text("The whole chain is bypassed");
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.chain_menu(ui, pair);
+                ui.toggle_value(&mut self.gain_staging, look::icon::FADERS).on_hover_text("Show input/output gain and dry/wet for each effect");
                 if ui.small_button(look::icon::COLUMNS).on_hover_text("Rack: all effects side by side").clicked() {
                     self.open(View::Rack(pair));
                 }
             });
         });
         self.preset_bar(ui, pair);
+        let chain_off = self.model.chain_bypassed[pair];
+        let mut action = None;
+        let mut add = false;
+        let list_height = ui.available_height() - 74.0;
+        egui::ScrollArea::vertical().id_salt(("chain", pair)).auto_shrink(false).max_height(list_height).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            if self.model.chains[pair].is_empty() {
+                ui.add_space(20.0);
+                ui.vertical_centered(|ui| {
+                    ui.label("No effects in this chain yet.");
+                    ui.label(egui::RichText::new("Add one with ＋ (the plugin browser).").small().color(widgets::secondary(ui)));
+                });
+            }
+            for (index, slot) in self.model.chains[pair].iter().enumerate() {
+                let failed = self.snapshot.plugins.iter().any(|p| p.slot == slot.id && p.error.is_some()) || !slot_available(slot);
+                let is_selected = selected == Some(slot.id);
+                let frame = egui::Frame::new()
+                    .fill(if is_selected { widgets::accent(ui).gamma_multiply(0.55) } else { egui::Color32::TRANSPARENT })
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(6, 3));
+                let row = frame
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            if widgets::power(ui, !slot.bypassed, if slot.bypassed { "Click to turn this effect on." } else { "Click to bypass this effect." }) {
+                                action = Some(FxAction::Bypass(index));
+                            }
+                            let icon = if failed {
+                                egui::RichText::new(look::icon::WARNING).color(egui::Color32::from_rgb(255, 159, 10))
+                            } else if matches!(slot.kind, EffectKind::Eq { .. }) {
+                                egui::RichText::new(look::icon::SLIDERS)
+                            } else {
+                                egui::RichText::new(look::icon::SQUARES)
+                            };
+                            ui.label(icon);
+                            let mut text = egui::RichText::new(slot_title(slot));
+                            if slot.bypassed || chain_off {
+                                text = text.color(widgets::secondary(ui));
+                            }
+                            if slot.bypassed {
+                                text = text.strikethrough();
+                            }
+                            ui.add(egui::Label::new(text).truncate());
+                        });
+                    })
+                    .response
+                    .interact(egui::Sense::click());
+                if row.clicked() {
+                    action = Some(FxAction::Open(slot.id));
+                }
+                row.context_menu(|ui| {
+                    if index > 0 && ui.button("Move up").clicked() {
+                        action = Some(FxAction::Swap(index - 1));
+                    }
+                    if index + 1 < self.model.chains[pair].len() && ui.button("Move down").clicked() {
+                        action = Some(FxAction::Swap(index));
+                    }
+                    ui.separator();
+                    if ui.button("Replace…").clicked() {
+                        action = Some(FxAction::Replace(index));
+                    }
+                    ui.separator();
+                    if ui.button("Remove from chain").clicked() {
+                        action = Some(FxAction::Remove(index));
+                    }
+                });
+            }
+            if self.model.chains[pair].len() < masterchain_core::effects::MAX_SLOTS_PER_PAIR {
+                ui.add_space(6.0);
+                let accent = widgets::accent(ui);
+                let button = egui::Button::new(egui::RichText::new(format!("{}  Add an effect (or double-click here)", look::icon::PLUS_CIRCLE)).color(accent)).fill(accent.gamma_multiply(0.15));
+                if ui.add(button).clicked() {
+                    add = true;
+                }
+            }
+            // The empty area below: double-click adds, right-click offers the add menu.
+            let rest = ui.allocate_response(egui::vec2(ui.available_width(), ui.available_height().max(20.0)), egui::Sense::click());
+            if rest.double_clicked() {
+                add = true;
+            }
+            rest.on_hover_text("Double-click the empty space to add an effect").context_menu(|ui| {
+                if ui.button("Add effect…").clicked() {
+                    add = true;
+                    ui.close();
+                }
+                if ui.button("Add 10-band EQ").clicked() {
+                    if let Some(id) = self.model.add_eq(pair) {
+                        self.edited = true;
+                        self.selected.insert(pair, id);
+                    }
+                    ui.close();
+                }
+            });
+        });
+        ui.label(egui::RichText::new("Signal flow: routing → effects (top to bottom) → volume").small().color(widgets::secondary(ui)));
         ui.separator();
-        let width = ui.available_width();
-        let action = egui::ScrollArea::vertical().id_salt(("chain", pair)).auto_shrink(false).max_height(ui.available_height() - 40.0).show(ui, |ui| self.slot_list(ui, pair, width, selected)).inner;
+        let index = selected.and_then(|id| self.model.chains[pair].iter().position(|s| s.id == id));
+        let count = self.model.chains[pair].len();
+        ui.horizontal(|ui| {
+            if ui.button(format!("{} Add", look::icon::PLUS)).on_hover_text("Add effect").clicked() {
+                add = true;
+            }
+            if ui.add_enabled(index.is_some(), egui::Button::new(look::icon::MINUS)).on_hover_text("Remove from chain").clicked() {
+                action = index.map(FxAction::Remove);
+            }
+            if ui.add_enabled(index.is_some_and(|i| i > 0), egui::Button::new(look::icon::CARET_UP)).on_hover_text("Move up").clicked() {
+                action = index.map(|i| FxAction::Swap(i - 1));
+            }
+            if ui.add_enabled(index.is_some_and(|i| i + 1 < count), egui::Button::new(look::icon::CARET_DOWN)).on_hover_text("Move down").clicked() {
+                action = index.map(FxAction::Swap);
+            }
+        });
+        if add {
+            self.open_browser(pair);
+        }
         match action {
             Some(FxAction::Open(id)) => {
                 self.selected.insert(pair, id);
             }
             other => self.apply_fx_action(pair, other),
         }
-        ui.add(egui::Label::new(egui::RichText::new("Signal flow: routing → effects (top to bottom) → volume").small().color(widgets::secondary(ui))).wrap());
     }
 
-    /// The selected effect: name, on/off, presets, own window, own process; its controls.
+    /// The selected effect: header (name, presets, mode tabs, own window, folder), gain
+    /// staging if shown, then its interface and/or controls.
     fn effect_detail(&mut self, ui: &mut egui::Ui, pair: usize, selected: Option<Uuid>) {
         let Some(index) = selected.and_then(|id| self.model.chains[pair].iter().position(|s| s.id == id)) else {
-            ui.centered_and_justified(|ui| ui.weak("No effects yet – add one with + on the left."));
+            ui.centered_and_justified(|ui| ui.weak("Select an effect to edit it."));
             return;
         };
         let slot = self.model.chains[pair][index].clone();
+        let plugin = self.plugin(slot.id).cloned();
+        let is_eq = matches!(slot.kind, EffectKind::Eq { .. });
+        let has_both = is_eq || plugin.as_ref().is_some_and(|p| p.gfx.is_some() && !p.sliders.is_empty());
         ui.horizontal(|ui| {
-            ui.heading(slot_title(&slot));
-            if let Some(plugin) = self.plugin(slot.id).filter(|p| !p.author.is_empty()) {
-                ui.label(egui::RichText::new(&plugin.author).color(widgets::secondary(ui)));
-            }
-            ui.add_space(8.0);
-            self.effect_presets(ui, pair, index);
-        });
-        ui.horizontal(|ui| {
-            if widgets::power(ui, !slot.bypassed, if slot.bypassed { "Bypassed – click to turn on" } else { "Click to bypass this effect" }) {
-                self.model.chains[pair][index].bypassed = !slot.bypassed;
-                self.edited = true;
+            ui.label(egui::RichText::new(if is_eq { "10-band EQ".to_string() } else { slot_title(&slot) }).size(16.0).strong());
+            if let Some(author) = plugin.as_ref().map(|p| p.author.clone()).filter(|a| !a.is_empty()) {
+                ui.label(egui::RichText::new(author).color(widgets::secondary(ui)));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let EffectKind::Jsfx { path, .. } = &slot.kind {
+                    if ui.small_button(look::icon::FOLDER).on_hover_text("Show the plugin's file in the file manager").clicked() {
+                        let folder = std::path::Path::new(path).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+                        let _ = std::process::Command::new("xdg-open").arg(folder).spawn();
+                    }
+                }
                 self.plugin_window_button(ui, pair, index);
                 self.process_toggle(ui, pair, index);
+                if has_both {
+                    egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.5)).corner_radius(7.0).inner_margin(2.0).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for (mode, label) in [(2u8, "Both"), (1, "Controls"), (0, "Interface")] {
+                                ui.selectable_value(&mut self.detail_mode, mode, label);
+                            }
+                        });
+                    })
+                    .response
+                    .on_hover_text("The plugin's own interface, its controls, or both (the interface above, the controls below)");
+                }
+                self.effect_presets(ui, pair, index);
             });
         });
+        if let EffectKind::Jsfx { path, .. } = &slot.kind {
+            ui.add(egui::Label::new(egui::RichText::new(path).small().color(widgets::secondary(ui))).truncate().selectable(true));
+        }
+        if self.gain_staging {
+            ui.separator();
+            self.gain_staging_strip(ui, pair, index);
+        }
         ui.separator();
-        egui::ScrollArea::both().id_salt(("effect", pair)).auto_shrink(false).show(ui, |ui| self.effect_panel(ui, pair, index, false));
+        let mode = if has_both { self.detail_mode } else { 2 };
+        egui::ScrollArea::vertical().id_salt(("effect", pair)).auto_shrink(false).show(ui, |ui| {
+            if is_eq {
+                let EffectKind::Eq { profile_id } = slot.kind else { return };
+                let Some(profile) = self.model.profiles.get_mut(&profile_id) else { return };
+                if mode != 1 {
+                    let height = if mode == 0 { ui.available_height().max(110.0) } else { 160.0 };
+                    eq_curve(ui, profile, height);
+                }
+                if mode != 0 {
+                    ui.add_space(8.0);
+                    self.edited |= eq_editor(ui, profile);
+                }
+            } else {
+                self.plugin_panel_mode(ui, pair, index, mode);
+            }
+        });
+    }
+
+    /// In, Dry/Wet and Out of the selected effect as knobs.
+    fn gain_staging_strip(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let slot = &mut self.model.chains[pair][index];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 18.0;
+            let knob = |ui: &mut egui::Ui, label: &str, value: &mut f32, min: f32, max: f32, default: f32, text: String, help: &str| -> bool {
+                ui.vertical_centered(|ui| {
+                    ui.set_width(56.0);
+                    ui.label(egui::RichText::new(label).small().color(widgets::secondary(ui)));
+                    let changed = widgets::knob(ui, value, min, max, default, 34.0).on_hover_text(help).changed();
+                    ui.label(egui::RichText::new(text).small().monospace());
+                    changed
+                })
+                .inner
+            };
+            let mut input = slot.input_gain as f32;
+            if knob(ui, "In", &mut input, -24.0, 24.0, 0.0, format!("{:+.1} dB", slot.input_gain), "Gain in dB before the effect. Drag up or down or scroll, double-click for 0 dB.") {
+                slot.input_gain = (input as f64 * 2.0).round() / 2.0;
+                self.edited = true;
+            }
+            let mut wet = slot.wet.unwrap_or(1.0) as f32;
+            let wet_text = format!("{:.0}%", wet * 100.0);
+            if knob(ui, "Dry/Wet", &mut wet, 0.0, 1.0, 1.0, wet_text, "How much of the effect is heard (double-click: 100 %)") {
+                slot.wet = Some(wet as f64);
+                self.edited = true;
+            }
+            let mut output = slot.output_gain as f32;
+            if knob(ui, "Out", &mut output, -24.0, 24.0, 0.0, format!("{:+.1} dB", slot.output_gain), "Gain in dB after the effect. Drag up or down or scroll, double-click for 0 dB.") {
+                slot.output_gain = (output as f64 * 2.0).round() / 2.0;
+                self.edited = true;
+            }
+        });
     }
 
     pub(super) fn rack(&mut self, ui: &mut egui::Ui, pair: usize) {
@@ -176,7 +397,16 @@ impl App {
     }
 
     /// A JSFX or LV2 effect: its graphics (JSFX) or its controls.
+    /// The effects window: the plugin's interface (0), controls (1) or both (2).
+    fn plugin_panel_mode(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, mode: u8) {
+        self.plugin_panel_inner(ui, pair, index, true, Some(mode));
+    }
+
     pub(super) fn plugin_panel(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, fill: bool) {
+        self.plugin_panel_inner(ui, pair, index, fill, None);
+    }
+
+    fn plugin_panel_inner(&mut self, ui: &mut egui::Ui, pair: usize, index: usize, fill: bool, mode: Option<u8>) {
         let id = self.model.chains[pair][index].id;
         let Some(plugin) = self.plugin(id).cloned() else {
             ui.weak("Loading…");
@@ -190,7 +420,16 @@ impl App {
             }
             return;
         }
-        if let Some(size) = plugin.gfx {
+        if let (Some(size), Some(mode)) = (plugin.gfx, mode) {
+            if mode != 1 {
+                self.gfx_view(ui, id, size, mode == 0 || plugin.sliders.is_empty());
+                if mode == 0 || plugin.sliders.is_empty() {
+                    return;
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Controls").strong());
+            }
+        } else if let Some(size) = plugin.gfx {
             let mut sliders = self.show_sliders.contains(&id);
             ui.horizontal(|ui| {
                 if ui.selectable_label(!sliders, "Graphics").clicked() {
@@ -208,7 +447,7 @@ impl App {
                 return;
             }
         }
-        if !plugin.author.is_empty() {
+        if mode.is_none() && !plugin.author.is_empty() {
             ui.weak(format!("{} · {}", plugin.name, plugin.author));
         }
         if fill {
@@ -258,7 +497,7 @@ impl App {
             self.edited = true;
         }
         if plugin.sliders.is_empty() {
-            ui.weak("No controls.");
+            ui.weak("This plugin has no adjustable controls.");
         }
     }
 }

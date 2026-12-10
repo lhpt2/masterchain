@@ -46,9 +46,6 @@ enum FxAction {
 struct Lists {
     scenes: Vec<String>,
     chains: Vec<String>,
-    jsfx: Vec<(String, String)>,
-    jsfx_loaded: Option<std::time::Instant>,
-    filter: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,6 +99,10 @@ pub struct App {
     backup_path: String,
     /// How the main window shows the effects: compact (one line per output) or as a list.
     effects_list: bool,
+    /// Effects window: the plugin's interface (0), its controls (1) or both (2), for every
+    /// plugin; gain staging (In, Dry/Wet, Out) shown.
+    detail_mode: u8,
+    gain_staging: bool,
     chain_names: Vec<String>,
     /// Local edits to send to the service.
     edited: bool,
@@ -265,6 +266,8 @@ impl App {
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
             effects_list: true,
+            detail_mode: 0,
+            gain_staging: false,
             backup_path: dirs::home_dir().unwrap_or_default().join("MasterChain.tar.xz").to_string_lossy().into(),
             preset_banks: HashMap::new(),
             applied_preset: HashMap::new(),
@@ -520,8 +523,31 @@ fn control_row(ui: &mut egui::Ui, id: Uuid, s: &SliderInfo, value: &mut f64) -> 
     ui.add(slider).changed()
 }
 
+/// The EQ's response, 20 Hz – 20 kHz (log), ±12 dB, grid at 0/±6 dB and the bands.
+fn eq_curve(ui: &mut egui::Ui, profile: &EqProfile, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.6));
+    let grid = ui.visuals().weak_text_color().gamma_multiply(0.4);
+    let x_of = |f: f64| rect.left() + rect.width() * ((f / 20.0).log10() / 3.0) as f32;
+    let y_of = |db: f64| rect.center().y - rect.height() / 2.0 * (db.clamp(-12.0, 12.0) / 12.0) as f32;
+    for db in [-6.0, 0.0, 6.0] {
+        painter.hline(rect.x_range(), y_of(db), egui::Stroke::new(if db == 0.0 { 1.0 } else { 0.5 }, grid));
+    }
+    for &f in FREQUENCIES.iter() {
+        painter.vline(x_of(f as f64), rect.y_range(), egui::Stroke::new(0.5, grid));
+    }
+    let points: Vec<egui::Pos2> = (0..=200)
+        .map(|i| {
+            let f = 20.0 * 1000f64.powf(i as f64 / 200.0);
+            egui::pos2(x_of(f), y_of(profile.magnitude_db(f, 48_000.0)))
+        })
+        .collect();
+    painter.add(egui::Shape::line(points, egui::Stroke::new(2.0, widgets::accent(ui))));
+}
+
 /// The 10-band EQ: a vertical slider, value, frequency and Q per band, preamp, curves.
-fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
+pub(super) fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
         for (band, &f) in FREQUENCIES.iter().enumerate() {

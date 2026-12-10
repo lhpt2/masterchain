@@ -6,6 +6,14 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Effects window closer to the Mac's: heading “Effect chain of an output pair · Outputs 1/2” with
+  the outputs as a segmented control, the output's fader with mute and its meters, the chain with
+  power buttons and type icons per effect, “Bypassed” in red, a gain staging toggle, “Add an
+  effect (or double-click here)”, double-click/right-click on the empty space, and Add/−/↑/↓
+  below; the detail with the header of the Mac (name, author, presets, Interface | Controls |
+  Both for every plugin, own window, file folder, the path), gain staging knobs (In, Dry/Wet,
+  Out), and the EQ's curve.
+
 - Main window closer to the Mac's menu: a switch to start/stop, “Scene:” menu (with the scenes
   folder), “Redirect from” (system output or only applications sent by rules), the toolbar of
   icon buttons (Effects, Racks, Rules, effect browser, Setup with backup and look), “Outputs: <n>

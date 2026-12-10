@@ -506,54 +506,6 @@ impl App {
         }
     }
 
-    /// The effects of a chain as rows (click: open/select, middle-click: bypass, right-click:
-    /// menu), then "+".
-    pub(super) fn slot_list(&mut self, ui: &mut egui::Ui, pair: usize, width: f32, selected: Option<Uuid>) -> Option<FxAction> {
-        let chain_off = self.model.chain_bypassed[pair];
-        let mut action = None;
-        for (index, slot) in self.model.chains[pair].iter().enumerate() {
-            let available = slot_available(slot);
-            let mut text = egui::RichText::new(slot_title(slot));
-            if slot.bypassed || chain_off || !available {
-                text = text.weak();
-            }
-            if slot.bypassed {
-                text = text.strikethrough();
-            }
-            let button = egui::Button::selectable(selected == Some(slot.id), text).truncate().min_size(egui::vec2(width, 22.0));
-            let row = ui
-                .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(button))
-                .inner
-                .on_hover_text(if available { "Click: show · middle-click: bypass · right-click: more" } else { "Not available on Linux – audio passes through" });
-            if row.clicked() {
-                action = Some(FxAction::Open(slot.id));
-            }
-            if row.middle_clicked() {
-                action = Some(FxAction::Bypass(index));
-            }
-            row.context_menu(|ui| {
-                if ui.button(if slot.bypassed { "Turn on" } else { "Bypass" }).clicked() {
-                    action = Some(FxAction::Bypass(index));
-                }
-                if index > 0 && ui.button("Move up").clicked() {
-                    action = Some(FxAction::Swap(index - 1));
-                }
-                if index + 1 < self.model.chains[pair].len() && ui.button("Move down").clicked() {
-                    action = Some(FxAction::Swap(index));
-                }
-                ui.separator();
-                if ui.button("Replace…").clicked() {
-                    action = Some(FxAction::Replace(index));
-                }
-                if ui.button("Remove").clicked() {
-                    action = Some(FxAction::Remove(index));
-                }
-            });
-        }
-        self.add_menu(ui, pair);
-        action
-    }
-
     pub(super) fn apply_fx_action(&mut self, pair: usize, action: Option<FxAction>) {
         match action {
             Some(FxAction::Open(id)) => self.open_effect(pair, id),
@@ -579,57 +531,6 @@ impl App {
             }
             None => {}
         }
-    }
-
-    /// "+": the built-in EQ and the JSFX effects found (with a filter).
-    pub(super) fn add_menu(&mut self, ui: &mut egui::Ui, pair: usize) {
-        if self.model.chains[pair].len() >= masterchain_core::effects::MAX_SLOTS_PER_PAIR {
-            return;
-        }
-        let label = self.model.pair_label(pair);
-        form_menu(ui, "+", |ui| {
-            if ui.button("Browse effects…").clicked() {
-                self.open_browser(pair);
-                ui.close();
-            }
-            ui.separator();
-            if ui.button("10-band EQ").clicked() {
-                if let Some(id) = self.model.add_eq(pair) {
-                    self.edited = true;
-                    self.open_effect(pair, id);
-                }
-                ui.close();
-            }
-            ui.separator();
-            // The JSFX folders are scanned when the menu opens, not on every frame.
-            if self.lists.jsfx_loaded.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
-                let files = self.client.request("list jsfx").unwrap_or_default();
-                self.lists.jsfx = files.lines().filter_map(|l| l.split_once('\t')).map(|(n, p)| (n.to_string(), p.to_string())).collect();
-                self.lists.jsfx_loaded = Some(std::time::Instant::now());
-            }
-            if self.lists.jsfx.is_empty() {
-                ui.weak("No JSFX effects found.\nPut them in ~/.local/share/masterchain/jsfx\n(REAPER's Effects folder is searched too).");
-                return;
-            }
-            ui.add(egui::TextEdit::singleline(&mut self.lists.filter).hint_text("Filter JSFX…").desired_width(220.0));
-            let filter = self.lists.filter.to_lowercase();
-            let mut chosen = None;
-            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                for (name, path) in self.lists.jsfx.iter().filter(|(n, _)| filter.is_empty() || n.to_lowercase().contains(&filter)) {
-                    if ui.button(name).on_hover_text(path).clicked() {
-                        chosen = Some(path.clone());
-                    }
-                }
-            });
-            if let Some(path) = chosen {
-                self.command(&format!("add {label} {path}")); // reports a compile error
-                self.fetch();
-                if let Some(id) = self.model.chains[pair].last().filter(|_| self.error.is_none()).map(|s| s.id) {
-                    self.open_effect(pair, id);
-                }
-                ui.close();
-            }
-        });
     }
 
     pub(super) fn chain_menu(&mut self, ui: &mut egui::Ui, pair: usize) {

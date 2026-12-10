@@ -44,6 +44,37 @@ impl Service {
                 // The outputs the safety mute silenced: "s<mask>" at the end.
                 Ok(format!("{} {} s{}", self.revision, levels.join(" "), self.safety_muted()))
             }
+            "export-mixer" => {
+                // export-mixer <file> [project]
+                let (path, project) = match rest.strip_suffix(" project") {
+                    Some(p) => (p.trim(), true),
+                    None => (rest, false),
+                };
+                if path.is_empty() {
+                    return Err("export-mixer <file> [project]".into());
+                }
+                let text = masterchain_core::reaper::mixer_to_tracks(&self.model.reaper_mixer(), project);
+                std::fs::write(path, text).map_err(|e| format!("Couldn't write {path}: {e}"))?;
+                Ok(format!("Exported to {path}."))
+            }
+            "import-mixer" => {
+                if rest.is_empty() {
+                    return Err("import-mixer <file>".into());
+                }
+                let text = std::fs::read_to_string(rest).map_err(|e| format!("Couldn't read {rest}: {e}"))?;
+                let name = std::path::Path::new(rest).file_stem().and_then(|s| s.to_str()).unwrap_or("REAPER");
+                let imported = masterchain_core::reaper::tracks_to_mixer(&text, name);
+                let count = self.model.import_reaper(imported.mixer);
+                self.changed();
+                let mut note = format!("Imported {count} mix(es).");
+                if imported.skipped_effects > 0 {
+                    note += &format!(" {} effect(s) MasterChain doesn't run were left out.", imported.skipped_effects);
+                }
+                if !imported.skipped_tracks.is_empty() {
+                    note += &format!(" Tracks left out: {}.", imported.skipped_tracks.join(", "));
+                }
+                Ok(note)
+            }
             "safety" => {
                 // safety on|off | limit <dBFS> | release
                 match rest.split_whitespace().collect::<Vec<_>>().as_slice() {

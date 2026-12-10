@@ -50,6 +50,9 @@ pub struct MixerUi {
     pair_levels: Vec<Level>,
     /// Output matrix: single points instead of left and right together.
     unlinked: bool,
+    /// REAPER export/import: the file, and whether the export is a whole project.
+    reaper_path: String,
+    reaper_project: bool,
 }
 
 enum SourceAction {
@@ -225,6 +228,8 @@ impl App {
                         ui.close();
                     }
                     ui.separator();
+                    ui.menu_button("REAPER", |ui| self.reaper_menu(ui));
+                    ui.separator();
                     if ui.button("Graph…").clicked() {
                         self.mixer.tab = Tab::Graph;
                         ui.close();
@@ -235,7 +240,7 @@ impl App {
                     }
                 })
                 .response
-                .on_hover_text("More: outputs as strips, fold the mixes, the graph, rules for applications");
+                .on_hover_text("More: outputs as strips, fold the mixes, REAPER, the graph, rules for applications");
                 widgets::info_badge(
                     ui,
                     "Applications in a mix play only through it (each gets a MasterChain sink of its own). What plays in no mix of its own \
@@ -1685,5 +1690,29 @@ fn outputs_text(mix: &InputMix, labels: &[String], others: &[(Uuid, String, bool
         "No outputs".into()
     } else {
         parts.join(", ")
+    }
+}
+
+impl super::App {
+    /// REAPER: the mixes as tracks (a track template or a project), and tracks as mixes.
+    fn reaper_menu(&mut self, ui: &mut egui::Ui) {
+        if self.mixer.reaper_path.is_empty() {
+            self.mixer.reaper_path = dirs::home_dir().unwrap_or_default().join("MasterChain mixer.RTrackTemplate").to_string_lossy().into();
+        }
+        ui.add(egui::TextEdit::singleline(&mut self.mixer.reaper_path).hint_text("File (.RTrackTemplate or .rpp)").desired_width(300.0));
+        let path = self.mixer.reaper_path.trim().to_string();
+        ui.checkbox(&mut self.mixer.reaper_project, "Export as a project (.rpp)");
+        ui.horizontal(|ui| {
+            if ui.button("Export").on_hover_text("Each mix a folder track with its sources, chains (JSFX, CLAP) and outputs").clicked() {
+                let command = format!("export-mixer {path}{}", if self.mixer.reaper_project { " project" } else { "" });
+                self.error = Some(self.client.request(&command).unwrap_or_else(|e| e));
+                ui.close();
+            }
+            if ui.add_enabled(std::path::Path::new(&path).exists(), egui::Button::new("Import")).on_hover_text("Adds the tracks as mixes beside the ones there are").clicked() {
+                self.error = Some(self.client.request(&format!("import-mixer {path}")).unwrap_or_else(|e| e));
+                self.revision = 0;
+                ui.close();
+            }
+        });
     }
 }

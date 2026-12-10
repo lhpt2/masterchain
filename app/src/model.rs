@@ -630,6 +630,42 @@ impl Model {
         }
     }
 
+    /// The mixer for a REAPER export: mixes, their chains and input gains.
+    pub fn reaper_mixer(&self) -> reaper::Mixer {
+        let chains = self
+            .mix_chains
+            .iter()
+            .filter(|(_, slots)| !slots.is_empty())
+            .map(|(key, slots)| reaper::SourceChain { key: key.clone(), chain: ChainPreset::capture(key, slots, &self.profiles), bypassed: false, auto_gain: false })
+            .collect();
+        let mut mixes = self.mixes.clone();
+        for (i, mix) in mixes.iter_mut().enumerate() {
+            mix.name = self.mix_name(i);
+        }
+        reaper::Mixer { mixes, chains, input_gains: self.input_gains.clone() }
+    }
+
+    /// Adds the mixes of a REAPER import beside the ones there are (with their chains and gains).
+    /// How many mixes came in.
+    pub fn import_reaper(&mut self, mixer: reaper::Mixer) -> usize {
+        let room = masterchain_core::mixer::MAX_MIXES.saturating_sub(self.mixes.len());
+        let added: Vec<InputMix> = mixer.mixes.into_iter().take(room).collect();
+        let count = added.len();
+        for chain in mixer.chains {
+            let wanted = added.iter().any(|m| chain.key.eq_ignore_ascii_case(&m.chain_key()) || chain.key.eq_ignore_ascii_case(&m.post_chain_key()))
+                || !chain.key.starts_with("mix");
+            if wanted {
+                let (slots, profiles) = chain.chain.instantiate();
+                self.profiles.extend(profiles.into_iter().map(|p| (p.id, p)));
+                self.mix_chains.insert(chain.key, slots);
+            }
+        }
+        self.input_gains.extend(mixer.input_gains);
+        self.mixes.extend(added);
+        self.fit();
+        count
+    }
+
     /// The mixer as a scene keeps it (the Mac's format): mixes and chains replaced, what else the
     /// Mac keeps there left as it was.
     fn mixer_opaque(&self, kept: Option<json::Opaque>) -> json::Opaque {

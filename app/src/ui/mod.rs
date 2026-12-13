@@ -12,6 +12,7 @@ mod lv2;
 mod chain;
 mod gfx;
 mod widgets;
+mod settings;
 
 use crate::control::Client;
 use crate::model::Model;
@@ -63,6 +64,8 @@ pub enum View {
     Mixer,
     /// The FX window of a mix's or a source's chain (index into `App::chain_keys`).
     MixChain(usize),
+    /// Settings, by category.
+    Settings,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -139,6 +142,7 @@ pub struct App {
     /// The mixer window: its tab, folded mixes, outputs shown, the strip last touched (chain key
     /// or "pair:n"), levels of mixes and sources.
     mixer: mixer::MixerUi,
+    settings: settings::SettingsUi,
     preset_edit: String,
     rename_edit: String,
     folders: crate::model::Folders,
@@ -282,6 +286,7 @@ impl App {
             safety_muted: 0,
             chain_keys: Vec::new(),
             mixer: Default::default(),
+            settings: Default::default(),
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
@@ -423,6 +428,7 @@ impl App {
             View::Browser => "Add effect – MasterChain".into(),
             View::Rules => "Rules – MasterChain".into(),
             View::Mixer => "Mixer – MasterChain".into(),
+            View::Settings => "Settings – MasterChain".into(),
             View::MixChain(k) => format!("FX {} – MasterChain", self.chain_title(k)),
         }
     }
@@ -432,7 +438,7 @@ impl App {
         match view {
             View::Main => true,
             View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
-            View::Browser | View::Rules | View::Mixer => true,
+            View::Browser | View::Rules | View::Mixer | View::Settings => true,
             View::MixChain(k) => self.chain_keys.get(k).is_some_and(|key| self.chain_owner(key).is_some()),
         }
     }
@@ -447,6 +453,7 @@ impl App {
             View::Browser => self.browser_view(ui),
             View::Rules => self.rules_view(ui),
             View::Mixer => self.mixer_view(ui),
+            View::Settings => self.settings_view(ui),
             View::MixChain(k) => {
                 let key = self.chain_keys[k].clone();
                 let index = self.model.lend_mix_chain(&key);
@@ -696,6 +703,7 @@ impl eframe::App for App {
                 View::Rules => [820.0, 560.0],
                 View::Mixer => [1000.0, 720.0],
                 View::MixChain(_) => [960.0, 640.0],
+                View::Settings => [780.0, 560.0],
             });
             if self.focus == Some(view) {
                 ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
@@ -720,7 +728,7 @@ impl eframe::App for App {
         self.windows = kept;
 
         self.send_edits();
-        ctx.request_repaint_after(Duration::from_millis(40));
+        ctx.request_repaint_after(Duration::from_millis(1000 / self.snapshot.prefs.frame_rate().max(1) as u64));
     }
 }
 

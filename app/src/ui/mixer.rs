@@ -53,12 +53,6 @@ pub struct MixerUi {
     /// REAPER export/import: the file, and whether the export is a whole project.
     reaper_path: String,
     reaper_project: bool,
-    /// Strip widths changed by dragging their edge (chain key or "pair:<n>").
-    widths: HashMap<String, f32>,
-    /// Added to every fader's usual height (dragged in the "…" menu).
-    fader_extra: f32,
-    /// Applications in a mix that play nothing now: strips hidden.
-    hide_idle: bool,
     /// A mix dropped onto another one this frame: (from, to).
     mix_drop: Option<(usize, usize)>,
     /// The "Audio processes" window is open.
@@ -237,16 +231,26 @@ impl App {
                     if ui.checkbox(&mut show, "Show the outputs as strips").changed() {
                         self.mixer.hide_outputs = !show;
                     }
-                    ui.checkbox(&mut self.mixer.hide_idle, "Hide idle sources").on_hover_text("Applications in a mix that play nothing now: their strips hidden");
+                    let mut idle = self.snapshot.prefs.hide_idle_sources;
+                    if ui.checkbox(&mut idle, "Hide idle sources").on_hover_text("Applications in a mix that play nothing now: their strips hidden").changed() {
+                        self.set_prefs(|p| p.hide_idle_sources = idle);
+                    }
                     ui.horizontal(|ui| {
                         ui.label("Fader height");
-                        ui.add(egui::Slider::new(&mut self.mixer.fader_extra, -150.0..=300.0).show_value(false));
+                        let slider = ui.add(egui::Slider::new(&mut self.snapshot.prefs.fader_extra, -150.0..=300.0).show_value(false));
+                        if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                            self.push_prefs();
+                        }
                         if ui.small_button("Reset").clicked() {
-                            self.mixer.fader_extra = 0.0;
+                            self.set_prefs(|p| p.fader_extra = 0.0);
                         }
                     });
-                    if ui.add_enabled(!self.mixer.widths.is_empty(), egui::Button::new("Reset all strip widths")).clicked() {
-                        self.mixer.widths.clear();
+                    if ui.add_enabled(!self.snapshot.prefs.strip_widths.is_empty(), egui::Button::new("Reset all strip widths")).clicked() {
+                        self.set_prefs(|p| p.strip_widths.clear());
+                        ui.close();
+                    }
+                    if ui.button(format!("{}  Settings…", look::icon::GEAR)).clicked() {
+                        self.open(View::Settings);
                         ui.close();
                     }
                     ui.separator();
@@ -381,7 +385,7 @@ impl App {
         let mut source_actions = Vec::new();
         let mut mix_action = None;
         let folded = self.mixer.folded.contains(&self.model.mixes[m].id);
-        let running = if self.mixer.hide_idle { self.running_apps() } else { Vec::new() };
+        let running = if self.snapshot.prefs.hide_idle_sources { self.running_apps() } else { Vec::new() };
         let fill = ui.visuals().faint_bg_color.gamma_multiply(1.8);
         let dragging = egui::DragAndDrop::payload::<SourcePayload>(ui.ctx()).is_some_and(|p| p.0 != m) || egui::DragAndDrop::payload::<MixPayload>(ui.ctx()).is_some_and(|p| p.0 != m);
         let group = egui::Frame::new().fill(fill).corner_radius(8.0).inner_margin(6.0).show(ui, |ui| {
@@ -393,7 +397,7 @@ impl App {
                         if matches!(self.model.mixes[m].sources[s].kind, SourceKind::Others {}) {
                             continue;
                         }
-                        if self.mixer.hide_idle && matches!(&self.model.mixes[m].sources[s].kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id)) {
+                        if self.snapshot.prefs.hide_idle_sources && matches!(&self.model.mixes[m].sources[s].kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id)) {
                             continue;
                         }
                         if let Some(action) = self.source_strip(ui, m, s, height) {
@@ -437,7 +441,12 @@ impl App {
         let (name, icon, tip) = source_label(&source.kind, &running);
         let faded = matches!(&source.kind, SourceKind::App { bundle_id, .. } if !running.iter().any(|(id, _)| id == bundle_id));
         let stereo = !matches!(source.kind, SourceKind::Input { .. });
-        let levels = self.mixer.source_levels.get(&key).cloned().unwrap_or_default();
+        let mut levels = self.mixer.source_levels.get(&key).cloned().unwrap_or_default();
+        if !self.snapshot.prefs.source_meter_detail {
+            // Settings: sources' meters without RMS and loudness
+            levels.rms = [0.0; 2];
+            levels.lufs = [-999.0; 2];
+        }
         let gain = (source.gain_db as f32, source.muted);
         let others: Vec<(Uuid, String)> = self.model.mixes.iter().enumerate().filter(|(i, _)| *i != m).map(|(i, x)| (x.id, self.model.mix_name(i))).collect();
         let mut changed = source.clone();
@@ -571,7 +580,7 @@ impl App {
             self.midi_learn_menu(&fader, remote);
             meters(ui, &levels, fader_height - 24.0, muted);
         });
-        level_text(ui, *db, &levels);
+        level_text(ui, *db, &levels, self.snapshot.prefs.show_loudness && levels.lufs[1] > -998.0);
         changed
     }
 
@@ -1184,7 +1193,12 @@ impl App {
         let mut release = false;
         let width_key = format!("pair:{pair}");
         let width = self.strip_width(&width_key, STRIP);
-        let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
+        let fill = if self.snapshot.prefs.color_by_pair {
+            super::settings::pair_color(&self.snapshot.prefs, pair).gamma_multiply(0.22)
+        } else {
+            ui.visuals().extreme_bg_color.gamma_multiply(0.75)
+        };
+        let response = egui::Frame::new().fill(fill).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
             ui.set_width(width);
             ui.set_min_height(height - 12.0);
             ui.vertical_centered(|ui| {
@@ -1240,7 +1254,7 @@ impl App {
                     }
                     meters(ui, &levels, fader_height - 24.0, volume.muted);
                 });
-                level_text(ui, db, &levels);
+                level_text(ui, db, &levels, self.snapshot.prefs.show_loudness);
             });
         });
         self.width_handle(ui, response.response.rect, &width_key, STRIP);
@@ -1824,8 +1838,11 @@ fn meters(ui: &mut egui::Ui, levels: &Level, height: f32, muted: bool) {
 }
 
 /// The level set (dB) and the loudness that comes out (short-term LUFS).
-fn level_text(ui: &mut egui::Ui, db: f32, levels: &Level) {
+fn level_text(ui: &mut egui::Ui, db: f32, levels: &Level, loudness: bool) {
     ui.label(egui::RichText::new(widgets::db_text(db, -60.0)).small().monospace());
+    if !loudness {
+        return;
+    }
     let lufs = levels.lufs[1];
     let text = if lufs <= -69.0 { "– LUFS".to_string() } else { format!("{lufs:.1} LUFS") };
     ui.label(egui::RichText::new(text).small().monospace().color(widgets::secondary(ui)))
@@ -1883,11 +1900,11 @@ impl super::App {
     /// The faders' height in a mixer this high: the usual one plus what was dragged, never more
     /// than fits.
     fn fader_height(&self, height: f32) -> f32 {
-        ((height - 330.0).clamp(110.0, 460.0) + self.mixer.fader_extra).clamp(70.0, (height - 300.0).max(70.0))
+        ((height - 330.0).clamp(110.0, 460.0) + self.snapshot.prefs.fader_extra).clamp(70.0, (height - 300.0).max(70.0))
     }
 
     fn strip_width(&self, key: &str, usual: f32) -> f32 {
-        self.mixer.widths.get(key).copied().unwrap_or(usual)
+        self.snapshot.prefs.strip_widths.get(key).copied().unwrap_or(usual)
     }
 
     /// The strip's right edge: drag it to change its width, double-click for the usual one.
@@ -1898,10 +1915,15 @@ impl super::App {
             .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
             .on_hover_text("Drag to change the strip's width; double-click for its usual width");
         if handle.double_clicked() {
-            self.mixer.widths.remove(key);
+            self.set_prefs(|p| {
+                p.strip_widths.remove(key);
+            });
         } else if handle.dragged() {
             let width = (self.strip_width(key, usual) + handle.drag_delta().x).clamp(70.0, 260.0);
-            self.mixer.widths.insert(key.to_string(), width);
+            self.snapshot.prefs.strip_widths.insert(key.to_string(), width);
+        }
+        if handle.drag_stopped() {
+            self.push_prefs();
         }
     }
 }

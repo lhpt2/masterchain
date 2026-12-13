@@ -1,0 +1,396 @@
+//! The settings window, laid out like the Mac's: categories on the left, their settings on the
+//! right. What it changes is kept by the service (`allSettings` in the state file).
+
+use super::*;
+use crate::service::Prefs;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Category {
+    #[default]
+    General,
+    Mixer,
+    Effects,
+    Colors,
+    Remote,
+    Windows,
+}
+
+const CATEGORIES: [(Category, &str, &str); 6] = [
+    (Category::General, look::icon::GEAR, "General"),
+    (Category::Mixer, look::icon::FADERS, "Mixer"),
+    (Category::Effects, look::icon::SLIDERS_H, "Effects"),
+    (Category::Colors, look::icon::STAR, "Colors"),
+    (Category::Remote, look::icon::KEYBOARD, "Remote control"),
+    (Category::Windows, look::icon::WINDOW, "Windows"),
+];
+
+/// What the window keeps while it is open (fields being typed in).
+#[derive(Default)]
+pub struct SettingsUi {
+    category: Category,
+    new_jsfx_folder: String,
+    new_clap_folder: String,
+    settings_file: String,
+    osc_port: Option<String>,
+    feedback: String,
+    midi_input: Option<String>,
+    midi_output: Option<String>,
+    limit: Option<f64>,
+}
+
+/// The usual colors of output pairs (as the Mac's), by pair.
+pub const PAIR_COLORS: [[u8; 3]; 8] = [[10, 132, 255], [48, 209, 88], [255, 159, 10], [191, 90, 242], [255, 69, 58], [100, 210, 255], [255, 214, 10], [172, 142, 104]];
+
+/// A pair's color: chosen in the settings, else the usual one.
+pub fn pair_color(prefs: &Prefs, pair: usize) -> egui::Color32 {
+    let [r, g, b] = prefs.pair_colors.get(pair).copied().unwrap_or(PAIR_COLORS[pair % PAIR_COLORS.len()]);
+    egui::Color32::from_rgb(r, g, b)
+}
+
+impl App {
+    /// Changes the preferences and has the service keep them.
+    pub(super) fn set_prefs(&mut self, change: impl FnOnce(&mut Prefs)) {
+        let mut prefs = self.snapshot.prefs.clone();
+        change(&mut prefs);
+        if prefs != self.snapshot.prefs {
+            self.snapshot.prefs = prefs.clone();
+            if let Ok(text) = json::to_string(&prefs) {
+                self.command(&format!("prefs {}", text.replace('\n', " ")));
+            }
+        }
+    }
+
+    /// Has the service keep the preferences as they are now (after a drag changed them here).
+    pub(super) fn push_prefs(&mut self) {
+        if let Ok(text) = json::to_string(&self.snapshot.prefs) {
+            self.command(&format!("prefs {}", text.replace('\n', " ")));
+        }
+    }
+
+    pub(super) fn settings_view(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(170.0);
+                for (category, icon, title) in CATEGORIES {
+                    let on = self.settings.category == category;
+                    if ui.add_sized([166.0, 26.0], egui::Button::selectable(on, format!("{icon}  {title}"))).clicked() {
+                        self.settings.category = category;
+                    }
+                }
+            });
+            ui.separator();
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| ui.vertical(|ui| {
+                ui.set_max_width(560.0);
+                ui.spacing_mut().item_spacing.y = 8.0;
+                if let Some(error) = self.error.clone() {
+                    ui.colored_label(ui.visuals().warn_fg_color, error);
+                }
+                match self.settings.category {
+                    Category::General => self.settings_general(ui),
+                    Category::Mixer => self.settings_mixer(ui),
+                    Category::Effects => self.settings_effects(ui),
+                    Category::Colors => self.settings_colors(ui),
+                    Category::Remote => self.settings_remote(ui),
+                    Category::Windows => self.settings_windows(ui),
+                }
+            }));
+        });
+    }
+
+    fn settings_general(&mut self, ui: &mut egui::Ui) {
+        section(ui, "MasterChain as the system output");
+        let mut on = self.snapshot.make_default;
+        if toggle(ui, &mut on, "Applications play through MasterChain", "MasterChain is the default output while it runs; off: only applications sent by rules") {
+            self.command(if on { "default on" } else { "default off" });
+        }
+
+        section(ui, "Safety mute");
+        let safety = self.snapshot.safety;
+        let mut on = safety.mute;
+        if toggle(ui, &mut on, "Mute outputs whose level goes far too high", "At once, until you let them play again (a banner, the Safety buttons in the mixer)") {
+            self.command(if on { "safety on" } else { "safety off" });
+        }
+        let mut limit = self.settings.limit.unwrap_or(safety.limit_db);
+        ui.add_enabled_ui(safety.mute, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Limit");
+                let slider = ui.add(egui::Slider::new(&mut limit, -20.0..=24.0).step_by(0.5).suffix(" dBFS"));
+                if slider.changed() {
+                    self.settings.limit = Some(limit);
+                }
+                if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                    self.command(&format!("safety limit {limit:.1}"));
+                    self.settings.limit = None;
+                }
+            });
+        });
+
+        section(ui, "Export & import");
+        if self.settings.settings_file.is_empty() {
+            self.settings.settings_file = dirs::home_dir().unwrap_or_default().join("MasterChain settings.mcscene").to_string_lossy().into();
+        }
+        ui.add(egui::TextEdit::singleline(&mut self.settings.settings_file).hint_text("File").desired_width(380.0));
+        let file = self.settings.settings_file.trim().to_string();
+        ui.horizontal(|ui| {
+            if ui.button("Export settings…").on_hover_text("All settings (and the current setup) in one file").clicked() {
+                self.error = Some(self.client.request(&format!("export-settings {file}")).unwrap_or_else(|e| e));
+            }
+            if ui.add_enabled(std::path::Path::new(&file).is_file(), egui::Button::new("Import settings…")).on_hover_text("Takes over the settings of a file saved here or on the Mac (the setup stays)").clicked() {
+                self.error = Some(self.client.request(&format!("import-settings {file}")).unwrap_or_else(|e| e));
+                self.revision = 0;
+            }
+        });
+        note(ui, "Backups (settings, scenes, chains, presets and the effects they use) are made in the main window: Setup → Backup.");
+
+        section(ui, "Language");
+        note(ui, "The windows are in English; other languages aren't there yet on Linux.");
+    }
+
+    fn settings_mixer(&mut self, ui: &mut egui::Ui) {
+        let prefs = self.snapshot.prefs.clone();
+        section(ui, "Mixer");
+        let names: Vec<String> = self.model.new_app_mix_ids().iter().filter_map(|id| self.model.mixes.iter().position(|m| m.id == *id)).map(|i| self.model.mix_name(i)).collect();
+        ui.label(format!("New applications go to: {}", if names.is_empty() { "no mix".to_string() } else { names.join(", ") }));
+        note(ui, "Applications that start playing without a rule of their own arrive in these mixes – chosen in the mixer's input matrix and in the rules window. Where everything else plays is set in the input matrix.");
+        let mut value = prefs.show_loudness;
+        if toggle(ui, &mut value, "Show the loudness (LUFS) of mixes and outputs", "Below the faders: the short-term loudness (EBU R 128, 3 s)") {
+            self.set_prefs(|p| p.show_loudness = value);
+        }
+        let mut value = prefs.source_meter_detail;
+        if toggle(ui, &mut value, "Sources' meters with RMS and loudness (LUFS)", "The sources' faders also show their RMS level and loudness after their chain") {
+            self.set_prefs(|p| p.source_meter_detail = value);
+        }
+        let mut value = prefs.hide_idle_sources;
+        if toggle(ui, &mut value, "Hide idle sources", "Applications in a mix that play nothing now: their strips hidden") {
+            self.set_prefs(|p| p.hide_idle_sources = value);
+        }
+        ui.horizontal(|ui| {
+            ui.label("Fader height");
+            let mut extra = prefs.fader_extra;
+            let slider = ui.add(egui::Slider::new(&mut extra, -150.0..=300.0).show_value(false));
+            if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                self.set_prefs(|p| p.fader_extra = extra);
+            } else if slider.changed() {
+                self.snapshot.prefs.fader_extra = extra;
+            }
+            if ui.button("Reset").clicked() {
+                self.set_prefs(|p| p.fader_extra = 0.0);
+            }
+        });
+        if ui.add_enabled(!prefs.strip_widths.is_empty(), egui::Button::new("Reset all strip widths")).clicked() {
+            self.set_prefs(|p| p.strip_widths.clear());
+        }
+        if ui.button("Mixer…").clicked() {
+            self.open(View::Mixer);
+        }
+    }
+
+    fn settings_effects(&mut self, ui: &mut egui::Ui) {
+        let prefs = self.snapshot.prefs.clone();
+        section(ui, "JSFX");
+        let mut value = prefs.hide_non_audio_jsfx;
+        if toggle(ui, &mut value, "Only audio effects", "The browser leaves out JSFX that only process MIDI or make sound of their own (instruments)") {
+            self.set_prefs(|p| p.hide_non_audio_jsfx = value);
+        }
+        let jsfx = folder_list(ui, "jsfx", &prefs.jsfx_folders, &mut self.settings.new_jsfx_folder, "A folder with JSFX (looked in with its subfolders)");
+        note(ui, "Also looked in: MasterChain's JSFX folder and REAPER's Effects folder.");
+
+        section(ui, "CLAP effects");
+        let clap = folder_list(ui, "clap", &prefs.clap_folders, &mut self.settings.new_clap_folder, "A folder with CLAP plugins");
+        note(ui, "Also looked in: ~/.clap, /usr/lib/clap, /usr/local/lib/clap and $CLAP_PATH.");
+        if let Some(folders) = jsfx {
+            self.set_prefs(|p| p.jsfx_folders = folders);
+        }
+        if let Some(folders) = clap {
+            self.set_prefs(|p| p.clap_folders = folders);
+        }
+        if ui.button(format!("{}  Look for effects again", look::icon::RELOAD)).clicked() {
+            self.command("rescan");
+        }
+    }
+
+    fn settings_colors(&mut self, ui: &mut egui::Ui) {
+        let prefs = self.snapshot.prefs.clone();
+        section(ui, "Colors");
+        let mut value = prefs.color_by_pair;
+        if toggle(ui, &mut value, "Color by output pair", "The outputs' strips, cards and the mixes' output buttons in the pair's color") {
+            self.set_prefs(|p| p.color_by_pair = value);
+        }
+        let mut colors: Vec<[u8; 3]> = (0..self.model.pair_count()).map(|p| prefs.pair_colors.get(p).copied().unwrap_or(PAIR_COLORS[p % PAIR_COLORS.len()])).collect();
+        let mut changed = false;
+        egui::Grid::new("pair-colors").spacing([12.0, 6.0]).show(ui, |ui| {
+            for (pair, color) in colors.iter_mut().enumerate() {
+                ui.label(format!("Outputs {}", self.model.pair_label(pair)));
+                changed |= ui.color_edit_button_srgb(color).changed();
+                ui.end_row();
+            }
+        });
+        if changed {
+            self.set_prefs(|p| p.pair_colors = colors);
+        }
+        if ui.button("Reset colors").clicked() {
+            self.set_prefs(|p| p.pair_colors.clear());
+        }
+    }
+
+    fn settings_remote(&mut self, ui: &mut egui::Ui) {
+        let remote = self.snapshot.remote.clone();
+        section(ui, "OSC");
+        let mut on = remote.osc.enabled;
+        if toggle(ui, &mut on, "Receive OSC", "REAPER's addresses: tracks are the mixes and their sources (as in a REAPER export of the mixer); the master is outputs 1/2") {
+            self.command(if on { "remote osc on" } else { "remote osc off" });
+        }
+        ui.horizontal(|ui| {
+            ui.label("Port");
+            let text = self.settings.osc_port.get_or_insert_with(|| remote.osc.port.to_string());
+            let field = ui.add(egui::TextEdit::singleline(text).desired_width(70.0));
+            if field.lost_focus() {
+                let port = text.trim().to_string();
+                self.settings.osc_port = None;
+                self.command(&format!("remote osc port {port}"));
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Feedback to");
+            let current = if remote.osc.feedback_port == 0 { String::new() } else { format!("{} {}", remote.osc.feedback_host, remote.osc.feedback_port) };
+            if self.settings.feedback.is_empty() {
+                self.settings.feedback = current;
+            }
+            let field = ui.add(egui::TextEdit::singleline(&mut self.settings.feedback).hint_text("host port").desired_width(200.0));
+            if field.lost_focus() {
+                let value = self.settings.feedback.trim().to_string();
+                if !value.is_empty() {
+                    self.command(&format!("remote osc feedback {value}"));
+                }
+            }
+        });
+        note(ui, "Names, faders, mutes, effects and meters go back to this address (motor faders, touch screens).");
+
+        section(ui, "MIDI");
+        let mut on = remote.midi.enabled;
+        if toggle(ui, &mut on, "MIDI controls", "Through JACK: a client “MasterChain MIDI”; right-click a fader in the mixer to learn a control") {
+            self.command(if on { "remote midi on" } else { "remote midi off" });
+        }
+        let mut sends = Vec::new();
+        for (label, current, field, command) in [("Input", remote.midi.input.clone(), &mut self.settings.midi_input, "input"), ("Output", remote.midi.output.clone(), &mut self.settings.midi_output, "output")] {
+            let mut send = None;
+            ui.horizontal(|ui| {
+                ui.label(label);
+                let text = field.get_or_insert(current);
+                let edit = ui.add(egui::TextEdit::singleline(text).hint_text("all / none (JACK port)").desired_width(260.0));
+                if edit.lost_focus() {
+                    send = Some(format!("remote midi {command} {}", text.trim()));
+                    *field = None;
+                }
+            });
+            if let Some(command) = send {
+                sends.push(command.trim_end().to_string());
+            }
+        }
+        for command in sends {
+            self.command(&command);
+        }
+        ui.label(egui::RichText::new("Learned controls").strong());
+        if self.snapshot.midi_controls.is_empty() {
+            note(ui, "None yet: right-click a fader in the mixer → MIDI Learn.");
+        }
+        let mut forget = None;
+        egui::Grid::new("midi-controls").spacing([12.0, 4.0]).show(ui, |ui| {
+            for (control, address) in &self.snapshot.midi_controls {
+                ui.label(control);
+                ui.label(egui::RichText::new(address).monospace());
+                if ui.small_button("Forget").clicked() {
+                    forget = Some(address.clone());
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(address) = forget {
+            self.command(&format!("remote midi forget {address}"));
+        }
+    }
+
+    fn settings_windows(&mut self, ui: &mut egui::Ui) {
+        let prefs = self.snapshot.prefs.clone();
+        let appearance = self.snapshot.appearance;
+        section(ui, "Windows");
+        let mut on = appearance.glass;
+        if toggle(ui, &mut on, "Glass windows", "Glass panels, as on the Mac") {
+            self.command(if on { "appearance glass" } else { "appearance classic" });
+        }
+        let mut on = appearance.transparent;
+        if toggle(ui, &mut on, "Transparent windows", "The desktop shows through (needs a compositor)") {
+            self.command(if on { "appearance transparent on" } else { "appearance transparent off" });
+        }
+        let mut opacity = appearance.opacity;
+        let slider = ui.add_enabled(appearance.transparent, egui::Slider::new(&mut opacity, 0.15..=1.0).text("Opacity").show_value(false));
+        if slider.changed() {
+            self.snapshot.appearance.opacity = opacity;
+        }
+        if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+            self.command(&format!("appearance opacity {opacity:.2}"));
+        }
+        let mut value = prefs.reduce_graphics;
+        if toggle(ui, &mut value, "Reduce graphics load", "Meters at 10 frames per second at most") {
+            self.set_prefs(|p| p.reduce_graphics = value);
+        }
+        ui.horizontal(|ui| {
+            ui.label("Meters refresh");
+            for fps in [5, 10, 15, 20, 25, 30, 60] {
+                if ui.selectable_label(prefs.meter_fps == fps, format!("{fps}")).clicked() {
+                    self.set_prefs(|p| p.meter_fps = fps);
+                }
+            }
+            ui.label("fps");
+        });
+        note(ui, "Fewer frames leave the computer more time for the audio.");
+    }
+}
+
+fn section(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(title).strong().size(15.0));
+}
+
+fn note(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).small().color(widgets::secondary(ui)));
+}
+
+/// A switch with its label; true when it was switched.
+fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, help: &str) -> bool {
+    ui.horizontal(|ui| {
+        let changed = widgets::switch(ui, on, help).changed();
+        ui.label(label).on_hover_text(help);
+        changed
+    })
+    .inner
+}
+
+/// Folders with a remove button each and a field to add one; the new list when it changed.
+fn folder_list(ui: &mut egui::Ui, id: &str, folders: &[String], new: &mut String, hint: &str) -> Option<Vec<String>> {
+    let mut result = None;
+    for (i, folder) in folders.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let missing = !std::path::Path::new(folder).is_dir();
+            let text = egui::RichText::new(folder).monospace();
+            ui.label(if missing { text.strikethrough().weak() } else { text }).on_hover_text(if missing { "Not there" } else { "" });
+            if ui.small_button("Remove").clicked() {
+                let mut list = folders.to_vec();
+                list.remove(i);
+                result = Some(list);
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        ui.add(egui::TextEdit::singleline(new).id_salt(("folder", id)).hint_text(hint).desired_width(320.0));
+        let path = new.trim().to_string();
+        let ok = std::path::Path::new(&path).is_dir() && !folders.contains(&path);
+        if ui.add_enabled(ok, egui::Button::new("Add folder")).clicked() {
+            let mut list = folders.to_vec();
+            list.push(path);
+            new.clear();
+            result = Some(list);
+        }
+    });
+    result
+}

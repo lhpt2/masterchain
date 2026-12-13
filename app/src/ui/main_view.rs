@@ -160,6 +160,11 @@ impl App {
     /// The Setup popover: look, backup.
     fn setup_popover(&mut self, ui: &mut egui::Ui) {
         let appearance = self.snapshot.appearance;
+        if ui.button(format!("{}  Settings…", look::icon::GEAR)).on_hover_text("All settings: general, mixer, effects, colors, remote control, windows").clicked() {
+            self.open(View::Settings);
+            ui.close();
+        }
+        ui.separator();
         ui.label(egui::RichText::new("General").strong());
         self.backup_menu(ui);
         ui.separator();
@@ -276,7 +281,11 @@ impl App {
                 }
                 let row = ui
                     .horizontal(|ui| {
-                        ui.add_sized([44.0, 18.0], egui::Label::new(egui::RichText::new(self.model.pair_label(pair)).monospace()));
+                        let mut label = egui::RichText::new(self.model.pair_label(pair)).monospace();
+                        if self.snapshot.prefs.color_by_pair {
+                            label = label.color(super::settings::pair_color(&self.snapshot.prefs, pair)).strong();
+                        }
+                        ui.add_sized([44.0, 18.0], egui::Label::new(label));
                         ui.add(egui::Label::new(title).truncate().sense(egui::Sense::click()))
                             | ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.add(egui::Label::new(egui::RichText::new(look::icon::CARET_RIGHT).color(widgets::secondary(ui))).sense(egui::Sense::click()))).inner
                     })

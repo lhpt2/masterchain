@@ -5,7 +5,7 @@
 mod commands;
 mod gfx;
 mod plugins;
-mod remote;
+pub(crate) mod remote;
 
 pub(crate) use gfx::*;
 pub(crate) use plugins::*;
@@ -126,6 +126,13 @@ pub struct Snapshot {
     pub capture_channels: Vec<String>,
     #[serde(default)]
     pub safety: Safety,
+    #[serde(default)]
+    pub prefs: Prefs,
+    #[serde(default)]
+    pub remote: remote::RemoteSettings,
+    /// The MIDI controls learned ("control → address").
+    #[serde(default)]
+    pub midi_controls: Vec<(String, String)>,
     pub state: State,
 }
 
@@ -148,6 +155,67 @@ struct Settings {
     remote: remote::RemoteSettings,
     #[serde(default)]
     safety: Safety,
+    #[serde(default)]
+    prefs: Prefs,
+}
+
+/// The settings window's preferences (as the Mac's Settings: mixer, effects, windows, colors).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Prefs {
+    /// Short-term loudness (LUFS) below the faders.
+    pub show_loudness: bool,
+    /// Sources' meters with RMS and loudness.
+    pub source_meter_detail: bool,
+    /// How often the windows redraw meters (frames per second).
+    pub meter_fps: u32,
+    /// Fewer frames for meters and plugin graphics.
+    pub reduce_graphics: bool,
+    /// The browser lists only JSFX that process audio.
+    #[serde(rename = "hideNonAudioJSFX")]
+    pub hide_non_audio_jsfx: bool,
+    /// Further folders looked in for JSFX and CLAP effects.
+    #[serde(rename = "jsfxFolders")]
+    pub jsfx_folders: Vec<String>,
+    #[serde(rename = "clapFolders")]
+    pub clap_folders: Vec<String>,
+    /// Mixer: added to the faders' usual height, strip widths by key, idle sources hidden.
+    pub fader_extra: f32,
+    pub strip_widths: std::collections::BTreeMap<String, f32>,
+    pub hide_idle_sources: bool,
+    /// Colors by output pair (RGB), and whether strips and rows show them.
+    pub color_by_pair: bool,
+    pub pair_colors: Vec<[u8; 3]>,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            show_loudness: true,
+            source_meter_detail: true,
+            meter_fps: 25,
+            reduce_graphics: false,
+            hide_non_audio_jsfx: false,
+            jsfx_folders: Vec::new(),
+            clap_folders: Vec::new(),
+            fader_extra: 0.0,
+            strip_widths: Default::default(),
+            hide_idle_sources: false,
+            color_by_pair: false,
+            pair_colors: Vec::new(),
+        }
+    }
+}
+
+impl Prefs {
+    /// The frames per second meters are drawn at.
+    pub fn frame_rate(&self) -> u32 {
+        if self.reduce_graphics {
+            self.meter_fps.min(10)
+        } else {
+            self.meter_fps.clamp(5, 60)
+        }
+    }
 }
 
 /// Safety mute (as on the Mac): an output whose level goes over the limit goes silent at once,
@@ -239,6 +307,9 @@ pub struct Service {
     last_input_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
     pub(crate) safety: Safety,
+    pub(crate) prefs: Prefs,
+    /// The JSFX folders without the ones added in the settings.
+    base_jsfx: Vec<PathBuf>,
     /// Learned MIDI controls, and the address the next one is learned for.
     midi_bindings: Vec<masterchain_core::control::MidiBinding>,
     learning: Option<String>,
@@ -258,6 +329,7 @@ impl Service {
         let rules = settings.as_ref().map(|s| s.rules.clone()).unwrap_or_default();
         let remote = settings.as_ref().map(|s| s.remote.clone()).unwrap_or_default();
         let safety = settings.as_ref().map(|s| s.safety).unwrap_or_default();
+        let prefs = settings.as_ref().map(|s| s.prefs.clone()).unwrap_or_default();
         let appearance = settings.map(|s| s.appearance).unwrap_or_default();
         let mut service = Self {
             model: Model::new(),
@@ -296,10 +368,14 @@ impl Service {
             last_input_check: Instant::now(),
             remote,
             safety,
+            prefs,
+            base_jsfx: Vec::new(),
             midi_bindings: Vec::new(),
             learning: None,
         };
         service.midi_bindings = remote::read_bindings(&service.folders);
+        service.base_jsfx = service.folders.jsfx.clone();
+        service.apply_folders();
         crate::pipewire::watch_server(service.server_changed.clone());
         let state = service.folders.settings.clone();
         if scene.is_some() {
@@ -756,7 +832,17 @@ impl Service {
             rules: self.rules.clone(),
             remote: self.remote.clone(),
             safety: self.safety,
+            prefs: self.prefs.clone(),
         }
+    }
+
+    /// The JSFX and CLAP folders added in the settings, looked in from now on.
+    pub(crate) fn apply_folders(&mut self) {
+        let mut jsfx = self.base_jsfx.clone();
+        jsfx.extend(self.prefs.jsfx_folders.iter().map(PathBuf::from).filter(|p| !self.base_jsfx.contains(p)));
+        self.folders.jsfx = jsfx;
+        masterchain_clap::set_extra_paths(self.prefs.clap_folders.iter().map(PathBuf::from).collect());
+        self.browser = None;
     }
 
     /// The whole state as a scene: the setup and, under `allSettings`, the settings (with the
@@ -790,6 +876,8 @@ impl Service {
         self.rules = settings.rules;
         self.remote = settings.remote;
         self.safety = settings.safety;
+        self.prefs = settings.prefs;
+        self.apply_folders();
         let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
         crate::rules::migrate(&mut self.rules, &mixes);
     }
@@ -838,6 +926,9 @@ impl Service {
             capture_device: self.capture_device(),
             capture_channels: self.capture_channels(),
             safety: self.safety,
+            prefs: self.prefs.clone(),
+            remote: self.remote.clone(),
+            midi_controls: self.midi_bindings.iter().map(|b| (masterchain_core::control::control_title(b.control), b.address.clone())).collect(),
             revision: self.revision,
             running: self.engine.is_some(),
             make_default: self.make_default,

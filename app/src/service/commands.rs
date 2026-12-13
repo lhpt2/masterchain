@@ -44,6 +44,31 @@ impl Service {
                 // The outputs the safety mute silenced: "s<mask>" at the end.
                 Ok(format!("{} {} s{}", self.revision, levels.join(" "), self.safety_muted()))
             }
+            "prefs" => {
+                // prefs <JSON>: the settings window's preferences
+                self.prefs = json::from_str(rest).map_err(|e| format!("prefs <JSON>: {e}"))?;
+                self.apply_folders();
+                self.save_settings();
+                Ok(String::new())
+            }
+            "export-settings" => {
+                if rest.is_empty() {
+                    return Err("export-settings <file>".into());
+                }
+                self.save();
+                std::fs::copy(&self.folders.settings, rest).map_err(|e| format!("Couldn't write {rest}: {e}"))?;
+                Ok(format!("Settings exported to {rest}."))
+            }
+            "import-settings" => {
+                // takes over the settings of a file (a MasterChain state or scene, from Linux or the Mac)
+                let text = std::fs::read_to_string(rest).map_err(|e| format!("Couldn't read {rest}: {e}"))?;
+                let scene = masterchain_core::scene::from_file_text(&text, std::path::Path::new(rest)).map_err(|e| format!("{rest}: {e}"))?;
+                let settings = scene.all_settings.ok_or("There are no settings in it.")?;
+                self.apply_scene_settings(&settings);
+                self.save_settings();
+                self.changed();
+                Ok(format!("Settings imported from {rest}."))
+            }
             "export-mixer" => {
                 // export-mixer <file> [project]
                 let (path, project) = match rest.strip_suffix(" project") {

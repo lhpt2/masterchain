@@ -227,8 +227,15 @@ impl Service {
     /// Everything the browser offers: JSFX from the folders, installed LV2 effects.
     pub(super) fn browser_entries(&mut self) -> &[BrowserEntry] {
         if self.browser.is_none() {
+            // Settings: only JSFX that process audio (no MIDI-only effects, no instruments).
+            let not_audio: std::collections::HashSet<String> = if self.prefs.hide_non_audio_jsfx {
+                masterchain_core::jsfx::scan(&self.folders.jsfx, 20_000).into_iter().filter(|e| e.midi_only || e.instrument).map(|e| e.path).collect()
+            } else {
+                Default::default()
+            };
             let mut entries: Vec<BrowserEntry> = jsfx_files(&self.folders.jsfx)
                 .into_iter()
+                .filter(|(_, path)| !not_audio.contains(path))
                 .map(|(name, path)| {
                     let (folder, file) = name.rsplit_once('/').unwrap_or(("", &name));
                     let (title, author) = jsfx_header(Path::new(&path));

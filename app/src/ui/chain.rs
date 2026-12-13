@@ -372,6 +372,7 @@ impl App {
                     .on_hover_text("The plugin's own interface, its controls, or both (the interface above, the controls below)");
                 }
                 self.effect_presets(ui, pair, index);
+                self.ab_button(ui, pair, index);
             });
         });
         if let EffectKind::Jsfx { path, .. } = &slot.kind {
@@ -602,4 +603,46 @@ pub(super) fn latency_badge(ui: &mut egui::Ui, ms: f64) {
     let color = if ms >= 20.0 { egui::Color32::from_rgb(255, 159, 10) } else { widgets::secondary(ui) };
     ui.label(egui::RichText::new(format!("{}  Latency {ms:.1} ms", look::icon::HOURGLASS)).small().color(color))
         .on_hover_text("The effects of this chain delay the sound by this much (the latency they declare; bypassed ones not counted)");
+}
+
+impl App {
+    /// A/B: two settings of an effect to compare by ear. The one shown is the one played and
+    /// changed; B starts as a copy of A.
+    pub(super) fn ab_button(&mut self, ui: &mut egui::Ui, pair: usize, index: usize) {
+        let Some(slot) = self.model.chains.get(pair).and_then(|c| c.get(index)).cloned() else { return };
+        let shows_b = self.ab_b.contains(&slot.id);
+        let mut text = egui::text::LayoutJob::default();
+        let font = egui::FontId::monospace(12.0);
+        let (strong, weak) = (ui.visuals().strong_text_color(), widgets::secondary(ui));
+        text.append("A", 0.0, egui::TextFormat::simple(font.clone(), if shows_b { weak } else { strong }));
+        text.append("/", 0.0, egui::TextFormat::simple(font.clone(), weak));
+        text.append("B", 0.0, egui::TextFormat::simple(font, if shows_b { strong } else { weak }));
+        let button = ui.button(text).on_hover_text("Compare two settings of this effect: switches between A and B (changes go to the one shown; B starts as a copy of A)");
+        if !button.clicked() {
+            return;
+        }
+        let profile = |model: &crate::model::Model, kind: &EffectKind| match kind {
+            EffectKind::Eq { profile_id } => model.profiles.get(profile_id).cloned(),
+            _ => None,
+        };
+        let now = (slot.kind.clone(), profile(&self.model, &slot.kind));
+        let (kind, eq) = self.ab_other.insert(slot.id, now.clone()).unwrap_or(now);
+        if let Some(target) = self.model.chains.get_mut(pair).and_then(|c| c.get_mut(index)) {
+            match (&target.kind, eq) {
+                // the EQ keeps its profile; its curve comes back
+                (EffectKind::Eq { profile_id }, Some(eq)) => {
+                    let id = *profile_id;
+                    if let Some(profile) = self.model.profiles.get_mut(&id) {
+                        *profile = EqProfile { id, ..eq };
+                    }
+                }
+                _ => target.kind = kind,
+            }
+        }
+        if !self.ab_b.remove(&slot.id) {
+            self.ab_b.insert(slot.id);
+        }
+        self.applied_preset.remove(&slot.id);
+        self.edited = true;
+    }
 }

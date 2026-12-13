@@ -150,6 +150,10 @@ pub struct App {
     preset_banks: HashMap<Uuid, (Option<rpl::Bank>, Vec<masterchain_core::reaper_presets::JsPreset>)>,
     /// The effect preset applied last, per slot.
     applied_preset: HashMap<Uuid, String>,
+    /// A/B: an effect's other setting (its kind with values, and an EQ's curve), and the effects
+    /// that play their B now.
+    ab_other: HashMap<Uuid, (EffectKind, Option<EqProfile>)>,
+    ab_b: std::collections::HashSet<Uuid>,
     preset_save_name: String,
     /// LV2 plugin windows by slot, and the plugin list they're made from (read when needed).
     lv2_uis: HashMap<Uuid, masterchain_lv2::PluginUi>,
@@ -296,6 +300,8 @@ impl App {
             backup_path: dirs::home_dir().unwrap_or_default().join("MasterChain.tar.xz").to_string_lossy().into(),
             preset_banks: HashMap::new(),
             applied_preset: HashMap::new(),
+            ab_other: HashMap::new(),
+            ab_b: Default::default(),
             preset_save_name: String::new(),
             lv2_uis: HashMap::new(),
             lv2_world: None,

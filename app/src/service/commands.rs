@@ -162,6 +162,13 @@ impl Service {
                 self.changed();
                 Ok(self.revision.to_string())
             }
+            "undo" | "redo" => {
+                if self.step_history(command == "undo") {
+                    Ok(self.revision.to_string())
+                } else {
+                    Err(format!("Nothing to {command}."))
+                }
+            }
             "clear-message" => {
                 self.message = None;
                 self.revision += 1;

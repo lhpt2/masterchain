@@ -83,6 +83,8 @@ impl App {
                     if ui.button(format!("{}  Mixer", look::icon::FADERS)).clicked() {
                         self.open(View::Mixer);
                     }
+                    let ms = self.chain_latency_ms(&self.model.chains[pair]);
+                    latency_badge(ui, ms);
                 });
             });
             let _ = pair;
@@ -97,6 +99,8 @@ impl App {
                 ui.label(egui::RichText::new(format!("Outputs {}", self.model.pair_label(pair))).size(18.0).strong());
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let ms = self.chain_latency_ms(&self.model.chains[pair]);
+                latency_badge(ui, ms);
                 egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.5)).corner_radius(7.0).inner_margin(2.0).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
@@ -579,4 +583,23 @@ impl App {
             ui.weak("This plugin has no adjustable controls.");
         }
     }
+}
+
+impl App {
+    /// What the effects that run delay the sound by (their declared latencies), in ms.
+    pub(super) fn chain_latency_ms(&self, slots: &[EffectSlot]) -> f64 {
+        let frames: u32 = slots.iter().filter(|s| !s.bypassed).filter_map(|s| self.plugin(s.id)).map(|p| p.latency).sum();
+        let rate = if self.snapshot.sample_rate > 0.0 { self.snapshot.sample_rate } else { 48_000.0 };
+        frames as f64 / rate * 1000.0
+    }
+}
+
+/// "Latency 5.3 ms" while the chain delays the sound noticeably (0.5 ms or more).
+pub(super) fn latency_badge(ui: &mut egui::Ui, ms: f64) {
+    if ms < 0.5 {
+        return;
+    }
+    let color = if ms >= 20.0 { egui::Color32::from_rgb(255, 159, 10) } else { widgets::secondary(ui) };
+    ui.label(egui::RichText::new(format!("{}  Latency {ms:.1} ms", look::icon::HOURGLASS)).small().color(color))
+        .on_hover_text("The effects of this chain delay the sound by this much (the latency they declare; bypassed ones not counted)");
 }

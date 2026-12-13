@@ -46,6 +46,13 @@ impl App {
                 if widgets::switch(ui, &mut running, tip).changed() {
                     self.command(if running { "start" } else { "stop" });
                 }
+                ui.add_space(6.0);
+                if ui.add_enabled(self.snapshot.can_redo, egui::Button::new(egui::RichText::new("Redo").small())).on_hover_text("Redo (Ctrl+Shift+Z)").clicked() {
+                    self.history(false);
+                }
+                if ui.add_enabled(self.snapshot.can_undo, egui::Button::new(egui::RichText::new("Undo").small())).on_hover_text("Undo the last change – routing, levels, effects, mixer, scenes (Ctrl+Z)").clicked() {
+                    self.history(true);
+                }
             });
         });
     }

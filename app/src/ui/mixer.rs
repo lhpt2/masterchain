@@ -602,6 +602,14 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.label(egui::RichText::new(if slots.is_empty() { "FX".to_string() } else { format!("FX {}", slots.len()) }).small().strong());
+            let chain = match pair {
+                Some(p) => self.model.chains.get(p).cloned().unwrap_or_default(),
+                None => self.model.mix_chains.get(key).cloned().unwrap_or_default(),
+            };
+            let ms = self.chain_latency_ms(&chain);
+            if ms >= 0.5 {
+                ui.label(egui::RichText::new(format!("{ms:.1} ms")).small().color(widgets::secondary(ui))).on_hover_text(format!("Latency: the effects delay this by {ms:.1} ms"));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button(look::icon::PLUS).on_hover_text("Add an effect (plugin browser)").clicked() {
                     add = true;

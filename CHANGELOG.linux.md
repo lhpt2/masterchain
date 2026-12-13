@@ -6,6 +6,9 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Undo/Redo for the whole setup (routing, levels, effects, mixer, scenes): Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y in every window, buttons in the main window; kept by the service for all windows (100 steps; a fader dragged is one step). Service: `undo`, `redo`.
+- Latency of chains: the effects' declared latency (JSFX `pdc_delay`, CLAP) in the FX window's heading and in the mixer strips' FX bar.
+
 - Settings window (Setup → Settings…, the mixer's “…” menu, `masterchain settings`), by category as on the Mac: General (MasterChain as the system output, safety mute and its limit, settings export/import), Mixer (LUFS below the faders, sources' RMS/LUFS, idle sources, fader height, strip widths), Effects (only audio JSFX, further JSFX and CLAP folders), Colors (color by output pair, a color per pair), Remote control (OSC port and feedback, MIDI ports, learned controls to forget), Windows (glass, transparency, reduced graphics, meter frame rate). Kept by the service (`allSettings.prefs`), so the mixer's strip widths, fader height and hidden idle sources stay too. Service: `prefs <JSON>`, `export-settings <file>`, `import-settings <file>`. Not there yet: other languages.
 
 - Remote control as on the Mac: OSC/MIDI tracks are the mixer's (each mix, then its sources; master = outputs 1/2) with volume, mute, solo, pan and effects. Mixer: right-click a fader for MIDI learn (volume or mute; MIDI goes on), and to forget its controls.

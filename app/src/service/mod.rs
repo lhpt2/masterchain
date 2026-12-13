@@ -92,6 +92,9 @@ pub struct PluginInfo {
     #[serde(default)]
     pub window_open: bool,
     pub error: Option<String>,
+    /// The latency the plugin declares, in frames.
+    #[serde(default)]
+    pub latency: u32,
 }
 
 /// What a window shows: the setup plus the service's status.
@@ -128,6 +131,14 @@ pub struct Snapshot {
     pub safety: Safety,
     #[serde(default)]
     pub prefs: Prefs,
+    /// The engine's sample rate (for latencies in ms).
+    #[serde(default)]
+    pub sample_rate: f64,
+    /// Undo/redo steps there are.
+    #[serde(default)]
+    pub can_undo: bool,
+    #[serde(default)]
+    pub can_redo: bool,
     #[serde(default)]
     pub remote: remote::RemoteSettings,
     /// The MIDI controls learned ("control → address").
@@ -308,6 +319,12 @@ pub struct Service {
     pub(crate) remote: remote::RemoteSettings,
     pub(crate) safety: Safety,
     pub(crate) prefs: Prefs,
+    /// Undo/redo: the setups before (and after) changes, as `set-state` takes them.
+    undo: Vec<String>,
+    redo: Vec<String>,
+    /// The setup as of the last change (what an undo step goes back to), and when it changed.
+    last_state: Option<String>,
+    last_change: Option<Instant>,
     /// The JSFX folders without the ones added in the settings.
     base_jsfx: Vec<PathBuf>,
     /// Learned MIDI controls, and the address the next one is learned for.
@@ -369,6 +386,10 @@ impl Service {
             remote,
             safety,
             prefs,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            last_state: None,
+            last_change: None,
             base_jsfx: Vec::new(),
             midi_bindings: Vec::new(),
             learning: None,
@@ -387,6 +408,7 @@ impl Service {
             service.fresh = true;
         }
         service.start();
+        service.last_state = json::to_string(&service.model.state()).ok();
         service
     }
 
@@ -773,6 +795,7 @@ impl Service {
 
     /// After every change to the setup: to the engine, saved soon, windows notified.
     fn changed(&mut self) {
+        self.record_undo();
         // A pair more or less: the engine with its ports anew; other changes of the outputs:
         // connected anew, without interruption.
         let mix_inputs = (self.model.captured_apps().len(), self.model.device_inputs());
@@ -834,6 +857,43 @@ impl Service {
             safety: self.safety,
             prefs: self.prefs.clone(),
         }
+    }
+
+    /// Before a change takes effect: the setup as it was becomes an undo step. Changes in quick
+    /// succession (a fader dragged) are one step.
+    fn record_undo(&mut self) {
+        let now = json::to_string(&self.model.state()).unwrap_or_default();
+        let Some(before) = self.last_state.replace(now.clone()) else { return };
+        if before == now {
+            return;
+        }
+        let continuing = self.last_change.is_some_and(|t| t.elapsed() < Duration::from_millis(600));
+        self.last_change = Some(Instant::now());
+        self.redo.clear();
+        if !continuing {
+            self.undo.push(before);
+            if self.undo.len() > 100 {
+                self.undo.remove(0);
+            }
+        }
+    }
+
+    /// One step back (`undo`) or forward again; false if there is none.
+    pub(crate) fn step_history(&mut self, back: bool) -> bool {
+        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        let Some(state) = from.pop() else { return false };
+        let Ok(decoded) = json::from_str::<State>(&state) else { return false };
+        to.push(json::to_string(&self.model.state()).unwrap_or_default());
+        self.model.apply_state(decoded);
+        // not a new step
+        self.last_state = Some(state);
+        self.last_change = None;
+        let (undo, redo) = (std::mem::take(&mut self.undo), std::mem::take(&mut self.redo));
+        self.changed();
+        self.undo = undo;
+        self.redo = redo;
+        self.revision += 1;
+        true
     }
 
     /// The JSFX and CLAP folders added in the settings, looked in from now on.
@@ -927,6 +987,9 @@ impl Service {
             capture_channels: self.capture_channels(),
             safety: self.safety,
             prefs: self.prefs.clone(),
+            sample_rate: self.engine.as_ref().map_or(48_000.0, |e| e.sample_rate),
+            can_undo: !self.undo.is_empty(),
+            can_redo: !self.redo.is_empty(),
             remote: self.remote.clone(),
             midi_controls: self.midi_bindings.iter().map(|b| (masterchain_core::control::control_title(b.control), b.address.clone())).collect(),
             revision: self.revision,

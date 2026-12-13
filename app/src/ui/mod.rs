@@ -339,6 +339,32 @@ impl App {
         self.revision = 0;
     }
 
+    /// Ctrl+Z: undo; Ctrl+Shift+Z or Ctrl+Y: redo – unless a text field has the keyboard.
+    fn undo_keys(&mut self, ui: &egui::Ui) {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return;
+        }
+        let (undo, redo) = ui.input_mut(|i| {
+            let redo = i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z))
+                || i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Y));
+            let undo = i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Z));
+            (undo, redo)
+        });
+        if undo || redo {
+            self.history(undo);
+        }
+    }
+
+    /// One step back or forward (the service keeps the steps for all windows).
+    pub(super) fn history(&mut self, back: bool) {
+        self.send_edits_now(true);
+        match self.client.request(if back { "undo" } else { "redo" }) {
+            Ok(_) => self.error = None,
+            Err(e) => self.error = Some(e),
+        }
+        self.revision = 0;
+    }
+
     fn send_edits(&mut self) {
         self.send_edits_now(false);
     }
@@ -444,6 +470,7 @@ impl App {
     }
 
     fn show(&mut self, ui: &mut egui::Ui, view: View) {
+        self.undo_keys(ui);
         match view {
             View::Main => self.main_view(ui),
             View::Rack(pair) => {

@@ -301,6 +301,7 @@ pub fn jsfx_files(folders: &[PathBuf]) -> Vec<(String, String)> {
 pub(crate) fn info_jsfx(slot: Uuid, path: &str, fx: &Jsfx) -> PluginInfo {
     PluginInfo {
         factory_presets: Some(format!("{path}.rpl")).filter(|p| Path::new(p).is_file()),
+        latency: fx.latency(),
         slot,
         name: fx.info.name.clone(),
         author: fx.info.author.clone(),
@@ -356,6 +357,7 @@ pub(crate) fn info_lv2(slot: Uuid, plugin: &masterchain_lv2::Plugin) -> PluginIn
 pub(crate) fn info_clap(slot: Uuid, plugin: &masterchain_clap::Plugin) -> PluginInfo {
     PluginInfo {
         slot,
+        latency: plugin.latency(),
         name: plugin.name.clone(),
         sliders: plugin
             .params

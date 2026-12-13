@@ -56,6 +56,7 @@ mod ffi {
         pub fn ysfx_load_file(fx: *mut ysfx_t, path: *const c_char, options: u32) -> bool;
         pub fn ysfx_compile(fx: *mut ysfx_t, options: u32) -> bool;
         pub fn ysfx_get_name(fx: *mut ysfx_t) -> *const c_char;
+        pub fn ysfx_get_pdc_delay(fx: *mut ysfx_t) -> f64;
         pub fn ysfx_get_author(fx: *mut ysfx_t) -> *const c_char;
         pub fn ysfx_slider_exists(fx: *mut ysfx_t, index: u32) -> bool;
         pub fn ysfx_slider_get_name(fx: *mut ysfx_t, index: u32) -> *const c_char;
@@ -401,6 +402,16 @@ impl Jsfx {
     /// macOS app draws plugin windows with it. Valid as long as this effect lives.
     pub fn raw(&self) -> *mut std::ffi::c_void {
         self.fx as *mut std::ffi::c_void
+    }
+
+    /// The latency the effect declares (`pdc_delay`), in frames.
+    pub fn latency(&self) -> u32 {
+        let frames = unsafe { ffi::ysfx_get_pdc_delay(self.fx) };
+        if frames.is_finite() && frames > 0.0 {
+            frames.round() as u32
+        } else {
+            0
+        }
     }
 
     pub fn gfx_framerate(&self) -> u32 {

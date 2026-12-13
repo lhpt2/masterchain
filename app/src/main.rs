@@ -4,6 +4,7 @@
 //! Input"); windows and commands talk to it and can come and go.
 
 mod backup;
+mod combination;
 mod control;
 mod url;
 mod bridge;

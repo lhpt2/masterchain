@@ -6,6 +6,9 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Combined interfaces (MasterChain Combined, inside MasterChain – no PipeWire node): interfaces in a chosen order, the device's channels each on an interface's channel or a placeholder, with names of your own; an interface that isn't there keeps its channels (silent or on the fallback), so the numbers after it stay. Offered as an output device; delay compensation follows the interface a channel is on. Settings → Audio.
+- Clock: PipeWire aligns the interfaces (default), or a priority list – written as a WirePlumber rule (priority.driver), effective after restarting WirePlumber (button, `masterchain clock restart`).
+
 - Volume keys: the desktop's volume keys (they change MasterChain's input) step the outputs that follow them (1/16, as on the Mac; mute toggles), the input goes back to 100 %; a desktop notice shows the level. `masterchain volume-key up|down|mute [fine]` for shortcuts of your own. Settings → Audio: on/off, which outputs follow, the notice.
 - Output volume on the interfaces' own level (their PipeWire sink) where they have one (Settings → Audio, off by default); the post-fader chains hear the signal at that level; set back to 100 % when turned off.
 - Keyboard shortcut to open the mixer: added to GNOME's custom shortcuts from Settings → General.

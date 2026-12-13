@@ -228,6 +228,12 @@ pub struct Prefs {
     /// Outputs' volumes on the interfaces' own level (their PipeWire sink) where they have one,
     /// not in MasterChain.
     pub hardware_volume: bool,
+    /// Interfaces as one device of MasterChain's own (inside MasterChain only).
+    pub combination: crate::combination::Combination,
+    /// Which interface gives the clock: PipeWire decides ("pipewire"), or the first there of
+    /// `clock_order` ("priority": its nodes' priority.driver, through a WirePlumber rule).
+    pub clock_mode: String,
+    pub clock_order: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -252,6 +258,9 @@ impl Default for Prefs {
             volume_keys: true,
             volume_notice: true,
             hardware_volume: false,
+            combination: Default::default(),
+            clock_mode: "pipewire".into(),
+            clock_order: Vec::new(),
         }
     }
 }
@@ -577,7 +586,9 @@ impl Service {
     /// Per output pair: its delay compensation in ms (its interface's plus its own).
     pub(crate) fn delay_ms(&self) -> Vec<f64> {
         self.model.outputs.iter().map(|o| {
-            let device = self.prefs.device_delays.get(&o.device).copied().unwrap_or(0.0);
+            // Through the combination: its interface's delay.
+            let interface = if o.device == crate::combination::NAME { self.interface_of(o).map(|(d, _)| d).unwrap_or_default() } else { o.device.clone() };
+            let device = self.prefs.device_delays.get(&interface).copied().unwrap_or(0.0);
             let own = self.prefs.output_delays.get(&format!("{}:{}", o.device, o.channel)).copied().unwrap_or(0.0);
             (device + own).clamp(0.0, 500.0)
         }).collect()
@@ -735,15 +746,33 @@ impl Service {
         self.save_settings();
     }
 
-    /// The ports of a pair's own device (none: not there).
-    fn own_ports(&self, target: &OutputTarget) -> Vec<String> {
-        let name = if target.is_system() { &self.system_device } else { &target.device };
-        self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default()
+    /// The port of a device's channel (none: device or channel not there). The combined
+    /// device's channel: the one of the interface it is on.
+    fn port(&self, device: &str, channel: usize) -> Option<String> {
+        if device == crate::combination::NAME {
+            let (device, channel) = self.prefs.combination.place(channel)?;
+            return self.port(device, channel);
+        }
+        self.devices.iter().find(|d| d.name == device).and_then(|d| d.ports.get(channel).cloned())
+    }
+
+    /// The device a pair plays to (the system output's device for it).
+    fn target_device<'a>(&'a self, target: &'a OutputTarget) -> &'a str {
+        if target.is_system() { &self.system_device } else { &target.device }
+    }
+
+    /// The interface (and channel) a pair's left side plays on: through the combination.
+    fn interface_of(&self, target: &OutputTarget) -> Option<(String, usize)> {
+        let device = self.target_device(target);
+        if device == crate::combination::NAME {
+            return self.prefs.combination.place(target.channel).map(|(d, c)| (d.to_string(), c));
+        }
+        Some((device.to_string(), target.channel))
     }
 
     /// Whether a pair's own device has its channel.
     fn output_present(&self, target: &OutputTarget) -> bool {
-        self.own_ports(target).len() > target.channel
+        self.port(self.target_device(target), target.channel).is_some()
     }
 
     /// The fallback interface's ports, if it is on and there.
@@ -755,25 +784,58 @@ impl Service {
         self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default()
     }
 
-    /// The port each channel plays to (empty: none – device not there). A pair whose device is
-    /// gone plays on the fallback interface, onto its channels in turn.
+    /// The port each channel plays to (empty: none – device not there). A channel whose
+    /// interface is gone plays on the fallback interface, onto its channels in turn.
     fn destinations(&self) -> Vec<String> {
         let fallback = self.fallback_ports();
         self.model
             .outputs
             .iter()
             .flat_map(|target| {
-                let ports = self.own_ports(target);
-                if ports.len() <= target.channel && !fallback.is_empty() {
-                    let n = fallback.len();
-                    return [fallback[target.channel % n].clone(), fallback[(target.channel + 1) % n].clone()];
-                }
-                let left = ports.get(target.channel).cloned().unwrap_or_default();
+                let device = self.target_device(target);
+                let combined = device == crate::combination::NAME;
+                let side = |c: usize| -> String {
+                    self.port(device, c).or_else(|| (!fallback.is_empty()).then(|| fallback[c % fallback.len()].clone())).unwrap_or_default()
+                };
+                let left = side(target.channel);
                 // A device with an odd channel left over: that one on both sides.
-                let right = ports.get(target.channel + 1).cloned().unwrap_or_else(|| left.clone());
+                let right = if !combined && self.port(device, target.channel).is_some() && self.port(device, target.channel + 1).is_none() { left.clone() } else { side(target.channel + 1) };
                 [left, right]
             })
             .collect()
+    }
+
+    /// The clock: with a priority list, a WirePlumber rule giving the interfaces in that order
+    /// the highest priority.driver (the first there drives the graph); else no rule. Effective
+    /// once WirePlumber restarts (`clock restart`).
+    pub(crate) fn apply_clock(&self) {
+        let Some(dir) = dirs::config_dir().map(|d| d.join("wireplumber/wireplumber.conf.d")) else { return };
+        let file = dir.join("90-masterchain-clock.conf");
+        if self.prefs.clock_mode != "priority" || self.prefs.clock_order.is_empty() {
+            let _ = std::fs::remove_file(&file);
+            return;
+        }
+        let quote = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"");
+        let mut text = String::from("# Made by MasterChain (Settings → Audio → Clock): which interface gives the clock.\nmonitor.alsa.rules = [\n");
+        for (i, name) in self.prefs.clock_order.iter().enumerate() {
+            let priority = 20_000 - 100 * i as i64;
+            let name = quote(name);
+            text += &format!("  {{ matches = [ {{ node.description = \"{name}\" }} {{ node.nick = \"{name}\" }} ]\n    actions = {{ update-props = {{ priority.driver = {priority} }} }} }}\n");
+        }
+        text += "]\n";
+        if std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(&file, text);
+        }
+    }
+
+    /// The combination's members as the interfaces are now (their channels' names).
+    fn sync_combination(&mut self) {
+        for member in &mut self.prefs.combination.members {
+            if let Some(d) = self.devices.iter().find(|d| d.name == member.name) {
+                member.output_names = d.ports.iter().map(|p| p.rsplit(':').next().unwrap_or(p).to_string()).collect();
+            }
+        }
     }
 
     /// Interfaces came or went: found anew, the outputs connected anew (a gone one's on the
@@ -786,7 +848,9 @@ impl Service {
         let gone: Vec<String> = self.devices.iter().filter(|d| !devices.iter().any(|n| n.name == d.name)).map(|d| d.name.clone()).collect();
         let back: Vec<String> = devices.iter().filter(|d| !self.devices.iter().any(|o| o.name == d.name)).map(|d| d.name.clone()).collect();
         self.devices = devices;
-        let used = |name: &String| self.model.outputs.iter().any(|t| !t.is_system() && t.device == *name);
+        self.sync_combination();
+        let combined = self.model.outputs.iter().any(|t| t.device == crate::combination::NAME);
+        let used = |name: &String| self.model.outputs.iter().any(|t| !t.is_system() && t.device == *name) || (combined && self.prefs.combination.members.iter().any(|m| m.name == *name));
         let gone: Vec<String> = gone.into_iter().filter(used).collect();
         let back: Vec<String> = back.into_iter().filter(used).collect();
         if !gone.is_empty() {
@@ -822,6 +886,7 @@ impl Service {
         self.stop();
         self.devices = Engine::devices();
         self.find_system_output();
+        self.sync_combination();
         if std::mem::take(&mut self.fresh) {
             let defaults = self.default_outputs();
             self.model.set_outputs(defaults);
@@ -965,7 +1030,7 @@ impl Service {
     /// set on the interface (hardware volume on, the interface has a sink).
     fn hardware_volume_sinks(&self) -> Vec<Option<(String, usize)>> {
         self.model.outputs.iter().map(|target| {
-            if !self.prefs.hardware_volume || !self.output_present(target) {
+            if !self.prefs.hardware_volume || !self.output_present(target) || target.device == crate::combination::NAME {
                 return None;
             }
             let device = if target.is_system() { &self.system_device } else { &target.device };
@@ -1238,6 +1303,11 @@ impl Service {
                     channels: d.ports.len(),
                     ports: d.ports.iter().map(|p| p.split_once(':').map_or(p.as_str(), |(_, n)| n).to_string()).collect(),
                 })
+                .chain(self.prefs.combination.enabled.then(|| DeviceInfo {
+                    name: crate::combination::NAME.into(),
+                    channels: self.prefs.combination.channels.len(),
+                    ports: self.prefs.combination.channel_names(),
+                }))
                 .collect(),
             system_device: self.system_device.clone(),
             outputs_found: self.model.outputs.iter().map(|t| self.output_present(t)).collect(),

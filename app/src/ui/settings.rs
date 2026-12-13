@@ -228,6 +228,8 @@ impl App {
 
     fn settings_audio(&mut self, ui: &mut egui::Ui) {
         let prefs = self.snapshot.prefs.clone();
+        self.settings_combination(ui, &prefs);
+
         section(ui, "Delay compensation");
         note(ui, "Interfaces take different times to get the sound out. A delay per interface – and per output pair on top – lines them up again (at most 500 ms).");
         let outputs = self.model.outputs.clone();
@@ -329,6 +331,126 @@ impl App {
         });
         if let Some(device) = choice {
             self.set_prefs(|p| p.fallback_device = device);
+        }
+    }
+
+    /// "MasterChain Combined": interfaces in order, its channels (each on an interface's
+    /// channel or a placeholder), the clock.
+    fn settings_combination(&mut self, ui: &mut egui::Ui, prefs: &Prefs) {
+        use crate::combination::{Channel, Combination, Member};
+        section(ui, "Combined interfaces");
+        note(ui, "Several interfaces as one device of MasterChain's (MasterChain Combined, in the outputs' menus): its channels numbered in the order below. An interface that isn't there keeps its channels – silent or on the fallback – so the ones after it keep their numbers.");
+        let mut c = prefs.combination.clone();
+        let mut changed = false;
+        changed |= toggle(ui, &mut c.enabled, "Combine interfaces", "Offers MasterChain Combined as an output device");
+        ui.add_enabled_ui(c.enabled, |ui| {
+            ui.label(egui::RichText::new("Interfaces (in order)").small().color(widgets::secondary(ui)));
+            let mut action: Option<(usize, i32)> = None;
+            for (i, m) in c.members.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let there = self.snapshot.devices.iter().any(|d| d.name == m.name);
+                    ui.label(format!("{}. {}{}", i + 1, m.name, if there { "" } else { "  (not there)" }));
+                    ui.weak(format!("{} ch", m.output_names.len()));
+                    if ui.add_enabled(i > 0, egui::Button::new(look::icon::CARET_UP).small()).clicked() { action = Some((i, -1)); }
+                    if ui.add_enabled(i + 1 < c.members.len(), egui::Button::new(look::icon::CARET_DOWN).small()).clicked() { action = Some((i, 1)); }
+                    if ui.small_button(look::icon::TRASH).on_hover_text("Remove (its channels become placeholders)").clicked() { action = Some((i, 0)); }
+                });
+            }
+            match action {
+                Some((i, 0)) => { let name = c.members[i].name.clone(); c.remove_member(&name); changed = true; }
+                Some((i, d)) => { c.members.swap(i, (i as i32 + d) as usize); changed = true; }
+                None => {}
+            }
+            let mut add = None;
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("combine-add").selected_text("Add interface…").show_ui(ui, |ui| {
+                    for d in self.snapshot.devices.iter().filter(|d| d.name != crate::combination::NAME && !c.members.iter().any(|m| m.name == d.name)) {
+                        if ui.selectable_label(false, &d.name).clicked() {
+                            add = Some(Member { name: d.name.clone(), output_names: d.ports.clone() });
+                        }
+                    }
+                });
+                if ui.button("Channels in this order").on_hover_text("Its channels anew: the interfaces' one after the other (your names stay by number)").clicked() {
+                    c.rebuild();
+                    changed = true;
+                }
+                if ui.button("Add placeholder").clicked() {
+                    c.channels.push(Channel::default());
+                    changed = true;
+                }
+            });
+            if let Some(m) = add { c.add_member(m); changed = true; }
+
+            ui.label(egui::RichText::new("Its channels").small().color(widgets::secondary(ui)));
+            let places: Vec<(Option<String>, usize, String)> = std::iter::once((None, 0, "Placeholder".to_string()))
+                .chain(c.members.iter().flat_map(|m| m.output_names.iter().enumerate().map(move |(i, n)| (Some(m.name.clone()), i, format!("{} · {n}", m.name)))))
+                .collect();
+            let names = c.channel_names();
+            let mut set: Option<(usize, Option<String>, usize)> = None;
+            let mut remove = None;
+            egui::Grid::new("combined-channels").spacing([10.0, 4.0]).show(ui, |ui| {
+                for (n, ch) in c.channels.iter_mut().enumerate() {
+                    ui.label(format!("{}", n + 1));
+                    let r = ui.add(egui::TextEdit::singleline(&mut ch.name).hint_text(&names[n]).desired_width(140.0));
+                    changed |= r.lost_focus();
+                    let current = match &ch.device { Some(d) => places.iter().find(|p| p.0.as_ref() == Some(d) && p.1 == ch.index).map_or(format!("{d} · {}", ch.index + 1), |p| p.2.clone()), None => "Placeholder".into() };
+                    egui::ComboBox::from_id_salt(("combined-place", n)).selected_text(current).width(220.0).show_ui(ui, |ui| {
+                        for p in &places {
+                            if ui.selectable_label(p.0 == ch.device && (p.0.is_none() || p.1 == ch.index), &p.2).clicked() {
+                                set = Some((n, p.0.clone(), p.1));
+                            }
+                        }
+                    });
+                    if ui.small_button(look::icon::X).on_hover_text("Remove this channel (the ones after it move up)").clicked() { remove = Some(n); }
+                    ui.end_row();
+                }
+            });
+            if let Some((n, device, index)) = set {
+                c.channels[n].device = device;
+                c.channels[n].index = index;
+                Combination::unique(&mut c.channels, Some(n));
+                changed = true;
+            }
+            if let Some(n) = remove { c.channels.remove(n); changed = true; }
+        });
+        if changed {
+            self.set_prefs(|p| p.combination = c);
+        }
+
+        section(ui, "Clock");
+        let mut mode = prefs.clock_mode.clone();
+        let before = mode.clone();
+        ui.radio_value(&mut mode, "pipewire".to_string(), "PipeWire aligns the interfaces (resampling)");
+        ui.radio_value(&mut mode, "priority".to_string(), "The first interface there of the list gives the clock");
+        if mode != before {
+            let devices: Vec<String> = self.snapshot.devices.iter().map(|d| d.name.clone()).filter(|n| n != crate::combination::NAME).collect();
+            self.set_prefs(|p| {
+                p.clock_mode = mode.clone();
+                for d in devices {
+                    if !p.clock_order.contains(&d) { p.clock_order.push(d); }
+                }
+            });
+        }
+        if mode == "priority" {
+            let mut order = prefs.clock_order.clone();
+            for d in &self.snapshot.devices {
+                if d.name != crate::combination::NAME && !order.contains(&d.name) { order.push(d.name.clone()); }
+            }
+            let mut moved = None;
+            for (i, name) in order.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(format!("{}. {name}", i + 1));
+                    if ui.add_enabled(i > 0, egui::Button::new(look::icon::CARET_UP).small()).clicked() { moved = Some(i); }
+                });
+            }
+            if let Some(i) = moved {
+                order.swap(i - 1, i);
+                self.set_prefs(|p| p.clock_order = order);
+            }
+            note(ui, "Set as WirePlumber rule (the interfaces' priority.driver); it takes effect once WirePlumber restarts – which interrupts the sound briefly.");
+            if ui.button("Restart WirePlumber now").clicked() {
+                self.error = Some(self.client.request("clock restart").unwrap_or_else(|e| e));
+            }
         }
     }
 

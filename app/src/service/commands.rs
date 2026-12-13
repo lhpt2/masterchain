@@ -49,6 +49,7 @@ impl Service {
                 self.prefs = json::from_str(rest).map_err(|e| format!("prefs <JSON>: {e}"))?;
                 self.apply_folders();
                 self.push_config(); // delay compensation
+                self.apply_clock();
                 let destinations = self.destinations(); // fallback
                 if let Some(engine) = &mut self.engine {
                     engine.connect(&destinations);
@@ -159,6 +160,15 @@ impl Service {
                     levels.pairs.push(Level { peak: [0.0; 2], rms: r, lufs: lufs(params.pair_loudness(p)) });
                 }
                 json::to_string(&levels).map_err(|e| e.to_string())
+            }
+            "clock" => {
+                // clock restart: WirePlumber anew, so the clock rule takes effect.
+                if rest != "restart" {
+                    return Err("clock restart".into());
+                }
+                self.apply_clock();
+                let out = std::process::Command::new("systemctl").args(["--user", "restart", "wireplumber"]).output().map_err(|e| format!("systemctl: {e}"))?;
+                if out.status.success() { Ok("WirePlumber restarted – the clock rule applies.".into()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
             }
             "volume-key" => {
                 // volume-key up|down|mute [fine]: as the Mac's volume keys, on the outputs that

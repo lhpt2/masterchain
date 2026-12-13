@@ -160,6 +160,20 @@ impl Service {
                 }
                 json::to_string(&levels).map_err(|e| e.to_string())
             }
+            "volume-key" => {
+                // volume-key up|down|mute [fine]: as the Mac's volume keys, on the outputs that
+                // follow them (for keyboard shortcuts of the desktop).
+                let mut words = rest.split_whitespace();
+                let key = words.next().unwrap_or_default();
+                let size = if words.next() == Some("fine") { 1.0 / 64.0 } else { 1.0 / 16.0 };
+                let done = match key {
+                    "up" => self.volume_step(1.0, size, false),
+                    "down" => self.volume_step(-1.0, size, false),
+                    "mute" => self.volume_step(0.0, size, true),
+                    _ => return Err("volume-key up|down|mute [fine]".into()),
+                };
+                if done { Ok(String::new()) } else { Err("No output follows the volume keys.".into()) }
+            }
             "engine-status" => {
                 // CPU (JACK's DSP load, %), dropouts, period, sample rate, output latency (ms).
                 let Some(engine) = self.engine.as_ref() else { return json::to_string(&EngineStatus::default()).map_err(|e| e.to_string()) };

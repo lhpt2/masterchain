@@ -38,6 +38,7 @@ pub struct SettingsUi {
     midi_input: Option<String>,
     midi_output: Option<String>,
     limit: Option<f64>,
+    shortcut: String,
 }
 
 /// The usual colors of output pairs (as the Mac's), by pair.
@@ -144,6 +145,19 @@ impl App {
             }
         });
         note(ui, "Backups (settings, scenes, chains, presets and the effects they use) are made in the main window: Setup → Backup.");
+
+        section(ui, "Keyboard shortcut");
+        note(ui, "A shortcut that opens the mixer from anywhere: the desktop keeps those (Settings → Keyboard → Custom shortcuts). Command: masterchain mixer");
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.settings.shortcut).hint_text("<Super><Shift>m").desired_width(160.0));
+            if ui.button("Add to GNOME").on_hover_text("Adds the shortcut to GNOME's custom shortcuts (gsettings)").clicked() {
+                let accel = if self.settings.shortcut.trim().is_empty() { "<Super><Shift>m".to_string() } else { self.settings.shortcut.trim().to_string() };
+                self.error = Some(match gnome_shortcut(&accel) {
+                    Ok(()) => format!("Shortcut {accel} opens the mixer."),
+                    Err(e) => e,
+                });
+            }
+        });
 
         section(ui, "Language");
         note(ui, "The windows are in English; other languages aren't there yet on Linux.");
@@ -260,6 +274,38 @@ impl App {
                 p.device_delays.clear();
                 p.output_delays.clear();
             });
+        }
+
+        section(ui, "Volume keys");
+        let mut on = prefs.volume_keys;
+        if toggle(ui, &mut on, "Volume keys set the outputs' volumes", "The desktop's volume keys (and its volume slider) change MasterChain's input; the outputs checked below take the step instead, the input stays at 100 %") {
+            self.set_prefs(|p| p.volume_keys = on);
+        }
+        let mut follows: Vec<bool> = self.model.volumes.iter().map(|v| v.follows_volume_keys).collect();
+        let mut changed = false;
+        ui.add_enabled_ui(prefs.volume_keys, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (pair, f) in follows.iter_mut().enumerate() {
+                    changed |= ui.checkbox(f, format!("Outputs {}", self.model.pair_label(pair))).changed();
+                }
+            });
+            let mut notice = prefs.volume_notice;
+            if toggle(ui, &mut notice, "Show the level", "A notice of the desktop (like its volume display) with the outputs' level") {
+                self.set_prefs(|p| p.volume_notice = notice);
+            }
+        });
+        if changed {
+            for (v, f) in self.model.volumes.iter_mut().zip(follows) {
+                v.follows_volume_keys = f;
+            }
+            self.edited = true;
+        }
+        note(ui, "For shortcuts of your own: masterchain volume-key up | down | mute [fine]");
+
+        section(ui, "Output volume");
+        let mut on = prefs.hardware_volume;
+        if toggle(ui, &mut on, "On the interfaces' own level where they have one", "The faders set the interface's volume (its PipeWire sink) – the signal then passes at full level; off: MasterChain scales the signal itself") {
+            self.set_prefs(|p| p.hardware_volume = on);
         }
 
         section(ui, "Fallback");
@@ -470,4 +516,27 @@ fn folder_list(ui: &mut egui::Ui, id: &str, folders: &[String], new: &mut String
         }
     });
     result
+}
+
+/// Adds (or updates) a GNOME custom shortcut that opens the mixer.
+fn gnome_shortcut(accel: &str) -> Result<(), String> {
+    use std::process::Command;
+    const LIST: &str = "org.gnome.settings-daemon.plugins.media-keys";
+    const PATH: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/masterchain/";
+    let run = |args: &[&str]| -> Result<String, String> {
+        let out = Command::new("gsettings").args(args).output().map_err(|e| format!("gsettings: {e}"))?;
+        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+    };
+    let current = run(&["get", LIST, "custom-keybindings"])?;
+    if !current.contains(PATH) {
+        let mut paths: Vec<String> = current.trim_start_matches("@as").trim().trim_matches(['[', ']']).split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+        paths.push(format!("'{PATH}'"));
+        run(&["set", LIST, "custom-keybindings", &format!("[{}]", paths.join(", "))])?;
+    }
+    let schema = format!("{LIST}.custom-keybinding:{PATH}");
+    let program = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "masterchain".into());
+    run(&["set", &schema, "name", "MasterChain mixer"])?;
+    run(&["set", &schema, "command", &format!("{program} mixer")])?;
+    run(&["set", &schema, "binding", accel])?;
+    Ok(())
 }

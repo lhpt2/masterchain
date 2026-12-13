@@ -6,6 +6,10 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Volume keys: the desktop's volume keys (they change MasterChain's input) step the outputs that follow them (1/16, as on the Mac; mute toggles), the input goes back to 100 %; a desktop notice shows the level. `masterchain volume-key up|down|mute [fine]` for shortcuts of your own. Settings → Audio: on/off, which outputs follow, the notice.
+- Output volume on the interfaces' own level (their PipeWire sink) where they have one (Settings → Audio, off by default); the post-fader chains hear the signal at that level; set back to 100 % when turned off.
+- Keyboard shortcut to open the mixer: added to GNOME's custom shortcuts from Settings → General.
+
 - Interface failure: interfaces coming and going are noticed (JACK client notices, a look every 5 s); a gone interface's outputs play on a fallback interface, onto its channels in turn (Settings → Audio, on by default, the system output's device unless chosen), with a message and a warning in the status line.
 - Status line: CPU (DSP load), xruns (red for 10 s after one), latency (period plus delay compensation); `masterchain engine-status`.
 

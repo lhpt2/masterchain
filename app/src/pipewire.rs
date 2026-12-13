@@ -28,6 +28,41 @@ pub fn default_source() -> Option<String> {
     pactl(&["get-default-source"]).ok().filter(|s| !s.is_empty())
 }
 
+/// A sink's channel volumes (fractions, 1: 100 %) and whether it is muted.
+pub fn sink_volume(name: &str) -> Option<(Vec<f64>, bool)> {
+    let volume = pactl(&["get-sink-volume", name]).ok()?;
+    let first = volume.lines().next()?;
+    // "Volume: front-left: 65536 / 100% / 0.00 dB,   front-right: …"
+    let levels: Vec<f64> = first.split('/').filter_map(|part| part.trim().strip_suffix('%')?.trim().parse::<f64>().ok()).map(|p| p / 100.0).collect();
+    let muted = pactl(&["get-sink-mute", name]).ok()?.contains("yes");
+    (!levels.is_empty()).then_some((levels, muted))
+}
+
+/// Sets a sink's channel volumes (fractions; one per channel) – in a thread of its own.
+pub fn set_sink_volumes(name: &str, levels: &[f64]) {
+    let mut args = vec!["set-sink-volume".to_string(), name.to_string()];
+    args.extend(levels.iter().map(|l| format!("{:.0}%", (l * 100.0).max(0.0))));
+    std::thread::spawn(move || {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let _ = pactl(&args);
+    });
+}
+
+pub fn set_sink_mute(name: &str, muted: bool) {
+    let _ = pactl(&["set-sink-mute", name, if muted { "1" } else { "0" }]);
+}
+
+/// Shows a volume on the desktop's notifications (as volume OSDs do): replacing the last one.
+pub fn volume_notice(title: &str, percent: u32, muted: bool) {
+    let body = if muted { "Muted".to_string() } else { format!("{percent} %") };
+    let value = format!("int:value:{}", if muted { 0 } else { percent });
+    let _ = Command::new("notify-send")
+        .args(["-a", "MasterChain", "-i", if muted { "audio-volume-muted" } else { "audio-volume-high" }, "-t", "1500", "-h", &value, "-h", "string:x-canonical-private-synchronous:masterchain-volume", "-h", "string:synchronous:masterchain-volume", title, &body])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
 /// What a stream's application is called in the mixer (its key there): the program's binary,
 /// else the application's name.
 pub fn app_id(properties: &std::collections::BTreeMap<String, String>) -> Option<String> {
@@ -41,7 +76,7 @@ pub fn default_sink() -> Option<String> {
 /// Watches the server for changes – PipeWire announces a new default output through its
 /// metadata, which pipewire-pulse passes on as a "change on server" event – and raises `flag`
 /// on each. Runs `pactl subscribe` in a thread of its own (started again if it ends).
-pub fn watch_server(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn watch_server(flag: std::sync::Arc<std::sync::atomic::AtomicBool>, sinks: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     std::thread::Builder::new()
         .name("pactl-subscribe".into())
         .spawn(move || loop {
@@ -53,6 +88,10 @@ pub fn watch_server(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
                         // e.g. "Event 'change' on server #4294967295"
                         if line.contains("on server") {
                             flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        // A sink's volume or mute (the volume keys reach MasterChain's input).
+                        if line.contains("'change' on sink #") {
+                            sinks.store(true, std::sync::atomic::Ordering::Relaxed);
                         }
                     }
                 }

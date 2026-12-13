@@ -90,6 +90,8 @@ pub struct Config {
     pub safety_limit: f32,
     /// Per output channel: how long it is held back (frames): delay compensation.
     pub delays: Vec<u32>,
+    /// Per output channel: the gain its post-fader chain hears it at (its interface's level).
+    pub post_gains: Vec<f32>,
 }
 
 /// An input mix as the engine runs it.
@@ -107,7 +109,7 @@ pub struct MixConfig {
 
 impl Config {
     pub fn new(routes: Vec<ChannelSource>, gains: Vec<f32>, chains: Vec<Vec<Effect>>) -> Self {
-        Self { routes, gains, chains, sources: Vec::new(), source_gains: Vec::new(), mixes: Vec::new(), mix_order: Vec::new(), safety_limit: 0.0, delays: Vec::new() }
+        Self { routes, gains, chains, sources: Vec::new(), source_gains: Vec::new(), mixes: Vec::new(), mix_order: Vec::new(), safety_limit: 0.0, delays: Vec::new(), post_gains: Vec::new() }
     }
 
     /// Routing and volume to the engine (live), the chains through its queue.
@@ -137,6 +139,7 @@ impl Config {
         params.set_mix_order(&self.mix_order);
         params.set_safety_limit(self.safety_limit);
         params.set_delays(&self.delays);
+        params.set_post_gains(&self.post_gains);
         let chains = shared::Chains(self.chains.into_iter().map(|chain| chain.into_iter().map(Effect::shared).collect()).collect());
         let _ = handle.set_chains(chains);
     }

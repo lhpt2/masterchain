@@ -221,6 +221,13 @@ pub struct Prefs {
     /// "" the system output's device) until it is back.
     pub fallback: bool,
     pub fallback_device: String,
+    /// The desktop's volume keys (they change MasterChain's input) set the outputs that follow
+    /// them instead; with a notice showing the level.
+    pub volume_keys: bool,
+    pub volume_notice: bool,
+    /// Outputs' volumes on the interfaces' own level (their PipeWire sink) where they have one,
+    /// not in MasterChain.
+    pub hardware_volume: bool,
 }
 
 impl Default for Prefs {
@@ -242,6 +249,9 @@ impl Default for Prefs {
             output_delays: Default::default(),
             fallback: true,
             fallback_device: String::new(),
+            volume_keys: true,
+            volume_notice: true,
+            hardware_volume: false,
         }
     }
 }
@@ -331,6 +341,10 @@ pub struct Service {
     last_default_check: Instant,
     /// Raised when PipeWire announces a change (e.g. of the default output).
     server_changed: Arc<AtomicBool>,
+    /// A sink's volume changed (the volume keys).
+    sink_changed: Arc<AtomicBool>,
+    /// Sinks whose level MasterChain set (hardware volume) and what it set last.
+    hardware_levels: HashMap<String, Vec<f64>>,
     rules: Vec<crate::rules::Rule>,
     /// Sinks of MasterChain's own for outputs that rules send applications to, by pair.
     pair_sinks: HashMap<usize, crate::pipewire::PairSink>,
@@ -404,6 +418,8 @@ impl Service {
             fresh: false,
             last_default_check: Instant::now(),
             server_changed: Arc::new(AtomicBool::new(false)),
+            sink_changed: Arc::new(AtomicBool::new(false)),
+            hardware_levels: HashMap::new(),
             rules,
             pair_sinks: HashMap::new(),
             app_sinks: HashMap::new(),
@@ -427,7 +443,7 @@ impl Service {
         service.midi_bindings = remote::read_bindings(&service.folders);
         service.base_jsfx = service.folders.jsfx.clone();
         service.apply_folders();
-        crate::pipewire::watch_server(service.server_changed.clone());
+        crate::pipewire::watch_server(service.server_changed.clone(), service.sink_changed.clone());
         let state = service.folders.settings.clone();
         if scene.is_some() {
             match service.model.load_scene_file(&state) {
@@ -918,9 +934,23 @@ impl Service {
         };
         let safety_limit = self.safety_limit();
         let delays = self.delay_ms();
+        let hardware = self.hardware_volume_sinks();
         if let Some(engine) = &mut self.engine {
             let mut config = self.model.engine_config(engine.sample_rate, &plugins);
             config.safety_limit = safety_limit;
+            // Pairs on an interface's own level: full gain here, the post-fader chains at it.
+            config.post_gains = vec![1.0; engine.channels];
+            for pair in (0..hardware.len()).filter(|&p| hardware[p].is_some()) {
+                let gain = config.gains.get(pair).copied().unwrap_or(1.0);
+                for c in [2 * pair, 2 * pair + 1] {
+                    if let Some(g) = config.post_gains.get_mut(c) {
+                        *g = gain;
+                    }
+                }
+                if let Some(g) = config.gains.get_mut(pair) {
+                    *g = 1.0;
+                }
+            }
             let rate = engine.sample_rate;
             config.delays = delays.iter().flat_map(|ms| {
                 let frames = (ms * rate / 1000.0).round().max(0.0) as u32;
@@ -928,6 +958,114 @@ impl Service {
             }).collect();
             engine.update(config);
         }
+        self.apply_hardware_levels(&hardware);
+    }
+
+    /// Per pair: the sink of its interface and its channel there, where the pair's volume is
+    /// set on the interface (hardware volume on, the interface has a sink).
+    fn hardware_volume_sinks(&self) -> Vec<Option<(String, usize)>> {
+        self.model.outputs.iter().map(|target| {
+            if !self.prefs.hardware_volume || !self.output_present(target) {
+                return None;
+            }
+            let device = if target.is_system() { &self.system_device } else { &target.device };
+            if target.is_system() {
+                if let Some(sink) = &self.system_sink {
+                    return Some((sink.clone(), target.channel));
+                }
+            }
+            self.sinks.iter().find(|s| s.description == *device || s.name == *device).map(|s| (s.name.clone(), target.channel))
+        }).collect()
+    }
+
+    /// Sets the interfaces' own levels to the pairs' volumes; back to 100 % where MasterChain
+    /// set them before and doesn't any more.
+    fn apply_hardware_levels(&mut self, hardware: &[Option<(String, usize)>]) {
+        let mut wanted: HashMap<String, Vec<f64>> = HashMap::new();
+        for (pair, place) in hardware.iter().enumerate() {
+            let Some((sink, channel)) = place else { continue };
+            let channels = self.sinks.iter().find(|s| s.name == *sink).map_or(2, |s| s.channels.max(1));
+            let levels = wanted.entry(sink.clone()).or_insert_with(|| vec![1.0; channels]);
+            // The sink's volume is cubic (as desktops show it): the pair's gain as such.
+            let gain = self.model.volumes.get(pair).map_or(1.0, |v| v.gain() as f64);
+            let level = gain.cbrt();
+            for c in [*channel, channel + 1] {
+                if let Some(l) = levels.get_mut(c) {
+                    *l = level;
+                }
+            }
+        }
+        for (sink, old) in &self.hardware_levels {
+            if !wanted.contains_key(sink) {
+                crate::pipewire::set_sink_volumes(sink, &vec![1.0; old.len()]);
+            }
+        }
+        for (sink, levels) in &wanted {
+            if self.hardware_levels.get(sink) != Some(levels) {
+                crate::pipewire::set_sink_volumes(sink, levels);
+            }
+        }
+        self.hardware_levels = wanted;
+    }
+
+    /// The volume keys changed MasterChain's input (the default output): the outputs that
+    /// follow them take the step instead, the input goes back to 100 %.
+    fn volume_keys(&mut self) {
+        if !self.prefs.volume_keys || self.engine.is_none() || self.sink.is_none() {
+            return;
+        }
+        let Some((levels, muted)) = crate::pipewire::sink_volume(crate::pipewire::SINK_NAME) else { return };
+        let level = levels.iter().copied().fold(0.0, f64::max);
+        let moved = (level - 1.0).abs() > 0.004;
+        if !moved && !muted {
+            return;
+        }
+        if !self.model.volumes.iter().any(|v| v.follows_volume_keys) {
+            return; // the input keeps its level: the keys do what they always did
+        }
+        if muted {
+            crate::pipewire::set_sink_mute(crate::pipewire::SINK_NAME, false);
+        }
+        let mut steps = 0.0;
+        if moved {
+            crate::pipewire::set_sink_volumes(crate::pipewire::SINK_NAME, &vec![1.0; levels.len()]);
+            // The desktop's steps (usually 5 %) as MasterChain's (1/16, like the Mac's).
+            steps = ((level - 1.0) / 0.05).round();
+            if steps == 0.0 {
+                steps = (level - 1.0).signum();
+            }
+        }
+        self.volume_step(steps, 1.0 / 16.0, muted);
+    }
+
+    /// A volume key on the outputs that follow the volume keys: `steps` of `size` up or down
+    /// (unmuting), or mute toggled (all muted, or all unmuted if they were). Shows a notice.
+    pub(crate) fn volume_step(&mut self, steps: f64, size: f64, toggle_mute: bool) -> bool {
+        let following: Vec<usize> = (0..self.model.volumes.len()).filter(|&p| self.model.volumes[p].follows_volume_keys).collect();
+        if following.is_empty() {
+            return false;
+        }
+        if toggle_mute {
+            let mute = following.iter().any(|&p| !self.model.volumes[p].muted);
+            for &p in &following {
+                self.model.volumes[p].muted = mute;
+            }
+        }
+        if steps != 0.0 {
+            for &p in &following {
+                let v = &mut self.model.volumes[p];
+                // Onto the step grid first, so levels set with the fader don't drift.
+                v.level = (((v.level / size).round() + steps) * size).clamp(0.0, 1.0);
+                v.muted = false;
+            }
+        }
+        if self.prefs.volume_notice {
+            let v = &self.model.volumes[following[0]];
+            let labels = following.iter().map(|&p| self.model.pair_label(p)).collect::<Vec<_>>().join(" · ");
+            crate::pipewire::volume_notice(&format!("MasterChain {labels}"), (v.level * 100.0).round() as u32, v.muted);
+        }
+        self.changed();
+        true
     }
 
 
@@ -1174,6 +1312,9 @@ pub fn run() -> Result<(), String> {
         s.watch_default_output(announced);
         if announced || s.last_input_check.elapsed() >= Duration::from_secs(3) {
             s.check_input();
+        }
+        if s.sink_changed.swap(false, Ordering::Relaxed) {
+            s.volume_keys();
         }
         // Interfaces coming and going (JACK tells; a look every 5 s besides).
         let clients = s.engine.as_ref().is_some_and(|e| e.clients_changed.swap(false, Ordering::Relaxed));

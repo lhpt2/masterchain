@@ -213,6 +213,9 @@ impl App {
         self.processes_window(ui);
         ui.spacing_mut().item_spacing.y = 8.0;
         self.safety_banner(ui);
+        if !self.engine_status.missing.is_empty() {
+            ui.horizontal(|ui| self.status_line(ui));
+        }
         ui.horizontal(|ui| {
             let full = self.model.mixes.len() >= MAX_MIXES;
             if ui.add_enabled(!full, egui::Button::new(format!("{}  New mix", look::icon::PLUS))).clicked() {

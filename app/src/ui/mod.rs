@@ -143,6 +143,10 @@ pub struct App {
     /// or "pair:n"), levels of mixes and sources.
     mixer: mixer::MixerUi,
     settings: settings::SettingsUi,
+    /// How the engine is doing (asked once a second), and when the last dropout was seen.
+    engine_status: crate::service::EngineStatus,
+    status_at: std::time::Instant,
+    xrun_at: Option<std::time::Instant>,
     preset_edit: String,
     rename_edit: String,
     folders: crate::model::Folders,
@@ -291,6 +295,9 @@ impl App {
             chain_keys: Vec::new(),
             mixer: Default::default(),
             settings: Default::default(),
+            engine_status: Default::default(),
+            status_at: std::time::Instant::now() - Duration::from_secs(5),
+            xrun_at: None,
             preset_edit: String::new(),
             rename_edit: String::new(),
             folders: crate::model::Folders::new(),
@@ -390,6 +397,15 @@ impl App {
     }
 
     fn poll(&mut self) {
+        if self.status_at.elapsed() >= Duration::from_secs(1) {
+            self.status_at = std::time::Instant::now();
+            if let Some(status) = self.client.request("engine-status").ok().and_then(|t| json::from_str::<crate::service::EngineStatus>(&t).ok()) {
+                if status.xruns > self.engine_status.xruns {
+                    self.xrun_at = Some(std::time::Instant::now());
+                }
+                self.engine_status = status;
+            }
+        }
         match self.client.request("poll") {
             Ok(answer) => {
                 let mut parts = answer.split_whitespace();
@@ -406,6 +422,29 @@ impl App {
                 }
             }
             Err(e) => self.error = Some(e),
+        }
+    }
+
+    /// CPU, dropouts, latency; and a warning while an interface is gone.
+    pub(super) fn status_line(&mut self, ui: &mut egui::Ui) {
+        let status = &self.engine_status;
+        if !self.snapshot.running || status.rate <= 0.0 {
+            return;
+        }
+        let warn = egui::Color32::from_rgb(255, 159, 10);
+        let red = egui::Color32::from_rgb(255, 69, 58);
+        let recent = self.xrun_at.is_some_and(|t| t.elapsed() < Duration::from_secs(10));
+        let cpu_color = if status.cpu > 80.0 { red } else if status.cpu > 60.0 { warn } else { widgets::secondary(ui) };
+        ui.label(egui::RichText::new(format!("CPU {:.0} %", status.cpu)).small().color(cpu_color))
+            .on_hover_text("How much of each audio period the processing takes (PipeWire/JACK's DSP load)");
+        ui.label(egui::RichText::new(format!("{} xrun{}", status.xruns, if status.xruns == 1 { "" } else { "s" })).small().color(if recent { red } else { widgets::secondary(ui) }))
+            .on_hover_text("Dropouts since the engine started – red for 10 s after one");
+        ui.label(egui::RichText::new(format!("{:.1} ms", status.latency_ms)).small().color(widgets::secondary(ui)))
+            .on_hover_text(format!("Latency: a period of {} frames at {:.0} Hz, plus the longest delay compensation", status.block, status.rate));
+        if !status.missing.is_empty() {
+            let pairs = status.missing.iter().map(|p| self.model.pair_label(*p)).collect::<Vec<_>>().join(", ");
+            let text = if self.snapshot.prefs.fallback { format!("{} Interface gone: outputs {pairs} on the fallback", look::icon::WARNING) } else { format!("{} Interface gone: outputs {pairs} silent", look::icon::WARNING) };
+            ui.label(egui::RichText::new(text).small().color(warn));
         }
     }
 

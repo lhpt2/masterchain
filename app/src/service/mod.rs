@@ -147,6 +147,22 @@ pub struct Snapshot {
     pub state: State,
 }
 
+/// How the engine is doing (`engine-status`), for the status line.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineStatus {
+    /// JACK's DSP load (percent).
+    pub cpu: f32,
+    /// Dropouts since the engine started.
+    pub xruns: u64,
+    pub block: usize,
+    pub rate: f64,
+    /// The period plus the longest delay compensation (ms).
+    pub latency_ms: f64,
+    /// Output pairs whose interface is gone.
+    pub missing: Vec<usize>,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Settings {
@@ -201,6 +217,10 @@ pub struct Prefs {
     /// output pair on top ("device:channel").
     pub device_delays: std::collections::BTreeMap<String, f64>,
     pub output_delays: std::collections::BTreeMap<String, f64>,
+    /// An interface gone: its outputs play on the fallback interface (its channels in turn;
+    /// "" the system output's device) until it is back.
+    pub fallback: bool,
+    pub fallback_device: String,
 }
 
 impl Default for Prefs {
@@ -220,6 +240,8 @@ impl Default for Prefs {
             pair_colors: Vec::new(),
             device_delays: Default::default(),
             output_delays: Default::default(),
+            fallback: true,
+            fallback_device: String::new(),
         }
     }
 }
@@ -322,6 +344,7 @@ pub struct Service {
     capture_cache: (Option<Instant>, Vec<String>),
     last_rules_check: Instant,
     last_input_check: Instant,
+    last_device_check: Instant,
     pub(crate) remote: remote::RemoteSettings,
     pub(crate) safety: Safety,
     pub(crate) prefs: Prefs,
@@ -389,6 +412,7 @@ impl Service {
             capture_cache: (None, Vec::new()),
             last_rules_check: Instant::now(),
             last_input_check: Instant::now(),
+            last_device_check: Instant::now(),
             remote,
             safety,
             prefs,
@@ -695,20 +719,71 @@ impl Service {
         self.save_settings();
     }
 
-    /// The port each channel plays to (empty: none – device not there).
+    /// The ports of a pair's own device (none: not there).
+    fn own_ports(&self, target: &OutputTarget) -> Vec<String> {
+        let name = if target.is_system() { &self.system_device } else { &target.device };
+        self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default()
+    }
+
+    /// Whether a pair's own device has its channel.
+    fn output_present(&self, target: &OutputTarget) -> bool {
+        self.own_ports(target).len() > target.channel
+    }
+
+    /// The fallback interface's ports, if it is on and there.
+    fn fallback_ports(&self) -> Vec<String> {
+        if !self.prefs.fallback {
+            return Vec::new();
+        }
+        let name = if self.prefs.fallback_device.is_empty() { &self.system_device } else { &self.prefs.fallback_device };
+        self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default()
+    }
+
+    /// The port each channel plays to (empty: none – device not there). A pair whose device is
+    /// gone plays on the fallback interface, onto its channels in turn.
     fn destinations(&self) -> Vec<String> {
+        let fallback = self.fallback_ports();
         self.model
             .outputs
             .iter()
             .flat_map(|target| {
-                let name = if target.is_system() { &self.system_device } else { &target.device };
-                let ports = self.devices.iter().find(|d| d.name == *name).map(|d| d.ports.clone()).unwrap_or_default();
+                let ports = self.own_ports(target);
+                if ports.len() <= target.channel && !fallback.is_empty() {
+                    let n = fallback.len();
+                    return [fallback[target.channel % n].clone(), fallback[(target.channel + 1) % n].clone()];
+                }
                 let left = ports.get(target.channel).cloned().unwrap_or_default();
                 // A device with an odd channel left over: that one on both sides.
                 let right = ports.get(target.channel + 1).cloned().unwrap_or_else(|| left.clone());
                 [left, right]
             })
             .collect()
+    }
+
+    /// Interfaces came or went: found anew, the outputs connected anew (a gone one's on the
+    /// fallback), and said so.
+    fn watch_devices(&mut self) {
+        let devices = Engine::devices();
+        if devices == self.devices {
+            return;
+        }
+        let gone: Vec<String> = self.devices.iter().filter(|d| !devices.iter().any(|n| n.name == d.name)).map(|d| d.name.clone()).collect();
+        let back: Vec<String> = devices.iter().filter(|d| !self.devices.iter().any(|o| o.name == d.name)).map(|d| d.name.clone()).collect();
+        self.devices = devices;
+        let used = |name: &String| self.model.outputs.iter().any(|t| !t.is_system() && t.device == *name);
+        let gone: Vec<String> = gone.into_iter().filter(used).collect();
+        let back: Vec<String> = back.into_iter().filter(used).collect();
+        if !gone.is_empty() {
+            let fallback = if self.fallback_ports().is_empty() { "" } else { " – its outputs play on the fallback interface until it is back" };
+            self.message = Some(format!("Interface gone: {}{fallback}.", gone.join(", ")));
+        } else if !back.is_empty() {
+            self.message = Some(format!("Interface back: {}.", back.join(", ")));
+        }
+        let destinations = self.destinations();
+        if let Some(engine) = &mut self.engine {
+            engine.connect(&destinations);
+        }
+        self.revision += 1;
     }
 
     /// For a new pair: the next channel pair no pair uses yet (system output first, then the
@@ -1027,7 +1102,7 @@ impl Service {
                 })
                 .collect(),
             system_device: self.system_device.clone(),
-            outputs_found: self.destinations().chunks(2).map(|c| c.iter().any(|p| !p.is_empty())).collect(),
+            outputs_found: self.model.outputs.iter().map(|t| self.output_present(t)).collect(),
             state: self.model.state(),
         }
     }
@@ -1099,6 +1174,12 @@ pub fn run() -> Result<(), String> {
         s.watch_default_output(announced);
         if announced || s.last_input_check.elapsed() >= Duration::from_secs(3) {
             s.check_input();
+        }
+        // Interfaces coming and going (JACK tells; a look every 5 s besides).
+        let clients = s.engine.as_ref().is_some_and(|e| e.clients_changed.swap(false, Ordering::Relaxed));
+        if s.engine.is_some() && (clients || s.last_device_check.elapsed() >= Duration::from_secs(5)) {
+            s.last_device_check = Instant::now();
+            s.watch_devices();
         }
         // New applications (PipeWire announces them) go where the rules say.
         if announced || s.last_rules_check.elapsed() >= Duration::from_secs(10) {

@@ -225,6 +225,28 @@ impl jack::ProcessHandler for Process {
     }
 }
 
+/// What JACK tells the engine besides audio: dropouts, clients coming and going.
+pub struct Notices {
+    pub xruns: Arc<std::sync::atomic::AtomicU64>,
+    /// Set when a client (an interface among them) appears or goes away.
+    pub clients_changed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl jack::NotificationHandler for Notices {
+    fn xrun(&mut self, _: &jack::Client) -> jack::Control {
+        self.xruns.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        jack::Control::Continue
+    }
+
+    fn client_registration(&mut self, _: &jack::Client, name: &str, _is_registered: bool) {
+        // Our own scans (MasterChain-scan) don't count.
+        if name.starts_with(CLIENT_NAME) {
+            return;
+        }
+        self.clients_changed.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// A playback device as JACK shows it: a client with physical playback ports.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
@@ -234,7 +256,10 @@ pub struct Device {
 
 /// The running engine.
 pub struct Engine {
-    client: jack::AsyncClient<(), Process>,
+    client: jack::AsyncClient<Notices, Process>,
+    /// Dropouts since the start; set when clients come or go.
+    pub xruns: Arc<std::sync::atomic::AtomicU64>,
+    pub clients_changed: Arc<std::sync::atomic::AtomicBool>,
     /// The main input's ports and what they're connected to (the virtual output's monitor).
     pub input_names: [String; 2],
     input_sources: [String; 2],
@@ -302,10 +327,15 @@ impl Engine {
         let meters = Meters(handle.params().clone());
         config.apply(&mut handle);
         let process = Process { input, pair_inputs, app_inputs, device_inputs, outputs, core };
-        let active = client.activate_async((), process).map_err(|e| e.to_string())?;
+        let xruns = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let clients_changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let notices = Notices { xruns: xruns.clone(), clients_changed: clients_changed.clone() };
+        let active = client.activate_async(notices, process).map_err(|e| e.to_string())?;
         let pair_input_sources = vec![[String::new(), String::new()]; pair_input_names.len()];
         let mut engine = Self {
             client: active,
+            xruns,
+            clients_changed,
             input_names,
             input_sources: Default::default(),
             pair_input_names,
@@ -435,6 +465,11 @@ impl Engine {
     /// Hands a new configuration to the audio thread and frees the ones it gave back.
     pub fn update(&mut self, config: Config) {
         config.apply(&mut self.handle);
+    }
+
+    /// The share of the audio period JACK's graph took (percent).
+    pub fn cpu_load(&self) -> f32 {
+        self.client.as_client().cpu_load()
     }
 
     pub fn stop(self) {

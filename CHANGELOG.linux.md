@@ -6,6 +6,9 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Interface failure: interfaces coming and going are noticed (JACK client notices, a look every 5 s); a gone interface's outputs play on a fallback interface, onto its channels in turn (Settings → Audio, on by default, the system output's device unless chosen), with a message and a warning in the status line.
+- Status line: CPU (DSP load), xruns (red for 10 s after one), latency (period plus delay compensation); `masterchain engine-status`.
+
 - Delay compensation: a delay per interface and per output pair on top (Settings → Audio, up to 500 ms), applied in the engine after the meters.
 
 - A/B per effect in the FX window (beside its presets): two settings to compare by ear; changes go to the one shown, B starts as a copy of A (EQ, JSFX, LV2 and CLAP parameters).

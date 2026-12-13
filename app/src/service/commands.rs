@@ -49,6 +49,10 @@ impl Service {
                 self.prefs = json::from_str(rest).map_err(|e| format!("prefs <JSON>: {e}"))?;
                 self.apply_folders();
                 self.push_config(); // delay compensation
+                let destinations = self.destinations(); // fallback
+                if let Some(engine) = &mut self.engine {
+                    engine.connect(&destinations);
+                }
                 self.save_settings();
                 Ok(String::new())
             }
@@ -155,6 +159,21 @@ impl Service {
                     levels.pairs.push(Level { peak: [0.0; 2], rms: r, lufs: lufs(params.pair_loudness(p)) });
                 }
                 json::to_string(&levels).map_err(|e| e.to_string())
+            }
+            "engine-status" => {
+                // CPU (JACK's DSP load, %), dropouts, period, sample rate, output latency (ms).
+                let Some(engine) = self.engine.as_ref() else { return json::to_string(&EngineStatus::default()).map_err(|e| e.to_string()) };
+                let delay = self.delay_ms().into_iter().fold(0.0, f64::max);
+                let period = engine.block_size as f64 / engine.sample_rate * 1000.0;
+                let status = EngineStatus {
+                    cpu: engine.cpu_load(),
+                    xruns: engine.xruns.load(Ordering::Relaxed),
+                    block: engine.block_size,
+                    rate: engine.sample_rate,
+                    latency_ms: period + delay,
+                    missing: self.model.outputs.iter().enumerate().filter(|(_, t)| !self.output_present(t)).map(|(p, _)| p).collect(),
+                };
+                json::to_string(&status).map_err(|e| e.to_string())
             }
             "snapshot" => json::to_string(&self.snapshot()).map_err(|e| e.to_string()),
             "set-state" => {

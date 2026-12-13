@@ -40,6 +40,8 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("MasterChain").strong().size(15.0));
+            ui.add_space(6.0);
+            self.status_line(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut running = self.snapshot.running;
                 let tip = if running { "Running – click to stop" } else { "Stopped – click to start" };

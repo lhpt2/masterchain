@@ -261,6 +261,29 @@ impl App {
                 p.output_delays.clear();
             });
         }
+
+        section(ui, "Fallback");
+        let mut on = prefs.fallback;
+        if toggle(ui, &mut on, "Play on a fallback interface when one is gone", "The outputs of an interface that was unplugged or failed play on the fallback interface (onto its channels in turn) until it is back") {
+            self.set_prefs(|p| p.fallback = on);
+        }
+        let current = if prefs.fallback_device.is_empty() { "System output".to_string() } else { prefs.fallback_device.clone() };
+        let mut choice = None;
+        ui.add_enabled_ui(prefs.fallback, |ui| {
+            egui::ComboBox::from_label("Fallback interface").selected_text(current).show_ui(ui, |ui| {
+                if ui.selectable_label(prefs.fallback_device.is_empty(), "System output").clicked() {
+                    choice = Some(String::new());
+                }
+                for device in &self.snapshot.devices {
+                    if ui.selectable_label(prefs.fallback_device == device.name, &device.name).clicked() {
+                        choice = Some(device.name.clone());
+                    }
+                }
+            });
+        });
+        if let Some(device) = choice {
+            self.set_prefs(|p| p.fallback_device = device);
+        }
     }
 
     fn settings_colors(&mut self, ui: &mut egui::Ui) {

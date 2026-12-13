@@ -717,3 +717,28 @@ fn a_mix_post_fader_chain_runs_after_its_gain() {
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [0.75; 2]); // 0.5 × 0.5 + 0.5
 }
+
+struct Plain(Vec<f32>);
+
+impl Inputs for Plain {
+    fn left(&self) -> &[f32] {
+        &self.0
+    }
+    fn right(&self) -> &[f32] {
+        &self.0
+    }
+}
+
+#[test]
+fn delay_holds_a_channel_back() {
+    let (handle, mut core) = new(2, None);
+    handle.params().set_routes(&[ChannelSource::Left, ChannelSource::Right]);
+    handle.params().set_delays(&[0, 100]);
+    let mut input = vec![0.0; 256];
+    input[10] = 1.0;
+    let mut out = [vec![0.0; 256], vec![0.0; 256]];
+    core.process(&Plain(input), 256, |c, offset, samples| out[c][offset..offset + samples.len()].copy_from_slice(samples));
+    assert_eq!(out[0][10], 1.0);
+    assert_eq!(out[1][10], 0.0);
+    assert_eq!(out[1][110], 1.0);
+}

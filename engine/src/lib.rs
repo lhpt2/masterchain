@@ -294,6 +294,8 @@ pub struct Effect {
 
 /// Longest plugin latency the dry signal follows (frames: about a second at 96 kHz).
 pub const MAX_LATENCY: usize = 1 << 17;
+/// The longest delay compensation an output can get (frames; 500 ms at 96 kHz).
+pub const MAX_DELAY: usize = 48_000;
 
 fn scale(left: &mut [f32], right: &mut [f32], gain: f32) {
     if gain != 1.0 {
@@ -419,6 +421,9 @@ pub struct Params {
     /// Per channel: linear gain its post-fader chain hears it at (undone afterwards): the
     /// level the interface sets itself, where it does (as f32 bits; 1 otherwise).
     post_gains: Vec<AtomicU32>,
+    /// Per channel: how long it is held back (frames, at most `MAX_DELAY`): delay compensation
+    /// between interfaces.
+    delays: Vec<AtomicU32>,
     /// Per output pair: the brickwall limiter's ceiling (linear, f32 bits; 0: off).
     limits: Vec<AtomicU32>,
     /// The limiters after the post-fader chains (else before them).
@@ -472,6 +477,7 @@ impl Params {
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             post_gains: (0..channels).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             limits: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(0)).collect(),
+            delays: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             limit_after_post: AtomicBool::new(false),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
@@ -704,6 +710,13 @@ impl Params {
         }
     }
 
+    /// Per channel: how long it is held back, in frames (at most [`MAX_DELAY`]). Live.
+    pub fn set_delays(&self, frames: &[u32]) {
+        for (c, d) in self.delays.iter().enumerate() {
+            d.store(frames.get(c).copied().unwrap_or(0).min(MAX_DELAY as u32), Ordering::Relaxed);
+        }
+    }
+
     /// Safety mute: an output pair whose level goes above `limit` (linear; 0 or less: off) goes
     /// silent at once, in that very block, and stays so until `reset_safety`. Live.
     pub fn set_safety_limit(&self, limit: f32) {
@@ -858,6 +871,9 @@ pub struct Core {
     /// Per mix source: its RMS state and loudness meter (see `Params::source_detail`).
     source_power: Vec<[f64; 2]>,
     source_meters: Vec<loudness::Meter>,
+    /// Per channel: its delay line (allocated on first use of a delay), and where it writes.
+    delay_lines: Vec<Vec<f32>>,
+    delay_pos: usize,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -894,6 +910,8 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         mix_power: vec![[0.0; 2]; MAX_MIXES + 1],
         source_power: vec![[0.0; 2]; MAX_SOURCES],
         source_meters: (0..MAX_SOURCES).map(|_| loudness::Meter::new(48_000.0)).collect(),
+        delay_lines: (0..channels).map(|_| vec![0.0; MAX_DELAY + MAX_FRAMES]).collect(),
+        delay_pos: 0,
     };
     (handle, core)
 }
@@ -1128,6 +1146,19 @@ impl Core {
             meter.process(&self.buffers[2 * pair][..n], &self.buffers[2 * pair + 1][..n]);
             publish_loudness(&params.pair_loudness[pair], meter);
         }
+        // 6. Delay compensation: each channel held back as set (after the meters, which show
+        //    what is played now).
+        let len = MAX_DELAY + MAX_FRAMES;
+        for (c, buffer) in self.buffers.iter_mut().enumerate() {
+            let delay = params.delays.get(c).map_or(0, |d| d.load(Ordering::Relaxed) as usize).min(MAX_DELAY);
+            let line = &mut self.delay_lines[c];
+            for (i, s) in buffer[..n].iter_mut().enumerate() {
+                let write = (self.delay_pos + i) % len;
+                line[write] = *s;
+                *s = line[(write + len - delay) % len];
+            }
+        }
+        self.delay_pos = (self.delay_pos + n) % (MAX_DELAY + MAX_FRAMES);
     }
 }
 
@@ -1431,3 +1462,4 @@ fn copy(source: &[f32], out: &mut [f32]) -> usize {
 
 #[cfg(test)]
 mod tests;
+

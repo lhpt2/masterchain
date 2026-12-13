@@ -48,6 +48,7 @@ impl Service {
                 // prefs <JSON>: the settings window's preferences
                 self.prefs = json::from_str(rest).map_err(|e| format!("prefs <JSON>: {e}"))?;
                 self.apply_folders();
+                self.push_config(); // delay compensation
                 self.save_settings();
                 Ok(String::new())
             }

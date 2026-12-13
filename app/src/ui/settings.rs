@@ -10,15 +10,17 @@ pub enum Category {
     General,
     Mixer,
     Effects,
+    Audio,
     Colors,
     Remote,
     Windows,
 }
 
-const CATEGORIES: [(Category, &str, &str); 6] = [
+const CATEGORIES: [(Category, &str, &str); 7] = [
     (Category::General, look::icon::GEAR, "General"),
     (Category::Mixer, look::icon::FADERS, "Mixer"),
     (Category::Effects, look::icon::SLIDERS_H, "Effects"),
+    (Category::Audio, look::icon::SPEAKER, "Audio"),
     (Category::Colors, look::icon::STAR, "Colors"),
     (Category::Remote, look::icon::KEYBOARD, "Remote control"),
     (Category::Windows, look::icon::WINDOW, "Windows"),
@@ -89,6 +91,7 @@ impl App {
                     Category::General => self.settings_general(ui),
                     Category::Mixer => self.settings_mixer(ui),
                     Category::Effects => self.settings_effects(ui),
+                    Category::Audio => self.settings_audio(ui),
                     Category::Colors => self.settings_colors(ui),
                     Category::Remote => self.settings_remote(ui),
                     Category::Windows => self.settings_windows(ui),
@@ -206,6 +209,57 @@ impl App {
         }
         if ui.button(format!("{}  Look for effects again", look::icon::RELOAD)).clicked() {
             self.command("rescan");
+        }
+    }
+
+    fn settings_audio(&mut self, ui: &mut egui::Ui) {
+        let prefs = self.snapshot.prefs.clone();
+        section(ui, "Delay compensation");
+        note(ui, "Interfaces take different times to get the sound out. A delay per interface – and per output pair on top – lines them up again (at most 500 ms).");
+        let outputs = self.model.outputs.clone();
+        let mut devices: Vec<String> = Vec::new();
+        for o in &outputs {
+            if !devices.contains(&o.device) {
+                devices.push(o.device.clone());
+            }
+        }
+        let mut device_delays = prefs.device_delays.clone();
+        let mut output_delays = prefs.output_delays.clone();
+        let mut changed = false;
+        let ms = |ui: &mut egui::Ui, value: &mut f64| ui.add(egui::DragValue::new(value).range(0.0..=500.0).speed(0.1).suffix(" ms").max_decimals(2)).changed();
+        egui::Grid::new("delays").spacing([12.0, 6.0]).show(ui, |ui| {
+            for device in &devices {
+                let name = if device.is_empty() { "System output".to_string() } else { device.clone() };
+                ui.strong(name);
+                let mut value = device_delays.get(device).copied().unwrap_or(0.0);
+                if ms(ui, &mut value) {
+                    changed = true;
+                    if value > 0.0 { device_delays.insert(device.clone(), value); } else { device_delays.remove(device); }
+                }
+                ui.end_row();
+                for (pair, o) in outputs.iter().enumerate().filter(|(_, o)| &o.device == device) {
+                    ui.label(format!("    Outputs {}", self.model.pair_label(pair)));
+                    let key = format!("{}:{}", o.device, o.channel);
+                    let mut value = output_delays.get(&key).copied().unwrap_or(0.0);
+                    if ms(ui, &mut value) {
+                        changed = true;
+                        if value > 0.0 { output_delays.insert(key, value); } else { output_delays.remove(&key); }
+                    }
+                    ui.end_row();
+                }
+            }
+        });
+        if changed {
+            self.set_prefs(|p| {
+                p.device_delays = device_delays;
+                p.output_delays = output_delays;
+            });
+        }
+        if ui.button("Reset delays").clicked() {
+            self.set_prefs(|p| {
+                p.device_delays.clear();
+                p.output_delays.clear();
+            });
         }
     }
 

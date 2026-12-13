@@ -6,6 +6,8 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Delay compensation: a delay per interface and per output pair on top (Settings → Audio, up to 500 ms), applied in the engine after the meters.
+
 - A/B per effect in the FX window (beside its presets): two settings to compare by ear; changes go to the one shown, B starts as a copy of A (EQ, JSFX, LV2 and CLAP parameters).
 
 - Undo/Redo for the whole setup (routing, levels, effects, mixer, scenes): Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y in every window, buttons in the main window; kept by the service for all windows (100 steps; a fader dragged is one step). Service: `undo`, `redo`.

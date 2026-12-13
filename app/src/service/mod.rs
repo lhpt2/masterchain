@@ -197,6 +197,10 @@ pub struct Prefs {
     /// Colors by output pair (RGB), and whether strips and rows show them.
     pub color_by_pair: bool,
     pub pair_colors: Vec<[u8; 3]>,
+    /// Delay compensation (ms): per interface (device name; "" the system output), and per
+    /// output pair on top ("device:channel").
+    pub device_delays: std::collections::BTreeMap<String, f64>,
+    pub output_delays: std::collections::BTreeMap<String, f64>,
 }
 
 impl Default for Prefs {
@@ -214,6 +218,8 @@ impl Default for Prefs {
             hide_idle_sources: false,
             color_by_pair: false,
             pair_colors: Vec::new(),
+            device_delays: Default::default(),
+            output_delays: Default::default(),
         }
     }
 }
@@ -528,6 +534,15 @@ impl Service {
         }
     }
 
+    /// Per output pair: its delay compensation in ms (its interface's plus its own).
+    pub(crate) fn delay_ms(&self) -> Vec<f64> {
+        self.model.outputs.iter().map(|o| {
+            let device = self.prefs.device_delays.get(&o.device).copied().unwrap_or(0.0);
+            let own = self.prefs.output_delays.get(&format!("{}:{}", o.device, o.channel)).copied().unwrap_or(0.0);
+            (device + own).clamp(0.0, 500.0)
+        }).collect()
+    }
+
     /// The safety mute's limit for the engine (linear; 0: off).
     fn safety_limit(&self) -> f32 {
         if self.safety.mute { 10f64.powf(self.safety.limit_db / 20.0) as f32 } else { 0.0 }
@@ -827,9 +842,15 @@ impl Service {
             bridged: self.bridges.iter().map(|(id, b)| (*id, b.audio.clone())).collect(),
         };
         let safety_limit = self.safety_limit();
+        let delays = self.delay_ms();
         if let Some(engine) = &mut self.engine {
             let mut config = self.model.engine_config(engine.sample_rate, &plugins);
             config.safety_limit = safety_limit;
+            let rate = engine.sample_rate;
+            config.delays = delays.iter().flat_map(|ms| {
+                let frames = (ms * rate / 1000.0).round().max(0.0) as u32;
+                [frames, frames]
+            }).collect();
             engine.update(config);
         }
     }

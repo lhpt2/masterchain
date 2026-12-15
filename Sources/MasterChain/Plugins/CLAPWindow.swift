@@ -164,9 +164,10 @@
         /// as their drawing (at the screen's scale) expects; else they draw twice as large.
         private func fixOpenGLSurfaces(in view: NSView) {
             for sub in view.subviews {
-                if let gl = sub as? NSOpenGLView, !gl.wantsBestResolutionOpenGLSurface {
-                    gl.wantsBestResolutionOpenGLSurface = true
-                    gl.reshape()
+                // NSOpenGLView by name: its API is deprecated, the plugins still use it.
+                if let best = OpenGLView.bestResolution(sub), !best {
+                    sub.setValue(true, forKey: OpenGLView.bestResolutionKey)
+                    sub.perform(NSSelectorFromString("reshape"))
                 }
                 sub.layer?.contentsScale = window.backingScaleFactor
                 sub.needsDisplay = true
@@ -305,6 +306,18 @@
         }
     }
 
+    /// An OpenGL view (NSOpenGLView, deprecated but what OpenGL plugins use), reached by name.
+    enum OpenGLView {
+        static let bestResolutionKey = "wantsBestResolutionOpenGLSurface"
+        private static let viewClass: AnyClass? = NSClassFromString("NSOpenGLView")
+
+        /// Whether its surface is at the screen's resolution; nil if it isn't an OpenGL view.
+        static func bestResolution(_ view: NSView) -> Bool? {
+            guard let viewClass, view.isKind(of: viewClass) else { return nil }
+            return view.value(forKey: bestResolutionKey) as? Bool
+        }
+    }
+
     /// What a CLAP plugin's interface looks like inside our window – its views, sizes, scales –
     /// written to ~/Library/Logs/MasterChain/clap-gui.log (to find out why one draws wrong).
     @MainActor
@@ -316,8 +329,8 @@
                 var line = String(repeating: "  ", count: depth) + "\(type(of: view)) frame=\(view.frame) bounds=\(view.bounds)"
                 line += " backing=\(view.convertToBacking(view.bounds).size) flipped=\(view.isFlipped)"
                 line += " layer=\(view.layer.map { "\(type(of: $0)) scale=\($0.contentsScale)" } ?? "none")"
-                if let gl = view as? NSOpenGLView {
-                    line += " bestResolution=\(gl.wantsBestResolutionOpenGLSurface)"
+                if let best = OpenGLView.bestResolution(view) {
+                    line += " bestResolution=\(best)"
                 }
                 lines.append(line)
                 view.subviews.forEach { walk($0, depth + 1) }

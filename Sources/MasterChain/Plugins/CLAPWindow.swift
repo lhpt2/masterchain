@@ -49,10 +49,7 @@
                 if node.guiCanResize {
                     window.styleMask.insert(.resizable)
                 }
-                // A plugin whose own view is larger than the size it reported (drawn at the
-                // screen's scale): the window follows its view, so all of it shows.
-                let own = host.subviews.first?.frame.size ?? .zero
-                setContentSize(own.width > size.width + 1 || own.height > size.height + 1 ? own : size)
+                setContentSize(size)
             case let .failure(message):
                 error = message.message
                 return nil
@@ -134,9 +131,35 @@
                                            placement: state.placement.rawValue, showsGainStaging: state.showGainStaging)
         }
 
+        /// Whether the plugin's interface was put in again once the window was on screen.
+        private var embeddedOnScreen = false
+
         func show() {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
+            guard !embeddedOnScreen else { return }
+            embeddedOnScreen = true
+            // Plugins drawing with OpenGL (DPF, e.g. Dragonfly) take the screen's scale and their
+            // surface when put into the window; before it is on screen (and laid out) they get
+            // them wrong and draw twice as large, showing only a corner. So: once more, now.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.embedAgain() }
+            }
+        }
+
+        private func embedAgain() {
+            content.layoutSubtreeIfNeeded()
+            node.closeGUI()
+            switch node.openGUI(in: host) {
+            case let .success(size):
+                setContentSize(size)
+            case .failure:
+                break
+            }
+            for view in host.subviews {
+                view.layer?.contentsScale = window.backingScaleFactor
+                view.needsDisplay = true
+            }
         }
 
         func close() {

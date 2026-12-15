@@ -149,6 +149,61 @@ private struct FolderRows: View {
     }
 }
 
+/// Where chains or presets are saved and read from, in order: REAPER's folder, MasterChain's,
+/// folders you added. Saved in the first usable one.
+private struct FolderOrderSection: View {
+    @Environment(RouterModel.self) private var model
+    let presets: Bool
+
+    var body: some View {
+        let order = model.folderOrder(presets)
+        let kind = presets ? FolderOrder.presets : FolderOrder.chains
+        let saveFolder = kind.saveFolder
+        Section {
+            ForEach(Array(order.enumerated()), id: \.element) { index, entry in
+                let folder = kind.folder(of: entry)
+                HStack {
+                    VStack(alignment: .leading) {
+                        HStack(spacing: 4) {
+                            Text(title(entry))
+                            if folder == saveFolder {
+                                Text("Saved here").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(folder?.path ?? String(localized: "REAPER isn't installed"))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button { model.moveFolder(entry, by: -1, presets: presets) } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                        .help("Move up")
+                    Button { model.moveFolder(entry, by: 1, presets: presets) } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == order.count - 1)
+                        .help("Move down")
+                    if !FolderOrder.defaultEntries.contains(entry) {
+                        Button("Remove") { model.removeFolder(entry, presets: presets) }
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            Button(presets ? "Add a presets folder…" : "Add a chains folder…") { model.addFolder(presets: presets) }
+        } header: {
+            Text(presets ? "Preset folders" : "Chain folders")
+        } footer: {
+            Text(presets
+                ? "Presets (REAPER's preset files) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it."
+                : "Chains (.RfxChain) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func title(_ entry: String) -> String {
+        FolderOrder.title(of: entry)
+    }
+}
+
 /// What saved chains take along and what the pairs start with; where chains and presets are.
 struct ChainSettings: View {
     @Environment(RouterModel.self) private var model
@@ -182,25 +237,8 @@ struct ChainSettings: View {
         } header: {
             InterfaceHeader(title: Text("At launch"))
         }
-        Section("REAPER") {
-            Toggle("Save chains in REAPER's FX chains folder", isOn: Bindable(model.effectState).chainsInReaper)
-            Toggle("Save presets in REAPER's presets folder", isOn: Bindable(model.effectState).presetsInReaper)
-            Text(model.reaperChainsFolder == nil
-                ? "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's."
-                : "Chains are REAPER FX chains and presets REAPER's preset files either way; saved in REAPER's folders, REAPER lists them and MasterChain lists REAPER's. Both folders are always read.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        Section {
-            FolderRows(folders: model.effectState.chainFolders) { model.removeChainFolder($0) }
-            Button("Add a chains folder…") { model.addChainFolder() }
-        } header: {
-            Text("More chain folders")
-        } footer: {
-            Text("Chains (.RfxChain) in these folders are listed too, besides MasterChain's and REAPER's FX chains folders. New chains are saved where set above.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        FolderOrderSection(presets: false)
+        FolderOrderSection(presets: true)
         Section("Folders") {
             Button("Show chains folder") { model.revealChainsFolder() }
             Button("Show presets folder") { model.revealPresetsFolder() }

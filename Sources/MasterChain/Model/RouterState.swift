@@ -171,19 +171,17 @@ final class EffectState {
 
     /// Chains saved in REAPER's FX chains folder, where REAPER lists them (and MasterChain lists
     /// REAPER's chains too).
-    var chainsInReaper: Bool = Stored.bool(Keys.chainsInReaper) {
-        didSet { Stored.defaults.set(chainsInReaper, forKey: Keys.chainsInReaper) }
-    }
 
     /// More folders saved chains (REAPER FX chains) are read from, besides MasterChain's and
     /// REAPER's (Settings → Chains & presets).
-    var chainFolders: [String] = Stored.strings(Keys.chainFolders) {
-        didSet { Stored.defaults.set(chainFolders, forKey: Keys.chainFolders) }
+    /// Where chains are saved and read from, in order (see `FolderOrder`).
+    var chainFolderOrder: [String] = FolderOrder.chains.entries {
+        didSet { FolderOrder.chains.entries = chainFolderOrder }
     }
 
-    /// Your presets saved in REAPER's presets folder (both folders are always read).
-    var presetsInReaper: Bool = Stored.bool(Keys.presetsInReaper, true) {
-        didSet { Stored.defaults.set(presetsInReaper, forKey: Keys.presetsInReaper) }
+    /// Where presets are saved and read from, in order (see `FolderOrder`).
+    var presetFolderOrder: [String] = FolderOrder.presets.entries {
+        didSet { FolderOrder.presets.entries = presetFolderOrder }
     }
 
     var loadedChains: [String: RouterModel.LoadedChain] = [:]
@@ -556,9 +554,8 @@ extension EffectState {
         .at(Keys.saveWindowsWithChains, "chains.save_windows"),
         .at(Keys.restoreWindowsWithChains, "chains.restore_windows"),
         .at(Keys.rackWindowsWithChains, "chains.save_single_view"),
-        .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
-        .at(Keys.chainFolders, "chains.extra_folders"),
-        .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
+        .at(Keys.chainFolderOrder, "chains.folders"),
+        .at(Keys.presetFolderOrder, "chains.preset_folders"),
         .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
         .at(Keys.effects, "chains.output_chains", in: .current),
         .at(Keys.chainBypass, "chains.bypass", in: .current),

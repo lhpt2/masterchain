@@ -272,8 +272,8 @@ extension RouterModel {
             effectState.saveWindowsWithChains = true
             effectState.restoreWindowsWithChains = true
             effectState.rackWindowsWithChains = true
-            effectState.chainsInReaper = false
-            effectState.presetsInReaper = true
+            effectState.chainFolderOrder = FolderOrder.defaultEntries
+            effectState.presetFolderOrder = FolderOrder.defaultEntries
         case .racks:
             viewState.glassWindows = false
             minimalTitleBars = false

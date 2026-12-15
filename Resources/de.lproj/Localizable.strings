@@ -963,3 +963,11 @@
 "Saves the current settings of “%@” as a preset file." = "Speichert die aktuellen Einstellungen von „%@“ als Preset-Datei.";
 "This preset belongs to another plugin." = "Dieses Preset gehört zu einem anderen Plugin.";
 "Saves your presets of “%@” as a REAPER preset library." = "Speichert deine Presets von „%@“ als REAPER-Preset-Bibliothek.";
+"Add a presets folder" = "Preset-Ordner hinzufügen";
+"Add a presets folder…" = "Preset-Ordner hinzufügen …";
+"Saved here" = "Wird hier gespeichert";
+"REAPER isn't installed" = "REAPER ist nicht installiert";
+"Preset folders" = "Preset-Ordner";
+"Chain folders" = "Ketten-Ordner";
+"Presets (REAPER's preset files) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it." = "Presets (REAPERs Preset-Dateien) werden im ersten Ordner gespeichert und aus allen gelesen. Gleichnamige mit gleichem Inhalt erscheinen einmal, sonst mit dem Ordnernamen dahinter.";
+"Chains (.RfxChain) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it." = "Ketten (.RfxChain) werden im ersten Ordner gespeichert und aus allen gelesen. Gleichnamige mit gleichem Inhalt erscheinen einmal, sonst mit dem Ordnernamen dahinter.";

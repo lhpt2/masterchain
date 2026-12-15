@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Chain and preset folders in Settings → Chains & presets: an ordered list each – REAPER's
+  folder (first, when REAPER is installed), MasterChain's own (always made) and folders you add;
+  move them up/down, files are saved in the first usable one and read from all. The same name in
+  several folders shows once if the content is the same, else with the folder's name after it
+  ("Name — REAPER"). Replaces the "save in REAPER's folder" toggles and "More chain folders".
+
 - MasterChain's own CLAP preset format (CSON `.clappreset` files in `presets/clap/<id>/`) is gone:
   CLAP presets are only REAPER's (`clap-<id>.ini`, raw-state `.clappreset`, `.rpl`).
 

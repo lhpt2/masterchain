@@ -13,14 +13,29 @@ public struct ChainLibrary: Sendable {
         self.otherFolders = otherFolders.filter { $0 != folder }
     }
 
-    /// All of them, alphabetically.
-    public func chains() -> [(name: String, url: URL)] {
-        var seen = Set<String>()
+    /// All of them, alphabetically, from all folders. A file name in several folders: once if
+    /// the files are the same, else each with its folder's name (`title`) after the first.
+    public func chains(title: (URL) -> String = { $0.lastPathComponent }) -> [(name: String, url: URL)] {
+        var first: [String: URL] = [:]
+        var contents: [String: [Data]] = [:]
         var chains: [(name: String, url: URL)] = []
         for folder in [folder] + otherFolders {
             let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            for url in files where url.pathExtension == Reaper.chainExtension && seen.insert(url.lastPathComponent.lowercased()).inserted {
-                chains.append((name: url.deletingPathExtension().lastPathComponent, url: url))
+            for url in files where url.pathExtension == Reaper.chainExtension {
+                let key = url.lastPathComponent.lowercased()
+                let name = url.deletingPathExtension().lastPathComponent
+                guard first[key] != nil else {
+                    first[key] = url
+                    chains.append((name: name, url: url))
+                    continue
+                }
+                let data = (try? Data(contentsOf: url)) ?? Data()
+                if contents[key] == nil, let firstURL = first[key] {
+                    contents[key] = [(try? Data(contentsOf: firstURL)) ?? Data()]
+                }
+                guard contents[key]?.contains(data) == false else { continue }
+                contents[key, default: []].append(data)
+                chains.append((name: "\(name) — \(title(folder))", url: url))
             }
         }
         chains.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

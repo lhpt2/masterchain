@@ -114,10 +114,9 @@ enum Keys {
     static let midiInput = "midiInput"
     static let midiOutput = "midiOutput"
     /// Chains saved in REAPER's FX chains folder (else MasterChain's own).
-    static let chainsInReaper = "chainsInReaper"
-    static let chainFolders = "chainFolders"
+    static let chainFolderOrder = "chainFolderOrder"
     /// Your presets saved in REAPER's presets folder (else MasterChain's own).
-    static let presetsInReaper = "presetsInReaper"
+    static let presetFolderOrder = "presetFolderOrder"
     static let realtimeBufferFrames = "realtimeBufferFrames"
     static let restoreWindowsWithChains = "restoreWindowsWithChains"
     static let routes = "routesByDevice"

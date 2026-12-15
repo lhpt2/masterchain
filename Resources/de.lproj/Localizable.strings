@@ -981,3 +981,5 @@
 "Post-fader" = "Post-Fader";
 "Reload interfaces" = "Interfaces neu laden";
 "Reads the list of audio interfaces again (when one you connected, e.g. Bluetooth, doesn't show)" = "Liest die Liste der Audio-Interfaces neu ein (wenn ein verbundenes, z. B. Bluetooth, fehlt)";
+"Speakers' volume buttons too" = "Auch Lautstärketasten der Lautsprecher";
+"A speaker's or headphones' own volume buttons change the outputs chosen for the volume keys (needs the interfaces' own volume: Settings → Audio)" = "Die Lautstärketasten eines Lautsprechers oder Kopfhörers ändern die für die Lautstärketasten gewählten Ausgänge (braucht die Lautstärke der Interfaces: Einstellungen → Audio)";

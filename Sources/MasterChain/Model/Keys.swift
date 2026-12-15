@@ -140,6 +140,7 @@ enum Keys {
     static let startupStates = "startupStatesByDevice"
     static let volumeKeys = "volumeKeysEnabled"
     static let volumeKeysChangeIdleOutputs = "volumeKeysChangeIdleOutputs"
+    static let deviceButtonsAsVolumeKeys = "deviceButtonsAsVolumeKeys"
     static let volumes = "pairVolumesByDevice"
 
     /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw

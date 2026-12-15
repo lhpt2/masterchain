@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar: "Speakers' volume buttons too" – a speaker's or headphones' own volume buttons act as
+  the volume keys, changing the outputs chosen for them (by the same step).
+
 - Volume keys: where each key came from is logged to ~/Library/Logs/MasterChain/volume-keys.log
   (for now), to tell a speaker's own buttons from keyboards, remotes and apps.
 

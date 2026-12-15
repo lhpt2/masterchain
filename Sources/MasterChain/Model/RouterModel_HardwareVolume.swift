@@ -97,7 +97,28 @@ extension RouterModel {
     private func hardwareVolumeChanged(id: AudioObjectID, element: Int) {
         guard !virtualOutputVolume, let now = HardwareVolume.read(id, element: element) else { return }
         let outputs = hardwareVolumeOutputs(places: outputPlaces())["\(id):\(element)"]?.outputs ?? []
-        for pair in Set(outputs.map { $0 / 2 }).sorted() {
+        let own = Set(outputs.map { $0 / 2 })
+        // The device's buttons as the volume keys: the change (not the level) onto the outputs
+        // chosen for the keys too.
+        if audioState.deviceButtonsAsVolumeKeys, volumeKeysEnabled, let first = own.min() {
+            let before = volume(for: first)
+            let delta = now.level - before.level
+            let muteChanged = now.muted != before.muted
+            guard abs(delta) > 0.002 || muteChanged else { return }
+            pairVolumes = pairVolumes.indices.map { pair in
+                var volume = pairVolumes[pair]
+                if own.contains(pair) {
+                    volume.level = now.level
+                    volume.muted = now.muted
+                } else if volume.followsVolumeKeys, audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair) {
+                    volume.level = min(max(volume.level + delta, 0), 1)
+                    if muteChanged { volume.muted = now.muted }
+                }
+                return volume
+            }
+            return
+        }
+        for pair in own.sorted() {
             let volume = volume(for: pair)
             guard abs(volume.level - now.level) > 0.002 || volume.muted != now.muted else { continue }
             updateVolume(for: pair) { volume in

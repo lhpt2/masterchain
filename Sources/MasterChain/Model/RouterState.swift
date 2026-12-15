@@ -86,6 +86,12 @@ final class AudioState {
         didSet { Stored.defaults.set(sampleRateRestarts, forKey: Keys.sampleRateRestarts) }
     }
 
+    /// Whether a device's own volume buttons (a speaker's, headphones') act as the volume keys:
+    /// they change the outputs chosen for the keys, not only the outputs on that device.
+    var deviceButtonsAsVolumeKeys: Bool = Stored.bool(Keys.deviceButtonsAsVolumeKeys) {
+        didSet { Stored.defaults.set(deviceButtonsAsVolumeKeys, forKey: Keys.deviceButtonsAsVolumeKeys) }
+    }
+
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
     var volumeKeysChangeIdleOutputs: Bool = Stored.bool(Keys.volumeKeysChangeIdleOutputs) {
         didSet { Stored.defaults.set(volumeKeysChangeIdleOutputs, forKey: Keys.volumeKeysChangeIdleOutputs) }
@@ -494,6 +500,7 @@ extension AudioState {
         .at(Keys.appleLanguages, "general.language", .language),
         .at(Keys.volumeKeys, "general.volume_keys"),
         .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
+        .at(Keys.deviceButtonsAsVolumeKeys, "general.device_buttons_as_volume_keys"),
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
         .at(Keys.device, "audio.interface"),
         .at(Keys.fallbackDevice, "audio.fallback_interface"),

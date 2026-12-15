@@ -201,8 +201,14 @@
         /// Whether AppKit scales the plugin (not for OpenGL plugins: their bounds stay their frame).
         var scales = true
 
-        /// Called once, when it is first in a window.
-        var onWindow: (() -> Void)?
+        /// Called once, when it is first in a window that is on screen and has its size: OpenGL
+        /// plugins take the screen's scale and their surface then (in a window not shown yet,
+        /// e.g. the effects window opening, they draw twice as large).
+        var onWindow: (() -> Void)? {
+            didSet { callWhenReady() }
+        }
+
+        private var waiting: Timer?
 
         override var isFlipped: Bool {
             true
@@ -210,14 +216,49 @@
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil, let call = onWindow else { return }
-            onWindow = nil
-            call()
+            callWhenReady()
+        }
+
+        private var isReady: Bool {
+            guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return false }
+            return frame.width > 1 && frame.height > 1
+        }
+
+        private func callWhenReady() {
+            guard onWindow != nil, waiting == nil else { return }
+            if isReady {
+                let call = onWindow
+                onWindow = nil
+                call?()
+                return
+            }
+            guard window != nil else { return }
+            waiting = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self else { return timer.invalidate() }
+                    guard self.window != nil else {
+                        timer.invalidate()
+                        self.waiting = nil
+                        return
+                    }
+                    guard self.isReady else { return }
+                    timer.invalidate()
+                    self.waiting = nil
+                    let call = self.onWindow
+                    self.onWindow = nil
+                    call?()
+                }
+            }
         }
 
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
-            applyScale()
+            if scales {
+                applyScale()
+            } else if bounds.size != newSize {
+                setBoundsSize(newSize)
+            }
+            callWhenReady()
         }
 
         private func applyScale() {
@@ -272,11 +313,23 @@
                         switch node.openGUI(in: view) {
                         case let .success(size):
                             OpenGLView.fixSurfaces(in: view)
-                            if OpenGLView.contains(in: view) {
-                                view.scales = false
-                                onUnscaled()
-                            }
                             onSize(size)
+                            if OpenGLView.contains(in: view) {
+                                // Put in a scaled view it draws wrong: unscaled from now on, and
+                                // put in again once the place has its own size.
+                                view.scales = false
+                                view.setBoundsSize(view.frame.size)
+                                onUnscaled()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                    MainActor.assumeIsolated {
+                                        node.closeGUI()
+                                        view.setBoundsSize(view.frame.size)
+                                        if case .success = node.openGUI(in: view) {
+                                            OpenGLView.fixSurfaces(in: view)
+                                        }
+                                    }
+                                }
+                            }
                         case let .failure(error): onError(error.message)
                         }
                     }

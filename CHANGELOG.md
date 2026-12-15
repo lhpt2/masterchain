@@ -13,7 +13,7 @@ version uses too.
 
 - CLAP interfaces in the effects window, rack and mixer: put in once their place is on screen;
   OpenGL plugins (e.g. Dragonfly) are shown at their own size (scrolling if wider), as AppKit
-  can't scale them.
+  can't scale them – put in again unscaled the first time, so they are right on first load.
 
 - CLAP windows on the Mac: the plugin's interface is put in once more when the window is on
   screen (and plugins are told their scale is 1, as sizes are points), so OpenGL plugins (DPF,

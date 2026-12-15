@@ -67,6 +67,10 @@ pub struct Slot {
     /// Linux: the plugin runs in a process of its own.
     #[serde(default, skip_serializing_if = "crate::effects::is_false")]
     pub separate_process: bool,
+    /// A JSFX's own saved data (`@serialize`), as base64: plugins like ReEQ keep their
+    /// settings there.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::effects::base64_opt")]
+    pub jsfx_data: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,6 +116,7 @@ impl ChainPreset {
                     wet: slot.wet,
                     window: None,
                     separate_process: slot.separate_process,
+                    jsfx_data: slot.jsfx_data.clone(),
                 })
             })
             .collect();
@@ -154,6 +159,7 @@ impl ChainPreset {
                     output_gain: saved.output_gain,
                     wet: saved.wet,
                     separate_process: saved.separate_process,
+                    jsfx_data: saved.jsfx_data.clone(),
                 }
             })
             .collect();

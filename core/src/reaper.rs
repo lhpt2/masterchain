@@ -397,6 +397,14 @@ fn own_chunk(slot: &Slot) -> Option<Chunk> {
     if slot.separate_process {
         own.line(&["SEPARATE_PROCESS", "1"]);
     }
+    // A JSFX's own data (`@serialize`): its settings, for plugins that keep them there.
+    if let Some(data) = slot.jsfx_data.as_ref().filter(|d| !d.is_empty()) {
+        let mut chunk = Chunk::new("JSDATA", &[]);
+        for line in base64_lines(data) {
+            chunk.raw(line);
+        }
+        own.child(chunk);
+    }
     if let Some(window) = slot.window.as_ref().and_then(json_line) {
         own.line(&["WINDOW", &window]);
     }
@@ -448,6 +456,9 @@ fn gain_of(chunk: &Chunk) -> Option<(bool, f64)> {
 fn apply_own(slot: &mut Slot, own: &Chunk) {
     if own.get("SEPARATE_PROCESS").is_some_and(|v| v.first().is_some_and(|v| v == "1")) {
         slot.separate_process = true;
+    }
+    if let Some(data) = own.chunk("JSDATA").and_then(|c| decode_base64(&c.data())).filter(|d| !d.is_empty()) {
+        slot.jsfx_data = Some(data);
     }
     if let Some(window) = own.get("WINDOW").and_then(|v| v.first()).and_then(|w| crate::json::from_str(w).ok()) {
         slot.window = Some(window);
@@ -537,6 +548,7 @@ fn slots_of(lines: &[Line]) -> (Vec<Slot>, Option<&Chunk>, usize) {
             wet: entry.wet.filter(|w| *w < 1.0),
             window: None,
             separate_process: false,
+            jsfx_data: None,
         };
         if let Some(own) = entry.own {
             apply_own(&mut slot, own);
@@ -1015,7 +1027,7 @@ mod tests {
     use super::*;
 
     fn slot(effect: Effect, bypassed: bool) -> Slot {
-        Slot { effect, bypassed, input_gain: 0.0, output_gain: 0.0, wet: None, window: None, separate_process: false }
+        Slot { effect, bypassed, input_gain: 0.0, output_gain: 0.0, wet: None, window: None, separate_process: false, jsfx_data: None }
     }
 
     fn chain() -> ChainPreset {
@@ -1105,6 +1117,18 @@ mod tests {
         // a gain stage without its effect stays a plugin
         let lone = "BYPASS 0 0 0\n<JS MasterChain/Gain \"MasterChain output gain\"\n  3 -\n>\n";
         assert!(matches!(&rfx_to_chain(lone, "x").0.slots[0].effect, Effect::Jsfx { path, .. } if path == GAIN_JSFX_PATH));
+    }
+
+    #[test]
+    fn jsfx_data_through_an_rfxchain() {
+        let mut c = chain();
+        let data: Vec<u8> = (0..=255u8).cycle().take(2000).collect();
+        assert!(matches!(c.slots[1].effect, Effect::Jsfx { .. }));
+        c.slots[1].jsfx_data = Some(data.clone());
+        let back = rfx_to_chain(&chain_to_rfx(&c), "x").0;
+        assert_eq!(back.slots[1].jsfx_data.as_deref(), Some(data.as_slice()));
+        assert_eq!(back.slots[1].effect, c.slots[1].effect);
+        assert_eq!(back.slots[2].jsfx_data, None);
     }
 
     #[test]

@@ -20,6 +20,8 @@ struct AudioSettings: View {
                 Spacer()
                 Button(model.audioState.isRunning ? "Stop" : "Start") { model.toggleRunning() }
             }
+            Button("Reload interfaces") { model.reloadDevices() }
+                .help("Reads the list of audio interfaces again (when one you connected, e.g. Bluetooth, doesn't show)")
         } header: {
             Text("Interface")
         }

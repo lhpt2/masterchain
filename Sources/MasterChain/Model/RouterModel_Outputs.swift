@@ -266,6 +266,12 @@ extension RouterModel {
         checkSystemOutput()
     }
 
+    /// Reads the interfaces again on request (Settings → Audio): as when the system says the list
+    /// changed; while audio is being set up, right after.
+    func reloadDevices() {
+        deviceListChanged()
+    }
+
     /// A change of the device list that came while starting: now.
     func catchUpOnDeviceList() {
         guard deviceListChangedWhileStarting, !audioState.isStarting, audioState.launched else { return }

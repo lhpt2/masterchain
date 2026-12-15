@@ -979,3 +979,5 @@
 "Hide pre-fader effects" = "Pre-Fader-Effekte ausblenden";
 "Pre-fader" = "Pre-Fader";
 "Post-fader" = "Post-Fader";
+"Reload interfaces" = "Interfaces neu laden";
+"Reads the list of audio interfaces again (when one you connected, e.g. Bluetooth, doesn't show)" = "Liest die Liste der Audio-Interfaces neu ein (wenn ein verbundenes, z. B. Bluetooth, fehlt)";

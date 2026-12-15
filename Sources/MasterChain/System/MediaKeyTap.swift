@@ -81,12 +81,6 @@ final class MediaKeyTap {
         source = nil
     }
 
-    /// Whether a volume key came from a keyboard or mouse (the HID system, no process behind it)
-    /// rather than from a process passing a device's buttons on (Bluetooth audio).
-    static func isFromInputDevice(pid: Int64, state: Int64) -> Bool {
-        pid == 0 && state == Int64(CGEventSourceStateID.hidSystemState.rawValue)
-    }
-
     /// What the volume keys' events were (~/Library/Logs/MasterChain/volume-keys.log), to tell
     /// a keyboard's from a speaker's.
     static func log(_ line: String) {
@@ -132,18 +126,13 @@ final class MediaKeyTap {
         default: return Unmanaged.passUnretained(event)
         }
 
-        // Only keys of keyboards (and mice): not the volume buttons of a speaker or headphones,
-        // which macOS passes on as the same keys – those set the speaker's own level, which
-        // the faders on it follow (see `watchHardwareVolumes`).
+        // Where the key came from (a keyboard, a remote, an app passing keys on), logged for now
+        // – to tell a speaker's own buttons from those without leaving out remotes and apps.
         let sourcePID = event.getIntegerValueField(.eventSourceUnixProcessID)
         let sourceState = event.getIntegerValueField(.eventSourceStateID)
         if isDown {
             Self.log("key \(key) pid=\(sourcePID) state=\(sourceState) keyboardType=\(event.getIntegerValueField(.keyboardEventKeyboardType))")
         }
-        guard Self.isFromInputDevice(pid: sourcePID, state: sourceState) else {
-            return Unmanaged.passUnretained(event)
-        }
-
         let fine = nsEvent.modifierFlags.contains([.option, .shift])
         let handled = MainActor.assumeIsolated { handler(key, isDown, fine) }
         return handled ? nil : Unmanaged.passUnretained(event)

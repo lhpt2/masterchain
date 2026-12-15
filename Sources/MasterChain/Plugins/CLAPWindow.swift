@@ -160,12 +160,6 @@
             CLAPGUIDiagnostics.write(host: host, window: window, plugin: node.name)
         }
 
-                sub.layer?.contentsScale = window.backingScaleFactor
-                sub.needsDisplay = true
-                fixOpenGLSurfaces(in: sub)
-            }
-        }
-
         func close() {
             window.close()
         }

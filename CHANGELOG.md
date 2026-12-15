@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- CLAP windows on the Mac: plugins are told their scale is 1 (macOS sizes are points), so DPF
+  plugins like Dragonfly no longer draw twice as large as their window, showing only a corner;
+  a plugin view larger than its reported size gets a window that fits it.
+
 - Plugins found in several folders: a JSFX at the same place in several search folders shows
   once if the files are the same, else each, with its search folder's name after the name from
   the second on ("Comp — REAPER"). A CLAP plugin installed twice (same ID) shows once: the one

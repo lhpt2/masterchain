@@ -49,7 +49,10 @@
                 if node.guiCanResize {
                     window.styleMask.insert(.resizable)
                 }
-                setContentSize(size)
+                // A plugin whose own view is larger than the size it reported (drawn at the
+                // screen's scale): the window follows its view, so all of it shows.
+                let own = host.subviews.first?.frame.size ?? .zero
+                setContentSize(own.width > size.width + 1 || own.height > size.height + 1 ? own : size)
             case let .failure(message):
                 error = message.message
                 return nil

@@ -825,6 +825,10 @@ mod mac {
             let gui = handle.get_extension::<PluginGui>().ok_or("The plugin has no window.")?;
             gui.create(&handle, GuiConfiguration { api_type: GuiApiType::COCOA, is_floating: false })
                 .map_err(|_| "The plugin's window couldn't be made.".to_string())?;
+            // On macOS sizes are in points and the system scales for Retina; some plugins (DPF,
+            // e.g. Dragonfly) still multiply by the screen's factor unless told the scale is 1 –
+            // then they draw twice as large as the size they report.
+            let _ = gui.set_scale(&handle, 1.0);
             let size = gui.get_size(&handle).unwrap_or(GuiSize { width: 400, height: 300 });
             // SAFETY: the view stays until the window is closed (`close_gui`), as the app ensures.
             if unsafe { gui.set_parent(&handle, Window::from_cocoa_nsview(parent)) }.is_err() {

@@ -86,10 +86,25 @@ final class AudioState {
         didSet { Stored.defaults.set(sampleRateRestarts, forKey: Keys.sampleRateRestarts) }
     }
 
-    /// Whether a device's own volume buttons (a speaker's, headphones') act as the volume keys:
-    /// they change the outputs chosen for the keys, not only the outputs on that device.
-    var deviceButtonsAsVolumeKeys: Bool = Stored.bool(Keys.deviceButtonsAsVolumeKeys) {
-        didSet { Stored.defaults.set(deviceButtonsAsVolumeKeys, forKey: Keys.deviceButtonsAsVolumeKeys) }
+    /// What a device's own volume buttons (a speaker's, headphones') change besides the outputs
+    /// on that device: nothing else, what the volume keys change, or chosen mixes.
+    var deviceButtonsTarget: DeviceButtonsTarget = DeviceButtonsTarget(rawValue: Stored.defaults.string(forKey: Keys.deviceButtonsTarget) ?? "") ?? .own {
+        didSet { Stored.defaults.set(deviceButtonsTarget.rawValue, forKey: Keys.deviceButtonsTarget) }
+    }
+
+    /// The mixes a device's volume buttons change (`deviceButtonsTarget` == .mixes).
+    var deviceButtonMixes: [String] = Stored.strings(Keys.deviceButtonMixes) {
+        didSet { Stored.defaults.set(deviceButtonMixes, forKey: Keys.deviceButtonMixes) }
+    }
+
+    /// The mixes shown with their faders under the outputs in the menu bar.
+    var menuMixes: [String] = Stored.strings(Keys.menuMixes) {
+        didSet { Stored.defaults.set(menuMixes, forKey: Keys.menuMixes) }
+    }
+
+    /// The mixes the volume keys change (besides the output pairs following them).
+    var volumeKeyMixes: [String] = Stored.strings(Keys.volumeKeyMixes) {
+        didSet { Stored.defaults.set(volumeKeyMixes, forKey: Keys.volumeKeyMixes) }
     }
 
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
@@ -500,7 +515,10 @@ extension AudioState {
         .at(Keys.appleLanguages, "general.language", .language),
         .at(Keys.volumeKeys, "general.volume_keys"),
         .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
-        .at(Keys.deviceButtonsAsVolumeKeys, "general.device_buttons_as_volume_keys"),
+        .at(Keys.deviceButtonsTarget, "general.device_buttons_target"),
+        .at(Keys.deviceButtonMixes, "general.device_button_mixes"),
+        .at(Keys.menuMixes, "general.menu_mixes"),
+        .at(Keys.volumeKeyMixes, "general.volume_key_mixes"),
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
         .at(Keys.device, "audio.interface"),
         .at(Keys.fallbackDevice, "audio.fallback_interface"),
@@ -658,4 +676,16 @@ enum AudioPhase: String {
     func setupEnded(running: Bool) -> AudioPhase {
         running ? .running : .stopped
     }
+}
+
+/// What a device's own volume buttons change besides the outputs on that device.
+enum DeviceButtonsTarget: String, CaseIterable, Identifiable {
+    /// Only the outputs on the device.
+    case own
+    /// Also what the volume keys change (outputs and mixes following them).
+    case keys
+    /// Also chosen mixes.
+    case mixes
+
+    var id: String { rawValue }
 }

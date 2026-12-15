@@ -403,6 +403,7 @@ struct ContentView: View {
 
             if let device = model.selectedDevice {
                 RoutingView(device: device)
+                MenuMixesView()
                 VolumeKeysView()
                 Divider()
                 EffectsSummaryView()

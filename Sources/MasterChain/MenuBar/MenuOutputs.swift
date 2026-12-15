@@ -59,11 +59,7 @@ struct VolumeKeysView: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
                 .toggleStyle(.checkbox)
-            if model.volumeKeysEnabled {
-                Toggle("Speakers' volume buttons too", isOn: Bindable(model.audioState).deviceButtonsAsVolumeKeys)
-                    .toggleStyle(.checkbox)
-                    .help("A speaker's or headphones' own volume buttons change the outputs chosen for the volume keys (needs the interfaces' own volume: Settings → Audio)")
-            }
+            DeviceButtonsPicker()
             if model.audioState.needsAccessibilityPermission {
                 Text("MasterChain needs the Accessibility permission to use the volume keys.")
                     .font(.caption)

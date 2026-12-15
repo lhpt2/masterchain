@@ -11,8 +11,11 @@ version uses too.
 
 ## Unreleased
 
-- Menu bar: "Speakers' volume buttons too" – a speaker's or headphones' own volume buttons act as
-  the volume keys, changing the outputs chosen for them (by the same step).
+- Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the
+  volume keys change them (2 dB a step, 0.5 dB with ⌥⇧).
+- Menu bar: "Speaker buttons" – what a speaker's or headphones' own volume buttons change besides
+  the outputs on it: nothing else, what the volume keys change, or chosen mixes (by the same
+  step).
 
 - Volume keys: where each key came from is logged to ~/Library/Logs/MasterChain/volume-keys.log
   (for now), to tell a speaker's own buttons from keyboards, remotes and apps.

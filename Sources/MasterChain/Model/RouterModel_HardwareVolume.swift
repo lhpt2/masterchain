@@ -98,19 +98,23 @@ extension RouterModel {
         guard !virtualOutputVolume, let now = HardwareVolume.read(id, element: element) else { return }
         let outputs = hardwareVolumeOutputs(places: outputPlaces())["\(id):\(element)"]?.outputs ?? []
         let own = Set(outputs.map { $0 / 2 })
-        // The device's buttons as the volume keys: the change (not the level) onto the outputs
-        // chosen for the keys too.
-        if audioState.deviceButtonsAsVolumeKeys, volumeKeysEnabled, let first = own.min() {
+        // The device's buttons also change the outputs and mixes following the volume keys, or
+        // chosen mixes: by the same step (not to the same level).
+        let target = audioState.deviceButtonsTarget
+        if target != .own, let first = own.min() {
             let before = volume(for: first)
             let delta = now.level - before.level
             let muteChanged = now.muted != before.muted
             guard abs(delta) > 0.002 || muteChanged else { return }
+            let mixes = target == .keys ? mixIDs(audioState.volumeKeyMixes) : mixIDs(audioState.deviceButtonMixes)
+            shiftMixes(mixes, levelDelta: delta, muted: muteChanged ? now.muted : nil)
+            let others = target == .keys && volumeKeysEnabled
             pairVolumes = pairVolumes.indices.map { pair in
                 var volume = pairVolumes[pair]
                 if own.contains(pair) {
                     volume.level = now.level
                     volume.muted = now.muted
-                } else if volume.followsVolumeKeys, audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair) {
+                } else if others, volume.followsVolumeKeys, audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair) {
                     volume.level = min(max(volume.level + delta, 0), 1)
                     if muteChanged { volume.muted = now.muted }
                 }

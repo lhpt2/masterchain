@@ -983,3 +983,12 @@
 "Reads the list of audio interfaces again (when one you connected, e.g. Bluetooth, doesn't show)" = "Liest die Liste der Audio-Interfaces neu ein (wenn ein verbundenes, z. B. Bluetooth, fehlt)";
 "Speakers' volume buttons too" = "Auch Lautstärketasten der Lautsprecher";
 "A speaker's or headphones' own volume buttons change the outputs chosen for the volume keys (needs the interfaces' own volume: Settings → Audio)" = "Die Lautstärketasten eines Lautsprechers oder Kopfhörers ändern die für die Lautstärketasten gewählten Ausgänge (braucht die Lautstärke der Interfaces: Einstellungen → Audio)";
+"Speaker buttons" = "Lautsprechertasten";
+"Only that speaker" = "Nur dieser Lautsprecher";
+"Like the volume keys" = "Wie die Lautstärketasten";
+"Chosen mixes" = "Gewählte Mixe";
+"What a speaker's or headphones' own volume buttons change besides the outputs on it (needs the interfaces' own volume: Settings → Audio)" = "Was die Lautstärketasten eines Lautsprechers oder Kopfhörers außer seinen eigenen Ausgängen ändern (braucht die Lautstärke der Interfaces: Einstellungen → Audio)";
+"No mixes" = "Keine Mixe";
+"Which mixes the menu shows" = "Welche Mixe das Menü zeigt";
+"The outputs this mix plays on" = "Die Ausgänge, auf denen dieser Mix spielt";
+"Change this mix with the volume keys" = "Diesen Mix mit den Lautstärketasten ändern";

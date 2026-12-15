@@ -17,13 +17,25 @@ enum HardwareVolume {
         return AudioObjectIsPropertySettable(id, &addr, &settable) == noErr && settable.boolValue
     }
 
-    /// Whether the interface's channel (1-based) has a level of its own that can be set.
-    static func canSet(_ id: AudioObjectID, channel: Int) -> Bool {
-        settable(id, kAudioDevicePropertyVolumeScalar, channel: channel)
+    /// The element whose level sets the interface's channel (1-based): the channel's own, else
+    /// the interface's main level (element 0 – Bluetooth speakers and headphones often have only
+    /// that); nil if neither can be set.
+    static func element(_ id: AudioObjectID, channel: Int) -> Int? {
+        if settable(id, kAudioDevicePropertyVolumeScalar, channel: channel) { return channel }
+        if settable(id, kAudioDevicePropertyVolumeScalar, channel: 0) { return 0 }
+        return nil
     }
 
-    /// Sets the channel's level (0…1, the driver's own scale) and mute.
-    static func set(_ id: AudioObjectID, channel: Int, level: Double, muted: Bool) {
+    /// Whether the interface's channel (1-based) has a level that can be set (its own or the
+    /// interface's main level).
+    static func canSet(_ id: AudioObjectID, channel: Int) -> Bool {
+        element(id, channel: channel) != nil
+    }
+
+    /// Sets the channel's level (0…1, the driver's own scale) and mute – on the interface's main
+    /// level where the channel has none of its own.
+    static func set(_ id: AudioObjectID, channel requested: Int, level: Double, muted: Bool) {
+        guard let channel = element(id, channel: requested) else { return }
         var addr = address(kAudioDevicePropertyVolumeScalar, channel: channel)
         var scalar = Float32(min(max(level, 0), 1))
         let canMute = settable(id, kAudioDevicePropertyMute, channel: channel)

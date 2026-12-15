@@ -362,6 +362,10 @@ extension RouterModel {
         }
         let before = audioState.devices
         refreshDevices()
+        // An interface that came (back) – a Bluetooth speaker reconnecting – gets its level.
+        if audioState.devices != before {
+            applyOutputGains()
+        }
         // Playing on the combination: an interface of it came or went – audio set up anew (the
         // channels stay where they are, the missing ones placeholders), and said so.
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {

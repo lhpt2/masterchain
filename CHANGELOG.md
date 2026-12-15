@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Interfaces' own volume: where a channel has no level of its own, the interface's main level
+  is set (Bluetooth speakers and headphones often have only that); an interface that comes
+  (back) gets its level right away.
+
 - Settings → Audio: "Reload interfaces" reads the list of audio interfaces again, as "Refresh
   devices" in the menu bar does (now the same, combined interfaces included).
 - Interfaces with a single output channel are listed (Bluetooth speakers, headsets while their

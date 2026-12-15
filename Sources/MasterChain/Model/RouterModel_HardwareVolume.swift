@@ -60,5 +60,50 @@ extension RouterModel {
         }
         router.setChannelGains(gains)
         router.setPostGains(postGains)
+        watchHardwareVolumes(places: places)
+    }
+
+    /// The outputs whose volume is an interface level: by that level (device ID, element).
+    private func hardwareVolumeOutputs(places: [(uid: String, index: Int)?]) -> [String: (id: AudioObjectID, element: Int, outputs: [Int])] {
+        var result: [String: (id: AudioObjectID, element: Int, outputs: [Int])] = [:]
+        for output in 0 ..< channelCount {
+            guard let hardware = hardwareVolumeChannel(output, places: places),
+                  let element = HardwareVolume.element(hardware.id, channel: hardware.channel) else { continue }
+            let key = "\(hardware.id):\(element)"
+            result[key, default: (hardware.id, element, [])].outputs.append(output)
+        }
+        return result
+    }
+
+    /// Watches the interface levels the faders set: turned on the hardware (or with the system's
+    /// volume), the outputs' faders follow. Only when what is watched changes.
+    private func watchHardwareVolumes(places: [(uid: String, index: Int)?]) {
+        let wanted = hardwareVolumeOutputs(places: places)
+        guard Set(wanted.keys) != Set(hardwareVolumeWatches.keys) else { return }
+        for (key, stop) in hardwareVolumeWatches where wanted[key] == nil {
+            stop()
+            hardwareVolumeWatches[key] = nil
+        }
+        for (key, level) in wanted where hardwareVolumeWatches[key] == nil {
+            let (id, element) = (level.id, level.element)
+            hardwareVolumeWatches[key] = HardwareVolume.watch(id, element: element) { [weak self] in
+                Task { @MainActor in self?.hardwareVolumeChanged(id: id, element: element) }
+            }
+        }
+    }
+
+    /// An interface level changed: the faders of the outputs on it take it (a level we set
+    /// ourselves is already theirs, so nothing changes).
+    private func hardwareVolumeChanged(id: AudioObjectID, element: Int) {
+        guard !virtualOutputVolume, let now = HardwareVolume.read(id, element: element) else { return }
+        let outputs = hardwareVolumeOutputs(places: outputPlaces())["\(id):\(element)"]?.outputs ?? []
+        for pair in Set(outputs.map { $0 / 2 }).sorted() {
+            let volume = volume(for: pair)
+            guard abs(volume.level - now.level) > 0.002 || volume.muted != now.muted else { continue }
+            updateVolume(for: pair) { volume in
+                volume.level = now.level
+                volume.muted = now.muted
+            }
+        }
     }
 }

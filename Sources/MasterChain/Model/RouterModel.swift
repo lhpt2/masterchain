@@ -495,6 +495,9 @@ final class RouterModel {
     let restartLater = Debouncer(delay: 1)
     /// The device list changed while audio was being set up (see `deviceListChanged`).
     var deviceListChangedWhileStarting = false
+    /// The interfaces' level controls watched for changes made on the hardware (see
+    /// `watchHardwareVolumes`): what is watched, and how to stop.
+    var hardwareVolumeWatches: [String: () -> Void] = [:]
     /// A start waiting for Core Audio to settle after a stop (see `start`).
     var pendingStart: DispatchWorkItem?
     /// A scene's crossfade running (see `RouterModel_SceneFade`).

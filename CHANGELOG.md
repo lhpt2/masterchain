@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Interfaces' own volume: turned on the hardware (or with the system's volume), the faders of
+  the outputs on it follow (level and mute).
+
 - Interfaces' own volume: where a channel has no level of its own, the interface's main level
   is set (Bluetooth speakers and headphones often have only that); an interface that comes
   (back) gets its level right away.

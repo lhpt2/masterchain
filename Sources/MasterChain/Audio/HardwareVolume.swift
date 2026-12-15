@@ -56,4 +56,35 @@ enum HardwareVolume {
             }
         }
     }
+
+    /// The level (0…1) and mute of an element.
+    static func read(_ id: AudioObjectID, element: Int) -> (level: Double, muted: Bool)? {
+        var addr = address(kAudioDevicePropertyVolumeScalar, channel: element)
+        var scalar: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &scalar) == noErr else { return nil }
+        var muteAddr = address(kAudioDevicePropertyMute, channel: element)
+        var mute: UInt32 = 0
+        var muteSize = UInt32(MemoryLayout<UInt32>.size)
+        let muted = AudioObjectHasProperty(id, &muteAddr)
+            && AudioObjectGetPropertyData(id, &muteAddr, 0, nil, &muteSize, &mute) == noErr && mute != 0
+        return (Double(scalar), muted)
+    }
+
+    /// Calls `changed` (main queue) when the element's level or mute changes – on the hardware,
+    /// in the system, or by us; returns how to stop.
+    static func watch(_ id: AudioObjectID, element: Int, changed: @escaping () -> Void) -> () -> Void {
+        var stops: [() -> Void] = []
+        for selector in [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute] {
+            var addr = address(selector, channel: element)
+            guard AudioObjectHasProperty(id, &addr) else { continue }
+            let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+            guard AudioObjectAddPropertyListenerBlock(id, &addr, .main, block) == noErr else { continue }
+            stops.append {
+                var addr = address(selector, channel: element)
+                AudioObjectRemovePropertyListenerBlock(id, &addr, .main, block)
+            }
+        }
+        return { stops.forEach { $0() } }
+    }
 }

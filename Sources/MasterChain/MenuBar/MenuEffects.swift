@@ -150,8 +150,8 @@ struct EffectsSummaryView: View {
         .buttonStyle(.borderless)
         .disabled(pairs.isEmpty)
         .help(post
-            ? (allHidden ? Text("Show all post-fader chains") : Text("Hide all post-fader chains"))
-            : (allHidden ? Text("Show all pre-fader chains (the outputs' effects)") : Text("Hide all pre-fader chains (the outputs' effects)")))
+            ? (allHidden ? Text("Show post-fader effects") : Text("Hide post-fader effects"))
+            : (allHidden ? Text("Show pre-fader effects") : Text("Hide pre-fader effects")))
     }
 
     /// Which outputs' effects the menu shows.

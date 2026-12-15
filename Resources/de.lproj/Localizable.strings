@@ -973,7 +973,9 @@
 "Chains (.RfxChain) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it." = "Ketten (.RfxChain) werden im ersten Ordner gespeichert und aus allen gelesen. Gleichnamige mit gleichem Inhalt erscheinen einmal, sonst mit dem Ordnernamen dahinter.";
 "Post" = "Post";
 "Pre" = "Pre";
-"Show all post-fader chains" = "Alle Post-Fader-Ketten zeigen";
-"Hide all post-fader chains" = "Alle Post-Fader-Ketten ausblenden";
-"Show all pre-fader chains (the outputs' effects)" = "Alle Pre-Fader-Ketten zeigen (die Effekte der Ausgänge)";
-"Hide all pre-fader chains (the outputs' effects)" = "Alle Pre-Fader-Ketten ausblenden (die Effekte der Ausgänge)";
+"Show post-fader effects" = "Post-Fader-Effekte einblenden";
+"Hide post-fader effects" = "Post-Fader-Effekte ausblenden";
+"Show pre-fader effects" = "Pre-Fader-Effekte einblenden";
+"Hide pre-fader effects" = "Pre-Fader-Effekte ausblenden";
+"Pre-fader" = "Pre-Fader";
+"Post-fader" = "Post-Fader";

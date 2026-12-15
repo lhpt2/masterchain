@@ -336,6 +336,8 @@ struct AUPresetsMenu: View {
             }
             Divider()
             Button("Save preset…") { model.saveAudioUnitPreset(slot: slotID) }
+            Button("Import preset…") { model.importAudioUnitPreset(slot: slotID) }
+            Button("Export preset…") { model.exportAudioUnitPreset(slot: slotID) }
             if !presets.user.isEmpty {
                 Menu("Delete preset") {
                     ForEach(presets.user, id: \.self) { url in

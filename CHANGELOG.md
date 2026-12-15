@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Audio Unit and CLAP presets: “Import preset…” and “Export preset…” in their Presets menus. Export writes the current settings as one file anywhere (`.aupreset`; `.clappreset` with the plugin's state inside); import takes such a file from anywhere into your presets of the plugin and applies it (a preset of another plugin is refused).
+
 - More chain folders (Settings → Chains & presets): chains (.RfxChain) in folders added there are listed too, besides MasterChain's and REAPER's.
 - Chains menu: “Load from file…” and “Append from file…” load a chain file from anywhere on the disk.
 

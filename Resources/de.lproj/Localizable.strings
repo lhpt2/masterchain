@@ -954,3 +954,11 @@
 "Append from file…" = "Aus Datei anhängen…";
 "Load a chain from a file" = "Kette aus Datei laden";
 "Append a chain from a file" = "Kette aus Datei anhängen";
+
+/* Preset import and export (Audio Units, CLAP) */
+"Import preset…" = "Preset importieren…";
+"Export preset…" = "Preset exportieren…";
+"Import preset" = "Preset importieren";
+"Export preset" = "Preset exportieren";
+"Saves the current settings of “%@” as a preset file." = "Speichert die aktuellen Einstellungen von „%@“ als Preset-Datei.";
+"This preset belongs to another plugin." = "Dieses Preset gehört zu einem anderen Plugin.";

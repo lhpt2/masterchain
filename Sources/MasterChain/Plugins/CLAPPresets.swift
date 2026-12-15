@@ -30,8 +30,11 @@
             folder(forPlugin: id).appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + "." + fileExtension)
         }
 
-        /// Writes a preset: the effect's values and state.
-        static func save(name: String, pluginID: String, pluginName: String, params: [Int: Double], state: Data?, to url: URL) throws {
+        /// Writes a preset: the effect's values and state. `selfContained`: the state inside the
+        /// file (base64) instead of in `plugin-states` next to it – a file to pass on.
+        static func save(name: String, pluginID: String, pluginName: String, params: [Int: Double], state: Data?, to url: URL,
+                         selfContained: Bool = false) throws
+        {
             var clap: [String: Any] = ["id": pluginID, "name": pluginName,
                                        "params": Dictionary(uniqueKeysWithValues: params.map { (String($0.key), $0.value) })]
             if let state, !state.isEmpty {
@@ -40,10 +43,17 @@
             let object: [String: Any] = ["name": name, "clap": clap]
             let folder = url.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let readable = ReadableChains.forFile(object, base: folder)
+            let readable = selfContained ? object : ReadableChains.forFile(object, base: folder)
             let json = try JSONSerialization.data(withJSONObject: readable, options: [.sortedKeys])
             let text = try CSON.text(json: String(decoding: json, as: UTF8.self))
             try Data(text.utf8).write(to: url, options: .atomic)
+        }
+
+        /// The plugin a preset file is for (its CLAP ID).
+        static func pluginID(of url: URL) -> String? {
+            guard let data = try? Data(contentsOf: url),
+                  let object = CSON.object(from: String(decoding: data, as: UTF8.self)) as? [String: Any] else { return nil }
+            return (object["clap"] as? [String: Any])?["id"] as? String
         }
 
         /// A preset's values and state (nil if the file isn't one).
@@ -102,6 +112,8 @@
                 }
                 Divider()
                 Button("Save preset…") { model.saveCLAPPreset(slot: slotID) }
+                Button("Import preset…") { model.importCLAPPreset(slot: slotID) }
+                Button("Export preset…") { model.exportCLAPPreset(slot: slotID) }
                 if !presets.isEmpty {
                     Menu("Delete preset") {
                         ForEach(presets, id: \.self) { url in
@@ -170,6 +182,53 @@
             } catch {
                 audioState.errorMessage = error.localizedDescription
             }
+        }
+
+        /// Saves the effect's current settings as one preset file anywhere (its state inside).
+        func exportCLAPPreset(slot slotID: UUID) {
+            guard let node = clapNode(slotID) else { return }
+            let name = effectState.lastPresetNames[slotID] ?? node.name
+            guard let url = Dialogs.saveFile(title: String(localized: "Export preset"),
+                                             message: String(localized: "Saves the current settings of “\(node.name)” as a preset file."),
+                                             name: name.replacingOccurrences(of: "/", with: "-") + "." + CLAPPresets.fileExtension,
+                                             types: [CLAPPresets.fileExtension]) else { return }
+            do {
+                try CLAPPresets.save(name: url.deletingPathExtension().lastPathComponent, pluginID: node.pluginID, pluginName: node.name,
+                                     params: node.values, state: node.stateData, to: url, selfContained: true)
+            } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
+        }
+
+        /// Takes a preset file from anywhere: into your presets of the effect, and applied. A
+        /// preset of another plugin is refused.
+        func importCLAPPreset(slot slotID: UUID) {
+            guard let node = clapNode(slotID),
+                  let url = Dialogs.openFile(title: String(localized: "Import preset"), types: [CLAPPresets.fileExtension]) else { return }
+            guard let preset = CLAPPresets.load(url) else {
+                audioState.errorMessage = String(localized: "The preset could not be loaded.")
+                return
+            }
+            if let id = CLAPPresets.pluginID(of: url), id != node.pluginID {
+                audioState.errorMessage = String(localized: "This preset belongs to another plugin.")
+                return
+            }
+            let name = url.deletingPathExtension().lastPathComponent
+            let target = CLAPPresets.url(named: name, forPlugin: node.pluginID)
+            if target.standardizedFileURL != url.standardizedFileURL,
+               !FileManager.default.fileExists(atPath: target.path)
+               || Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
+            {
+                do {
+                    try CLAPPresets.save(name: name, pluginID: node.pluginID, pluginName: node.name,
+                                         params: preset.params, state: preset.state, to: target)
+                    viewState.fileRevision += 1
+                } catch {
+                    audioState.errorMessage = error.localizedDescription
+                }
+            }
+            applyCLAPPreset(file: url, slot: slotID)
+            effectState.lastPresetNames[slotID] = name
         }
 
         func deleteCLAPPreset(file url: URL) {

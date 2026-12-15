@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Plugins found in several folders: a JSFX at the same place in several search folders shows
+  once if the files are the same, else each, with its search folder's name after the name from
+  the second on ("Comp — REAPER"). A CLAP plugin installed twice (same ID) shows once: the one
+  in the earlier search folder, which is the one loaded.
+
 - Chain and preset folders in Settings → Chains & presets: an ordered list each – REAPER's
   folder (first, when REAPER is installed), MasterChain's own (always made) and folders you add;
   move them up/down, files are saved in the first usable one and read from all. The same name in

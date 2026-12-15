@@ -135,17 +135,28 @@ fn effects() -> Vec<Description> {
     if let Some(found) = REGISTRY.with(|r| r.borrow().found.clone()) {
         return found;
     }
+    // in the order of the search folders (each folder's files sorted)
     let mut files = Vec::new();
     for dir in search_paths() {
-        clap_files(&dir, 0, &mut files);
+        let mut here = Vec::new();
+        clap_files(&dir, 0, &mut here);
+        here.sort();
+        for file in here {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
     }
-    files.sort();
-    files.dedup();
-    let mut found = Vec::new();
+    let mut found: Vec<Description> = Vec::new();
     for file in files {
         let Ok(entry) = entry(&file) else { continue };
         let Some(factory) = entry.get_plugin_factory() else { continue };
         for d in factory.plugin_descriptors() {
+            // A plugin is its ID: installed twice, the one in the earlier search folder counts
+            // (it is the one loaded), listed once.
+            if found.iter().any(|f| f.id == text(d.id())) {
+                continue;
+            }
             let features = d.features().map(|f| f.to_string_lossy().into_owned()).collect();
             found.push(Description { id: text(d.id()), name: text(d.name()), vendor: text(d.vendor()), path: file.clone(), features });
         }

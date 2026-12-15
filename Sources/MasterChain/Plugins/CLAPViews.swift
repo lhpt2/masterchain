@@ -143,6 +143,8 @@
         /// The width the place has for it.
         @State private var width: CGFloat = 0
         @State private var error: String?
+        /// The plugin draws with OpenGL: shown at its own size (AppKit can't scale it).
+        @State private var unscaled = false
 
         var body: some View {
             let owner = model.clapGUIOwners[slotID]
@@ -151,11 +153,14 @@
             } else if owner == place {
                 // Fills the width (keeping its proportions, up to `maxHeight`): a resizable plugin
                 // gets that size, the others are scaled to it.
-                let scale = width > 0 ? min(width / max(size.width, 1), maxHeight / max(size.height, 1)) : 1
-                CLAPInterfaceEmbed(node: node, slotID: slotID, place: place, model: model, pluginSize: size,
-                                   onSize: { size = $0 }, onError: { error = $0 })
-                    .frame(width: size.width * scale, height: size.height * scale)
-                    .frame(maxWidth: .infinity)
+                let scale = unscaled ? 1 : width > 0 ? min(width / max(size.width, 1), maxHeight / max(size.height, 1)) : 1
+                ScrollView(unscaled && size.width > width ? .horizontal : []) {
+                    CLAPInterfaceEmbed(node: node, slotID: slotID, place: place, model: model, pluginSize: size,
+                                       onSize: { size = $0 }, onError: { error = $0 }, onUnscaled: { unscaled = true })
+                        .frame(width: size.width * scale, height: size.height * scale)
+                }
+                .frame(height: size.height * scale)
+                .frame(maxWidth: .infinity)
                     .background(GeometryReader { geo in
                         Color.clear
                             .onAppear { width = geo.size.width }
@@ -193,8 +198,21 @@
             }
         }
 
+        /// Whether AppKit scales the plugin (not for OpenGL plugins: their bounds stay their frame).
+        var scales = true
+
+        /// Called once, when it is first in a window.
+        var onWindow: (() -> Void)?
+
         override var isFlipped: Bool {
             true
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, let call = onWindow else { return }
+            onWindow = nil
+            call()
         }
 
         override func setFrameSize(_ newSize: NSSize) {
@@ -203,7 +221,7 @@
         }
 
         private func applyScale() {
-            guard pluginSize.width > 0, pluginSize.height > 0, bounds.size != pluginSize else { return }
+            guard scales, pluginSize.width > 0, pluginSize.height > 0, bounds.size != pluginSize else { return }
             setBoundsSize(pluginSize)
         }
     }
@@ -230,6 +248,7 @@
         let pluginSize: CGSize
         let onSize: (CGSize) -> Void
         let onError: (String) -> Void
+        let onUnscaled: () -> Void
 
         final class Coordinator {
             var timer: Timer?
@@ -243,13 +262,23 @@
         func makeNSView(context: Context) -> ScaledPluginView {
             let view = ScaledPluginView()
             view.pluginSize = pluginSize
-            let (node, onSize, onError) = (self.node, self.onSize, onError)
-            // Never inside the SwiftUI update that makes the view.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    switch node.openGUI(in: view) {
-                    case let .success(size): onSize(size)
-                    case let .failure(error): onError(error.message)
+            let (node, onSize, onError, onUnscaled) = (self.node, self.onSize, onError, onUnscaled)
+            // Once it is in a window (OpenGL plugins take the screen's scale then), never inside
+            // the SwiftUI update that makes the view.
+            view.onWindow = { [weak view] in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let view else { return }
+                        switch node.openGUI(in: view) {
+                        case let .success(size):
+                            OpenGLView.fixSurfaces(in: view)
+                            if OpenGLView.contains(in: view) {
+                                view.scales = false
+                                onUnscaled()
+                            }
+                            onSize(size)
+                        case let .failure(error): onError(error.message)
+                        }
                     }
                 }
             }

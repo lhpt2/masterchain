@@ -156,19 +156,10 @@
             case .failure:
                 break
             }
-            fixOpenGLSurfaces(in: host)
+            OpenGLView.fixSurfaces(in: host)
             CLAPGUIDiagnostics.write(host: host, window: window, plugin: node.name)
         }
 
-        /// OpenGL plugin views (DPF's) on Retina screens: the surface at the screen's resolution,
-        /// as their drawing (at the screen's scale) expects; else they draw twice as large.
-        private func fixOpenGLSurfaces(in view: NSView) {
-            for sub in view.subviews {
-                // NSOpenGLView by name: its API is deprecated, the plugins still use it.
-                if let best = OpenGLView.bestResolution(sub), !best {
-                    sub.setValue(true, forKey: OpenGLView.bestResolutionKey)
-                    sub.perform(NSSelectorFromString("reshape"))
-                }
                 sub.layer?.contentsScale = window.backingScaleFactor
                 sub.needsDisplay = true
                 fixOpenGLSurfaces(in: sub)
@@ -310,6 +301,28 @@
     enum OpenGLView {
         static let bestResolutionKey = "wantsBestResolutionOpenGLSurface"
         private static let viewClass: AnyClass? = NSClassFromString("NSOpenGLView")
+
+        /// OpenGL plugin views (DPF's) on Retina screens: the surface at the screen's resolution,
+        /// as their drawing (at the screen's scale) expects; else they draw twice as large.
+        @MainActor
+        static func fixSurfaces(in view: NSView) {
+            for sub in view.subviews {
+                if let best = bestResolution(sub), !best {
+                    sub.setValue(true, forKey: bestResolutionKey)
+                    sub.perform(NSSelectorFromString("reshape"))
+                }
+                if let scale = view.window?.backingScaleFactor {
+                    sub.layer?.contentsScale = scale
+                }
+                sub.needsDisplay = true
+                fixSurfaces(in: sub)
+            }
+        }
+
+        /// Whether a view has an OpenGL view inside (such plugins can't be scaled by AppKit).
+        static func contains(in view: NSView) -> Bool {
+            view.subviews.contains { bestResolution($0) != nil || contains(in: $0) }
+        }
 
         /// Whether its surface is at the screen's resolution; nil if it isn't an OpenGL view.
         static func bestResolution(_ view: NSView) -> Bool? {

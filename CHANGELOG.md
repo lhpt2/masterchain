@@ -11,6 +11,11 @@ version uses too.
 
 ## Unreleased
 
+- Volume keys: only those of keyboards and mice are taken over, not a speaker's or headphones'
+  volume buttons (macOS passes them on as the same keys); those set the device's own level,
+  which the faders on it follow. The keys' events are logged to
+  ~/Library/Logs/MasterChain/volume-keys.log (for now).
+
 - Interfaces' own volume: turned on the hardware (or with the system's volume), the faders of
   the outputs on it follow (level and mute).
 

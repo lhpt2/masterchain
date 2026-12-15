@@ -81,6 +81,28 @@ final class MediaKeyTap {
         source = nil
     }
 
+    /// Whether a volume key came from a keyboard or mouse (the HID system, no process behind it)
+    /// rather than from a process passing a device's buttons on (Bluetooth audio).
+    static func isFromInputDevice(pid: Int64, state: Int64) -> Bool {
+        pid == 0 && state == Int64(CGEventSourceStateID.hidSystemState.rawValue)
+    }
+
+    /// What the volume keys' events were (~/Library/Logs/MasterChain/volume-keys.log), to tell
+    /// a keyboard's from a speaker's.
+    static func log(_ line: String) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MasterChain", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("volume-keys.log")
+        let text = "\(Date()) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
+    }
+
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS disables taps that are too slow or when the user interacts with secure input.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -108,6 +130,18 @@ final class MediaKeyTap {
         case Self.keySoundDown: key = .down
         case Self.keyMute: key = .mute
         default: return Unmanaged.passUnretained(event)
+        }
+
+        // Only keys of keyboards (and mice): not the volume buttons of a speaker or headphones,
+        // which macOS passes on as the same keys – those set the speaker's own level, which
+        // the faders on it follow (see `watchHardwareVolumes`).
+        let sourcePID = event.getIntegerValueField(.eventSourceUnixProcessID)
+        let sourceState = event.getIntegerValueField(.eventSourceStateID)
+        if isDown {
+            Self.log("key \(key) pid=\(sourcePID) state=\(sourceState) keyboardType=\(event.getIntegerValueField(.keyboardEventKeyboardType))")
+        }
+        guard Self.isFromInputDevice(pid: sourcePID, state: sourceState) else {
+            return Unmanaged.passUnretained(event)
         }
 
         let fine = nsEvent.modifierFlags.contains([.option, .shift])

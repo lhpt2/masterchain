@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- More chain folders (Settings → Chains & presets): chains (.RfxChain) in folders added there are listed too, besides MasterChain's and REAPER's.
+- Chains menu: “Load from file…” and “Append from file…” load a chain file from anywhere on the disk.
+
 - Chain files keep all of a JSFX's sliders (up to 256, as the engine runs them), not only the first 64: written and read as REAPER does it (sliders 1–64, the preset name, then 65–256).
 
 - Saved chains keep JSFX plugins' own data (`@serialize`, where plugins like ReEQ keep their settings): it was left out of chain files (and of scenes' chains), so such plugins came back at their defaults. Kept in MasterChain's block of the `.RfxChain` (REAPER itself still gets the slider values).

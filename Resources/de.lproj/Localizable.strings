@@ -944,3 +944,13 @@
 "Show sources" = "Quellen zeigen";
 "Hide sources" = "Quellen ausblenden";
 "Its CLAP effects are Linux builds: install their Mac builds here." = "Ihre CLAP-Effekte sind Linux-Builds: Installiere hier ihre Mac-Builds.";
+
+/* Chain folders, chains from a file */
+"Add a chains folder" = "Ketten-Ordner hinzufügen";
+"Add a chains folder…" = "Ketten-Ordner hinzufügen…";
+"More chain folders" = "Weitere Ketten-Ordner";
+"Chains (.RfxChain) in these folders are listed too, besides MasterChain's and REAPER's FX chains folders. New chains are saved where set above." = "Ketten (.RfxChain) in diesen Ordnern werden ebenfalls aufgeführt, zusätzlich zu den FX-Chain-Ordnern von MasterChain und REAPER. Neue Ketten werden wie oben eingestellt gespeichert.";
+"Load from file…" = "Aus Datei laden…";
+"Append from file…" = "Aus Datei anhängen…";
+"Load a chain from a file" = "Kette aus Datei laden";
+"Append a chain from a file" = "Kette aus Datei anhängen";

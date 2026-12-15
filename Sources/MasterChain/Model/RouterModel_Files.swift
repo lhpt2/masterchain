@@ -32,9 +32,33 @@ extension RouterModel {
         effectState.chainsInReaper ? reaperChainsFolder ?? ownChainsFolder : ownChainsFolder
     }
 
-    /// The saved chains: where they are saved, and the other folder read too.
+    /// The saved chains: where they are saved, and the other folders read too (MasterChain's,
+    /// REAPER's, the ones added in Settings).
     var chainLibrary: ChainLibrary {
-        ChainLibrary(folder: chainsFolder, otherFolders: [ownChainsFolder, reaperChainsFolder].compactMap(\.self))
+        let added = effectState.chainFolders.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        return ChainLibrary(folder: chainsFolder, otherFolders: [ownChainsFolder, reaperChainsFolder].compactMap(\.self) + added)
+    }
+
+    /// Lets the user add folders chains are read from.
+    func addChainFolder() {
+        let new = Dialogs.chooseFolders(title: String(localized: "Add a chains folder")).map(\.path).filter { !effectState.chainFolders.contains($0) }
+        if !new.isEmpty {
+            effectState.chainFolders += new
+            viewState.fileRevision += 1
+        }
+    }
+
+    func removeChainFolder(_ folder: String) {
+        effectState.chainFolders.removeAll { $0 == folder }
+        viewState.fileRevision += 1
+    }
+
+    /// Asks for a chain file anywhere on the disk and loads it into a pair (replacing its chain
+    /// or appending to it).
+    func loadChainFromFile(into pair: Int, append: Bool) {
+        guard let url = Dialogs.openFile(title: append ? String(localized: "Append a chain from a file") : String(localized: "Load a chain from a file"),
+                                         types: [Reaper.chainExtension], folder: chainsFolder) else { return }
+        loadChain(url, into: pair, append: append)
     }
 
     /// Saved chains (REAPER FX chains) in both folders, alphabetically; a name once (the folder

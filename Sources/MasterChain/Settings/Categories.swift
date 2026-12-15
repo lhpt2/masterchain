@@ -191,6 +191,16 @@ struct ChainSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        Section {
+            FolderRows(folders: model.effectState.chainFolders) { model.removeChainFolder($0) }
+            Button("Add a chains folder…") { model.addChainFolder() }
+        } header: {
+            Text("More chain folders")
+        } footer: {
+            Text("Chains (.RfxChain) in these folders are listed too, besides MasterChain's and REAPER's FX chains folders. New chains are saved where set above.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         Section("Folders") {
             Button("Show chains folder") { model.revealChainsFolder() }
             Button("Show presets folder") { model.revealPresetsFolder() }

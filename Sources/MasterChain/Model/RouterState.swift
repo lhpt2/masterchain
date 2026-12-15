@@ -175,6 +175,12 @@ final class EffectState {
         didSet { Stored.defaults.set(chainsInReaper, forKey: Keys.chainsInReaper) }
     }
 
+    /// More folders saved chains (REAPER FX chains) are read from, besides MasterChain's and
+    /// REAPER's (Settings → Chains & presets).
+    var chainFolders: [String] = Stored.strings(Keys.chainFolders) {
+        didSet { Stored.defaults.set(chainFolders, forKey: Keys.chainFolders) }
+    }
+
     /// Your presets saved in REAPER's presets folder (both folders are always read).
     var presetsInReaper: Bool = Stored.bool(Keys.presetsInReaper, true) {
         didSet { Stored.defaults.set(presetsInReaper, forKey: Keys.presetsInReaper) }
@@ -551,6 +557,7 @@ extension EffectState {
         .at(Keys.restoreWindowsWithChains, "chains.restore_windows"),
         .at(Keys.rackWindowsWithChains, "chains.save_single_view"),
         .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
+        .at(Keys.chainFolders, "chains.extra_folders"),
         .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
         .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
         .at(Keys.effects, "chains.output_chains", in: .current),

@@ -600,6 +600,8 @@ struct ChainsMenu: View {
         return Menu {
             Button("Save chain…") { model.saveChain(of: pair) }
                 .disabled(model.chain(for: pair).isEmpty)
+            Button("Load from file…") { model.loadChainFromFile(into: pair, append: false) }
+            Button("Append from file…") { model.loadChainFromFile(into: pair, append: true) }
             Divider()
             if saved.isEmpty {
                 Text("No saved chains")

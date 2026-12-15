@@ -165,6 +165,80 @@ public enum Reaper {
         return rustString(mc_rpl_write_presets(name, String(decoding: json, as: UTF8.self))) ?? ""
     }
 
+    // MARK: Audio Unit and CLAP presets (REAPER's presets/au-….ini, clap-….ini, .rpl)
+
+    /// Which plugins' presets: their REAPER preset files differ.
+    public enum PluginKind: String, Sendable {
+        case audioUnit = "au"
+        case clap
+    }
+
+    /// A preset of an Audio Unit (its property list) or a CLAP effect (its state).
+    public struct StatePreset: Equatable, Sendable {
+        public var name: String
+        public var state: Data
+
+        public init(name: String, state: Data) {
+            self.name = name
+            self.state = state
+        }
+    }
+
+    private struct StateValues: Codable {
+        var name: String
+        var state: String
+
+        init(_ preset: StatePreset) {
+            name = preset.name
+            state = preset.state.base64EncodedString()
+        }
+
+        var preset: StatePreset {
+            StatePreset(name: name, state: Data(base64Encoded: state) ?? Data())
+        }
+    }
+
+    private static func json(_ presets: [StatePreset]) -> String {
+        let data = (try? JSONEncoder().encode(presets.map { StateValues($0) })) ?? Data("[]".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The presets in a plugin's REAPER preset file.
+    public static func statePresets(_ kind: PluginKind, fromINI text: String) -> [StatePreset] {
+        guard let json = rustString(mc_plugin_presets_read(kind.rawValue, text)),
+              let values = try? JSONDecoder().decode([StateValues].self, from: Data(json.utf8)) else { return [] }
+        return values.map { $0.preset }
+    }
+
+    /// A plugin's REAPER preset file text for presets.
+    public static func ini(_ kind: PluginKind, for presets: [StatePreset]) -> String {
+        rustString(mc_plugin_presets_write(kind.rawValue, json(presets))) ?? ""
+    }
+
+    /// An Audio Unit's preset file name (`au-lkjb_Luftikus.ini`) from its manufacturer code and name.
+    public static func presetFileName(audioUnitManufacturer manufacturer: String, name: String) -> String {
+        rustString(mc_plugin_presets_file_name(PluginKind.audioUnit.rawValue, manufacturer, name)) ?? "au-preset.ini"
+    }
+
+    /// A CLAP effect's preset file name (`clap-michaelwillis_dragonfly_plate.ini`) from its ID.
+    public static func presetFileName(clapID id: String) -> String {
+        rustString(mc_plugin_presets_file_name(PluginKind.clap.rawValue, id, "")) ?? "clap-preset.ini"
+    }
+
+    /// A plugin's preset library (`.rpl`): its name and presets; nil if the text isn't one.
+    public static func statePresets(_ kind: PluginKind, fromLibrary text: String) -> (name: String, presets: [StatePreset])? {
+        struct Library: Decodable { var name: String; var presets: [StateValues] }
+        guard let json = rustString(mc_plugin_rpl_read(kind.rawValue, text)),
+              let library = try? JSONDecoder().decode(Library.self, from: Data(json.utf8)) else { return nil }
+        return (library.name, library.presets.map { $0.preset })
+    }
+
+    /// A plugin's preset library file text, named `name` ("AU: Luftikus (lkjb)",
+    /// "CLAP: Dragonfly Plate Reverb (Michael Willis)").
+    public static func library(_ kind: PluginKind, named name: String, presets: [StatePreset]) -> String {
+        rustString(mc_plugin_rpl_write(kind.rawValue, name, json(presets))) ?? ""
+    }
+
     /// The name of a JSFX's preset file (`loser/3BandEQ` → `js-loser_3BandEQ.ini`), for its
     /// path under REAPER's Effects folder or a full path.
     public static func presetFileName(forJSFX path: String) -> String {

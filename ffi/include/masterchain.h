@@ -413,6 +413,16 @@ char *mc_control_default_config(void);
 char *mc_rpl_read_presets(const char *text);
 char *mc_rpl_write_presets(const char *name, const char *presets);
 
+/* Presets of Audio Units (kind "au") and CLAP effects ("clap") in REAPER's formats: its
+ * presets/<kind>-….ini files and preset libraries (.rpl). Presets cross as JSON
+ * [{"name", "state": base64}]; a library as {"name", "presets": [...]}. The file name takes the
+ * manufacturer code and name (au) or the plugin ID (clap). */
+char *mc_plugin_presets_read(const char *kind, const char *text);
+char *mc_plugin_presets_write(const char *kind, const char *presets);
+char *mc_plugin_presets_file_name(const char *kind, const char *a, const char *b);
+char *mc_plugin_rpl_read(const char *kind, const char *text);
+char *mc_plugin_rpl_write(const char *kind, const char *name, const char *presets);
+
 /* Frees a string this library returned. */
 void mc_string_free(char *text);
 

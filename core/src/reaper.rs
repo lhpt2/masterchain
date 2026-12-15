@@ -187,7 +187,7 @@ fn guid() -> String {
     format!("{{{}}}", Uuid::new_v4().to_string().to_uppercase())
 }
 
-fn base64_lines(data: &[u8]) -> Vec<String> {
+pub(crate) fn base64_lines(data: &[u8]) -> Vec<String> {
     let text = base64::engine::general_purpose::STANDARD.encode(data);
     text.as_bytes().chunks(128).map(|c| String::from_utf8_lossy(c).into_owned()).collect()
 }
@@ -209,7 +209,7 @@ pub fn jsfx_reaper_path(path: &str) -> String {
 
 /// REAPER's header of an Audio Unit's data: 2 inputs, 2 outputs, each pin on its own channel;
 /// then the length of the property list.
-fn au_data(state: &[u8]) -> Vec<u8> {
+pub(crate) fn au_data(state: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut int = |v: u32| out.extend_from_slice(&v.to_le_bytes());
     for v in [1001, 0, 2, 1, 0, 2, 0, 2, 1, 0, 2, 0, state.len() as u32] {
@@ -223,7 +223,7 @@ fn au_data(state: &[u8]) -> Vec<u8> {
 /// The state in REAPER's data of an Audio Unit: after its header (1001, 0, the inputs' and the
 /// outputs' pin masks, each a count and 8 bytes per pin), the length and the state itself; data
 /// of another layout: the property list in it.
-fn au_state(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn au_state(data: &[u8]) -> Option<Vec<u8>> {
     let int = |o: usize| data.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
     if int(0) == Some(1001) {
         let outputs = 12 + int(8)? * 8;
@@ -1162,6 +1162,21 @@ mod tests {
         let back = rfx_to_chain(&chain_to_rfx(&c), "x").0;
         let Effect::Jsfx { sliders: read, .. } = &back.slots[1].effect else { panic!() };
         assert_eq!(read, &sliders);
+    }
+
+    #[test]
+    fn reads_a_chain_reaper_saved() {
+        // REAPER 7 (macOS): a JSFX, the Audio Unit Luftikus, the CLAP Dragonfly Plate
+        let (chain, skipped) = rfx_to_chain(include_str!("../testdata/test_masterchain.RfxChain"), "test");
+        assert_eq!((chain.slots.len(), skipped), (3, 0));
+        let Effect::Jsfx { path, sliders } = &chain.slots[0].effect else { panic!() };
+        assert!(path.ends_with("Dis-Treasure (Tukan)"), "{path}");
+        assert_eq!((sliders[&3], sliders[&4], sliders[&7]), (8.0, 7.6, 253.0));
+        let Effect::AudioUnit { state: Some(state), .. } = &chain.slots[1].effect else { panic!() };
+        let preset = crate::reaper_presets::read_states(crate::reaper_presets::StateKind::AudioUnit, include_str!("../testdata/au-lkjb_Luftikus.ini"));
+        assert_eq!(state, &preset[0].state);
+        let Effect::Clap { state: Some(state), .. } = &chain.slots[2].effect else { panic!() };
+        assert!(state.starts_with(b"__dpf_state_begin__"));
     }
 
     #[test]

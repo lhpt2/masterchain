@@ -7,6 +7,7 @@
 
 use crate::{guarded, returned};
 use masterchain_core::rpl::{self, Bank, Preset};
+use masterchain_core::reaper_presets::{au_file_name, clap_file_name, read_states, write_states, StateKind, StatePreset};
 use std::ffi::{c_char, CStr};
 
 fn one_line(text: &str) -> String {
@@ -106,6 +107,88 @@ pub unsafe extern "C" fn mc_rpl_write_presets(name: *const c_char, presets: *con
             return std::ptr::null_mut();
         };
         returned(rpl::serialize_js(&CStr::from_ptr(name).to_string_lossy(), &list))
+    })
+}
+
+fn kind_of(kind: *const c_char) -> Option<StateKind> {
+    if kind.is_null() {
+        return None;
+    }
+    StateKind::from_name(&unsafe { CStr::from_ptr(kind) }.to_string_lossy())
+}
+
+fn text(ptr: *const c_char) -> Option<String> {
+    (!ptr.is_null()).then(|| unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned())
+}
+
+/// The presets of an Audio Unit's (`kind` "au") or a CLAP effect's ("clap") REAPER preset file
+/// as JSON `[{"name", "state": base64}]`.
+///
+/// # Safety
+/// `kind`, `text`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_plugin_presets_read(kind: *const c_char, text: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let (Some(kind), Some(text)) = (kind_of(kind), self::text(text)) else { return std::ptr::null_mut() };
+        masterchain_core::json::to_string(&read_states(kind, &text)).map_or(std::ptr::null_mut(), returned)
+    })
+}
+
+/// A REAPER preset file's text for such presets (JSON as `mc_plugin_presets_read` gives).
+///
+/// # Safety
+/// `kind`, `presets`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_plugin_presets_write(kind: *const c_char, presets: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let (Some(kind), Some(json)) = (kind_of(kind), text(presets)) else { return std::ptr::null_mut() };
+        let Ok(list) = masterchain_core::json::from_str::<Vec<StatePreset>>(&json) else { return std::ptr::null_mut() };
+        returned(write_states(kind, &list))
+    })
+}
+
+/// The name of a plugin's REAPER preset file: "au" with manufacturer code and name
+/// (`au-lkjb_Luftikus.ini`), "clap" with the plugin ID (`b` unused).
+///
+/// # Safety
+/// `kind`, `a`, `b`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_plugin_presets_file_name(kind: *const c_char, a: *const c_char, b: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let a = text(a).unwrap_or_default();
+        match kind_of(kind) {
+            Some(StateKind::AudioUnit) => returned(au_file_name(&a, &text(b).unwrap_or_default())),
+            Some(StateKind::Clap) => returned(clap_file_name(&a)),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// A preset library (`.rpl`) of an Audio Unit or a CLAP effect as JSON
+/// `{"name", "presets": [{"name", "state"}]}`; null if the text isn't one.
+///
+/// # Safety
+/// `kind`, `text`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_plugin_rpl_read(kind: *const c_char, text: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let (Some(kind), Some(text)) = (kind_of(kind), self::text(text)) else { return std::ptr::null_mut() };
+        let Some((name, presets)) = rpl::parse_states(kind, &text) else { return std::ptr::null_mut() };
+        let (Ok(name), Ok(list)) = (masterchain_core::json::to_string(&name), masterchain_core::json::to_string(&presets)) else { return std::ptr::null_mut() };
+        returned(format!("{{\"name\": {name}, \"presets\": {list}}}"))
+    })
+}
+
+/// A preset library's file text, named `name` (REAPER: "AU: Luftikus (lkjb)").
+///
+/// # Safety
+/// `kind`, `name`, `presets`: NUL-terminated strings (or null).
+#[no_mangle]
+pub unsafe extern "C" fn mc_plugin_rpl_write(kind: *const c_char, name: *const c_char, presets: *const c_char) -> *mut c_char {
+    guarded(std::ptr::null_mut(), || {
+        let (Some(kind), Some(name), Some(json)) = (kind_of(kind), text(name), text(presets)) else { return std::ptr::null_mut() };
+        let Ok(list) = masterchain_core::json::from_str::<Vec<StatePreset>>(&json) else { return std::ptr::null_mut() };
+        returned(rpl::serialize_states(kind, &name, &list))
     })
 }
 

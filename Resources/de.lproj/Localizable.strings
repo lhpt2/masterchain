@@ -962,3 +962,4 @@
 "Export preset" = "Preset exportieren";
 "Saves the current settings of “%@” as a preset file." = "Speichert die aktuellen Einstellungen von „%@“ als Preset-Datei.";
 "This preset belongs to another plugin." = "Dieses Preset gehört zu einem anderen Plugin.";
+"Saves your presets of “%@” as a REAPER preset library." = "Speichert deine Presets von „%@“ als REAPER-Preset-Bibliothek.";

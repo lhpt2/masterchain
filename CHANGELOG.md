@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Audio Unit and CLAP presets in REAPER's own formats: saved to REAPER's preset files
+  (`presets/au-<maker>_<name>.ini`, `presets/clap-<id>.ini`) so REAPER and MasterChain share
+  them; import `.aupreset`, `.clappreset` (REAPER's raw plugin state) and REAPER preset libraries
+  (`.rpl`); export a preset as `.aupreset`/`.clappreset` or all as a `.rpl`. Earlier `.aupreset`
+  and MasterChain `.clappreset` files are still listed. Tested against files REAPER wrote,
+  including a REAPER `.RfxChain` with JSFX, AU and CLAP states.
+
 - Audio Unit and CLAP presets: “Import preset…” and “Export preset…” in their Presets menus. Export writes the current settings as one file anywhere (`.aupreset`; `.clappreset` with the plugin's state inside); import takes such a file from anywhere into your presets of the plugin and applies it (a preset of another plugin is refused).
 
 - More chain folders (Settings → Chains & presets): chains (.RfxChain) in folders added there are listed too, besides MasterChain's and REAPER's.

@@ -361,8 +361,9 @@ extension RouterModel {
         func audioUnitPresets(_ slotID: UUID) -> (factory: [AUAudioUnitPreset], user: [URL]) {
             _ = viewState.fileRevision
             guard let node = effectState.effectNodes[slotID] as? AUNode else { return ([], []) }
+            let shared = Set(reaperAudioUnitPresets(slotID).map(\.name))
             let files = (try? FileManager.default.contentsOfDirectory(at: auPresetFolder(node.component), includingPropertiesForKeys: nil)) ?? []
-            let user = files.filter { $0.pathExtension == "aupreset" }
+            let user = files.filter { $0.pathExtension == "aupreset" && !shared.contains($0.deletingPathExtension().lastPathComponent) }
                 .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
             return (node.unit.factoryPresets ?? [], user)
         }
@@ -381,9 +382,13 @@ extension RouterModel {
     #if AUDIO_UNITS
 
         func applyAudioUnitPreset(file url: URL, slot slotID: UUID) {
-            effectState.lastPresetNames[slotID] = url.deletingPathExtension().lastPathComponent
+            applyAudioUnitPreset(state: (try? Data(contentsOf: url)) ?? Data(), named: url.deletingPathExtension().lastPathComponent, slot: slotID)
+        }
+
+        /// Applies a preset's property list (an `.aupreset` file's, a REAPER preset's).
+        func applyAudioUnitPreset(state data: Data, named name: String, slot slotID: UUID) {
+            effectState.lastPresetNames[slotID] = name
             guard let node = effectState.effectNodes[slotID] as? AUNode,
-                  let data = try? Data(contentsOf: url),
                   let state = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
             else {
                 audioState.errorMessage = String(localized: "The preset could not be loaded.")
@@ -394,32 +399,84 @@ extension RouterModel {
             captureAudioUnitStates()
             captureJSFXStates()
         }
+
+        /// REAPER's preset file of a unit (`au-lkjb_Luftikus.ini`).
+        func auPresetFileName(_ component: AUComponent) -> String {
+            Reaper.presetFileName(audioUnitManufacturer: component.manufacturerName, name: component.name)
+        }
+
+        /// Your presets of the unit in REAPER's preset file (shared with REAPER).
+        func reaperAudioUnitPresets(_ slotID: UUID) -> [Reaper.StatePreset] {
+            _ = viewState.fileRevision
+            guard let node = effectState.effectNodes[slotID] as? AUNode else { return [] }
+            return PluginStatePresets.presets(.audioUnit, file: auPresetFileName(node.component))
+        }
+
+        /// The unit's settings as a preset's property list, named.
+        private func audioUnitPresetState(_ node: AUNode, named name: String) -> Data? {
+            guard var state = node.unit.fullState else { return nil }
+            state["name"] = name
+            return try? PropertyListSerialization.data(fromPropertyList: state, format: .xml, options: 0)
+        }
+
+        /// Whether a preset (its property list) is one of this unit's; tells you if not.
+        private func isPreset(_ data: Data, of node: AUNode) -> Bool {
+            guard (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any] else {
+                audioState.errorMessage = String(localized: "The preset could not be loaded.")
+                return false
+            }
+            if let codes = Reaper.componentCodes(inState: data),
+               codes.subtype != node.component.subtype || codes.manufacturer != node.component.manufacturer
+            {
+                audioState.errorMessage = String(localized: "This preset belongs to another plugin.")
+                return false
+            }
+            return true
+        }
+
+        /// Exports your presets of the unit as a REAPER preset library (`.rpl`).
+        func exportAudioUnitLibrary(slot slotID: UUID) {
+            guard let node = effectState.effectNodes[slotID] as? AUNode else { return }
+            let presets = reaperAudioUnitPresets(slotID)
+            guard !presets.isEmpty else { return }
+            guard let url = Dialogs.saveFile(title: String(localized: "Export preset library"),
+                                             message: String(localized: "Saves your presets of “\(node.component.name)” as a REAPER preset library."),
+                                             name: node.component.name.replacingOccurrences(of: "/", with: "-") + ".RPL", types: ["rpl", "RPL"]) else { return }
+            let text = Reaper.library(.audioUnit, named: "AU: \(node.component.name) (\(node.component.manufacturerName))", presets: presets)
+            do { try Data(text.utf8).write(to: url, options: .atomic) } catch { audioState.errorMessage = error.localizedDescription }
+        }
     #endif
     #if AUDIO_UNITS
 
-        /// Asks for a name and saves the unit's current settings as an `.aupreset` file.
+        /// Asks for a name and saves the unit's current settings as a preset in REAPER's preset
+        /// file of the unit (REAPER lists it too).
         func saveAudioUnitPreset(slot slotID: UUID) {
-            guard let node = effectState.effectNodes[slotID] as? AUNode, let state = node.unit.fullState, let name = Self.askForName(title: String(localized: "Save preset"),
-                                                                                                                                     message: String(localized: "Saves the current settings of “\(node.component.name)”."),
-                                                                                                                                     defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
-            effectState.lastPresetNames[slotID] = name
-            let folder = auPresetFolder(node.component)
-            let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-") + ".aupreset")
-            if FileManager.default.fileExists(atPath: url.path),
+            guard let node = effectState.effectNodes[slotID] as? AUNode, node.unit.fullState != nil,
+                  let name = Self.askForName(title: String(localized: "Save preset"),
+                                             message: String(localized: "Saves the current settings of “\(node.component.name)”."),
+                                             defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
+            if reaperAudioUnitPresets(slotID).contains(where: { $0.name == name }),
                !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
             {
                 return
             }
-            var preset = state
-            preset["name"] = name
+            effectState.lastPresetNames[slotID] = name
+            guard let state = audioUnitPresetState(node, named: name) else { return }
             do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let data = try PropertyListSerialization.data(fromPropertyList: preset, format: .xml, options: 0)
-                try data.write(to: url, options: .atomic)
+                try PluginStatePresets.save(.audioUnit, [Reaper.StatePreset(name: name, state: state)], file: auPresetFileName(node.component))
                 viewState.fileRevision += 1 // menus list the presets
             } catch {
                 audioState.errorMessage = error.localizedDescription
             }
+        }
+
+        func deleteAudioUnitPreset(named name: String, slot slotID: UUID) {
+            guard let node = effectState.effectNodes[slotID] as? AUNode,
+                  Self.confirm(String(localized: "Delete the preset “\(name)”?")) else { return }
+            do { try PluginStatePresets.delete(.audioUnit, named: name, file: auPresetFileName(node.component)) } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
+            viewState.fileRevision += 1
         }
     #endif
     #if AUDIO_UNITS
@@ -441,42 +498,40 @@ extension RouterModel {
             }
         }
 
-        /// Takes an `.aupreset` file from anywhere: into your presets of the unit, and applied.
-        /// A preset of another unit is refused.
+        /// Takes an `.aupreset` file or a REAPER preset library (`.rpl`) from anywhere: into your
+        /// presets of the unit (REAPER's preset file); a single preset is applied too. Presets of
+        /// another unit are refused.
         func importAudioUnitPreset(slot slotID: UUID) {
             guard let node = effectState.effectNodes[slotID] as? AUNode,
-                  let url = Dialogs.openFile(title: String(localized: "Import preset"), types: ["aupreset"]) else { return }
-            guard let data = try? Data(contentsOf: url),
-                  (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any]
-            else {
-                audioState.errorMessage = String(localized: "The preset could not be loaded.")
-                return
-            }
-            if let codes = Reaper.componentCodes(inState: data),
-               codes.subtype != node.component.subtype || codes.manufacturer != node.component.manufacturer
-            {
-                audioState.errorMessage = String(localized: "This preset belongs to another plugin.")
-                return
-            }
-            let folder = auPresetFolder(node.component)
-            var target = folder.appendingPathComponent(url.lastPathComponent)
-            if target.standardizedFileURL != url.standardizedFileURL {
-                if FileManager.default.fileExists(atPath: target.path),
-                   !Self.confirm(String(localized: "A preset named “\(target.deletingPathExtension().lastPathComponent)” already exists. Replace it?"))
-                {
-                    target = url // only applied
-                } else {
-                    do {
-                        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                        try data.write(to: target, options: .atomic)
-                        viewState.fileRevision += 1
-                    } catch {
-                        audioState.errorMessage = error.localizedDescription
-                        target = url
-                    }
+                  let url = Dialogs.openFile(title: String(localized: "Import preset"), types: ["aupreset", "rpl", "RPL"]),
+                  let data = try? Data(contentsOf: url) else { return }
+            var presets: [Reaper.StatePreset]
+            if url.pathExtension.lowercased() == "rpl" {
+                guard let library = Reaper.statePresets(.audioUnit, fromLibrary: String(decoding: data, as: UTF8.self)), !library.presets.isEmpty else {
+                    audioState.errorMessage = String(localized: "The preset could not be loaded.")
+                    return
                 }
+                presets = library.presets
+            } else {
+                presets = [Reaper.StatePreset(name: url.deletingPathExtension().lastPathComponent, state: data)]
             }
-            applyAudioUnitPreset(file: target, slot: slotID)
+            guard presets.allSatisfy({ isPreset($0.state, of: node) }) else { return }
+            let existing = Set(reaperAudioUnitPresets(slotID).map(\.name))
+            let clashing = presets.filter { existing.contains($0.name) }
+            if !clashing.isEmpty,
+               !Self.confirm(String(localized: "A preset named “\(clashing[0].name)” already exists. Replace it?"))
+            {
+                presets.removeAll { existing.contains($0.name) }
+            }
+            do {
+                try PluginStatePresets.save(.audioUnit, presets, file: auPresetFileName(node.component))
+                viewState.fileRevision += 1
+            } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
+            if url.pathExtension.lowercased() != "rpl" {
+                applyAudioUnitPreset(state: data, named: url.deletingPathExtension().lastPathComponent, slot: slotID)
+            }
         }
 
         func deleteAudioUnitPreset(file url: URL) {

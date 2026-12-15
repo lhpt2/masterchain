@@ -9,7 +9,7 @@
 //! >
 //! ```
 
-use crate::reaper_presets::{js_blob, js_preset, JsPreset};
+use crate::reaper_presets::{js_blob, js_preset, state_blob, state_of, JsPreset, StateKind, StatePreset};
 use base64::Engine;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -117,6 +117,53 @@ pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(padded).ok()
 }
 
+/// A preset library of an Audio Unit or a CLAP effect: its name and presets (those without a
+/// state left out); `None` if the text isn't one.
+pub fn parse_states(kind: StateKind, text: &str) -> Option<(String, Vec<StatePreset>)> {
+    let tokens = tokenize(text);
+    if tokens.first().map(String::as_str) != Some("<REAPER_PRESET_LIBRARY") || tokens.len() < 2 {
+        return None;
+    }
+    let mut presets = Vec::new();
+    let mut i = 2;
+    while i < tokens.len() {
+        let token = &tokens[i];
+        i += 1;
+        if token != "<PRESET" || i >= tokens.len() {
+            continue;
+        }
+        let name = tokens[i].clone();
+        i += 1;
+        let mut encoded = String::new();
+        while i < tokens.len() && tokens[i] != ">" {
+            encoded.push_str(&tokens[i]);
+            i += 1;
+        }
+        i += 1;
+        if let Some(state) = decode_base64(&encoded).and_then(|blob| state_of(kind, &blob)) {
+            presets.push(StatePreset { name, state });
+        }
+    }
+    Some((tokens[1].clone(), presets))
+}
+
+/// A preset library of an Audio Unit or a CLAP effect, as REAPER exports one (its name, e.g.
+/// `AU: Luftikus (lkjb)`).
+pub fn serialize_states(kind: StateKind, name: &str, presets: &[StatePreset]) -> String {
+    let mut text = format!("<REAPER_PRESET_LIBRARY {}\r\n", escape(name));
+    for preset in presets {
+        text += &format!("  <PRESET `{}`\r\n", preset.name.replace('`', "'"));
+        let encoded = base64::engine::general_purpose::STANDARD.encode(state_blob(kind, preset));
+        for chunk in encoded.as_bytes().chunks(128) {
+            text += "    ";
+            text += std::str::from_utf8(chunk).unwrap_or_default();
+            text += "\r\n";
+        }
+        text += "  >\r\n";
+    }
+    text + ">\r\n"
+}
+
 /// A file name for a name: characters no file name may have replaced; empty: `fallback`.
 pub fn file_name(name: &str, fallback: &str, extension: &str) -> String {
     let cleaned: String = name.trim().chars().map(|c| if "/:\\".contains(c) { '-' } else { c }).collect();
@@ -183,6 +230,32 @@ pub(crate) fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_unit_preset_library_as_reaper_exports_it() {
+        let text = include_str!("../testdata/luftikus_lib.RPL");
+        let (name, presets) = parse_states(StateKind::AudioUnit, text).unwrap();
+        assert_eq!(name, "AU: Luftikus (lkjb)");
+        assert_eq!(presets, crate::reaper_presets::read_states(StateKind::AudioUnit, include_str!("../testdata/au-lkjb_Luftikus.ini")));
+        assert_eq!(serialize_states(StateKind::AudioUnit, &name, &presets), text);
+    }
+
+    #[test]
+    fn clap_preset_library_as_reaper_exports_it() {
+        let text = include_str!("../testdata/dragonfly_lib.RPL");
+        let (name, presets) = parse_states(StateKind::Clap, text).unwrap();
+        assert_eq!(name, "CLAP: Dragonfly Plate Reverb (Michael Willis)");
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].name, "dragonfly_reaper");
+        assert_eq!(presets[0].state, include_bytes!("../testdata/dragonfly.CLAPPRESET"));
+    }
+
+    #[test]
+    fn clap_preset_library_round_trip() {
+        let presets = vec![StatePreset { name: "A b".into(), state: include_bytes!("../testdata/dragonfly.CLAPPRESET").to_vec() }];
+        let text = serialize_states(StateKind::Clap, "CLAP: Dragonfly Plate", &presets);
+        assert_eq!(parse_states(StateKind::Clap, &text), Some(("CLAP: Dragonfly Plate".into(), presets)));
+    }
     use crate::eq::EqProfile;
 
     fn preset(name: &str, sliders: &[(u32, f64)]) -> Preset {

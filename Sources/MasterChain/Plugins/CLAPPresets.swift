@@ -4,9 +4,10 @@
     import MasterChainCore
     import SwiftUI
 
-    /// Your presets of a CLAP effect. CLAP has no preset file format of its own (plugins may offer
-    /// theirs through preset discovery, which MasterChain doesn't read yet), so they are
-    /// MasterChain's: one CSON file per preset in
+    /// Your presets of a CLAP effect, as REAPER keeps them: in its preset file of the plugin
+    /// (`presets/clap-<id>.ini`, see `PluginStatePresets`; the plugin's state), and exported as
+    /// REAPER does – a `.clappreset` file holding the plugin's state as it is, or a preset
+    /// library (`.rpl`). Still read: MasterChain's earlier presets, one CSON file per preset in
     /// ~/Library/Application Support/MasterChain/presets/clap/<plugin ID>/<name>.clappreset, readable
     /// like the chains in the scenes – the values by name (`params`, counting over the state when it
     /// is applied), the plugin's own state in `plugin-states` next to them.
@@ -58,9 +59,12 @@
 
         /// A preset's values and state (nil if the file isn't one).
         static func load(_ url: URL) -> (params: [Int: Double], state: Data?)? {
-            guard let data = try? Data(contentsOf: url),
-                  let object = CSON.object(from: String(decoding: data, as: UTF8.self)),
-                  let decoded = ReadableChains.fromFile(object, base: url.deletingLastPathComponent()) as? [String: Any],
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard let object = CSON.object(from: String(decoding: data, as: UTF8.self)) as? [String: Any], object["clap"] != nil else {
+                // as REAPER exports them: the plugin's state as it is
+                return data.isEmpty ? nil : ([:], data)
+            }
+            guard let decoded = ReadableChains.fromFile(object, base: url.deletingLastPathComponent()) as? [String: Any],
                   let clap = decoded["clap"] as? [String: Any] else { return nil }
             var params: [Int: Double] = [:]
             for (key, value) in clap["params"] as? [String: Any] ?? [:] {
@@ -99,12 +103,16 @@
         var compact = false
 
         var body: some View {
-            let presets = model.clapPresets(slotID)
+            let shared = model.reaperCLAPPresets(slotID)
+            let presets = model.clapPresets(slotID).filter { url in !shared.contains { $0.name == url.deletingPathExtension().lastPathComponent } }
             return Menu {
-                if presets.isEmpty {
+                if presets.isEmpty, shared.isEmpty {
                     Text("No presets yet")
                 } else {
                     Section("Your presets") {
+                        ForEach(shared, id: \.name) { preset in
+                            Button(preset.name) { model.applyCLAPPreset(state: preset.state, named: preset.name, slot: slotID) }
+                        }
                         ForEach(presets, id: \.self) { url in
                             Button(url.deletingPathExtension().lastPathComponent) { model.applyCLAPPreset(file: url, slot: slotID) }
                         }
@@ -114,8 +122,13 @@
                 Button("Save preset…") { model.saveCLAPPreset(slot: slotID) }
                 Button("Import preset…") { model.importCLAPPreset(slot: slotID) }
                 Button("Export preset…") { model.exportCLAPPreset(slot: slotID) }
-                if !presets.isEmpty {
+                Button("Export preset library…") { model.exportCLAPLibrary(slot: slotID) }
+                    .disabled(shared.isEmpty)
+                if !presets.isEmpty || !shared.isEmpty {
                     Menu("Delete preset") {
+                        ForEach(shared, id: \.name) { preset in
+                            Button(preset.name) { model.deleteCLAPPreset(named: preset.name, slot: slotID) }
+                        }
                         ForEach(presets, id: \.self) { url in
                             Button(url.deletingPathExtension().lastPathComponent) { model.deleteCLAPPreset(file: url) }
                         }
@@ -137,98 +150,137 @@
     }
 
     extension RouterModel {
-        /// Your presets of the CLAP effect in a slot.
+        /// MasterChain's earlier preset files of the CLAP effect in a slot.
         func clapPresets(_ slotID: UUID) -> [URL] {
             _ = viewState.fileRevision
             guard let node = clapNode(slotID) else { return [] }
             return CLAPPresets.userPresets(forPlugin: node.pluginID)
         }
 
-        /// Applies a preset: its state loaded into the running effect, then its values (they count
-        /// over the state, as in the scenes); the slot keeps both.
+        /// Your presets of the effect in REAPER's preset file of the plugin (shared with REAPER).
+        func reaperCLAPPresets(_ slotID: UUID) -> [Reaper.StatePreset] {
+            _ = viewState.fileRevision
+            guard let node = clapNode(slotID) else { return [] }
+            return PluginStatePresets.presets(.clap, file: Reaper.presetFileName(clapID: node.pluginID))
+        }
+
+        /// Applies a preset file: its state loaded into the running effect, then its values (they
+        /// count over the state, as in the scenes); the slot keeps both.
         func applyCLAPPreset(file url: URL, slot slotID: UUID) {
-            effectState.lastPresetNames[slotID] = url.deletingPathExtension().lastPathComponent
-            guard let node = clapNode(slotID) else { return }
             guard let preset = CLAPPresets.load(url) else {
                 audioState.errorMessage = String(localized: "The preset could not be loaded.")
                 return
             }
-            if let state = preset.state, !node.loadState(state), preset.params.isEmpty {
+            applyCLAPPreset(state: preset.state, params: preset.params, named: url.deletingPathExtension().lastPathComponent, slot: slotID)
+        }
+
+        func applyCLAPPreset(state: Data?, params: [Int: Double] = [:], named name: String, slot slotID: UUID) {
+            effectState.lastPresetNames[slotID] = name
+            guard let node = clapNode(slotID) else { return }
+            if let state, !node.loadState(state), params.isEmpty {
                 audioState.errorMessage = String(localized: "“\(node.name)” didn't take the preset's state.")
                 return
             }
-            for (id, value) in preset.params {
+            for (id, value) in params {
                 node.set(UInt32(clamping: id), value)
             }
             captureAudioUnitStates() // the CLAP effects' values and states into their slots
         }
 
-        /// Asks for a name and saves the effect's current settings as a preset.
+        /// Asks for a name and saves the effect's current state as a preset in REAPER's preset
+        /// file of the plugin (REAPER lists it too).
         func saveCLAPPreset(slot slotID: UUID) {
-            guard let node = clapNode(slotID), let name = Self.askForName(title: String(localized: "Save preset"),
-                                                                          message: String(localized: "Saves the current settings of “\(node.name)”."),
-                                                                          defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
-            effectState.lastPresetNames[slotID] = name
-            let url = CLAPPresets.url(named: name, forPlugin: node.pluginID)
-            if FileManager.default.fileExists(atPath: url.path),
+            guard let node = clapNode(slotID), let state = node.stateData,
+                  let name = Self.askForName(title: String(localized: "Save preset"),
+                                             message: String(localized: "Saves the current settings of “\(node.name)”."),
+                                             defaultName: effectState.lastPresetNames[slotID] ?? "") else { return }
+            if reaperCLAPPresets(slotID).contains(where: { $0.name == name }),
                !Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
             {
                 return
             }
+            effectState.lastPresetNames[slotID] = name
             do {
-                try CLAPPresets.save(name: name, pluginID: node.pluginID, pluginName: node.name,
-                                     params: node.values, state: node.stateData, to: url)
+                try PluginStatePresets.save(.clap, [Reaper.StatePreset(name: name, state: state)], file: Reaper.presetFileName(clapID: node.pluginID))
                 viewState.fileRevision += 1 // menus list the presets
             } catch {
                 audioState.errorMessage = error.localizedDescription
             }
         }
 
-        /// Saves the effect's current settings as one preset file anywhere (its state inside).
+        /// Saves the effect's current state as a `.clappreset` file anywhere, as REAPER exports
+        /// them: the plugin's state as it is.
         func exportCLAPPreset(slot slotID: UUID) {
-            guard let node = clapNode(slotID) else { return }
+            guard let node = clapNode(slotID), let state = node.stateData else { return }
             let name = effectState.lastPresetNames[slotID] ?? node.name
             guard let url = Dialogs.saveFile(title: String(localized: "Export preset"),
                                              message: String(localized: "Saves the current settings of “\(node.name)” as a preset file."),
                                              name: name.replacingOccurrences(of: "/", with: "-") + "." + CLAPPresets.fileExtension,
-                                             types: [CLAPPresets.fileExtension]) else { return }
+                                             types: [CLAPPresets.fileExtension, "CLAPPRESET"]) else { return }
+            do { try state.write(to: url, options: .atomic) } catch { audioState.errorMessage = error.localizedDescription }
+        }
+
+        /// Exports your presets of the effect as a REAPER preset library (`.rpl`).
+        func exportCLAPLibrary(slot slotID: UUID) {
+            guard let node = clapNode(slotID) else { return }
+            let presets = reaperCLAPPresets(slotID)
+            guard !presets.isEmpty else { return }
+            guard let url = Dialogs.saveFile(title: String(localized: "Export preset library"),
+                                             message: String(localized: "Saves your presets of “\(node.name)” as a REAPER preset library."),
+                                             name: node.name.replacingOccurrences(of: "/", with: "-") + ".RPL", types: ["rpl", "RPL"]) else { return }
+            let vendor = availableCLAPEffects().first { $0.id == node.pluginID }?.vendor ?? ""
+            let title = vendor.isEmpty ? "CLAP: \(node.name)" : "CLAP: \(node.name) (\(vendor))"
+            let text = Reaper.library(.clap, named: title, presets: presets)
+            do { try Data(text.utf8).write(to: url, options: .atomic) } catch { audioState.errorMessage = error.localizedDescription }
+        }
+
+        /// Takes a `.clappreset` file (REAPER's: the plugin's state; or MasterChain's earlier
+        /// ones) or a REAPER preset library (`.rpl`) from anywhere: into your presets of the effect
+        /// (REAPER's preset file); a single preset is applied too. A MasterChain preset of another
+        /// plugin is refused (REAPER's files don't say which plugin they are for).
+        func importCLAPPreset(slot slotID: UUID) {
+            guard let node = clapNode(slotID),
+                  let url = Dialogs.openFile(title: String(localized: "Import preset"),
+                                             types: [CLAPPresets.fileExtension, "CLAPPRESET", "rpl", "RPL"]),
+                  let data = try? Data(contentsOf: url) else { return }
+            let single = url.pathExtension.lowercased() != "rpl"
+            var presets: [Reaper.StatePreset] = []
+            var params: [Int: Double] = [:]
+            if single {
+                if let id = CLAPPresets.pluginID(of: url), id != node.pluginID {
+                    audioState.errorMessage = String(localized: "This preset belongs to another plugin.")
+                    return
+                }
+                guard let preset = CLAPPresets.load(url), let state = preset.state else {
+                    audioState.errorMessage = String(localized: "The preset could not be loaded.")
+                    return
+                }
+                params = preset.params
+                presets = [Reaper.StatePreset(name: url.deletingPathExtension().lastPathComponent, state: state)]
+            } else {
+                guard let library = Reaper.statePresets(.clap, fromLibrary: String(decoding: data, as: UTF8.self)), !library.presets.isEmpty else {
+                    audioState.errorMessage = String(localized: "The preset could not be loaded.")
+                    return
+                }
+                presets = library.presets
+            }
+            let existing = Set(reaperCLAPPresets(slotID).map(\.name))
+            let clashing = presets.filter { existing.contains($0.name) }
+            var kept = presets
+            if !clashing.isEmpty,
+               !Self.confirm(String(localized: "A preset named “\(clashing[0].name)” already exists. Replace it?"))
+            {
+                kept.removeAll { existing.contains($0.name) }
+            }
             do {
-                try CLAPPresets.save(name: url.deletingPathExtension().lastPathComponent, pluginID: node.pluginID, pluginName: node.name,
-                                     params: node.values, state: node.stateData, to: url, selfContained: true)
+                try PluginStatePresets.save(.clap, kept, file: Reaper.presetFileName(clapID: node.pluginID))
+                viewState.fileRevision += 1
             } catch {
                 audioState.errorMessage = error.localizedDescription
             }
-        }
-
-        /// Takes a preset file from anywhere: into your presets of the effect, and applied. A
-        /// preset of another plugin is refused.
-        func importCLAPPreset(slot slotID: UUID) {
-            guard let node = clapNode(slotID),
-                  let url = Dialogs.openFile(title: String(localized: "Import preset"), types: [CLAPPresets.fileExtension]) else { return }
-            guard let preset = CLAPPresets.load(url) else {
-                audioState.errorMessage = String(localized: "The preset could not be loaded.")
-                return
+            if single, let preset = presets.first {
+                applyCLAPPreset(state: preset.state, params: params, named: preset.name, slot: slotID)
             }
-            if let id = CLAPPresets.pluginID(of: url), id != node.pluginID {
-                audioState.errorMessage = String(localized: "This preset belongs to another plugin.")
-                return
-            }
-            let name = url.deletingPathExtension().lastPathComponent
-            let target = CLAPPresets.url(named: name, forPlugin: node.pluginID)
-            if target.standardizedFileURL != url.standardizedFileURL,
-               !FileManager.default.fileExists(atPath: target.path)
-               || Self.confirm(String(localized: "A preset named “\(name)” already exists. Replace it?"))
-            {
-                do {
-                    try CLAPPresets.save(name: name, pluginID: node.pluginID, pluginName: node.name,
-                                         params: preset.params, state: preset.state, to: target)
-                    viewState.fileRevision += 1
-                } catch {
-                    audioState.errorMessage = error.localizedDescription
-                }
-            }
-            applyCLAPPreset(file: url, slot: slotID)
-            effectState.lastPresetNames[slotID] = name
         }
 
         func deleteCLAPPreset(file url: URL) {
@@ -237,9 +289,17 @@
             viewState.fileRevision += 1
         }
 
-        func revealCLAPPresets(slot slotID: UUID) {
-            guard let node = clapNode(slotID) else { return }
-            let folder = CLAPPresets.folder(forPlugin: node.pluginID)
+        func deleteCLAPPreset(named name: String, slot slotID: UUID) {
+            guard let node = clapNode(slotID), Self.confirm(String(localized: "Delete the preset “\(name)”?")) else { return }
+            do { try PluginStatePresets.delete(.clap, named: name, file: Reaper.presetFileName(clapID: node.pluginID)) } catch {
+                audioState.errorMessage = error.localizedDescription
+            }
+            viewState.fileRevision += 1
+        }
+
+        /// Opens the folder your presets are saved in (REAPER's preset files).
+        func revealCLAPPresets(slot _: UUID) {
+            let folder = JSFXPresets.folder
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(folder)
         }

@@ -108,6 +108,8 @@ struct EffectsSummaryView: View {
                     .foregroundStyle(.secondary)
 
                 Spacer()
+                allToggle(post: false)
+                allToggle(post: true)
                 outputsMenu
             }
         }
@@ -126,6 +128,30 @@ struct EffectsSummaryView: View {
                 MenuSinglePlugin(pair: pair)
             }
         }
+    }
+
+    /// Shows or hides all outputs' pre-fader (or post-fader) chains at once.
+    private func allToggle(post: Bool) -> some View {
+        let pairs = model.chainPairs
+        let allHidden = !pairs.isEmpty && pairs.allSatisfy { isHidden($0, post: post) }
+        return Button {
+            var set = hidden
+            for pair in pairs {
+                let token = Self.token(pair, post: post)
+                if allHidden { set.remove(token) } else { set.insert(token) }
+            }
+            hiddenPairs = set.sorted().joined(separator: ",")
+        } label: {
+            Text(post ? "Post" : "Pre")
+                .font(.caption)
+                .foregroundStyle(allHidden ? Color.secondary : Color.primary)
+                .strikethrough(allHidden)
+        }
+        .buttonStyle(.borderless)
+        .disabled(pairs.isEmpty)
+        .help(post
+            ? (allHidden ? Text("Show all post-fader chains") : Text("Hide all post-fader chains"))
+            : (allHidden ? Text("Show all pre-fader chains (the outputs' effects)") : Text("Hide all pre-fader chains (the outputs' effects)")))
     }
 
     /// Which outputs' effects the menu shows.

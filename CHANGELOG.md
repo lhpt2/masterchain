@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar effects: "Pre" and "Post" buttons show or hide all outputs' pre-fader or post-fader
+  chains at once.
+
 - CLAP interfaces in the effects window, rack and mixer: put in once their place is on screen;
   OpenGL plugins (e.g. Dragonfly) are shown at their own size (scrolling if wider), as AppKit
   can't scale them – put in again unscaled the first time, so they are right on first load.

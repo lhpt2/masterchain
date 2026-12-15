@@ -992,3 +992,6 @@
 "Which mixes the menu shows" = "Welche Mixe das Menü zeigt";
 "The outputs this mix plays on" = "Die Ausgänge, auf denen dieser Mix spielt";
 "Change this mix with the volume keys" = "Diesen Mix mit den Lautstärketasten ändern";
+"Chosen outputs and mixes" = "Gewählte Ausgänge und Mixe";
+"%lld chosen" = "%lld gewählt";
+"The outputs and mixes the speaker's buttons change" = "Die Ausgänge und Mixe, die die Lautsprechertasten ändern";

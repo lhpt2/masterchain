@@ -142,6 +142,7 @@ enum Keys {
     static let volumeKeysChangeIdleOutputs = "volumeKeysChangeIdleOutputs"
     static let deviceButtonsTarget = "deviceButtonsTarget"
     static let deviceButtonMixes = "deviceButtonMixes"
+    static let deviceButtonPairs = "deviceButtonPairs"
     static let menuMixes = "menuMixes"
     static let volumeKeyMixes = "volumeKeyMixes"
     static let volumes = "pairVolumesByDevice"

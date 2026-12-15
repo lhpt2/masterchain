@@ -109,12 +109,15 @@ extension RouterModel {
             let mixes = target == .keys ? mixIDs(audioState.volumeKeyMixes) : mixIDs(audioState.deviceButtonMixes)
             shiftMixes(mixes, levelDelta: delta, muted: muteChanged ? now.muted : nil)
             let others = target == .keys && volumeKeysEnabled
+            let chosen = target == .mixes ? Set(audioState.deviceButtonPairs) : []
             pairVolumes = pairVolumes.indices.map { pair in
                 var volume = pairVolumes[pair]
                 if own.contains(pair) {
                     volume.level = now.level
                     volume.muted = now.muted
-                } else if others, volume.followsVolumeKeys, audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair) {
+                } else if chosen.contains(pair)
+                    || (others && volume.followsVolumeKeys && (audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair)))
+                {
                     volume.level = min(max(volume.level + delta, 0), 1)
                     if muteChanged { volume.muted = now.muted }
                 }

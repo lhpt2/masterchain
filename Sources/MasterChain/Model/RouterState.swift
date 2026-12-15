@@ -97,6 +97,11 @@ final class AudioState {
         didSet { Stored.defaults.set(deviceButtonMixes, forKey: Keys.deviceButtonMixes) }
     }
 
+    /// The output pairs (0 = 1/2) a device's volume buttons change (`deviceButtonsTarget` == .mixes).
+    var deviceButtonPairs: [Int] = Stored.strings(Keys.deviceButtonPairs).compactMap { Int($0) } {
+        didSet { Stored.defaults.set(deviceButtonPairs.map(String.init), forKey: Keys.deviceButtonPairs) }
+    }
+
     /// The mixes shown with their faders under the outputs in the menu bar.
     var menuMixes: [String] = Stored.strings(Keys.menuMixes) {
         didSet { Stored.defaults.set(menuMixes, forKey: Keys.menuMixes) }
@@ -517,6 +522,7 @@ extension AudioState {
         .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
         .at(Keys.deviceButtonsTarget, "general.device_buttons_target"),
         .at(Keys.deviceButtonMixes, "general.device_button_mixes"),
+        .at(Keys.deviceButtonPairs, "general.device_button_outputs"),
         .at(Keys.menuMixes, "general.menu_mixes"),
         .at(Keys.volumeKeyMixes, "general.volume_key_mixes"),
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
@@ -684,7 +690,7 @@ enum DeviceButtonsTarget: String, CaseIterable, Identifiable {
     case own
     /// Also what the volume keys change (outputs and mixes following them).
     case keys
-    /// Also chosen mixes.
+    /// Also chosen outputs and mixes.
     case mixes
 
     var id: String { rawValue }

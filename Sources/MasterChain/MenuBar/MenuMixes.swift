@@ -11,15 +11,55 @@ struct DeviceButtonsPicker: View {
             Picker("Speaker buttons", selection: Bindable(model.audioState).deviceButtonsTarget) {
                 Text("Only that speaker").tag(DeviceButtonsTarget.own)
                 Text("Like the volume keys").tag(DeviceButtonsTarget.keys)
-                Text("Chosen mixes").tag(DeviceButtonsTarget.mixes)
+                Text("Chosen outputs and mixes").tag(DeviceButtonsTarget.mixes)
             }
             .controlSize(.small)
             .fixedSize()
             .help("What a speaker's or headphones' own volume buttons change besides the outputs on it (needs the interfaces' own volume: Settings → Audio)")
             if model.audioState.deviceButtonsTarget == .mixes {
-                MixChoiceMenu(title: Text("Mixes"), chosen: Bindable(model.audioState).deviceButtonMixes)
+                DeviceButtonsChoice()
             }
         }
+    }
+}
+
+/// The outputs and mixes a device's volume buttons change (besides the outputs on it).
+struct DeviceButtonsChoice: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        let state = model.audioState
+        let count = state.deviceButtonPairs.count + model.mixIDs(state.deviceButtonMixes).count
+        Menu {
+            Section("Outputs") {
+                ForEach(0 ..< model.pairCount, id: \.self) { pair in
+                    Toggle(model.outputPairTitle(pair), isOn: Binding(
+                        get: { state.deviceButtonPairs.contains(pair) },
+                        set: { on in
+                            state.deviceButtonPairs.removeAll { $0 == pair }
+                            if on { state.deviceButtonPairs.append(pair) }
+                        },
+                    ))
+                }
+            }
+            Section("Mixes") {
+                ForEach(model.inputMixes) { mix in
+                    Toggle(model.displayName(ofMix: mix.id), isOn: Binding(
+                        get: { state.deviceButtonMixes.contains(mix.id.uuidString) },
+                        set: { on in
+                            state.deviceButtonMixes.removeAll { $0 == mix.id.uuidString }
+                            if on { state.deviceButtonMixes.append(mix.id.uuidString) }
+                        },
+                    ))
+                }
+            }
+        } label: {
+            Text(count == 0 ? String(localized: "Choose…") : String(localized: "\(count) chosen"))
+        }
+        .menuStyle(.borderlessButton)
+        .controlSize(.small)
+        .fixedSize()
+        .help("The outputs and mixes the speaker's buttons change")
     }
 }
 

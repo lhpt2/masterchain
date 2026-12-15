@@ -19,7 +19,7 @@ use crate::rpl::{escape, number, tokenize};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const MAX_SLIDERS: u32 = 256;
+pub(crate) const MAX_SLIDERS: u32 = 256;
 
 /// A JSFX preset: its name, slider values and the plugin's own data (`@serialize`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Chain files keep all of a JSFX's sliders (up to 256, as the engine runs them), not only the first 64: written and read as REAPER does it (sliders 1–64, the preset name, then 65–256).
+
 - Saved chains keep JSFX plugins' own data (`@serialize`, where plugins like ReEQ keep their settings): it was left out of chain files (and of scenes' chains), so such plugins came back at their defaults. Kept in MasterChain's block of the `.RfxChain` (REAPER itself still gets the slider values).
 
 - Tools/set-version.sh VERSION [BUILD]: sets the version in config.mk, Cargo.toml, Cargo.lock, Info.plist (build one up) and turns "## Unreleased" in the CHANGELOG into the new version.

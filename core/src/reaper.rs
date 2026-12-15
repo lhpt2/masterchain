@@ -276,17 +276,34 @@ fn effect_chunk(effect: &Effect) -> Chunk {
     }
 }
 
-/// A JSFX's state line: its slider values (1 … 64), `-` for those not set.
+/// A JSFX's state line as REAPER writes it: sliders 1 … 64, `-` for those not set; with
+/// sliders beyond (up to 256) then the preset name (none here) and sliders 65 … 256.
 fn js_values(sliders: &BTreeMap<u32, f64>) -> String {
-    (0..64u32).map(|i| sliders.get(&i).map_or("-".into(), |v| number(*v))).collect::<Vec<_>>().join(" ")
+    let value = |i: u32| sliders.get(&i).map_or("-".into(), |v| number(*v));
+    let mut fields: Vec<String> = (0..64u32).map(value).collect();
+    let last = sliders.keys().copied().filter(|&i| i < crate::reaper_presets::MAX_SLIDERS).max().unwrap_or(0);
+    if last >= 64 {
+        fields.push("\"\"".into());
+        fields.extend((64..=last).map(value));
+    }
+    fields.join(" ")
 }
 
+/// The slider values of a JSFX's state line (field 64, if there, is the preset name).
 fn js_sliders(chunk: &Chunk) -> BTreeMap<u32, f64> {
     let line = chunk.lines.iter().find_map(|l| match l {
         Line::Tokens(t) => Some(t),
         _ => None,
     });
-    line.map(|t| t.iter().enumerate().take(64).filter_map(|(i, v)| Some((i as u32, v.parse().ok()?))).collect()).unwrap_or_default()
+    let Some(tokens) = line else { return BTreeMap::new() };
+    tokens
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position != 64)
+        .map(|(position, v)| ((if position < 64 { position } else { position - 1 }) as u32, v))
+        .filter(|(i, _)| *i < crate::reaper_presets::MAX_SLIDERS)
+        .filter_map(|(i, v)| Some((i, v.parse().ok()?)))
+        .collect()
 }
 
 /// An effect from its chunk (`None`: a kind MasterChain doesn't run, e.g. VST).
@@ -1129,6 +1146,22 @@ mod tests {
         assert_eq!(back.slots[1].jsfx_data.as_deref(), Some(data.as_slice()));
         assert_eq!(back.slots[1].effect, c.slots[1].effect);
         assert_eq!(back.slots[2].jsfx_data, None);
+    }
+
+    #[test]
+    fn more_than_64_sliders_as_reaper_writes_them() {
+        let sliders: BTreeMap<u32, f64> = [(0, 1.0), (63, 2.0), (64, 3.0), (255, 4.0)].into();
+        let line = js_values(&sliders);
+        let fields: Vec<&str> = line.split(' ').collect();
+        assert_eq!(fields.len(), 64 + 1 + 192);
+        assert_eq!((fields[63], fields[64], fields[65], fields[256]), ("2", "\"\"", "3", "4"));
+        // up to 64: the line as before
+        assert_eq!(js_values(&[(1, 0.5)].into()).split(' ').count(), 64);
+        let mut c = chain();
+        c.slots[1].effect = Effect::Jsfx { path: "loser/3BandEQ".into(), sliders: sliders.clone() };
+        let back = rfx_to_chain(&chain_to_rfx(&c), "x").0;
+        let Effect::Jsfx { sliders: read, .. } = &back.slots[1].effect else { panic!() };
+        assert_eq!(read, &sliders);
     }
 
     #[test]

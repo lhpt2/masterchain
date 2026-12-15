@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- CLAP plugins of a fixed size (e.g. Dragonfly): their window can be resized, keeping its
+  proportions; the plugin's interface is scaled to it.
+
 - CLAP windows on the Mac: the plugin's interface is put in once more when the window is on
   screen (and plugins are told their scale is 1, as sizes are points), so OpenGL plugins (DPF,
   e.g. Dragonfly) no longer draw twice as large as their window, showing only a corner.

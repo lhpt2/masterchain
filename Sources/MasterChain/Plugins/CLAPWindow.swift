@@ -46,9 +46,9 @@
             // The plugin's interface into our view.
             switch node.openGUI(in: host) {
             case let .success(size):
-                if node.guiCanResize {
-                    window.styleMask.insert(.resizable)
-                }
+                // Plugins of a fixed size are scaled (see `CLAPWindowContentView.scalesPlugin`).
+                window.styleMask.insert(.resizable)
+                content.scalesPlugin = !node.guiCanResize
                 setContentSize(size)
             case let .failure(message):
                 error = message.message
@@ -103,10 +103,14 @@
             let top = content.safeAreaInsets.top
             window.setPluginContentSize(NSSize(width: size.width + content.stripsWidth, height: size.height + top),
                                         keepingCenter: keepingCenter)
-            // Resizable plugins down to a quarter of this size (the plugin adjusts it to what it can be).
-            window.contentMinSize = node.guiCanResize
-                ? NSSize(width: max(size.width / 4, 80) + content.stripsWidth, height: max(size.height / 4, 60) + top)
-                : NSSize(width: size.width + content.stripsWidth, height: size.height + top)
+            // Resizable plugins down to a quarter of this size (the plugin adjusts it to what it
+            // can be); scaled ones down to half, keeping their proportions.
+            if node.guiCanResize {
+                window.contentMinSize = NSSize(width: max(size.width / 4, 80) + content.stripsWidth, height: max(size.height / 4, 60) + top)
+            } else {
+                window.contentMinSize = NSSize(width: size.width / 2 + content.stripsWidth, height: size.height / 2 + top)
+                window.contentAspectRatio = NSSize(width: size.width + content.stripsWidth, height: size.height + top)
+            }
             settingSize = false
         }
 
@@ -231,6 +235,12 @@
             didSet { layoutParts() }
         }
 
+        /// A plugin of a fixed size: shown scaled to the room it has (its view's bounds stay its
+        /// own size, AppKit scales drawing and mouse positions).
+        var scalesPlugin = false {
+            didSet { layoutParts() }
+        }
+
         var showStrips: Bool {
             didSet {
                 left.isHidden = !showStrips
@@ -291,6 +301,9 @@
             right.frame = NSRect(x: area.maxX - strip, y: area.minY, width: strip, height: area.height)
             // The plugin between the strips (the window is made around its size).
             host.frame = NSRect(x: area.minX + strip, y: area.minY, width: max(area.width - 2 * strip, 0), height: area.height)
+            if scalesPlugin, pluginSize.width > 0, pluginSize.height > 0 {
+                host.bounds = NSRect(origin: .zero, size: pluginSize)
+            }
             let top = safeAreaInsets.top
             if abs((lastTopInset ?? 0) - top) > 0.5 {
                 onTopInsetChange?()

@@ -447,7 +447,7 @@ struct ContentView: View {
             HStack {
                 Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
                     .toggleStyle(.checkbox)
-                Button("Refresh devices") { model.refreshDevices() }
+                Button("Refresh devices") { model.reloadDevices() }
                 Spacer()
                 Button("About") { AboutWindow.show() }
                 Button("Quit") {

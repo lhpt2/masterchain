@@ -11,8 +11,10 @@ version uses too.
 
 ## Unreleased
 
-- Settings → Audio: "Reload interfaces" reads the list of audio interfaces again (e.g. when a
-  Bluetooth speaker you connected doesn't show).
+- Settings → Audio: "Reload interfaces" reads the list of audio interfaces again, as "Refresh
+  devices" in the menu bar does (now the same, combined interfaces included).
+- Interfaces with a single output channel are listed (Bluetooth speakers, headsets while their
+  microphone is in use); before, only ones with two or more were.
 
 - Menu bar effects: "Pre" and "Post" buttons show or hide all outputs' pre-fader or post-fader
   chains at once.

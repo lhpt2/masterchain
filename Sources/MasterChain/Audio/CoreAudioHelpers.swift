@@ -238,8 +238,10 @@ enum CA {
     /// All devices with at least two output channels (excluding our own private aggregates).
     static func outputDevices() -> [OutputDevice] {
         allDeviceIDs().compactMap { id in
+            // Mono outputs too (Bluetooth speakers often have one channel, and headsets while
+            // their microphone is in use).
             let channels = channelCount(id, scope: kAudioObjectPropertyScopeOutput)
-            guard channels >= 2,
+            guard channels >= 1,
                   let uid = string(id, kAudioDevicePropertyDeviceUID),
                   !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
                   !uid.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }

@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain's own CLAP preset format (CSON `.clappreset` files in `presets/clap/<id>/`) is gone:
+  CLAP presets are only REAPER's (`clap-<id>.ini`, raw-state `.clappreset`, `.rpl`).
+
 - Audio Unit and CLAP presets in REAPER's own formats: saved to REAPER's preset files
   (`presets/au-<maker>_<name>.ini`, `presets/clap-<id>.ini`) so REAPER and MasterChain share
   them; import `.aupreset`, `.clappreset` (REAPER's raw plugin state) and REAPER preset libraries

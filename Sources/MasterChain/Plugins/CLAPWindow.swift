@@ -156,9 +156,21 @@
             case .failure:
                 break
             }
-            for view in host.subviews {
-                view.layer?.contentsScale = window.backingScaleFactor
-                view.needsDisplay = true
+            fixOpenGLSurfaces(in: host)
+            CLAPGUIDiagnostics.write(host: host, window: window, plugin: node.name)
+        }
+
+        /// OpenGL plugin views (DPF's) on Retina screens: the surface at the screen's resolution,
+        /// as their drawing (at the screen's scale) expects; else they draw twice as large.
+        private func fixOpenGLSurfaces(in view: NSView) {
+            for sub in view.subviews {
+                if let gl = sub as? NSOpenGLView, !gl.wantsBestResolutionOpenGLSurface {
+                    gl.wantsBestResolutionOpenGLSurface = true
+                    gl.reshape()
+                }
+                sub.layer?.contentsScale = window.backingScaleFactor
+                sub.needsDisplay = true
+                fixOpenGLSurfaces(in: sub)
             }
         }
 
@@ -290,6 +302,38 @@
     final class FlippedView: NSView {
         override var isFlipped: Bool {
             true
+        }
+    }
+
+    /// What a CLAP plugin's interface looks like inside our window – its views, sizes, scales –
+    /// written to ~/Library/Logs/MasterChain/clap-gui.log (to find out why one draws wrong).
+    @MainActor
+    enum CLAPGUIDiagnostics {
+        static func write(host: NSView, window: NSWindow, plugin: String) {
+            var lines = ["--- \(Date()) \(plugin)",
+                         "window backingScale=\(window.backingScaleFactor) screen=\(window.screen?.backingScaleFactor ?? 0) contentLayer=\(window.contentView?.layer != nil)"]
+            func walk(_ view: NSView, _ depth: Int) {
+                var line = String(repeating: "  ", count: depth) + "\(type(of: view)) frame=\(view.frame) bounds=\(view.bounds)"
+                line += " backing=\(view.convertToBacking(view.bounds).size) flipped=\(view.isFlipped)"
+                line += " layer=\(view.layer.map { "\(type(of: $0)) scale=\($0.contentsScale)" } ?? "none")"
+                if let gl = view as? NSOpenGLView {
+                    line += " bestResolution=\(gl.wantsBestResolutionOpenGLSurface)"
+                }
+                lines.append(line)
+                view.subviews.forEach { walk($0, depth + 1) }
+            }
+            walk(host, 0)
+            let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MasterChain", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent("clap-gui.log")
+            let text = lines.joined(separator: "\n") + "\n"
+            if let handle = try? FileHandle(forWritingTo: url) {
+                handle.seekToEndOfFile()
+                handle.write(Data(text.utf8))
+                try? handle.close()
+            } else {
+                try? Data(text.utf8).write(to: url)
+            }
         }
     }
 #endif

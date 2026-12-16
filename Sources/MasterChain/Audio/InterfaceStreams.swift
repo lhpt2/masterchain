@@ -31,7 +31,7 @@ final class InterfaceStream: @unchecked Sendable {
     static let maxFrames = ChannelMaps.discardFrames
 
     /// nil if the interface isn't there or has no outputs.
-    init?(uid: String, engineChannels map: [Int], engineRate: Double, engineFrames: Int) {
+    init?(uid: String, engineChannels map: [Int], engineRate: Double, target: Int) {
         guard let id = CA.deviceID(forUID: uid) else { return nil }
         let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
         let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
@@ -52,10 +52,6 @@ final class InterfaceStream: @unchecked Sendable {
         mach_timebase_info(&timebase)
         secondsPerTick = Double(timebase.numer) / Double(timebase.denom) / 1e9
 
-        // The fill kept: two of the larger buffer (both in engine frames), at least 5 ms.
-        let deviceFrames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
-        let larger = max(Double(engineFrames), deviceFrames * engineRate / rate)
-        let target = Int(max(2 * larger, engineRate * 0.005))
         var input: OpaquePointer?
         var output: OpaquePointer?
         var stats: OpaquePointer?
@@ -164,6 +160,16 @@ final class InterfaceStream: @unchecked Sendable {
     /// that the combination puts on its channels.
     static func make(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> [InterfaceStream] {
         let channels = combination.channels(inputs: false)
+        // The fill each bridge keeps – its latency – the same for all: two of the largest buffer
+        // (in engine frames), at least 5 ms. Then the bridges shift no interface against another,
+        // and the delay compensation lines them up as with one aggregate device.
+        var largest = Double(engineFrames)
+        for uid in combination.presentUIDs {
+            guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
+            let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
+            largest = max(largest, frames * engineRate / rate)
+        }
+        let target = Int(max(2 * largest, engineRate * 0.005))
         return combination.presentUIDs.compactMap { uid in
             guard let id = CA.deviceID(forUID: uid) else { return nil }
             var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))
@@ -172,7 +178,7 @@ final class InterfaceStream: @unchecked Sendable {
                     map[index] = engine
                 }
             }
-            return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, engineFrames: engineFrames)
+            return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, target: target)
         }
     }
 }

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
+
 - Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the
   volume keys change them (2 dB a step, 0.5 dB with ⌥⇧).
 - Menu bar: "Speaker buttons" – what a speaker's or headphones' own volume buttons change besides

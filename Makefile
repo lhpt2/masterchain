@@ -80,11 +80,9 @@ endif
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
   SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
 endif
-# The whole-module release: its optimization and machine code on every core (without this,
-# one thread – a clean build used about 1.5 cores for 100 s). The type check stays on one.
-ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),1-release)
-  NCPU := $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-  SWIFT_WMO_FLAGS := -Xswiftc -num-threads -Xswiftc $(NCPU)
+# ... which needs the native build system: chosen for it unless another one is asked for.
+ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG)-$(SWIFT_BUILD_SYSTEM),0-release-)
+  SWIFT_BUILD_SYSTEM := native
 endif
 
 HOST_ARCH := $(shell uname -m)

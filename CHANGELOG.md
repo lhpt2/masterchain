@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Build: the Swift release build (whole module) now optimizes and generates machine code on all cores (`-num-threads`) instead of one.
+- Build: the Swift release is optimized per file by default (in parallel, incremental; SwiftPM's native build automatically): a clean build in 54 s instead of 1:43. The whole module still with `make SWIFT_WMO=1`.
 
 - Build time: stored properties of `RouterModel` (audioState, effectState, …) with an explicit type – without it their initializer was type-checked again in every file that uses them (the slowest expressions of the build, 100–170 ms each, many times). Gain staging toggle in the effects window without a slow `Bindable` expression.
 

@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+- Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.
+- Own clock per interface: the automatic delay alignment includes each interface's own buffer and converts the latency of an interface at another sample rate (Bluetooth 44.1 kHz) to engine frames.
+- Own clock per interface: an interface that starts later or hangs (Bluetooth) no longer keeps the sound that piled up as extra latency – the clock bridge jumps (silently, with fade out/in) to its target fill.
+- Own clock per interface: all clock bridges keep the same fill (the same latency), so the delay compensation aligns the interfaces as with the aggregate.
+- Own aggregate, phase 2 (experimental, Settings → Audio “Interfaces with their own clock”): the engine runs on an aggregate of taps only, each combined interface plays through an IOProc of its own and a clock bridge (resampler, follows the drift). Interface inputs aren't available in this mode yet.
+- Own aggregate, phase 1: `clockbridge` in the engine – ring and adaptive resampler (rubato) with PI control on the fill, rate conversion, fade out/in on underrun; tests for ±200 ppm drift and 44.1↔48 kHz.
+- Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
 - MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
 
 - Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.

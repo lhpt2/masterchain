@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own clock per interface: the automatic delay alignment includes each interface's own buffer and converts the latency of an interface at another sample rate (Bluetooth 44.1 kHz) to engine frames.
 - Own clock per interface: an interface that starts later or hangs (Bluetooth) no longer keeps the sound that piled up as extra latency – the clock bridge jumps (silently, with fade out/in) to its target fill.
 - Own clock per interface: all clock bridges keep the same fill (the same latency), so the delay compensation aligns the interfaces as with the aggregate.
 - Own aggregate, phase 2 (experimental, Settings → Audio “Interfaces with their own clock”): the engine runs on an aggregate of taps only, each combined interface plays through an IOProc of its own and a clock bridge (resampler, follows the drift). Interface inputs aren't available in this mode yet.

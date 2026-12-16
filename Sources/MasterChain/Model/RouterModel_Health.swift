@@ -75,9 +75,21 @@ extension RouterModel {
         let uids = InterfaceCombination.isCombined(selectedUID)
             ? (InterfaceCombination.current?.presentUIDs ?? [])
             : [selectedUID]
+        // Interfaces with their own clock (`InterfaceStream`): each plays its own buffer too
+        // (with one aggregate, all share its buffer), and may run at another rate than the engine.
+        let own = router.outputStreams.isEmpty == false
+        let engineRate = router.sampleRate
         for uid in uids {
             guard let id = CA.deviceID(forUID: uid) else { continue }
-            latencies[uid] = DeviceLatency(output: Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            var frames = Double(Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            if own {
+                frames += Double(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
+            }
+            // In the engine's frames (the delays are counted in them).
+            if let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0, engineRate > 0 {
+                frames *= engineRate / rate
+            }
+            latencies[uid] = DeviceLatency(output: Int(frames.rounded()))
         }
         audioState.deviceLatencies = latencies
         audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)

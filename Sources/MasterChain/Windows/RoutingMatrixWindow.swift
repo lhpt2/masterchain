@@ -290,8 +290,8 @@ struct InputMatrix: View {
 struct GroupMatrix: View {
     @Environment(RouterModel.self) private var model
     let kind: MixerGroup.Kind
-    /// The mixes whose sources are shown (folded by default: there can be many).
-    @State private var unfolded: Set<UUID> = []
+    /// The mix whose sources' popover is open.
+    @State private var sourcesOf: UUID?
 
     private let cell: CGFloat = 24
     private let labelWidth: CGFloat = 170
@@ -300,13 +300,13 @@ struct GroupMatrix: View {
     var body: some View {
         let groups = model.mixerGroups.filter { $0.kind == kind }
         let all = model.groupableStrips
-        let strips = all.filter { $0.inMix.map { unfolded.contains($0) } ?? true }
+        // Sources stay out of the columns (there can be many): each mix has them in a popover.
+        let strips = all.filter { $0.inMix == nil }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(strips) { strip in
-                    MatrixColumnTitle(title: strip.inMix == nil ? strip.title : String(strip.title.split(separator: ": ", maxSplits: 1).last ?? ""),
-                                      color: strip.color)
+                    MatrixColumnTitle(title: strip.title, color: strip.color)
                         .frame(width: columnWidth)
                 }
             }
@@ -316,17 +316,19 @@ struct GroupMatrix: View {
                 ForEach(strips) { strip in
                     Group {
                         if strip.sources > 0 {
-                            let open = unfolded.contains(strip.id)
-                            let inGroups = all.filter { source in source.inMix == strip.id && groups.contains { $0.members.contains(source.id) } }.count
+                            let sources = all.filter { $0.inMix == strip.id }
+                            let inGroups = sources.filter { source in groups.contains { $0.members.contains(source.id) } }.count
                             Button {
-                                if open { unfolded.remove(strip.id) } else { unfolded.insert(strip.id) }
+                                sourcesOf = strip.id
                             } label: {
-                                Label(inGroups > 0 ? "\(strip.sources) (\(inGroups))" : "\(strip.sources)",
-                                      systemImage: open ? "chevron.down" : "chevron.right")
+                                Label(inGroups > 0 ? "\(strip.sources) (\(inGroups))" : "\(strip.sources)", systemImage: "chevron.down")
                                     .font(.caption2)
                             }
                             .buttonStyle(.borderless)
-                            .help(open ? Text("Hide the mix's sources") : Text("Show the mix's sources (in brackets: how many are in a group here)"))
+                            .help(Text("The mix's sources in these groups (in brackets: how many are in one)"))
+                            .popover(isPresented: Binding(get: { sourcesOf == strip.id }, set: { if !$0 { sourcesOf = nil } })) {
+                                SourceGroupList(sources: sources, groups: groups)
+                            }
                         } else {
                             Color.clear
                         }
@@ -369,6 +371,38 @@ struct GroupMatrix: View {
             .buttonStyle(.borderless)
             .padding(.top, 4)
         }
+    }
+}
+
+/// A mix's sources down, the groups across (in a popover: the matrix stays narrow).
+private struct SourceGroupList: View {
+    @Environment(RouterModel.self) private var model
+    let sources: [RouterModel.GroupableStrip]
+    let groups: [MixerGroup]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+            GridRow {
+                Color.clear.frame(width: 1, height: 1)
+                ForEach(groups) { group in
+                    Text(group.name).font(.caption.weight(.semibold))
+                }
+            }
+            ForEach(sources) { source in
+                GridRow {
+                    Text(source.title.split(separator: ": ", maxSplits: 1).last.map(String.init) ?? source.title)
+                        .lineLimit(1)
+                    ForEach(groups) { group in
+                        // The current state from the model (the popover's copy would be stale).
+                        let on = model.mixerGroups.first { $0.id == group.id }?.members.contains(source.id) ?? false
+                        MatrixCell(on: on, color: source.color, width: 24, height: 20) {
+                            model.toggleMember(source.id, of: group.id)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import MasterChainCore
 
 /// The mixer's mute groups and fader links: stored, applied to the mixes the engine plays.
@@ -52,6 +53,30 @@ extension RouterModel {
         case source(mix: Int, index: Int)
         /// An output pair, by `outputStripID`.
         case output(Int)
+    }
+
+    /// A fader strip a group can take, for lists of them (the matrix).
+    struct GroupableStrip: Identifiable {
+        let id: UUID
+        let title: String
+        let color: Color?
+    }
+
+    /// Every fader strip, in the mixer's order: each mix followed by its sources, then the outputs.
+    var groupableStrips: [GroupableStrip] {
+        var strips: [GroupableStrip] = []
+        for (m, mix) in inputMixes.enumerated() {
+            let mixName = self.mixName(m)
+            strips.append(GroupableStrip(id: mix.id, title: mixName, color: pairColor(Self.mixChainBase + m)))
+            for source in mix.sources {
+                strips.append(GroupableStrip(id: source.id, title: "\(mixName): \(sourceName(source.kind))",
+                                             color: sourceChain(of: source).flatMap { pairColor($0) }))
+            }
+        }
+        for pair in 0 ..< pairCount {
+            strips.append(GroupableStrip(id: Self.outputStripID(pair), title: numberedPairLabel(pair), color: pairColor(pair)))
+        }
+        return strips
     }
 
     /// Where a group member's strip is (nil: gone).

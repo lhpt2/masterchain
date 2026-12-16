@@ -104,7 +104,7 @@ final class InterfaceStream: @unchecked Sendable {
         let bridge = bridgeOut
         let secondsPerTick = secondsPerTick
         var procID: AudioDeviceIOProcID?
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { inNow, _, _, outOutput, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { _, _, _, outOutput, _ in
             let buffers = UnsafeMutableAudioBufferListPointer(outOutput)
             var frames = 0
             if let first = buffers.first, first.mNumberChannels > 0 {
@@ -112,7 +112,7 @@ final class InterfaceStream: @unchecked Sendable {
             }
             frames = min(frames, InterfaceStream.maxFrames)
             guard frames > 0 else { return }
-            mc_bridge_read(bridge, scratch, frames, channels, Double(inNow.pointee.mHostTime) * secondsPerTick)
+            mc_bridge_read(bridge, scratch, frames, channels, Double(mach_absolute_time()) * secondsPerTick)
             // Spread onto the interface's streams.
             var k = 0
             for buffer in buffers {

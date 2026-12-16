@@ -555,7 +555,7 @@ extension StereoRouter {
             maps.fold(rustOutputs, count: written, into: output)
             let engineFrames = written > 0 ? Int(rustOutputs[0].frames) : 0
             for stream in streams {
-                stream.push(rustOutputs, count: written, frames: engineFrames, hostTime: inNow.pointee.mHostTime)
+                stream.push(rustOutputs, count: written, frames: engineFrames, hostTime: mach_absolute_time())
             }
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.

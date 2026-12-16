@@ -308,7 +308,10 @@ impl BridgeOut {
     /// made since its last write (by the clock) count as in the ring already.
     fn control(&mut self, now: f64, frames: usize) {
         let written_at = f64::from_bits(self.stats.written_at.load(Ordering::Acquire));
-        let pending = ((now - written_at).clamp(0.0, 0.1)) * self.engine_rate;
+        // A time far off (another clock, or the engine stalled): nothing pending rather than a
+        // made-up 0.1 s that would push the controller to its limit.
+        let since = now - written_at;
+        let pending = if (0.0..0.1).contains(&since) { since * self.engine_rate } else { 0.0 };
         let fill = self.fill() as f64 + pending;
         let seconds = frames as f64 / self.device_rate;
         let alpha = (seconds / 0.1).min(1.0);

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Delay compensation: the latency of an interface at another sample rate (Bluetooth 44.1 kHz) is converted to engine frames for the alignment.
 - Tool: `cargo run --release -p masterchain-ysfx --example bench_meter -- <file.jsfx>` measures what a JSFX costs per block (average and peaks).
 - Load display: average and peak (“Ø 12 · peak 45 %”), no longer only the longest cycle of the last second.
 - Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).

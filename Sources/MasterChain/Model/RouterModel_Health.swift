@@ -81,9 +81,16 @@ extension RouterModel {
         let uids = InterfaceCombination.isCombined(selectedUID)
             ? (InterfaceCombination.current?.presentUIDs ?? [])
             : [selectedUID]
+        let engineRate = router.sampleRate
         for uid in uids {
             guard let id = CA.deviceID(forUID: uid) else { continue }
-            latencies[uid] = DeviceLatency(output: Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            var frames = Double(Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            // In the engine's frames (the delays are counted in them): an interface may report
+            // at another rate (a drift-compensated Bluetooth device at 44.1 kHz).
+            if let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0, engineRate > 0 {
+                frames *= engineRate / rate
+            }
+            latencies[uid] = DeviceLatency(output: Int(frames.rounded()))
         }
         audioState.deviceLatencies = latencies
         audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)

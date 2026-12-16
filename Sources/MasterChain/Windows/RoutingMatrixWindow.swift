@@ -317,7 +317,7 @@ struct GroupMatrix: View {
                     Group {
                         if strip.sources > 0 {
                             let open = unfolded.contains(strip.id)
-                            let inGroups = all.filter { $0.inMix == strip.id && groups.contains { g in g.members.contains($0.id) } }.count
+                            let inGroups = all.filter { source in source.inMix == strip.id && groups.contains { $0.members.contains(source.id) } }.count
                             Button {
                                 if open { unfolded.remove(strip.id) } else { unfolded.insert(strip.id) }
                             } label: {

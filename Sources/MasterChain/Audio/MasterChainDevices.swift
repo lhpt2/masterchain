@@ -67,6 +67,7 @@ enum MasterChainDevices {
     /// interface with this UID. Returns an error text if it couldn't be made.
     @discardableResult
     static func add(on interfaceUID: String) -> String? {
+        defer { forgetUsable() }
         guard let number = (standardCount + 1 ... maxCount).first(where: { !added.contains($0) }) else {
             return String(localized: "There are \(maxCount) MasterChain devices already.")
         }
@@ -77,6 +78,7 @@ enum MasterChainDevices {
     /// Removes an added device (the standard ones stay). Applications playing to it go back
     /// to their default output.
     static func removeAdded(_ uid: String) {
+        defer { forgetUsable() }
         guard let number = Self.number(ofUID: uid), number > standardCount else { return }
         added.remove(number)
         if let id = CA.deviceID(forUID: uid) {
@@ -136,7 +138,46 @@ enum MasterChainDevices {
     }
 
     /// The MasterChain devices other applications can play to (with output channels).
+    /// Read in the background at most every two seconds (the mixer asks every two seconds,
+    /// twice; Core Audio on the main thread made it stutter). The first time right here.
     static func usable() -> [(uid: String, name: String)] {
+        usableCache.lock.lock()
+        defer { usableCache.lock.unlock() }
+        let now = Date()
+        if usableCache.time == .distantPast {
+            usableCache.devices = readUsable()
+            usableCache.time = now
+        } else if now.timeIntervalSince(usableCache.time) > 2, !usableCache.reading {
+            usableCache.reading = true
+            DispatchQueue.global(qos: .utility).async {
+                let devices = readUsable()
+                usableCache.lock.lock()
+                usableCache.devices = devices
+                usableCache.time = Date()
+                usableCache.reading = false
+                usableCache.lock.unlock()
+            }
+        }
+        return usableCache.devices
+    }
+
+    /// After creating or removing devices: read anew next time, right away.
+    static func forgetUsable() {
+        usableCache.lock.lock()
+        usableCache.time = .distantPast
+        usableCache.lock.unlock()
+    }
+
+    private final class UsableCache: @unchecked Sendable {
+        let lock = NSLock()
+        var devices: [(uid: String, name: String)] = []
+        var time = Date.distantPast
+        var reading = false
+    }
+
+    private static let usableCache = UsableCache()
+
+    private static func readUsable() -> [(uid: String, name: String)] {
         existing().filter { device in
             CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
         }
@@ -147,6 +188,7 @@ enum MasterChainDevices {
     /// is made anew. Returns an error text if one couldn't be made.
     @discardableResult
     static func create(on chosenUID: String) -> String? {
+        defer { forgetUsable() }
         // An aggregate device (e.g. interface + BlackHole) can't be part of another one: use
         // its main device, the interface.
         let outputUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
@@ -258,6 +300,7 @@ enum MasterChainDevices {
 
     /// Removes all MasterChain devices.
     static func remove() {
+        defer { forgetUsable() }
         for device in existing() {
             if let id = CA.deviceID(forUID: device.uid) {
                 AudioHardwareDestroyAggregateDevice(id)

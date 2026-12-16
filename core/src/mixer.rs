@@ -188,11 +188,14 @@ pub struct InputMix {
     /// Where its sides go in those mixes (mix ID → bits, see `route_bit`; missing: straight).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub into_routes: BTreeMap<String, i64>,
+    /// Plays on every output pair, also on ones that come later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_outputs: bool,
 }
 
 impl InputMix {
     pub fn new(name: &str) -> Self {
-        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() }
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), all_outputs: false }
     }
 
     /// The key of its own chain (after its sources are summed).

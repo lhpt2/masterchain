@@ -333,10 +333,10 @@ struct LevelAndLoudness: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .help(Text("Loudness (EBU R 128): short-term (3 s) \(Self.text(value.shortTerm)) LUFS, momentary (400 ms) \(Self.text(value.momentary)) LUFS"))
                         .accessibilityLabel(Text("Loudness"))
                         .accessibilityValue(Text(Self.text(value.shortTerm) + " LUFS"))
                 }
+                .help(Text("Loudness (EBU R 128), short-term (3 s)"))
             }
         }
     }
@@ -364,10 +364,11 @@ struct OutgoingLevelText: View {
             Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .help(Text("Level going out now (peak, dBFS) – fader at \(fader <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", fader)) dB"))
                 .accessibilityLabel(Text("Level"))
                 .accessibilityValue(Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB"))
         }
+        // Outside the ten-times-a-second refresh: a tooltip set anew each time costs AppKit.
+        .help(Text("Level going out now (peak, dBFS) – fader at \(fader <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", fader)) dB"))
     }
 }
 

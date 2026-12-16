@@ -375,10 +375,15 @@ final class RouterModel {
     // MARK: Devices that play
 
     /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
-    var deviceLastHeard: [String: Date] = [:]
+    /// Not observed: the mixer's strips write it while they are drawn – observed, every write
+    /// redrew all of them again, over and over (the mixer made the whole Mac slow).
+    @ObservationIgnored var deviceLastHeard: [String: Date] = [:]
 
-    /// The processes that play, read at most once a second (for all strips together).
-    var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+    /// The processes that play, read at most once a second (for all strips together), in the
+    /// background (Core Audio can take long to answer, with Bluetooth devices especially).
+    /// Not observed, like `deviceLastHeard`; the strips read it every two seconds anyway.
+    @ObservationIgnored var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+    @ObservationIgnored var processesReading = false
 
     /// What is dragged in the mixer: a mix's source, or an application.
     enum MixerDrag {

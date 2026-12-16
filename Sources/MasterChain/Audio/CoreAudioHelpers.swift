@@ -470,7 +470,7 @@ enum CA {
     }
 
     /// A process Core Audio knows (diagnosis): what it is and whether it plays or records now.
-    struct AudioProcessInfo: Identifiable {
+    struct AudioProcessInfo: Identifiable, Sendable {
         let object: AudioObjectID
         let pid: pid_t
         let bundleID: String

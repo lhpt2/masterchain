@@ -325,10 +325,22 @@ struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
+            Button {
+                model.setMixOnAllOutputs(mix.id, !mix.allOutputs)
+            } label: {
+                if mix.allOutputs {
+                    Label("All outputs", systemImage: "checkmark")
+                } else {
+                    Text("All outputs")
+                }
+            }
+            .help("Plays on every output, also on interfaces added later")
+            Divider()
             ForEach(0 ..< model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
+                        mix.allOutputs = false
                         if on {
                             mix.outputPairs.removeAll { $0 == pair }
                             mix.pairRoutes[String(pair)] = nil

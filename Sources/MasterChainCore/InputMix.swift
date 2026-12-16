@@ -28,6 +28,8 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var intoMixes: [UUID] = []
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
     public var intoRoutes: [String: Int] = [:]
+    /// Plays on every output pair there is, also on ones that come later.
+    public var allOutputs: Bool = false
 
     /// Its points into another mix (0: not into it).
     public func routes(intoMix target: UUID) -> Int {
@@ -130,7 +132,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes
+        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes, allOutputs
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -152,6 +154,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !intoRoutes.isEmpty {
             try c.encode(intoRoutes, forKey: .intoRoutes)
         }
+        if allOutputs {
+            try c.encode(allOutputs, forKey: .allOutputs)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -167,6 +172,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
         outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
         pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
+        allOutputs = try c.decodeIfPresent(Bool.self, forKey: .allOutputs) ?? false
         // Saved by 1.5.x before the single points: the pairs it played swapped on.
         for pair in try c.decodeIfPresent([Int].self, forKey: .swappedPairs) ?? [] where pairRoutes[String(pair)] == nil {
             pairRoutes[String(pair)] = RouteBit.swapped

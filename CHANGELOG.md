@@ -11,6 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Mixer slow (the whole Mac): the strips wrote observed state while drawing (last heard, running processes) and so kept triggering new drawing – no longer observed now. Core Audio queries (playing processes, MasterChain devices) run in the background instead of every 2 s on the main thread. The tooltips of the level/LUFS displays are no longer set anew 10× a second.
+
+- Routing: a mix “On all outputs” (mixer: the mix's outputs menu; matrix: right-click on the mix row). Applies to interfaces added later too; deselecting a single output ends it.
+
 - Mixer: plugin views in the strips are closed by default (only those opened explicitly stay open); on/off per strip in the strip's … menu, for all in the mixer's … menu. Less load with the mixer open.
 - Glass windows: a semi-opaque background in the window color under the glass, so text stays readable over light backgrounds too.
 

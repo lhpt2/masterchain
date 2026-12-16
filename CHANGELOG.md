@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Build: changes in the `clap` crate now rebuild the Rust library (it was missing from `RUST_DIRS`; the app could be linked with stale CLAP code).
+- Code: display settings from scenes and settings scenes through one function (`applyDisplay`); toggling a mix's output in mixer menus through `toggleMix`.
+
 - Matrix: a button on the mix row (L) that puts the mix on all outputs (again: on none).
 
 - UI performance: one shared clock (`MeterClock`) for all meters and live values in the mixer, effects window and gain staging instead of a TimelineView per display; runs only while such displays are visible and pauses when no window can be seen.

@@ -328,14 +328,7 @@ struct OutputPairsMenu: View {
             ForEach(0 ..< model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
-                    model.updateMix(mix.id) { mix in
-                        if on {
-                            mix.outputPairs.removeAll { $0 == pair }
-                            mix.pairRoutes[String(pair)] = nil
-                        } else {
-                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
-                        }
-                    }
+                    model.toggleMix(mix.id, onPair: pair)
                 } label: {
                     let title = model.outputPairTitle(pair)
                     if on {

@@ -34,6 +34,18 @@ extension RouterModel {
         }
     }
 
+    /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
+    func toggleMix(_ id: UUID, onPair pair: Int) {
+        updateMix(id) { mix in
+            if mix.outputPairs.contains(pair) {
+                mix.outputPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
+            } else {
+                mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+            }
+        }
+    }
+
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
     func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
         guard index < inputMixes.count else { return }

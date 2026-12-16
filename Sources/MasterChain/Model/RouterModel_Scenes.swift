@@ -332,20 +332,7 @@ extension RouterModel {
         let mixerSlots = parts.contains(.mixer) ? (state.mixer.map(applyMixer) ?? []) : []
         // After the scene's mixes: its inputs played on channels go through mixes.
         if parts.contains(.display), let display = state.display {
-            viewState.glassWindows = display.glassWindows
-            minimalTitleBars = display.minimalTitleBars
-            viewState.reduceGraphics = display.reduceGraphics
-            effectState.showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
-                viewState.menuEffectsMode = mode
-            }
-            if let selected = display.menuSelectedEffects {
-                viewState.menuSelectedSlots = selected
-            }
-            viewState.menuEffectsModes = display.menuEffectsModes ?? [:]
-            if let hidden = display.menuHiddenOutputs {
-                defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
-            }
+            applyDisplay(display)
         }
         if parts.contains(.overview), let data = state.overview {
             loadOverviewData(data)

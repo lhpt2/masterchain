@@ -426,10 +426,11 @@ final class StereoRouter {
     /// 0 the longest cycle since the last reading (ns), 1 the cycles' frames,
     /// 2 dropouts seen by the audio thread (cycles that came late: the I/O's sample time jumped),
     /// 3 the last cycle's output sample time (bits of a Double), 4 overloads Core Audio reported
-    /// (main thread), 5 the mach timebase (numer << 32 | denom).
+    /// (main thread), 5 the mach timebase (numer << 32 | denom), 6 the cycles' time added up
+    /// (ns) and 7 how many cycles, since the last reading (the average load).
     let perfPtr: UnsafeMutablePointer<UInt64> = {
-        let pointer = UnsafeMutablePointer<UInt64>.allocate(capacity: 6)
-        pointer.initialize(repeating: 0, count: 6)
+        let pointer = UnsafeMutablePointer<UInt64>.allocate(capacity: 8)
+        pointer.initialize(repeating: 0, count: 8)
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         pointer[5] = UInt64(timebase.numer) << 32 | UInt64(timebase.denom)
@@ -439,14 +440,18 @@ final class StereoRouter {
     /// How the audio thread keeps up: the load (the longest cycle since the last call, as a share
     /// of the time a cycle has), the dropouts since audio started (late cycles, or the overloads
     /// Core Audio reported, whichever counted more). Main thread, about once a second.
-    func performance() -> (load: Double, dropouts: Int) {
+    func performance() -> (load: Double, average: Double, dropouts: Int) {
         let peak = perfPtr[0]
         perfPtr[0] = 0 // the audio thread may have just written a larger one: the next reading has it
+        let (sum, cycles) = (perfPtr[6], perfPtr[7])
+        perfPtr[6] = 0
+        perfPtr[7] = 0
         let frames = Double(perfPtr[1])
         let budget = frames > 0 && sampleRate > 0 ? frames / sampleRate * 1e9 : 0
         let load = budget > 0 && isRunning ? Double(peak) / budget : 0
+        let average = budget > 0 && isRunning && cycles > 0 ? Double(sum) / Double(cycles) / budget : 0
         // One dropout is often both: a late cycle and Core Audio's overload note.
-        return (load, Int(max(perfPtr[2], perfPtr[4])))
+        return (load, average, Int(max(perfPtr[2], perfPtr[4])))
     }
 
     /// Counted anew (audio set up anew, or the count reset by hand).

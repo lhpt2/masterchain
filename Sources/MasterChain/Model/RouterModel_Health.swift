@@ -20,12 +20,18 @@ extension RouterModel {
             if audioState.cpuLoad != 0 {
                 audioState.cpuLoad = 0
             }
+            if audioState.cpuLoadAverage != 0 {
+                audioState.cpuLoadAverage = 0
+            }
             return
         }
         let perf = router.performance()
         // Set only when it shows differently (every change redraws what shows it).
         if abs(perf.load - audioState.cpuLoad) >= 0.01 {
             audioState.cpuLoad = perf.load
+        }
+        if abs(perf.average - audioState.cpuLoadAverage) >= 0.01 {
+            audioState.cpuLoadAverage = perf.average
         }
         if perf.dropouts != audioState.dropouts {
             if perf.dropouts > audioState.dropouts {

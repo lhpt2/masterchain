@@ -13,20 +13,9 @@ version uses too.
 
 - Tool: `cargo run --release -p masterchain-ysfx --example bench_meter -- <file.jsfx>` measures what a JSFX costs per block (average and peaks).
 - Load display: average and peak (“Ø 12 · peak 45 %”), no longer only the longest cycle of the last second.
-- Own clock per interface, CPU: only the channels of an interface something plays on go through the clock bridge (BlackHole 16ch: not 16 channels of resampling), and at the same sample rate it calculates cubic instead of sinc.
-- Clock bridge: target fill = engine buffer + largest interface buffer + reserve for the fade out + 4 ms (before two buffers – too little: with 11 ms buffers it kept running empty and the controller got out of step).
-- Clock bridge: after a dropout the controller starts anew, and at its limit its integral part grows no further (it stayed stuck at +2000 ppm otherwise and kept running empty).
-- Own clock per interface: the clock bridges read the tap aggregate's time, which isn't valid there – the controller was always at its limit (+2000 ppm) and ran empty (dropouts). Now the same clock on both sides (`mach_absolute_time`).
-- Own clock per interface: the settings show per interface how much waits in its clock bridge (and is to be kept), its buffer, the drift correction and the dropouts.
 - Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).
 - Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
 - Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.
-- Own clock per interface: the automatic delay alignment includes each interface's own buffer and converts the latency of an interface at another sample rate (Bluetooth 44.1 kHz) to engine frames.
-- Own clock per interface: an interface that starts later or hangs (Bluetooth) no longer keeps the sound that piled up as extra latency – the clock bridge jumps (silently, with fade out/in) to its target fill.
-- Own clock per interface: all clock bridges keep the same fill (the same latency), so the delay compensation aligns the interfaces as with the aggregate.
-- Own aggregate, phase 2 (experimental, Settings → Audio “Interfaces with their own clock”): the engine runs on an aggregate of taps only, each combined interface plays through an IOProc of its own and a clock bridge (resampler, follows the drift). Interface inputs aren't available in this mode yet.
-- Own aggregate, phase 1: `clockbridge` in the engine – ring and adaptive resampler (rubato) with PI control on the fill, rate conversion, fade out/in on underrun; tests for ±200 ppm drift and 44.1↔48 kHz.
-- Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
 - MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
 
 - Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.

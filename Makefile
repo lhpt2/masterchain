@@ -314,7 +314,7 @@ help: ## Show this help
 	@printf "\n$(BOLD)variables$(RESET) (combine freely; defaults in config.mk):\n"
 	@printf "  %-14s %s\n" "DEBUG=1"      "debug build: Swift unoptimized, the Rust engine optimized"
 	@printf "  %-14s %s\n" "RUST_DEBUG=1" "the Rust engine unoptimized too"
-	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release without whole-module optimization (incremental)"
+	@printf "  %-14s %s\n" "SWIFT_WMO=1"  "release optimized as a whole module (one core; default 0: per file, parallel)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"

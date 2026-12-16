@@ -49,6 +49,7 @@ struct DelayCompensationSection: View {
                     .help("The output that sounds latest (the smallest delay) gets 0 ms; all others are lowered by as much, so they keep their differences – no output is delayed more than needed.")
                 Button("Align to the slowest interface") { model.alignInterfaceDelays() }
                     .disabled(!model.audioState.isRunning || model.audioState.deviceLatencies.keys.filter { DelayCompensation.isAligned($0) }.count < 2)
+                    .help("Sets each interface's delay from the latencies the interfaces report. What you change by hand afterwards (e.g. a Bluetooth speaker that reports too little) stays as a correction the next time.")
                     .help("Sets each interface's delay from the output latencies the interfaces report, so all sound with the slowest. What comes after them isn't known – add that by hand.")
                 Spacer()
                 Button("Reset") {

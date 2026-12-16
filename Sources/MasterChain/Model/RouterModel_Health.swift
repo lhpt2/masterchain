@@ -144,7 +144,14 @@ extension RouterModel {
                 kept[DelayMath.Output(place.uid, place.index)] = DelayCompensation.total(place.uid, index: place.index)
             }
         }
-        guard let change = DelayMath.aligned(latencies: ms, kept: kept) else { return }
+        guard var change = DelayMath.aligned(latencies: ms, kept: kept) else { return }
+        // Your corrections by hand since the last alignment stay on top of the new values.
+        var aligned = DelayCompensation.aligned
+        for (uid, delay) in change.interfaces {
+            change.interfaces[uid] = max(delay + DelayCompensation.correction(uid), 0)
+            aligned[uid] = delay
+        }
+        DelayCompensation.aligned = aligned
         setDelays(change)
         viewState.fileRevision += 1
     }

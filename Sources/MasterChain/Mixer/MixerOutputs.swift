@@ -126,6 +126,7 @@ struct OutputStrip: View {
             #endif
             Button("Post-fader effects…") { model.showEffectsEditor(pair: model.postChain(pair)) }
             Divider()
+            MixGroupsMenu(mix: stripID)
             RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair))
         }
     }

@@ -205,13 +205,9 @@ extension RouterModel {
         mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
         let volumeChanged = mix.volumeDB != inputMixes[index].volumeDB
         inputMixes[index] = mix
-        // Linked faders follow (all at the same value).
+        // Linked faders follow (all at the same value) – mixes and outputs.
         if volumeChanged {
-            for other in linkedMixes(of: id) {
-                if let i = inputMixes.firstIndex(where: { $0.id == other }), inputMixes[i].volumeDB != mix.volumeDB {
-                    inputMixes[i].volumeDB = mix.volumeDB
-                }
-            }
+            followLinks(of: id, db: mix.volumeDB)
         }
     }
 

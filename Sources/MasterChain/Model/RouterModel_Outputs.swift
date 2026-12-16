@@ -108,7 +108,12 @@ extension RouterModel {
     func updateVolume(for pair: Int, _ change: (inout PairVolume) -> Void) {
         ensureRoutes()
         guard pair < pairVolumes.count else { return }
+        let before = pairVolumes[pair].level
         change(&pairVolumes[pair])
+        // Linked faders follow (mixes and other outputs).
+        if pairVolumes[pair].level != before {
+            followLinks(of: Self.outputStripID(pair), db: OutputFader.db(pairVolumes[pair].level))
+        }
     }
 
     func loadVolumes() {

@@ -76,6 +76,15 @@ extension RouterModel {
         UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
     }
 
+    /// The output pair a strip ID stands for (an output in a mute group or fader link), nil for
+    /// a mix.
+    static func outputPair(ofStrip id: UUID) -> Int? {
+        let text = id.uuidString
+        let prefix = "0000FFFF-0000-0000-0000-"
+        guard text.hasPrefix(prefix) else { return nil }
+        return Int(text.dropFirst(prefix.count))
+    }
+
     /// Every mixer strip with its effects: the outputs', the mixes' own and their sources'.
     func mixerStripEffects() -> [(UUID, [EffectSlot])] {
         var strips = chainPairs.map { (Self.outputStripID($0), chain(for: $0)) }

@@ -366,7 +366,6 @@ extension RouterModel {
         // An interface that came (back) – a Bluetooth speaker reconnecting – gets its level.
         if audioState.devices != before {
             applyOutputGains()
-            syncAllOutputMixes()
         }
         // Playing on the combination: an interface of it came or went – audio set up anew (the
         // channels stay where they are, the missing ones placeholders), and said so.

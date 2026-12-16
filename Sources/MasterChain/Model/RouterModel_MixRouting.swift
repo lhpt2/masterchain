@@ -20,38 +20,30 @@ extension RouterModel {
         inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
     }
 
-    /// A mix on every output pair (also on ones that come later), or on none.
-    func setMixOnAllOutputs(_ id: UUID, _ on: Bool) {
+    /// A mix on every output pair there is (its points as they are where it plays already),
+    /// or – on all of them already – on none.
+    func setMixOnAllOutputs(_ id: UUID) {
+        let pairs = Array(0 ..< pairCount)
         updateMix(id) { mix in
-            mix.allOutputs = on
-            if !on {
+            if Set(pairs).isSubset(of: mix.outputPairs) {
                 mix.outputPairs = []
                 mix.pairRoutes = [:]
+            } else {
+                mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
             }
-        }
-    }
-
-    /// Mixes on all outputs: on the pairs there are now (after the interfaces changed).
-    func syncAllOutputMixes() {
-        let pairs = Array(0 ..< pairCount)
-        for mix in inputMixes where mix.allOutputs && mix.outputPairs != pairs {
-            updateMix(mix.id) { _ in }
         }
     }
 
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
     func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
         guard index < inputMixes.count else { return }
-        updateMix(inputMixes[index].id) { $0.allOutputs = false; $0.setPlaying(onPair: pair, on) }
+        updateMix(inputMixes[index].id) { $0.setPlaying(onPair: pair, on) }
     }
 
     /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
     func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
         guard index < inputMixes.count else { return }
-        updateMix(inputMixes[index].id) { mix in
-            if bits == 0 { mix.allOutputs = false }
-            mix.setRoutes(bits, onPair: pair)
-        }
+        updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
     }
 
     /// A mix's name (as in the routing).

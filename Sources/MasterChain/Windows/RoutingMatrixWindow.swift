@@ -510,20 +510,8 @@ struct OutputMatrix: View {
                     FirstContactBadge(mix: model.inputMixes[index].id)
                 }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
-                if index < model.inputMixes.count, model.inputMixes[index].allOutputs {
-                    Image(systemName: "square.grid.3x3.fill").font(.caption2).foregroundStyle(.secondary)
-                        .help("On all outputs")
-                }
             }
             .frame(width: labelWidth, alignment: .leading)
-            .contentShape(Rectangle())
-            .contextMenu {
-                if index < model.inputMixes.count {
-                    let mix = model.inputMixes[index]
-                    Toggle("On all outputs", isOn: Binding(get: { mix.allOutputs },
-                                                           set: { model.setMixOnAllOutputs(mix.id, $0) }))
-                }
-            }
             ForEach(Array(channels), id: \.self) { channel in
                 mixCell(index, right: right, channel: channel, groupStart: channel % 2 == 0)
             }

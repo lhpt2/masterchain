@@ -203,7 +203,6 @@ struct PairSourcesMenu: View {
                 let on = mix.outputPairs.contains(pair)
                 Button {
                     model.updateMix(mix.id) { mix in
-                        mix.allOutputs = false
                         if on {
                             mix.outputPairs.removeAll { $0 == pair }
                             mix.pairRoutes[String(pair)] = nil

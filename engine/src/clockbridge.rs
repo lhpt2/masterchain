@@ -294,6 +294,10 @@ impl BridgeOut {
     fn restart(&mut self) {
         self.gain = 0.0;
         self.state = State::Filling;
+        // What the controller had learned belongs to before the gap; kept, a wound-up integral
+        // would drive it dry again at once.
+        self.integral = 0.0;
+        self.stats.correction_ppm.store(0, Ordering::Relaxed);
         self.resampler.reset();
         let left = self.consumer.slots();
         if let Ok(chunk) = self.consumer.read_chunk(left) {
@@ -321,7 +325,12 @@ impl BridgeOut {
         // Loop: d(fill)/dt ≈ -rate·correction. KP gives about 5 s to settle, KI critical damping.
         const KP: f64 = 0.2;
         const KI: f64 = KP * KP / 4.0;
-        self.integral = (self.integral + error * seconds).clamp(-MAX_CORRECTION / KI, MAX_CORRECTION / KI);
+        // Anti-windup: at the limit, the integral only moves back.
+        let integral = (self.integral + error * seconds).clamp(-MAX_CORRECTION / KI, MAX_CORRECTION / KI);
+        let unclamped = KP * error + KI * integral;
+        if unclamped.abs() <= MAX_CORRECTION || integral.abs() < self.integral.abs() {
+            self.integral = integral;
+        }
         let correction = (KP * error + KI * self.integral).clamp(-MAX_CORRECTION, MAX_CORRECTION);
         self.stats.correction_ppm.store((correction * 1e6) as i64, Ordering::Relaxed);
         // Too full: read faster, i.e. fewer output frames per input frame.
@@ -449,6 +458,9 @@ mod tests {
         let playing: Vec<f32> = played.into_iter().skip_while(|value| *value == 0.0).collect();
         // A sine step plus a fade step at most.
         assert!(largest_step(&playing) < 0.071 + 0.01, "step {}", largest_step(&playing));
+        // The controller isn't stuck at a limit after the gap (no drift here).
+        let correction = stats.correction_ppm.load(Ordering::Relaxed);
+        assert!(correction.abs() < 300, "correction after the gap {correction} ppm");
         // It plays again at the end.
         let peak = playing[playing.len() - 4800..].iter().fold(0.0f32, |peak, value| peak.max(value.abs()));
         assert!(peak > 0.45, "peak after the gap {peak}");

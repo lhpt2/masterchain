@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own clock per interface: the settings show per interface how much waits in its clock bridge (and is to be kept), its buffer, the drift correction and the dropouts.
 - Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).
 - Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
 - Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.

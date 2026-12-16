@@ -51,6 +51,23 @@ private struct OwnStreamsSection: View {
                         model.start()
                     }
                 }
+            if own, model.audioState.isRunning {
+                Ticking(.half) {
+                    ForEach(model.router.outputStreams, id: \.uid) { stream in
+                        let status = stream.status()
+                        let name = model.audioState.devices.first { $0.uid == stream.uid }?.name ?? stream.uid
+                        LabeledContent(name) {
+                            Text(String(format: "waiting %.0f ms (keeps %.0f) · buffer %.0f ms · %+lld ppm · dropouts %llu",
+                                        Double(status.fill) / stream.engineRate * 1000,
+                                        Double(stream.target) / stream.engineRate * 1000,
+                                        Double(stream.deviceFrames) / stream.deviceRate * 1000,
+                                        status.ppm, status.underruns))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
             Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; the interfaces' inputs aren't available meanwhile.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

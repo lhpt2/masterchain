@@ -16,6 +16,10 @@ final class InterfaceStream: @unchecked Sendable {
     /// The interface's output channels (all its streams, in order).
     let channels: Int
     let deviceRate: Double
+    let engineRate: Double
+    /// The fill the bridge keeps (engine frames), the interface's buffer (its frames).
+    let target: Int
+    let deviceFrames: Int
     /// For each of the interface's channels: the engine output it plays (-1: silence).
     let engineChannels: UnsafeMutablePointer<Int>
     /// Interleaved frames, the engine's side and the interface's side.
@@ -40,6 +44,9 @@ final class InterfaceStream: @unchecked Sendable {
         deviceID = id
         self.channels = channels
         deviceRate = rate
+        self.engineRate = engineRate
+        self.target = target
+        deviceFrames = Int(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
         engineChannels = .allocate(capacity: channels)
         for k in 0 ..< channels {
             engineChannels[k] = k < map.count ? map[k] : -1

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Build time: stored properties of `RouterModel` (audioState, effectState, …) with an explicit type – without it their initializer was type-checked again in every file that uses them (the slowest expressions of the build, 100–170 ms each, many times). Gain staging toggle in the effects window without a slow `Bindable` expression.
+
 - Build time: the two slowest-compiling views split up (overview: the column menu as a property of its own; effects window: the sidebar's header and effect list). `make timing` now lists the slow expressions with file and line (LLVM diagnostic style, without color codes).
 
 - Code: CLAP windows build on `PluginWindowController` (window, title bar, closing, gain staging as with AU/JSFX/EQ) and their content on `GainStagingFrameView` – no copy of their own any more. The gain staging bars now have their dividers in the CLAP window too.

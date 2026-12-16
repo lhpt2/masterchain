@@ -36,14 +36,16 @@ extension MenuEffectsMode {
 final class RouterModel {
     /// The observed state, by subject (the properties below hand it on): kept out of this class,
     /// so looking up its members doesn't expand the observation macros of all of them.
+    /// Stored properties here carry their type: without it, every file that uses one had its
+    /// initializer type-checked again (the slowest expressions of the whole build).
     /// The interface, routing, volumes, colors and audio settings.
-    let audioState = AudioState()
+    let audioState: AudioState = AudioState()
     /// The effect chains, plugins and their states.
-    let effectState = EffectState()
+    let effectState: EffectState = EffectState()
     /// The input mixes, their sources and the mixer window.
-    let mixerState = MixerState()
+    let mixerState: MixerState = MixerState()
     /// How things are shown: windows, overview, racks, display settings.
-    let viewState = ViewState()
+    let viewState: ViewState = ViewState()
 
     /// `captureUID` for "all applications on every interface": a tap of everything that plays,
     /// whatever device it plays to.
@@ -106,7 +108,7 @@ final class RouterModel {
 
     /// A feedback source has been reported (see `mixesChanged`).
     var feedbackInputs: Set<Int> = []
-    @ObservationIgnored var feedbackInputsRead = Date.distantPast
+    @ObservationIgnored var feedbackInputsRead: Date = .distantPast
 
     func changeMixes(_ change: () -> Void) {
         changingMixes = true
@@ -176,7 +178,7 @@ final class RouterModel {
     }
 
     /// The mixes saved a moment after a run of changes.
-    let mixesSave = Debouncer(delay: 0.5)
+    let mixesSave: Debouncer = Debouncer(delay: 0.5)
 
     func scheduleMixesSave() {
         mixesSave.schedule { [weak self] in self?.writeMixes() }
@@ -191,7 +193,7 @@ final class RouterModel {
     var capturingStates = false
     /// The chains saved a moment after a run of changes (a gain slider being dragged, several
     /// states captured): with Audio Units' states the data can be large.
-    let effectsSave = Debouncer(delay: 0.5)
+    let effectsSave: Debouncer = Debouncer(delay: 0.5)
 
     func scheduleEffectsSave() {
         effectsSave.schedule { [weak self] in self?.writeEffects() }
@@ -223,8 +225,8 @@ final class RouterModel {
         }
     }
 
-    let router = StereoRouter()
-    let hud = VolumeHUD()
+    let router: StereoRouter = StereoRouter()
+    let hud: VolumeHUD = VolumeHUD()
     var mediaKeyTap: MediaKeyTap?
     var permissionTimer: Timer?
     lazy var effectsWindow = EffectsWindowController(model: self)
@@ -282,7 +284,7 @@ final class RouterModel {
         /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
         @ObservationIgnored let auInterfaces = AUInterfaces()
     #endif
-    let defaults = Stored.defaults
+    let defaults: UserDefaults = Stored.defaults
 
     init() {
         MiddleButtonScrolling.start()
@@ -424,7 +426,7 @@ final class RouterModel {
     }
 
     /// Meter levels as shown (mixes, sources, outputs): peaks falling by 20 dB/s.
-    let meters = FallingMeters()
+    let meters: FallingMeters = FallingMeters()
 
     /// Mix sources' last peaks (shared by the meters of all mixes they are in).
     /// Not observed (like the two below): the meters write them while they are drawn, many
@@ -455,7 +457,7 @@ final class RouterModel {
 
     var latencyTimer: Timer?
 
-    let mixerWindow = InputMixerWindow()
+    let mixerWindow: InputMixerWindow = InputMixerWindow()
 
     // MARK: Rules for applications (see AppRules.swift)
 
@@ -463,12 +465,12 @@ final class RouterModel {
     var appliedRuleLaunches: Set<String> = []
     var appRulesTimer: Timer?
 
-    let overviewWindow = OverviewWindow()
+    let overviewWindow: OverviewWindow = OverviewWindow()
     var overviewHotKey: GlobalHotKey?
     /// MasterChain opened again while it runs: the overview.
     var reopenObserver: NSObjectProtocol?
 
-    let settingsWindow = SettingsWindow()
+    let settingsWindow: SettingsWindow = SettingsWindow()
 
     #if JSFX
 
@@ -513,11 +515,11 @@ final class RouterModel {
     var pushedStructure: [String] = []
 
     /// The EQs' settings saved a moment after a run of changes.
-    let eqSave = Debouncer(delay: 0.5)
+    let eqSave: Debouncer = Debouncer(delay: 0.5)
 
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
-    let restartLater = Debouncer(delay: 1)
+    let restartLater: Debouncer = Debouncer(delay: 1)
     /// The device list changed while audio was being set up (see `deviceListChanged`).
     var deviceListChangedWhileStarting = false
     /// The interfaces' level controls watched for changes made on the hardware (see

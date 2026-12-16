@@ -299,6 +299,12 @@ struct EffectsEditorView: View {
 
     /// The sidebar's top line: bypass, "Chain", gain staging, Pre/Post, the chains menu.
     /// (Parts of `sidebar` of their own: in one piece it was the second slowest to compile.)
+    /// (Its own property: inline, `Bindable(…).showGainStaging` was slow to type-check.)
+    private var gainStagingBinding: Binding<Bool> {
+        let effects: Bindable<EffectState> = Bindable(model.effectState)
+        return effects.showGainStaging
+    }
+
     private func sidebarHeader(bypassed: Bool) -> some View {
         HStack(spacing: 6) {
             ChainBypassToggle(pair: selection.pair)
@@ -317,7 +323,7 @@ struct EffectsEditorView: View {
             .layoutPriority(1)
             Spacer()
             // The same toggle as in the title bar, next to the chain's menu.
-            Toggle(isOn: Bindable(model.effectState).showGainStaging) {
+            Toggle(isOn: gainStagingBinding) {
                 Image(systemName: "gauge.with.needle")
             }
             .toggleStyle(.button)

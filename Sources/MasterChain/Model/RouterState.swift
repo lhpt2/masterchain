@@ -380,8 +380,9 @@ final class MixerState {
     /// While the handle is dragged (saved when it ends).
     var mixerFaderDragShare: Double?
     /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    var mixerHiddenViews: Set<String> = Set(Stored.strings(Keys.mixerHiddenViews)) {
-        didSet { Stored.defaults.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
+    /// Plugin views opened in mixer strips ("strip/slot"); the others stay closed.
+    var mixerShownViews: Set<String> = Set(Stored.strings(Keys.mixerShownViews)) {
+        didSet { Stored.defaults.set(mixerShownViews.sorted(), forKey: Keys.mixerShownViews) }
     }
     /// Mixes folded in the mixer: only their own strip shows, not their sources' (mix ids).
     var mixerCollapsedMixes: Set<String> = Set(Stored.strings(Keys.mixerCollapsedMixes)) {
@@ -614,7 +615,7 @@ extension MixerState {
         .at(Keys.sourceMeterDetail, "mixer.source_meter_detail"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
-        .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .state),
+        .at(Keys.mixerShownViews, "mixer.shown_views", in: .state),
         .at(Keys.mixerCollapsedMixes, "mixer.collapsed_mixes", in: .state),
         .at(Keys.mixerTab, "mixer.tab", in: .state),
         .at(Keys.appRules, "rules", .json),

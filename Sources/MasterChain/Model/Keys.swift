@@ -76,7 +76,7 @@ enum Keys {
     /// The outputs (pair numbers, comma-separated) whose effects the menu leaves out.
     static let menuHiddenEffectPairs = "menuHiddenEffectPairs"
     static let mixerFaderShare = "mixerFaderShare"
-    static let mixerHiddenViews = "mixerHiddenViews"
+    static let mixerShownViews = "mixerShownViews"
     static let mixerCollapsedMixes = "mixerCollapsedMixes"
     static let mixerShowsIdleDevices = "mixerShowsIdleDevices"
     static let mixerShowsIdleSources = "mixerShowsIdleSources"

@@ -211,6 +211,16 @@ struct StripFXList<Link: View>: View {
                     #if !MINIMAL
                         Button("Single view…", action: onRack)
                     #endif
+                    let withViews = effects.filter { model.hasMixerView($0) }
+                    if !withViews.isEmpty {
+                        let anyShown = withViews.contains { model.showsMixerView($0.id, in: stripID) }
+                        Divider()
+                        Button(anyShown ? "Hide plugin views" : "Show plugin views") {
+                            for effect in withViews {
+                                model.setShowsMixerView(!anyShown, effect.id, in: stripID)
+                            }
+                        }
+                    }
                     if let chainIndex, model.chainLatencyMS(chainIndex) >= 0.5 {
                         Divider()
                         Text(String(format: String(localized: "Latency: %.1f ms"), model.chainLatencyMS(chainIndex)))

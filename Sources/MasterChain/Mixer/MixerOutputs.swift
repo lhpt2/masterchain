@@ -48,7 +48,7 @@ struct OutputStrip: View {
 
     /// A stable ID for the strip's plugin views.
     private var stripID: UUID {
-        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+        RouterModel.outputStripID(pair)
     }
 
     var body: some View {

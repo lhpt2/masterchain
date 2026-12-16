@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: plugin views in the strips are closed by default (only those opened explicitly stay open); on/off per strip in the strip's … menu, for all in the mixer's … menu. Less load with the mixer open.
+- Glass windows: a semi-opaque background in the window color under the glass, so text stays readable over light backgrounds too.
+
 - Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the
   volume keys change them (2 dB a step, 0.5 dB with ⌥⇧).
 - Menu bar: "Speaker buttons" – what a speaker's or headphones' own volume buttons change besides

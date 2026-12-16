@@ -133,7 +133,7 @@ enum SettingsFile {
     }
 
     /// The part of the state saved scenes hold (with their windows): the mixer's layout.
-    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerHiddenViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
+    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerShownViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
 
     private static let versionKey = "version"
     private static let otherKey = "other"

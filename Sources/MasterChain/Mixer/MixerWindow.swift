@@ -329,6 +329,9 @@ struct InputMixerView: View {
                     Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
                     Button("Show all sources") { model.setAllMixesCollapsed(false) }
                     Divider()
+                    Button("Show all plugin views") { model.setAllMixerViews(true) }
+                    Button("Hide all plugin views") { model.setAllMixerViews(false) }
+                    Divider()
                     Button("Graph…") { model.showGraph() }
                     Button("Rules/Defaults…") { model.showRules() }
                     Divider()

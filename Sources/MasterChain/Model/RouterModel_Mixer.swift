@@ -307,6 +307,10 @@ extension RouterModel {
                 inputMixes = followed
             }
         }
+        // And the strips of its fader links (mixes, outputs, other sources).
+        if let changed, let before, changed.gainDB != before.gainDB {
+            followLinks(of: changed.id, db: changed.gainDB)
+        }
     }
 
     /// The applications playing now that are in no mix (they play in "Everything else"), each

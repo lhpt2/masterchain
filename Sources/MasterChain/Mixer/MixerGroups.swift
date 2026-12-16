@@ -1,7 +1,7 @@
 import MasterChainCore
 import SwiftUI
 
-/// A mute group's button in a member's strip: mutes every mix and output of the group.
+/// A mute group's button in a member's strip: mutes every strip of the group.
 struct MuteGroupButton: View {
     @Environment(RouterModel.self) private var model
     let group: MixerGroup
@@ -19,11 +19,11 @@ struct MuteGroupButton: View {
                 .background(RoundedRectangle(cornerRadius: 3).fill(group.muted ? Color.orange : Color.secondary.opacity(0.2)))
         }
         .buttonStyle(.plain)
-        .help(Text("Mute group “\(group.name)”: mutes all its mixes and outputs"))
+        .help(Text("Mute group “\(group.name)”: mutes all its strips"))
     }
 }
 
-/// A mix's or an output pair's groups (its context menu): in or out of each, a new one with it,
+/// A strip's groups (a mix's, a source's in a mix, an output pair's) (its context menu): in or out of each, a new one with it,
 /// rename, delete. Outputs are members by their strip ID (`RouterModel.outputStripID`).
 struct MixGroupsMenu: View {
     @Environment(RouterModel.self) private var model

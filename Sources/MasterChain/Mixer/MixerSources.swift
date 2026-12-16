@@ -73,6 +73,7 @@ struct SourceStrip: View {
                 Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
+            MixGroupsMenu(mix: source.id)
             // A strip of its own in another mix as well (the same chain).
             if source.kind != .others {
                 let others = model.mixerOrder.filter { !model.mixes(containing: source.kind.key).contains($0) }

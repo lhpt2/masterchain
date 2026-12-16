@@ -290,6 +290,8 @@ struct InputMatrix: View {
 struct GroupMatrix: View {
     @Environment(RouterModel.self) private var model
     let kind: MixerGroup.Kind
+    /// The mixes whose sources are shown (folded by default: there can be many).
+    @State private var unfolded: Set<UUID> = []
 
     private let cell: CGFloat = 24
     private let labelWidth: CGFloat = 170
@@ -297,13 +299,39 @@ struct GroupMatrix: View {
 
     var body: some View {
         let groups = model.mixerGroups.filter { $0.kind == kind }
-        let strips = model.groupableStrips
+        let all = model.groupableStrips
+        let strips = all.filter { $0.inMix.map { unfolded.contains($0) } ?? true }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(strips) { strip in
-                    MatrixColumnTitle(title: strip.title, color: strip.color)
+                    MatrixColumnTitle(title: strip.inMix == nil ? strip.title : String(strip.title.split(separator: ": ", maxSplits: 1).last ?? ""),
+                                      color: strip.color)
                         .frame(width: columnWidth)
+                }
+            }
+            // A mix's sources: shown or folded, with how many of them are in a group.
+            HStack(spacing: 0) {
+                Color.clear.frame(width: labelWidth, height: 1)
+                ForEach(strips) { strip in
+                    Group {
+                        if strip.sources > 0 {
+                            let open = unfolded.contains(strip.id)
+                            let inGroups = all.filter { $0.inMix == strip.id && groups.contains { g in g.members.contains($0.id) } }.count
+                            Button {
+                                if open { unfolded.remove(strip.id) } else { unfolded.insert(strip.id) }
+                            } label: {
+                                Label(inGroups > 0 ? "\(strip.sources) (\(inGroups))" : "\(strip.sources)",
+                                      systemImage: open ? "chevron.down" : "chevron.right")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(open ? Text("Hide the mix's sources") : Text("Show the mix's sources (in brackets: how many are in a group here)"))
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: columnWidth, height: 16)
                 }
             }
             .padding(.bottom, 4)

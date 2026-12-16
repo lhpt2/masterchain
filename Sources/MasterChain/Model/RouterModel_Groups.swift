@@ -60,6 +60,10 @@ extension RouterModel {
         let id: UUID
         let title: String
         let color: Color?
+        /// A source's mix (nil: a mix or an output).
+        var inMix: UUID? = nil
+        /// A mix's number of sources.
+        var sources = 0
     }
 
     /// Every fader strip, in the mixer's order: each mix followed by its sources, then the outputs.
@@ -67,10 +71,10 @@ extension RouterModel {
         var strips: [GroupableStrip] = []
         for (m, mix) in inputMixes.enumerated() {
             let mixName = self.mixName(m)
-            strips.append(GroupableStrip(id: mix.id, title: mixName, color: pairColor(Self.mixChainBase + m)))
+            strips.append(GroupableStrip(id: mix.id, title: mixName, color: pairColor(Self.mixChainBase + m), sources: mix.sources.count))
             for source in mix.sources {
                 strips.append(GroupableStrip(id: source.id, title: "\(mixName): \(sourceName(source.kind))",
-                                             color: sourceChain(of: source).flatMap { pairColor($0) }))
+                                             color: sourceChain(of: source).flatMap { pairColor($0) }, inMix: mix.id))
             }
         }
         for pair in 0 ..< pairCount {

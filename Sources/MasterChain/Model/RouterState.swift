@@ -131,6 +131,8 @@ final class AudioState {
     /// The audio thread's load in the last second (its longest cycle, as a share of the time a
     /// cycle has; 1 = it just made it).
     var cpuLoad: Double = 0
+    /// The average cycle's share (`cpuLoad` is the longest one's).
+    var cpuLoadAverage: Double = 0
     /// Dropouts since audio was set up (late cycles, overloads).
     var dropouts: Int = 0
     /// When the last dropout was noticed.

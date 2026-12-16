@@ -544,6 +544,8 @@ extension StereoRouter {
             if took > perf[0] {
                 perf[0] = took
             }
+            perf[6] &+= took
+            perf[7] &+= 1
             var frames: UInt64 = 0
             if let first = output.first, first.mNumberChannels > 0 {
                 frames = UInt64(Int(first.mDataByteSize) / (MemoryLayout<Float>.size * Int(first.mNumberChannels)))

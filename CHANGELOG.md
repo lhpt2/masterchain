@@ -11,6 +11,12 @@ version uses too.
 
 ## Unreleased
 
+- Load display: average and peak (“Ø 12 · peak 45 %”), no longer only the longest cycle of the last second.
+- Own clock per interface, CPU: only the channels of an interface something plays on go through the clock bridge (BlackHole 16ch: not 16 channels of resampling), and at the same sample rate it calculates cubic instead of sinc.
+- Clock bridge: target fill = engine buffer + largest interface buffer + reserve for the fade out + 4 ms (before two buffers – too little: with 11 ms buffers it kept running empty and the controller got out of step).
+- Clock bridge: after a dropout the controller starts anew, and at its limit its integral part grows no further (it stayed stuck at +2000 ppm otherwise and kept running empty).
+- Own clock per interface: the clock bridges read the tap aggregate's time, which isn't valid there – the controller was always at its limit (+2000 ppm) and ran empty (dropouts). Now the same clock on both sides (`mach_absolute_time`).
+- Own clock per interface: the settings show per interface how much waits in its clock bridge (and is to be kept), its buffer, the drift correction and the dropouts.
 - Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).
 - Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
 - Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.

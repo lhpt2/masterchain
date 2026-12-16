@@ -17,12 +17,14 @@ struct HealthStatusLine: View {
         if model.audioState.isRunning {
             HStack(spacing: 10) {
                 Label {
-                    Text(String(format: "%.0f %%", min(model.audioState.cpuLoad, 9.99) * 100)).monospacedDigit()
+                    Text(String(format: compact ? "%.0f/%.0f %%" : "Ø %.0f · peak %.0f %%",
+                                min(model.audioState.cpuLoadAverage, 9.99) * 100, min(model.audioState.cpuLoad, 9.99) * 100))
+                        .monospacedDigit()
                 } icon: {
                     Image(systemName: "cpu")
                 }
                 .foregroundStyle(loadColor)
-                .help("Load of the audio thread in the last second: its longest cycle, as a share of the time a cycle has. Near 100 % it drops out – take a larger buffer (Settings → Audio → Real-time) or fewer plugins.")
+                .help("Load of the audio thread in the last second, as a share of the time a cycle has: Ø the average cycle, peak the longest one. Single peaks come from plugins that compute in bursts or from macOS taking the core for a moment; only a peak near 100 % drops out – take a larger buffer (Settings → Audio → Real-time) or fewer plugins.")
 
                 Button {
                     model.resetDropouts()

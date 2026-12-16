@@ -50,13 +50,24 @@ extension RouterModel {
         if let pair = Self.outputPair(ofStrip: member) {
             return pair < pairVolumes.count ? OutputFader.db(pairVolumes[pair].level) : nil
         }
-        return inputMixes.first { $0.id == member }?.volumeDB
+        if let mix = inputMixes.first(where: { $0.id == member }) {
+            return mix.volumeDB
+        }
+        // A source's strip in a mix.
+        return inputMixes.lazy.flatMap(\.sources).first { $0.id == member }?.gainDB
+    }
+
+    /// The mix a source strip is in.
+    func mixID(ofSource source: UUID) -> UUID? {
+        inputMixes.first { $0.sources.contains { $0.id == source } }?.id
     }
 
     /// Sets a member's fader (its links follow).
     func setFaderDB(of member: UUID, _ db: Double) {
         if let pair = Self.outputPair(ofStrip: member) {
             updateVolume(for: pair) { $0.level = OutputFader.level(db) }
+        } else if let mix = mixID(ofSource: member) {
+            updateSource(member, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
         } else {
             updateMix(member) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
         }
@@ -69,6 +80,7 @@ extension RouterModel {
         guard !linked.isEmpty else { return }
         var volumes = pairVolumes
         var volumesChanged = false
+        var mixes = inputMixes
         for other in linked {
             if let pair = Self.outputPair(ofStrip: other) {
                 let level = OutputFader.level(db)
@@ -76,12 +88,19 @@ extension RouterModel {
                     volumes[pair].level = level
                     volumesChanged = true
                 }
-            } else if let i = inputMixes.firstIndex(where: { $0.id == other }) {
-                let clamped = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound)
-                if inputMixes[i].volumeDB != clamped {
-                    inputMixes[i].volumeDB = clamped
+            } else if let i = mixes.firstIndex(where: { $0.id == other }) {
+                mixes[i].volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound)
+            } else {
+                // A source strip.
+                for m in mixes.indices {
+                    if let s = mixes[m].sources.firstIndex(where: { $0.id == other }) {
+                        mixes[m].sources[s].gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound)
+                    }
                 }
             }
+        }
+        if mixes != inputMixes {
+            inputMixes = mixes
         }
         if volumesChanged {
             pairVolumes = volumes
@@ -112,8 +131,13 @@ extension RouterModel {
     /// A mix as the groups make it play: muted by any of its mute groups.
     func applyingGroups(_ mix: InputMix) -> InputMix {
         var mix = mix
-        if mixerGroups.mutes(mix.id) {
+        let groups = mixerState.mixerGroups
+        if groups.mutes(mix.id) {
             mix.muted = true
+        }
+        // Its sources' strips in mute groups.
+        for i in mix.sources.indices where groups.mutes(mix.sources[i].id) {
+            mix.sources[i].muted = true
         }
         return mix
     }

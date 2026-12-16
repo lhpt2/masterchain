@@ -222,6 +222,16 @@ struct SourceButtons: View {
                 .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
                     : Text("Link the fader with this source's linked faders in the other mixes"))
             }
+            // Its mute groups and whether its fader is in a link (as with the mixes).
+            ForEach(model.muteGroups(of: source.id)) { group in
+                MuteGroupButton(group: group)
+            }
+            if !model.linkedMixes(of: source.id).isEmpty {
+                Image(systemName: "link")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Its fader is linked: it moves with the others of its link")
+            }
         }
     }
 }

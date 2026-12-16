@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: source strips (a source in a mix) can be in mute groups and fader links too (context menu “Groups”); so mixes, sources and outputs mix freely.
 - Mixer: outputs can be in mute groups and fader links (output strip's context menu → Groups). A mute group mutes its outputs too; linked faders follow each other across mixes and outputs in dB (each in its range, outputs at most 0 dB).
 - Delay compensation: the latency of an interface at another sample rate (Bluetooth 44.1 kHz) is converted to engine frames for the alignment.
 - Tool: `cargo run --release -p masterchain-ysfx --example bench_meter -- <file.jsfx>` measures what a JSFX costs per block (average and peaks).

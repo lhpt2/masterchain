@@ -22,6 +22,10 @@ final class InterfaceStream: @unchecked Sendable {
     let deviceFrames: Int
     /// For each of the interface's channels: the engine output it plays (-1: silence).
     let engineChannels: UnsafeMutablePointer<Int>
+    /// Only the channels that play go through the bridge (its resampler costs per channel):
+    /// for each of the interface's channels its place in the bridge (-1: silence), and how many.
+    let slots: UnsafeMutablePointer<Int>
+    let carried: Int
     /// Interleaved frames, the engine's side and the interface's side.
     private let engineScratch: UnsafeMutablePointer<Float>
     private let deviceScratch: UnsafeMutablePointer<Float>
@@ -48,9 +52,17 @@ final class InterfaceStream: @unchecked Sendable {
         self.target = target
         deviceFrames = Int(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
         engineChannels = .allocate(capacity: channels)
+        slots = .allocate(capacity: channels)
+        var carried = 0
         for k in 0 ..< channels {
             engineChannels[k] = k < map.count ? map[k] : -1
+            slots[k] = engineChannels[k] >= 0 ? carried : -1
+            if engineChannels[k] >= 0 {
+                carried += 1
+            }
         }
+        // None plays: one silent channel keeps the bridge (and the interface's clock) going.
+        self.carried = max(carried, 1)
         engineScratch = .allocate(capacity: channels * Self.maxFrames)
         engineScratch.initialize(repeating: 0, count: channels * Self.maxFrames)
         deviceScratch = .allocate(capacity: channels * Self.maxFrames)
@@ -62,8 +74,12 @@ final class InterfaceStream: @unchecked Sendable {
         var input: OpaquePointer?
         var output: OpaquePointer?
         var stats: OpaquePointer?
-        guard mc_bridge_new(channels, engineRate, rate, target, false, &input, &output, &stats) else {
+        // Same rate: only the drift (≤ 0.2 %) to follow – cubic interpolation is clean enough
+        // there and a fraction of the sinc's cost. Another rate: sinc.
+        let poly = rate == engineRate
+        guard mc_bridge_new(self.carried, engineRate, rate, target, poly, &input, &output, &stats) else {
             engineChannels.deallocate()
+            slots.deallocate()
             engineScratch.deallocate()
             deviceScratch.deallocate()
             return nil
@@ -77,29 +93,35 @@ final class InterfaceStream: @unchecked Sendable {
     func push(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, frames: Int, hostTime: UInt64) {
         let frames = min(frames, Self.maxFrames)
         guard frames > 0 else { return }
+        // (Nothing plays: the scratch stays the silence it was made as.)
+        let width = carried
         for k in 0 ..< channels {
+            let slot = slots[k]
+            guard slot >= 0 else { continue }
             let c = engineChannels[k]
-            if c >= 0, c < count, let data = outputs[c].data {
+            if c < count, let data = outputs[c].data {
                 let stride = Int(outputs[c].stride)
                 let available = min(frames, Int(outputs[c].frames))
                 for i in 0 ..< available {
-                    engineScratch[i * channels + k] = data[i * stride]
+                    engineScratch[i * width + slot] = data[i * stride]
                 }
                 for i in available ..< frames {
-                    engineScratch[i * channels + k] = 0
+                    engineScratch[i * width + slot] = 0
                 }
             } else {
                 for i in 0 ..< frames {
-                    engineScratch[i * channels + k] = 0
+                    engineScratch[i * width + slot] = 0
                 }
             }
         }
-        mc_bridge_write(bridgeIn, engineScratch, frames, channels, Double(hostTime) * secondsPerTick)
+        mc_bridge_write(bridgeIn, engineScratch, frames, width, Double(hostTime) * secondsPerTick)
     }
 
     /// Starts the interface's IOProc (setup queue).
     func start() throws {
         let channels = channels
+        let width = carried
+        let slots = slots
         let scratch = deviceScratch
         let bridge = bridgeOut
         let secondsPerTick = secondsPerTick
@@ -112,19 +134,26 @@ final class InterfaceStream: @unchecked Sendable {
             }
             frames = min(frames, InterfaceStream.maxFrames)
             guard frames > 0 else { return }
-            mc_bridge_read(bridge, scratch, frames, channels, Double(mach_absolute_time()) * secondsPerTick)
+            mc_bridge_read(bridge, scratch, frames, width, Double(mach_absolute_time()) * secondsPerTick)
             // Spread onto the interface's streams.
             var k = 0
             for buffer in buffers {
-                let width = Int(buffer.mNumberChannels)
-                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self), width > 0 else { continue }
-                let bufferFrames = min(frames, Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * width))
-                for i in 0 ..< bufferFrames {
-                    for w in 0 ..< width {
-                        data[i * width + w] = k + w < channels ? scratch[i * channels + k + w] : 0
+                let streamWidth = Int(buffer.mNumberChannels)
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self), streamWidth > 0 else { continue }
+                let bufferFrames = min(frames, Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * streamWidth))
+                for w in 0 ..< streamWidth {
+                    let slot = k + w < channels ? slots[k + w] : -1
+                    if slot >= 0 {
+                        for i in 0 ..< bufferFrames {
+                            data[i * streamWidth + w] = scratch[i * width + slot]
+                        }
+                    } else {
+                        for i in 0 ..< bufferFrames {
+                            data[i * streamWidth + w] = 0
+                        }
                     }
                 }
-                k += width
+                k += streamWidth
             }
         }, String(localized: "Create IOProc"))
         self.procID = procID
@@ -153,6 +182,7 @@ final class InterfaceStream: @unchecked Sendable {
         bridgeOut = nil
         stats = nil
         engineChannels.deallocate()
+        slots.deallocate()
         engineScratch.deallocate()
         deviceScratch.deallocate()
     }

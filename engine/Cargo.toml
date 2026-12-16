@@ -8,4 +8,6 @@ license.workspace = true
 [dependencies]
 masterchain-core = { path = "../core" }
 rtrb = "0.4"
+rubato = { version = "5.1", default-features = false }
+audioadapter-buffers = "5.1"
 uuid = { version = "1", features = ["v4"] }

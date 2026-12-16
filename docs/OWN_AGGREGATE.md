@@ -143,6 +143,20 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
    Der Füllstand zeigt auch, wie stark die Takte auseinanderlaufen.
 1. **Rust**: Ring und adaptiver Resampler mit Tests (Drift ±200 ppm, Ratenwechsel 44,1↔48 kHz,
    Füllstand stabil, kein Knacken bei Unterlauf).
+   **Erledigt**: `engine/src/clockbridge.rs` (`bridge()` → `BridgeIn::write`, `BridgeOut::read`).
+   - Ring: `rtrb`; Resampler: rubato `Async` (Sinc 64 Taps oder kubisch), 64 Ausgabeframes je Schritt.
+   - PI-Regler einmal pro Interface-Aufruf, Korrektur höchstens ±0,2 %, Einschwingen etwa 5–10 s.
+   - Wichtig: Beide Seiten geben die Host-Zeit mit. Der Füllstand springt sonst bei jedem
+     Engine-Puffer und zeigt eine Sägezahnkurve, deren Phase genau mit der Drift wandert; der
+     Regler jagte ihr hinterher. Mit der Zeit seit dem letzten Schreiben zählt der Regler die
+     inzwischen „fälligen“ Engine-Frames mit.
+   - Unterlauf: Ausblenden über 256 Frames mit dem Rest im Ring, danach Ring und Resampler leeren,
+     wieder Füllen bis zum Ziel, Einblenden.
+   - Tests: Drift −200/0/+200 ppm bei 48→48, 48→44,1 und 44,1→48 kHz (kein Unter-/Überlauf,
+     Korrektur trifft die Drift auf 30 ppm), Sinc sauber, Pause der Engine ohne Knacken.
+   Phase-0-Ergebnis (Mac): Tap-Aggregat ohne Interface läuft (48 kHz, ~94 Aufrufe/s). Abziehen
+   eines Bluetooth-Geräts: der eingebaute Lautsprecher spielt ohne Aussetzer weiter. Ohne
+   Resampler lief der Ring des 44,1-kHz-Geräts voll (erwartet).
 2. **Swift**: `OutputStreams`, Umbau von `startIO`/`createAggregate` hinter der Einstellung, nur
    Ausgänge.
 3. **Geräte kommen und gehen**: `deviceListChanged` ohne Neustart, Fallback ohne Neustart.

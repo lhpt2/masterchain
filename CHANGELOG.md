@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own aggregate, phase 1: `clockbridge` in the engine – ring and adaptive resampler (rubato) with PI control on the fill, rate conversion, fade out/in on underrun; tests for ±200 ppm drift and 44.1↔48 kHz.
 - Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
 
 - Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the

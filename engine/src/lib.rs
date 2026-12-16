@@ -22,6 +22,8 @@
 //! come back to the main thread to be freed there. Nothing is allocated or freed on the audio
 //! thread.
 
+pub mod clockbridge;
+
 use masterchain_core::eq::EqProcessor;
 use masterchain_core::gain;
 use masterchain_core::loudness;

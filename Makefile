@@ -110,7 +110,9 @@ endif
 # The edition for Package.swift; each one builds in a place of its own (SwiftPM keeps what it
 # read from Package.swift there).
 export MASTERCHAIN_EDITION := $(EDITION)
-SWIFT_SCRATCH = --scratch-path .build/$(EDITION)
+# The whole-module build in a place of its own: its build system is another one (switching in
+# one place would mix their files).
+SWIFT_SCRATCH = --scratch-path .build/$(EDITION)$(if $(filter 1,$(SWIFT_WMO)),-wmo)
 SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFT_WMO_FLAGS) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
@@ -127,9 +129,12 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app rust swift submodules test timing run install uninstall clean wipe help options
+.PHONY: all app release rust swift submodules test timing run install uninstall clean wipe help options
 
 all: app ## Build the app (default target)
+
+release: ## Build the app for passing on: optimized as a whole module (slower to build)
+	@$(MAKE) --no-print-directory app RELEASE=1
 
 # --- Rust foundation -----------------------------------------------------------------------
 

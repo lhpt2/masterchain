@@ -42,6 +42,11 @@ SWIFT_BUILD_SYSTEM ?=
 # by SwiftPM, still working). 1: the app optimized as a whole, on one core – for builds passed on
 # (`make SWIFT_WMO=1`). Quick builds while working: `make DEBUG=1`.
 SWIFT_WMO ?= 0
+# RELEASE=1 (or `make release`): the build to pass on or install for good – the app optimized
+# as a whole (SWIFT_WMO=1).
+ifdef RELEASE
+  SWIFT_WMO := 1
+endif
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
 CARGOFLAGS ?=

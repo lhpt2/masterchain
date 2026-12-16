@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar: the clip warning only comes from the outputs (only there does it distort; inside, the engine calculates in floating point). The mixes' clip lamps in the mixer stay.
 - Mixer: mixes, sources and outputs share the same code for groups (resolving fader strips, badges).
 - Mixer: source strips (a source in a mix) can be in mute groups and fader links too (context menu “Groups”); so mixes, sources and outputs mix freely.
 - Mixer: outputs can be in mute groups and fader links (output strip's context menu → Groups). A mute group mutes its outputs too; linked faders follow each other across mixes and outputs in dB (each in its range, outputs at most 0 dB).

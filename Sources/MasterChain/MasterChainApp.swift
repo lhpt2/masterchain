@@ -32,7 +32,7 @@ struct MasterChainApp: App {
         if model.audioState.errorMessage != nil {
             return "exclamationmark.triangle.fill"
         }
-        if !model.viewState.clips.isEmpty {
+        if model.viewState.outputClipped {
             return "waveform.badge.exclamationmark"
         }
         if model.audioState.isStarting {

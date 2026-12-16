@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Tool: `cargo run --release -p masterchain-ysfx --example bench_meter -- <file.jsfx>` measures what a JSFX costs per block (average and peaks).
 - Load display: average and peak (“Ø 12 · peak 45 %”), no longer only the longest cycle of the last second.
 - Own clock per interface, CPU: only the channels of an interface something plays on go through the clock bridge (BlackHole 16ch: not 16 channels of resampling), and at the same sample rate it calculates cubic instead of sinc.
 - Clock bridge: target fill = engine buffer + largest interface buffer + reserve for the fade out + 4 ms (before two buffers – too little: with 11 ms buffers it kept running empty and the controller got out of step).

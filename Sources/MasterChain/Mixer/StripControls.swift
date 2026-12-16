@@ -79,6 +79,17 @@ struct OutputControls: View {
             .tint(.orange)
             .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
             LimiterMenu(pair: pair)
+            // Its mute groups and whether its fader is linked (as with the mixes).
+            let member = RouterModel.outputStripID(pair)
+            ForEach(model.muteGroups(of: member)) { group in
+                MuteGroupButton(group: group)
+            }
+            if !model.linkedMixes(of: member).isEmpty {
+                Image(systemName: "link")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Its fader is linked: it moves with the others of its link")
+            }
         }
     }
 }

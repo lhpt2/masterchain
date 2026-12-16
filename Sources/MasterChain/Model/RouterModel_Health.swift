@@ -91,7 +91,8 @@ extension RouterModel {
             if own {
                 frames += Double(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
             }
-            // In the engine's frames (the delays are counted in them).
+            // In the engine's frames (the delays are counted in them): an interface may report
+            // at another rate (a drift-compensated Bluetooth device at 44.1 kHz).
             if let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0, engineRate > 0 {
                 frames *= engineRate / rate
             }

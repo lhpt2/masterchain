@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own aggregate, phase 2 (experimental, Settings → Audio “Interfaces with their own clock”): the engine runs on an aggregate of taps only, each combined interface plays through an IOProc of its own and a clock bridge (resampler, follows the drift). Interface inputs aren't available in this mode yet.
 - Own aggregate, phase 1: `clockbridge` in the engine – ring and adaptive resampler (rubato) with PI control on the fill, rate conversion, fade out/in on underrun; tests for ±200 ppm drift and 44.1↔48 kHz.
 - Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
 

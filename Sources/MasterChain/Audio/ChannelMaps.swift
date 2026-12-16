@@ -19,6 +19,9 @@ final class ChannelMaps: @unchecked Sendable {
     /// turn (output c onto channel c mod this; 0: not folded), through a buffer each.
     let foldChannels = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     let scratch = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
+    /// 1: every interface plays through an `InterfaceStream` of its own; the engine's outputs go
+    /// into a buffer each (`scratch`), the streams take them from there.
+    let ownStreams = UnsafeMutablePointer<Int>.allocate(capacity: 1)
 
     init() {
         outputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
@@ -27,6 +30,7 @@ final class ChannelMaps: @unchecked Sendable {
         inputCount.initialize(to: 0)
         discard.initialize(repeating: 0, count: ChannelMaps.discardFrames)
         foldChannels.initialize(to: 0)
+        ownStreams.initialize(to: 0)
         scratch.initialize(repeating: 0, count: StereoRouter.maxChannels * ChannelMaps.discardFrames)
     }
 
@@ -64,6 +68,7 @@ final class ChannelMaps: @unchecked Sendable {
         inputCount.deallocate()
         discard.deallocate()
         foldChannels.deallocate()
+        ownStreams.deallocate()
         scratch.deallocate()
     }
 }

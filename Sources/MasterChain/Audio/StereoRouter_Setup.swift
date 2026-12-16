@@ -464,7 +464,17 @@ extension StereoRouter {
         return CA.aggregateSubDevices(ofUID: uid)
     }
 
-    func createAggregate(outputDeviceUID: String) throws {
+    /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`), if
+    /// that is chosen and at least one of them is there (none there: the stand-in as before).
+    static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
+        guard Stored.defaults.bool(forKey: Keys.ownOutputStreams), InterfaceCombination.isCombined(outputDeviceUID),
+              let combination = InterfaceCombination.current, !combination.presentUIDs.isEmpty else { return nil }
+        return combination
+    }
+
+    /// `onlyTaps`: no interface in it – the engine runs on the taps' clock, the interfaces play
+    /// through their own streams.
+    func createAggregate(outputDeviceUID: String, onlyTaps: Bool = false) throws {
         // An aggregate device can't contain another one: if the chosen device is an aggregate
         // (e.g. interface + BlackHole), use its sub-devices directly, in the same order (so the
         // channels stay the same), with its clock device as main and drift compensation for
@@ -480,7 +490,7 @@ extension StereoRouter {
             main = outputDeviceUID
             subDevices = [[kAudioSubDeviceUIDKey: outputDeviceUID]]
         }
-        let description: [String: Any] = [
+        var description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "MasterChain",
             kAudioAggregateDeviceUIDKey: Self.aggregateUIDPrefix + UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: main,
@@ -495,6 +505,10 @@ extension StereoRouter {
             },
         ]
 
+        if onlyTaps {
+            description[kAudioAggregateDeviceMainSubDeviceKey] = nil
+            description[kAudioAggregateDeviceSubDeviceListKey] = nil
+        }
         var id = AudioObjectID(kAudioObjectUnknown)
         try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &id), String(localized: "Create aggregate device"))
         aggregateID = id
@@ -509,6 +523,7 @@ extension StereoRouter {
         let rustOutputs = rustOutputs
         let maps = channelMaps
         let delays = outputDelays
+        let streams = outputStreams
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
@@ -521,7 +536,7 @@ extension StereoRouter {
         // No dispatch queue: the block then runs on Core Audio's own real-time I/O thread. On a
         // queue it would wait for an ordinary thread, which misses deadlines when the Mac is
         // busy (e.g. right after login).
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { _, inInput, _, outOutput, outputTime in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil) { inNow, inInput, _, outOutput, outputTime in
             let began = mach_absolute_time()
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
@@ -538,6 +553,10 @@ extension StereoRouter {
                                       apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
             delays.process(rustOutputs, count: written)
             maps.fold(rustOutputs, count: written, into: output)
+            let engineFrames = written > 0 ? Int(rustOutputs[0].frames) : 0
+            for stream in streams {
+                stream.push(rustOutputs, count: written, frames: engineFrames, hostTime: inNow.pointee.mHostTime)
+            }
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
             let took = (mach_absolute_time() &- began) &* numer / denom
@@ -547,6 +566,9 @@ extension StereoRouter {
             var frames: UInt64 = 0
             if let first = output.first, first.mNumberChannels > 0 {
                 frames = UInt64(Int(first.mDataByteSize) / (MemoryLayout<Float>.size * Int(first.mNumberChannels)))
+            }
+            if frames == 0 {
+                frames = UInt64(engineFrames)
             }
             perf[1] = frames
             if outputTime.pointee.mFlags.contains(.sampleTimeValid) {
@@ -561,5 +583,14 @@ extension StereoRouter {
         ioProcID = procID
         enabled.pointee = 1
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
+        // The interfaces' own I/O, each on its own (one that won't start stays silent, the
+        // others play).
+        for stream in streams {
+            do {
+                try stream.start()
+            } catch {
+                Log.audio.note("the stream of %@ did not start: %@", stream.uid, error.localizedDescription)
+            }
+        }
     }
 }

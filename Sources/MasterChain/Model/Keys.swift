@@ -48,6 +48,9 @@ enum Keys {
     static let devicesByPort = "devicesByUSBPort"
     /// Delay compensation per interface output too, not only per interface (Settings → Audio).
     static let delayPerOutput = "delayPerOutput"
+    /// Experimental (docs/OWN_AGGREGATE.md): each interface of the combination with its own
+    /// clock and IOProc, the engine on an aggregate of only the taps – Settings → Audio.
+    static let ownOutputStreams = "ownOutputStreams"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).

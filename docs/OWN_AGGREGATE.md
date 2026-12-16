@@ -95,7 +95,7 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
 - Gleiche Nennrate und nur ein paar ppm Abweichung: `Slip` wäre billiger und verzögerungsfrei.
   Erst mit Messwerten aus Phase 0 entscheiden, ob sich der zweite Pfad lohnt.
 
-### 3.3 Swift: `OutputStream` pro Interface (neu, `Audio/OutputStreams.swift`)
+### 3.3 Swift: `InterfaceStream` pro Interface (`Audio/InterfaceStreams.swift`)
 - Hält Geräte-ID, IOProc-ID, Ring, Resampler-Zustand, Kanalzuordnung (Teil von `ChannelMaps`).
 - `start()` / `stop()` unabhängig von den anderen.
 - Beobachtet `kAudioDevicePropertyDeviceIsAlive` und `kAudioDevicePropertyNominalSampleRate`
@@ -157,8 +157,21 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
    Phase-0-Ergebnis (Mac): Tap-Aggregat ohne Interface läuft (48 kHz, ~94 Aufrufe/s). Abziehen
    eines Bluetooth-Geräts: der eingebaute Lautsprecher spielt ohne Aussetzer weiter. Ohne
    Resampler lief der Ring des 44,1-kHz-Geräts voll (erwartet).
-2. **Swift**: `OutputStreams`, Umbau von `startIO`/`createAggregate` hinter der Einstellung, nur
+2. **Swift**: `InterfaceStreams`, Umbau von `startIO`/`createAggregate` hinter der Einstellung, nur
    Ausgänge.
+   **Umgesetzt (nicht kompiliert)**: Einstellung „Interfaces with their own clock“ (Settings →
+   Audio, `audio.own_output_streams`), nur mit kombinierten Interfaces und mindestens einem davon
+   vorhanden.
+   - `createAggregate(onlyTaps:)`: Aggregat nur aus Taps, ohne Interfaces.
+   - `render`: Engine-Ausgänge in eigene Puffer (`ChannelMaps.scratch`, wie beim Falten), Länge des
+     Zyklus aus den Tap-Eingängen.
+   - IOProc der Engine: nach der Delay-Kompensation `InterfaceStream.push` je Interface (verschränkt
+     in die Brücke, Host-Zeit aus `inNow`).
+   - `InterfaceStream` (`Audio/InterfaceStreams.swift`): eigener IOProc je Interface, liest aus der
+     Brücke und verteilt auf die Streams des Geräts; Zielfüllstand zwei Puffer, mindestens 5 ms.
+   - Stopp: erst das Aggregat, dann die Interfaces, dann die Brücken freigeben.
+   - Noch nicht: Interface-Eingänge (Phase 4), Neustart beim Abziehen bleibt bis Phase 3,
+     Statusanzeige (Phase 5).
 3. **Geräte kommen und gehen**: `deviceListChanged` ohne Neustart, Fallback ohne Neustart.
 4. **Interface-Eingänge** über denselben Weg.
 5. **Latenz**: automatische Ausrichtung als Vorschlag für die Delay-Kompensation, Statusanzeige

@@ -6,6 +6,7 @@
 //!   value (a panic unwinding into Swift would be undefined behavior).
 //! - Functions marked "audio thread" don't allocate, block or call into the system.
 
+mod bridge;
 mod chains;
 mod clap;
 mod control;
@@ -18,6 +19,7 @@ mod readable;
 mod reaper;
 mod rpl;
 
+pub use bridge::*;
 pub use chains::*;
 pub use clap::*;
 pub use control::*;

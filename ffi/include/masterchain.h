@@ -279,6 +279,25 @@ void mc_engine_process(McEngine *engine, McInput left, McInput right,
 
 void mc_engine_free(McEngine *engine);
 
+/* --- Clock bridge -------------------------------------------------------------------------
+ * Hands the engine's output to an interface with its own clock (docs/OWN_AGGREGATE.md): a
+ * lock-free ring and an adaptive resampler that follows the drift. `now`: host time in seconds,
+ * the same clock on both sides. */
+typedef struct McBridgeIn McBridgeIn;
+typedef struct McBridgeOut McBridgeOut;
+typedef struct McBridgeStats McBridgeStats;
+
+/* `target_frames`: the fill kept, in engine frames. `poly`: cubic instead of sinc. */
+bool mc_bridge_new(size_t channels, double engine_rate, double device_rate, size_t target_frames, bool poly,
+                   McBridgeIn **input, McBridgeOut **output, McBridgeStats **stats);
+/* Engine's audio thread: `frames` interleaved frames. */
+void mc_bridge_write(McBridgeIn *bridge, const float *samples, size_t frames, size_t channels, double now);
+/* Interface's audio thread: fills `frames` interleaved frames. */
+void mc_bridge_read(McBridgeOut *bridge, float *samples, size_t frames, size_t channels, double now);
+void mc_bridge_stats(const McBridgeStats *stats, uint64_t *fill, uint64_t *overruns, uint64_t *underruns, int64_t *ppm);
+/* Once neither audio thread uses them; NULL allowed. */
+void mc_bridge_free(McBridgeIn *input, McBridgeOut *output, McBridgeStats *stats);
+
 /* --- JSFX ---------------------------------------------------------------------------------
  * Loading, sliders and audio as on Linux. Plugin info, presets, state and graphics through
  * ysfx's C API on mc_jsfx_handle (main thread); the audio thread only runs mc_jsfx_process. */

@@ -124,9 +124,12 @@ extension StereoRouter {
         let mapped = maps.outputCount.pointee
         let count = min(mapped > 0 ? mapped : outputChannels, maxChannels)
         // Folded onto a stand-in interface: every output into a buffer of its own, added onto the
-        // interface's channels in turn afterwards (`fold`).
-        if maps.foldChannels.pointee > 0 {
-            let first = outputChannel(output, 0)?.frames ?? 0
+        // interface's channels in turn afterwards (`fold`). Interfaces with their own streams:
+        // the same buffers, the streams take them (the aggregate has no outputs then; the
+        // cycle's length is the taps').
+        let own = maps.ownStreams.pointee != 0
+        if maps.foldChannels.pointee > 0 || own {
+            let first = own ? (Self.channel(input, 0)?.frames ?? 0) : (outputChannel(output, 0)?.frames ?? 0)
             frames = min(first, ChannelMaps.discardFrames)
             for c in 0 ..< count {
                 outputs[c] = McOutput(data: maps.scratch + c * ChannelMaps.discardFrames, stride: 1, frames: frames)

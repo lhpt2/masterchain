@@ -538,6 +538,7 @@ extension AudioState {
         .at(Keys.recallSafe, "scenes.recall_safe"),
         .at("outputDelays", "audio.delay_compensation"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
+        .at(Keys.ownOutputStreams, "audio.own_output_streams"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),

@@ -1,0 +1,177 @@
+import CoreAudio
+import Foundation
+import MasterChainRust
+
+/// Interfaces with their own clock (docs/OWN_AGGREGATE.md, phase 2): instead of one aggregate
+/// device of all interfaces, the engine runs on an aggregate of only the taps, and every
+/// interface of the combination gets an IOProc of its own. Between the two clocks sits a clock
+/// bridge (ring + adaptive resampler, Rust) per interface.
+///
+/// Made on the setup queue before the engine's I/O starts, taken down after it stopped; the
+/// audio threads only read it.
+final class InterfaceStream: @unchecked Sendable {
+    let uid: String
+    let deviceID: AudioObjectID
+    /// The interface's output channels (all its streams, in order).
+    let channels: Int
+    let deviceRate: Double
+    /// For each of the interface's channels: the engine output it plays (-1: silence).
+    let engineChannels: UnsafeMutablePointer<Int>
+    /// Interleaved frames, the engine's side and the interface's side.
+    private let engineScratch: UnsafeMutablePointer<Float>
+    private let deviceScratch: UnsafeMutablePointer<Float>
+    private var bridgeIn: OpaquePointer?
+    private var bridgeOut: OpaquePointer?
+    private var stats: OpaquePointer?
+    private var procID: AudioDeviceIOProcID?
+    /// Seconds per host tick.
+    private let secondsPerTick: Double
+
+    static let maxFrames = ChannelMaps.discardFrames
+
+    /// nil if the interface isn't there or has no outputs.
+    init?(uid: String, engineChannels map: [Int], engineRate: Double, engineFrames: Int) {
+        guard let id = CA.deviceID(forUID: uid) else { return nil }
+        let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
+        let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
+        guard channels > 0, rate > 0, engineRate > 0 else { return nil }
+        self.uid = uid
+        deviceID = id
+        self.channels = channels
+        deviceRate = rate
+        engineChannels = .allocate(capacity: channels)
+        for k in 0 ..< channels {
+            engineChannels[k] = k < map.count ? map[k] : -1
+        }
+        engineScratch = .allocate(capacity: channels * Self.maxFrames)
+        engineScratch.initialize(repeating: 0, count: channels * Self.maxFrames)
+        deviceScratch = .allocate(capacity: channels * Self.maxFrames)
+        deviceScratch.initialize(repeating: 0, count: channels * Self.maxFrames)
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        secondsPerTick = Double(timebase.numer) / Double(timebase.denom) / 1e9
+
+        // The fill kept: two of the larger buffer (both in engine frames), at least 5 ms.
+        let deviceFrames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
+        let larger = max(Double(engineFrames), deviceFrames * engineRate / rate)
+        let target = Int(max(2 * larger, engineRate * 0.005))
+        var input: OpaquePointer?
+        var output: OpaquePointer?
+        var stats: OpaquePointer?
+        guard mc_bridge_new(channels, engineRate, rate, target, false, &input, &output, &stats) else {
+            engineChannels.deallocate()
+            engineScratch.deallocate()
+            deviceScratch.deallocate()
+            return nil
+        }
+        bridgeIn = input
+        bridgeOut = output
+        self.stats = stats
+    }
+
+    /// Engine's audio thread: the engine's outputs of this cycle into the bridge.
+    func push(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, frames: Int, hostTime: UInt64) {
+        let frames = min(frames, Self.maxFrames)
+        guard frames > 0 else { return }
+        for k in 0 ..< channels {
+            let c = engineChannels[k]
+            if c >= 0, c < count, let data = outputs[c].data {
+                let stride = Int(outputs[c].stride)
+                let available = min(frames, Int(outputs[c].frames))
+                for i in 0 ..< available {
+                    engineScratch[i * channels + k] = data[i * stride]
+                }
+                for i in available ..< frames {
+                    engineScratch[i * channels + k] = 0
+                }
+            } else {
+                for i in 0 ..< frames {
+                    engineScratch[i * channels + k] = 0
+                }
+            }
+        }
+        mc_bridge_write(bridgeIn, engineScratch, frames, channels, Double(hostTime) * secondsPerTick)
+    }
+
+    /// Starts the interface's IOProc (setup queue).
+    func start() throws {
+        let channels = channels
+        let scratch = deviceScratch
+        let bridge = bridgeOut
+        let secondsPerTick = secondsPerTick
+        var procID: AudioDeviceIOProcID?
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { inNow, _, _, outOutput, _ in
+            let buffers = UnsafeMutableAudioBufferListPointer(outOutput)
+            var frames = 0
+            if let first = buffers.first, first.mNumberChannels > 0 {
+                frames = Int(first.mDataByteSize) / (MemoryLayout<Float>.size * Int(first.mNumberChannels))
+            }
+            frames = min(frames, InterfaceStream.maxFrames)
+            guard frames > 0 else { return }
+            mc_bridge_read(bridge, scratch, frames, channels, Double(inNow.pointee.mHostTime) * secondsPerTick)
+            // Spread onto the interface's streams.
+            var k = 0
+            for buffer in buffers {
+                let width = Int(buffer.mNumberChannels)
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self), width > 0 else { continue }
+                let bufferFrames = min(frames, Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * width))
+                for i in 0 ..< bufferFrames {
+                    for w in 0 ..< width {
+                        data[i * width + w] = k + w < channels ? scratch[i * channels + k + w] : 0
+                    }
+                }
+                k += width
+            }
+        }, String(localized: "Create IOProc"))
+        self.procID = procID
+        try check(AudioDeviceStart(deviceID, procID), String(localized: "Start audio"))
+    }
+
+    /// Stops the IOProc (setup queue; may block on Core Audio).
+    func stop() {
+        guard let procID else { return }
+        AudioDeviceStop(deviceID, procID)
+        AudioDeviceDestroyIOProcID(deviceID, procID)
+        self.procID = nil
+    }
+
+    /// Fill (engine frames), overruns, underruns, drift correction (ppm).
+    func status() -> (fill: UInt64, overruns: UInt64, underruns: UInt64, ppm: Int64) {
+        var fill: UInt64 = 0, overruns: UInt64 = 0, underruns: UInt64 = 0, ppm: Int64 = 0
+        mc_bridge_stats(stats, &fill, &overruns, &underruns, &ppm)
+        return (fill, overruns, underruns, ppm)
+    }
+
+    /// After `stop()` and after the engine's I/O stopped: nothing uses it any more.
+    func free() {
+        mc_bridge_free(bridgeIn, bridgeOut, stats)
+        bridgeIn = nil
+        bridgeOut = nil
+        stats = nil
+        engineChannels.deallocate()
+        engineScratch.deallocate()
+        deviceScratch.deallocate()
+    }
+
+    private func check(_ status: OSStatus, _ operation: String) throws {
+        if status != noErr {
+            throw CoreAudioError(operation: operation, status: status)
+        }
+    }
+
+    /// The streams for the combination: one per interface there, each with the engine outputs
+    /// that the combination puts on its channels.
+    static func make(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> [InterfaceStream] {
+        let channels = combination.channels(inputs: false)
+        return combination.presentUIDs.compactMap { uid in
+            guard let id = CA.deviceID(forUID: uid) else { return nil }
+            var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))
+            for (engine, channel) in channels.enumerated() where channel.device == uid {
+                if let index = channel.index, index < map.count, engine < StereoRouter.maxChannels {
+                    map[index] = engine
+                }
+            }
+            return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, engineFrames: engineFrames)
+        }
+    }
+}

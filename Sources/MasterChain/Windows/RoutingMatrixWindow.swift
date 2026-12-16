@@ -510,6 +510,21 @@ struct OutputMatrix: View {
                     FirstContactBadge(mix: model.inputMixes[index].id)
                 }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
+                // On the left side's row: the mix on all outputs at once (again: on none).
+                if !right, index < model.inputMixes.count, model.pairCount > 1 {
+                    let mix = model.inputMixes[index]
+                    let all = (0 ..< model.pairCount).allSatisfy { mix.outputPairs.contains($0) }
+                    Spacer(minLength: 0)
+                    Button {
+                        model.setMixOnAllOutputs(mix.id)
+                    } label: {
+                        Image(systemName: all ? "arrow.right.square.fill" : "arrow.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .help(all ? Text("\(model.mixName(index)) plays on all outputs – click: on none") : Text("Play \(model.mixName(index)) on all outputs"))
+                    .accessibilityLabel(Text("All outputs"))
+                }
             }
             .frame(width: labelWidth, alignment: .leading)
             ForEach(Array(channels), id: \.self) { channel in

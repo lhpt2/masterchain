@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Matrix: a button on the mix row (L) that puts the mix on all outputs (again: on none).
+
 - UI performance: one shared clock (`MeterClock`) for all meters and live values in the mixer, effects window and gain staging instead of a TimelineView per display; runs only while such displays are visible and pauses when no window can be seen.
 
 - UI performance: level caches (source and channel peaks, channel RMS) no longer observed – the meters wrote them while drawing and so triggered redrawing all meters. Channel RMS read once per frame instead of per strip. The engine's source index cached instead of recalculating all mixes per meter and frame. Loopback check (Core Audio) no longer at every fader step, but at most once a second and when devices/audio start; the observed value is only set when it changes. `mixesChanged` calculates the engine mixes once instead of three times.

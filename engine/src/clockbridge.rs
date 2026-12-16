@@ -24,6 +24,9 @@ const CHUNK: usize = 64;
 const MAX_CORRECTION: f64 = 0.002;
 /// Length of the fades at an underrun, in output frames.
 const FADE_FRAMES: usize = 256;
+/// What the fill must not drop below while playing (a fade's input and two chunks), about:
+/// the target needs it on top of both buffers.
+pub const RESERVE_FRAMES: usize = FADE_FRAMES + 2 * CHUNK;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
@@ -354,8 +357,22 @@ mod tests {
         quality: Quality,
         gap: Option<(f64, f64)>,
     ) -> (Arc<BridgeStats>, Vec<usize>, Vec<f32>) {
-        let block = 512;
-        let (mut input, mut output) = bridge(2, engine_rate, device_rate, 2048, quality);
+        run_sized(engine_rate, device_rate, ppm, seconds, settle, quality, gap, 512, 2048)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_sized(
+        engine_rate: f64,
+        device_rate: f64,
+        ppm: f64,
+        seconds: f64,
+        settle: f64,
+        quality: Quality,
+        gap: Option<(f64, f64)>,
+        block: usize,
+        target: usize,
+    ) -> (Arc<BridgeStats>, Vec<usize>, Vec<f32>) {
+        let (mut input, mut output) = bridge(2, engine_rate, device_rate, target, quality);
         let stats = input.stats();
         let real_engine_rate = engine_rate * (1.0 + ppm / 1e6);
         let (mut engine_time, mut device_time) = (0.0, 0.0);
@@ -398,6 +415,17 @@ mod tests {
         assert!(low > 2048 - 1200 && high < 2048 + 1200, "{engine_rate}→{device_rate} {ppm} ppm: fill {low}…{high}");
         let correction = stats.correction_ppm.load(Ordering::Relaxed) as f64;
         assert!((correction - ppm).abs() < 30.0, "correction {correction} ppm for drift {ppm} ppm");
+    }
+
+    /// Real sizes: 11 ms buffers on both sides. The target must hold both sawtooths (engine and
+    /// interface buffer) plus the fade reserve: `RESERVE_FRAMES` plus a margin, as the app sets it.
+    #[test]
+    fn small_buffers() {
+        let target = 528 + 528 + RESERVE_FRAMES + 192;
+        let (stats, _, _) = run_sized(48000.0, 48000.0, 100.0, 60.0, 30.0, Quality::Poly, None, 528, target);
+        assert_eq!(stats.underruns.load(Ordering::Relaxed), 0);
+        let correction = stats.correction_ppm.load(Ordering::Relaxed) as f64;
+        assert!((correction - 100.0).abs() < 30.0, "correction {correction}");
     }
 
     #[test]

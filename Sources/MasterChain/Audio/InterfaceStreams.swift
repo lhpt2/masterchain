@@ -167,16 +167,17 @@ final class InterfaceStream: @unchecked Sendable {
     /// that the combination puts on its channels.
     static func make(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> [InterfaceStream] {
         let channels = combination.channels(inputs: false)
-        // The fill each bridge keeps – its latency – the same for all: two of the largest buffer
-        // (in engine frames), at least 5 ms. Then the bridges shift no interface against another,
-        // and the delay compensation lines them up as with one aggregate device.
-        var largest = Double(engineFrames)
+        // The fill each bridge keeps – its latency – the same for all, so the bridges shift no
+        // interface against another and the delay compensation lines them up as with one
+        // aggregate device. It must hold the engine's buffer and the largest interface buffer
+        // (both arrive or go at once), the fade reserve (384 frames) and 4 ms for jitter.
+        var largest = 0.0
         for uid in combination.presentUIDs {
             guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
             let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
             largest = max(largest, frames * engineRate / rate)
         }
-        let target = Int(max(2 * largest, engineRate * 0.005))
+        let target = Int(Double(engineFrames) + largest + 384 + engineRate * 0.004)
         return combination.presentUIDs.compactMap { uid in
             guard let id = CA.deviceID(forUID: uid) else { return nil }
             var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))

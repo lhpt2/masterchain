@@ -37,7 +37,7 @@ struct OutputFader: View {
                 model.updateVolume(for: pair) { $0.level = new }
             }
             .midiLearnable(.output(pair), .volume)
-            TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+            Ticking(.meter) {
                 let levels = model.outputMeters(pair)
                 let rms = model.outputRMS(pair)
                 VStack(spacing: 2) {

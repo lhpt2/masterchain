@@ -16,6 +16,31 @@ version uses too.
 - Own aggregate, phase 2 (experimental, Settings → Audio “Interfaces with their own clock”): the engine runs on an aggregate of taps only, each combined interface plays through an IOProc of its own and a clock bridge (resampler, follows the drift). Interface inputs aren't available in this mode yet.
 - Own aggregate, phase 1: `clockbridge` in the engine – ring and adaptive resampler (rubato) with PI control on the fill, rate conversion, fade out/in on underrun; tests for ±200 ppm drift and 44.1↔48 kHz.
 - Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
+- MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
+
+- Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.
+
+- Build time: stored properties of `RouterModel` (audioState, effectState, …) with an explicit type – without it their initializer was type-checked again in every file that uses them (the slowest expressions of the build, 100–170 ms each, many times). Gain staging toggle in the effects window without a slow `Bindable` expression.
+
+- Build time: the two slowest-compiling views split up (overview: the column menu as a property of its own; effects window: the sidebar's header and effect list). `make timing` now lists the slow expressions with file and line (LLVM diagnostic style, without color codes).
+
+- Code: CLAP windows build on `PluginWindowController` (window, title bar, closing, gain staging as with AU/JSFX/EQ) and their content on `GainStagingFrameView` – no copy of their own any more. The gain staging bars now have their dividers in the CLAP window too.
+
+- Build: changes in the `clap` crate now rebuild the Rust library (it was missing from `RUST_DIRS`; the app could be linked with stale CLAP code).
+- Code: display settings from scenes and settings scenes through one function (`applyDisplay`); toggling a mix's output in mixer menus through `toggleMix`.
+
+- Matrix: a button on the mix row (L) that puts the mix on all outputs (again: on none).
+
+- UI performance: one shared clock (`MeterClock`) for all meters and live values in the mixer, effects window and gain staging instead of a TimelineView per display; runs only while such displays are visible and pauses when no window can be seen.
+
+- UI performance: level caches (source and channel peaks, channel RMS) no longer observed – the meters wrote them while drawing and so triggered redrawing all meters. Channel RMS read once per frame instead of per strip. The engine's source index cached instead of recalculating all mixes per meter and frame. Loopback check (Core Audio) no longer at every fader step, but at most once a second and when devices/audio start; the observed value is only set when it changes. `mixesChanged` calculates the engine mixes once instead of three times.
+
+- Mixer slow (the whole Mac): the strips wrote observed state while drawing (last heard, running processes) and so kept triggering new drawing – no longer observed now. Core Audio queries (playing processes, MasterChain devices) run in the background instead of every 2 s on the main thread. The tooltips of the level/LUFS displays are no longer set anew 10× a second.
+
+- Routing: “All outputs” in the outputs menu at the bottom of the mix strip sets the mix's checkmarks/matrix points on all outputs (again: on none). No state of its own; the matrix and menus simply show the points set.
+
+- Mixer: plugin views in the strips are closed by default (only those opened explicitly stay open); on/off per strip in the strip's … menu, for all in the mixer's … menu. Less load with the mixer open.
+- Glass windows: a semi-opaque background in the window color under the glass, so text stays readable over light backgrounds too.
 
 - Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the
   volume keys change them (2 dB a step, 0.5 dB with ⌥⇧).

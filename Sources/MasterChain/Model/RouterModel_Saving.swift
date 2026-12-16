@@ -15,19 +15,22 @@ import UniformTypeIdentifiers
 /// safety mute, loading the mixes.
 extension RouterModel {
     func mixesChanged() {
+        sourceIndexCache = nil
         refreshFeedbackInputs()
         guard !changingMixes else { return }
         // Everything else plays in a mix, whatever changed (a mix removed).
         ensureEverythingElse()
-        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
+        // Worked out once here (each step of a fader drag comes through).
+        let mixes = engineMixes
+        if router.setCapturedApps(InputMixStorage.captures(mixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
-        router.setMixes(engineMixes)
+        router.setMixes(mixes)
         // Left out: said once (until it is fixed).
         // Sources that would feed back stay silent (`engineMixes`); the input matrix marks them.
         // Only a change of the sources (whose chains run) rebuilds the chains, not every
         // volume step.
-        let sources = mixSources
+        let sources = InputMixStorage.sources(mixes)
         // The mixes' chains are addressed by the mixes' order.
         let mixIDs = inputMixes.map(\.id)
         if sources != pushedSources || mixIDs != pushedMixIDs {

@@ -28,22 +28,27 @@ extension RouterModel {
         return display
     }
 
+    /// A scene's display settings (scenes and settings scenes alike).
+    func applyDisplay(_ display: MasterChainScene.Display) {
+        viewState.glassWindows = display.glassWindows
+        minimalTitleBars = display.minimalTitleBars
+        viewState.reduceGraphics = display.reduceGraphics
+        effectState.showGainStaging = display.showGainStaging
+        if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
+            viewState.menuEffectsMode = mode
+        }
+        if let selected = display.menuSelectedEffects {
+            viewState.menuSelectedSlots = selected
+        }
+        viewState.menuEffectsModes = display.menuEffectsModes ?? [:]
+        if let hidden = display.menuHiddenOutputs {
+            defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
+        }
+    }
+
     func applySettings(from scene: MasterChainScene) {
         if let display = scene.display {
-            viewState.glassWindows = display.glassWindows
-            minimalTitleBars = display.minimalTitleBars
-            viewState.reduceGraphics = display.reduceGraphics
-            effectState.showGainStaging = display.showGainStaging
-            if let mode = MenuEffectsMode(rawValue: display.menuEffectsMode) {
-                viewState.menuEffectsMode = mode
-            }
-            if let selected = display.menuSelectedEffects {
-                viewState.menuSelectedSlots = selected
-            }
-            viewState.menuEffectsModes = display.menuEffectsModes ?? [:]
-            if let hidden = display.menuHiddenOutputs {
-                defaults.set(hidden, forKey: Keys.menuHiddenEffectPairs)
-            }
+            applyDisplay(display)
         }
         audioState.colorCodePairs = scene.colorCoding
         audioState.pairColors = scene.pairColors

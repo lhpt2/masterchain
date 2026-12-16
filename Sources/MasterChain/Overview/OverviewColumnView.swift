@@ -102,6 +102,88 @@ struct OverviewColumnView: View {
         return Text("Drag to change the column's width; double-click to fit its effects")
     }
 
+    /// The column's menu: a rack, its order, its options, effects to add. (A property of its
+    /// own: in `body` it made that the slowest code to compile.)
+    private var addMenu: some View {
+        Menu {
+            // A whole rack instead of single plugins.
+            Menu("Show a rack") {
+                ForEach(model.chainPairs, id: \.self) { pair in
+                    Button(model.outputPairTitle(pair)) {
+                        chooseRack(wasEmpty: isEmpty) { $0.rackPair = pair; $0.rackChain = nil }
+                    }
+                }
+                let sources = model.mixSources
+                if !sources.isEmpty {
+                    Divider()
+                    ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
+                        Button(model.sourceName(source.kind)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = source.chainKey; $0.rackPair = nil } }
+                    }
+                }
+                Divider()
+                if !model.inputMixes.isEmpty {
+                    ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
+                        Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
+                    }
+                }
+            }
+            if standalone == nil {
+                let position = model.overviewColumns.firstIndex { $0.id == column.id } ?? 0
+                Button(column.horizontal ? "Move up" : "Move left") { model.moveOverviewColumn(column.id, by: -1) }
+                    .disabled(position == 0)
+                Button(column.horizontal ? "Move down" : "Move right") { model.moveOverviewColumn(column.id, by: 1) }
+                    .disabled(position >= model.overviewColumns.count - 1)
+                Divider()
+            }
+            Button {
+                update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
+            } label: {
+                if column.fillsWidth == true {
+                    Label("Full width", systemImage: "checkmark")
+                } else {
+                    Text("Full width")
+                }
+            }
+            if !column.horizontal {
+                Button {
+                    update { $0.tallSideBySide = !$0.groupsTall }
+                } label: {
+                    if column.groupsTall {
+                        Label("Tall plugins side by side", systemImage: "checkmark")
+                    } else {
+                        Text("Tall plugins side by side")
+                    }
+                }
+            }
+            if column.showsRack {
+                if standalone == nil {
+                    Button("Open in a window of its own") { model.showSingleView(rackPair: column.rackPair, rackChain: column.rackChain) }
+                }
+                Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
+            }
+            Divider()
+            let docked = Set(model.overviewColumns.flatMap(\.slots))
+            let effects = model.dockableEffects
+            if effects.isEmpty {
+                Text("No effects in the chains yet")
+            }
+            ForEach(effects, id: \.slot.id) { entry in
+                // Docked elsewhere already: it moves here.
+                Button(model.pluginWindowTitle(entry.slot.id) + (docked.contains(entry.slot.id) ? " ✓" : "")) {
+                    let wasEmpty = isEmpty
+                    model.dock(entry.slot.id, in: column.id)
+                    fitFirst(wasEmpty: wasEmpty)
+                }
+                .disabled(column.slots.contains(entry.slot.id))
+            }
+        } label: {
+            Image(systemName: "plus.rectangle.on.rectangle")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Add an effect to this column")
+    }
+
     var body: some View {
         // A whole chain: its effects (side by side in a row, one below the other in a column) –
         // the column itself is the rack, marked in the chain's color.
@@ -119,83 +201,7 @@ struct OverviewColumnView: View {
                 ))
                 .textFieldStyle(.plain)
                 .font(.callout.weight(.semibold))
-                Menu {
-                    // A whole rack instead of single plugins.
-                    Menu("Show a rack") {
-                        ForEach(model.chainPairs, id: \.self) { pair in
-                            Button(model.outputPairTitle(pair)) {
-                                chooseRack(wasEmpty: isEmpty) { $0.rackPair = pair; $0.rackChain = nil }
-                            }
-                        }
-                        let sources = model.mixSources
-                        if !sources.isEmpty {
-                            Divider()
-                            ForEach(Array(sources.enumerated()), id: \.offset) { _, source in
-                                Button(model.sourceName(source.kind)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = source.chainKey; $0.rackPair = nil } }
-                            }
-                        }
-                        Divider()
-                        if !model.inputMixes.isEmpty {
-                            ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                                Button(model.mixName(index)) { chooseRack(wasEmpty: isEmpty) { $0.rackChain = RouterModel.mixChainKey(mix.id); $0.rackPair = nil } }
-                            }
-                        }
-                    }
-                    if standalone == nil {
-                        let position = model.overviewColumns.firstIndex { $0.id == column.id } ?? 0
-                        Button(column.horizontal ? "Move up" : "Move left") { model.moveOverviewColumn(column.id, by: -1) }
-                            .disabled(position == 0)
-                        Button(column.horizontal ? "Move down" : "Move right") { model.moveOverviewColumn(column.id, by: 1) }
-                            .disabled(position >= model.overviewColumns.count - 1)
-                        Divider()
-                    }
-                    Button {
-                        update { $0.fillsWidth = $0.fillsWidth == true ? nil : true }
-                    } label: {
-                        if column.fillsWidth == true {
-                            Label("Full width", systemImage: "checkmark")
-                        } else {
-                            Text("Full width")
-                        }
-                    }
-                    if !column.horizontal {
-                        Button {
-                            update { $0.tallSideBySide = !$0.groupsTall }
-                        } label: {
-                            if column.groupsTall {
-                                Label("Tall plugins side by side", systemImage: "checkmark")
-                            } else {
-                                Text("Tall plugins side by side")
-                            }
-                        }
-                    }
-                    if column.showsRack {
-                        if standalone == nil {
-                            Button("Open in a window of its own") { model.showSingleView(rackPair: column.rackPair, rackChain: column.rackChain) }
-                        }
-                        Button("Single plugins instead of the rack") { update { $0.rackPair = nil; $0.rackChain = nil } }
-                    }
-                    Divider()
-                    let docked = Set(model.overviewColumns.flatMap(\.slots))
-                    let effects = model.dockableEffects
-                    if effects.isEmpty {
-                        Text("No effects in the chains yet")
-                    }
-                    ForEach(effects, id: \.slot.id) { entry in
-                        // Docked elsewhere already: it moves here.
-                        Button(model.pluginWindowTitle(entry.slot.id) + (docked.contains(entry.slot.id) ? " ✓" : "")) {
-                            let wasEmpty = isEmpty
-                            model.dock(entry.slot.id, in: column.id)
-                            fitFirst(wasEmpty: wasEmpty)
-                        }
-                        .disabled(column.slots.contains(entry.slot.id))
-                    }
-                } label: {
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Add an effect to this column")
+                addMenu
                 if standalone == nil {
                     Button(role: .destructive) {
                         model.overviewColumns.removeAll { $0.id == column.id }

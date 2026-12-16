@@ -36,10 +36,10 @@ CARGO ?= cargo
 # SwiftPM's build system (empty: its default). The Rust library is a C module, which all of them
 # build; only passed to SwiftPM versions that have the option.
 SWIFT_BUILD_SYSTEM ?=
-# 1 (default): a release compiles the app as a whole, optimized across files. 0: each file on
-# its own (parallel, incremental) – only with SwiftPM's native build system
-# (SWIFT_BUILD_SYSTEM=native): the newer one (swiftbuild) expects the whole-module build's files
-# and fails. Quick builds while working: `make DEBUG=1`.
+# 1 (default): `make` builds the release, the app optimized as a whole (on one core, about
+# 1:40 from clean). 0: each file optimized on its own – on every core, after a change only what
+# changed (54 s from clean); needs SwiftPM's native build system, chosen for it then (deprecated
+# by SwiftPM, still working). Quick builds while working: `make debug` (incremental, unoptimized).
 SWIFT_WMO ?= 1
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
@@ -52,7 +52,7 @@ RUST_CRATE  = masterchain-ffi
 RUST_LIB    = masterchain
 RUST_TESTS  = masterchain-core masterchain-engine masterchain-ffi
 # Sources the library is built from: a change here rebuilds it.
-RUST_DIRS   = core engine ysfx ffi
+RUST_DIRS   = core engine ysfx clap ffi
 
 # --- signing -------------------------------------------------------------------------------
 # "-": ad-hoc (enough for running it on this Mac; macOS ties the audio permission to it).

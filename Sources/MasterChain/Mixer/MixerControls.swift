@@ -326,17 +326,17 @@ struct LevelAndLoudness: View {
             OutgoingLevelText(meterKey: meterKey, fader: db)
             if model.mixerState.mixerShowsLoudness {
                 Spacer(minLength: 2)
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                Ticking(.quarter) {
                     let value = loudness()
                     Text(Self.text(value.shortTerm) + " LUFS")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .help(Text("Loudness (EBU R 128): short-term (3 s) \(Self.text(value.shortTerm)) LUFS, momentary (400 ms) \(Self.text(value.momentary)) LUFS"))
                         .accessibilityLabel(Text("Loudness"))
                         .accessibilityValue(Text(Self.text(value.shortTerm) + " LUFS"))
                 }
+                .help(Text("Loudness (EBU R 128), short-term (3 s)"))
             }
         }
     }
@@ -359,15 +359,16 @@ struct OutgoingLevelText: View {
     var gains: (left: Float, right: Float) = (1, 1)
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+        Ticking(.tenth) {
             let level = model.meters.level(meterKey).map { max($0.left * gains.left, $0.right * gains.right) } ?? 0
             Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .help(Text("Level going out now (peak, dBFS) – fader at \(fader <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", fader)) dB"))
                 .accessibilityLabel(Text("Level"))
                 .accessibilityValue(Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB"))
         }
+        // Outside the ten-times-a-second refresh: a tooltip set anew each time costs AppKit.
+        .help(Text("Level going out now (peak, dBFS) – fader at \(fader <= MixSource.gainRange.lowerBound ? "-∞" : String(format: "%+.1f", fader)) dB"))
     }
 }
 
@@ -520,10 +521,10 @@ struct SourceMeters: View {
     let source: MixSource
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+        Ticking(.meter) {
             let levels = model.sourceMeters(source, in: mixID)
             let gains = source.channelGains
-            if model.mixerState.sourceMeterDetail, let index = model.mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) {
+            if model.mixerState.sourceMeterDetail, let index = model.sourceIndex(source.chainKey) {
                 // With RMS and loudness (after its chain, before its level in the mix).
                 let rms = model.router.sourceRMS(index)
                 HStack(spacing: 2) {
@@ -594,7 +595,7 @@ struct MixMeters: View {
     let index: Int
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+        Ticking(.meter) {
             let levels = model.mixMeters(index)
             let rms = model.router.mixRMS(index)
             VStack(spacing: 2) {

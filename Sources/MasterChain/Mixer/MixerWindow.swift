@@ -329,6 +329,9 @@ struct InputMixerView: View {
                     Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
                     Button("Show all sources") { model.setAllMixesCollapsed(false) }
                     Divider()
+                    Button("Show all plugin views") { model.setAllMixerViews(true) }
+                    Button("Hide all plugin views") { model.setAllMixerViews(false) }
+                    Divider()
                     Button("Graph…") { model.showGraph() }
                     Button("Rules/Defaults…") { model.showRules() }
                     Divider()
@@ -414,7 +417,7 @@ private extension InputMixerView {
     func remove(_ device: (uid: String, name: String)) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove “\(device.name)”?")
-        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
+        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Its strips leave the mixes.")
         alert.addButton(withTitle: String(localized: "Remove"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }

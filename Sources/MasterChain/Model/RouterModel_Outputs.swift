@@ -362,6 +362,7 @@ extension RouterModel {
         }
         let before = audioState.devices
         refreshDevices()
+        refreshFeedbackInputs(force: true)
         // An interface that came (back) – a Bluetooth speaker reconnecting – gets its level.
         if audioState.devices != before {
             applyOutputGains()

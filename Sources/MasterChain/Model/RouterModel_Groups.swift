@@ -7,6 +7,7 @@ extension RouterModel {
         get { mixerState.mixerGroups }
         set {
             mixerState.mixerGroups = newValue
+            sourceIndexCache = nil
             if let data = try? JSONEncoder().encode(newValue) {
                 defaults.set(data, forKey: Keys.mixerGroups)
             }

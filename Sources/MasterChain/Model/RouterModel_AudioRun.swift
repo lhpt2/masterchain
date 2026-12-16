@@ -28,6 +28,7 @@ extension RouterModel {
     }
 
     func start() {
+        refreshFeedbackInputs(force: true)
         audioState.errorMessage = nil
         // Nothing plays past MasterChain while it sets up (released in `started`).
         if selectedDevice != nil {

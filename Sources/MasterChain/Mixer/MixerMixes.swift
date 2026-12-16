@@ -22,7 +22,7 @@ struct MixGroup: View {
                     // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
                     let sources = mix.sources.filter { $0.kind != .others }
                     let shown = sources.filter { source in
-                        (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
+                        !model.isGoneMasterChainDevice(source.kind) && (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
                     }
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in
@@ -328,20 +328,26 @@ struct OutputPairsMenu: View {
             ForEach(0 ..< model.pairCount, id: \.self) { pair in
                 let on = mix.outputPairs.contains(pair)
                 Button {
-                    model.updateMix(mix.id) { mix in
-                        if on {
-                            mix.outputPairs.removeAll { $0 == pair }
-                            mix.pairRoutes[String(pair)] = nil
-                        } else {
-                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
-                        }
-                    }
+                    model.toggleMix(mix.id, onPair: pair)
                 } label: {
                     let title = model.outputPairTitle(pair)
                     if on {
                         Label(title, systemImage: "checkmark")
                     } else {
                         Text(title)
+                    }
+                }
+            }
+            // Every output at once (checked: it plays on all of them; again: on none).
+            if model.pairCount > 1 {
+                let all = (0 ..< model.pairCount).allSatisfy { mix.outputPairs.contains($0) }
+                Button {
+                    model.setMixOnAllOutputs(mix.id)
+                } label: {
+                    if all {
+                        Label("All outputs", systemImage: "checkmark")
+                    } else {
+                        Text("All outputs")
                     }
                 }
             }

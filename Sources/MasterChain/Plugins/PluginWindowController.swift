@@ -117,6 +117,10 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
     func windowDidEndLiveResize(_: Notification) {
         onChange?()
     }
+
+    /// The window resized (by the user or by us); for subclasses that follow it (CLAP).
+    /// Declared here: a delegate method only a subclass has is never called.
+    func windowDidResize(_: Notification) {}
 }
 
 /// An effect window's content: the gain staging strips left and right (shown on request, with

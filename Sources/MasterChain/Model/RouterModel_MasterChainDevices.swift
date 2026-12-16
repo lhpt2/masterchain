@@ -65,10 +65,25 @@ extension RouterModel {
         refreshDevices()
     }
 
-    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
-    /// that UID is there again).
+    /// Whether a source is a MasterChain device that isn't there (any more): removed, or deleted
+    /// in Audio MIDI Setup. Not shown (mixer, matrix, graph); its place in the mixes stays, in
+    /// case a device with that UID is made again ("Make all MasterChain devices anew").
+    func isGoneMasterChainDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case let .device(uid, _) = kind, uid.hasPrefix(MasterChainDevices.uidPrefix) else { return false }
+        return !MasterChainDevices.usable().contains { $0.uid == uid }
+    }
+
+    /// Removes an added MasterChain device, and its source from the mixes.
     func removeMasterChainDevice(_ uid: String) {
         MasterChainDevices.removeAdded(uid)
+        let key = MixSource.Kind.device(uid: uid, name: "").key
+        if inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }) {
+            inputMixes = inputMixes.map { mix in
+                var mix = mix
+                mix.sources.removeAll { $0.kind.key == key }
+                return mix
+            }
+        }
         refreshDevices()
         if audioState.isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
             scheduleRestart(reason: "MasterChain device removed")

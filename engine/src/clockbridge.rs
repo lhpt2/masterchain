@@ -90,6 +90,9 @@ enum State {
     Playing,
     /// Ran (almost) dry: the remaining input fades out.
     FadingOut,
+    /// Far too much waiting (the interface started late or stalled): fades out, then skips to
+    /// the target fill and fades in again. The controller would take minutes for it (±0.2 %).
+    Trimming,
 }
 
 /// The interface side.
@@ -211,8 +214,10 @@ impl BridgeOut {
         match self.state {
             State::Filling => {
                 if fill as f64 >= self.target {
+                    // Silent still (the gain is 0): what came beyond the target goes at once.
+                    self.skip_to_target();
                     self.state = State::Playing;
-                    self.smoothed_fill = fill as f64;
+                    self.smoothed_fill = self.target;
                 } else {
                     self.staged.fill(0.0);
                     return;
@@ -222,6 +227,7 @@ impl BridgeOut {
                 self.state = State::FadingOut;
                 self.stats.underruns.fetch_add(1, Ordering::Relaxed);
             }
+            State::Playing if fill as f64 > self.target * 2.0 + needed as f64 => self.state = State::Trimming,
             State::FadingOut if fill as f64 >= self.target => self.state = State::Playing,
             _ => {}
         }
@@ -249,7 +255,7 @@ impl BridgeOut {
 
         // Fades: one step per output frame.
         let step = 1.0 / FADE_FRAMES as f32;
-        let towards = if self.state == State::FadingOut { 0.0 } else { 1.0 };
+        let towards = if matches!(self.state, State::FadingOut | State::Trimming) { 0.0 } else { 1.0 };
         if self.gain != towards {
             for frame in self.staged.chunks_exact_mut(self.channels) {
                 self.gain = if towards > self.gain {
@@ -263,6 +269,22 @@ impl BridgeOut {
             }
             if self.state == State::FadingOut && self.gain == 0.0 {
                 self.restart();
+            } else if self.state == State::Trimming && self.gain == 0.0 {
+                self.resampler.reset();
+                self.skip_to_target();
+                self.smoothed_fill = self.target;
+                self.integral = 0.0;
+                self.state = State::Playing;
+            }
+        }
+    }
+
+    /// Drops what waits beyond the target fill (only while silent).
+    fn skip_to_target(&mut self) {
+        let excess = self.fill().saturating_sub(self.target as usize);
+        if excess > 0 {
+            if let Ok(chunk) = self.consumer.read_chunk(excess * self.channels) {
+                chunk.commit_all();
             }
         }
     }
@@ -395,6 +417,26 @@ mod tests {
         assert!(largest_step(&playing) < 0.075, "step {}", largest_step(&playing));
         let peak = playing[playing.len() / 2..].iter().fold(0.0f32, |peak, value| peak.max(value.abs()));
         assert!((peak - 0.5).abs() < 0.02, "peak {peak}");
+    }
+
+    /// The interface starts 0.3 s after the engine (Bluetooth): it must not keep those 0.3 s.
+    #[test]
+    fn late_start_keeps_only_the_target() {
+        let block = 512;
+        let (mut input, mut output) = bridge(2, 48000.0, 48000.0, 2048, Quality::Poly);
+        let engine_buffer = vec![0.1f32; block * 2];
+        let mut device_buffer = vec![0.0f32; block * 2];
+        let mut time = 0.0;
+        while time < 0.3 {
+            input.write(&engine_buffer, time);
+            time += block as f64 / 48000.0;
+        }
+        for _ in 0..200 {
+            input.write(&engine_buffer, time);
+            output.read(&mut device_buffer, time);
+            time += block as f64 / 48000.0;
+        }
+        assert!(output.fill() < 2048 + 1200, "fill {}", output.fill());
     }
 
     #[test]

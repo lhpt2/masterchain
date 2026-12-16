@@ -4,10 +4,11 @@
 # Name, version, paths, architectures and signing live in config.mk - edit that file, not
 # this one.
 #
-#   make              release build -> build/MasterChain.app
-#   make DEBUG=1      debug build of the app: Swift unoptimized (quick: only what a change
-#                     affects is compiled again), the Rust audio engine optimized (no dropouts);
-#                     RUST_DEBUG=1 as well: the engine unoptimized too, for debugging it
+#   make              release build -> build/MasterChain.app (optimized as a whole module)
+#   make debug        debug build of the app (also DEBUG=1): Swift unoptimized and incremental
+#                     (quick: only what a change affects is compiled again), the Rust audio
+#                     engine optimized (no dropouts); RUST_DEBUG=1 as well: the engine too
+#   make debug install / make debug run   the same with the debug build
 #   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
 #   make EDITION=basic|graphics|full   which edition (full by default; see Features.swift)
@@ -59,6 +60,10 @@ endif
 # DEBUG: Swift unoptimized and incremental; the Rust engine stays optimized (unoptimized DSP
 # drops out), unless RUST_DEBUG is set too. MODE is the Rust library's: switching DEBUG on and
 # off doesn't build it again.
+# `make debug …`: the debug build (with other goals: for them, e.g. `make debug install`).
+ifneq ($(filter debug,$(MAKECMDGOALS)),)
+  DEBUG := 1
+endif
 ifdef DEBUG
   SWIFT_CONFIG  := debug
 else
@@ -110,9 +115,9 @@ endif
 # The edition for Package.swift; each one builds in a place of its own (SwiftPM keeps what it
 # read from Package.swift there).
 export MASTERCHAIN_EDITION := $(EDITION)
-# The whole-module build in a place of its own: its build system is another one (switching in
-# one place would mix their files).
-SWIFT_SCRATCH = --scratch-path .build/$(EDITION)$(if $(filter 1,$(SWIFT_WMO)),-wmo)
+# The per-file release (SWIFT_WMO=0) in a place of its own: its build system is another one
+# (switching in one place would mix their files).
+SWIFT_SCRATCH = --scratch-path .build/$(EDITION)$(if $(filter 0-release,$(SWIFT_WMO)-$(SWIFT_CONFIG)),-files)
 SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFT_WMO_FLAGS) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
@@ -129,12 +134,13 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app release rust swift submodules test timing run install uninstall clean wipe help options
+.PHONY: all app debug rust swift submodules test timing run install uninstall clean wipe help options
 
 all: app ## Build the app (default target)
 
-release: ## Build the app for passing on: optimized as a whole module (slower to build)
-	@$(MAKE) --no-print-directory app RELEASE=1
+# Alone: the debug app; with other goals only the switch for them (`make debug install`).
+debug: $(if $(filter-out debug,$(MAKECMDGOALS)),,app) ## Debug build (incremental); `make debug install|run` too
+	@:
 
 # --- Rust foundation -----------------------------------------------------------------------
 
@@ -319,7 +325,7 @@ help: ## Show this help
 	@printf "\n$(BOLD)variables$(RESET) (combine freely; defaults in config.mk):\n"
 	@printf "  %-14s %s\n" "DEBUG=1"      "debug build: Swift unoptimized, the Rust engine optimized"
 	@printf "  %-14s %s\n" "RUST_DEBUG=1" "the Rust engine unoptimized too"
-	@printf "  %-14s %s\n" "SWIFT_WMO=1"  "release optimized as a whole module (one core; default 0: per file, parallel)"
+	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release optimized per file (parallel, incremental; native build system)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"

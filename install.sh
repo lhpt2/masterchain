@@ -107,7 +107,7 @@ fi
 step "Building and installing (this takes a few minutes the first time)"
 # Branches from before the Makefile only have build-app.sh; newer ones do it all in make.
 if [ -f "$src/Makefile" ]; then
-    make -C "$src" install RELEASE=1 PREFIX="$dest_dir" OPEN="$open_after"
+    make -C "$src" install PREFIX="$dest_dir" OPEN="$open_after"
 else
     options=()
     [ "$dest_dir" = "$HOME/Applications" ] && options+=(--user)

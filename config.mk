@@ -36,17 +36,11 @@ CARGO ?= cargo
 # SwiftPM's build system (empty: its default). The Rust library is a C module, which all of them
 # build; only passed to SwiftPM versions that have the option.
 SWIFT_BUILD_SYSTEM ?=
-# 0 (default): a release optimizes each file on its own – on every core, and after a change
-# only what changed (a clean build: 54 s instead of 1:43; the audio path is Rust, the Swift code
-# loses next to nothing). It needs SwiftPM's native build system, chosen for it then (deprecated
-# by SwiftPM, still working). 1: the app optimized as a whole, on one core – for builds passed on
-# (`make SWIFT_WMO=1`). Quick builds while working: `make DEBUG=1`.
-SWIFT_WMO ?= 0
-# RELEASE=1 (or `make release`): the build to pass on or install for good – the app optimized
-# as a whole (SWIFT_WMO=1).
-ifdef RELEASE
-  SWIFT_WMO := 1
-endif
+# 1 (default): `make` builds the release, the app optimized as a whole (on one core, about
+# 1:40 from clean). 0: each file optimized on its own – on every core, after a change only what
+# changed (54 s from clean); needs SwiftPM's native build system, chosen for it then (deprecated
+# by SwiftPM, still working). Quick builds while working: `make debug` (incremental, unoptimized).
+SWIFT_WMO ?= 1
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
 CARGOFLAGS ?=

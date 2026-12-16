@@ -72,8 +72,18 @@ final class RouterModel {
     /// Input channels that would feed MasterChain back into itself: a loopback device's
     /// inputs while MasterChain plays on that device too. Worked out when the mixes or the
     /// combined interfaces change (`refreshFeedbackInputs`), not each time it is read.
-    func refreshFeedbackInputs() {
-        feedbackInputs = InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+    /// Every change of a mix calls this (each step of a fader drag): Core Audio is asked at
+    /// most once a second, and the observed value is only set when it differs (setting it
+    /// redraws every view that read it, equal or not). `force`: now (the interfaces changed).
+    func refreshFeedbackInputs(force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(feedbackInputsRead) > 1 else { return }
+        feedbackInputsRead = now
+        let inputs = InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+        if inputs != feedbackInputs {
+            feedbackInputs = inputs
+            sourceIndexCache = nil
+        }
     }
 
     /// Whether a source takes one of these input channels.
@@ -96,6 +106,7 @@ final class RouterModel {
 
     /// A feedback source has been reported (see `mixesChanged`).
     var feedbackInputs: Set<Int> = []
+    @ObservationIgnored var feedbackInputsRead = Date.distantPast
 
     func changeMixes(_ change: () -> Void) {
         changingMixes = true
@@ -416,11 +427,20 @@ final class RouterModel {
     let meters = FallingMeters()
 
     /// Mix sources' last peaks (shared by the meters of all mixes they are in).
-    var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+    /// Not observed (like the two below): the meters write them while they are drawn, many
+    /// times a second – observed, every write redrew every meter that read them.
+    @ObservationIgnored var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+
+    /// The output channels' RMS, read once per frame for all strips.
+    @ObservationIgnored var channelRMSRead: (rms: [Float], time: Date) = ([], .distantPast)
+
+    /// A mix source's place in the engine (`mixSources`) by its chain key – worked out once per
+    /// change of the mixes, not per meter and frame (nil: anew).
+    @ObservationIgnored var sourceIndexCache: [String: Int]?
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).
-    var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
+    @ObservationIgnored var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
 
     static let mixDragPrefix = "masterchain-mix:"
 

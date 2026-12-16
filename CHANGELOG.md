@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- UI performance: level caches (source and channel peaks, channel RMS) no longer observed – the meters wrote them while drawing and so triggered redrawing all meters. Channel RMS read once per frame instead of per strip. The engine's source index cached instead of recalculating all mixes per meter and frame. Loopback check (Core Audio) no longer at every fader step, but at most once a second and when devices/audio start; the observed value is only set when it changes. `mixesChanged` calculates the engine mixes once instead of three times.
+
 - Mixer slow (the whole Mac): the strips wrote observed state while drawing (last heard, running processes) and so kept triggering new drawing – no longer observed now. Core Audio queries (playing processes, MasterChain devices) run in the background instead of every 2 s on the main thread. The tooltips of the level/LUFS displays are no longer set anew 10× a second.
 
 - Routing: a mix “On all outputs” (mixer: the mix's outputs menu; matrix: right-click on the mix row). Applies to interfaces added later too; deselecting a single output ends it.

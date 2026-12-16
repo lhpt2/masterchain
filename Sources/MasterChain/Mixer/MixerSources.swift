@@ -429,7 +429,7 @@ struct AddSourceStrip: View {
     /// The menu right where the mouse is (a SwiftUI menu would open at the strip's edge).
     private func showMenu() {
         let menu = NSMenu()
-        model.refreshFeedbackInputs()
+        model.refreshFeedbackInputs(force: true)
         func add(_ kind: MixSource.Kind, _ title: String) {
             // An input that would feed MasterChain back into itself: offered, but not to choose.
             let feedback = RouterModel.source(kind, uses: model.feedbackInputs)

@@ -252,7 +252,7 @@ extension RouterModel {
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
         // A loopback device's input MasterChain also plays on: it would feed back into itself.
-        refreshFeedbackInputs()
+        refreshFeedbackInputs(force: true)
         // (The matrix and the add menu don't offer it; this keeps URL commands and the like out.)
         if Self.source(kind, uses: feedbackInputs) {
             Log.model.note("not adding %@: it would feed back", kind.key)

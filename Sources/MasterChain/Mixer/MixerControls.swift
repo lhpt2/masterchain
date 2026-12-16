@@ -524,7 +524,7 @@ struct SourceMeters: View {
         TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
             let levels = model.sourceMeters(source, in: mixID)
             let gains = source.channelGains
-            if model.mixerState.sourceMeterDetail, let index = model.mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) {
+            if model.mixerState.sourceMeterDetail, let index = model.sourceIndex(source.chainKey) {
                 // With RMS and loudness (after its chain, before its level in the mix).
                 let rms = model.router.sourceRMS(index)
                 HStack(spacing: 2) {

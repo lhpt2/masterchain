@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Build: the Swift release build (whole module) now optimizes and generates machine code on all cores (`-num-threads`) instead of one.
+
 - Build time: stored properties of `RouterModel` (audioState, effectState, …) with an explicit type – without it their initializer was type-checked again in every file that uses them (the slowest expressions of the build, 100–170 ms each, many times). Gain staging toggle in the effects window without a slow `Bindable` expression.
 
 - Build time: the two slowest-compiling views split up (overview: the column menu as a property of its own; effects window: the sidebar's header and effect list). `make timing` now lists the slow expressions with file and line (LLVM diagnostic style, without color codes).

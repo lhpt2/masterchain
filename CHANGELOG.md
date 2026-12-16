@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Matrix: truncated names (mixes, outputs, sources) show the whole name on hover.
 - Matrix (groups): a mix's sources are in a popover below the mix (sources × groups), so the matrix stays narrow; in brackets: how many of them are in a group.
 - Matrix: mute groups and fader links show all fader strips (mixes, their sources, outputs), not only the mixes.
 - Menu bar: the clip warning only comes from the outputs (only there does it distort; inside, the engine calculates in floating point). The mixes' clip lamps in the mixer stay.

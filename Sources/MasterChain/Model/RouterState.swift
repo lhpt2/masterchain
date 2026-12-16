@@ -508,6 +508,11 @@ final class ViewState {
     /// The meters that reached 0 dBFS since their lamp was last clicked ("mix-<n>", "out-<pair>"):
     /// their clip lamps, and a mark at the menu bar icon.
     var clips: Set<String> = []
+    /// Whether an output's meter clipped: only there it distorts (inside, the engine runs in
+    /// floating point) – the mark at the menu bar icon.
+    var outputClipped: Bool {
+        clips.contains { $0.hasPrefix("out-") }
+    }
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.

@@ -427,11 +427,11 @@ struct ContentView: View {
             if let error = model.audioState.errorMessage {
                 MessageBanner(text: error, compact: true)
             }
-            if !model.viewState.clips.isEmpty {
+            if model.viewState.outputClipped {
                 // the waveform with "!" in the menu bar: why it is there, and how it goes
                 HStack(spacing: 6) {
                     Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
-                    Text("A meter reached 0 dBFS (its clip lamp in the mixer is lit).")
+                    Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()

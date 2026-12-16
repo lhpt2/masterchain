@@ -137,7 +137,7 @@ struct InputMatrix: View {
         var seen = Set<String>()
         var apps: [MixSource.Kind] = [], pairs: [MixSource.Kind] = [], devices: [MixSource.Kind] = [], rest: [MixSource.Kind] = []
         for kind in inMixes + model.appsInNoMix().map(\.kind) + MasterChainDevices.usable().map({ .device(uid: $0.uid, name: $0.name) }) {
-            guard seen.insert(kind.key).inserted else { continue }
+            guard seen.insert(kind.key).inserted, !model.isGoneMasterChainDevice(kind) else { continue }
             switch kind {
             case .app: apps.append(kind)
             case .inputPair: pairs.append(kind)

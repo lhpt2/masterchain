@@ -22,7 +22,7 @@ struct MixGroup: View {
                     // (What plays in no mix of its own – "Everything else" – plays as it is: no strip.)
                     let sources = mix.sources.filter { $0.kind != .others }
                     let shown = sources.filter { source in
-                        (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
+                        !model.isGoneMasterChainDevice(source.kind) && (showsIdleDevices || !model.isIdleDevice(source.kind)) && (showsIdleSources || !model.isIdleApp(source.kind))
                     }
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in

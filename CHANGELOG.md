@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
+
 - Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.
 
 - Build time: stored properties of `RouterModel` (audioState, effectState, …) with an explicit type – without it their initializer was type-checked again in every file that uses them (the slowest expressions of the build, 100–170 ms each, many times). Gain staging toggle in the effects window without a slow `Bindable` expression.

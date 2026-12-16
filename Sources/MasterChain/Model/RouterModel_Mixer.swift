@@ -359,7 +359,7 @@ extension RouterModel {
             return
         }
         processesReading = true
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let processes = CA.audioProcessInfos().filter(\.playing)
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {

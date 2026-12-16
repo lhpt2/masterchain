@@ -45,66 +45,69 @@ extension RouterModel {
         }
     }
 
-    /// A group member's fader in dB: a mix's volume, or an output pair's (on its fader's scale).
+    /// A fader strip a group can hold, whatever kind it is: found by its ID.
+    enum FaderStrip {
+        case mix(Int)
+        /// A source's strip in a mix (each has its own ID).
+        case source(mix: Int, index: Int)
+        /// An output pair, by `outputStripID`.
+        case output(Int)
+    }
+
+    /// Where a group member's strip is (nil: gone).
+    func faderStrip(_ id: UUID) -> FaderStrip? {
+        if let pair = Self.outputPair(ofStrip: id) {
+            return pair < pairVolumes.count ? .output(pair) : nil
+        }
+        for (m, mix) in inputMixes.enumerated() {
+            if mix.id == id { return .mix(m) }
+            if let s = mix.sources.firstIndex(where: { $0.id == id }) { return .source(mix: m, index: s) }
+        }
+        return nil
+    }
+
+    /// A strip's fader in dB (an output's on its fader's scale).
     func faderDB(of member: UUID) -> Double? {
-        if let pair = Self.outputPair(ofStrip: member) {
-            return pair < pairVolumes.count ? OutputFader.db(pairVolumes[pair].level) : nil
+        switch faderStrip(member) {
+        case let .mix(m): inputMixes[m].volumeDB
+        case let .source(m, s): inputMixes[m].sources[s].gainDB
+        case let .output(pair): OutputFader.db(pairVolumes[pair].level)
+        case nil: nil
         }
-        if let mix = inputMixes.first(where: { $0.id == member }) {
-            return mix.volumeDB
-        }
-        // A source's strip in a mix.
-        return inputMixes.lazy.flatMap(\.sources).first { $0.id == member }?.gainDB
     }
 
-    /// The mix a source strip is in.
-    func mixID(ofSource source: UUID) -> UUID? {
-        inputMixes.first { $0.sources.contains { $0.id == source } }?.id
+    /// Sets a strip's fader in copies of the mixes and volumes, within its own range.
+    private func setDB(_ db: Double, of member: UUID, mixes: inout [InputMix], volumes: inout [PairVolume]) {
+        func clamp(_ r: ClosedRange<Double>) -> Double { min(max(db, r.lowerBound), r.upperBound) }
+        switch faderStrip(member) {
+        case let .mix(m): mixes[m].volumeDB = clamp(InputMix.volumeRange)
+        case let .source(m, s): mixes[m].sources[s].gainDB = clamp(MixSource.gainRange)
+        case let .output(pair): volumes[pair].level = OutputFader.level(db)
+        case nil: break
+        }
     }
 
-    /// Sets a member's fader (its links follow).
+    /// Sets strips' faders to one dB value, stored once.
+    private func setFaderDB(of members: some Sequence<UUID>, _ db: Double) {
+        var mixes = inputMixes
+        var volumes = pairVolumes
+        for member in members {
+            setDB(db, of: member, mixes: &mixes, volumes: &volumes)
+        }
+        if mixes != inputMixes { inputMixes = mixes }
+        if volumes != pairVolumes { pairVolumes = volumes }
+    }
+
+    /// Sets a strip's fader, its links with it.
     func setFaderDB(of member: UUID, _ db: Double) {
-        if let pair = Self.outputPair(ofStrip: member) {
-            updateVolume(for: pair) { $0.level = OutputFader.level(db) }
-        } else if let mix = mixID(ofSource: member) {
-            updateSource(member, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
-        } else {
-            updateMix(member) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
-        }
+        setFaderDB(of: [member] + linkedMixes(of: member), db)
     }
 
-    /// After a member's fader moved: the others of its links to the same dB (each within its
-    /// own range; no further following – they are set directly).
+    /// After a strip's fader moved: the others of its links to the same dB (each within its
+    /// own range; set directly, no further following).
     func followLinks(of member: UUID, db: Double) {
         let linked = linkedMixes(of: member)
-        guard !linked.isEmpty else { return }
-        var volumes = pairVolumes
-        var volumesChanged = false
-        var mixes = inputMixes
-        for other in linked {
-            if let pair = Self.outputPair(ofStrip: other) {
-                let level = OutputFader.level(db)
-                if pair < volumes.count, volumes[pair].level != level {
-                    volumes[pair].level = level
-                    volumesChanged = true
-                }
-            } else if let i = mixes.firstIndex(where: { $0.id == other }) {
-                mixes[i].volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound)
-            } else {
-                // A source strip.
-                for m in mixes.indices {
-                    if let s = mixes[m].sources.firstIndex(where: { $0.id == other }) {
-                        mixes[m].sources[s].gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound)
-                    }
-                }
-            }
-        }
-        if mixes != inputMixes {
-            inputMixes = mixes
-        }
-        if volumesChanged {
-            pairVolumes = volumes
-        }
+        if !linked.isEmpty { setFaderDB(of: linked, db) }
     }
 
     /// The output pairs' volumes as they play: muted too by any mute group they are in.

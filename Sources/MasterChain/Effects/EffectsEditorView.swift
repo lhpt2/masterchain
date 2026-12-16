@@ -297,90 +297,101 @@ struct EffectsEditorView: View {
         }
     }
 
+    /// The sidebar's top line: bypass, "Chain", gain staging, Pre/Post, the chains menu.
+    /// (Parts of `sidebar` of their own: in one piece it was the second slowest to compile.)
+    private func sidebarHeader(bypassed: Bool) -> some View {
+        HStack(spacing: 6) {
+            ChainBypassToggle(pair: selection.pair)
+            // One line (the Pre/Post switch beside it leaves less room): "Bypassed" alone,
+            // shortened with "…" if still too narrow.
+            Group {
+                if bypassed {
+                    Text("Bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                        .help("The whole chain is bypassed")
+                } else {
+                    Text("Chain").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .layoutPriority(1)
+            Spacer()
+            // The same toggle as in the title bar, next to the chain's menu.
+            Toggle(isOn: Bindable(model.effectState).showGainStaging) {
+                Image(systemName: "gauge.with.needle")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .help("Show input/output gain and level meters for each effect")
+            PrePostToggle(chain: $selection.pair)
+            ChainsMenu(pair: selection.pair)
+        }
+    }
+
+    /// The chain's effects in the sidebar, with the source's input gain and the add button.
+    private var chainList: some View {
+        VStack(spacing: 3) {
+            // A source's input gain: the chain's first entry, always there (not
+            // moved, removed or bypassed).
+            if let source = model.sourceIndex(ofChain: selection.pair) {
+                SourceInputGain(chainKey: model.mixSources[source].chainKey)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
+            }
+            if chain.isEmpty {
+                VStack(spacing: 4) {
+                    Text("No effects in this chain yet.")
+                    Text("Add one with ＋ (the plugin browser), or drag one here from another chain.")
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 60)
+            }
+            ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
+                // Their own height: the list's extra space (it fills the window) goes
+                // below them, never into the rows.
+                slotRow(slot, index: index)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Dragged to another place (or chain, ⌘: duplicated); a drop on it
+                    // puts the effect before it.
+                    .modifier(EffectDragSource(pair: selection.pair, slot: slot, name: model.slotName(slot)))
+                    .modifier(EffectDropTarget(pair: selection.pair, before: slot.id))
+            }
+            VStack {
+                if !chain.isEmpty, chain.count < EffectChain.maxSlotsPerPair {
+                    // One click on it opens the browser (a double-click anywhere around).
+                    Button { addEffect() } label: {
+                        Label("Add an effect (or double-click here)", systemImage: "plus.circle.fill")
+                            .font(.callout)
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+            // A drop below the effects: at the end.
+            .modifier(EffectDropTarget(pair: selection.pair, before: nil))
+        }
+    }
+
     /// The chain, top to bottom, with buttons to add, remove and reorder effects.
     private var sidebar: some View {
         let bypassed = model.isChainBypassed(selection.pair) && !chain.isEmpty
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ChainBypassToggle(pair: selection.pair)
-                // One line (the Pre/Post switch beside it leaves less room): "Bypassed" alone,
-                // shortened with "…" if still too narrow.
-                Group {
-                    if bypassed {
-                        Text("Bypassed").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
-                            .help("The whole chain is bypassed")
-                    } else {
-                        Text("Chain").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
-                Spacer()
-                // The same toggle as in the title bar, next to the chain's menu.
-                Toggle(isOn: Bindable(model.effectState).showGainStaging) {
-                    Image(systemName: "gauge.with.needle")
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show input/output gain and level meters for each effect")
-                PrePostToggle(chain: $selection.pair)
-                ChainsMenu(pair: selection.pair)
-            }
+            sidebarHeader(bypassed: bypassed)
 
             GeometryReader { geo in
                 ScrollView {
-                    VStack(spacing: 3) {
-                        // A source's input gain: the chain's first entry, always there (not
-                        // moved, removed or bypassed).
-                        if let source = model.sourceIndex(ofChain: selection.pair) {
-                            SourceInputGain(chainKey: model.mixSources[source].chainKey)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
-                        }
-                        if chain.isEmpty {
-                            VStack(spacing: 4) {
-                                Text("No effects in this chain yet.")
-                                Text("Add one with ＋ (the plugin browser), or drag one here from another chain.")
-                                    .font(.caption)
-                            }
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity, minHeight: 60)
-                        }
-                        ForEach(Array(chain.enumerated()), id: \.element.id) { index, slot in
-                            // Their own height: the list's extra space (it fills the window) goes
-                            // below them, never into the rows.
-                            slotRow(slot, index: index)
-                                .fixedSize(horizontal: false, vertical: true)
-                                // Dragged to another place (or chain, ⌘: duplicated); a drop on it
-                                // puts the effect before it.
-                                .modifier(EffectDragSource(pair: selection.pair, slot: slot, name: model.slotName(slot)))
-                                .modifier(EffectDropTarget(pair: selection.pair, before: slot.id))
-                        }
-                        VStack {
-                            if !chain.isEmpty, chain.count < EffectChain.maxSlotsPerPair {
-                                // One click on it opens the browser (a double-click anywhere around).
-                                Button { addEffect() } label: {
-                                    Label("Add an effect (or double-click here)", systemImage: "plus.circle.fill")
-                                        .font(.callout)
-                                        .foregroundStyle(Color.accentColor)
-                                        .padding(.vertical, 4)
-                                        .padding(.horizontal, 8)
-                                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.12)))
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.top, 6)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxWidth: .infinity)
-                        // A drop below the effects: at the end.
-                        .modifier(EffectDropTarget(pair: selection.pair, before: nil))
-                    }
+                    chainList
                     .padding(.trailing, 4)
                     // At least as high as the list, so all of its empty space – below, between and
                     // beside the effects – takes a double-click (the effects' rows take their own

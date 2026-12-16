@@ -233,7 +233,8 @@ test: rust submodules ## Run the Rust and the Swift tests
 # The app's code compiled anew (debug) with the compiler's timings: the slowest function
 # bodies and the expressions over 100 ms to type-check, in build/swift-timing.txt.
 TIMING_FLAGS = -Xswiftc -Xfrontend -Xswiftc -debug-time-function-bodies \
-               -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100
+               -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100 \
+               -Xswiftc -diagnostic-style=llvm
 timing: rust submodules ## Which Swift code takes longest to compile (build/swift-timing.txt)
 	@printf "$(BLUE)==>$(RESET) compiling the app anew with the compiler's timings\n"
 	@mkdir -p $(BUILD)
@@ -243,7 +244,8 @@ timing: rust submodules ## Which Swift code takes longest to compile (build/swif
 		{ echo "Slowest function bodies (ms, file:line, what):"; \
 		  grep -E '^[0-9]+\.[0-9]+ms' $(BUILD)/swift-timing.log | sort -rn | awk '!seen[$$0]++' | head -40; \
 		  echo; echo "Expressions over 100 ms to type-check:"; \
-		  grep -E 'type-check' $(BUILD)/swift-timing.log | sort -u | head -40; } > $(BUILD)/swift-timing.txt; \
+		  perl -pe 's/\e\[[0-9;]*m//g' $(BUILD)/swift-timing.log \
+		    | perl -ne 'print "$$2 ms\t$$1\n" if m{^(/\S+): warning: expression took (\d+)ms}' | sort -rn | uniq | head -40; } > $(BUILD)/swift-timing.txt; \
 		cat $(BUILD)/swift-timing.txt; \
 		[ $$status -eq 0 ] || { printf "$(RED)==>$(RESET) the build failed, see $(BUILD)/swift-timing.log\n"; exit $$status; }
 	@printf "$(GREEN)==>$(RESET) timings in $(BOLD)%s$(RESET)\n" $(BUILD)/swift-timing.txt

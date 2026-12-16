@@ -326,7 +326,7 @@ struct LevelAndLoudness: View {
             OutgoingLevelText(meterKey: meterKey, fader: db)
             if model.mixerState.mixerShowsLoudness {
                 Spacer(minLength: 2)
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                Ticking(.quarter) {
                     let value = loudness()
                     Text(Self.text(value.shortTerm) + " LUFS")
                         .font(.caption2.monospacedDigit())
@@ -359,7 +359,7 @@ struct OutgoingLevelText: View {
     var gains: (left: Float, right: Float) = (1, 1)
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+        Ticking(.tenth) {
             let level = model.meters.level(meterKey).map { max($0.left * gains.left, $0.right * gains.right) } ?? 0
             Text((level > 0.000_01 ? String(format: "%.1f", LevelMeter.decibels(level)) : "-∞") + " dB")
                 .font(.caption.monospacedDigit())
@@ -521,7 +521,7 @@ struct SourceMeters: View {
     let source: MixSource
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+        Ticking(.meter) {
             let levels = model.sourceMeters(source, in: mixID)
             let gains = source.channelGains
             if model.mixerState.sourceMeterDetail, let index = model.sourceIndex(source.chainKey) {
@@ -595,7 +595,7 @@ struct MixMeters: View {
     let index: Int
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+        Ticking(.meter) {
             let levels = model.mixMeters(index)
             let rms = model.router.mixRMS(index)
             VStack(spacing: 2) {

@@ -72,15 +72,28 @@ Phase 0 geprüft. Falls es nicht geht, gibt es zwei Auswege:
 - Füllstand als atomarer Zähler. Den liest der Ausgabe-IOProc für die Taktregelung.
 - In Rust, damit die Linux-Seite es bei Bedarf mitnutzen kann (dort gleicht heute PipeWire aus).
 
-### 3.2 Adaptiver Resampler (Rust)
-- Verhältnis nahe 1,0 (±0,1 %), das sich laufend ändert.
-- Regelung über den Füllstand des Rings: Zielfüllstand z. B. 2 Puffer. Ein PI-Regler stellt das
-  Verhältnis nach (so machen es auch JACKs `zita-a2j`/`alsa_out`).
-- Qualität: Ein kurzer polyphaser Windowed-Sinc (z. B. 16–32 Taps) reicht bei Verhältnissen nahe
-  1 und ist billig. Alternative ist die Crate `rubato` (`SincFixedOut` mit Ratio-Anpassung, ohne
-  Allokation nach dem Anlegen).
-- Läuft ein Interface mit **anderer Abtastrate** (Bluetooth oft 48 kHz, Engine 44,1 kHz), macht
-  derselbe Resampler auch das feste Verhältnis.
+### 3.2 Adaptiver Resampler (Rust): die Crate `rubato`
+
+Ergebnis der Suche nach fertigen Rust-Resamplern:
+
+| Crate | Stand | Für Takt-Drift? | Bemerkung |
+|---|---|---|---|
+| **rubato** 5.1.1 | Dez. 2026, aktiv, ~18 Mio. Downloads, MIT/Apache-2.0 | **ja** | `Async::new_sinc` (Qualität wie FFT) und `Async::new_poly` (billig). Verhältnis jederzeit änderbar (`set_resample_ratio_relative`, mit Rampe). Echtzeitfest über `process_into_buffer` (keine Allokation). Dazu `Slip` für reine ppm-Drift ohne Resampling (Frame einfügen/weglassen mit Überblendung) |
+| samplerate 0.2.4 | 2021, Bindung an libsamplerate (C) | ja | Gute Qualität, aber C-Abhängigkeit und seit Jahren unverändert |
+| speexdsp-resampler 0.1.0 | 2022, Rust-Port von Speex | ja (`set_rate_frac`) | Für Sprache gedacht, kaum gepflegt |
+| dasp_interpolate 0.11 | 2020 | nur bedingt | Interpolator ohne geregeltes Verhältnis, nicht mehr gepflegt |
+
+**Entscheidung: rubato**, nichts selbst schreiben.
+- Ausgabe-IOProc: `Async` mit `FixedAsync::Output`. Die Ausgabe hat die feste Puffergröße des
+  Geräts, die Eingabe aus dem Ring schwankt um das Verhältnis.
+- Standard `new_sinc` mit kurzem Filter (Qualität). Bei vielen Interfaces oder schwachen Macs
+  `new_poly` als Einstellung.
+- Regelung: Zielfüllstand des Rings, z. B. 2 Puffer. Ein PI-Regler setzt einmal pro Aufruf
+  `set_resample_ratio_relative(1 + korrektur, ramp: true)`, Korrektur begrenzt auf ±0,1 %.
+- Verschiedene Abtastraten (Bluetooth 48 kHz, Engine 44,1 kHz): Grundverhältnis × Korrektur im
+  selben `Async`.
+- Gleiche Nennrate und nur ein paar ppm Abweichung: `Slip` wäre billiger und verzögerungsfrei.
+  Erst mit Messwerten aus Phase 0 entscheiden, ob sich der zweite Pfad lohnt.
 
 ### 3.3 Swift: `OutputStream` pro Interface (neu, `Audio/OutputStreams.swift`)
 - Hält Geräte-ID, IOProc-ID, Ring, Resampler-Zustand, Kanalzuordnung (Teil von `ChannelMaps`).
@@ -123,8 +136,11 @@ Phase 0 geprüft. Falls es nicht geht, gibt es zwei Auswege:
 
 ## 6. Phasen
 
-0. **Machbarkeit** (kleines Test-Target): Tap-Aggregat ohne Interface plus ein IOProc direkt auf
-   einem Interface, Ring ohne Resampler. Zwei Interfaces, eines abziehen: Spielt das andere weiter?
+0. **Machbarkeit**: `Tools/own-aggregate-probe/main.swift` (eigenes Programm, nicht in der App).
+   Tap-Aggregat ohne Interface (oder mit `--clock`) plus je ein IOProc direkt auf zwei oder mehr
+   Interfaces, Ring ohne Resampler, jedes Interface mit eigenem Testton. Ein Interface abziehen:
+   Spielt das andere weiter? Die Ausgabe pro Sekunde zeigt Aufrufe, Füllstand, Unter- und Überläufe.
+   Der Füllstand zeigt auch, wie stark die Takte auseinanderlaufen.
 1. **Rust**: Ring und adaptiver Resampler mit Tests (Drift ±200 ppm, Ratenwechsel 44,1↔48 kHz,
    Füllstand stabil, kein Knacken bei Unterlauf).
 2. **Swift**: `OutputStreams`, Umbau von `startIO`/`createAggregate` hinter der Einstellung, nur

@@ -90,14 +90,14 @@ struct RoutingMatrixView: View {
                         }
                         Divider()
                         Text("Mute groups").font(.headline)
-                        Text("Mixes in a mute group get its mute button in their strips: it mutes them all.")
+                        Text("Strips (mixes, sources, outputs) in a mute group get its mute button in their strips: it mutes them all.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         GroupMatrix(kind: .mute)
                             .fixedSize()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["mute"] = $0 }
                         Divider()
                         Text("Fader links").font(.headline)
-                        Text("Linked mixes' faders move together, all at the same value.")
+                        Text("Linked strips' faders move together, all at the same value.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         GroupMatrix(kind: .link)
                             .fixedSize()
@@ -286,7 +286,7 @@ struct InputMatrix: View {
     }
 }
 
-/// The mute groups or fader links down, the mixes across; a click puts a mix in or takes it out.
+/// The mute groups or fader links down, every fader strip across (mixes, sources, outputs); a click puts a mix in or takes it out.
 struct GroupMatrix: View {
     @Environment(RouterModel.self) private var model
     let kind: MixerGroup.Kind
@@ -297,11 +297,12 @@ struct GroupMatrix: View {
 
     var body: some View {
         let groups = model.mixerGroups.filter { $0.kind == kind }
+        let strips = model.groupableStrips
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(model.inputMixes.indices, id: \.self) { index in
-                    MatrixColumnTitle(title: model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
+                ForEach(strips) { strip in
+                    MatrixColumnTitle(title: strip.title, color: strip.color)
                         .frame(width: columnWidth)
                 }
             }
@@ -323,13 +324,12 @@ struct GroupMatrix: View {
                     }
                     .padding(.trailing, 6)
                     .frame(width: labelWidth, alignment: .leading)
-                    ForEach(model.inputMixes.indices, id: \.self) { index in
-                        let mix = model.inputMixes[index]
-                        let on = group.members.contains(mix.id)
-                        MatrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + index), width: columnWidth, height: cell) {
-                            model.toggleMember(mix.id, of: group.id)
+                    ForEach(strips) { strip in
+                        let on = group.members.contains(strip.id)
+                        MatrixCell(on: on, color: strip.color, width: columnWidth, height: cell) {
+                            model.toggleMember(strip.id, of: group.id)
                         }
-                        .help(on ? Text("\(model.mixName(index)) is in \(group.name) – click: out") : Text("\(model.mixName(index)) into \(group.name)"))
+                        .help(on ? Text("\(strip.title) is in \(group.name) – click: out") : Text("\(strip.title) into \(group.name)"))
                     }
                 }
             }

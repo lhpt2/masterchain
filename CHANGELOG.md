@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Matrix: mute groups and fader links show all fader strips (mixes, their sources, outputs), not only the mixes.
 - Menu bar: the clip warning only comes from the outputs (only there does it distort; inside, the engine calculates in floating point). The mixes' clip lamps in the mixer stay.
 - Mixer: mixes, sources and outputs share the same code for groups (resolving fader strips, badges).
 - Mixer: source strips (a source in a mix) can be in mute groups and fader links too (context menu “Groups”); so mixes, sources and outputs mix freely.

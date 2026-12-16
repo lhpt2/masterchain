@@ -193,6 +193,7 @@ struct InputMatrix: View {
                         Text(model.sourceName(kind))
                             .font(.callout)
                             .lineLimit(1)
+                            .helpWhenTruncated(model.sourceName(kind))
                             .truncationMode(.middle)
                     }
                     .frame(width: labelWidth, alignment: .leading)
@@ -392,6 +393,7 @@ private struct SourceGroupList: View {
                 GridRow {
                     Text(source.title.split(separator: ": ", maxSplits: 1).last.map(String.init) ?? source.title)
                         .lineLimit(1)
+                        .helpWhenTruncated(source.title)
                     ForEach(groups) { group in
                         // The current state from the model (the popover's copy would be stale).
                         let on = model.mixerGroups.first { $0.id == group.id }?.members.contains(source.id) ?? false
@@ -461,6 +463,7 @@ struct OutputMatrix: View {
                             }
                             FirstContactBadge(mix: entities[i].id)
                             Text(entities[i].title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                            .helpWhenTruncated(entities[i].title)
                         }
                         .frame(width: 2 * cell)
                         .help(Text(entities[i].title))
@@ -537,6 +540,7 @@ struct OutputMatrix: View {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
                         Text(model.mixName(target)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                        .helpWhenTruncated(model.mixName(target))
                     }
                     .frame(width: 2 * cell)
                     .help(Text("Into \(model.mixName(target)) (nested, after the fader)"))
@@ -572,6 +576,7 @@ struct OutputMatrix: View {
                     FirstContactBadge(mix: model.inputMixes[index].id)
                 }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
+                .helpWhenTruncated(title)
                 // On the left side's row: the mix on all outputs at once (again: on none).
                 if !right, index < model.inputMixes.count, model.pairCount > 1 {
                     let mix = model.inputMixes[index]
@@ -735,6 +740,7 @@ struct MatrixColumnTitle: View {
                 FirstContactBadge(mix: mix)
             }
             Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+            .helpWhenTruncated(title)
         }
     }
 }
@@ -751,5 +757,29 @@ struct FirstContactBadge: View {
                 .foregroundStyle(.secondary)
                 .help("Applications that start playing without a rule arrive here")
         }
+    }
+}
+
+/// A tooltip with the whole text when a one-line text is cut (names in the matrices).
+struct HelpWhenTruncated: ViewModifier {
+    let text: String
+    @State private var full: CGFloat = 0
+    @State private var shown: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shown = $0 }
+            // Its width uncut, measured unseen.
+            .background(alignment: .leading) {
+                content.fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { full = $0 }
+            }
+            .help(full > shown + 0.5 ? Text(verbatim: text) : Text(verbatim: ""))
+    }
+}
+
+extension View {
+    func helpWhenTruncated(_ text: String) -> some View {
+        modifier(HelpWhenTruncated(text: text))
     }
 }

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Matrix (groups): outputs show only with their channel numbers, the name as a tooltip.
 - Matrix: truncated names (mixes, outputs, sources) show the whole name on hover.
 - Matrix (groups): a mix's sources are in a popover below the mix (sources × groups), so the matrix stays narrow; in brackets: how many of them are in a group.
 - Matrix: mute groups and fader links show all fader strips (mixes, their sources, outputs), not only the mixes.

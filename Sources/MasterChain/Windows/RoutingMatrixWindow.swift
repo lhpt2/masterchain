@@ -307,8 +307,10 @@ struct GroupMatrix: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(strips) { strip in
-                    MatrixColumnTitle(title: strip.title, color: strip.color)
+                    MatrixColumnTitle(title: strip.shortTitle ?? strip.title, color: strip.color)
                         .frame(width: columnWidth)
+                        // Outputs show only their numbers: the name on hover.
+                        .help(strip.shortTitle == nil ? Text(verbatim: "") : Text(verbatim: strip.title))
                 }
             }
             // A mix's sources: shown or folded, with how many of them are in a group.

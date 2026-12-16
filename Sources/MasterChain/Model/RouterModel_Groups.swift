@@ -62,6 +62,8 @@ extension RouterModel {
         let color: Color?
         /// A source's mix (nil: a mix or an output).
         var inMix: UUID? = nil
+        /// Shorter, for narrow columns (an output's channel numbers).
+        var shortTitle: String? = nil
         /// A mix's number of sources.
         var sources = 0
     }
@@ -78,7 +80,8 @@ extension RouterModel {
             }
         }
         for pair in 0 ..< pairCount {
-            strips.append(GroupableStrip(id: Self.outputStripID(pair), title: numberedPairLabel(pair), color: pairColor(pair)))
+            strips.append(GroupableStrip(id: Self.outputStripID(pair), title: numberedPairLabel(pair), color: pairColor(pair),
+                                         shortTitle: Volume.pairLabel(pair: pair, channelCount: channelCount)))
         }
         return strips
     }

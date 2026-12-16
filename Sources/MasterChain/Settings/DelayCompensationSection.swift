@@ -91,6 +91,16 @@ private struct DelayField: View {
         )
         LabeledContent(label) {
             HStack(spacing: 4) {
+                // Your correction by hand on top of what the align button set (interfaces only).
+                if index == nil {
+                    let correction = DelayCompensation.correction(uid)
+                    if abs(correction) >= 0.05 {
+                        Text(String(format: "%+.1f ms by hand", correction))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("What you changed after the last alignment; aligning again keeps it")
+                    }
+                }
                 // Whether "Align to the slowest interface" sets it (outputs: with delays per output).
                 if index == nil || DelayCompensation.perOutput {
                     Toggle("Align", isOn: Binding(get: { DelayCompensation.isAligned(uid, index: index) },

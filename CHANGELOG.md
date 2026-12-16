@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
 - Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.
 - Own clock per interface: the automatic delay alignment includes each interface's own buffer and converts the latency of an interface at another sample rate (Bluetooth 44.1 kHz) to engine frames.
 - Own clock per interface: an interface that starts later or hangs (Bluetooth) no longer keeps the sound that piled up as extra latency – the clock bridge jumps (silently, with fade out/in) to its target fill.

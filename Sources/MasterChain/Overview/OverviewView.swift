@@ -442,21 +442,29 @@ struct OverviewMoreMenu: View {
 struct OverviewWindowsMenu: View {
     @Environment(RouterModel.self) private var model
 
+    /// MasterChain's other windows as small buttons (icon, name as tooltip); groups apart.
     var body: some View {
-        Menu {
-            Button("Effects window") { open { model.showEffectsEditor() } }
-            Button("Input mixer") { open { model.showMixer() } }
-            Divider()
-            Button("Routing matrix") { open { model.showRoutingMatrix() } }
-            Button("Audio graph") { open { model.showGraph() } }
-            Button("Rules/Defaults") { open { model.showRules() } }
-            Divider()
-            Button("Settings…") { open { model.showSettings() } }
-        } label: {
-            Label("Windows", systemImage: "macwindow.on.rectangle")
+        let buttons: [[(String, String, () -> Void)]] = [
+            [(String(localized: "Effects window"), "slider.horizontal.3", model.showEffectsEditor),
+             (String(localized: "Input mixer"), "slider.vertical.3", model.showMixer)],
+            [(String(localized: "Routing matrix"), "square.grid.3x3", model.showRoutingMatrix),
+             (String(localized: "Audio graph"), "point.3.connected.trianglepath.dotted", model.showGraph),
+             (String(localized: "Rules/Defaults"), "list.bullet.rectangle", model.showRules)],
+            [(String(localized: "Settings…"), "gearshape", model.showSettings)],
+        ]
+        HStack(spacing: 2) {
+            ForEach(buttons.indices, id: \.self) { group in
+                if group > 0 { Divider().frame(height: 14).padding(.horizontal, 3) }
+                ForEach(buttons[group].indices, id: \.self) { index in
+                    let (title, symbol, show) = buttons[group][index]
+                    Button { open(show) } label: { Image(systemName: symbol).frame(width: 20, height: 18) }
+                        .buttonStyle(.borderless)
+                        .help(Text(verbatim: title))
+                        .accessibilityLabel(Text(verbatim: title))
+                }
+            }
         }
         .fixedSize()
-        .help("Open the effects window, the rack, the mixer, the routing matrix, the audio graph, the rules or the settings")
     }
 
     private func open(_ show: @escaping () -> Void) {

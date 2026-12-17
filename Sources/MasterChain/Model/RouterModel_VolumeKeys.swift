@@ -79,11 +79,11 @@ extension RouterModel {
             return true
         }
         let changed = Volume.apply(key, fine: fine, to: following)
-        pairVolumes = changed.indices.map { pair in
+        setPairVolumesFollowingLinks(changed.indices.map { pair in
             var volume = changed[pair]
             volume.followsVolumeKeys = pairVolumes[pair].followsVolumeKeys
             return volume
-        }
+        })
         if let summary = Volume.summary(changed) {
             let labels = changed.indices.filter { changed[$0].followsVolumeKeys }.map(pairLabel)
             hud.show(level: summary.level, muted: summary.muted, label: labels.joined(separator: " · "))

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar: notices (errors, the safety mute, the aggregate warning, a clipped output) at the top under the title instead of at the bottom.
 - “MasterChain System” as system output: no more silence – a tap on it (an aggregate device) delivers nothing, so the stereo mix takes the global tap without the processes that play elsewhere (checked every two seconds), and the applications' taps take what they play wherever.
 - “MasterChain System” as system output: silence fixed – the tap is made on it directly (not on the system output read a moment too early), and capturing all interfaces no longer leaves out what plays to it.
 - The “system output is an aggregate device” warning offers “MasterChain System” as the system output when that setting is on.

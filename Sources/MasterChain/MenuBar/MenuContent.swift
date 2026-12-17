@@ -274,6 +274,40 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
+            // Notices first: seen without scrolling.
+            if model.audioState.systemOutputIsAggregate, model.captureDevice == nil {
+                Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let suggestion = model.audioState.suggestedSystemOutput {
+                    Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
+                        .controlSize(.small)
+                }
+            }
+
+            SafetyMuteBanner(compact: true)
+            if let error = model.audioState.errorMessage {
+                MessageBanner(text: error, compact: true)
+            }
+            if model.viewState.outputClipped {
+                // the waveform with "!" in the menu bar: why it is there, and how it goes
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
+                    Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Show") { model.showMixer() }
+                        .controlSize(.small)
+                    Button("Reset") { model.viewState.clips.removeAll() }
+                        .controlSize(.small)
+                }
+            }
+
             // How the audio keeps up (load, dropouts, buffer; the outputs' latency in its tooltip).
             HealthStatusLine()
 
@@ -407,39 +441,6 @@ struct ContentView: View {
                 VolumeKeysView()
                 Divider()
                 EffectsSummaryView()
-            }
-
-            if model.audioState.systemOutputIsAggregate, model.captureDevice == nil {
-                Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let suggestion = model.audioState.suggestedSystemOutput {
-                    Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
-                        .controlSize(.small)
-                }
-            }
-
-            SafetyMuteBanner(compact: true)
-            if let error = model.audioState.errorMessage {
-                MessageBanner(text: error, compact: true)
-            }
-            if model.viewState.outputClipped {
-                // the waveform with "!" in the menu bar: why it is there, and how it goes
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
-                    Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button("Show") { model.showMixer() }
-                        .controlSize(.small)
-                    Button("Reset") { model.viewState.clips.removeAll() }
-                        .controlSize(.small)
-                }
             }
 
             Divider()

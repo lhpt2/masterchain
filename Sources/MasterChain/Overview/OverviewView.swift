@@ -315,35 +315,38 @@ struct OverviewColumns: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
-                Button {
-                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
-                } label: {
-                    Label("Add column", systemImage: "rectangle.split.1x2")
-                }
-                .help("A column: its effects one below the other")
-                Button {
-                    model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
-                } label: {
-                    Label("Add row", systemImage: "rectangle.split.3x1")
-                }
-                .help("A row: its effects side by side, as high as the space above the mixer")
                 OverviewViewsMenu()
                 OverviewWindowsMenu()
-                Picker(selection: $matrixSide) {
-                    Text("No matrix").tag("")
-                    Text("Matrix left").tag("left")
-                    Text("Matrix right").tag("right")
+                // The rest in one menu, as in the mixer.
+                Menu {
+                    Button {
+                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
+                    } label: {
+                        Label("Add column", systemImage: "rectangle.split.1x2")
+                    }
+                    Button {
+                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
+                    } label: {
+                        Label("Add row", systemImage: "rectangle.split.3x1")
+                    }
+                    Divider()
+                    Toggle(isOn: $showsMixer) {
+                        Label("Mixer", systemImage: "slider.vertical.3")
+                    }
+                    Picker(selection: $matrixSide) {
+                        Text("No matrix").tag("")
+                        Text("Matrix left").tag("left")
+                        Text("Matrix right").tag("right")
+                    } label: {
+                        Label("Routing matrix", systemImage: "square.grid.3x3")
+                    }
                 } label: {
-                    Label("Routing matrix", systemImage: "square.grid.3x3")
+                    Image(systemName: "ellipsis.circle")
                 }
-                .pickerStyle(.menu)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Show the routing matrix at the left or right; it shares the room with the plugins and the mixer")
-                Toggle(isOn: $showsMixer) {
-                    Label("Mixer", systemImage: "slider.vertical.3")
-                }
-                .toggleStyle(.button)
-                .help("Show the mixer in the lower half")
+                .help("More: add a column (effects one below the other) or a row (side by side), show the mixer, the routing matrix at the left or right")
             }
             if model.overviewColumns.isEmpty {
                 VStack(spacing: 6) {

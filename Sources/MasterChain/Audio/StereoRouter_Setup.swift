@@ -337,6 +337,9 @@ extension StereoRouter {
         }
         appTapCountPtr.pointee = offset
         appCountPtr.pointee = appTaps.count
+        let channels = Dictionary(zip(capturedApps, appTaps).filter { !$0.0.isEmpty && $0.1.channels > 0 }.map { ($0.0, $0.1.channels) },
+                                  uniquingKeysWith: { first, _ in first })
+        DispatchQueue.main.async { [weak self] in self?.onCaptureChannels?(channels) }
     }
 
     /// The UIDs of the aggregate's taps in its own order (empty if it can't tell), the main

@@ -119,7 +119,9 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+        .modifier(SelectableStrip(ref: .output(pair)))
         .contextMenu {
+            SelectionMenu(ref: .output(pair))
             Button("Effects…") { model.showEffectsEditor(pair: pair) }
             #if !MINIMAL
                 Button("Single view…") { model.showRack(pair: pair) }

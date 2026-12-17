@@ -19,9 +19,13 @@ extension RouterModel {
     }
 
     func addGroup(_ kind: MixerGroup.Kind, with mix: UUID? = nil) {
+        addGroup(kind, members: mix.map { [$0] } ?? [])
+    }
+
+    func addGroup(_ kind: MixerGroup.Kind, members: [UUID]) {
         let count = mixerGroups.filter { $0.kind == kind }.count + 1
         let name = kind == .link ? String(localized: "Link \(count)") : String(localized: "Mute \(count)")
-        mixerGroups.append(MixerGroup(name: name, kind: kind, members: mix.map { [$0] } ?? []))
+        mixerGroups.append(MixerGroup(name: name, kind: kind, members: members))
     }
 
     func updateGroup(_ id: UUID, _ change: (inout MixerGroup) -> Void) {

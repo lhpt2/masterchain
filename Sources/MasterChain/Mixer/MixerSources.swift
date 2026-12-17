@@ -61,9 +61,12 @@ struct SourceStrip: View {
         // In the stereo mix (on the right) its left edge resizes it.
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)"))
+        // Clicked anywhere: marked (⌘/⇧ with others).
+        .modifier(SelectableStrip(ref: .source(mix: mix.id, source: source.id)))
         // Touched: the effects tab shows its chain.
         .simultaneousGesture(TapGesture().onEnded { model.touchSource(source) })
         .contextMenu {
+            SelectionMenu(ref: .source(mix: mix.id, source: source.id))
             if case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()

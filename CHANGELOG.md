@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: clicking anywhere on a strip marks it – sources, mixes and outputs; ⌘ adds, ⇧ a range. Fader (by the same dB), mute, solo, pan and mono act on all marked; their context menus then offer mute/unmute all, all faders to 0 dB, a linked-fader or mute group of them and unmark.
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).
 - Menu bar: notices (errors, the safety mute, the aggregate warning, a clipped output) at the top under the title instead of at the bottom.
 - “MasterChain System” as system output: no more silence – a tap on it (an aggregate device) delivers nothing, so the stereo mix takes the global tap without the processes that play elsewhere (checked every two seconds), and the applications' taps take what they play wherever.

@@ -148,22 +148,31 @@ struct SourceFXList: View {
         }
         // More than two channels: a strip per channel, each with a chain of its own (the
         // first is the one above).
-        if source.strips > 1 {
+        if source.bundleID != nil || { if case .device = source.kind { true } else { false } }() {
             Menu {
-                ForEach(0 ..< source.strips, id: \.self) { strip in
-                    let key = source.stripKey(strip)
-                    let count = model.sourceChainEntry(key).effects.count
-                    Button("Channel \(strip + 1)" + (count > 0 ? " (\(count))" : "")) {
-                        if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) }
+                Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
+                    model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
+                })) {
+                    Text("As it plays (\(max(source.channels, 2)))").tag(0)
+                    ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+                }
+                if source.strips > 1 {
+                    Divider()
+                    ForEach(0 ..< source.strips, id: \.self) { strip in
+                        let key = source.stripKey(strip)
+                        let count = model.sourceChainEntry(key).effects.count
+                        Button("Effects of channel \(strip + 1)" + (count > 0 ? " (\(count))" : "")) {
+                            if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) }
+                        }
                     }
                 }
             } label: {
-                Text("\(source.strips) ch").font(.caption2)
+                Text("\(source.strips > 1 ? source.strips : 2) ch").font(.caption2)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help(Text("Its channels, each with a chain of its own: open one"))
+            .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
         }
     }
 }

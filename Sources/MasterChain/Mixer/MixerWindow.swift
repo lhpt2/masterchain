@@ -228,7 +228,7 @@ struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
-    @AppStorage(Keys.mixerShowsGroupBar) private var showsGroupBar = false
+    @AppStorage(Keys.mixerShowsGroupBar) private var showsGroupBar = true
     @State private var showsProcesses = false
     /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
@@ -326,8 +326,11 @@ struct InputMixerView: View {
                     Toggle("Show idle sources", isOn: $showsIdleSources)
                         .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
-                    Toggle("Show the groups bar", isOn: $showsGroupBar)
-                        .help("A bar on the right: the mute groups' buttons and the fader links with their strips")
+                    // Only when there are groups (without them the bar is not there).
+                    if !model.mixerGroups.isEmpty {
+                        Toggle("Show the groups bar", isOn: $showsGroupBar)
+                            .help("A bar on the right: the mute groups' buttons and the fader links with their strips")
+                    }
                     Divider()
                     Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
                     Button("Show all sources") { model.setAllMixesCollapsed(false) }
@@ -394,7 +397,7 @@ struct InputMixerView: View {
                         }
                         .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
                     }
-                    if showsGroupBar {
+                    if showsGroupBar, !model.mixerGroups.isEmpty {
                         MixerGroupBar()
                             .frame(width: 160)
                             .padding(.bottom, 8)

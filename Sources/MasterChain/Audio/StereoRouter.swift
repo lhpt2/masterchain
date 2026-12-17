@@ -102,14 +102,11 @@ final class StereoRouter {
     /// login), or the audio thread keeps missing its deadlines right after starting. The
     /// device as it was set up then no longer matches; a restart sets it up as it is now.
     var onRestartNeeded: ((String) -> Void)?
-<<<<<<< HEAD
     /// Own streams: a stream was made anew on its own (an interface's rate, buffer or channels).
     var onStreamsChanged: (@MainActor () -> Void)?
-=======
     /// The captures' channels as their taps have them (by `MixSource.Kind.key`), once laid out
     /// (main thread).
     var onCaptureChannels: (([String: Int]) -> Void)?
->>>>>>> no-migrations
 
     var isRunning = false
 

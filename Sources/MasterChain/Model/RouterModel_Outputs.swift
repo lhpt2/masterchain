@@ -289,7 +289,8 @@ extension RouterModel {
         if audioState.systemOutputUID != systemOutput {
             audioState.systemOutputUID = systemOutput
         }
-        let sub = systemOutput.flatMap { CA.aggregateSubDevices(ofUID: $0) }
+        // (MasterChain's own devices are aggregates too, but their tap delivers: no warning.)
+        let sub = systemOutput.flatMap { $0.hasPrefix(MasterChainDevices.uidPrefix) ? nil : CA.aggregateSubDevices(ofUID: $0) }
         let aggregate = sub != nil
         if audioState.systemOutputIsAggregate != aggregate {
             audioState.systemOutputIsAggregate = aggregate

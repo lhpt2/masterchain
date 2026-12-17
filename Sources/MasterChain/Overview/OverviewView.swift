@@ -445,12 +445,12 @@ struct OverviewWindowsMenu: View {
     /// MasterChain's other windows as small buttons (icon, name as tooltip); groups apart.
     var body: some View {
         let buttons: [[(String, String, () -> Void)]] = [
-            [(String(localized: "Effects window"), "slider.horizontal.3", model.showEffectsEditor),
-             (String(localized: "Input mixer"), "slider.vertical.3", model.showMixer)],
-            [(String(localized: "Routing matrix"), "square.grid.3x3", model.showRoutingMatrix),
-             (String(localized: "Audio graph"), "point.3.connected.trianglepath.dotted", model.showGraph),
-             (String(localized: "Rules/Defaults"), "list.bullet.rectangle", model.showRules)],
-            [(String(localized: "Settings…"), "gearshape", model.showSettings)],
+            [(String(localized: "Effects window"), "slider.horizontal.3", { model.showEffectsEditor() }),
+             (String(localized: "Input mixer"), "slider.vertical.3", { model.showMixer() })],
+            [(String(localized: "Routing matrix"), "square.grid.3x3", { model.showRoutingMatrix() }),
+             (String(localized: "Audio graph"), "point.3.connected.trianglepath.dotted", { model.showGraph() }),
+             (String(localized: "Rules/Defaults"), "list.bullet.rectangle", { model.showRules() })],
+            [(String(localized: "Settings…"), "gearshape", { model.showSettings() })],
         ]
         HStack(spacing: 2) {
             ForEach(buttons.indices, id: \.self) { group in

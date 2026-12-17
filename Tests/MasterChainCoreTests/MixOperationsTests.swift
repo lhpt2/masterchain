@@ -18,7 +18,7 @@ final class MixOperationsTests: XCTestCase {
         mix.setRoutes(InputMix.RouteBit.swapped, onPair: 2)
         mix.setPlaying(onPair: 2, false)
         XCTAssertEqual(mix.outputPairs, [0])
-        XCTAssertNil(mix.pairRoutes["2"])
+        XCTAssertEqual(mix.outputs, [[0], [1]])
     }
 
     func testMovingASource() {

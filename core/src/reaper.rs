@@ -708,14 +708,15 @@ pub fn mixer_to_tracks(mixer: &Mixer, project: bool) -> String {
         let mut folder = track(&mix.name, mix.volume_db, mix.pan, mix.muted, mix.solo, if mix.sources.is_empty() { (0, 0) } else { (1, 1) });
         folder.line(&["FX", if mixer.chain(&mix.chain_key()).is_some_and(|c| c.bypassed) { "0" } else { "1" }]);
         // on its output pairs (hardware outputs), not to the master
-        folder.line(&["MAINSEND", if mix.output_pairs.is_empty() { "1" } else { "0" }, "0"]);
-        for pair in &mix.output_pairs {
+        let pairs = mix.output_pairs();
+        folder.line(&["MAINSEND", if pairs.is_empty() { "1" } else { "0" }, "0"]);
+        for pair in &pairs {
             folder.line(&["HWOUT", &(pair * 2).to_string(), "0", "1", "0", "0", "0", "0", "-1"]);
         }
         if let Some(fx) = fx_chain(mixer.chain(&mix.chain_key())) {
             folder.child(fx);
         }
-        folder.child(ext(&[("mix", mix.id.to_string().to_uppercase()), ("routes", serde_routes(&mix.pair_routes))]));
+        folder.child(ext(&[("mix", mix.id.to_string().to_uppercase()), ("outputs", serde_outputs(&mix.outputs))]));
         tracks.push(folder);
         let count = mix.sources.len();
         for (i, source) in mix.sources.iter().enumerate() {
@@ -772,15 +773,13 @@ pub fn mixer_to_tracks(mixer: &Mixer, project: bool) -> String {
     out
 }
 
-fn serde_routes(routes: &BTreeMap<String, i64>) -> String {
-    routes.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")
+/// A mix's outputs per channel: "0 2|1 3" (channels by "|", their outputs by " ").
+fn serde_outputs(outputs: &[Vec<i64>]) -> String {
+    outputs.iter().map(|o| o.iter().map(i64::to_string).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("|")
 }
 
-fn parse_routes(text: &str) -> BTreeMap<String, i64> {
-    text.split(',').filter_map(|p| {
-        let (k, v) = p.split_once('=')?;
-        Some((k.to_string(), v.parse().ok()?))
-    }).collect()
+fn parse_outputs(text: &str) -> Vec<Vec<i64>> {
+    text.split('|').map(|c| c.split_whitespace().filter_map(|o| o.parse().ok()).collect()).collect()
 }
 
 /// What reading tracks gave: the mixer, and what was left out.
@@ -873,7 +872,8 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
         .collect();
 
     let mut result = ImportedMixer::default();
-    let mut loose = InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![0], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+    let mut loose = InputMix::new(name);
+    loose.set_playing(0, true);
     let mut depth = 0i32;
     let mut current: Option<InputMix> = None;
     let mut used_keys: std::collections::BTreeSet<String> = Default::default();
@@ -894,7 +894,7 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
             let (volume_db, pan) = volpan(t);
             let (muted, solo) = mute_solo(t);
             let id = ext_value(t, "mix").and_then(|s| Uuid::parse_str(&s).ok()).unwrap_or_else(Uuid::new_v4);
-            let mut output_pairs: Vec<i64> = t
+            let mut pairs: Vec<i64> = t
                 .lines
                 .iter()
                 .filter_map(|l| match l {
@@ -904,13 +904,17 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
                 .filter(|ch| (0..1024).contains(ch))
                 .map(|ch| ch / 2)
                 .collect();
-            output_pairs.sort();
-            output_pairs.dedup();
-            if output_pairs.is_empty() {
-                output_pairs.push(0);
+            pairs.sort();
+            pairs.dedup();
+            if pairs.is_empty() {
+                pairs.push(0);
             }
-            let pair_routes = ext_value(t, "routes").map(|s| parse_routes(&s)).unwrap_or_default();
-            let mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, sources: vec![], volume_db, muted, solo, pan, output_pairs, pair_routes, into_mixes: vec![], into_routes: BTreeMap::new() };
+            let mut mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, ..InputMix::new("") };
+            (mix.volume_db, mix.muted, mix.solo, mix.pan) = (volume_db, muted, solo, pan);
+            match ext_value(t, "outputs") {
+                Some(text) => mix.outputs = parse_outputs(&text),
+                None => pairs.iter().for_each(|&p| mix.set_playing(p, true)),
+            }
             let key = mix.chain_key();
             let mut skipped = result.skipped_effects;
             let chain = chain_of(t, &key, &mix.name, &mut skipped);
@@ -1204,10 +1208,13 @@ mod tests {
         let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true };
         let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false };
         let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false };
-        let mix = InputMix { id: Uuid::new_v4(), name: "Stream".into(), sources: vec![music, mic.clone(), guitar], volume_db: -6.0, muted: false, solo: false, pan: 0.1, output_pairs: vec![0, 2], pair_routes: [("2".into(), 6)].into(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let mut mix = InputMix { sources: vec![music, mic.clone(), guitar], volume_db: -6.0, pan: 0.1, ..InputMix::new("Stream") };
+        mix.set_playing(0, true);
+        mix.set_routes(6, 2);
         let mut mic2 = mic.clone();
         mic2.chain = Some("input:0#B".into());
-        let rec = InputMix { id: Uuid::new_v4(), name: "Recording".into(), sources: vec![mic2], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![1], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let mut rec = InputMix { sources: vec![mic2], ..InputMix::new("Recording") };
+        rec.set_playing(1, true);
         let c = chain();
         Mixer {
             chains: vec![
@@ -1238,8 +1245,7 @@ mod tests {
             assert_eq!(a.name, b.name);
             assert!((a.volume_db - b.volume_db).abs() < 1e-6);
             assert!((a.pan - b.pan).abs() < 1e-9);
-            assert_eq!(a.output_pairs, b.output_pairs);
-            assert_eq!(a.pair_routes, b.pair_routes);
+            assert_eq!(a.outputs, b.outputs);
             assert_eq!(a.sources.len(), b.sources.len());
             for (s, t) in a.sources.iter().zip(&b.sources) {
                 assert_eq!(s.kind, t.kind);
@@ -1271,7 +1277,7 @@ mod tests {
         let band = &r.mixer.mixes[0];
         assert_eq!(band.name, "Band");
         assert!((band.volume_db + 6.0206).abs() < 1e-3);
-        assert_eq!(band.output_pairs, vec![1]);
+        assert_eq!(band.output_pairs(), vec![1]);
         assert_eq!(band.sources.len(), 1);
         assert_eq!(band.sources[0].kind, SourceKind::Input { channel: 3 });
         assert!(band.sources[0].muted);

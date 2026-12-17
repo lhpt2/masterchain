@@ -18,7 +18,8 @@ final class InputMixTests: XCTestCase {
             MixSource(kind: .input(channel: 1)),
             MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord")),
         ], outputPairs: [0, 2, 99])
-        XCTAssertEqual(mix.outputPairMask, 0b101)
+        XCTAssertEqual(mix.outputs, [[0, 4, 198], [1, 5, 199]])
+        XCTAssertEqual(mix.outputMask(ofChannel: 1).low, 0b100010)
         XCTAssertEqual(mix.gain, 1)
         mix.muted = true
         XCTAssertEqual(mix.gain, 0)

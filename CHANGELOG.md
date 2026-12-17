@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixes route per channel: each channel of a mix plays on any output channels (saved as `outputs`; earlier routing of mixes is not read back – set it again). The engine takes every channel of a captured application (up to 16) and up to 64 mix lanes – groundwork for surround mixes.
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).
 - Menu bar: notices (errors, the safety mute, the aggregate warning, a clipped output) at the top under the title instead of at the bottom.
 - “MasterChain System” as system output: no more silence – a tap on it (an aggregate device) delivers nothing, so the stereo mix takes the global tap without the processes that play elsewhere (checked every two seconds), and the applications' taps take what they play wherever.

@@ -34,8 +34,8 @@ pub type McPairChain = Option<unsafe extern "C" fn(context: *mut c_void, pair: u
 
 /// Most device inputs that can be routed.
 const MAX_INPUTS: usize = 64;
-/// Most applications captured on their own (input mixes' sources).
-const MAX_APPS: usize = 32;
+/// Most applications captured on their own (input mixes' sources), and channels of each.
+use shared::{MAX_APPS, MAX_APP_CHANNELS};
 
 struct Blocks {
     left: Vec<f32>,
@@ -44,10 +44,10 @@ struct Blocks {
     /// How many of `device` hold this block's inputs, and their lengths.
     device_count: usize,
     lengths: [usize; MAX_INPUTS + 2],
-    /// Captured applications (left, right) and their lengths.
-    apps: Vec<[Vec<f32>; 2]>,
+    /// Captured applications (their channels) and their lengths (0: no such channel).
+    apps: Vec<Vec<Vec<f32>>>,
     app_count: usize,
-    app_lengths: [[usize; 2]; MAX_APPS],
+    app_lengths: [[usize; MAX_APP_CHANNELS]; MAX_APPS],
 }
 
 impl Inputs for Blocks {
@@ -60,12 +60,9 @@ impl Inputs for Blocks {
     fn device(&self, index: usize) -> Option<&[f32]> {
         (index < self.device_count).then(|| &self.device[index][..self.lengths[index + 2]])
     }
-    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
-        (index < self.app_count).then(|| {
-            let [l, r] = &self.apps[index];
-            let [nl, nr] = self.app_lengths[index];
-            (&l[..nl], &r[..nr])
-        })
+    fn app(&self, index: usize, channel: usize) -> Option<&[f32]> {
+        let n = *self.app_lengths.get(index).filter(|_| index < self.app_count)?.get(channel)?;
+        (n > 0).then(|| &self.apps[index][channel][..n])
     }
 }
 
@@ -77,6 +74,7 @@ impl Inputs for Blocks {
 pub struct McSourceInput {
     pub kind: u8,
     pub index: u32,
+    pub channel: u32,
 }
 
 /// A source in an input mix: the mix source (index in `mc_engine_set_sources`) and its linear
@@ -152,9 +150,9 @@ pub unsafe extern "C" fn mc_engine_new(channels: usize, chain: McPairChain, cont
             device: (0..MAX_INPUTS).map(|_| vec![0.0; MAX_FRAMES]).collect(),
             device_count: 0,
             lengths: [0; MAX_INPUTS + 2],
-            apps: (0..MAX_APPS).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
+            apps: (0..MAX_APPS).map(|_| (0..MAX_APP_CHANNELS).map(|_| vec![0.0; MAX_FRAMES]).collect()).collect(),
             app_count: 0,
-            app_lengths: [[0; 2]; MAX_APPS],
+            app_lengths: [[0; MAX_APP_CHANNELS]; MAX_APPS],
         };
         let params = handle.params().clone();
         Box::into_raw(Box::new(McEngine { handle: Mutex::new(handle), params, audio: UnsafeCell::new(AudioSide { core, blocks }) }))
@@ -262,28 +260,30 @@ pub unsafe extern "C" fn mc_engine_auto_gain_db(engine: *mut McEngine, pair: usi
     guarded(0.0, || engine.as_ref().map_or(0.0, |e| e.params.auto_gain_db(pair)))
 }
 
-/// Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
-/// pair's left, left to right, right to left, right to right. Pairs with none set: as they are.
-/// Live.
+/// The output channels an input mix's sides are added to (bit n: channel n; the low and high
+/// 64 bits each), before their pairs' chains. Live.
 ///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
 #[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_mix_routes(engine: *mut McEngine, mix: usize, left_to_left: u64, left_to_right: u64,
-                                                  right_to_left: u64, right_to_right: u64) {
+pub unsafe extern "C" fn mc_engine_set_mix_outputs(engine: *mut McEngine, mix: usize, left_low: u64, left_high: u64, right_low: u64, right_high: u64) {
     guarded((), || {
-        let Some(engine) = engine.as_ref() else { return };
-        engine.params.set_mix_routes(mix, left_to_left, left_to_right, right_to_left, right_to_right);
+        if let Some(engine) = engine.as_ref() {
+            engine.params.set_mix_outputs(mix, wide(left_low, left_high), wide(right_low, right_high));
+        }
     })
 }
 
-/// An input mix (`mix` < MC_MAX_MIXES): whether it runs, its linear gain, the output pairs it
-/// is added to (bit n: pair n; 0: only where the routing takes it), its sources. Live.
+fn wide(low: u64, high: u64) -> u128 {
+    low as u128 | (high as u128) << 64
+}
+
+/// An input mix (`mix` < MC_MAX_MIXES): whether it runs, its linear gain, its sources. Live.
 ///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
 #[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_mix(engine: *mut McEngine, mix: usize, active: bool, gain: f32, output_pairs: u64, sources: *const McMixSource, count: usize) {
+pub unsafe extern "C" fn mc_engine_set_mix(engine: *mut McEngine, mix: usize, active: bool, gain: f32, sources: *const McMixSource, count: usize) {
     guarded((), || {
         let Some(engine) = engine.as_ref() else { return };
         let raw: &[McMixSource] = if sources.is_null() { &[] } else { std::slice::from_raw_parts(sources, count) };
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn mc_engine_set_mix(engine: *mut McEngine, mix: usize, ac
             .iter()
             .map(|s| shared::MixSource { source: s.source as usize, gain_left: s.gain_left, gain_right: s.gain_right })
             .collect();
-        engine.params.set_mix(mix, active, gain, output_pairs, &sources);
+        engine.params.set_mix(mix, active, gain, &sources);
     })
 }
 
@@ -310,7 +310,8 @@ pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *
             .map(|s| {
                 let index = s.index as usize;
                 match s.kind {
-                    1 => shared::MixInput::App(index),
+                    1 => shared::MixInput::App { app: index, channel: s.channel as usize },
+                    5 => shared::MixInput::AppChannel { app: index, channel: s.channel as usize },
                     2 => shared::MixInput::Device(index),
                     3 => shared::MixInput::DevicePair(index),
                     4 => shared::MixInput::Main,
@@ -382,15 +383,16 @@ pub unsafe extern "C" fn mc_engine_set_balance(engine: *mut McEngine, mix: usize
     })
 }
 
-/// The mixes a mix plays into (a bit per mix), after its fader, before their chains. Live.
+/// The sides of the mixes a mix's sides play into (mix m's left: bit 2m, its right: bit 2m + 1;
+/// the low and high 64 bits each), after its fader, before their chains. Live.
 ///
 /// # Safety
 /// `engine` as described in `masterchain.h`.
 #[no_mangle]
-pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, mask: u64) {
+pub unsafe extern "C" fn mc_engine_set_mix_into(engine: *mut McEngine, mix: usize, left_low: u64, left_high: u64, right_low: u64, right_high: u64) {
     guarded((), || {
         if let Some(engine) = engine.as_ref() {
-            engine.params.set_mix_into(mix, mask);
+            engine.params.set_mix_into(mix, wide(left_low, left_high), wide(right_low, right_high));
         }
     })
 }
@@ -643,8 +645,8 @@ pub unsafe extern "C" fn mc_engine_set_chains(engine: *mut McEngine, chains: *mu
 }
 
 /// Processes one I/O cycle (audio thread): the stereo mix `left`/`right`, the device's inputs
-/// and the applications captured on their own (`apps`: left and right of each, so
-/// `2 × app_count` entries) in, every output channel out (channels beyond the engine's are
+/// and the applications captured on their own (`apps`: MC_MAX_APP_CHANNELS entries each, the
+/// ones it doesn't have with null data) in, every output channel out (channels beyond the engine's are
 /// silenced).
 ///
 /// # Safety
@@ -667,7 +669,7 @@ pub unsafe extern "C" fn mc_engine_process(
         let Some(engine) = engine.as_ref() else { return };
         let audio = &mut *engine.audio.get();
         let device: &[McInput] = if device.is_null() { &[] } else { std::slice::from_raw_parts(device, device_count.min(MAX_INPUTS)) };
-        let apps: &[McInput] = if apps.is_null() { &[] } else { std::slice::from_raw_parts(apps, 2 * app_count.min(MAX_APPS)) };
+        let apps: &[McInput] = if apps.is_null() { &[] } else { std::slice::from_raw_parts(apps, MAX_APP_CHANNELS * app_count.min(MAX_APPS)) };
         let outputs: &[McOutput] = if outputs.is_null() { &[] } else { std::slice::from_raw_parts(outputs, output_count) };
         let mut offset = 0;
         while offset < frames {
@@ -679,10 +681,11 @@ pub unsafe extern "C" fn mc_engine_process(
             for (i, input) in device.iter().enumerate() {
                 blocks.lengths[i + 2] = gather(input, offset, n, &mut blocks.device[i]);
             }
-            blocks.app_count = apps.len() / 2;
-            for (i, side) in apps.chunks_exact(2).enumerate() {
-                let [l, r] = &mut blocks.apps[i];
-                blocks.app_lengths[i] = [gather(&side[0], offset, n, l), gather(&side[1], offset, n, r)];
+            blocks.app_count = apps.len() / MAX_APP_CHANNELS;
+            for (i, channels) in apps.chunks_exact(MAX_APP_CHANNELS).enumerate() {
+                for (c, input) in channels.iter().enumerate() {
+                    blocks.app_lengths[i][c] = gather(input, offset, n, &mut blocks.apps[i][c]);
+                }
             }
             let mut written = [false; 256];
             audio.core.process(&audio.blocks, n, |channel, block_offset, samples| {
@@ -728,7 +731,7 @@ pub unsafe extern "C" fn mc_engine_free(engine: *mut McEngine) {
 }
 
 // The numbers masterchain.h gives the chains (MC_MIX_CHAIN_BASE, MC_CHAINS).
-const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 96 && masterchain_engine::CHAINS == 193 && masterchain_engine::POST_CHAIN_BASE == 113 && masterchain_engine::MIX_POST_CHAIN_BASE == 177);
+const _: () = assert!(masterchain_engine::MIX_CHAIN_BASE == 128 && masterchain_engine::CHAINS == 321 && masterchain_engine::POST_CHAIN_BASE == 193 && masterchain_engine::MIX_POST_CHAIN_BASE == 257);
 
 #[cfg(test)]
 mod tests {
@@ -777,21 +780,20 @@ mod tests {
             let engine = mc_engine_new(2, None, std::ptr::null_mut());
             let silence = [0.0f32; 4];
             let none = McInput { data: silence.as_ptr(), stride: 1, frames: 4 };
-            // Two apps, interleaved stereo each.
+            // Two apps, interleaved stereo each (the rest of their channels: none).
             let first = [0.1f32, 0.2, 0.1, 0.2, 0.1, 0.2, 0.1, 0.2];
             let second = [0.3f32; 8];
-            let apps = [
-                McInput { data: first.as_ptr(), stride: 2, frames: 4 },
-                McInput { data: first.as_ptr().add(1), stride: 2, frames: 4 },
-                McInput { data: second.as_ptr(), stride: 2, frames: 4 },
-                McInput { data: second.as_ptr().add(1), stride: 2, frames: 4 },
-            ];
-            mc_engine_set_sources(engine, [McSourceInput { kind: 1, index: 0 }, McSourceInput { kind: 1, index: 1 }].as_ptr(), 2);
+            let mut apps = [McInput { data: std::ptr::null(), stride: 1, frames: 0 }; 2 * MAX_APP_CHANNELS];
+            apps[0] = McInput { data: first.as_ptr(), stride: 2, frames: 4 };
+            apps[1] = McInput { data: first.as_ptr().add(1), stride: 2, frames: 4 };
+            apps[MAX_APP_CHANNELS] = McInput { data: second.as_ptr(), stride: 2, frames: 4 };
+            apps[MAX_APP_CHANNELS + 1] = McInput { data: second.as_ptr().add(1), stride: 2, frames: 4 };
+            mc_engine_set_sources(engine, [McSourceInput { kind: 1, index: 0, channel: 0 }, McSourceInput { kind: 1, index: 1, channel: 0 }].as_ptr(), 2);
             let sources = [
                 McMixSource { source: 1, gain_left: 1.0, gain_right: 0.0 },
                 McMixSource { source: 0, gain_left: 1.0, gain_right: 1.0 },
             ];
-            mc_engine_set_mix(engine, 3, true, 1.0, 0, sources.as_ptr(), 2);
+            mc_engine_set_mix(engine, 3, true, 1.0, sources.as_ptr(), 2);
             mc_engine_set_routes(engine, [134u8, 135].as_ptr(), 2); // mix 4 L, R
             let (mut l, mut r) = ([0.0f32; 4], [0.0f32; 4]);
             let outputs = [McOutput { data: l.as_mut_ptr(), stride: 1, frames: 4 }, McOutput { data: r.as_mut_ptr(), stride: 1, frames: 4 }];

@@ -26,6 +26,9 @@ final class InterfaceStream: @unchecked Sendable {
     /// for each of the interface's channels its place in the bridge (-1: silence), and how many.
     let slots: UnsafeMutablePointer<Int>
     let carried: Int
+    /// A stand-in (no interface of the combination there): every engine output onto its
+    /// channels in turn, added up, as with one aggregate device.
+    let fold: Bool
     /// Interleaved frames, the engine's side and the interface's side.
     private let engineScratch: UnsafeMutablePointer<Float>
     private let deviceScratch: UnsafeMutablePointer<Float>
@@ -39,7 +42,7 @@ final class InterfaceStream: @unchecked Sendable {
     static let maxFrames = ChannelMaps.discardFrames
 
     /// nil if the interface isn't there or has no outputs.
-    init?(uid: String, engineChannels map: [Int], engineRate: Double, target: Int) {
+    init?(uid: String, engineChannels map: [Int], engineRate: Double, target: Int, fold: Bool = false) {
         guard let id = CA.deviceID(forUID: uid) else { return nil }
         let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
         let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
@@ -50,14 +53,15 @@ final class InterfaceStream: @unchecked Sendable {
         deviceRate = rate
         self.engineRate = engineRate
         self.target = target
+        self.fold = fold
         deviceFrames = Int(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
         engineChannels = .allocate(capacity: channels)
         slots = .allocate(capacity: channels)
         var carried = 0
         for k in 0 ..< channels {
             engineChannels[k] = k < map.count ? map[k] : -1
-            slots[k] = engineChannels[k] >= 0 ? carried : -1
-            if engineChannels[k] >= 0 {
+            slots[k] = engineChannels[k] >= 0 || fold ? carried : -1
+            if slots[k] >= 0 {
                 carried += 1
             }
         }
@@ -95,6 +99,20 @@ final class InterfaceStream: @unchecked Sendable {
         guard frames > 0 else { return }
         // (Nothing plays: the scratch stays the silence it was made as.)
         let width = carried
+        if fold {
+            for i in 0 ..< frames * width {
+                engineScratch[i] = 0
+            }
+            for c in 0 ..< count {
+                guard let data = outputs[c].data else { continue }
+                let stride = Int(outputs[c].stride), slot = c % width
+                for i in 0 ..< min(frames, Int(outputs[c].frames)) {
+                    engineScratch[i * width + slot] += data[i * stride]
+                }
+            }
+            mc_bridge_write(bridgeIn, engineScratch, frames, width, Double(hostTime) * secondsPerTick)
+            return
+        }
         for k in 0 ..< channels {
             let slot = slots[k]
             guard slot >= 0 else { continue }
@@ -199,13 +217,20 @@ final class InterfaceStream: @unchecked Sendable {
     /// device. It must hold the engine's buffer and the largest interface buffer of the
     /// combination (both arrive or go at once), the fade reserve (384 frames) and 4 ms for jitter.
     static func target(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> Int {
-        var largest = 0.0
-        for uid in combination.presentUIDs {
+        // (None there: the stand-in's. At least 512 frames: an interface coming back later –
+        // a Bluetooth speaker's buffer is large – gets the same fill.)
+        var largest = 512.0
+        for uid in combination.presentUIDs.isEmpty ? StereoRouter.standIn().map { [$0] } ?? [] : combination.presentUIDs {
             guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
             let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
             largest = max(largest, frames * engineRate / rate)
         }
         return Int(Double(engineFrames) + largest + 384 + engineRate * 0.004)
+    }
+
+    /// The stand-in's stream (`StereoRouter.standIn`): all engine outputs onto it in turn.
+    static func standIn(engineRate: Double, target: Int) -> InterfaceStream? {
+        StereoRouter.standIn().flatMap { InterfaceStream(uid: $0, engineChannels: [], engineRate: engineRate, target: target, fold: true) }
     }
 
     /// The stream of one interface of the combination, with the engine outputs the combination

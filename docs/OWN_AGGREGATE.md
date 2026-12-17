@@ -179,8 +179,11 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      (aus der Tabelle, 100 ms warten, IOProc stoppen, freigeben) oder neu auf (IOProc starten,
      eintragen) – mit dem Füllziel und der Engine-Rate vom Start. Ein Interface, das mit neuer
      Device-ID zurückkommt, bekommt einen neuen Stream.
-   - Offen: Fallback ohne Neustart (ist kein Interface da, spielt nichts; ein Fallback-Gerät
-     als Stream wäre der nächste Schritt). Ändert ein Interface seine Rate oder Puffergröße
+   - Fallback ohne Neustart: Ist kein Interface der Kombination da, spielt `StereoRouter.standIn()`
+     (Fallback-Interface, sonst Systemausgabe) über einen eigenen Stream (`fold`: alle
+     Engine-Ausgänge reihum auf seine Kanäle, addiert); er geht, sobald eines zurück ist.
+     Das Füllziel ist mindestens 512 Frames groß, damit später kommende Interfaces passen.
+   - Offen: Ändert ein Interface seine Rate oder Puffergröße
      während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.
 5. **Latenz**: automatische Ausrichtung als Vorschlag für die Delay-Kompensation, Statusanzeige

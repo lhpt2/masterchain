@@ -425,6 +425,10 @@ final class StereoRouter {
                     streamTable.insert(stream)
                 }
             }
+            // None of them there: the stand-in plays everything.
+            if combination.presentUIDs.isEmpty, let standIn = InterfaceStream.standIn(engineRate: engineRate, target: target) {
+                streamTable.insert(standIn)
+            }
             Log.audio.note("own output streams: %ld interfaces", outputStreams.count)
         }
         return BuiltDevices(sampleRate: rate, bufferFrames: frames,

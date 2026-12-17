@@ -383,6 +383,10 @@ extension RouterModel {
                 if router.streamSetup != nil {
                     audioState.combinationPresentAtStart = present
                     router.updateOutputStreams()
+                    if present.isEmpty, let standIn = StereoRouter.standIn() {
+                        let name = audioState.devices.first { $0.uid == standIn }?.name ?? standIn
+                        audioState.errorMessage = String(localized: "None of the combination's interfaces is there – everything plays on “\(name)” until one is back.")
+                    }
                     return
                 }
                 start()

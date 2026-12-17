@@ -442,20 +442,26 @@ extension StereoRouter {
     /// the combination's interfaces that are there – or, none of them there, the system output
     /// only for its clock (every channel of the combination is a placeholder then) – or nil for
     /// an ordinary device.
+    /// What plays while none of the combination's interfaces is there: the fallback interface
+    /// (Settings → Audio), else the system output, else any interface (not an aggregate, not a
+    /// MasterChain device).
+    static func standIn() -> String? {
+        let chosen = Stored.defaults.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
+            !uid.isEmpty && !InterfaceCombination.isCombined(uid) && CA.aggregateSubDevices(ofUID: uid) == nil
+                && CA.deviceID(forUID: uid) != nil ? uid : nil
+        }
+        return chosen ?? CA.defaultOutputDeviceUID().flatMap { candidate -> String? in
+            guard !InterfaceCombination.isCombined(candidate), CA.aggregateSubDevices(ofUID: candidate) == nil,
+                  !candidate.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
+            return candidate
+        } ?? CA.outputDevices().first { !InterfaceCombination.isCombined($0.uid) && CA.aggregateSubDevices(ofUID: $0.uid) == nil }?.uid
+    }
+
     static func subDevices(of uid: String) -> (uids: [String], main: String)? {
         if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
             var uids = combination.presentUIDs
             if uids.isEmpty {
-                let chosen = Stored.defaults.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
-                    !uid.isEmpty && !InterfaceCombination.isCombined(uid) && CA.aggregateSubDevices(ofUID: uid) == nil
-                        && CA.deviceID(forUID: uid) != nil ? uid : nil
-                }
-                let fallback = chosen ?? CA.defaultOutputDeviceUID().flatMap { candidate -> String? in
-                    guard !InterfaceCombination.isCombined(candidate), CA.aggregateSubDevices(ofUID: candidate) == nil,
-                          !candidate.hasPrefix(MasterChainDevices.uidPrefix) else { return nil }
-                    return candidate
-                } ?? CA.outputDevices().first { !InterfaceCombination.isCombined($0.uid) && CA.aggregateSubDevices(ofUID: $0.uid) == nil }?.uid
-                guard let fallback else { return nil }
+                guard let fallback = standIn() else { return nil }
                 uids = [fallback]
             }
             let main = combination.clock(among: uids)
@@ -472,8 +478,11 @@ extension StereoRouter {
         let table = streamTable
         Self.setupQueue.async {
             let present = combination.presentUIDs
-            // Gone, or back under another device ID (unplugged and plugged in again).
-            let gone = table.remove(table.streams.filter { !present.contains($0.uid) || CA.deviceID(forUID: $0.uid) != $0.deviceID })
+            // Gone, or back under another device ID (unplugged and plugged in again); the
+            // stand-in once an interface is back.
+            let gone = table.remove(table.streams.filter {
+                $0.fold ? !present.isEmpty : !present.contains($0.uid) || CA.deviceID(forUID: $0.uid) != $0.deviceID
+            })
             if !gone.isEmpty {
                 StreamTable.settle()
                 for stream in gone {
@@ -493,15 +502,27 @@ extension StereoRouter {
                     Log.audio.note("the stream of %@ did not start: %@", uid, error.localizedDescription)
                 }
             }
+            // None there: the stand-in plays everything.
+            if present.isEmpty, !table.streams.contains(where: \.fold),
+               let standIn = InterfaceStream.standIn(engineRate: setup.rate, target: setup.target)
+            {
+                do {
+                    try standIn.start()
+                    table.insert(standIn)
+                } catch {
+                    standIn.stop()
+                    standIn.free()
+                }
+            }
             Log.audio.note("own output streams now: %ld interfaces", table.streams.count)
         }
     }
 
     /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`), if
-    /// that is chosen and at least one of them is there (none there: the stand-in as before).
+    /// that is chosen (none of them there: the stand-in plays through a stream of its own).
     static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
         guard Stored.defaults.bool(forKey: Keys.ownOutputStreams), InterfaceCombination.isCombined(outputDeviceUID),
-              let combination = InterfaceCombination.current, !combination.presentUIDs.isEmpty else { return nil }
+              let combination = InterfaceCombination.current, !combination.members.isEmpty else { return nil }
         return combination
     }
 

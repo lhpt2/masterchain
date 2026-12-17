@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Settings: the volume keys and the MIDI controllers show a note when faders are linked (they move their links along).
 - Mixer: the groups bar can be shown without groups too (you then add them there with “+”).
 - Mixer: the groups bar appears only when there are mute groups or fader links (then on by default); only then is its switch in the … menu too.
 - Mixer: groups bar on the right (… menu → “Show the groups bar”): mute groups as toggle buttons, the fader links below; each group has a menu to take in or release strips (mixes, sources below their mix, outputs), to rename and to delete it.

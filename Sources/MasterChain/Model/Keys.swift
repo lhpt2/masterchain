@@ -54,6 +54,8 @@ enum Keys {
     /// "MasterChain System" is the system output while MasterChain runs (Settings → Audio).
     static let systemOutputOnMasterChain = "systemOutputOnMasterChain"
     /// The system output before (given back when MasterChain quits or the setting is off).
+    /// The device the MasterChain devices are made on (nil: chosen automatically).
+    static let masterChainBaseDevice = "masterChainBaseDevice"
     static let systemOutputBefore = "systemOutputBefore"
     /// Own streams with the smaller safety margin (less latency, a dropout more likely).
     static let ownStreamsLowLatency = "ownStreamsLowLatency"

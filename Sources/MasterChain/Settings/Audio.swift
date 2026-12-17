@@ -109,6 +109,7 @@ private struct MasterChainDevicesSection: View {
     @AppStorage(Keys.masterChainDevicesByDefault) private var byDefault = true
     @AppStorage(Keys.masterChainDeviceCount) private var count = MasterChainDevices.defaultCount
     @AppStorage(Keys.systemOutputOnMasterChain) private var systemOnMasterChain = true
+    @AppStorage(Keys.masterChainBaseDevice) private var base = ""
 
     var body: some View {
         Section("MasterChain devices") {
@@ -121,6 +122,20 @@ private struct MasterChainDevicesSection: View {
                     }
                 }
             Text("Why: MasterChain takes what applications play from the system output. Is that an interface and you unplug it, macOS switches the system output to another device – MasterChain has to follow it and sets its capture up anew (a dropout). “MasterChain System” is never unplugged and keeps its channels, so nothing has to change. The one before comes back when MasterChain quits or this is off. The device is always there and can't be removed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Picker("Made on", selection: $base) {
+                Text("Automatic").tag("")
+                ForEach(MasterChainDevices.baseCandidates(avoiding: nil), id: \.uid) { device in
+                    Text("\(device.name) (\(device.channels) channels)").tag(device.uid)
+                }
+            }
+            .onChange(of: base) {
+                if model.audioState.isRunning {
+                    model.start()
+                }
+            }
+            Text("They have this device's outputs: an application plays surround to them only if it has enough (e.g. BlackHole 16ch for 7.1). Not the interface MasterChain plays on – there, automatic is used.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Make the MasterChain devices by default (at launch)", isOn: $byDefault)

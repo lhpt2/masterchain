@@ -259,22 +259,31 @@ enum MasterChainDevices {
                        CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }
 
-    /// The device MasterChain's devices are made on: one that isn't the interface – the Mac's
-    /// own output, else BlackHole, else any other; the interface only if there is nothing else.
-    /// MasterChain mutes what plays to its devices anyway; without it running, that's where a
-    /// tab plays (BlackHole would pass it on to whatever records from it).
+    /// The device MasterChain's devices are made on – they have its output channels, so an
+    /// application plays as many to them as it has (surround only on one with enough): the one
+    /// chosen in the settings (`Keys.masterChainBaseDevice`), else one that isn't the
+    /// interface – the Mac's own output, else BlackHole, else any other; the interface only if
+    /// there is nothing else. MasterChain mutes what plays to its devices anyway; without it
+    /// running, that's where a tab plays (BlackHole would pass it on to whatever records from it).
     static func baseDevice(avoiding interfaceUID: String) -> String {
-        let candidates = CA.allDeviceIDs().compactMap { id -> (uid: String, name: String, builtIn: Bool)? in
-            guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
-                  !uid.hasPrefix(uidPrefix), !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
-                  CA.aggregateSubDevices(ofUID: uid) == nil,
-                  CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) >= 2 else { return nil }
-            let name = CA.string(id, kAudioObjectPropertyName) ?? uid
-            return (uid, name, CA.uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn)
-        }
-        return (candidates.first { $0.builtIn }
+        let candidates = baseCandidates(avoiding: interfaceUID)
+        return (candidates.first { $0.uid == Stored.defaults.string(forKey: Keys.masterChainBaseDevice) }
+            ?? candidates.first { $0.builtIn }
             ?? candidates.first { $0.name.localizedCaseInsensitiveContains("BlackHole") }
             ?? candidates.first)?.uid ?? interfaceUID
+    }
+
+    /// The devices they can be made on (not the interface, nothing of MasterChain's, no
+    /// aggregate), with their output channels.
+    static func baseCandidates(avoiding interfaceUID: String?) -> [(uid: String, name: String, channels: Int, builtIn: Bool)] {
+        CA.allDeviceIDs().compactMap { id in
+            let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
+            guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
+                  !uid.hasPrefix(uidPrefix), !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
+                  CA.aggregateSubDevices(ofUID: uid) == nil, channels >= 2 else { return nil }
+            return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid, channels,
+                    CA.uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn)
+        }
     }
 
     /// MasterChain quits: what plays to its devices goes on to the device the stereo mix took it

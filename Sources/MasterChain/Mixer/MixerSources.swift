@@ -135,6 +135,11 @@ struct ChannelStrip: View {
             } title: {
                 Text(model.sourceName(source.kind)).font(.caption2).foregroundStyle(.secondary)
             }
+            .contentShape(Rectangle())
+            // Dragged by its head: the whole source.
+            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
+                SourceDragPreview(kind: source.kind)
+            }
             StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
                         stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
                         rackHelp: Text("This channel's effect chain in a window of its own"),
@@ -170,6 +175,16 @@ struct ChannelStrip: View {
         }
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "strip-\(source.id.uuidString)-\(strip)"))
+        .contextMenu {
+            Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
+                model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
+            })) {
+                Text("As it plays (\(max(source.channels, 2)))").tag(0)
+                ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+            }
+            Divider()
+            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
+        }
     }
 }
 

@@ -27,6 +27,10 @@ struct MixGroup: View {
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in
                             SourceStrip(mix: mix, source: source)
+                            // More than two channels: a strip per channel after it.
+                            ForEach(0 ..< (source.strips > 1 ? source.strips : 0), id: \.self) { strip in
+                                ChannelStrip(mix: mix, source: source, strip: strip)
+                            }
                         }
                         // No sources yet: the add strip, wider, says how they get here.
                         AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)

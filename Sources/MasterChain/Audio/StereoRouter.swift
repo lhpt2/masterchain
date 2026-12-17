@@ -203,6 +203,7 @@ final class StereoRouter {
                 if source.strips > 1 {
                     let level = max(gains.left, gains.right)
                     for strip in 0 ..< source.strips {
+                        let level = level * source.stripGain(strip)
                         guard let k = index[source.stripKey(strip)] else { continue }
                         let place = InputMix.place(ofChannel: strip, perChannel: perChannel)
                         entries[place.lane].append(McMixSource(source: UInt32(k), gain_left: place.side == 0 ? level : 0,

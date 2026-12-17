@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a source of more than two channels gets a strip per channel after its own – each with its chain, mute, fader (after the source's) and meter.
 - Surround sources: an application that plays alone to a device of more than two channels (e.g. REAPER on BlackHole) is tapped on that device – all its channels, not a stereo mixdown. An application's or device's channels can be chosen in its strip (“n ch” menu: as it plays, or 2–16).
 - Routing window: a surround mix gets a row for each of its further channels (C, LFE, Ls, Rs …), each onto any output channels; stereo mixes keep their two rows.
 - Mixer: a mix's channel matrix (grid button next to its outputs) – each of its channels (L R C LFE Ls Rs … for surround) onto any output channels.

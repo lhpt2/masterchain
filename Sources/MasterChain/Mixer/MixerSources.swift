@@ -117,6 +117,62 @@ struct SourceStrip: View {
     }
 }
 
+/// One channel of a source of more than two: its own chain, mute and fader (after the
+/// source's), its meter.
+struct ChannelStrip: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+    let source: MixSource
+    let strip: Int
+
+    var body: some View {
+        let key = source.stripKey(strip)
+        let name = InputMix.channelName(strip, of: source.strips)
+        let muted = source.mutedStrips.contains(strip)
+        VStack(spacing: 4) {
+            StripHeader {
+                Text(name).font(.caption.weight(.bold)).monospacedDigit()
+            } title: {
+                Text(model.sourceName(source.kind)).font(.caption2).foregroundStyle(.secondary)
+            }
+            StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
+                        stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
+                        rackHelp: Text("This channel's effect chain in a window of its own"),
+                        editorHelp: Text("This channel's effect chain, in the Effects tab"),
+                        onRack: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } },
+                        onEditor: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } }) {
+                EmptyView()
+            }
+            FaderHeightHandleIfLists()
+            Button("M") {
+                model.updateSource(source.id, in: mix.id) { source in
+                    if muted { source.mutedStrips.removeAll { $0 == strip } } else { source.mutedStrips.append(strip) }
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(muted ? .orange : nil)
+            .controlSize(.small)
+            .help(muted ? Text("Channel \(name) muted – click: on") : Text("Mute channel \(name)"))
+            FaderArea {
+                Group {
+                    VerticalFader(db: source.stripGainDB(strip), range: MixSource.gainRange,
+                                  help: Text("Channel \(name)'s level, after the source's (double-click: 0 dB)"),
+                                  name: "\(model.sourceName(source.kind)) \(name)")
+                    { db in
+                        model.updateSource(source.id, in: mix.id) { $0.setStripGainDB(strip, db) }
+                    }
+                    SourceMeters(mixID: mix.id, source: source.strip(strip))
+                }
+                .meterScale(MixSource.gainRange, retro: false)
+            }
+            Text(String(format: "%+.1f dB", source.stripGainDB(strip))).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Color.clear.frame(height: stripFooterHeight)
+        }
+        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "strip-\(source.id.uuidString)-\(strip)"))
+    }
+}
+
 /// A source's effect chain as in REAPER's mixer: the effects' names (click opens one), a
 /// button for the effects window, the chain's power button.
 struct SourceFXList: View {

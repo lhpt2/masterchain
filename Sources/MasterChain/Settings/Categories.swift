@@ -476,7 +476,7 @@ struct LinkedFadersNote: View {
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "link").foregroundStyle(.orange)
+                Image(systemName: "link").foregroundStyle(.blue)
             }
             .help("Fader links are set in the mixer (a strip's Groups menu, the groups bar) and the matrix")
         }

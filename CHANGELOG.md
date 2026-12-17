@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Menu bar: the note on linked faders is below the volume settings (volume keys, speaker buttons), and linked outputs carry a link symbol; the note is now blue instead of orange (in the settings too).
 - Volume keys and speaker buttons now move the fader links of the outputs they move too (before only for mixes); with “Speaker buttons” in the menu, a link symbol shows that faders are linked.
 - Settings: the note on linked faders shows at “Always use MasterChain's own output volume” too (a speaker's own buttons move the output fader and so its links).
 - Settings: the volume keys and the MIDI controllers show a note when faders are linked (they move their links along).

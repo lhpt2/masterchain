@@ -306,7 +306,7 @@ final class InterfaceStream: @unchecked Sendable {
         // such floor, 1 ms for jitter instead of 4.)
         let low = Stored.defaults.bool(forKey: Keys.ownStreamsLowLatency)
         var largest = low ? 0.0 : 512.0
-        for uid in combination.presentUIDs.isEmpty ? StereoRouter.standIn().map { [$0] } ?? [] : combination.presentUIDs {
+        for uid in combination.presentUIDs.isEmpty ? StereoRouter.standIn().map({ [$0] }) ?? [] : combination.presentUIDs {
             guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
             let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
             largest = max(largest, frames * engineRate / rate)

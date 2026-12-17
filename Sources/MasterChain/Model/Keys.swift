@@ -51,6 +51,8 @@ enum Keys {
     /// Experimental (docs/OWN_AGGREGATE.md): each interface of the combination with its own
     /// clock and IOProc, the engine on an aggregate of only the taps – Settings → Audio.
     static let ownOutputStreams = "ownOutputStreams"
+    /// Own streams with the smaller safety margin (less latency, a dropout more likely).
+    static let ownStreamsLowLatency = "ownStreamsLowLatency"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).

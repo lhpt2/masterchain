@@ -218,14 +218,16 @@ final class InterfaceStream: @unchecked Sendable {
     /// combination (both arrive or go at once), the fade reserve (384 frames) and 4 ms for jitter.
     static func target(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> Int {
         // (None there: the stand-in's. At least 512 frames: an interface coming back later –
-        // a Bluetooth speaker's buffer is large – gets the same fill.)
-        var largest = 512.0
+        // a Bluetooth speaker's buffer is large – gets the same fill. Low latency chosen: no
+        // such floor, 1 ms for jitter instead of 4.)
+        let low = Stored.defaults.bool(forKey: Keys.ownStreamsLowLatency)
+        var largest = low ? 0.0 : 512.0
         for uid in combination.presentUIDs.isEmpty ? StereoRouter.standIn().map { [$0] } ?? [] : combination.presentUIDs {
             guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
             let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
             largest = max(largest, frames * engineRate / rate)
         }
-        return Int(Double(engineFrames) + largest + 384 + engineRate * 0.004)
+        return Int(Double(engineFrames) + largest + 384 + engineRate * (low ? 0.001 : 0.004))
     }
 
     /// The stand-in's stream (`StereoRouter.standIn`): all engine outputs onto it in turn.

@@ -382,7 +382,8 @@ extension RouterModel {
                 // plays on (also when none is left: they play again when they are back).
                 if router.streamSetup != nil {
                     audioState.combinationPresentAtStart = present
-                    router.updateOutputStreams()
+                    // Their latencies anew (the delay alignment's suggestion).
+                    router.updateOutputStreams { [weak self] in self?.measureLatencies() }
                     if present.isEmpty, let standIn = StereoRouter.standIn() {
                         let name = audioState.devices.first { $0.uid == standIn }?.name ?? standIn
                         audioState.errorMessage = String(localized: "None of the combination's interfaces is there – everything plays on “\(name)” until one is back.")

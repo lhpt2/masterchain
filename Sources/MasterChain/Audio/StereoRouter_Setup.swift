@@ -473,7 +473,7 @@ extension StereoRouter {
     /// Own streams: the combination's interfaces there now get theirs, the gone ones lose
     /// theirs – while the engine plays on (docs/OWN_AGGREGATE.md, phase 3). Main thread; the
     /// work on the setup queue (stopping a stream may block on Core Audio).
-    func updateOutputStreams() {
+    func updateOutputStreams(then done: @escaping @MainActor () -> Void = {}) {
         guard isRunning, let setup = streamSetup, let combination = InterfaceCombination.current else { return }
         let table = streamTable
         Self.setupQueue.async {
@@ -515,6 +515,7 @@ extension StereoRouter {
                 }
             }
             Log.audio.note("own output streams now: %ld interfaces", table.streams.count)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done() } }
         }
     }
 

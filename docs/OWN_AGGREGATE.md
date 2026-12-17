@@ -188,6 +188,11 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
 4. **Interface-Eingänge** über denselben Weg.
 5. **Latenz**: automatische Ausrichtung als Vorschlag für die Delay-Kompensation, Statusanzeige
    (Füllstand, Resampler-Verhältnis pro Interface).
+   - Umgesetzt: „Align“ der Delay-Kompensation nutzt die Latenz jedes Interfaces mit Stream
+     (Gerätelatenz + Safety Offset + sein Puffer, in Engine-Frames); neu gemessen, wenn Streams
+     kommen oder gehen. Status pro Interface: ganze Latenz, Füllstand/Ziel, Puffer, ppm,
+     Aussetzer, „(fallback)“. Sicherheitsabstand als Einstellung (sicher: 4 ms + mindestens
+     512 Frames; niedrig: 1 ms, kein Mindestpuffer).
 6. **Erprobung**, dann Standard. Das alte Aggregat bleibt als Rückfall.
 
 ## 7. Was ausdrücklich nicht dazugehört

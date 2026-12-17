@@ -42,6 +42,7 @@ struct AudioSettings: View {
 private struct OwnStreamsSection: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.ownOutputStreams) private var own = false
+    @AppStorage(Keys.ownStreamsLowLatency) private var low = false
 
     var body: some View {
         Section("Interfaces with their own clock (experimental)") {
@@ -51,13 +52,29 @@ private struct OwnStreamsSection: View {
                         model.start()
                     }
                 }
+            if own {
+                Picker("Safety margin", selection: $low) {
+                    Text("Safe").tag(false)
+                    Text("Low latency").tag(true)
+                }
+                .help("How much each interface's resampler keeps waiting: safe (4 ms for jitter, room for interfaces with large buffers coming later) or low (1 ms, a dropout more likely)")
+                .onChange(of: low) {
+                    if model.audioState.isRunning {
+                        model.start()
+                    }
+                }
+            }
             if own, model.audioState.isRunning {
                 Ticking(.half) {
                     ForEach(model.router.outputStreams, id: \.uid) { stream in
                         let status = stream.status()
-                        let name = model.audioState.devices.first { $0.uid == stream.uid }?.name ?? stream.uid
+                        let name = (model.audioState.devices.first { $0.uid == stream.uid }?.name ?? stream.uid)
+                            + (stream.fold ? String(localized: " (fallback)") : "")
+                        // Its whole latency: the interface's own (with its buffer) and the wait.
+                        let latency = Double((model.audioState.deviceLatencies[stream.uid]?.output ?? 0) + stream.target) / stream.engineRate * 1000
                         LabeledContent(name) {
-                            Text(String(format: "waiting %.0f ms (keeps %.0f) · buffer %.0f ms · %+lld ppm · dropouts %llu",
+                            Text(String(format: "latency %.0f ms · waiting %.0f ms (keeps %.0f) · buffer %.0f ms · %+lld ppm · dropouts %llu",
+                                        latency,
                                         Double(status.fill) / stream.engineRate * 1000,
                                         Double(stream.target) / stream.engineRate * 1000,
                                         Double(stream.deviceFrames) / stream.deviceRate * 1000,

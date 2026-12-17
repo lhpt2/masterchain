@@ -548,6 +548,7 @@ extension AudioState {
         .at("outputDelaysAligned", "audio.delay_compensation_aligned"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
         .at(Keys.ownOutputStreams, "audio.own_output_streams"),
+        .at(Keys.ownStreamsLowLatency, "audio.own_streams_low_latency"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),

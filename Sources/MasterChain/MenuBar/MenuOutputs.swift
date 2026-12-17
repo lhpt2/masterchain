@@ -35,14 +35,6 @@ struct PairVolumeControls: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 34, alignment: .trailing)
 
-            // In a fader link: it moves the others too.
-            if !model.linkedMixes(of: RouterModel.outputStripID(pair)).isEmpty {
-                Image(systemName: "link")
-                    .font(.caption)
-                    .foregroundStyle(.blue)
-                    .help("Its fader is linked: it moves with the others of its link")
-            }
-
             if model.volumeKeysEnabled {
                 Toggle(isOn: Binding(
                     get: { volume.followsVolumeKeys },

@@ -10,8 +10,8 @@ struct OverviewView: View {
     /// A dock's edge being dragged: which place, its size when the drag began, its size now
     /// (applied when the mouse is let go, a guide meanwhile).
     @State private var drag: (place: OverviewPlace, start: Double, size: Double)?
-    /// The split between two panels in a dock being dragged: its place, the left one's share.
-    @State private var split: (place: OverviewPlace, start: Double, share: Double)?
+    /// The shares of a dock's panels while a handle between them is dragged.
+    @State private var split: (place: OverviewPlace, start: [Double], shares: [Double])?
     @EnvironmentObject private var liveResize: OverviewLiveResize
     /// The size laid out last; kept while the window is resized live.
     @State private var laidOut: CGSize?
@@ -43,9 +43,10 @@ struct OverviewView: View {
     private func content(size: CGSize) -> some View {
         let layout = OverviewLayout.current
         _ = layoutData // follows its changes
-        let left = layout.panels(at: .left), right = layout.panels(at: .right), bottom = layout.panels(at: .bottom)
-        // The middle: the plugins, the bottom dock under them. Empty: the sides share the window.
-        let middle = layout.showsPlugins || !bottom.isEmpty
+        let left = layout.panels(at: .left), right = layout.panels(at: .right)
+        let top = layout.panels(at: .top), bottom = layout.panels(at: .bottom)
+        // The middle: the top dock, the bottom one under it. Empty: the sides share the window.
+        let middle = !top.isEmpty || !bottom.isEmpty
         let barHeight: CGFloat = 30
         let height = Double(size.height - barHeight)
         // A side at least 220 wide, leaving the middle 480 (each dock's size kept apart).
@@ -69,10 +70,8 @@ struct OverviewView: View {
                 if middle {
                     dock(left, .left, size: leftWidth)
                     VStack(spacing: 0) {
-                        if layout.showsPlugins {
-                            OverviewColumns().frame(minHeight: 0, maxHeight: .infinity).clipped()
-                        }
-                        dock(bottom, .bottom, size: layout.showsPlugins ? bottomHeight : nil)
+                        dock(top, .top, size: nil)
+                        dock(bottom, .bottom, size: top.isEmpty ? nil : bottomHeight)
                     }
                     dock(right, .right, size: rightWidth)
                 } else {
@@ -102,28 +101,38 @@ struct OverviewView: View {
     /// towards the middle; size nil: they fill what there is (no edge).
     @ViewBuilder private func dock(_ panels: [OverviewPanel], _ place: OverviewPlace, size: Double?) -> some View {
         if !panels.isEmpty {
-            // Two panels: split at a handle between them (the left one's share, kept per place).
+            // Several panels: a handle between each two shares the room (kept per place).
             let panes = GeometryReader { geo in
-                let share = split?.place == place ? split!.share : OverviewLayout.current.splits[place] ?? 0.5
-                let total = Double(geo.size.width) - 8
+                let equal = Array(repeating: 1 / Double(panels.count), count: panels.count)
+                let stored = OverviewLayout.current.splits[place]
+                let shares = split?.place == place ? split!.shares : stored?.count == panels.count ? stored! : equal
+                let total = max(Double(geo.size.width) - 8 * Double(panels.count - 1), 1)
                 HStack(spacing: 0) {
                     ForEach(Array(panels.enumerated()), id: \.element) { index, panel in
-                        if index == 1 {
-                            ResizeBar(axis: .horizontal, help: Text("Drag to share the room between the two; double-click: half each")) { translation in
-                                let start = split?.start ?? share
-                                split = (place, start, min(max(start + translation / max(total, 1), 0.15), 0.85))
+                        if index > 0 {
+                            // Moves the border between this panel and the one before it.
+                            ResizeBar(axis: .horizontal, help: Text("Drag to share the room between them; double-click: equal shares")) { translation in
+                                var new = split?.start ?? shares
+                                let delta = min(max(translation / total, 0.1 - new[index - 1]), new[index] - 0.1)
+                                new[index - 1] += delta
+                                new[index] -= delta
+                                split = (place, split?.start ?? shares, new)
                             } onEnd: {
-                                if let split { setSplit(place, split.share) }
+                                if let split { setSplit(place, split.shares) }
                                 split = nil
                             } onReset: {
-                                setSplit(place, 0.5)
+                                setSplit(place, equal)
                             }
                         }
                         Group {
-                            if panel == .mixer { InputMixerView(embedded: true) } else { RoutingMatrixView().padding(8) }
+                            switch panel {
+                            case .plugins: OverviewColumns()
+                            case .mixer: InputMixerView(embedded: true)
+                            case .matrix: RoutingMatrixView().padding(8)
+                            }
                         }
-                        .frame(width: panels.count == 2 ? CGFloat(total * (index == 0 ? share : 1 - share)) : nil)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(width: CGFloat(total * shares[index]))
+                        .frame(maxHeight: .infinity)
                         .clipped()
                     }
                 }
@@ -151,9 +160,9 @@ struct OverviewView: View {
         }
     }
 
-    private func setSplit(_ place: OverviewPlace, _ share: Double) {
+    private func setSplit(_ place: OverviewPlace, _ shares: [Double]) {
         var layout = OverviewLayout.current
-        layout.splits[place] = share
+        layout.splits[place] = shares
         layout.apply()
     }
 
@@ -396,18 +405,21 @@ struct OverviewMoreMenu: View {
                 Label("Add row", systemImage: "rectangle.split.3x1")
             }
             Divider()
-            Toggle(isOn: Binding(get: { layout.showsPlugins }, set: { on in change { $0.showsPlugins = on } })) {
-                Label("Plugins", systemImage: "puzzlepiece.extension")
-            }
-            // Where the mixer and the matrix are (sharing a place: the one placed last on the right).
+            // Where the plugins, the mixer and the matrix are (sharing a place: the one placed last
+            // on the right).
             ForEach(OverviewPanel.allCases, id: \.self) { panel in
                 Picker(selection: Binding(get: { layout.place(of: panel) }, set: { place in change { $0.setPlace(place, of: panel) } })) {
                     Text("Hidden").tag(OverviewPlace.hidden)
+                    Text("Top").tag(OverviewPlace.top)
                     Text("Left").tag(OverviewPlace.left)
                     Text("Right").tag(OverviewPlace.right)
                     Text("Bottom").tag(OverviewPlace.bottom)
                 } label: {
-                    panel == .mixer ? Label("Mixer", systemImage: "slider.vertical.3") : Label("Routing matrix", systemImage: "square.grid.3x3")
+                    switch panel {
+                    case .plugins: Label("Plugins", systemImage: "puzzlepiece.extension")
+                    case .mixer: Label("Mixer", systemImage: "slider.vertical.3")
+                    case .matrix: Label("Routing matrix", systemImage: "square.grid.3x3")
+                    }
                 }
             }
         } label: {
@@ -416,7 +428,7 @@ struct OverviewMoreMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("More: add a column or a row, show the plugins, put the mixer and the routing matrix at the left, right or bottom")
+        .help("More: add a column or a row; put the plugins, the mixer and the routing matrix at the top, left, right or bottom")
     }
 
     private func change(_ edit: (inout OverviewLayout) -> Void) {

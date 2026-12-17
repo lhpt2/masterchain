@@ -93,13 +93,9 @@ enum Keys {
     static let openPluginWindows = "openPluginWindows"
     static let overviewColumns = "overviewColumns"
     static let overviewHotKey = "overviewHotKey"
-    static let overviewMixerHeight = "overviewMixerHeight"
     static let overviewShortcut = "overviewShortcut"
-    static let overviewShowsMixer = "overviewShowsMixer"
-    static let overviewShowsPlugins = "overviewShowsPlugins"
-    /// Where the overview shows the routing matrix: "" (not), "left", "right".
-    static let overviewMatrixSide = "overviewMatrixSide"
-    static let overviewMatrixWidth = "overviewMatrixWidth"
+    /// The overview's layout (`OverviewLayout`, JSON).
+    static let overviewLayout = "overviewLayout"
     static let overviewViews = "overviewViews"
     static let pairColors = "pairColors"
     static let pluginFavorites = "pluginFavorites"

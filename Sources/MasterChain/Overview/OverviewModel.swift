@@ -54,17 +54,61 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
     static let minWidth: Double = 180
 }
 
-/// A saved view of the overview: its columns and rows, and its mixer half.
+/// A panel the overview can show beside or below its plugins.
+enum OverviewPanel: String, Codable, CaseIterable {
+    case mixer, matrix
+}
+
+/// Where a panel is in the overview.
+enum OverviewPlace: String, Codable, CaseIterable {
+    case hidden = "", left, right, bottom
+}
+
+/// What the overview shows where: the plugins (in the middle), the mixer and the matrix at the
+/// left, right or bottom (sharing a place: side by side, the one placed later on the right), the
+/// docks' sizes. Kept in the defaults (the view follows them), and in saved views.
+struct OverviewLayout: Codable, Equatable {
+    var showsPlugins = true
+    var mixerPlace = OverviewPlace.bottom
+    var matrixPlace = OverviewPlace.hidden
+    /// The panels in the order they were placed (the later on the right).
+    var order: [OverviewPanel] = [.mixer, .matrix]
+    var leftWidth = 420.0
+    var rightWidth = 420.0
+    var bottomHeight = 380.0
+
+    func place(of panel: OverviewPanel) -> OverviewPlace {
+        panel == .mixer ? mixerPlace : matrixPlace
+    }
+
+    /// The panels at a place, left to right.
+    func panels(at place: OverviewPlace) -> [OverviewPanel] {
+        order.filter { self.place(of: $0) == place }
+    }
+
+    /// Puts a panel somewhere; it goes after the others (on the right where they share it).
+    mutating func setPlace(_ place: OverviewPlace, of panel: OverviewPanel) {
+        if panel == .mixer { mixerPlace = place } else { matrixPlace = place }
+        order.removeAll { $0 == panel }
+        order.append(panel)
+    }
+
+    static var current: OverviewLayout {
+        Stored.defaults.data(forKey: Keys.overviewLayout).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? OverviewLayout()
+    }
+
+    /// Makes it the overview's layout.
+    func apply() {
+        Stored.defaults.set(try? JSONEncoder().encode(self), forKey: Keys.overviewLayout)
+    }
+}
+
+/// A saved view of the overview: its columns and rows, and where its panels are.
 struct SavedOverviewView: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var columns: [OverviewColumn]
-    var showsMixer: Bool
-    var mixerHeight: Double
-    /// The routing matrix's side ("", "left", "right") and width.
-    var matrixSide = ""
-    var matrixWidth = 420.0
-    var showsPlugins = true
+    var layout: OverviewLayout
 }
 
 /// A built-in overview view.
@@ -107,12 +151,7 @@ extension RouterModel {
         guard !name.isEmpty else { return }
         var views = overviewViews
         let view = SavedOverviewView(id: views.first { $0.name == name }?.id ?? UUID(), name: name,
-                                     columns: overviewColumns,
-                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
-                                     matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
-                                     matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
-            showsPlugins: defaults.object(forKey: Keys.overviewShowsPlugins) as? Bool ?? true)
+                                     columns: overviewColumns, layout: .current)
         if let index = views.firstIndex(where: { $0.name == name }) {
             views[index] = view
         } else {
@@ -124,11 +163,7 @@ extension RouterModel {
     /// Shows a saved view: its columns and rows (their interfaces come into them), its mixer half.
     func loadOverviewView(_ view: SavedOverviewView) {
         overviewColumns = view.columns
-        defaults.set(view.showsMixer, forKey: Keys.overviewShowsMixer)
-        defaults.set(view.mixerHeight, forKey: Keys.overviewMixerHeight)
-        defaults.set(view.matrixSide, forKey: Keys.overviewMatrixSide)
-        defaults.set(view.matrixWidth, forKey: Keys.overviewMatrixWidth)
-        defaults.set(view.showsPlugins, forKey: Keys.overviewShowsPlugins)
+        view.layout.apply()
         for column in view.columns {
             if column.showsRack {
                 claimRackInterfaces(column)
@@ -163,13 +198,10 @@ extension RouterModel {
             [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
                             isRow: true, fillsWidth: true)]
         }
-        // Built-in views are plugin views: they show them (mixer and matrix stay as they are).
-        return SavedOverviewView(name: preset.name, columns: columns,
-                                 showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                 mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
-                                 matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
-                                 matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
-                                 showsPlugins: true)
+        // Built-in views are plugin views: they show them (the panels stay as they are).
+        var layout = OverviewLayout.current
+        layout.showsPlugins = true
+        return SavedOverviewView(name: preset.name, columns: columns, layout: layout)
     }
 
     /// The natural size of an effect's graphics in the overview (its aspect counts); nil: only
@@ -265,12 +297,7 @@ extension RouterModel {
 
     /// The overview's view now, for a scene.
     func currentOverviewData() -> Data? {
-        try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns,
-                                                    showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                                    mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
-                                                    matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
-                                                    matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
-            showsPlugins: defaults.object(forKey: Keys.overviewShowsPlugins) as? Bool ?? true))
+        try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns, layout: .current))
     }
 
     /// A scene's overview view, shown.

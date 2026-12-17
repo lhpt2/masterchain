@@ -212,6 +212,8 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      Aussetzer, „(fallback)“; dazu eine Zeile für die Eingänge (Latenz, Füllstand, ppm, Aussetzer). Sicherheitsabstand als Einstellung (sicher: 4 ms + mindestens
      512 Frames; niedrig: 1 ms, kein Mindestpuffer).
 6. **Erprobung**, dann Standard. Das alte Aggregat bleibt als Rückfall.
+   **Erledigt**: eigene Streams sind standardmäßig an (`Stored.bool(Keys.ownOutputStreams, true)`),
+   nicht mehr „experimentell“; aus = das eine Aggregat wie bisher.
 
 ## 7. Was ausdrücklich nicht dazugehört
 

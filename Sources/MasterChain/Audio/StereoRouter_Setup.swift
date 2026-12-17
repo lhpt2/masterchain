@@ -485,10 +485,10 @@ extension StereoRouter {
         return CA.aggregateSubDevices(ofUID: uid)
     }
 
-    /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`), if
+    /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`, on by default), if
     /// that is chosen (none of them there: the stand-in plays through a stream of its own).
     static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
-        guard Stored.defaults.bool(forKey: Keys.ownOutputStreams), InterfaceCombination.isCombined(outputDeviceUID),
+        guard Stored.bool(Keys.ownOutputStreams, true), InterfaceCombination.isCombined(outputDeviceUID),
               let combination = InterfaceCombination.current, !combination.members.isEmpty else { return nil }
         return combination
     }

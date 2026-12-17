@@ -38,14 +38,14 @@ struct AudioSettings: View {
     }
 }
 
-/// Experimental: each interface of the combination with its own clock (docs/OWN_AGGREGATE.md).
+/// Each interface of the combination with its own clock (docs/OWN_AGGREGATE.md).
 private struct OwnStreamsSection: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage(Keys.ownOutputStreams) private var own = false
+    @AppStorage(Keys.ownOutputStreams) private var own = true
     @AppStorage(Keys.ownStreamsLowLatency) private var low = false
 
     var body: some View {
-        Section("Interfaces with their own clock (experimental)") {
+        Section("Interfaces with their own clock") {
             Toggle("Each combined interface plays on its own clock", isOn: $own)
                 .onChange(of: own) {
                     if model.audioState.isRunning {
@@ -96,7 +96,7 @@ private struct OwnStreamsSection: View {
                     }
                 }
             }
-            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; their inputs come the same way, with the same wait.")
+            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; their inputs come the same way, with the same wait. Off: the one aggregate device as before, as a fallback.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

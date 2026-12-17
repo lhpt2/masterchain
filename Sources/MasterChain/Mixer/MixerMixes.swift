@@ -344,16 +344,32 @@ struct ChannelMatrixButton: View {
             Image(systemName: "square.grid.3x3").font(.caption)
         }
         .buttonStyle(.borderless)
-        .help("Its channels onto the output channels, each on its own")
+        .help("Its channels onto the output channels and into the other mixes' channels, each on its own")
         .popover(isPresented: $shown) {
             let outputs = 2 * model.pairCount
+            // The other mixes as targets (nested): a column per channel of each.
+            let others = model.inputMixes.filter { $0.id != mix.id }
             ScrollView([.horizontal, .vertical]) {
                 Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                    GridRow {
+                        Text("")
+                        Text("Outputs").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).gridCellColumns(outputs)
+                        ForEach(others) { other in
+                            Text(model.displayName(ofMix: other.id)).font(.caption2.weight(.semibold)).lineLimit(1)
+                                .gridCellColumns(other.channels)
+                        }
+                    }
                     GridRow {
                         Text("")
                         ForEach(0 ..< outputs, id: \.self) { output in
                             Text("\(output + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                                 .help(model.outputPairTitle(output / 2))
+                        }
+                        ForEach(others) { other in
+                            ForEach(0 ..< other.channels, id: \.self) { channel in
+                                Text(InputMix.channelName(channel, of: other.channels)).font(.caption2).foregroundStyle(.secondary)
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                            }
                         }
                     }
                     ForEach(0 ..< mix.channels, id: \.self) { channel in
@@ -372,6 +388,11 @@ struct ChannelMatrixButton: View {
                                 .accessibilityLabel(Text("\(InputMix.channelName(channel, of: mix.channels)) to output \(output + 1)"))
                                 .accessibilityValue(on ? Text("on") : Text("off"))
                             }
+                            ForEach(others) { other in
+                                ForEach(0 ..< other.channels, id: \.self) { to in
+                                    nestCell(channel: channel, into: other, to: to)
+                                }
+                            }
                         }
                     }
                 }
@@ -379,6 +400,26 @@ struct ChannelMatrixButton: View {
             }
             .frame(maxWidth: 640, maxHeight: 420)
         }
+    }
+
+    /// One of its channels into a channel of another mix (not into one that plays into it).
+    private func nestCell(channel: Int, into other: InputMix, to: Int) -> some View {
+        let on = mix.targets(ofChannel: channel, intoMix: other.id, of: other.channels).contains(to)
+        let loop = !mix.intoMixes.contains(other.id) && model.inputMixes.wouldNest(mix.id, into: other.id)
+        return Button {
+            model.updateMix(mix.id) { $0.setTarget(to, ofChannel: channel, intoMix: other.id, of: other.channels, !on) }
+        } label: {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(on ? (model.mixChain(of: other.id).flatMap { model.pairColor($0) } ?? Color.accentColor)
+                    : Color.secondary.opacity(to / 2 % 2 == 0 ? 0.15 : 0.25))
+                .frame(width: 16, height: 16)
+        }
+        .buttonStyle(.plain)
+        .disabled(loop)
+        .opacity(loop ? 0.35 : 1)
+        .help(loop ? Text("\(model.displayName(ofMix: other.id)) plays into this mix: that would be a loop")
+            : Text("\(InputMix.channelName(channel, of: mix.channels)) into \(model.displayName(ofMix: other.id)) \(InputMix.channelName(to, of: other.channels))"))
+        .accessibilityValue(on ? Text("on") : Text("off"))
     }
 }
 

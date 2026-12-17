@@ -208,7 +208,7 @@ extension RouterModel {
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
                     case let .jsfx(path, sliders):
-                        #if JSFX
+                        #if JSFX && !MINIMAL
                             return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
                         #else
                             // No JSFX host in this version: the effect passes audio through.

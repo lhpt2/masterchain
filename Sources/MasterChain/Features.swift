@@ -6,8 +6,10 @@
 /// - `graphics`: JSFX with graphics, no Audio Units (the AU files aren't built).
 /// - `basic`: JSFX without their graphics – `JSFXGraphicsView.swift` isn't built, and code
 ///   marked `#if JSFX_GRAPHICS` neither.
+/// - `minimal` (`MINIMAL`): only the menu bar, one fixed stereo sum of everything that plays,
+///   the built-in EQ as the only effect.
 enum Features {
-    #if JSFX
+    #if JSFX && !MINIMAL
         static let jsfx = true
     #else
         static let jsfx = false

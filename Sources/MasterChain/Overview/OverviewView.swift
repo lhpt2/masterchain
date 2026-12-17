@@ -5,19 +5,11 @@ import SwiftUI
 
 struct OverviewView: View {
     @Environment(RouterModel.self) private var model
-    /// The mixer's height (dragged at the bar above it), kept.
-    @AppStorage(Keys.overviewMixerHeight) private var mixerHeight: Double = 380
-    /// The mixer half (hidden: the columns and rows reach the window's bottom).
-    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
-    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
-    /// The routing matrix at the left or right ("": not shown), and its width.
-    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
-    @AppStorage(Keys.overviewMatrixWidth) private var matrixWidth: Double = 420
-    @State private var matrixDragStart: Double?
-    @State private var matrixDragWidth: Double?
-    @State private var dragStart: Double?
-    /// The mixer's height while its bar is dragged (applied when the mouse is let go).
-    @State private var dragHeight: Double?
+    /// The layout (`OverviewLayout`): where the mixer and the matrix are, the docks' sizes.
+    @AppStorage(Keys.overviewLayout) private var layoutData = Data()
+    /// A dock's edge being dragged: which place, its size when the drag began, its size now
+    /// (applied when the mouse is let go, a guide meanwhile).
+    @State private var drag: (place: OverviewPlace, start: Double, size: Double)?
     @EnvironmentObject private var liveResize: OverviewLiveResize
     /// The size laid out last; kept while the window is resized live.
     @State private var laidOut: CGSize?
@@ -47,18 +39,20 @@ struct OverviewView: View {
     }
 
     private func content(size: CGSize) -> some View {
-        // The routing matrix beside the columns and the mixer (they share the rest).
-        let side = matrixSide
-        let smallestMatrix = 220.0
-        let matrixLimit = max(Double(size.width) - 480, smallestMatrix)
-        let width = side.isEmpty ? 0 : min(max(matrixWidth, smallestMatrix), matrixLimit)
-        // The window's bar on top: its grip in the corner, the views, windows and more.
+        let layout = OverviewLayout.current
+        _ = layoutData // follows its changes
+        let left = layout.panels(at: .left), right = layout.panels(at: .right), bottom = layout.panels(at: .bottom)
+        // The middle: the plugins, the bottom dock under them. Empty: the sides share the window.
+        let middle = layout.showsPlugins || !bottom.isEmpty
         let barHeight: CGFloat = 30
-        let below = CGSize(width: size.width, height: max(size.height - barHeight, 0))
-        let rest = CGSize(width: max(size.width - (side.isEmpty ? 0 : CGFloat(width) + 8), 0), height: below.height)
+        let height = Double(size.height - barHeight)
+        // A side at least 220 wide, leaving the middle 480 (each dock's size kept apart).
+        let leftWidth = clamp(layout.leftWidth, 220, Double(size.width) - 480 - (right.isEmpty ? 0 : 220))
+        let rightWidth = clamp(layout.rightWidth, 220, Double(size.width) - 480 - (left.isEmpty ? 0 : leftWidth))
+        let bottomHeight = clamp(layout.bottomHeight, max(height * 0.2, 260), height - 160)
         return VStack(spacing: 0) {
+            // The window's bar: its grip in the corner, the views, windows and more.
             HStack(spacing: 8) {
-                // Moves the window (the overlay has no title bar).
                 WindowDragGrip()
                     .frame(width: 18, height: 18)
                     .help("Drag to move the window (⌘-drag anywhere works too)")
@@ -70,105 +64,82 @@ struct OverviewView: View {
             .padding(.horizontal, 10)
             .frame(height: barHeight)
             HStack(spacing: 0) {
-            // Only the matrix shown: it takes the whole window.
-            if !side.isEmpty, !showsPlugins, !showsMixer {
-                RoutingMatrixView()
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-            if side == "left" {
-                matrix(width: width)
-                matrixBar(width: width, limit: matrixLimit, sign: 1)
+                if middle {
+                    dock(left, .left, size: leftWidth)
+                    VStack(spacing: 0) {
+                        if layout.showsPlugins {
+                            OverviewColumns().frame(minHeight: 0, maxHeight: .infinity).clipped()
+                        }
+                        dock(bottom, .bottom, size: layout.showsPlugins ? bottomHeight : nil)
+                    }
+                    dock(right, .right, size: rightWidth)
+                } else {
+                    dock(left + right, .left, size: nil)
+                }
             }
-            columnsAndMixer(size: rest)
-            if side == "right" {
-                matrixBar(width: width, limit: matrixLimit, sign: -1)
-                matrix(width: width)
-            }
-            }
-        }
-            .frame(width: below.width, height: below.height)
+            .frame(maxHeight: .infinity)
         }
         .frame(width: size.width, height: size.height)
-        .overlay(alignment: side == "left" ? .leading : .trailing) {
-            if let matrixDragWidth {
-                ResizeGuide(axis: .horizontal, size: matrixDragWidth, total: Double(size.width))
-                    .offset(x: (side == "left" ? 1 : -1) * (CGFloat(matrixDragWidth) + 4))
+        // Where the edge being dragged will go.
+        .overlay(alignment: drag?.place == .left ? .leading : drag?.place == .right ? .trailing : .bottom) {
+            if let drag {
+                let offset = CGFloat(drag.size) + 4
+                ResizeGuide(axis: drag.place == .bottom ? .vertical : .horizontal, size: drag.size,
+                            total: drag.place == .bottom ? height : Double(size.width))
+                    .offset(x: drag.place == .left ? offset : drag.place == .right ? -offset : 0,
+                            y: drag.place == .bottom ? -offset : 0)
             }
         }
     }
 
-    private func matrix(width: Double) -> some View {
-        RoutingMatrixView()
-            .padding(8)
-            .frame(width: CGFloat(width))
-            .frame(maxHeight: .infinity)
-            .clipped()
+    private func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double {
+        min(max(value, low), max(high, low))
     }
 
-    /// The bar between the matrix and the rest (sign: +1 when dragging right widens it).
-    private func matrixBar(width: Double, limit: Double, sign: Double) -> some View {
-        ResizeBar(axis: .horizontal, help: Text("Drag to change the routing matrix's width; double-click for its usual width")) { translation in
-            let start = matrixDragStart ?? width
-            matrixDragStart = start
-            matrixDragWidth = min(max(start + sign * translation, 220), limit)
-        } onEnd: {
-            if let matrixDragWidth {
-                matrixWidth = matrixDragWidth
-            }
-            matrixDragWidth = nil
-            matrixDragStart = nil
-        } onReset: {
-            matrixWidth = 420
-        }
-    }
-
-    private func columnsAndMixer(size: CGSize) -> some View {
-        // The mixer: at least a fifth of the overview (and what its strips need at the least).
-        let smallest = max(Double(size.height) * 0.2, 260)
-        let limit = max(Double(size.height) - 160, smallest)
-        let height = min(max(mixerHeight, smallest), limit)
-        return Group {
-            VStack(spacing: 0) {
-                // The columns take what the mixer leaves (they scroll); never push it out. Hidden:
-                // the mixer takes the rest.
-                if showsPlugins {
-                    OverviewColumns()
-                        .frame(minHeight: 0, maxHeight: .infinity)
-                        .clipped()
-                }
-                if showsMixer, !showsPlugins {
-                    InputMixerView(embedded: true)
-                        .frame(maxHeight: .infinity)
-                        .clipped()
-                } else if showsMixer {
-                    ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
-                        let start = dragStart ?? height
-                        dragStart = start
-                        dragHeight = min(max(start - translation, smallest), limit)
-                    } onEnd: {
-                        if let dragHeight {
-                            mixerHeight = dragHeight
-                        }
-                        dragHeight = nil
-                        dragStart = nil
-                    } onReset: {
-                        mixerHeight = 380
+    /// The panels at a place side by side (the later on the right), with the edge to drag
+    /// towards the middle; size nil: they fill what there is (no edge).
+    @ViewBuilder private func dock(_ panels: [OverviewPanel], _ place: OverviewPlace, size: Double?) -> some View {
+        if !panels.isEmpty {
+            let panes = HStack(spacing: 8) {
+                ForEach(panels, id: \.self) { panel in
+                    Group {
+                        if panel == .mixer { InputMixerView(embedded: true) } else { RoutingMatrixView().padding(8) }
                     }
-                    InputMixerView(embedded: true)
-                        .frame(height: height)
-                        .clipped()
-                        .layoutPriority(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                 }
             }
-            .frame(width: size.width, height: size.height)
-            .overlay(alignment: .bottom) {
-                if let dragHeight {
-                    ResizeGuide(axis: .vertical, size: dragHeight, total: Double(size.height))
-                        .offset(y: -CGFloat(dragHeight) - 4)
+            if let size {
+                let edge = ResizeBar(axis: place == .bottom ? .vertical : .horizontal,
+                                     help: Text("Drag to change the size; double-click for the usual size")) { translation in
+                    // Left: dragging right widens it; right and bottom: dragging left or up.
+                    let start = drag?.start ?? size
+                    drag = (place, start, start + (place == .left ? translation : -translation))
+                } onEnd: {
+                    if let drag { resize(place, drag.size) }
+                    drag = nil
+                } onReset: {
+                    resize(place, place == .bottom ? 380 : 420)
                 }
+                switch place {
+                case .left: HStack(spacing: 0) { panes.frame(width: size); edge }
+                case .right: HStack(spacing: 0) { edge; panes.frame(width: size) }
+                default: VStack(spacing: 0) { edge; panes.frame(height: size) }
+                }
+            } else {
+                panes
             }
         }
+    }
+
+    private func resize(_ place: OverviewPlace, _ size: Double) {
+        var layout = OverviewLayout.current
+        switch place {
+        case .left: layout.leftWidth = size
+        case .right: layout.rightWidth = size
+        default: layout.bottomHeight = size
+        }
+        layout.apply()
     }
 }
 
@@ -332,26 +303,18 @@ struct ResizeBar: View {
 /// The upper half: the columns side by side, a button to add one.
 struct OverviewColumns: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
-    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
-    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // The plugin views' title: hidden with them.
-            if showsPlugins {
-                HStack {
-                    Text("Plugins").font(.headline)
-                    Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                }
+            HStack {
+                Text("Plugins").font(.headline)
+                Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
             }
-            if !showsPlugins {
-                EmptyView()
-            } else if model.overviewColumns.isEmpty {
+            if model.overviewColumns.isEmpty {
                 VStack(spacing: 6) {
                     Text("No columns yet.")
                     Text("Add a column or a row above, then drag effects into it – from the effects window, the mixer or a rack.")
@@ -391,44 +354,50 @@ struct OverviewColumns: View {
 /// The overview's less used controls in one menu, as in the mixer.
 struct OverviewMoreMenu: View {
     @Environment(RouterModel.self) private var model
-    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
-    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
-    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
+    @AppStorage(Keys.overviewLayout) private var layoutData = Data()
 
     var body: some View {
-                // The rest in one menu, as in the mixer.
-                Menu {
-                    Button {
-                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
-                    } label: {
-                        Label("Add column", systemImage: "rectangle.split.1x2")
-                    }
-                    Button {
-                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
-                    } label: {
-                        Label("Add row", systemImage: "rectangle.split.3x1")
-                    }
-                    Divider()
-                    Toggle(isOn: $showsPlugins) {
-                        Label("Plugins", systemImage: "puzzlepiece.extension")
-                    }
-                    Toggle(isOn: $showsMixer) {
-                        Label("Mixer", systemImage: "slider.vertical.3")
-                    }
-                    Picker(selection: $matrixSide) {
-                        Text("No matrix").tag("")
-                        Text("Matrix left").tag("left")
-                        Text("Matrix right").tag("right")
-                    } label: {
-                        Label("Routing matrix", systemImage: "square.grid.3x3")
-                    }
+        let _ = layoutData
+        let layout = OverviewLayout.current
+        Menu {
+            Button {
+                model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
+            } label: {
+                Label("Add column", systemImage: "rectangle.split.1x2")
+            }
+            Button {
+                model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
+            } label: {
+                Label("Add row", systemImage: "rectangle.split.3x1")
+            }
+            Divider()
+            Toggle(isOn: Binding(get: { layout.showsPlugins }, set: { on in change { $0.showsPlugins = on } })) {
+                Label("Plugins", systemImage: "puzzlepiece.extension")
+            }
+            // Where the mixer and the matrix are (sharing a place: the one placed last on the right).
+            ForEach(OverviewPanel.allCases, id: \.self) { panel in
+                Picker(selection: Binding(get: { layout.place(of: panel) }, set: { place in change { $0.setPlace(place, of: panel) } })) {
+                    Text("Hidden").tag(OverviewPlace.hidden)
+                    Text("Left").tag(OverviewPlace.left)
+                    Text("Right").tag(OverviewPlace.right)
+                    Text("Bottom").tag(OverviewPlace.bottom)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    panel == .mixer ? Label("Mixer", systemImage: "slider.vertical.3") : Label("Routing matrix", systemImage: "square.grid.3x3")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More: add a column (effects one below the other) or a row (side by side), show the plugins, the mixer, the routing matrix at the left or right")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More: add a column or a row, show the plugins, put the mixer and the routing matrix at the left, right or bottom")
+    }
+
+    private func change(_ edit: (inout OverviewLayout) -> Void) {
+        var layout = OverviewLayout.current
+        edit(&layout)
+        layout.apply()
     }
 }
 

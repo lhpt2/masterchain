@@ -94,7 +94,13 @@ extension RouterModel {
     /// one of `mixes` that plays everything else keeps its place on the outputs.
     static func minimalMixes(_ mixes: [InputMix]) -> [InputMix] {
         var mix = mixes.first { $0.sources.contains { $0.kind == .others } } ?? mixes.first ?? InputMix(name: "")
+        // Only what its menu bar shows counts: levels, pan and mutes of the full version
+        // (no fader for them here) are left at their defaults, not loaded quieter.
         mix.sources = [MixSource(kind: .others)]
+        mix.volumeDB = 0
+        mix.pan = 0
+        mix.muted = false
+        mix.solo = false
         mix.intoMixes = []
         mix.intoRoutes = [:]
         if mix.outputPairs.isEmpty {

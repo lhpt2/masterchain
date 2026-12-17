@@ -142,8 +142,14 @@ extension RouterModel {
 
     /// Every chain there is: the pairs', the mix sources', the mixes', the post-fader ones.
     var allChainIndices: [Int] {
-        Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
-            + mixPostChainIndices
+        #if MINIMAL
+            // Only the outputs' chains (the effects window shows them); the sources' and mixes'
+            // chains of the full version – effects and gains not shown here – are ignored.
+            Array(0 ..< pairCount) + postChainIndices
+        #else
+            Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
+                + mixPostChainIndices
+        #endif
     }
 
     /// The key a chain is kept under in `sourceChains`: a mix source's, a mix's, or a pair's

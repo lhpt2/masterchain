@@ -327,7 +327,7 @@ struct InputMixerView: View {
                         .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
                     // Only when there are groups (without them the bar is not there).
-                    if !model.mixerGroups.isEmpty {
+                    if model.hasUsedGroups {
                         Toggle("Show the groups bar", isOn: $showsGroupBar)
                             .help("A bar on the right: the mute groups' buttons and the fader links with their strips")
                     }
@@ -397,7 +397,7 @@ struct InputMixerView: View {
                         }
                         .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
                     }
-                    if showsGroupBar, !model.mixerGroups.isEmpty {
+                    if showsGroupBar, model.hasUsedGroups {
                         MixerGroupBar()
                             .frame(width: 160)
                             .padding(.bottom, 8)

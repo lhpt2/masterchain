@@ -86,6 +86,12 @@ extension RouterModel {
         return strips
     }
 
+    /// Whether any group holds a strip that is there (groups left empty, or only with strips
+    /// since removed, don't count: the mixer's groups bar is shown only with real groups).
+    var hasUsedGroups: Bool {
+        mixerGroups.contains { group in group.members.contains { faderStrip($0) != nil } }
+    }
+
     /// Where a group member's strip is (nil: gone).
     func faderStrip(_ id: UUID) -> FaderStrip? {
         if let pair = Self.outputPair(ofStrip: id) {

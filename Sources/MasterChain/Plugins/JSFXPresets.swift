@@ -6,6 +6,9 @@ import MasterChainRust
 extension JSFXPresets {
     /// All presets in an RPL file (empty if it doesn't exist or can't be read).
     static func load(bankPath path: String) -> [JSFXPreset] {
+        #if !JSFX
+            return []
+        #else
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path),
               let bank = ysfx_load_bank(path) else { return [] }
         defer { ysfx_bank_free(bank) }
@@ -25,5 +28,6 @@ extension JSFXPresets {
             }
             return JSFXPreset(name: String(cString: namePointer), sliders: sliders, data: data)
         }
+        #endif
     }
 }

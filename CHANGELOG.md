@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Build: single parts switch on or off at compile time for a smaller app – `make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0` (defaults from the edition, config.mk). The Rust library gets matching cargo features (`jsfx`, `clap`, `own-streams`; ysfx is then neither fetched nor linked); without multichannel every mix plays as stereo and its strips, channel matrix and options are gone.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README: the banner at the top; the same README on all branches (as on multichannel).

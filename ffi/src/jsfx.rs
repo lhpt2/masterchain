@@ -43,19 +43,6 @@ pub unsafe extern "C" fn mc_jsfx_scan(folders: *const c_char, max_files: usize) 
     })
 }
 
-/// Frees a string this library returned.
-///
-/// # Safety
-/// `text` must come from this library (or be null), and not be used afterwards.
-#[no_mangle]
-pub unsafe extern "C" fn mc_string_free(text: *mut c_char) {
-    guarded((), || {
-        if !text.is_null() {
-            drop(std::ffi::CString::from_raw(text));
-        }
-    })
-}
-
 /// Loads and compiles the JSFX at `path`. On failure returns null and writes the plugin's error
 /// messages to `error` (`error_size` bytes, NUL-terminated; may be null). Free with
 /// `mc_jsfx_free`.

@@ -12,8 +12,14 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 masterchain-core = { path = "../core" }
 masterchain-engine = { path = "../engine" }
-masterchain-ysfx = { path = "../ysfx" }
-masterchain-clap = { path = "../clap" }
+masterchain-ysfx = { path = "../ysfx", optional = true }
+masterchain-clap = { path = "../clap", optional = true }
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 serde = "1"
+
+[features]
+default = ["jsfx", "clap", "own-streams"]
+jsfx = ["dep:masterchain-ysfx"]
+clap = ["dep:masterchain-clap"]
+own-streams = []

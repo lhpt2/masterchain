@@ -3,20 +3,36 @@ import Foundation
 import PackageDescription
 
 /// The edition built (`make EDITION=…`, else the full one): what it includes, in `Features.swift`.
-/// - `full`: JSFX with graphics and Audio Units.
-/// - `graphics`: JSFX with graphics, no Audio Units (their files aren't built).
-/// - `basic`: JSFX without their graphics, no Audio Units.
+/// - `full`: JSFX with graphics, Audio Units and CLAP.
+/// - `graphics`: JSFX with graphics, no Audio Units or CLAP.
+/// - `basic`: JSFX without their graphics, no Audio Units or CLAP.
 /// - `minimal`: only the menu bar – everything that plays (one fixed stereo sum) onto the
 ///   outputs, the built-in EQ as the only effect; no mixes, no other windows (`MINIMAL`).
-let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
-let auFiles = ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"]
-let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = switch edition {
-case "basic": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
-case "graphics": (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
-// (The JSFX code is built – not all of it is marked – but nothing offers or loads JSFX.)
-case "minimal": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX"), .define("MINIMAL")])
-default: ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
+/// Single parts switch on or off on top of it (`make JSFX=0 CLAP=1 …`, environment
+/// `MASTERCHAIN_<PART>` = 1/0): `JSFX`, `AUDIO_UNITS`, `CLAP`, `OWN_STREAMS` (own streams per
+/// interface, the extra clock via separate taps), `MULTICHANNEL` (mixes and sources with more
+/// than two channels). The Rust library must be built with the same (`make` does that).
+let environment = ProcessInfo.processInfo.environment
+let edition = environment["MASTERCHAIN_EDITION"] ?? "full"
+func part(_ name: String, _ byDefault: Bool) -> Bool {
+    environment["MASTERCHAIN_" + name].map { $0 == "1" } ?? byDefault
 }
+let jsfx = part("JSFX", true)
+let parts: [(name: String, on: Bool)] = [
+    ("JSFX", jsfx),
+    ("JSFX_GRAPHICS", jsfx && (edition == "full" || edition == "graphics")),
+    ("AUDIO_UNITS", part("AUDIO_UNITS", edition == "full")),
+    ("CLAP", part("CLAP", edition == "full")),
+    ("OWN_STREAMS", part("OWN_STREAMS", true)),
+    ("MULTICHANNEL", part("MULTICHANNEL", edition != "minimal")),
+    ("MINIMAL", edition == "minimal"),
+]
+let on = Set(parts.filter(\.on).map(\.name))
+let editionDefines: [SwiftSetting] = parts.filter(\.on).map { .define($0.name) }
+let editionExcludes: [String] =
+    (on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"])
+    + (on.contains("JSFX_GRAPHICS") ? [] : ["Plugins/JSFXGraphicsView.swift"])
+    + (on.contains("OWN_STREAMS") ? [] : ["Audio/InterfaceStreams.swift"])
 
 /// What the Rust foundation's static library needs at link time (a static library carries no
 /// link flags): ysfx is C++, and its SWELL draws with Cocoa.
@@ -24,11 +40,8 @@ let rustLinking: [LinkerSetting] = [
     // build/rust/libmasterchain.a, made by `make rust`.
     .unsafeFlags(["-L", Context.packageDirectory + "/build/rust"]),
     .linkedLibrary("masterchain"),
-    .linkedLibrary("c++"),
     .linkedFramework("Cocoa"),
-    .linkedFramework("Carbon"),
-    .linkedFramework("Metal"),
-]
+] + (jsfx ? [.linkedLibrary("c++"), .linkedFramework("Carbon"), .linkedFramework("Metal")] : [])
 
 let package = Package(
     name: "MasterChain",
@@ -52,6 +65,7 @@ let package = Package(
             name: "MasterChainCore",
             dependencies: ["MasterChainRust"],
             path: "Sources/MasterChainCore",
+            swiftSettings: editionDefines,
         ),
         .executableTarget(
             name: "MasterChain",

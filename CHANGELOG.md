@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Minimal edition: gains it has no control for are ignored when loading – the full version's mix level, pan, mute and solo, input gains, and the sources' and mixes' chains (only the outputs' chains play) – so nothing plays quieter all of a sudden.
 - Minimal edition: the effects window is back (menu bar button, output headers, each effect's button); adding an effect there adds the built-in EQ, the only one it has.
 - Minimal edition: builds again (single views' state was left out of it, `addEQ` lost its `@discardableResult`).
 - Edition `minimal` (`make EDITION=minimal`): only the menu bar – everything that plays as one fixed stereo sum onto the outputs, the built-in EQ (per output, in its own window) as the only effect; no mixes, mixer, overview, effects window, graph or matrix. Its routing is kept apart from the other editions' mixes.

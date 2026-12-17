@@ -165,7 +165,10 @@ final class RouterModel {
 
     /// The saved input gains, to the engine (at launch).
     func loadSourceInputGains() {
-        sourceInputGains = (defaults.dictionary(forKey: Keys.sourceInputGains) as? [String: Double]) ?? [:]
+        #if !MINIMAL
+            // (Minimal: no input gain to set, the full version's ones aren't loaded.)
+            sourceInputGains = (defaults.dictionary(forKey: Keys.sourceInputGains) as? [String: Double]) ?? [:]
+        #endif
     }
 
     /// The mixes' order (their chains' indices), as last handed to the engine.

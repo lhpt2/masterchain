@@ -106,9 +106,13 @@ extension StereoRouter {
             // The combination: its inputs in its numbering (a missing interface's are silent).
             let physical = deviceInputs
             deviceInputs = min(inputCount, maxChannels)
+            // Own streams: from their buffers (`AudioOutput.pull`).
+            let own = maps.ownStreams.pointee != 0
+            let frames = min(Self.channel(input, 0)?.frames ?? 0, ChannelMaps.discardFrames)
             for i in 0 ..< deviceInputs {
                 let p = maps.inputs[i]
-                inputs[i] = p >= 0 && p < physical ? described(Self.channel(input, p)) : McInput(data: nil, stride: 1, frames: 0)
+                inputs[i] = own ? McInput(data: maps.ownInputs + i * ChannelMaps.discardFrames, stride: 1, frames: frames)
+                    : p >= 0 && p < physical ? described(Self.channel(input, p)) : McInput(data: nil, stride: 1, frames: 0)
             }
         } else {
             for i in 0 ..< deviceInputs {

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own streams (phase 4): the interfaces' inputs play into the engine through a clock bridge each (interface clock → engine clock), with the same fill as the outputs; a missing interface's inputs are silent. Fixed a build error (name clash of `output` in the IOProc).
 - Audio output behind one interface (`AudioOutput`): the aggregate device (`AggregateOutput`) or each interface on its own clock (`StreamsOutput`); the router and the model have no special cases for the own streams any more.
 - Own clock per interface (phase 5): safety margin to choose (“Safe” / “Low latency”: 1 instead of 4 ms reserve, no minimum buffer); the status shows each interface's whole latency and marks the fallback; the measured latencies (suggestion of the delay alignment) apply to the interfaces with a stream, the fallback too, and are measured again when one comes or goes.
 - Own clock per interface: when no interface of the combination is there, the fallback interface (else the system output) plays everything through a stream of its own – without a restart, at launch too; when one comes back, the fallback goes again.

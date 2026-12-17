@@ -29,6 +29,18 @@ final class InterfaceStream: @unchecked Sendable {
     /// A stand-in (no interface of the combination there): every engine output onto its
     /// channels in turn, added up, as with one aggregate device.
     let fold: Bool
+    /// Its inputs (phase 4), the other way round: the interface's clock writes the ones the
+    /// combination uses into a bridge of their own, the engine's takes them out each cycle.
+    /// For each of the interface's input channels its place in that bridge (-1: unused), for
+    /// each place the combination's input it is; how many (0: no input bridge).
+    let inputSlots: UnsafeMutablePointer<Int>
+    let inputTargets: UnsafeMutablePointer<Int>
+    let inputCarried: Int
+    private let inputDeviceScratch: UnsafeMutablePointer<Float>
+    private let inputEngineScratch: UnsafeMutablePointer<Float>
+    private var inputBridgeIn: OpaquePointer?
+    private var inputBridgeOut: OpaquePointer?
+    private var inputStats: OpaquePointer?
     /// Interleaved frames, the engine's side and the interface's side.
     private let engineScratch: UnsafeMutablePointer<Float>
     private let deviceScratch: UnsafeMutablePointer<Float>
@@ -42,11 +54,12 @@ final class InterfaceStream: @unchecked Sendable {
     static let maxFrames = ChannelMaps.discardFrames
 
     /// nil if the interface isn't there or has no outputs.
-    init?(uid: String, engineChannels map: [Int], engineRate: Double, target: Int, fold: Bool = false) {
+    /// `inputs`: for each of the interface's input channels the combination's input it is (-1).
+    init?(uid: String, engineChannels map: [Int], inputs: [Int] = [], engineRate: Double, target: Int, fold: Bool = false) {
         guard let id = CA.deviceID(forUID: uid) else { return nil }
         let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
         let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate) ?? 0
-        guard channels > 0, rate > 0, engineRate > 0 else { return nil }
+        guard channels > 0 || inputs.contains(where: { $0 >= 0 }), rate > 0, engineRate > 0 else { return nil }
         self.uid = uid
         deviceID = id
         self.channels = channels
@@ -67,10 +80,24 @@ final class InterfaceStream: @unchecked Sendable {
         }
         // None plays: one silent channel keeps the bridge (and the interface's clock) going.
         self.carried = max(carried, 1)
-        engineScratch = .allocate(capacity: channels * Self.maxFrames)
-        engineScratch.initialize(repeating: 0, count: channels * Self.maxFrames)
-        deviceScratch = .allocate(capacity: channels * Self.maxFrames)
-        deviceScratch.initialize(repeating: 0, count: channels * Self.maxFrames)
+        engineScratch = .allocate(capacity: self.carried * Self.maxFrames)
+        engineScratch.initialize(repeating: 0, count: self.carried * Self.maxFrames)
+        deviceScratch = .allocate(capacity: self.carried * Self.maxFrames)
+        deviceScratch.initialize(repeating: 0, count: self.carried * Self.maxFrames)
+        let used = inputs.filter { $0 >= 0 }
+        inputCarried = used.count
+        inputSlots = .allocate(capacity: max(inputs.count, 1))
+        inputTargets = .allocate(capacity: max(used.count, 1))
+        var place = 0
+        for (k, input) in inputs.enumerated() {
+            inputSlots[k] = input >= 0 ? place : -1
+            if input >= 0 {
+                inputTargets[place] = input
+                place += 1
+            }
+        }
+        inputDeviceScratch = .allocate(capacity: max(used.count, 1) * Self.maxFrames)
+        inputEngineScratch = .allocate(capacity: max(used.count, 1) * Self.maxFrames)
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         secondsPerTick = Double(timebase.numer) / Double(timebase.denom) / 1e9
@@ -82,15 +109,22 @@ final class InterfaceStream: @unchecked Sendable {
         // there and a fraction of the sinc's cost. Another rate: sinc.
         let poly = rate == engineRate
         guard mc_bridge_new(self.carried, engineRate, rate, target, poly, &input, &output, &stats) else {
-            engineChannels.deallocate()
-            slots.deallocate()
-            engineScratch.deallocate()
-            deviceScratch.deallocate()
+            deallocate()
             return nil
         }
         bridgeIn = input
         bridgeOut = output
         self.stats = stats
+        // The inputs: from the interface's rate to the engine's, the same fill (in its frames).
+        if inputCarried > 0 {
+            guard mc_bridge_new(inputCarried, rate, engineRate, Int(Double(target) * rate / engineRate), poly,
+                                &inputBridgeIn, &inputBridgeOut, &inputStats)
+            else {
+                mc_bridge_free(bridgeIn, bridgeOut, self.stats)
+                deallocate()
+                return nil
+            }
+        }
     }
 
     /// Engine's audio thread: the engine's outputs of this cycle into the bridge.
@@ -135,6 +169,20 @@ final class InterfaceStream: @unchecked Sendable {
         mc_bridge_write(bridgeIn, engineScratch, frames, width, Double(hostTime) * secondsPerTick)
     }
 
+    /// Engine's audio thread: this cycle's inputs of the interface into `buffers` (one of
+    /// `ChannelMaps.discardFrames` per input of the combination).
+    func pull(into buffers: UnsafeMutablePointer<Float>, frames: Int, hostTime: UInt64) {
+        let frames = min(frames, Self.maxFrames), width = inputCarried
+        guard width > 0, frames > 0 else { return }
+        mc_bridge_read(inputBridgeOut, inputEngineScratch, frames, width, Double(hostTime) * secondsPerTick)
+        for slot in 0 ..< width {
+            let target = buffers + inputTargets[slot] * ChannelMaps.discardFrames
+            for i in 0 ..< frames {
+                target[i] = inputEngineScratch[i * width + slot]
+            }
+        }
+    }
+
     /// Starts the interface's IOProc (setup queue).
     func start() throws {
         let channels = channels
@@ -143,8 +191,32 @@ final class InterfaceStream: @unchecked Sendable {
         let scratch = deviceScratch
         let bridge = bridgeOut
         let secondsPerTick = secondsPerTick
+        let inputWidth = inputCarried, inputSlots = inputSlots, inputScratch = inputDeviceScratch, inputBridge = inputBridgeIn
         var procID: AudioDeviceIOProcID?
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { _, _, _, outOutput, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { _, inInput, _, outOutput, _ in
+            let now = Double(mach_absolute_time()) * secondsPerTick
+            // Its inputs the combination uses, into their bridge.
+            if inputWidth > 0 {
+                var k = 0, inputFrames = 0
+                for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput)) {
+                    let streamWidth = Int(buffer.mNumberChannels)
+                    guard streamWidth > 0 else { continue }
+                    let bufferFrames = min(Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * streamWidth), InterfaceStream.maxFrames)
+                    inputFrames = max(inputFrames, bufferFrames)
+                    let data = buffer.mData?.assumingMemoryBound(to: Float.self)
+                    for w in 0 ..< streamWidth {
+                        let slot = inputSlots[k + w]
+                        guard slot >= 0 else { continue }
+                        for i in 0 ..< bufferFrames {
+                            inputScratch[i * inputWidth + slot] = data?[i * streamWidth + w] ?? 0
+                        }
+                    }
+                    k += streamWidth
+                }
+                if inputFrames > 0 {
+                    mc_bridge_write(inputBridge, inputScratch, inputFrames, inputWidth, now)
+                }
+            }
             let buffers = UnsafeMutableAudioBufferListPointer(outOutput)
             var frames = 0
             if let first = buffers.first, first.mNumberChannels > 0 {
@@ -152,7 +224,7 @@ final class InterfaceStream: @unchecked Sendable {
             }
             frames = min(frames, InterfaceStream.maxFrames)
             guard frames > 0 else { return }
-            mc_bridge_read(bridge, scratch, frames, width, Double(mach_absolute_time()) * secondsPerTick)
+            mc_bridge_read(bridge, scratch, frames, width, now)
             // Spread onto the interface's streams.
             var k = 0
             for buffer in buffers {
@@ -197,13 +269,25 @@ final class InterfaceStream: @unchecked Sendable {
     /// After `stop()` and after the engine's I/O stopped: nothing uses it any more.
     func free() {
         mc_bridge_free(bridgeIn, bridgeOut, stats)
+        mc_bridge_free(inputBridgeIn, inputBridgeOut, inputStats)
         bridgeIn = nil
         bridgeOut = nil
         stats = nil
+        inputBridgeIn = nil
+        inputBridgeOut = nil
+        inputStats = nil
+        deallocate()
+    }
+
+    private func deallocate() {
         engineChannels.deallocate()
         slots.deallocate()
         engineScratch.deallocate()
         deviceScratch.deallocate()
+        inputSlots.deallocate()
+        inputTargets.deallocate()
+        inputDeviceScratch.deallocate()
+        inputEngineScratch.deallocate()
     }
 
     private func check(_ status: OSStatus, _ operation: String) throws {
@@ -236,16 +320,19 @@ final class InterfaceStream: @unchecked Sendable {
     }
 
     /// The stream of one interface of the combination, with the engine outputs the combination
-    /// puts on its channels (nil: not there).
+    /// puts on its channels and the combination's inputs it delivers (nil: not there).
     static func make(uid: String, combination: InterfaceCombination, engineRate: Double, target: Int) -> InterfaceStream? {
         guard let id = CA.deviceID(forUID: uid) else { return nil }
-        var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))
-        for (engine, channel) in combination.channels(inputs: false).enumerated() where channel.device == uid {
-            if let index = channel.index, index < map.count, engine < StereoRouter.maxChannels {
-                map[index] = engine
+        func map(inputs: Bool) -> [Int] {
+            var map = [Int](repeating: -1, count: CA.channelCount(id, scope: inputs ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput))
+            for (engine, channel) in combination.channels(inputs: inputs).enumerated() where channel.device == uid {
+                if let index = channel.index, index < map.count, engine < StereoRouter.maxChannels {
+                    map[index] = engine
+                }
             }
+            return map
         }
-        return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, target: target)
+        return InterfaceStream(uid: uid, engineChannels: map(inputs: false), inputs: map(inputs: true), engineRate: engineRate, target: target)
     }
 }
 
@@ -273,6 +360,15 @@ final class StreamTable: @unchecked Sendable {
         for i in 0 ..< Self.capacity {
             if let stream = slots[i] {
                 Unmanaged<InterfaceStream>.fromOpaque(stream).takeUnretainedValue().push(outputs, count: count, frames: frames, hostTime: hostTime)
+            }
+        }
+    }
+
+    /// Engine's audio thread: the interfaces' inputs of this cycle into `buffers`.
+    func pull(into buffers: UnsafeMutablePointer<Float>, frames: Int, hostTime: UInt64) {
+        for i in 0 ..< Self.capacity {
+            if let stream = slots[i] {
+                Unmanaged<InterfaceStream>.fromOpaque(stream).takeUnretainedValue().pull(into: buffers, frames: frames, hostTime: hostTime)
             }
         }
     }

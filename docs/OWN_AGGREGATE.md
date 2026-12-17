@@ -186,6 +186,11 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
    - Offen: Ändert ein Interface seine Rate oder Puffergröße
      während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.
+   - Umgesetzt: Jeder `InterfaceStream` hat für die Eingänge, die die Kombination nutzt, eine
+     zweite Brücke in Gegenrichtung (Interface-Rate → Engine-Rate, gleiche Füllung umgerechnet).
+     Der IOProc des Interfaces schreibt hinein; die Engine holt sie vor jedem Zyklus mit
+     `AudioOutput.pull` in einen Puffer pro Kombinations-Eingang (`ChannelMaps.ownInputs`, vorher
+     genullt: fehlende Interfaces sind still). Eingangslatenz = Füllziel.
 5. **Latenz**: automatische Ausrichtung als Vorschlag für die Delay-Kompensation, Statusanzeige
    (Füllstand, Resampler-Verhältnis pro Interface).
    - Umgesetzt: „Align“ der Delay-Kompensation nutzt die Latenz jedes Interfaces mit Stream

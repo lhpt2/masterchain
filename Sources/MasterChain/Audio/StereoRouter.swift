@@ -397,7 +397,7 @@ final class StereoRouter {
         output = Self.ownStreamsCombination(outputDeviceUID).map { StreamsOutput(combination: $0) } ?? AggregateOutput()
         try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: output.ownStreams)
         if output.ownStreams {
-            // The interfaces' inputs aren't in the aggregate (not yet: phase 4).
+            // The interfaces' inputs come through their streams (`AudioOutput.pull`).
             deviceInputsPtr.pointee = 0
         } else {
             // The interface's own inputs (of each sub-device of a chosen aggregate).

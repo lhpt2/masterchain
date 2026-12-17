@@ -529,7 +529,7 @@ extension StereoRouter {
         let rustOutputs = rustOutputs
         let maps = channelMaps
         let delays = outputDelays
-        let output = output
+        let audioOutput = output
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
@@ -555,12 +555,20 @@ extension StereoRouter {
                 }
                 return
             }
+            // Own streams: the interfaces' inputs of this cycle first (the taps' length).
+            if maps.ownStreams.pointee != 0, let frames = Self.channel(input, 0)?.frames {
+                let frames = min(frames, ChannelMaps.discardFrames)
+                for c in 0 ..< maps.inputCount.pointee {
+                    memset(maps.ownInputs + c * ChannelMaps.discardFrames, 0, frames * MemoryLayout<Float>.size)
+                }
+                audioOutput.pull(into: maps.ownInputs, frames: frames, hostTime: mach_absolute_time())
+            }
             let written = Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
                                       apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
             delays.process(rustOutputs, count: written)
             maps.fold(rustOutputs, count: written, into: output)
             let engineFrames = written > 0 ? Int(rustOutputs[0].frames) : 0
-            output.push(rustOutputs, count: written, frames: engineFrames, hostTime: mach_absolute_time())
+            audioOutput.push(rustOutputs, count: written, frames: engineFrames, hostTime: mach_absolute_time())
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
             let took = (mach_absolute_time() &- began) &* numer / denom
@@ -589,6 +597,6 @@ extension StereoRouter {
         ioProcID = procID
         enabled.pointee = 1
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
-        output.start()
+        audioOutput.start()
     }
 }

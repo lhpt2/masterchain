@@ -17,6 +17,9 @@ protocol AudioOutput: AnyObject, Sendable {
     func start()
     /// Engine's audio thread: this cycle's outputs.
     func push(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, frames: Int, hostTime: UInt64)
+    /// Engine's audio thread, before the engine: the interfaces' inputs into `buffers` (one of
+    /// `ChannelMaps.discardFrames` per input of the combination).
+    func pull(into buffers: UnsafeMutablePointer<Float>, frames: Int, hostTime: UInt64)
     /// Main thread: interfaces came or went. False: audio has to be set up anew.
     func devicesChanged(then done: @escaping @MainActor () -> Void) -> Bool
     /// Setup queue, the I/O stopped.
@@ -29,6 +32,7 @@ extension AudioOutput {
     func prepare(engineRate _: Double, engineFrames _: Int) {}
     func start() {}
     func push(_: UnsafeMutablePointer<McOutput>, count _: Int, frames _: Int, hostTime _: UInt64) {}
+    func pull(into _: UnsafeMutablePointer<Float>, frames _: Int, hostTime _: UInt64) {}
     func devicesChanged(then _: @escaping @MainActor () -> Void) -> Bool { false }
     func stop() {}
 }
@@ -61,6 +65,10 @@ final class StreamsOutput: AudioOutput, @unchecked Sendable {
 
     func push(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, frames: Int, hostTime: UInt64) {
         table.push(outputs, count: count, frames: frames, hostTime: hostTime)
+    }
+
+    func pull(into buffers: UnsafeMutablePointer<Float>, frames: Int, hostTime: UInt64) {
+        table.pull(into: buffers, frames: frames, hostTime: hostTime)
     }
 
     func devicesChanged(then done: @escaping @MainActor () -> Void) -> Bool {

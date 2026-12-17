@@ -398,16 +398,20 @@ final class StereoRouter {
         try createTap(deviceUID: capturedUID)
         // Own streams kept from the stop before (a restart): they play on, faded out until the
         // new aggregate pushes again – if the combination is still the same.
-        let kept = keptStreams
-        keptStreams = nil
-        let combination = Self.ownStreamsCombination(outputDeviceUID)
-        if let kept, kept.combination != combination {
-            kept.stop()
-        }
-        output = combination.map { combination in
-            kept.flatMap { $0.combination == combination ? $0 : nil }
-                ?? StreamsOutput(combination: combination) { [weak self] in self?.onStreamsChanged?() }
-        } ?? AggregateOutput()
+        #if OWN_STREAMS
+            let kept = keptStreams
+            keptStreams = nil
+            let combination = Self.ownStreamsCombination(outputDeviceUID)
+            if let kept, kept.combination != combination {
+                kept.stop()
+            }
+            output = combination.map { combination in
+                kept.flatMap { $0.combination == combination ? $0 : nil }
+                    ?? StreamsOutput(combination: combination) { [weak self] in self?.onStreamsChanged?() }
+            } ?? AggregateOutput()
+        #else
+            output = AggregateOutput()
+        #endif
         try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: output.ownStreams)
         if output.ownStreams {
             // The interfaces' inputs come through their streams (`AudioOutput.pull`).
@@ -426,7 +430,9 @@ final class StereoRouter {
     }
 
     /// Setup queue only: the own streams a restart's stop left playing (see `stop(keepingStreams:)`).
-    private var keptStreams: StreamsOutput?
+    #if OWN_STREAMS
+        private var keptStreams: StreamsOutput?
+    #endif
 
     /// Setup queue only: when it last destroyed an aggregate device.
     private var destroyedOnQueue: Date?
@@ -693,14 +699,18 @@ final class StereoRouter {
                 AudioHardwareDestroyAggregateDevice(aggregate)
                 self?.destroyedOnQueue = Date()
             }
-            if keepingStreams, let streams = output as? StreamsOutput {
-                self?.keptStreams?.stop()
-                self?.keptStreams = streams
-            } else {
+            #if OWN_STREAMS
+                if keepingStreams, let streams = output as? StreamsOutput {
+                    self?.keptStreams?.stop()
+                    self?.keptStreams = streams
+                } else {
+                    output.stop()
+                    self?.keptStreams?.stop()
+                    self?.keptStreams = nil
+                }
+            #else
                 output.stop()
-                self?.keptStreams?.stop()
-                self?.keptStreams = nil
-            }
+            #endif
             // The I/O has stopped: nothing uses the shared engine any more.
             if let engine {
                 mc_engine_free(engine)

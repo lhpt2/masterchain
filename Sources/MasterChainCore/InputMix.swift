@@ -162,8 +162,11 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var outputPairs: [Int] {
         get { Array(Set(outputs.joined().map { $0 / 2 })).sorted() }
         set {
+            // A pair it leaves: all its channels leave it.
             for pair in outputPairs where !newValue.contains(pair) {
-                setRoutes(0, onPair: pair)
+                for channel in outputs.indices {
+                    outputs[channel].removeAll { $0 / 2 == pair }
+                }
             }
             for pair in newValue where pair >= 0 && !outputPairs.contains(pair) {
                 setRoutes(RouteBit.straight, onPair: pair)

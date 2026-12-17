@@ -39,6 +39,18 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         chainsPerChannel ? channels : (channels + 1) / 2
     }
 
+    /// A channel's name in a mix of so many: the speakers of 5.1 and 7.1 (as macOS orders
+    /// them), L/R for stereo, numbers otherwise.
+    public static func channelName(_ channel: Int, of channels: Int) -> String {
+        let names: [String] = switch channels {
+        case 2: ["L", "R"]
+        case 6: ["L", "R", "C", "LFE", "Ls", "Rs"]
+        case 8: ["L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs"]
+        default: []
+        }
+        return channel < names.count ? names[channel] : "\(channel + 1)"
+    }
+
     /// Where one of its channels is in its lanes: the lane, and the lane's side (0: left, 1:
     /// right – a channel alone in its lane keeps its side, so a stereo source needs no crossing).
     public static func place(ofChannel channel: Int, perChannel: Bool) -> (lane: Int, side: Int) {

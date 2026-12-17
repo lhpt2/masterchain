@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: the built-in views always show the plugins; saved views restore plugins, mixer and matrix as they were saved (views saved before this version can no longer be loaded).
 - Overview: when only one of plugins, mixer and matrix is shown, it takes the whole window (the matrix alone too).
 - Overview: in the top left corner there is a window bar – handle for moving, views, windows and “…” – always there, with the matrix on the left or without plugins too.
 - Overview: the plugin views can be hidden like the mixer and matrix (“…” → Plugins); the mixer then takes the place, the bar with the menus stays (without the title “Plugins” and its note). Views remember it.

@@ -165,9 +165,11 @@ extension RouterModel {
             [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
                             isRow: true, fillsWidth: true)]
         }
+        // Built-in views are plugin views: they show them (mixer and matrix stay as they are).
         return SavedOverviewView(name: preset.name, columns: columns,
                                  showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                 mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380)
+                                 mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
+                                 showsPlugins: true)
     }
 
     /// The natural size of an effect's graphics in the overview (its aspect counts); nil: only

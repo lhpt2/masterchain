@@ -34,7 +34,9 @@ struct AudioSettings: View {
         #endif
         DelayCompensationSection()
         SafetySection()
-        ChannelNamesSection()
+        #if !MINIMAL
+            ChannelNamesSection()
+        #endif
         MasterChainDevicesSection()
         ResetSection(category: .audio)
     }
@@ -128,6 +130,8 @@ private struct MasterChainDevicesSection: View {
             Text("Why: MasterChain takes what applications play from the system output. Is that an interface and you unplug it, macOS switches the system output to another device – MasterChain has to follow it and sets its capture up anew (a dropout). “MasterChain System” is never unplugged and keeps its channels, so nothing has to change. The one before comes back when MasterChain quits or this is off. The device is always there and can't be removed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            // (Minimal: no mixes to route MasterChain devices into – only the system output one.)
+            #if !MINIMAL
             Picker("Made on", selection: $base) {
                 Text("Automatic").tag("")
                 ForEach(MasterChainDevices.baseCandidates(avoiding: nil), id: \.uid) { device in
@@ -160,6 +164,7 @@ private struct MasterChainDevicesSection: View {
             Text("Rename and remove them in the mixer's menu “MasterChain devices”. Fewer than there are now: the extra ones stay until you remove them there.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            #endif
         }
     }
 }

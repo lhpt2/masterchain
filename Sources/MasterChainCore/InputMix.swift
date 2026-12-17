@@ -229,9 +229,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Sets its left and right side's points on a pair (0: off the pair; its other channels
-    /// leave it too).
+    /// keep theirs).
     public mutating func setRoutes(_ bits: Int, onPair pair: Int) {
-        for channel in outputs.indices {
+        for channel in outputs.indices.prefix(2) {
             outputs[channel].removeAll { $0 / 2 == pair }
         }
         for (bit, side, output) in Self.pairPoints where bits & bit != 0 {

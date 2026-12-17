@@ -258,7 +258,8 @@ impl InputMix {
     /// Sets its left and right side's points on a pair (0: off the pair; its other channels
     /// leave it too).
     pub fn set_routes(&mut self, bits: i64, pair: i64) {
-        for list in &mut self.outputs {
+        // Its left and right only: its other channels keep their points.
+        for list in self.outputs.iter_mut().take(2) {
             list.retain(|c| c / 2 != pair);
         }
         for (bit, side, out) in PAIR_POINTS {

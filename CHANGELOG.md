@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Multichannel: routing a mix's left and right onto a pair leaves its other channels' points there as they are.
 - Multichannel: a mix's channels from 3 on go into another mix's same channels only with linked channels ("Link stereo pairs" is now "Link channels"); unlinked, only the points clicked.
 - Multichannel: a mix's channel popover (mixer) also routes its channels into the other mixes' channels.
 - Multichannel: every channel of a mix plays into any channel of other mixes (routing window: a column per channel of the target mix, a row per channel 3+); by default channel 3 on goes onto the same channel there.

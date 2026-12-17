@@ -129,8 +129,12 @@ extension StereoRouter {
         }
         let tap = tapID
         let tapChannels = tapChannelsPtr.pointee
-        listen(tap, kAudioTapPropertyFormat) {
-            if (CA.tapChannelCount(tap) ?? tapChannels) != tapChannels {
+        listen(tap, kAudioTapPropertyFormat) { [weak self] in
+            guard let self, (CA.tapChannelCount(tap) ?? tapChannels) != tapChannels else { return }
+            // Own streams: the taps follow the system output, its width with them.
+            if output.ownStreams {
+                adoptTapWidths()
+            } else {
                 restart("tap format")
             }
         }

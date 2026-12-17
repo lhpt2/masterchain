@@ -185,7 +185,9 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      Das Füllziel ist mindestens 512 Frames groß, damit später kommende Interfaces passen.
    - Systemausgabe wechselt (abgezogen): `StereoRouter.followSystemOutput` setzt die Beschreibung
      des Haupt-Taps und der App-Taps live auf das neue Gerät, ohne Neustart. Neustart nur, wenn
-     Core Audio ablehnt oder sich die Kanalzahl eines Taps ändert.
+     Core Audio ablehnt. Ändert sich dabei die Kanalzahl der Taps (4-Kanal-Interface → 2-Kanal-
+     Gerät), übernimmt `adoptTapWidths` die neuen Breiten und das Eingangslayout live (auch der
+     Tap-Format-Listener tut das statt eines Neustarts).
    - Offen: Ändert ein Interface seine Rate oder Puffergröße
      während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.

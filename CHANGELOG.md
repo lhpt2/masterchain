@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own streams: a system output with another channel count (4-channel interface unplugged, 2-channel device instead) no longer restarts audio – the taps' new widths are taken over live.
 - Own streams: the system output changing (unplugged) no longer sets audio up anew – the taps follow it live; only if Core Audio refuses or a tap's channel count changes is audio restarted.
 - Own streams: Settings → Audio shows each interface's inputs too (latency, waiting, ppm, dropouts).
 - Own streams (phase 4): the interfaces' inputs play into the engine through a clock bridge each (interface clock → engine clock), with the same fill as the outputs; a missing interface's inputs are silent. Fixed a build error (name clash of `output` in the IOProc).

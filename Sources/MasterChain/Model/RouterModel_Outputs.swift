@@ -302,7 +302,11 @@ extension RouterModel {
             guard let id = CA.deviceID(forUID: uid) else { return nil }
             return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
         }
-        let suggestion = candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
+        // "MasterChain System" chosen as the system output (Settings → Audio): that one, else an
+        // interface of the aggregate.
+        let system = aggregate && systemOutputOnMasterChain && CA.deviceID(forUID: MasterChainDevices.systemUID) != nil
+            ? (uid: MasterChainDevices.systemUID, name: MasterChainDevices.systemName) : nil
+        let suggestion = system ?? candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
         if audioState.suggestedSystemOutput?.uid != suggestion?.uid {
             audioState.suggestedSystemOutput = suggestion
         }

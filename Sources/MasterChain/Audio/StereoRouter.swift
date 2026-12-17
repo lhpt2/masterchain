@@ -99,6 +99,8 @@ final class StereoRouter {
     /// login), or the audio thread keeps missing its deadlines right after starting. The
     /// device as it was set up then no longer matches; a restart sets it up as it is now.
     var onRestartNeeded: ((String) -> Void)?
+    /// Own streams: a stream was made anew on its own (an interface's rate, buffer or channels).
+    var onStreamsChanged: (@MainActor () -> Void)?
 
     var isRunning = false
 
@@ -394,7 +396,7 @@ final class StereoRouter {
             }
         }
         try createTap(deviceUID: capturedUID)
-        output = Self.ownStreamsCombination(outputDeviceUID).map { StreamsOutput(combination: $0) } ?? AggregateOutput()
+        output = Self.ownStreamsCombination(outputDeviceUID).map { StreamsOutput(combination: $0) { [weak self] in self?.onStreamsChanged?() } } ?? AggregateOutput()
         try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: output.ownStreams)
         if output.ownStreams {
             // The interfaces' inputs come through their streams (`AudioOutput.pull`).

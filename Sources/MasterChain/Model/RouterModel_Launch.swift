@@ -41,6 +41,8 @@ extension RouterModel {
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects(); self?.applyOutputDelays() }
         }
+        // Own streams: an interface's rate or buffer changed – its latency anew.
+        router.onStreamsChanged = { [weak self] in self?.measureLatencies() }
         router.onRestartNeeded = { [weak self] reason in
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }

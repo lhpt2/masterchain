@@ -193,8 +193,11 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      löschbar, keine eigene Quelle) wird beim Start Systemausgabe (Einstellung, Standard an); die
      vorherige kommt beim Beenden oder Abschalten zurück. Abziehen ändert die Systemausgabe dann
      nicht mehr, die Taps bleiben, wie sie sind.
-   - Offen: Ändert ein Interface seine Rate oder Puffergröße
-     während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
+   - Rate, Puffer oder Kanäle eines Interfaces ändern sich im Lauf: Jeder Stream beobachtet sein
+     Gerät (`InterfaceStream.watch`); 0,3 s nach der letzten Meldung macht `StreamsOutput.sync`
+     die Streams neu, die nicht mehr passen (`isCurrent`). Braucht ein größerer Puffer mehr
+     Füllung, wächst das Füllziel und alle Streams werden neu gemacht (gleiche Füllung für alle).
+     Die Engine läuft weiter, die Latenzen werden neu gemessen.
 4. **Interface-Eingänge** über denselben Weg.
    - Umgesetzt: Jeder `InterfaceStream` hat für die Eingänge, die die Kombination nutzt, eine
      zweite Brücke in Gegenrichtung (Interface-Rate → Engine-Rate, gleiche Füllung umgerechnet).

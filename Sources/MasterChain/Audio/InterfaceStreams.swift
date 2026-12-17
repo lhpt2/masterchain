@@ -20,6 +20,8 @@ final class InterfaceStream: @unchecked Sendable {
     /// The fill the bridge keeps (engine frames), the interface's buffer (its frames).
     let target: Int
     let deviceFrames: Int
+    /// The interface's input channels when it was made.
+    let inputChannels: Int
     /// For each of the interface's channels: the engine output it plays (-1: silence).
     let engineChannels: UnsafeMutablePointer<Int>
     /// Only the channels that play go through the bridge (its resampler costs per channel):
@@ -68,6 +70,7 @@ final class InterfaceStream: @unchecked Sendable {
         self.target = target
         self.fold = fold
         deviceFrames = Int(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
+        inputChannels = CA.channelCount(id, scope: kAudioObjectPropertyScopeInput)
         engineChannels = .allocate(capacity: channels)
         slots = .allocate(capacity: channels)
         var carried = 0
@@ -250,8 +253,41 @@ final class InterfaceStream: @unchecked Sendable {
         try check(AudioDeviceStart(deviceID, procID), String(localized: "Start audio"))
     }
 
-    /// Stops the IOProc (setup queue; may block on Core Audio).
+    /// Still as it was made: the interface there under the same ID, at the same rate and
+    /// buffer, with the same channels. Otherwise it is made anew (`StreamsOutput.sync`).
+    var isCurrent: Bool {
+        guard let id = CA.deviceID(forUID: uid), id == deviceID else { return false }
+        return CA.double(id, kAudioDevicePropertyNominalSampleRate) == deviceRate
+            && Int(CA.uint32(id, kAudioDevicePropertyBufferFrameSize)) == deviceFrames
+            && CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) == channels
+            && CA.channelCount(id, scope: kAudioObjectPropertyScopeInput) == inputChannels
+    }
+
+    /// The interface's rate, buffer and channels: `changed` on the setup queue when one of them
+    /// changes (until `stop`).
+    private var watched: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+
+    func watch(_ changed: @escaping () -> Void) {
+        let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+        for (selector, scope) in [(kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal),
+                                  (kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal),
+                                  (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput),
+                                  (kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput)]
+        {
+            var address = CA.address(selector, scope: scope)
+            if AudioObjectAddPropertyListenerBlock(deviceID, &address, StereoRouter.setupQueue, block) == noErr {
+                watched.append((address, block))
+            }
+        }
+    }
+
+    /// Stops the IOProc and the watching (setup queue; may block on Core Audio).
     func stop() {
+        for (address, block) in watched {
+            var address = address
+            AudioObjectRemovePropertyListenerBlock(deviceID, &address, StereoRouter.setupQueue, block)
+        }
+        watched = []
         guard let procID else { return }
         AudioDeviceStop(deviceID, procID)
         AudioDeviceDestroyIOProcID(deviceID, procID)
@@ -432,18 +468,23 @@ final class StreamTable: @unchecked Sendable {
 final class StreamsOutput: AudioOutput, @unchecked Sendable {
     let combination: InterfaceCombination
     private let table = StreamTable()
-    /// Setup queue only: the engine's rate and the bridges' fill; nil once stopped.
-    private var setup: (rate: Double, target: Int)?
+    /// Setup queue only: the engine's rate and buffer, the bridges' fill; nil once stopped.
+    private var setup: (rate: Double, frames: Int, target: Int)?
+    /// Main thread: the streams changed on their own (an interface's rate, buffer or channels).
+    private let changed: @MainActor () -> Void
+    /// Setup queue: a change already waiting (several notifications come at once).
+    private var changePending = false
 
-    init(combination: InterfaceCombination) {
+    init(combination: InterfaceCombination, changed: @escaping @MainActor () -> Void) {
         self.combination = combination
+        self.changed = changed
     }
 
     var ownStreams: Bool { true }
     var streams: [InterfaceStream] { table.streams }
 
     func prepare(engineRate: Double, engineFrames: Int) {
-        setup = (engineRate, InterfaceStream.target(for: combination, engineRate: engineRate, engineFrames: engineFrames))
+        setup = (engineRate, engineFrames, InterfaceStream.target(for: combination, engineRate: engineRate, engineFrames: engineFrames))
     }
 
     func start() {
@@ -478,11 +519,32 @@ final class StreamsOutput: AudioOutput, @unchecked Sendable {
     /// Setup queue: the interfaces there now get their streams, the gone ones lose theirs
     /// (also back under another device ID: unplugged and plugged in again); the stand-in
     /// only while none is there.
+    /// A stream's interface changed its rate, buffer or channels (setup queue): once it has
+    /// settled, that stream is made anew – the engine plays on.
+    private func interfaceChanged() {
+        guard setup != nil, !changePending else { return }
+        changePending = true
+        StereoRouter.setupQueue.asyncAfter(deadline: .now() + 0.3) { [self] in
+            changePending = false
+            sync()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.changed() } }
+        }
+    }
+
     private func sync() {
-        guard let setup else { return }
+        guard var setup else { return }
         let present = combination.presentUIDs
+        // A larger buffer than the fill has room for: all streams anew with the larger fill
+        // (the same for all, so the delay compensation keeps them aligned).
+        let target = InterfaceStream.target(for: combination, engineRate: setup.rate, engineFrames: setup.frames)
+        let grows = target > setup.target
+        if grows {
+            Log.audio.note("own streams: the fill grows from %ld to %ld frames", setup.target, target)
+            setup.target = target
+            self.setup = setup
+        }
         let gone = table.remove(table.streams.filter {
-            $0.fold ? !present.isEmpty : !present.contains($0.uid) || CA.deviceID(forUID: $0.uid) != $0.deviceID
+            grows || !$0.isCurrent || ($0.fold ? !present.isEmpty : !present.contains($0.uid))
         })
         if !gone.isEmpty {
             StreamTable.settle()
@@ -503,6 +565,7 @@ final class StreamsOutput: AudioOutput, @unchecked Sendable {
         for stream in new {
             do {
                 try stream.start()
+                stream.watch { [weak self] in self?.interfaceChanged() }
                 table.insert(stream)
             } catch {
                 stream.stop()

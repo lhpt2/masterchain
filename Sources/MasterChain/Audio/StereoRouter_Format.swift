@@ -93,7 +93,8 @@ extension StereoRouter {
             guard let self, aggregateID == aggregate else { return }
             onRestartNeeded?(reason)
         }
-        let interfaces = Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
+        // (Own streams: each watches its interface itself – `InterfaceStream.watch`.)
+        let interfaces = output.ownStreams ? [] : Self.subDevices(of: outputDeviceUID)?.uids ?? [outputDeviceUID]
         var watched = Set(interfaces)
         if let captured = capturedUID {
             watched.insert(captured)

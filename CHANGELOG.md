@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: the handle for moving the window is always in the top left corner, with the matrix on the left too.
 - Overview: the plugin views can be hidden like the mixer and matrix (“…” → Plugins); the mixer then takes the place, the bar with the menus stays (without the title “Plugins” and its note). Views remember it.
 - Overview: adding a column/row, mixer and routing matrix are now in a “…” menu (as in the mixer); next to it only views and windows remain.
 - Overview: saved views (and scenes) also remember whether and where the routing matrix is and how wide it is.

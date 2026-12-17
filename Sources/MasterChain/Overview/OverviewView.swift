@@ -65,6 +65,13 @@ struct OverviewView: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        // Moves the window (the overlay has no title bar): always in the top left corner.
+        .overlay(alignment: .topLeading) {
+            WindowDragGrip()
+                .frame(width: 18, height: 18)
+                .help("Drag to move the window (⌘-drag anywhere works too)")
+                .padding(10)
+        }
         .overlay(alignment: side == "left" ? .leading : .trailing) {
             if let matrixDragWidth {
                 ResizeGuide(axis: .horizontal, size: matrixDragWidth, total: Double(size.width))
@@ -76,6 +83,8 @@ struct OverviewView: View {
     private func matrix(width: Double) -> some View {
         RoutingMatrixView()
             .padding(8)
+            // At the left: below the window's grip in the corner.
+            .padding(.top, matrixSide == "left" ? 22 : 0)
             .frame(width: CGFloat(width))
             .frame(maxHeight: .infinity)
             .clipped()
@@ -317,10 +326,10 @@ struct OverviewColumns: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                // Moves the window (the overlay has no title bar).
-                WindowDragGrip()
-                    .frame(width: 18, height: 18)
-                    .help("Drag to move the window (⌘-drag anywhere works too)")
+                // Room for the window's grip in the corner (when nothing is left of the plugins).
+                if matrixSide != "left" {
+                    Color.clear.frame(width: 18, height: 18)
+                }
                 // The plugin views' title: hidden with them (the menus stay).
                 if showsPlugins {
                     Text("Plugins").font(.headline)

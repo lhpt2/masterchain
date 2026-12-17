@@ -25,6 +25,8 @@ final class StereoRouter {
     var tapID = AudioObjectID(kAudioObjectUnknown)
     var aggregateID = AudioObjectID(kAudioObjectUnknown)
     var ioProcID: AudioDeviceIOProcID?
+    /// Where the engine's outputs play (docs: `AudioOutput`): here always the aggregate device.
+    var output: AudioOutput = AggregateOutput()
 
     /// Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
@@ -631,6 +633,7 @@ final class StereoRouter {
         self.listeners.removeAll()
         let aggregate = aggregateID
         let procID = ioProcID
+        let output = output
         let engine = rustEngine
         let tap = tapID
         let appTapIDs = appTaps.map(\.id).filter { $0 != kAudioObjectUnknown }
@@ -659,6 +662,7 @@ final class StereoRouter {
                     AudioDeviceDestroyIOProcID(aggregate, procID)
                 }
                 AudioHardwareDestroyAggregateDevice(aggregate)
+                output.stop()
                 self?.destroyedOnQueue = Date()
             }
             // The I/O has stopped: nothing uses the shared engine any more.

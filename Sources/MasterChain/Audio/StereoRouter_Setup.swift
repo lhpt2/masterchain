@@ -509,6 +509,7 @@ extension StereoRouter {
         let rustOutputs = rustOutputs
         let maps = channelMaps
         let delays = outputDelays
+        let audioOutput = output
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
@@ -537,6 +538,7 @@ extension StereoRouter {
             let written = Self.render(engine: rustEngine, input: input, output: output, tapChannels: tapChannelsPtr.pointee,
                                       apps: apps, inputs: rustInputs, outputs: rustOutputs, maps: maps)
             delays.process(rustOutputs, count: written)
+            audioOutput.push(rustOutputs, count: written, frames: written > 0 ? Int(rustOutputs[0].frames) : 0, hostTime: mach_absolute_time())
             maps.fold(rustOutputs, count: written, into: output)
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
@@ -563,5 +565,6 @@ extension StereoRouter {
         ioProcID = procID
         enabled.pointee = 1
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
+        audioOutput.start()
     }
 }

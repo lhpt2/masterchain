@@ -11,7 +11,6 @@ version uses too.
 
 ## Unreleased
 
-- Mixer: the groups bar counts only groups with at least one existing strip (no longer empty ones or ones with only deleted strips).
 - Mixer: the groups bar appears only when there are mute groups or fader links (then on by default); only then is its switch in the … menu too.
 - Mixer: groups bar on the right (… menu → “Show the groups bar”): mute groups as toggle buttons, the fader links below; each group has a menu to take in or release strips (mixes, sources below their mix, outputs), to rename and to delete it.
 - Matrix (groups): outputs show only with their channel numbers, the name as a tooltip.

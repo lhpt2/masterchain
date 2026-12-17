@@ -26,7 +26,8 @@ extension RouterModel {
         let pairs = Array(0 ..< pairCount)
         updateMix(id) { mix in
             if Set(pairs).isSubset(of: mix.outputPairs) {
-                mix.outputs = []
+                mix.outputPairs = []
+                mix.pairRoutes = [:]
             } else {
                 mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
             }
@@ -36,7 +37,12 @@ extension RouterModel {
     /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
     func toggleMix(_ id: UUID, onPair pair: Int) {
         updateMix(id) { mix in
-            mix.setPlaying(onPair: pair, !mix.outputPairs.contains(pair))
+            if mix.outputPairs.contains(pair) {
+                mix.outputPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
+            } else {
+                mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+            }
         }
     }
 
@@ -50,50 +56,6 @@ extension RouterModel {
     func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
         guard index < inputMixes.count else { return }
         updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
-    }
-
-    /// The captures' channels as their taps have them: their sources take them (a source of
-    /// more than two gets a strip per channel, its mixes as many channels).
-    func captureChannelsKnown(_ channels: [String: Int]) {
-        var mixes = inputMixes
-        for m in mixes.indices {
-            for s in mixes[m].sources.indices {
-                if let count = channels[mixes[m].sources[s].kind.key] {
-                    mixes[m].sources[s].channels = count
-                }
-            }
-        }
-        if mixes != inputMixes {
-            inputMixes = mixes
-        }
-    }
-
-    /// Multichannel sources: sound on more channels than shown gives them their strips (once
-    /// a second).
-    func followPlayedChannels() {
-        var mixes = inputMixes
-        // Each capture read once (reading resets it), for all its strips in all mixes.
-        var played: [String: Int] = [:]
-        for m in mixes.indices {
-            for s in mixes[m].sources.indices where mixes[m].sources[s].channels > MixSource.shownStrips {
-                let key = mixes[m].sources[s].kind.key
-                if played[key] == nil {
-                    played[key] = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
-                }
-                let played = played[key] ?? 0
-                if played > mixes[m].sources[s].playedChannels {
-                    mixes[m].sources[s].playedChannels = played
-                }
-            }
-        }
-        if mixes != inputMixes {
-            inputMixes = mixes
-        }
-    }
-
-    /// Whether a mix's chains work on each of its channels alone (else on each pair).
-    func setChainsPerChannel(_ id: UUID, _ on: Bool) {
-        updateMix(id) { $0.chainsPerChannel = on }
     }
 
     /// A mix's name (as in the routing).

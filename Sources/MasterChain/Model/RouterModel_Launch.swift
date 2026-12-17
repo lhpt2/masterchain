@@ -43,9 +43,6 @@ extension RouterModel {
         }
         // Own streams: an interface's rate or buffer changed – its latency anew.
         router.onStreamsChanged = { [weak self] in self?.measureLatencies() }
-        router.onCaptureChannels = { [weak self] channels in
-            MainActor.assumeIsolated { self?.captureChannelsKnown(channels) }
-        }
         router.onRestartNeeded = { [weak self] reason in
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }
@@ -54,7 +51,6 @@ extension RouterModel {
         latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.followLatencies()
-                self?.followPlayedChannels()
                 self?.checkSafetyMute()
                 self?.updateHealth()
             }

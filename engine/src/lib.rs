@@ -34,21 +34,16 @@ use uuid::Uuid;
 
 /// Longest block processed at once; longer ones are processed in pieces.
 pub const MAX_FRAMES: usize = 4096;
-/// How many input mixes there can be, sources per mix, and mix sources in all. A mix here is
-/// stereo: one of more channels is several of them (a lane per pair, or per channel when its
-/// chains work on each channel alone), set up alike.
-pub const MAX_MIXES: usize = 64;
+/// How many input mixes there can be, sources per mix, and mix sources in all.
+pub const MAX_MIXES: usize = 16;
 /// The stereo mix's own sources (applications in no input mix that have settings of their own:
 /// a chain, a level): a mix like the others, added to the captured stereo mix before its gain.
 /// Not a routing source of its own.
 pub const MAIN_MIX: usize = MAX_MIXES;
-pub const MAX_MIX_SOURCES: usize = 64;
-pub const MAX_SOURCES: usize = 64;
-/// Most applications captured on their own (`Inputs::app`), and channels taken of each.
+pub const MAX_MIX_SOURCES: usize = 32;
+pub const MAX_SOURCES: usize = 32;
+/// Most applications captured on their own (`Inputs::app`).
 pub const MAX_APPS: usize = 32;
-pub const MAX_APP_CHANNELS: usize = 16;
-/// Most output channels a mix plays on (a bit each, `Params::set_mix_outputs`).
-pub const MAX_MIX_OUTPUTS: usize = 128;
 /// Index of mix source 0's effect chain in [`Chains`]: the sources' chains come after the
 /// pairs' (at most 64 pairs).
 pub const SOURCE_CHAIN_BASE: usize = 64;
@@ -67,17 +62,16 @@ pub const MIX_POST_CHAIN_BASE: usize = POST_CHAIN_BASE + MAX_PAIRS;
 pub const POST_CHAIN_BASE: usize = MIX_CHAIN_BASE + MAX_MIXES + 1;
 /// Most output pairs (a post-fader chain each).
 pub const MAX_PAIRS: usize = 64;
+/// Most output pairs a mix can be sent to (a bit each).
+pub const MAX_MIX_OUTPUT_PAIRS: usize = 64;
 
 /// Where a mix source comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixInput {
     /// Nothing (an unused place).
     None,
-    /// Two channels of a captured application (its index among the captured ones): this one
-    /// and the next (this one again if it has no next), stereo.
-    App { app: usize, channel: usize },
-    /// One channel of a captured application, mono.
-    AppChannel { app: usize, channel: usize },
+    /// A captured application (its index among the captured ones), stereo.
+    App(usize),
     /// An input channel of the device, mono.
     Device(usize),
     /// Two input channels of the device (this one and the next), stereo.
@@ -88,26 +82,23 @@ pub enum MixInput {
 
 impl MixInput {
     fn encode(self) -> u32 {
-        let (kind, index, channel) = match self {
-            Self::None => (0, 0, 0),
-            Self::App { app, channel } => (1, app, channel),
-            Self::Device(i) => (2, i, 0),
-            Self::DevicePair(i) => (3, i, 0),
-            Self::Main => (4, 0, 0),
-            Self::AppChannel { app, channel } => (5, app, channel),
+        let (kind, index) = match self {
+            Self::None => (0, 0),
+            Self::App(i) => (1, i),
+            Self::Device(i) => (2, i),
+            Self::DevicePair(i) => (3, i),
+            Self::Main => (4, 0),
         };
-        (kind << 24) | ((channel.min(0xFF) as u32) << 16) | (index.min(0xFFFF) as u32)
+        (kind << 16) | (index.min(0xFFFF) as u32)
     }
 
     fn decode(value: u32) -> Self {
         let index = (value & 0xFFFF) as usize;
-        let channel = ((value >> 16) & 0xFF) as usize;
-        match value >> 24 {
-            1 => Self::App { app: index, channel },
+        match value >> 16 {
+            1 => Self::App(index),
             2 => Self::Device(index),
             3 => Self::DevicePair(index),
             4 => Self::Main,
-            5 => Self::AppChannel { app: index, channel },
             _ => Self::None,
         }
     }
@@ -128,17 +119,21 @@ struct MixParams {
     active: AtomicBool,
     /// Linear gain of the whole mix (volume, mute), after its chain.
     gain: AtomicU32,
-    /// Per side (left, right): the output channels it is added to, a bit each (two words).
-    outputs: [[AtomicU64; 2]; 2],
+    /// A bit per output pair the mix is added to.
+    outputs: AtomicU64,
+    /// Where its sides go on each output pair, a bit per pair each: its left to the pair's left,
+    /// its left to the pair's right, its right to the left, its right to the right. A pair
+    /// with none of them set gets left to left and right to right.
+    routes: [AtomicU64; 4],
     /// Per place: the mix source + 1 (0: none), the gains to the left and right.
     sources: Vec<(AtomicU32, AtomicU32, AtomicU32)>,
     /// Peaks since the last read (after the gain).
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
-    /// Per side (left, right): the sides of the mixes it plays into (mix m's left: bit 2m, its
-    /// right: bit 2m + 1; two words), after its fader, before that mix's chain.
-    into: [[AtomicU64; 2]; 2],
+    /// Four bits per mix it plays into (mix m: bits 4m … 4m + 3; left to left, left to right,
+    /// right to left, right to right), after its fader, before that mix's chain.
+    into: AtomicU64,
     /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
     loudness: [AtomicU32; 2],
     /// Its RMS level (left, right; linear, over about 300 ms).
@@ -150,13 +145,14 @@ impl MixParams {
         Self {
             active: AtomicBool::new(false),
             gain: AtomicU32::new(1f32.to_bits()),
-            outputs: Default::default(),
+            outputs: AtomicU64::new(0),
+            routes: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
             sources: (0..MAX_MIX_SOURCES)
                 .map(|_| (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)))
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
-            into: Default::default(),
+            into: AtomicU64::new(0),
             loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
             rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
@@ -466,8 +462,6 @@ pub struct Params {
     main_balance: [AtomicU32; 2],
     /// Per captured application (`Inputs::app`): peaks since the last read, as captured.
     app_peaks: Vec<[AtomicU32; 2]>,
-    /// Per captured application: a bit per channel that played (above -80 dBFS) since the last read.
-    app_channels: Vec<AtomicU32>,
 }
 
 impl Params {
@@ -504,7 +498,6 @@ impl Params {
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
             app_peaks: (0..MAX_APPS).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
-            app_channels: (0..MAX_APPS).map(|_| AtomicU32::new(0)).collect(),
         }
     }
 
@@ -526,21 +519,14 @@ impl Params {
         }
     }
 
-    /// Where a mix's sides play into the other mixes (per side: mix m's left bit 2m, its right
-    /// bit 2m + 1), after its fader, before their chains. Live.
-    pub fn set_mix_into(&self, mix: usize, left: u128, right: u128) {
+    /// An input mix: whether it runs, its linear gain, the output pairs it is added to (a bit
+    /// per pair; none: it plays only where the routing takes it) and its sources (at most
+    /// [`MAX_MIX_SOURCES`]). Live.
+    /// Where a mix plays into the other mixes (four bits per mix, see `MixParams::into`), after
+    /// its fader, before their chains. Live.
+    pub fn set_mix_into(&self, mix: usize, mask: u64) {
         if let Some(m) = self.mixes.get(mix) {
-            store128(&m.into[0], left);
-            store128(&m.into[1], right);
-        }
-    }
-
-    /// The output channels a mix's sides are added to (a bit per channel each; none: it plays
-    /// only where the routing takes it), before their pairs' chains. Live.
-    pub fn set_mix_outputs(&self, mix: usize, left: u128, right: u128) {
-        if let Some(m) = self.mixes.get(mix) {
-            store128(&m.outputs[0], left);
-            store128(&m.outputs[1], right);
+            m.into.store(mask, Ordering::Relaxed);
         }
     }
 
@@ -553,9 +539,7 @@ impl Params {
         }
     }
 
-    /// An input mix: whether it runs, its linear gain and its sources (at most
-    /// [`MAX_MIX_SOURCES`]). Live.
-    pub fn set_mix(&self, mix: usize, active: bool, gain: f32, sources: &[MixSource]) {
+    pub fn set_mix(&self, mix: usize, active: bool, gain: f32, output_pairs: u64, sources: &[MixSource]) {
         let Some(m) = self.mixes.get(mix) else { return };
         for (i, (index, left, right)) in m.sources.iter().enumerate() {
             let (source, gain_left, gain_right) = sources
@@ -567,17 +551,13 @@ impl Params {
             index.store(source, Ordering::Relaxed);
         }
         m.gain.store(gain.to_bits(), Ordering::Relaxed);
+        m.outputs.store(output_pairs, Ordering::Relaxed);
         m.active.store(active, Ordering::Relaxed);
     }
 
     /// The Mac's mix: linear gain before the routing (volume, mute). Live.
     pub fn set_main_gain(&self, gain: f32) {
         self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
-    }
-
-    /// The channels of a captured application that played since the last call (a bit each).
-    pub fn take_app_channels(&self, app: usize) -> u32 {
-        self.app_channels.get(app).map_or(0, |c| c.swap(0, Ordering::Relaxed))
     }
 
     /// A captured application's peaks (left, right; as captured) since the last call.
@@ -592,6 +572,17 @@ impl Params {
     pub fn set_main_balance(&self, left: f32, right: f32) {
         self.main_balance[0].store(left.to_bits(), Ordering::Relaxed);
         self.main_balance[1].store(right.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Where a mix's sides go on its output pairs (a bit per pair each): left to the pair's
+    /// left, left to right, right to left, right to right. Pairs with none set: as they are
+    /// (left to left, right to right). Live.
+    pub fn set_mix_routes(&self, mix: usize, left_to_left: u64, left_to_right: u64, right_to_left: u64, right_to_right: u64) {
+        if let Some(settings) = self.mixes.get(mix) {
+            for (cell, mask) in settings.routes.iter().zip([left_to_left, left_to_right, right_to_left, right_to_right]) {
+                cell.store(mask, Ordering::Relaxed);
+            }
+        }
     }
 
     /// An input mix's balance: linear gains of its left and right side. Live.
@@ -793,8 +784,8 @@ pub trait Inputs {
     fn pair(&self, _pair: usize) -> Option<(&[f32], &[f32])> {
         None
     }
-    /// A channel of a captured application (input mixes' sources).
-    fn app(&self, _index: usize, _channel: usize) -> Option<&[f32]> {
+    /// A captured application (input mixes' sources), stereo.
+    fn app(&self, _index: usize) -> Option<(&[f32], &[f32])> {
         None
     }
 }
@@ -961,19 +952,12 @@ impl Core {
 
         // The captured applications' levels (also of ones only listened to, for meters).
         for (app, cells) in self.params.app_peaks.iter().enumerate() {
-            let Some(l) = inputs.app(app, 0) else { continue };
-            let r = inputs.app(app, 1).unwrap_or(l);
+            let Some((l, r)) = inputs.app(app) else { continue };
             for (cell, side) in cells.iter().zip([slice(l, offset, n), slice(r, offset, n)]) {
                 let peak = side.iter().fold(0f32, |p, s| p.max(s.abs()));
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                     cell.store(peak.to_bits(), Ordering::Relaxed);
                 }
-            }
-            let playing = (0..MAX_APP_CHANNELS)
-                .filter(|&c| inputs.app(app, c).is_some_and(|d| slice(d, offset, n).iter().any(|s| s.abs() > 1e-4)))
-                .fold(0u32, |m, c| m | 1 << c);
-            if playing != 0 {
-                self.params.app_channels[app].fetch_or(playing, Ordering::Relaxed);
             }
         }
 
@@ -1042,10 +1026,10 @@ impl Core {
             }
         }
 
-        //    Input mixes sent to output channels: added to what they play, before their pairs'
-        //    chains (like the Mac's mix).
-        for (c, buffer) in self.buffers.iter_mut().enumerate() {
-            add_mixes(params, &mut buffer[..n], &self.mix_buffers, &self.mix_ready, c);
+        //    Input mixes sent to output pairs: added to what the pair plays, before its chain
+        //    (like the Mac's mix).
+        for pair in 0..pairs {
+            add_mixes(params, &mut self.buffers, &self.mix_buffers, &self.mix_ready, pair, n);
         }
 
         // 2. Effect chain per pair.
@@ -1189,12 +1173,8 @@ impl Core {
             }
             let (a, b) = match MixInput::decode(params.sources[k].load(Ordering::Relaxed)) {
                 MixInput::None => continue,
-                MixInput::App { app, channel } => match inputs.app(app, channel) {
-                    Some(a) => (slice(a, offset, n), slice(inputs.app(app, channel + 1).unwrap_or(a), offset, n)),
-                    None => continue,
-                },
-                MixInput::AppChannel { app, channel } => match inputs.app(app, channel) {
-                    Some(a) => (slice(a, offset, n), slice(a, offset, n)),
+                MixInput::App(i) => match inputs.app(i) {
+                    Some((a, b)) => (slice(a, offset, n), slice(b, offset, n)),
                     None => continue,
                 },
                 MixInput::Device(i) => match inputs.device(i) {
@@ -1281,11 +1261,8 @@ impl Core {
             }
             // The mixes playing into it (worked out before it, after their faders).
             for child in 0..MAX_MIXES {
-                let into = &params.mixes[child].into;
-                // Its sides into this one's (left to left, to right, right to left, to right).
-                let side = |s: usize, t: usize| mix < MAX_MIXES && load128(&into[s]) >> (2 * mix + t) & 1 != 0;
-                let bits = [side(0, 0), side(0, 1), side(1, 0), side(1, 1)];
-                if child == mix || !done[child] || !self.mix_ready[child] || !bits.contains(&true) {
+                let bits = if mix < MAX_MIXES { (params.mixes[child].into.load(Ordering::Relaxed) >> (4 * mix)) & 0xF } else { 0 };
+                if child == mix || !done[child] || !self.mix_ready[child] || bits == 0 {
                     continue;
                 }
                 let (dst, src) = if child < mix {
@@ -1296,8 +1273,8 @@ impl Core {
                     (&mut a[mix], &b[0])
                 };
                 // Its left and right onto this one's left and right, as routed.
-                for (on, from, to) in bits.into_iter().zip([(0, 0), (0, 1), (1, 0), (1, 1)]).map(|(on, (f, t))| (on, f, t)) {
-                    if on {
+                for (bit, from, to) in [(1, 0, 0), (2, 0, 1), (4, 1, 0), (8, 1, 1)] {
+                    if bits & bit != 0 {
                         dst[to][..n].iter_mut().zip(&src[from][..n]).for_each(|(o, x)| *o += x);
                     }
                 }
@@ -1351,27 +1328,46 @@ impl Core {
     }
 }
 
-/// Adds the input mixes' sides sent to an output channel to it.
-fn add_mixes(params: &Params, buffer: &mut [f32], mix_buffers: &[[Vec<f32>; 2]], mix_ready: &[bool], channel: usize) {
-    if channel >= MAX_MIX_OUTPUTS {
+/// Adds the input mixes sent to a pair to its two channels (a mono "pair", the odd last
+/// channel: both sides).
+fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>; 2]], mix_ready: &[bool], pair: usize, n: usize) {
+    let channels = buffers.len();
+    if pair >= MAX_MIX_OUTPUT_PAIRS || 2 * pair >= channels {
         return;
     }
-    for mix in (0..MAX_MIXES).filter(|&m| mix_ready[m]) {
-        for (side, cells) in params.mixes[mix].outputs.iter().enumerate() {
-            if load128(cells) >> channel & 1 != 0 {
-                buffer.iter_mut().zip(&mix_buffers[mix][side]).for_each(|(o, x)| *o += x);
+    for mix in 0..MAX_MIXES {
+        if !mix_ready[mix] || params.mixes[mix].outputs.load(Ordering::Relaxed) & (1u64 << pair) == 0 {
+            continue;
+        }
+        let [ml, mr] = &mix_buffers[mix];
+        // Where its sides go on this pair (none set: as they are).
+        let bit = 1u64 << pair;
+        let routes = &params.mixes[mix].routes;
+        let mut set = [false; 4];
+        for (on, cell) in set.iter_mut().zip(routes.iter()) {
+            *on = cell.load(Ordering::Relaxed) & bit != 0;
+        }
+        if !set.iter().any(|&on| on) {
+            set = [true, false, false, true];
+        }
+        let [ll, lr, rl, rr] = set;
+        if 2 * pair + 1 < channels {
+            let (a, b) = buffers.split_at_mut(2 * pair + 1);
+            let (left, right) = (&mut a[2 * pair][..n], &mut b[0][..n]);
+            for i in 0..n {
+                let (l, r) = (ml[i], mr[i]);
+                if ll { left[i] += l }
+                if rl { left[i] += r }
+                if lr { right[i] += l }
+                if rr { right[i] += r }
             }
+        } else {
+            buffers[2 * pair][..n]
+                .iter_mut()
+                .zip(ml[..n].iter().zip(&mr[..n]))
+                .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
         }
     }
-}
-
-fn load128(cells: &[AtomicU64; 2]) -> u128 {
-    cells[0].load(Ordering::Relaxed) as u128 | (cells[1].load(Ordering::Relaxed) as u128) << 64
-}
-
-fn store128(cells: &[AtomicU64; 2], value: u128) {
-    cells[0].store(value as u64, Ordering::Relaxed);
-    cells[1].store((value >> 64) as u64, Ordering::Relaxed);
 }
 
 /// Runs chain `index` (a pair's, or a mix source's) on a stereo block: its effects, the pair

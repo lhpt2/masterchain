@@ -24,8 +24,8 @@ impl Inputs for Signal {
             .get(pair)
             .map(|(l, r)| (l.as_slice(), r.as_slice()))
     }
-    fn app(&self, index: usize, channel: usize) -> Option<&[f32]> {
-        self.apps.get(index).and_then(|(l, r)| [l, r].get(channel).map(|c| c.as_slice()))
+    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
+        self.apps.get(index).map(|(l, r)| (l.as_slice(), r.as_slice()))
     }
 }
 
@@ -251,9 +251,9 @@ fn input_mixes_as_routing_sources_with_their_sources_chains_and_gain() {
     inputs.apps = vec![(vec![0.25; 3], vec![-0.25; 3])];
     let params = handle.params().clone();
     // Source 0: the app (its chain doubles it); source 1: device input 1.
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }, MixInput::Device(0)]);
+    params.set_sources(&[MixInput::App(0), MixInput::Device(0)]);
     // Mix 1: the app (left side at 2×) and the input (only to the right), at 0.5.
-    params.set_mix(1, true, 0.5, &[source(0, 2.0, 1.0), source(1, 0.0, 1.0)]);
+    params.set_mix(1, true, 0.5, 0, &[source(0, 2.0, 1.0), source(1, 0.0, 1.0)]);
     params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }, Mix { mix: 0, right: false }, Left]);
     let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 2).map(|_| Vec::new()).collect();
     chains[SOURCE_CHAIN_BASE].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(2.0))), 1.0, 1.0));
@@ -283,9 +283,9 @@ fn a_source_in_two_mixes_runs_its_chain_once() {
     let mut inputs = signal(2);
     inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix(3, true, 0.5, &[source(0, 1.0, 1.0)]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(3, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
     params.set_routes(&[Mix { mix: 0, right: false }, Mix { mix: 0, right: true }, Mix { mix: 3, right: false }, Mix { mix: 3, right: true }]);
     let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 1).map(|_| Vec::new()).collect();
@@ -308,17 +308,16 @@ fn input_mixes_added_to_output_pairs_before_their_chains() {
     inputs.device = vec![vec![0.1; 2], vec![0.2; 2]];
     // Device inputs 1/2 as a stereo source, to pairs 1/2 and 5 (mono, odd last channel).
     params.set_sources(&[MixInput::DevicePair(0)]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix_outputs(0, 0b10001, 0b10010);
+    params.set_mix(0, true, 1.0, 0b101, &[source(0, 1.0, 1.0)]);
     assert!(handle.set_chains(scale_chain(3, 0, 10.0)).is_ok());
     let out = run(&mut core, &inputs, 2, 5);
     // The mix added to the pair's own signal, both through its chain (× 10), like the Mac's mix.
     assert!((out[0][0] - 11.0).abs() < 1e-4, "{}", out[0][0]);
     assert!((out[1][0] - (-8.0)).abs() < 1e-4, "{}", out[1][0]);
     assert_eq!(out[2], [0.0; 2]);
-    assert!((out[4][0] - 1.3).abs() < 1e-5, "{}", out[4][0]); // 1 + 0.1 + 0.2: both sides on it
+    assert!((out[4][0] - 1.15).abs() < 1e-5, "{}", out[4][0]); // 1 + (0.1 + 0.2) / 2
     // Switched off: gone at once.
-    params.set_mix(0, false, 1.0, &[]);
+    params.set_mix(0, false, 1.0, 0b101, &[]);
     let out = run(&mut core, &inputs, 2, 5);
     assert_eq!(out[4], [1.0, 2.0]);
 }
@@ -332,8 +331,7 @@ fn the_main_tap_as_a_source_of_a_mix() {
     params.set_routes(&[Off, Off]);
     let inputs = signal(2);
     params.set_sources(&[MixInput::Main]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix_outputs(0, 0b1, 0b10);
+    params.set_mix(0, true, 1.0, 0b1, &[source(0, 1.0, 1.0)]);
     let _ = &mut handle;
     let out = run(&mut core, &inputs, 2, 2);
     // signal(): left 1, 2 and right -1, -2.
@@ -343,7 +341,7 @@ fn the_main_tap_as_a_source_of_a_mix() {
 
 #[test]
 fn mix_sources_round_trip_and_mix_routes_are_stored_from_128() {
-    for input in [MixInput::None, MixInput::App { app: 3, channel: 5 }, MixInput::AppChannel { app: 1, channel: 7 }, MixInput::Device(7), MixInput::DevicePair(2), MixInput::Main] {
+    for input in [MixInput::None, MixInput::App(3), MixInput::Device(7), MixInput::DevicePair(2), MixInput::Main] {
         assert_eq!(MixInput::decode(input.encode()), input);
     }
     let source = ChannelSource::Mix { mix: 2, right: true };
@@ -375,8 +373,8 @@ fn a_mix_sources_chain_has_its_automatic_gain_like_a_pairs() {
     let mut inputs = Signal { left: vec![], right: vec![], device: vec![], pairs: vec![], apps: vec![(vec![0.5; 4800], vec![0.5; 4800])] };
     inputs.left = vec![0.0; 4800];
     inputs.right = vec![0.0; 4800];
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
     params.set_routes(&[Mix { mix: 0, right: false }, Mix { mix: 0, right: true }]);
     let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 1).map(|_| Vec::new()).collect();
     chains[SOURCE_CHAIN_BASE].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(0.5))), 1.0, 1.0));
@@ -400,8 +398,8 @@ fn the_stereo_mixs_own_sources_are_added_to_it_before_its_gain() {
     let params = handle.params().clone();
     let mut inputs = signal(3);
     inputs.apps = vec![(vec![0.5; 3], vec![0.25; 3])];
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(MAIN_MIX, true, 1.0, &[source(0, 2.0, 2.0)]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(MAIN_MIX, true, 1.0, 0, &[source(0, 2.0, 2.0)]);
     params.set_routes(&[Left, Right]);
     params.set_main_gain(0.5);
     let out = run(&mut core, &inputs, 3, 2);
@@ -418,7 +416,7 @@ fn balance_of_mixes_and_the_macs_mix() {
     let mut inputs = signal(2);
     inputs.device = vec![vec![0.5; 2]];
     params.set_sources(&[MixInput::Device(0)]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(0, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
     params.set_mix_balance(0, 1.0, 0.5);
     params.set_main_balance(0.0, 1.0);
     params.set_routes(&[Mix { mix: 0, right: false }, Mix { mix: 0, right: true }, Left, Right]);
@@ -447,9 +445,9 @@ fn an_input_mix_runs_its_own_chain_on_the_sum_of_its_sources_before_its_gain() {
     let mut inputs = signal(2);
     inputs.apps = vec![(vec![0.25; 2], vec![0.25; 2])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
+    params.set_sources(&[MixInput::App(0)]);
     // Mix 2: the app twice as loud, at 0.5; its chain doubles the sum.
-    params.set_mix(2, true, 0.5, &[source(0, 2.0, 2.0)]);
+    params.set_mix(2, true, 0.5, 0, &[source(0, 2.0, 2.0)]);
     params.set_routes(&[Mix { mix: 2, right: false }, Mix { mix: 2, right: true }]);
     let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
     chains[MIX_CHAIN_BASE + 2].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Scale(2.0))), 1.0, 1.0));
@@ -467,9 +465,9 @@ fn the_stereo_mix_runs_its_own_chain_before_its_gain_with_its_own_sources() {
     let mut inputs = signal(2); // captured: L 1, 2; R -1, -2
     inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
+    params.set_sources(&[MixInput::App(0)]);
     // The stereo mix's own source (an application with settings of its own).
-    params.set_mix(MAIN_MIX, true, 1.0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(MAIN_MIX, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
     params.set_main_gain(0.5);
     params.set_routes(&[Left, Right]);
     let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
@@ -488,32 +486,14 @@ fn a_mix_plays_swapped_on_the_pairs_chosen() {
     inputs.apps = vec![(vec![0.25; 2], vec![-0.5; 2])];
     let params = handle.params().clone();
     params.set_routes(&[Off, Off, Off, Off]);
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix_outputs(0, 0b1001, 0b0110); // on 1/2, swapped on 3/4
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0b11, &[source(0, 1.0, 1.0)]); // on 1/2 and 3/4
+    params.set_mix_routes(0, 0, 0b10, 0b10, 0); // swapped on 3/4
     let out = run(&mut core, &inputs, 2, 4);
     assert_eq!(out[0], [0.25; 2]);
     assert_eq!(out[1], [-0.5; 2]);
     assert_eq!(out[2], [-0.5; 2]);
     assert_eq!(out[3], [0.25; 2]);
-}
-
-#[test]
-fn single_channels_of_an_application_as_sources() {
-    use ChannelSource::*;
-    let (handle, mut core) = new(4, None);
-    let mut inputs = signal(1);
-    inputs.apps = vec![(vec![0.25], vec![-0.5])];
-    let params = handle.params().clone();
-    params.set_routes(&[Off, Off, Off, Off]);
-    // Its second channel alone (mono), and a pair from it (no third: the second again).
-    params.set_sources(&[MixInput::AppChannel { app: 0, channel: 1 }, MixInput::App { app: 0, channel: 1 }]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix(1, true, 1.0, &[source(1, 1.0, 1.0)]);
-    params.set_mix_outputs(0, 0b1, 0);
-    params.set_mix_outputs(1, 0b100, 0b1000);
-    let out = run(&mut core, &inputs, 1, 4);
-    assert_eq!(out, [[-0.5], [0.0], [-0.5], [-0.5]]);
 }
 
 #[test]
@@ -524,10 +504,10 @@ fn a_mix_s_sides_go_where_they_are_set_on_each_pair() {
     inputs.apps = vec![(vec![0.25], vec![-0.5])];
     let params = handle.params().clone();
     params.set_routes(&[Off, Off]);
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(0, true, 1.0, &[source(0, 1.0, 1.0)]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(0, true, 1.0, 0b1, &[source(0, 1.0, 1.0)]);
     // Its left on both channels, its right nowhere.
-    params.set_mix_outputs(0, 0b11, 0);
+    params.set_mix_routes(0, 0b1, 0b1, 0, 0);
     let out = run(&mut core, &inputs, 1, 2);
     assert_eq!(out[0], [0.25]);
     assert_eq!(out[1], [0.25]);
@@ -579,9 +559,9 @@ fn a_sources_input_gain_comes_before_its_chain() {
     let mut inputs = signal(3);
     inputs.apps = vec![(vec![0.25; 3], vec![0.25; 3])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
+    params.set_sources(&[MixInput::App(0)]);
     params.set_source_gains(&[2.0]);
-    params.set_mix(1, true, 1.0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(1, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
     params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
     let mut chains: Vec<Vec<Effect>> = (0..SOURCE_CHAIN_BASE + 1).map(|_| Vec::new()).collect();
     // A chain that only adds: a gain after it would scale the added part too.
@@ -706,17 +686,17 @@ fn a_mix_plays_into_another_after_its_fader() {
     let mut inputs = signal(2);
     inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
+    params.set_sources(&[MixInput::App(0)]);
     // Mix 2 (at 0.5) into mix 1 (at 1.0), which comes first in the mixes' numbering.
-    params.set_mix(2, true, 0.5, &[source(0, 1.0, 1.0)]);
-    params.set_mix(1, true, 1.0, &[source(0, 1.0, 1.0)]);
-    params.set_mix_into(2, 1 << 2, 1 << 3);
+    params.set_mix(2, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix(1, true, 1.0, 0, &[source(0, 1.0, 1.0)]);
+    params.set_mix_into(2, 0b1001 << 4);
     params.set_mix_order(&[2, 1]);
     params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [0.75; 2]); // 0.5 + 0.5 × 0.5
     // No longer into it: its own sources only.
-    params.set_mix_into(2, 0, 0);
+    params.set_mix_into(2, 0);
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [0.5; 2]);
 }
@@ -728,8 +708,8 @@ fn a_mix_post_fader_chain_runs_after_its_gain() {
     let mut inputs = signal(2);
     inputs.apps = vec![(vec![0.5; 2], vec![0.5; 2])];
     let params = handle.params().clone();
-    params.set_sources(&[MixInput::App { app: 0, channel: 0 }]);
-    params.set_mix(1, true, 0.5, &[source(0, 1.0, 1.0)]);
+    params.set_sources(&[MixInput::App(0)]);
+    params.set_mix(1, true, 0.5, 0, &[source(0, 1.0, 1.0)]);
     params.set_routes(&[Mix { mix: 1, right: false }, Mix { mix: 1, right: true }]);
     let mut chains: Vec<Vec<Effect>> = (0..CHAINS).map(|_| Vec::new()).collect();
     chains[MIX_POST_CHAIN_BASE + 1].push(Effect::new(Uuid::new_v4(), Processor::Plugin(Box::new(Add(0.5))), 1.0, 1.0));

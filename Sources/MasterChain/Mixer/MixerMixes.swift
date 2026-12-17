@@ -26,12 +26,7 @@ struct MixGroup: View {
                     }
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in
-                            // More than two channels: a column per channel in one strip.
-                            if source.strips == 1 {
-                                SourceStrip(mix: mix, source: source)
-                            } else {
-                                MultichannelSourceStrip(mix: mix, source: source)
-                            }
+                            SourceStrip(mix: mix, source: source)
                         }
                         // No sources yet: the add strip, wider, says how they get here.
                         AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
@@ -140,7 +135,6 @@ struct MixStrip: View {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .fixedSize()
                 OutputPairsMenu(mix: mix)
-                ChannelMatrixButton(mix: mix)
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
@@ -159,9 +153,6 @@ struct MixStrip: View {
             if let post = model.mixPostChain(of: mix.id) {
                 Button("Post-fader effects…") { model.showEffectsEditor(pair: post) }
             }
-            // As many channels as its widest source: its chains on each pair of them or each alone.
-            Toggle("Chains on each channel alone (\(mix.channels) channels)", isOn: Binding(
-                get: { mix.chainsPerChannel }, set: { model.setChainsPerChannel(mix.id, $0) }))
             Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }
@@ -323,56 +314,6 @@ struct MixNameField: View {
         editing = false
         if name != mix.name {
             model.updateMix(mix.id) { $0.name = name }
-        }
-    }
-}
-
-/// Each channel of a mix onto any output channels: a matrix in a popover (rows: its channels,
-/// columns: the output channels).
-struct ChannelMatrixButton: View {
-    @Environment(RouterModel.self) private var model
-    let mix: InputMix
-    @State private var shown = false
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            Image(systemName: "square.grid.3x3").font(.caption)
-        }
-        .buttonStyle(.borderless)
-        .help("Its channels onto the output channels, each on its own")
-        .popover(isPresented: $shown) {
-            let outputs = 2 * model.pairCount
-            ScrollView([.horizontal, .vertical]) {
-                Grid(horizontalSpacing: 2, verticalSpacing: 2) {
-                    GridRow {
-                        Text("")
-                        ForEach(0 ..< outputs, id: \.self) { output in
-                            Text("\(output + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                                .help(model.outputPairTitle(output / 2))
-                        }
-                    }
-                    ForEach(0 ..< mix.channels, id: \.self) { channel in
-                        GridRow {
-                            Text(InputMix.channelName(channel, of: mix.channels)).font(.caption).gridColumnAlignment(.trailing)
-                            ForEach(0 ..< outputs, id: \.self) { output in
-                                let on = mix.outputs(ofChannel: channel).contains(output)
-                                Button {
-                                    model.updateMix(mix.id) { $0.setOutput(output, ofChannel: channel, !on) }
-                                } label: {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(on ? Color.accentColor : Color.secondary.opacity(output / 2 % 2 == 0 ? 0.15 : 0.25))
-                                        .frame(width: 16, height: 16)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text("\(InputMix.channelName(channel, of: mix.channels)) to output \(output + 1)"))
-                                .accessibilityValue(on ? Text("on") : Text("off"))
-                            }
-                        }
-                    }
-                }
-                .padding(10)
-            }
-            .frame(maxWidth: 640, maxHeight: 420)
         }
     }
 }

@@ -17,16 +17,6 @@ extension StereoRouter {
         tapsSystemDevice ? nil : tappedDeviceUID
     }
 
-    /// The device an application's tap is on: one it plays to alone with more than two channels
-    /// (surround to BlackHole, say – all of them taken), else `appTapDeviceUID`.
-    func appTapDevice(for processes: [AudioObjectID]) -> String? {
-        let devices = Set(processes.flatMap { CA.outputDevices(ofProcess: $0) })
-        guard devices.count == 1, let uid = devices.first, uid != tappedDeviceUID, !uid.hasPrefix(MasterChainDevices.uidPrefix),
-              CA.aggregateSubDevices(ofUID: uid) == nil, let id = CA.deviceID(forUID: uid),
-              CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) > 2 else { return appTapDeviceUID }
-        return uid
-    }
-
     func mainTapDescription(excluding exclude: [AudioObjectID]) -> CATapDescription {
         let description = if let outputUID = tappedDeviceUID, !tapsSystemDevice {
             // Tap the system output device's first stream as it is. A stereo mixdown would
@@ -299,7 +289,7 @@ extension StereoRouter {
         let bundleID = Self.captureApp(key) ?? key
         let objects = CA.processObjects(ofApp: bundleID, in: processes)
         if !objects.isEmpty {
-            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: appTapDevice(for: objects))
+            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)
             if AudioHardwareCreateProcessTap(description, &id) != noErr {
                 id = AudioObjectID(kAudioObjectUnknown)
             }
@@ -347,9 +337,6 @@ extension StereoRouter {
         }
         appTapCountPtr.pointee = offset
         appCountPtr.pointee = appTaps.count
-        let channels = Dictionary(zip(capturedApps, appTaps).filter { !$0.0.isEmpty && $0.1.channels > 0 }.map { ($0.0, $0.1.channels) },
-                                  uniquingKeysWith: { first, _ in first })
-        DispatchQueue.main.async { [weak self] in self?.onCaptureChannels?(channels) }
     }
 
     /// The UIDs of the aggregate's taps in its own order (empty if it can't tell), the main
@@ -444,7 +431,7 @@ extension StereoRouter {
                 continue
             }
             guard objects != tap.processes else { continue }
-            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDevice(for: objects))) {
+            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)) {
                 Log.audio.note("%@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {

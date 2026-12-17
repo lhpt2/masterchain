@@ -22,11 +22,6 @@ extension RouterModel {
         mixSources.firstIndex { $0.chainKey == source.chainKey }.map { sourceChain($0) }
     }
 
-    /// The chain index of a chain key among the mix sources (a source's or one of its strips').
-    func sourceChain(ofKey key: String) -> Int? {
-        mixSources.firstIndex { $0.chainKey == key }.map { sourceChain($0) }
-    }
-
     /// The chains a source in a mix can run through: its shared one, the other chains of the
     /// same source (by the mixes that use them), and a new one of its own.
     func chainChoices(for source: MixSource) -> [(key: String?, title: String)] {

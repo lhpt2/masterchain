@@ -188,7 +188,7 @@ extension StereoRouter {
         // An application that doesn't play now: its processes as they were.
         let tapped = objects.isEmpty ? tap.processes : objects
         guard !tapped.isEmpty else { return nil }
-        return (Self.appTapDescription(tapped, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDevice(for: tapped),
+        return (Self.appTapDescription(tapped, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDeviceUID,
                                        listening: dormant), tapped)
     }
 

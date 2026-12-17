@@ -176,10 +176,12 @@ pub struct InputMix {
     /// Balance of the whole mix, -1 (left) … 1 (right).
     #[serde(default)]
     pub pan: f64,
-    /// Per channel of the mix (0: left, 1: right, …): the output channels it plays on, added to
-    /// what they play, before their pairs' chains.
+    /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains.
     #[serde(default)]
-    pub outputs: Vec<Vec<i64>>,
+    pub output_pairs: Vec<i64>,
+    /// Where its sides go on those pairs (pair → bits, see `route_bit`; missing: straight).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pair_routes: BTreeMap<String, i64>,
     /// The mixes it plays into (nested), after its fader, before their chains.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub into_mixes: Vec<Uuid>,
@@ -190,7 +192,7 @@ pub struct InputMix {
 
 impl InputMix {
     pub fn new(name: &str) -> Self {
-        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new() }
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() }
     }
 
     /// The key of its own chain (after its sources are summed).
@@ -213,53 +215,41 @@ impl InputMix {
         if solo_among_mixes && !self.solo { 0.0 } else { self.gain() }
     }
 
-    /// The output pairs (0 = 1/2) it plays on.
-    pub fn output_pairs(&self) -> Vec<i64> {
-        let mut pairs: Vec<i64> = self.outputs.iter().flatten().map(|c| c / 2).collect();
-        pairs.sort_unstable();
-        pairs.dedup();
-        pairs
+    /// Output pairs as the engine takes them: bit n for pair n.
+    pub fn output_pair_mask(&self) -> u64 {
+        pair_mask(self.output_pairs.iter().copied())
     }
 
-    /// The output channels one of its channels plays on.
-    pub fn outputs_of(&self, channel: usize) -> &[i64] {
-        self.outputs.get(channel).map_or(&[], |o| o.as_slice())
-    }
-
-    /// Lets one of its channels play on an output channel or not.
-    pub fn set_output(&mut self, output: i64, channel: usize, on: bool) {
-        if self.outputs.len() <= channel {
-            self.outputs.resize(channel + 1, vec![]);
-        }
-        let list = &mut self.outputs[channel];
-        list.retain(|o| *o != output);
-        if on {
-            list.push(output);
-            list.sort_unstable();
-        }
-    }
-
-    /// The output channels one of its channels plays on, as the engine takes them (bit n: channel n).
-    pub fn output_mask(&self, channel: usize) -> u128 {
-        self.outputs_of(channel).iter().filter(|c| (0..128).contains(*c)).fold(0, |m, c| m | 1u128 << c)
-    }
-
-    /// Its left and right side's points on a pair (0: it doesn't play there).
+    /// Its points on a pair (0: it doesn't play there).
     pub fn routes_on_pair(&self, pair: i64) -> i64 {
-        PAIR_POINTS.iter().filter(|(_, side, out)| self.outputs_of(*side).contains(&(2 * pair + out))).fold(0, |b, p| b | p.0)
+        if !self.output_pairs.contains(&pair) {
+            return 0;
+        }
+        self.pair_routes.get(&pair.to_string()).copied().unwrap_or(route_bit::STRAIGHT)
     }
 
-    /// Sets its left and right side's points on a pair (0: off the pair; its other channels
-    /// leave it too).
+    /// Sets its points on a pair (0: off the pair).
     pub fn set_routes(&mut self, bits: i64, pair: i64) {
-        for list in &mut self.outputs {
-            list.retain(|c| c / 2 != pair);
+        let bits = bits & 0b1111;
+        if bits == 0 {
+            self.output_pairs.retain(|p| *p != pair);
+            self.pair_routes.remove(&pair.to_string());
+            return;
         }
-        for (bit, side, out) in PAIR_POINTS {
-            if bits & bit != 0 {
-                self.set_output(2 * pair + out, side, true);
-            }
+        if !self.output_pairs.contains(&pair) {
+            self.output_pairs.push(pair);
+            self.output_pairs.sort_unstable();
         }
+        if bits == route_bit::STRAIGHT {
+            self.pair_routes.remove(&pair.to_string());
+        } else {
+            self.pair_routes.insert(pair.to_string(), bits);
+        }
+    }
+
+    /// The pairs where one of its points is set, as the engine takes them: bit n for pair n.
+    pub fn route_mask(&self, bit: i64) -> u64 {
+        pair_mask(self.output_pairs.iter().copied().filter(|p| self.routes_on_pair(*p) & bit != 0))
     }
 
     /// Adds a source unless the mix has it already (by kind key) or is full; whether it did.
@@ -273,15 +263,21 @@ impl InputMix {
 
     /// Plays on an output pair or not (off: its points there go too).
     pub fn set_playing(&mut self, pair: i64, on: bool) {
-        if on != self.output_pairs().contains(&pair) {
-            self.set_routes(if on { route_bit::STRAIGHT } else { 0 }, pair);
+        if on {
+            if !self.output_pairs.contains(&pair) {
+                self.output_pairs.push(pair);
+                self.output_pairs.sort_unstable();
+            }
+        } else {
+            self.output_pairs.retain(|p| *p != pair);
+            self.pair_routes.remove(&pair.to_string());
         }
     }
 }
 
-/// A mix's left and right side on a pair's channels: (bit, side, output channel of the pair).
-const PAIR_POINTS: [(i64, usize, i64); 4] =
-    [(route_bit::LEFT_TO_LEFT, 0, 0), (route_bit::LEFT_TO_RIGHT, 0, 1), (route_bit::RIGHT_TO_LEFT, 1, 0), (route_bit::RIGHT_TO_RIGHT, 1, 1)];
+fn pair_mask(pairs: impl Iterator<Item = i64>) -> u64 {
+    pairs.filter(|p| (0..64).contains(p)).fold(0, |mask, p| mask | (1u64 << p))
+}
 
 // MARK: What the mixer does to the mixes
 
@@ -466,14 +462,17 @@ mod tests {
         let mut m = InputMix::new("m");
         m.set_playing(1, true);
         m.set_playing(0, true);
-        assert_eq!(m.output_pairs(), vec![0, 1]);
+        assert_eq!(m.output_pairs, vec![0, 1]);
         assert_eq!(m.routes_on_pair(0), route_bit::STRAIGHT);
         m.set_routes(route_bit::SWAPPED, 1);
         assert_eq!(m.routes_on_pair(1), route_bit::SWAPPED);
-        assert_eq!(m.outputs, vec![vec![0, 3], vec![1, 2]]);
-        assert_eq!(m.output_mask(0), 0b1001);
+        assert_eq!(m.output_pair_mask(), 0b11);
+        assert_eq!(m.route_mask(route_bit::LEFT_TO_RIGHT), 0b10);
+        assert_eq!(m.route_mask(route_bit::LEFT_TO_LEFT), 0b01);
         m.set_routes(0, 0);
-        assert_eq!(m.output_pairs(), vec![1]);
+        assert_eq!(m.output_pairs, vec![1]);
+        m.set_routes(route_bit::STRAIGHT, 1);
+        assert!(m.pair_routes.is_empty());
         m.set_playing(1, false);
         assert_eq!(m.routes_on_pair(1), 0);
     }

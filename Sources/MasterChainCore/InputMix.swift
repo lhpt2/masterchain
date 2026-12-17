@@ -25,6 +25,25 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var intoMixes: [UUID] = []
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
     public var intoRoutes: [String: Int] = [:]
+    /// Its chains work on each of its channels alone (else on each pair of them).
+    public var chainsPerChannel = false
+
+    /// Its channels: as many as its widest source has (at least two).
+    public var channels: Int {
+        max(2, sources.map { $0.strips > 1 ? $0.strips : 2 }.max() ?? 2)
+    }
+
+    /// The engine runs it as stereo lanes: one per pair of its channels, or per channel
+    /// (`chainsPerChannel`), each through the same chains.
+    public var lanes: Int {
+        chainsPerChannel ? channels : (channels + 1) / 2
+    }
+
+    /// Where one of its channels is in its lanes: the lane, and the lane's side (0: left, 1:
+    /// right – a channel alone in its lane keeps its side, so a stereo source needs no crossing).
+    public static func place(ofChannel channel: Int, perChannel: Bool) -> (lane: Int, side: Int) {
+        (perChannel ? channel : channel / 2, channel % 2)
+    }
 
     /// Its points into another mix (0: not into it).
     public func routes(intoMix target: UUID) -> Int {
@@ -156,7 +175,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes
+        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, chainsPerChannel
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -169,6 +188,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         try c.encode(solo, forKey: .solo)
         try c.encode(pan, forKey: .pan)
         try c.encode(outputs, forKey: .outputs)
+        if chainsPerChannel {
+            try c.encode(chainsPerChannel, forKey: .chainsPerChannel)
+        }
         if !intoMixes.isEmpty {
             try c.encode(intoMixes, forKey: .intoMixes)
         }
@@ -189,6 +211,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
         intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
+        chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
     }
 }
 
@@ -243,6 +266,24 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Its fader linked with the same source's in other mixes (those linked too): moving one
     /// moves them all.
     public var linkedGain: Bool
+    /// How many channels it has (an application's as its tap last had them; 0: not known yet,
+    /// as its kind has: an input one, the others two).
+    public var channels: Int = 0
+
+    /// Its strips: one per channel when it has more than two (each with a chain of its own,
+    /// `stripKey`), else one.
+    public var strips: Int {
+        channels > 2 ? min(channels, Self.maxChannels) : 1
+    }
+
+    /// The most channels taken of a source (as the engine takes them of an application).
+    public static let maxChannels = 16
+
+    /// The chain key of one of its strips: the first runs through its chain, the others
+    /// through their own ("…/2", "…/3").
+    public func stripKey(_ strip: Int) -> String {
+        strip == 0 ? chainKey : "\(chainKey)/\(strip + 1)"
+    }
 
     public static let gainRange: ClosedRange<Double> = -60 ... 12
 
@@ -261,7 +302,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels
     }
 
     public init(from decoder: Decoder) throws {
@@ -274,6 +315,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         chain = try c.decodeIfPresent(String.self, forKey: .chain)
         linkedGain = try c.decodeIfPresent(Bool.self, forKey: .linkedGain) ?? false
+        channels = try c.decodeIfPresent(Int.self, forKey: .channels) ?? 0
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
@@ -364,20 +406,26 @@ public enum InputMixStorage {
         return setup
     }
 
-    /// The most mix sources (all mixes together; the engine's limit).
-    public static let maxSources = 32
+    /// The most mix sources (all mixes together, strips counted; the engine's limit).
+    public static let maxSources = 64
 
-    /// A source as the engine runs it: one source through one chain.
+    /// A source as the engine runs it: one source (or one channel of it, a strip) through one
+    /// chain.
     public struct Source: Equatable, Sendable {
         public var kind: MixSource.Kind
         public var chainKey: String
+        /// The channel of a strip (nil: the whole source).
+        public var channel: Int? = nil
     }
 
     /// The sources of all mixes with their chains, each chain once, in order of first use:
     /// the engine runs each once; its index here is its index in the engine.
     public static func sources(_ mixes: [InputMix]) -> [Source] {
         var seen = Set<String>()
-        let all = mixes.flatMap(\.sources).filter { seen.insert($0.chainKey).inserted }.map { Source(kind: $0.kind, chainKey: $0.chainKey) }
+        let all = mixes.flatMap(\.sources).filter { seen.insert($0.chainKey).inserted }.flatMap { source in
+            source.strips == 1 ? [Source(kind: source.kind, chainKey: source.chainKey)]
+                : (0 ..< source.strips).map { Source(kind: source.kind, chainKey: source.stripKey($0), channel: $0) }
+        }
         return Array(all.prefix(maxSources))
     }
 

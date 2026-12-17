@@ -52,6 +52,27 @@ extension RouterModel {
         updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
     }
 
+    /// The captures' channels as their taps have them: their sources take them (a source of
+    /// more than two gets a strip per channel, its mixes as many channels).
+    func captureChannelsKnown(_ channels: [String: Int]) {
+        var mixes = inputMixes
+        for m in mixes.indices {
+            for s in mixes[m].sources.indices {
+                if let count = channels[mixes[m].sources[s].kind.key] {
+                    mixes[m].sources[s].channels = count
+                }
+            }
+        }
+        if mixes != inputMixes {
+            inputMixes = mixes
+        }
+    }
+
+    /// Whether a mix's chains work on each of its channels alone (else on each pair).
+    func setChainsPerChannel(_ id: UUID, _ on: Bool) {
+        updateMix(id) { $0.chainsPerChannel = on }
+    }
+
     /// A mix's name (as in the routing).
     func mixName(_ index: Int) -> String {
         guard index < inputMixes.count else { return String(localized: "Mix \(index + 1)") }

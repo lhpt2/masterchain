@@ -153,6 +153,9 @@ struct MixStrip: View {
             if let post = model.mixPostChain(of: mix.id) {
                 Button("Post-fader effects…") { model.showEffectsEditor(pair: post) }
             }
+            // As many channels as its widest source: its chains on each pair of them or each alone.
+            Toggle("Chains on each channel alone (\(mix.channels) channels)", isOn: Binding(
+                get: { mix.chainsPerChannel }, set: { model.setChainsPerChannel(mix.id, $0) }))
             Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }

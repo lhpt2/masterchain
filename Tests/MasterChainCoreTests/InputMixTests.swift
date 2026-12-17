@@ -91,4 +91,21 @@ final class InputMixTests: XCTestCase {
         let old = try? JSONDecoder().decode(MixSource.self, from: Data(#"{"id":"\#(UUID().uuidString)","kind":{"input":{"channel":0}},"gainDB":0,"pan":0,"muted":false}"#.utf8))
         XCTAssertEqual(old?.solo, false)
     }
+
+    func testSurroundSourceStripsAndLanes() {
+        var movie = MixSource(kind: .app(bundleID: "com.apple.TV", name: "TV"))
+        movie.channels = 6
+        var mix = InputMix(name: "Cinema", sources: [movie, MixSource(kind: .input(channel: 0))])
+        XCTAssertEqual(movie.strips, 6)
+        XCTAssertEqual(mix.channels, 6)
+        XCTAssertEqual(mix.lanes, 3)
+        mix.chainsPerChannel = true
+        XCTAssertEqual(mix.lanes, 6)
+        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: true) == (3, 1))
+        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: false) == (1, 1))
+        let sources = InputMixStorage.sources([mix])
+        XCTAssertEqual(sources.map(\.chainKey), ["app:com.apple.TV", "app:com.apple.TV/2", "app:com.apple.TV/3",
+                                                  "app:com.apple.TV/4", "app:com.apple.TV/5", "app:com.apple.TV/6", "input:0"])
+        XCTAssertEqual(sources[2].channel, 2)
+    }
 }

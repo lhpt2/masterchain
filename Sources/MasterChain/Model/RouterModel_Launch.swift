@@ -41,6 +41,9 @@ extension RouterModel {
         router.onSampleRateChange = { [weak self] _ in
             MainActor.assumeIsolated { self?.pushEffects(); self?.applyOutputDelays() }
         }
+        router.onCaptureChannels = { [weak self] channels in
+            MainActor.assumeIsolated { self?.captureChannelsKnown(channels) }
+        }
         router.onRestartNeeded = { [weak self] reason in
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }

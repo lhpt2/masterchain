@@ -146,6 +146,25 @@ struct SourceFXList: View {
                 ? Text("Shared chain: the same effects in every mix this source is in (they run once)")
                 : Text("A chain of its own (\(model.mixNames(using: source.chainKey)))"))
         }
+        // More than two channels: a strip per channel, each with a chain of its own (the
+        // first is the one above).
+        if source.strips > 1 {
+            Menu {
+                ForEach(0 ..< source.strips, id: \.self) { strip in
+                    let key = source.stripKey(strip)
+                    let count = model.sourceChainEntry(key).effects.count
+                    Button("Channel \(strip + 1)" + (count > 0 ? " (\(count))" : "")) {
+                        if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) }
+                    }
+                }
+            } label: {
+                Text("\(source.strips) ch").font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(Text("Its channels, each with a chain of its own: open one"))
+        }
     }
 }
 

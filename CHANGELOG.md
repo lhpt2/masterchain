@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Routing window: a surround mix gets a row for each of its further channels (C, LFE, Ls, Rs …), each onto any output channels; stereo mixes keep their two rows.
 - Mixer: a mix's channel matrix (grid button next to its outputs) – each of its channels (L R C LFE Ls Rs … for surround) onto any output channels.
 - Surround mixes: an application with more than two channels (as its tap has them) gets a strip per channel in its mixes, each with a chain of its own (the mixer's “n ch” menu); a mix gets as many channels as its widest source and runs as lanes – per pair of channels or, with “Chains on each channel alone” (mix menu), per channel. Each mix channel plays on its own output channels. Still to come: the mix's chains on every lane (now only on its first two channels), a matrix for the channels.
 - Mixes route per channel: each channel of a mix plays on any output channels (saved as `outputs`; earlier routing of mixes is not read back – set it again). The engine takes every channel of a captured application (up to 16) and up to 64 mix lanes – groundwork for surround mixes.

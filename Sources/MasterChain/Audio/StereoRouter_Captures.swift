@@ -219,12 +219,13 @@ extension StereoRouter {
         let processes = CA.audioProcesses()
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
         var followed = Self.update(tap: tapID, mainTapDescription(excluding: mainTapExcluded))
-        // The applications' taps (a device's own stays on its device).
-        for (index, tap) in appTaps.enumerated() where followed && tap.id != kAudioObjectUnknown {
-            let key = index < capturedApps.count && !capturedApps[index].isEmpty ? capturedApps[index] : (dormantTargets[index] ?? "")
-            guard Self.captureDevice(key) == nil,
-                  let description = description(for: key, tap: tap, dormant: index >= capturedApps.count || capturedApps[index].isEmpty,
-                                                processes: processes, own: own) else { continue }
+        // The captured applications' taps (a device's own stays on its device). Each change
+        // makes Core Audio set the aggregate up anew (a dropout each): dormant and spare taps
+        // stay – they get the new device when they are taken over (`updateCapturesLive`).
+        for (index, tap) in appTaps.enumerated() where followed && tap.id != kAudioObjectUnknown && index < capturedApps.count {
+            let key = capturedApps[index]
+            guard !key.isEmpty, Self.captureDevice(key) == nil,
+                  let description = description(for: key, tap: tap, dormant: false, processes: processes, own: own) else { continue }
             followed = Self.update(tap: tap.id, description.description)
         }
         guard followed else {

@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Own streams: new device “MasterChain System” (always made, not removable, not a source of its own). With “System output on MasterChain System while running” (default on, Settings → Audio, with the reason explained) it becomes the system output while MasterChain runs: unplugging an interface no longer changes the system output, the taps never have to follow. The one before comes back on quit or when it is turned off.
+- Own streams: when the system output changes anyway, only the captured applications' taps follow it (dormant and spare ones when taken over) – fewer reconfigurations of the taps' aggregate, fewer dropouts.
 - Own streams: a system output with another channel count (4-channel interface unplugged, 2-channel device instead) no longer restarts audio – the taps' new widths are taken over live.
 - Own streams: the system output changing (unplugged) no longer sets audio up anew – the taps follow it live; only if Core Audio refuses or a tap's channel count changes is audio restarted.
 - Own streams: Settings → Audio shows each interface's inputs too (latency, waiting, ppm, dropouts).

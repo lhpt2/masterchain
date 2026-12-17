@@ -187,7 +187,12 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      des Haupt-Taps und der App-Taps live auf das neue Gerät, ohne Neustart. Neustart nur, wenn
      Core Audio ablehnt. Ändert sich dabei die Kanalzahl der Taps (4-Kanal-Interface → 2-Kanal-
      Gerät), übernimmt `adoptTapWidths` die neuen Breiten und das Eingangslayout live (auch der
-     Tap-Format-Listener tut das statt eines Neustarts).
+     Tap-Format-Listener tut das statt eines Neustarts). Jede Tap-Änderung lässt Core Audio das
+     Aggregat neu einrichten (kurze Aussetzer): nur Haupt-Tap und belegte App-Taps folgen.
+   - Besser: „MasterChain System“ (`MasterChainDevices.systemUID`, immer angelegt, nicht
+     löschbar, keine eigene Quelle) wird beim Start Systemausgabe (Einstellung, Standard an); die
+     vorherige kommt beim Beenden oder Abschalten zurück. Abziehen ändert die Systemausgabe dann
+     nicht mehr, die Taps bleiben, wie sie sind.
    - Offen: Ändert ein Interface seine Rate oder Puffergröße
      während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.

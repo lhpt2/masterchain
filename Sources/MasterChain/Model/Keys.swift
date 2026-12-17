@@ -51,6 +51,10 @@ enum Keys {
     /// Experimental (docs/OWN_AGGREGATE.md): each interface of the combination with its own
     /// clock and IOProc, the engine on an aggregate of only the taps – Settings → Audio.
     static let ownOutputStreams = "ownOutputStreams"
+    /// Own streams: "MasterChain System" is the system output while MasterChain runs.
+    static let systemOutputOnMasterChain = "systemOutputOnMasterChain"
+    /// The system output before (given back when MasterChain quits or the setting is off).
+    static let systemOutputBefore = "systemOutputBefore"
     /// Own streams with the smaller safety margin (less latency, a dropout more likely).
     static let ownStreamsLowLatency = "ownStreamsLowLatency"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.

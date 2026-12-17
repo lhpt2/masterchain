@@ -173,6 +173,15 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
    - Noch nicht: Interface-Eingänge (Phase 4), Neustart beim Abziehen bleibt bis Phase 3,
      Statusanzeige (Phase 5).
 3. **Geräte kommen und gehen**: `deviceListChanged` ohne Neustart, Fallback ohne Neustart.
+   - Umgesetzt: Die Engine liest ihre Streams aus einer festen Tabelle (`StreamTable`, ein
+     Zeiger pro Platz, ohne Lock im Audio-Thread). Ändert sich, welche Interfaces der Kombination
+     da sind, baut `StereoRouter.updateOutputStreams` auf der Setup-Queue nur deren Streams ab
+     (aus der Tabelle, 100 ms warten, IOProc stoppen, freigeben) oder neu auf (IOProc starten,
+     eintragen) – mit dem Füllziel und der Engine-Rate vom Start. Ein Interface, das mit neuer
+     Device-ID zurückkommt, bekommt einen neuen Stream.
+   - Offen: Fallback ohne Neustart (ist kein Interface da, spielt nichts; ein Fallback-Gerät
+     als Stream wäre der nächste Schritt). Ändert ein Interface seine Rate oder Puffergröße
+     während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.
 5. **Latenz**: automatische Ausrichtung als Vorschlag für die Delay-Kompensation, Statusanzeige
    (Füllstand, Resampler-Verhältnis pro Interface).

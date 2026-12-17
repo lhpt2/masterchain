@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own clock per interface (phase 3): when an interface of the combination comes or goes, MasterChain no longer restarts – only its own stream is set up or taken down, the others play on without interruption. The engine keeps running without any interface too; they play again as soon as they are back.
 - Overview: the “Windows” menu is a small toolbar with a symbol per window (the name as a tooltip).
 - Overview: the plugins are a panel like the mixer and matrix too, and there is the place “top”: each of the three at the top, left, right, bottom or off; several in one place stand side by side with handles between them. Default: plugins at the top, mixer at the bottom. The built-in views show the plugins at the top when they can't be seen anywhere.
 - Overview: when the mixer and matrix are in the same place, a handle between them divides the place (double-click: half and half); the division is remembered per place.

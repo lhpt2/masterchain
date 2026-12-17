@@ -168,8 +168,9 @@ final class InterfaceStream: @unchecked Sendable {
         self.procID = nil
     }
 
-    /// Fill (engine frames), overruns, underruns, drift correction (ppm).
+    /// Fill (engine frames), overruns, underruns, drift correction (ppm); zeros once freed.
     func status() -> (fill: UInt64, overruns: UInt64, underruns: UInt64, ppm: Int64) {
+        guard stats != nil else { return (0, 0, 0, 0) }
         var fill: UInt64 = 0, overruns: UInt64 = 0, underruns: UInt64 = 0, ppm: Int64 = 0
         mc_bridge_stats(stats, &fill, &overruns, &underruns, &ppm)
         return (fill, overruns, underruns, ppm)
@@ -193,30 +194,100 @@ final class InterfaceStream: @unchecked Sendable {
         }
     }
 
-    /// The streams for the combination: one per interface there, each with the engine outputs
-    /// that the combination puts on its channels.
-    static func make(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> [InterfaceStream] {
-        let channels = combination.channels(inputs: false)
-        // The fill each bridge keeps – its latency – the same for all, so the bridges shift no
-        // interface against another and the delay compensation lines them up as with one
-        // aggregate device. It must hold the engine's buffer and the largest interface buffer
-        // (both arrive or go at once), the fade reserve (384 frames) and 4 ms for jitter.
+    /// The fill every bridge keeps – its latency – the same for all, so the bridges shift no
+    /// interface against another and the delay compensation lines them up as with one aggregate
+    /// device. It must hold the engine's buffer and the largest interface buffer of the
+    /// combination (both arrive or go at once), the fade reserve (384 frames) and 4 ms for jitter.
+    static func target(for combination: InterfaceCombination, engineRate: Double, engineFrames: Int) -> Int {
         var largest = 0.0
         for uid in combination.presentUIDs {
             guard let id = CA.deviceID(forUID: uid), let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0 else { continue }
             let frames = Double(max(CA.uint32(id, kAudioDevicePropertyBufferFrameSize), 64))
             largest = max(largest, frames * engineRate / rate)
         }
-        let target = Int(Double(engineFrames) + largest + 384 + engineRate * 0.004)
-        return combination.presentUIDs.compactMap { uid in
-            guard let id = CA.deviceID(forUID: uid) else { return nil }
-            var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))
-            for (engine, channel) in channels.enumerated() where channel.device == uid {
-                if let index = channel.index, index < map.count, engine < StereoRouter.maxChannels {
-                    map[index] = engine
-                }
+        return Int(Double(engineFrames) + largest + 384 + engineRate * 0.004)
+    }
+
+    /// The stream of one interface of the combination, with the engine outputs the combination
+    /// puts on its channels (nil: not there).
+    static func make(uid: String, combination: InterfaceCombination, engineRate: Double, target: Int) -> InterfaceStream? {
+        guard let id = CA.deviceID(forUID: uid) else { return nil }
+        var map = [Int](repeating: -1, count: CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput))
+        for (engine, channel) in combination.channels(inputs: false).enumerated() where channel.device == uid {
+            if let index = channel.index, index < map.count, engine < StereoRouter.maxChannels {
+                map[index] = engine
             }
-            return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, target: target)
         }
+        return InterfaceStream(uid: uid, engineChannels: map, engineRate: engineRate, target: target)
+    }
+}
+
+/// The streams the engine feeds (docs/OWN_AGGREGATE.md, phase 3: interfaces come and go
+/// without the engine restarting). A fixed table the engine's audio thread reads every cycle
+/// without a lock; the setup queue fills and empties its slots (one pointer each), and holds
+/// each stream until the audio thread can't be using it any more.
+final class StreamTable: @unchecked Sendable {
+    static let capacity = 32
+    private let slots = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: capacity)
+    /// For the other threads (the audio thread doesn't take it).
+    private let lock = NSLock()
+
+    init() {
+        slots.initialize(repeating: nil, count: Self.capacity)
+    }
+
+    deinit {
+        _ = takeAll()
+        slots.deallocate()
+    }
+
+    /// Engine's audio thread: this cycle's outputs into every stream.
+    func push(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, frames: Int, hostTime: UInt64) {
+        for i in 0 ..< Self.capacity {
+            if let stream = slots[i] {
+                Unmanaged<InterfaceStream>.fromOpaque(stream).takeUnretainedValue().push(outputs, count: count, frames: frames, hostTime: hostTime)
+            }
+        }
+    }
+
+    /// The streams now, in their order (any thread but the audio one).
+    var streams: [InterfaceStream] {
+        lock.withLock {
+            (0 ..< Self.capacity).compactMap { slots[$0].map { Unmanaged<InterfaceStream>.fromOpaque($0).takeUnretainedValue() } }
+        }
+    }
+
+    /// Setup queue: the engine feeds it from its next cycle on (false: the table is full).
+    @discardableResult
+    func insert(_ stream: InterfaceStream) -> Bool {
+        lock.withLock {
+            guard let free = (0 ..< Self.capacity).first(where: { slots[$0] == nil }) else { return false }
+            slots[free] = Unmanaged.passRetained(stream).toOpaque()
+            return true
+        }
+    }
+
+    /// Setup queue: takes streams out; once `settle` has let a cycle or two pass, they are the
+    /// caller's to stop and free.
+    func remove(_ remove: [InterfaceStream]) -> [InterfaceStream] {
+        lock.withLock {
+            (0 ..< Self.capacity).compactMap { i -> InterfaceStream? in
+                guard let pointer = slots[i] else { return nil }
+                let stream = Unmanaged<InterfaceStream>.fromOpaque(pointer)
+                guard remove.contains(where: { $0 === stream.takeUnretainedValue() }) else { return nil }
+                slots[i] = nil
+                return stream.takeRetainedValue()
+            }
+        }
+    }
+
+    func takeAll() -> [InterfaceStream] {
+        remove(streams)
+    }
+
+    /// Setup queue: waits until the audio thread has let go of what was just taken out (it reads
+    /// a slot once per cycle; cycles are far below 100 ms).
+    static func settle() {
+        usleep(100_000)
     }
 }

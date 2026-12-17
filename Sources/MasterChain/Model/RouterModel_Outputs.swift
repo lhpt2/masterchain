@@ -378,6 +378,13 @@ extension RouterModel {
             let present = InterfaceCombination.current?.presentUIDs ?? []
             if present != audioState.combinationPresentAtStart {
                 noteCombinationChange(present: present)
+                // Each interface on its own stream: only its stream comes or goes, the engine
+                // plays on (also when none is left: they play again when they are back).
+                if router.streamSetup != nil {
+                    audioState.combinationPresentAtStart = present
+                    router.updateOutputStreams()
+                    return
+                }
                 start()
                 return
             }

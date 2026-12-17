@@ -79,7 +79,7 @@ struct RoutingMatrixView: View {
                             Spacer()
                             StereoLinkButton(unlinked: $singlePoints)
                         }
-                        Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink stereo pairs” (the chain open), only this point. Both sides on one channel: L+R. ⇄ swaps a pair's left and right. On the right, the mixes as targets: a mix into another one (after its fader and post-fader chain; no loops).")
+                        Text("The mixes onto the outputs, through the outputs' chains. A click routes left and right together (as they are or swapped; again: off); with “Unlink channels” (the chain open), only this point; linked, a multichannel mix into another one takes its channels from 3 on along. Both sides on one channel: L+R. ⇄ swaps a pair's left and right. On the right, the mixes as targets: a mix into another one (after its fader and post-fader chain; no loops).")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         if channels == 0 {
                             Text("Select an output device first.").foregroundStyle(.secondary)

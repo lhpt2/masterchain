@@ -199,7 +199,7 @@ struct SettingsEntry: Identifiable {
         return entries(.general, ["Launch at login", "Volume keys control MasterChain", "Volume keys also change outputs nothing plays to", "Quit in the Dock", "Shortcut for the overview over everything", "Effects in the menu", "This interface starts with", "Language"])
             + entries(.audio, ["Sample rate", "Sample rate changes set audio up anew", "New applications come from", "Channel names", "Combined interfaces", "Add an interface", "Devices", "Add a MasterChain device"])
             + entries(.routing, ["Color by output pair", "Distinct colors automatically", "Reset colors", "Show all outputs (not only the first 3 pairs)",
-                                 "Unlink stereo pairs", "Routing matrix…", "Audio graph…"])
+                                 "Unlink channels", "Routing matrix…", "Audio graph…"])
             + entries(.mixer, ["New applications go to", "Fader height", "Reset all strip widths", "Show idle MasterChain devices",
                                "Show the loudness (LUFS) of mixes and outputs"])
             + entries(.effects, ["Show gain staging (input/output gain and meters per effect)", "EQ curve height in the effects window",

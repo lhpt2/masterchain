@@ -280,10 +280,9 @@ impl InputMix {
 
     /// Plays on an output pair or not (off: its points there go too).
     pub fn set_playing(&mut self, pair: i64, on: bool) {
-        if on == self.output_pairs().contains(&pair) {
-        } else if on {
+        if on && !self.output_pairs().contains(&pair) {
             self.set_routes(route_bit::STRAIGHT, pair);
-        } else {
+        } else if !on {
             for list in &mut self.outputs {
                 list.retain(|c| c / 2 != pair);
             }

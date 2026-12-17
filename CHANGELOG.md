@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Settings: the note on linked faders shows at “Always use MasterChain's own output volume” too (a speaker's own buttons move the output fader and so its links).
 - Settings: the volume keys and the MIDI controllers show a note when faders are linked (they move their links along).
 - Mixer: the groups bar can be shown without groups too (you then add them there with “+”).
 - Mixer: the groups bar appears only when there are mute groups or fader links (then on by default); only then is its switch in the … menu too.

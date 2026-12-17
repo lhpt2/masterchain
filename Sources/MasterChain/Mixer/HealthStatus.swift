@@ -141,6 +141,10 @@ struct OperatingSafetySection: View {
             Text("Off: an output's fader sets the interface's own level (in its driver) where the interface has one for that channel; elsewhere MasterChain scales the signal. On: MasterChain always scales the signal and leaves the interfaces' levels as they are.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            // A speaker's own buttons move its output's fader (the interface's level): its links too.
+            if !model.virtualOutputVolume {
+                LinkedFadersNote()
+            }
             Toggle("Tell identical interfaces apart by their USB port", isOn: $devicesByPort)
                 .onChange(of: devicesByPort) { model.deviceListChanged() }
             Text("Off: an interface is recognized on whichever USB port it is plugged into – its channels, names and place in a combination go with it. On: two interfaces of the same model are told apart by their port, so each must stay on its own. (Interfaces with a serial number are always told apart.)")

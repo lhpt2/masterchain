@@ -35,6 +35,14 @@ struct PairVolumeControls: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 34, alignment: .trailing)
 
+            // In a fader link: it moves the others too.
+            if !model.linkedMixes(of: RouterModel.outputStripID(pair)).isEmpty {
+                Image(systemName: "link")
+                    .font(.caption)
+                    .foregroundStyle(.blue)
+                    .help("Its fader is linked: it moves with the others of its link")
+            }
+
             if model.volumeKeysEnabled {
                 Toggle(isOn: Binding(
                     get: { volume.followsVolumeKeys },
@@ -60,6 +68,8 @@ struct VolumeKeysView: View {
             Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
                 .toggleStyle(.checkbox)
             DeviceButtonsPicker()
+            // What the keys and buttons move takes its fader links along.
+            LinkedFadersNote()
             if model.audioState.needsAccessibilityPermission {
                 Text("MasterChain needs the Accessibility permission to use the volume keys.")
                     .font(.caption)

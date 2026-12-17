@@ -18,12 +18,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var solo: Bool
     /// Balance of the whole mix, -1 (left) … 1 (right).
     public var pan: Double
-    /// Output pairs (0 = 1/2) the mix plays on: added to what they play, before their chains
-    /// (like the Mac's mix).
-    public var outputPairs: [Int]
-    /// Where its sides go on those pairs (pair → bits; missing: as they are, 0b1001): see
-    /// `RouteBit`.
-    public var pairRoutes: [String: Int] = [:]
+    /// Per channel of the mix (0: left, 1: right, …): the output channels it plays on, added to
+    /// what they play, before their pairs' chains (like the Mac's mix).
+    public var outputs: [[Int]] = []
     /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
     public var intoMixes: [UUID] = []
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
@@ -75,6 +72,48 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         self.outputPairs = outputPairs
     }
 
+    /// The output pairs (0 = 1/2) it plays on; set: new ones as they are (left to left, right
+    /// to right), ones left out off.
+    public var outputPairs: [Int] {
+        get { Array(Set(outputs.joined().map { $0 / 2 })).sorted() }
+        set {
+            for pair in outputPairs where !newValue.contains(pair) {
+                setRoutes(0, onPair: pair)
+            }
+            for pair in newValue where pair >= 0 && !outputPairs.contains(pair) {
+                setRoutes(RouteBit.straight, onPair: pair)
+            }
+        }
+    }
+
+    /// The output channels one of its channels plays on.
+    public func outputs(ofChannel channel: Int) -> [Int] {
+        outputs.indices.contains(channel) ? outputs[channel] : []
+    }
+
+    /// Lets one of its channels play on an output channel or not.
+    public mutating func setOutput(_ output: Int, ofChannel channel: Int, _ on: Bool) {
+        while outputs.count <= channel {
+            outputs.append([])
+        }
+        outputs[channel].removeAll { $0 == output }
+        if on {
+            outputs[channel] = (outputs[channel] + [output]).sorted()
+        }
+    }
+
+    /// The output channels one of its channels plays on, as the engine takes them (bit n:
+    /// channel n; the low and the high 64 bits).
+    public func outputMask(ofChannel channel: Int) -> (low: UInt64, high: UInt64) {
+        outputs(ofChannel: channel).filter { (0 ..< 128).contains($0) }.reduce((UInt64(0), UInt64(0))) {
+            $1 < 64 ? ($0.0 | 1 << UInt64($1), $0.1) : ($0.0, $0.1 | 1 << UInt64($1 - 64))
+        }
+    }
+
+    /// Its left and right side on a pair's channels: (bit, side, output channel of the pair).
+    private static let pairPoints = [(RouteBit.leftToLeft, 0, 0), (RouteBit.leftToRight, 0, 1),
+                                     (RouteBit.rightToLeft, 1, 0), (RouteBit.rightToRight, 1, 1)]
+
     /// Linear gains of a balance (-1 … 1) for left and right: the middle leaves both at 1,
     /// turning to one side lowers the other.
     public static func balanceGains(_ pan: Double) -> (left: Float, right: Float) {
@@ -97,40 +136,27 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         muted ? 0 : GraphicEQ.decibelsToGain(min(max(volumeDB, Self.volumeRange.lowerBound), Self.volumeRange.upperBound))
     }
 
-    /// Output pairs as the engine takes them: bit n for pair n.
-    public var outputPairMask: UInt64 {
-        outputPairs.filter { (0 ..< 64).contains($0) }.reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
-    }
-
-    /// Its points on a pair (0: it doesn't play there).
+    /// Its left and right side's points on a pair (0: it doesn't play there).
     public func routes(onPair pair: Int) -> Int {
-        guard outputPairs.contains(pair) else { return 0 }
-        return pairRoutes[String(pair)] ?? RouteBit.straight
+        Self.pairPoints.reduce(0) { bits, point in
+            outputs(ofChannel: point.1).contains(2 * pair + point.2) ? bits | point.0 : bits
+        }
     }
 
-    /// Sets its points on a pair (0: off the pair).
+    /// Sets its left and right side's points on a pair (0: off the pair; its other channels
+    /// leave it too).
     public mutating func setRoutes(_ bits: Int, onPair pair: Int) {
-        let bits = bits & 0b1111
-        if bits == 0 {
-            outputPairs.removeAll { $0 == pair }
-            pairRoutes[String(pair)] = nil
-            return
+        for channel in outputs.indices {
+            outputs[channel].removeAll { $0 / 2 == pair }
         }
-        if !outputPairs.contains(pair) {
-            outputPairs = (outputPairs + [pair]).sorted()
+        for (bit, side, output) in Self.pairPoints where bits & bit != 0 {
+            setOutput(2 * pair + output, ofChannel: side, true)
         }
-        pairRoutes[String(pair)] = bits == RouteBit.straight ? nil : bits
-    }
-
-    /// The pairs where one of its points is set, as the engine takes them: bit n for pair n.
-    public func routeMask(_ bit: Int) -> UInt64 {
-        outputPairs.filter { (0 ..< 64).contains($0) && routes(onPair: $0) & bit != 0 }
-            .reduce(0) { $0 | (UInt64(1) << UInt64($1)) }
     }
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputPairs, pairRoutes, swappedPairs, intoMixes, intoRoutes
+        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -142,10 +168,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         try c.encode(muted, forKey: .muted)
         try c.encode(solo, forKey: .solo)
         try c.encode(pan, forKey: .pan)
-        try c.encode(outputPairs, forKey: .outputPairs)
-        if !pairRoutes.isEmpty {
-            try c.encode(pairRoutes, forKey: .pairRoutes)
-        }
+        try c.encode(outputs, forKey: .outputs)
         if !intoMixes.isEmpty {
             try c.encode(intoMixes, forKey: .intoMixes)
         }
@@ -165,12 +188,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
         intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
-        outputPairs = try c.decodeIfPresent([Int].self, forKey: .outputPairs) ?? []
-        pairRoutes = try c.decodeIfPresent([String: Int].self, forKey: .pairRoutes) ?? [:]
-        // Saved by 1.5.x before the single points: the pairs it played swapped on.
-        for pair in try c.decodeIfPresent([Int].self, forKey: .swappedPairs) ?? [] where pairRoutes[String(pair)] == nil {
-            pairRoutes[String(pair)] = RouteBit.swapped
-        }
+        outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
     }
 }
 

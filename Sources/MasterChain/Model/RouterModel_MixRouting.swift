@@ -26,8 +26,7 @@ extension RouterModel {
         let pairs = Array(0 ..< pairCount)
         updateMix(id) { mix in
             if Set(pairs).isSubset(of: mix.outputPairs) {
-                mix.outputPairs = []
-                mix.pairRoutes = [:]
+                mix.outputs = []
             } else {
                 mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
             }
@@ -37,12 +36,7 @@ extension RouterModel {
     /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
     func toggleMix(_ id: UUID, onPair pair: Int) {
         updateMix(id) { mix in
-            if mix.outputPairs.contains(pair) {
-                mix.outputPairs.removeAll { $0 == pair }
-                mix.pairRoutes[String(pair)] = nil
-            } else {
-                mix.outputPairs = (mix.outputPairs + [pair]).sorted()
-            }
+            mix.setPlaying(onPair: pair, !mix.outputPairs.contains(pair))
         }
     }
 

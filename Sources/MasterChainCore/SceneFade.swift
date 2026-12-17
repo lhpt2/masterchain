@@ -111,7 +111,7 @@ extension MasterChainScene {
         }
         if parts.contains(.mixer), let mixer {
             structure.mixes = mixer.mixes.map { mix in
-                [mix.id.uuidString, mix.outputPairs.description, mix.pairRoutes.sorted { $0.key < $1.key }.description,
+                [mix.id.uuidString, mix.outputs.description,
                  mix.intoRoutes.sorted { $0.key < $1.key }.description]
                     + mix.sources.map { "\($0.id.uuidString) \($0.kind.key)" }
             }

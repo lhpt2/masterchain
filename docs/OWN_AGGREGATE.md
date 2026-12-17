@@ -215,6 +215,11 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
    **Erledigt**: eigene Streams sind standardmäßig an (`Stored.bool(Keys.ownOutputStreams, true)`),
    nicht mehr „experimentell“; aus = das eine Aggregat wie bisher.
 
+7. **Neustart ohne Abbruch der Ausgänge**: `stop(keepingStreams:)` lässt beim Neustart die
+   Streams laufen (`keptStreams`); `buildDevices` übernimmt sie, wenn Kombination und Engine-Rate
+   gleich bleiben. Die Brücken blenden in der Lücke aus und danach wieder ein. Ein echtes
+   Überblenden zweier Abgriffe ginge nur mit zwei Engines (Plugins doppelt) – nicht vorgesehen.
+
 ## 7. Was ausdrücklich nicht dazugehört
 
 - Linux: PipeWire gleicht dort schon pro Gerät aus. Die Rust-Bausteine sind trotzdem nutzbar.

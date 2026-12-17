@@ -34,6 +34,8 @@ struct SourceStrip: View {
                     .modifier(RenameOnDoubleClick(rename: deviceRename))
             }
             .contentShape(Rectangle())
+            // ⌘/⇧-click: marked with others (the same action on all).
+            .onTapGesture { model.clickStrip(StripRef(mix: mix.id, source: source.id)) }
             // Drag it by its head onto another mix (⌘: a strip there as well). "Everything else"
             // stays where it is.
             .draggable(source.kind == .others ? "" : RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
@@ -59,7 +61,8 @@ struct SourceStrip: View {
             Color.clear.frame(height: stripFooterHeight)
         }
         // In the stereo mix (on the right) its left edge resizes it.
-        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+        .modifier(StripBackground(highlighted: model.selectedStrips.contains(StripRef(mix: mix.id, source: source.id)),
+                                  tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)"))
         // Touched: the effects tab shows its chain.
         .simultaneousGesture(TapGesture().onEnded { model.touchSource(source) })
@@ -185,7 +188,18 @@ private struct ChannelColumn: View {
         let muted = source.mutedStrips.contains(strip)
         let target = source.stripTarget(strip)
         let channels = max(mix.channels, source.strips)
+        let ref = StripRef(mix: mix.id, source: source.id, strip: strip)
+        let selected = model.selectedStrips.contains(ref)
         VStack(spacing: 4) {
+            // Its channel's name: ⌘/⇧-click marks the column with others.
+            Text(InputMix.channelName(strip, of: source.strips))
+                .font(.caption2.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Color.accentColor.opacity(0.35) : Color.clear))
+                .contentShape(Rectangle())
+                .onTapGesture { model.clickStrip(ref) }
+                .help("Click to mark, ⌘-click to add, ⇧-click for a range: the same action on all marked strips")
             StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
                         stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
                         rackHelp: Text("Channel \(name)'s effect chain in a window of its own"),

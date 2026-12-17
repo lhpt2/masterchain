@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: strips (and the channel columns of multichannel sources) can be marked by clicking their head – ⌘-click adds, ⇧-click a range; moving a marked fader moves the others by the same dB, mute, solo and pan follow.
 - Mixer: a multichannel source's context menu links all its faders (moving one sets all to its level) and all its mutes.
 - Mixer: the mute buttons of a multichannel source's columns turn red while muted, like all other mute buttons.
 - Mixer: a multichannel source's strip is as wide as its channel columns need (84 pt each), they share it evenly and no longer overlap; its width can still be dragged.

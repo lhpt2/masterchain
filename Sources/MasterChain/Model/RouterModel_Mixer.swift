@@ -305,6 +305,9 @@ extension RouterModel {
         }
         // A source's change touches the source, not its mix.
         if let changed { touchSource(changed) }
+        if let changed, let before {
+            spreadToSelection(mix: mix, before: before, after: changed)
+        }
         // A linked fader moves the same source's linked faders in the other mixes.
         if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
             let followed = inputMixes.followingLinkedGain(of: changed, in: mix)

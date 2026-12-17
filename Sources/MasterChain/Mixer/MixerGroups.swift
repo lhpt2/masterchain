@@ -71,3 +71,103 @@ struct MixGroupsMenu: View {
         }
     }
 }
+
+/// The mixer's groups bar (on the right): the mute groups as toggle buttons, below them the
+/// fader links, each with a menu of the strips in it.
+struct MixerGroupBar: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        let groups = model.mixerGroups
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 6) {
+                header("Mute groups", kind: .mute)
+                ForEach(groups.filter { $0.kind == .mute }) { group in
+                    HStack(spacing: 4) {
+                        Toggle(isOn: Binding(get: { group.muted }, set: { on in model.updateGroup(group.id) { $0.muted = on } })) {
+                            Text(verbatim: group.name).lineLimit(1).frame(maxWidth: .infinity)
+                        }
+                        .toggleStyle(.button)
+                        .tint(.orange)
+                        .help(Text("Mute group “\(group.name)”: mutes all its strips"))
+                        GroupMembersMenu(group: group)
+                    }
+                }
+                Divider().padding(.vertical, 4)
+                header("Fader links", kind: .link)
+                ForEach(groups.filter { $0.kind == .link }) { group in
+                    HStack(spacing: 4) {
+                        Image(systemName: "link").font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: group.name).lineLimit(1).helpWhenTruncated(group.name)
+                        Spacer(minLength: 0)
+                        Text(verbatim: "\(group.members.count)").font(.caption).foregroundStyle(.secondary)
+                        GroupMembersMenu(group: group)
+                    }
+                }
+            }
+            .padding(8)
+        }
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+    }
+
+    private func header(_ title: LocalizedStringKey, kind: MixerGroup.Kind) -> some View {
+        HStack {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                model.addGroup(kind)
+            } label: {
+                Image(systemName: "plus")
+            }
+            .buttonStyle(.borderless)
+            .help(kind == .mute ? Text("New mute group") : Text("New fader link"))
+        }
+    }
+}
+
+/// A group's strips: each in or out with a click (sources under their mix), rename, delete.
+struct GroupMembersMenu: View {
+    @Environment(RouterModel.self) private var model
+    let group: MixerGroup
+
+    var body: some View {
+        let strips = model.groupableStrips
+        Menu {
+            ForEach(strips.filter { $0.inMix == nil }) { strip in
+                let sources = strips.filter { $0.inMix == strip.id }
+                if sources.isEmpty {
+                    item(strip, title: strip.title)
+                } else {
+                    Menu(strip.title) {
+                        item(strip, title: String(localized: "The mix itself"))
+                        Divider()
+                        ForEach(sources) { source in
+                            item(source, title: source.title.split(separator: ": ", maxSplits: 1).last.map(String.init) ?? source.title)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Rename…") {
+                if let name = askForNewName(String(localized: "Rename “\(group.name)”"), current: group.name) {
+                    model.updateGroup(group.id) { $0.name = name }
+                }
+            }
+            Button("Delete", role: .destructive) { model.removeGroup(group.id) }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text("The strips in “\(group.name)”"))
+    }
+
+    private func item(_ strip: RouterModel.GroupableStrip, title: String) -> some View {
+        Button {
+            model.toggleMember(strip.id, of: group.id)
+        } label: {
+            if group.members.contains(strip.id) { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+}

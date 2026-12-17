@@ -6,8 +6,19 @@ import MasterChainCore
 import MasterChainRust
 
 extension StereoRouter {
+    /// Tapping "MasterChain System" (an aggregate device: a tap on it delivers silence): the
+    /// global tap instead, without the processes that play elsewhere (`onMasterChainDevices`).
+    var tapsSystemDevice: Bool {
+        tappedDeviceUID == MasterChainDevices.systemUID
+    }
+
+    /// The device the applications' taps are on (nil: wherever they play).
+    var appTapDeviceUID: String? {
+        tapsSystemDevice ? nil : tappedDeviceUID
+    }
+
     func mainTapDescription(excluding exclude: [AudioObjectID]) -> CATapDescription {
-        let description = if let outputUID = tappedDeviceUID {
+        let description = if let outputUID = tappedDeviceUID, !tapsSystemDevice {
             // Tap the system output device's first stream as it is. A stereo mixdown would
             // average a multichannel device's channels – on a 4-channel interface (apps playing
             // on 1/2, 3/4 empty) that halves the level (-6 dB).
@@ -75,17 +86,21 @@ extension StereoRouter {
     /// it (the global tap can only leave out whole processes): what it sends to a MasterChain
     /// device is then in the stereo mix too (the mixer says so, see
     /// `MasterChainDevices.alsoPlayingElsewhere`).
+    /// On "MasterChain System": the processes that play elsewhere (not to it) – the global tap
+    /// takes only what plays to it.
     func onMasterChainDevices() -> [AudioObjectID] {
-        guard capturesAll else { return [] }
+        guard capturesAll || tapsSystemDevice else { return [] }
         return CA.audioProcessInfos().filter { process in
-            !process.outputDevices.isEmpty && process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) && $0 != MasterChainDevices.systemUID }
+            !process.outputDevices.isEmpty && (tapsSystemDevice
+                ? !process.outputDevices.contains(MasterChainDevices.systemUID)
+                : process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) && $0 != MasterChainDevices.systemUID })
         }.map(\.object)
     }
 
     func followMasterChainDevicePlayers() {
         exclusionTimer?.invalidate()
         exclusionTimer = nil
-        guard capturesAll else { return }
+        guard capturesAll || tapsSystemDevice else { return }
         exclusionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, isRunning, tapID != kAudioObjectUnknown else { return }
             let excluded = excludedProcesses(mutedCaptureProcesses)
@@ -274,7 +289,7 @@ extension StereoRouter {
         let bundleID = Self.captureApp(key) ?? key
         let objects = CA.processObjects(ofApp: bundleID, in: processes)
         if !objects.isEmpty {
-            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)
+            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)
             if AudioHardwareCreateProcessTap(description, &id) != noErr {
                 id = AudioObjectID(kAudioObjectUnknown)
             }
@@ -416,7 +431,7 @@ extension StereoRouter {
                 continue
             }
             guard objects != tap.processes else { continue }
-            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID)) {
+            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)) {
                 Log.audio.note("%@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {

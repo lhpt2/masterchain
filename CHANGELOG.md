@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Minimal edition: the effects window is back (menu bar button, output headers, each effect's button); adding an effect there adds the built-in EQ, the only one it has.
 - Minimal edition: builds again (single views' state was left out of it, `addEQ` lost its `@discardableResult`).
 - Edition `minimal` (`make EDITION=minimal`): only the menu bar – everything that plays as one fixed stereo sum onto the outputs, the built-in EQ (per output, in its own window) as the only effect; no mixes, mixer, overview, effects window, graph or matrix. Its routing is kept apart from the other editions' mixes.
 - Mixer: moving a source to another mix, reordering mixes or a linked fader no longer drops what the app keeps of mixes and sources beyond the core's fields (the core hands unknown fields back as they came).

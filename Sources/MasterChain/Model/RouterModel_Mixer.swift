@@ -208,8 +208,10 @@ extension RouterModel {
         var mix = inputMixes[index]
         change(&mix)
         mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
-        let volumeChanged = mix.volumeDB != inputMixes[index].volumeDB
+        let before = inputMixes[index]
+        let volumeChanged = mix.volumeDB != before.volumeDB
         inputMixes[index] = mix
+        spreadMixChange(before: before, after: mix)
         // Linked faders follow (all at the same value) – mixes and outputs.
         if volumeChanged {
             followLinks(of: id, db: mix.volumeDB)
@@ -306,7 +308,7 @@ extension RouterModel {
         // A source's change touches the source, not its mix.
         if let changed { touchSource(changed) }
         if let changed, let before {
-            spreadToSelection(mix: mix, before: before, after: changed)
+            spreadSourceChange(mix: mix, before: before, after: changed)
         }
         // A linked fader moves the same source's linked faders in the other mixes.
         if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {

@@ -317,6 +317,8 @@ final class MixerState {
     /// Strips marked in the mixer (`RouterModel.clickStrip`), and the last one clicked.
     var selectedStrips: Set<StripRef> = []
     var selectionAnchor: StripRef?
+    /// Doing a control's action on the other marked strips (they don't spread it again).
+    var spreading = false
     var sourceInputGains: [String: Double] = [:]
     var invertedSources: Set<String> = Set(Stored.strings(Keys.invertedSources))
     var sourceChains: [SourceChain] = []

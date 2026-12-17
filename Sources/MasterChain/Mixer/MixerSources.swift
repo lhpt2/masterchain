@@ -34,8 +34,6 @@ struct SourceStrip: View {
                     .modifier(RenameOnDoubleClick(rename: deviceRename))
             }
             .contentShape(Rectangle())
-            // ⌘/⇧-click: marked with others (the same action on all).
-            .onTapGesture { model.clickStrip(StripRef(mix: mix.id, source: source.id)) }
             // Drag it by its head onto another mix (⌘: a strip there as well). "Everything else"
             // stays where it is.
             .draggable(source.kind == .others ? "" : RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
@@ -61,12 +59,14 @@ struct SourceStrip: View {
             Color.clear.frame(height: stripFooterHeight)
         }
         // In the stereo mix (on the right) its left edge resizes it.
-        .modifier(StripBackground(highlighted: model.selectedStrips.contains(StripRef(mix: mix.id, source: source.id)),
-                                  tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)"))
+        // Clicked anywhere: marked (⌘/⇧ with others).
+        .modifier(SelectableStrip(ref: .source(mix: mix.id, source: source.id, strip: nil)))
         // Touched: the effects tab shows its chain.
         .simultaneousGesture(TapGesture().onEnded { model.touchSource(source) })
         .contextMenu {
+            SelectionMenu(ref: .source(mix: mix.id, source: source.id, strip: nil))
             if case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
@@ -140,6 +140,8 @@ struct MultichannelSourceStrip: View {
             .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
                 SourceDragPreview(kind: source.kind)
             }
+            // Its head clicked: all its columns marked.
+            .onTapGesture { model.clickStrips((0 ..< source.strips).map { .source(mix: mix.id, source: source.id, strip: $0) }) }
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
                     // Equal shares of the strip's width; each column draws inside its own.
@@ -188,18 +190,11 @@ private struct ChannelColumn: View {
         let muted = source.mutedStrips.contains(strip)
         let target = source.stripTarget(strip)
         let channels = max(mix.channels, source.strips)
-        let ref = StripRef(mix: mix.id, source: source.id, strip: strip)
-        let selected = model.selectedStrips.contains(ref)
+        let ref = StripRef.source(mix: mix.id, source: source.id, strip: strip)
         VStack(spacing: 4) {
-            // Its channel's name: ⌘/⇧-click marks the column with others.
             Text(InputMix.channelName(strip, of: source.strips))
                 .font(.caption2.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Color.accentColor.opacity(0.35) : Color.clear))
-                .contentShape(Rectangle())
-                .onTapGesture { model.clickStrip(ref) }
-                .help("Click to mark, ⌘-click to add, ⇧-click for a range: the same action on all marked strips")
             StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
                         stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
                         rackHelp: Text("Channel \(name)'s effect chain in a window of its own"),
@@ -243,6 +238,10 @@ private struct ChannelColumn: View {
             .frame(height: stripFooterHeight, alignment: .top)
             .help(Text("The mix channel channel \(name) plays on"))
         }
+        .padding(2)
+        .contentShape(Rectangle())
+        .modifier(SelectableStrip(ref: ref))
+        .contextMenu { SelectionMenu(ref: ref) }
     }
 }
 

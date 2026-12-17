@@ -20,7 +20,7 @@ EDITION ?= full
 JSFX         ?= 1
 AUDIO_UNITS  ?= $(if $(filter full,$(EDITION)),1,0)
 CLAP         ?= $(if $(filter full,$(EDITION)),1,0)
-OWN_STREAMS  ?= 1
+OWN_STREAMS  ?= $(if $(filter minimal,$(EDITION)),0,1)
 MULTICHANNEL ?= $(if $(filter minimal,$(EDITION)),0,1)
 
 # --- paths ---------------------------------------------------------------------------------

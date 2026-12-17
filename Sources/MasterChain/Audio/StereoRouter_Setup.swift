@@ -500,7 +500,12 @@ extension StereoRouter {
 
     /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`, on by default), if
     /// that is chosen (none of them there: the stand-in plays through a stream of its own).
+    /// (Minimal edition: never – it always plays through the Core Audio aggregate.)
     static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
+        #if MINIMAL
+            _ = outputDeviceUID
+            return nil
+        #endif
         guard Stored.bool(Keys.ownOutputStreams, true), InterfaceCombination.isCombined(outputDeviceUID),
               let combination = InterfaceCombination.current, !combination.members.isEmpty else { return nil }
         return combination

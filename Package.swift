@@ -23,7 +23,7 @@ let parts: [(name: String, on: Bool)] = [
     ("JSFX_GRAPHICS", jsfx && (edition == "full" || edition == "graphics")),
     ("AUDIO_UNITS", part("AUDIO_UNITS", edition == "full")),
     ("CLAP", part("CLAP", edition == "full")),
-    ("OWN_STREAMS", part("OWN_STREAMS", true)),
+    ("OWN_STREAMS", part("OWN_STREAMS", edition != "minimal")),
     ("MULTICHANNEL", part("MULTICHANNEL", edition != "minimal")),
     ("MINIMAL", edition == "minimal"),
 ]

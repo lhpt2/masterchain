@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Minimal edition: always plays through the Core Audio aggregate (no own streams per interface, no setting for them).
 - Own streams: a restart of the audio (settings, capture source, tap changes) keeps the interfaces' streams playing – they fade out briefly and in again instead of stopping and starting; only another combination or engine rate makes them anew.
 - Interfaces with their own clock are now on by default (no longer experimental); turning it off falls back to the one aggregate device.
 - Own streams: an interface changing its sample rate, buffer size or channels while running gets its stream made anew (each stream watches its interface); the engine plays on. A buffer larger than the fill has room for makes all streams anew with the larger fill. Latencies are measured again.

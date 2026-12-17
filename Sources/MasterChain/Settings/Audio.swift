@@ -29,7 +29,9 @@ struct AudioSettings: View {
         InterfaceCombinationSection()
         RealtimeSection()
         OperatingSafetySection()
-        OwnStreamsSection()
+        #if !MINIMAL
+            OwnStreamsSection()
+        #endif
         DelayCompensationSection()
         SafetySection()
         ChannelNamesSection()

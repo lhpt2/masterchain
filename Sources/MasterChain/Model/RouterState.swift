@@ -475,10 +475,8 @@ final class ViewState {
     #if !MINIMAL
         var rackWindows: [String: RackWindowController] = [:]
     #endif
-    #if !MINIMAL
-        var singleViews: [String: OverviewColumn] = (Stored.defaults.data(forKey: Keys.singleViews)
-            .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]
-    #endif
+    var singleViews: [String: OverviewColumn] = (Stored.defaults.data(forKey: Keys.singleViews)
+        .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]
     var pluginWindowPlacements: [UUID: RackPlacement] = [:]
     /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
     var pluginWindowReflow: Set<UUID> = [] {

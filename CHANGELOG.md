@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: when the mixer and matrix are in the same place, a handle between them divides the place (double-click: half and half); the division is remembered per place.
 - Overview: the mixer and the routing matrix can each be shown on the left, right or bottom (“…” menu); sharing a place, they stand side by side, the one set last on the right. Each side has its own draggable size; without plugins and with nothing at the bottom, the sides share the window. The layout is a value (`OverviewLayout`) that views and scenes save along (older views can no longer be loaded).
 - Overview: the built-in views always show the plugins; saved views restore plugins, mixer and matrix as they were saved (views saved before this version can no longer be loaded).
 - Overview: when only one of plugins, mixer and matrix is shown, it takes the whole window (the matrix alone too).

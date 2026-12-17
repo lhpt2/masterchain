@@ -10,6 +10,8 @@ struct OverviewView: View {
     /// A dock's edge being dragged: which place, its size when the drag began, its size now
     /// (applied when the mouse is let go, a guide meanwhile).
     @State private var drag: (place: OverviewPlace, start: Double, size: Double)?
+    /// The split between two panels in a dock being dragged: its place, the left one's share.
+    @State private var split: (place: OverviewPlace, start: Double, share: Double)?
     @EnvironmentObject private var liveResize: OverviewLiveResize
     /// The size laid out last; kept while the window is resized live.
     @State private var laidOut: CGSize?
@@ -100,13 +102,30 @@ struct OverviewView: View {
     /// towards the middle; size nil: they fill what there is (no edge).
     @ViewBuilder private func dock(_ panels: [OverviewPanel], _ place: OverviewPlace, size: Double?) -> some View {
         if !panels.isEmpty {
-            let panes = HStack(spacing: 8) {
-                ForEach(panels, id: \.self) { panel in
-                    Group {
-                        if panel == .mixer { InputMixerView(embedded: true) } else { RoutingMatrixView().padding(8) }
+            // Two panels: split at a handle between them (the left one's share, kept per place).
+            let panes = GeometryReader { geo in
+                let share = split?.place == place ? split!.share : OverviewLayout.current.splits[place] ?? 0.5
+                let total = Double(geo.size.width) - 8
+                HStack(spacing: 0) {
+                    ForEach(Array(panels.enumerated()), id: \.element) { index, panel in
+                        if index == 1 {
+                            ResizeBar(axis: .horizontal, help: Text("Drag to share the room between the two; double-click: half each")) { translation in
+                                let start = split?.start ?? share
+                                split = (place, start, min(max(start + translation / max(total, 1), 0.15), 0.85))
+                            } onEnd: {
+                                if let split { setSplit(place, split.share) }
+                                split = nil
+                            } onReset: {
+                                setSplit(place, 0.5)
+                            }
+                        }
+                        Group {
+                            if panel == .mixer { InputMixerView(embedded: true) } else { RoutingMatrixView().padding(8) }
+                        }
+                        .frame(width: panels.count == 2 ? CGFloat(total * (index == 0 ? share : 1 - share)) : nil)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
                 }
             }
             if let size {
@@ -130,6 +149,12 @@ struct OverviewView: View {
                 panes
             }
         }
+    }
+
+    private func setSplit(_ place: OverviewPlace, _ share: Double) {
+        var layout = OverviewLayout.current
+        layout.splits[place] = share
+        layout.apply()
     }
 
     private func resize(_ place: OverviewPlace, _ size: Double) {

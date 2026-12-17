@@ -184,15 +184,12 @@ private struct ChannelColumn: View {
                 Text(name).font(.caption2.weight(.bold)).monospacedDigit()
             }
             FaderHeightHandleIfLists()
-            Button("M") {
+            // Like every other strip's: red while muted.
+            MuteButton(muted: muted) {
                 model.updateSource(source.id, in: mix.id) { source in
                     if muted { source.mutedStrips.removeAll { $0 == strip } } else { source.mutedStrips.append(strip) }
                 }
             }
-            .buttonStyle(.bordered)
-            .tint(muted ? .orange : nil)
-            .controlSize(.small)
-            .help(muted ? Text("Channel \(name) muted – click: on") : Text("Mute channel \(name)"))
             FaderArea {
                 Group {
                     VerticalFader(db: source.stripGainDB(strip), range: MixSource.gainRange,

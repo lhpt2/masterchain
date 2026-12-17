@@ -65,6 +65,8 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
     /// built-in ones): as it is.
     var matrixSide: String? = nil
     var matrixWidth: Double? = nil
+    /// The plugin views shown (nil: older views, as it is).
+    var showsPlugins: Bool? = nil
 }
 
 /// A built-in overview view.
@@ -111,7 +113,8 @@ extension RouterModel {
                                      showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
                                      mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
                                      matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
-                                     matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420)
+                                     matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
+            showsPlugins: defaults.object(forKey: Keys.overviewShowsPlugins) as? Bool ?? true)
         if let index = views.firstIndex(where: { $0.name == name }) {
             views[index] = view
         } else {
@@ -127,6 +130,7 @@ extension RouterModel {
         defaults.set(view.mixerHeight, forKey: Keys.overviewMixerHeight)
         if let side = view.matrixSide { defaults.set(side, forKey: Keys.overviewMatrixSide) }
         if let width = view.matrixWidth { defaults.set(width, forKey: Keys.overviewMatrixWidth) }
+        if let plugins = view.showsPlugins { defaults.set(plugins, forKey: Keys.overviewShowsPlugins) }
         for column in view.columns {
             if column.showsRack {
                 claimRackInterfaces(column)
@@ -263,7 +267,8 @@ extension RouterModel {
                                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
                                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
                                                     matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
-                                                    matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420))
+                                                    matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
+            showsPlugins: defaults.object(forKey: Keys.overviewShowsPlugins) as? Bool ?? true))
     }
 
     /// A scene's overview view, shown.
